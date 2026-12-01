@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
+import { codigoDeQr, formatearCodigo, Verificador } from './verificador';
+import { premioCorto } from './formato';
+import { reclamoDemo, variantePremio } from './premio';
+
+afterEach(cleanup);
+
+function escribir(valor: string) {
+  const campo = screen.getByLabelText('Código de verificación');
+  fireEvent.change(campo, { target: { value: valor } });
+  return campo as HTMLInputElement;
+}
+
+describe('C15 · Verificador público', () => {
+  it('con un código válido muestra «Boleto válido» con la rifa, el número y el titular, sin datos privados', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: false })} />);
+    const campo = escribir('clv04277kq2');
+    expect(campo.value).toBe('CLV-0427-7KQ2');
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    expect(await screen.findByRole('heading', { name: 'Boleto válido' })).toBeTruthy();
+    expect(screen.getByText('Moto Yamaha MT-03 2027')).toBeTruthy();
+    expect(screen.getByText('0427')).toBeTruthy();
+    expect(screen.getByText('Laura R.')).toBeTruthy();
+    expect(screen.getByText('Participa en el sorteo')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Historial de la rifa' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Restrepo');
+    expect(document.body.textContent).not.toContain('4821');
+  });
+
+  it('con un código que no existe muestra «No encontramos ese código» y no muestra historial', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} />);
+    escribir('CLV-0427-7KQ9');
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    expect(await screen.findByRole('heading', { name: 'No encontramos ese código' })).toBeTruthy();
+    expect(screen.getByText('Si alguien te vendió un boleto por fuera de la app de Clover, no es válido.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Historial de la rifa' })).toBeNull();
+  });
+
+  it('con un código mal formado (completo) también da «no válido»', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} />);
+    escribir('CLV-04X7-7KQ2');
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    expect(await screen.findByRole('heading', { name: 'No encontramos ese código' })).toBeTruthy();
+  });
+
+  it('con un boleto anulado muestra «Boleto anulado», su motivo y el historial, sin titular', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} />);
+    escribir('CLV-0311-9TX4');
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    expect(await screen.findByRole('heading', { name: 'Boleto anulado' })).toBeTruthy();
+    expect(screen.getByText('Anulado')).toBeTruthy();
+    expect(screen.getByText('0311')).toBeTruthy();
+    expect(screen.getByText('Anulado el')).toBeTruthy();
+    expect(screen.getByText('Motivo')).toBeTruthy();
+    expect(screen.queryByText('Titular')).toBeNull();
+    expect(screen.getByText('Este boleto ya no participa en el sorteo. El número volvió a quedar disponible.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Historial de la rifa' })).toBeTruthy();
+  });
+
+  it('«Verificar» está inactivo hasta 13 caracteres y al salir del campo incompleto avisa el formato', () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} />);
+    const campo = escribir('CLV-0427');
+    expect((screen.getByRole('button', { name: 'Verificar' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.blur(campo);
+    expect(screen.getByText('Escribe el código completo: CLV-0000-XXXX.')).toBeTruthy();
+    expect(campo.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('desde el QR (?codigo=) verifica sin pulsar el botón', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} codigoInicial="CLV-0427-7KQ2" />);
+    expect(await screen.findByRole('heading', { name: 'Boleto válido' })).toBeTruthy();
+  });
+
+  it('«Verificar otro boleto» limpia el campo y el resultado', async () => {
+    render(<Verificador repo={crearRepositorioEjemplo({ latenciaMs: 0 })} codigoInicial="CLV-0427-7KQ2" />);
+    await screen.findByRole('heading', { name: 'Boleto válido' });
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar otro boleto' }));
+    expect((screen.getByLabelText('Código de verificación') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByRole('heading', { name: 'Boleto válido' })).toBeNull();
+  });
+});
+
+describe('Lógica del flujo 2', () => {
+  it('lee el código de un enlace de QR y descarta QR ajenos', () => {
+    expect(codigoDeQr('https://clover.example/v/CLV-0427-7KQ2')).toBe('CLV-0427-7KQ2');
+    expect(codigoDeQr('https://otra.example/pago')).toBeNull();
+    expect(formatearCodigo('CLV-00427-7KQ2')).toBe('CLV-00427-7KQ2');
+    // Los boletos de ensayo traen «ENSAYO-» delante (como los entrega la API): se conserva entero.
+    expect(formatearCodigo('ENSAYO-CLV-0427-7KQ2')).toBe('ENSAYO-CLV-0427-7KQ2');
+    expect(formatearCodigo('ensayo clv04277kq2')).toBe('ENSAYO-CLV-0427-7KQ2');
+    expect(formatearCodigo('ENSAYO-CLV-00427-7KQ2')).toBe('ENSAYO-CLV-00427-7KQ2');
+  });
+
+  it('nombra el premio con su artículo', () => {
+    expect(premioCorto({ nombre: 'Nevera Samsung 400 L' })).toBe('la nevera');
+    expect(premioCorto({ nombre: 'iPhone 17 Pro' })).toBe('el iPhone');
+  });
+
+  it('elige la variante del premio según los pasos y el plazo', async () => {
+    const repo = crearRepositorioEjemplo({ latenciaMs: 0 });
+    const r = await repo.reclamo('b-0058');
+    const hoy = new Date('2026-11-30T12:00:00-05:00');
+    expect(variantePremio(reclamoDemo(r, 'inicial'), hoy)).toBe('inicial');
+    expect(variantePremio(reclamoDemo(r, 'propuesta'), hoy)).toBe('propuesta');
+    expect(variantePremio(reclamoDemo(r, 'declaracion'), hoy)).toBe('declaracion');
+    expect(variantePremio(reclamoDemo(r, 'vencido'), hoy)).toBe('vencido');
+  });
+});

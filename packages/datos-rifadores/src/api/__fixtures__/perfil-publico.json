@@ -1,0 +1,26 @@
+{
+  "nombre_publico": "Motos del Valle S.A.S.",
+  "descripcion": null,
+  "foto_ref": null,
+  "ciudad": "Cali",
+  "verificado": true,
+  "insignia": {
+    "activa": true,
+    "texto": "Rifador verificado",
+    "etiqueta": "Activa",
+    "explicacion": "Clover la pone cuando apruebas la verificación de identidad y la quita si la verificación deja de estar vigente. No la puedes editar ni quitar desde aquí."
+  },
+  "rifas_realizadas": 12,
+  "premios_entregados": 12,
+  "en_clover_desde": "03/2025",
+  "en_clover_desde_en": "2025-03-03T10:00:00-05:00",
+  "linea": "Cali · En Clover desde 03/2025",
+  "cifras_pie": "Estas cifras las calcula Clover con tus rifas cerradas y tus actas de entrega.",
+  "seguidores": null,
+  "editables": [
+    "descripcion",
+    "foto_ref",
+    "ciudad"
+  ],
+  "mensaje": null
+}

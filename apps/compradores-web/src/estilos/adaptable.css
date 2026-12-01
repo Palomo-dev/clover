@@ -1,0 +1,149 @@
+/* ==========================================================================
+   Compradores web · adaptable.css
+   Lo que cambia de las mesas (anchos fijos) a la web real: alto de ventana,
+   desplazamiento, posiciones fijas y puntos de quiebre de diseno/cweb/base.md §3.
+   Celular < 768 · Tableta 768–1279 · Escritorio ≥ 1280.
+   ========================================================================== */
+
+html,body{margin:0;padding:0}
+body.cl-app{min-height:100dvh;background:var(--cl-fondo)}
+.cw-raiz{min-height:100dvh;display:flex;flex-direction:column;overflow-x:clip}
+/* clip (no hidden): recorta sobrantes sin crear un contenedor de desplazamiento, así sticky sigue funcionando */
+.cw-raiz > main{flex:1;display:flex;flex-direction:column;min-width:0}
+
+/* Contenedor y retícula fluidos (regla del 01/12/2026: el contenido crece con la pantalla hasta 1600 px
+   y por encima se centra). Margen lateral = 8,33 % del ancho, entre 32 y 160 px: a 1440 da los 120 px del
+   diseño (contenedor de 1200), a 1600 da 1334 y desde 1920 el contenedor llega a 1600. */
+.cw-contenedor{width:min(1600px,calc(100% - 2 * clamp(32px,8.333vw,160px)))}
+.cw-reticula{grid-template-columns:repeat(12,minmax(0,1fr))}
+
+/* Navegación fija arriba (con la banda de ensayo encima si la hay) */
+.cw-cabeza-fija{position:sticky;top:0;z-index:40;background:var(--cl-fondo)}
+/* La banda se alinea con el contenedor de página (mismo margen que .cw-contenedor) */
+.cw-cabeza-fija > .cl-banda-ensayo{padding-left:max(clamp(32px,8.333vw,160px),calc((100% - 1600px) / 2));padding-right:max(clamp(32px,8.333vw,160px),calc((100% - 1600px) / 2))}
+.cw-fija{top:calc(72px + 24px)}
+.cw-nav__enlaces a:focus-visible,.cw-nav__perfil:focus-visible{outline-offset:-2px}
+.cw-nav__perfil{position:relative}
+.cw-menu{right:0;top:calc(100% + 8px)}
+.cw-menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:var(--cl-forma-radio-s);background:none;color:var(--cl-texto);text-align:left;cursor:pointer}
+.cw-menu button:hover{background:var(--cl-superficie)}
+
+/* --- Cabecera por ancho: nunca esconde las cinco secciones ---------------- */
+.cw-nav{height:auto;min-height:72px}
+.cw-nav > .cw-contenedor{height:72px}
+.cw-nav__buscar-boton{display:none}
+.cw-nav__mas{position:relative;display:none}
+.cw-menu .cw-menu__angosto{display:none}
+.cw-nav__panel-buscar{border-top:1px solid var(--cl-linea);background:var(--cl-fondo);padding:12px 0}
+.cw-nav__panel-buscar .cl-entrada{min-height:48px;border-radius:var(--cl-forma-radio-pildora)}
+.cw-nav__panel-buscar input{height:46px}
+.cw-nav__enlaces a,.cw-nav__derecha > *{flex:none}
+
+/* Diálogos sobre la ventana */
+.cw-velo{position:fixed;z-index:60;padding:16px}
+.cw-dialogo{width:min(588px,100%);max-height:calc(100dvh - 32px);overflow:auto}
+.cw-dialogo--ancho{width:min(792px,100%)}
+.cw-dialogo:focus{outline:none}
+
+/* Mensajes y Descubrir ocupan la ventana bajo la navegación */
+.cw-mensajes{height:calc(100dvh - 72px - var(--cw-alto-banda,0px))}
+.cw-bandeja__lista,.cw-contexto{overflow:auto}
+.cw-conversacion__hilo{overflow:auto;justify-content:flex-start}
+.cw-conversacion__hilo > :first-child{margin-top:auto}
+.cw-escenario{min-height:calc(100dvh - 72px - var(--cw-alto-banda,0px))}
+.cw-desplaza{overflow:visible}
+
+/* Filas de chips desplazables: dentro de flex o grid no deben ensanchar a su contenedor */
+.cl-chips{min-width:0;max-width:100%}
+
+/* Escritorio ancho: los listados suman columnas con el ancho en vez de estirar tarjetas fijas,
+   y el texto corrido conserva un ancho de lectura cómodo. */
+@media (min-width:1280px){
+  .cw-rejilla-3{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .cw-rejilla-4{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  main .cw-f1-resultados{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+  .cw-pagina :where(p,li,dd){max-width:72ch}
+}
+/* Descubrir: el video no puede crecer (es 9:16 y lo limita el alto), así que el ancho extra va al panel de la rifa */
+@media (min-width:1600px){
+  main .cw-f1-panel{width:clamp(384px,24vw,480px)}
+}
+
+/* Interacción de escritorio (base.md §7) */
+a.cl-tarjeta:hover,.cl-tarjeta[role="link"]:hover{border-color:var(--cl-color-neutro-400)}
+a.cl-tarjeta,.cl-tarjeta[role="link"]{cursor:pointer;text-decoration:none;color:inherit}
+
+/* Solo un ancho: se oculta lo que no toca, sin tocar el display propio de cada pieza */
+@media (min-width:768px){.cw-solo-celular{display:none!important}}
+.cw-barra-pestanas{display:none}
+
+/* --- Tableta: 768 a 1279 ------------------------------------------------ */
+@media (max-width:1279px){
+  .cw-contenedor{width:calc(100% - 64px)}
+  .cw-cabeza-fija > .cl-banda-ensayo{padding-left:32px;padding-right:32px}
+  .cw-nav__enlaces .cw-nav__solo-ancho{display:none}
+  /* El campo de búsqueda no cabe entero por debajo de 1280: pasa a botón con ícono */
+  .cw-nav__buscar-campo{display:none}
+  .cw-nav__buscar-boton{display:inline-grid}
+  .cw-nav__mas{display:block}
+  .cw-nav > .cw-contenedor{gap:24px}
+  .cw-nav__enlaces{gap:20px}
+  .cw-nav__buscar{width:220px}
+  .cw-nav__perfil small{display:none}
+  /* Ficha y compra: una columna, el resumen arriba */
+  .cw-reticula > .cw-c7,.cw-reticula > .cw-c8,.cw-reticula > .cw-c5,.cw-reticula > .cw-c4,.cw-reticula > .cw-c9{grid-column:1 / -1}
+  .cw-reticula > aside.cw-c5,.cw-reticula > aside.cw-c4{order:-1;position:static}
+  .cw-rejilla-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-mensajes{grid-template-columns:320px minmax(0,1fr)}
+  .cw-mensajes > .cw-contexto{display:none}
+  .cw-escenario{padding:24px 32px;grid-template-columns:minmax(0,1fr) 340px;gap:24px}
+}
+
+/* --- Tableta angosta: 768 a 1023 ----------------------------------------- */
+@media (max-width:1023px){
+  .cw-nav > .cw-contenedor{gap:16px}
+  .cw-nav__logo img{width:104px}
+  .cw-nav__enlaces{gap:16px}
+  .cw-nav__campana{display:none}
+  .cw-menu .cw-menu__angosto{display:flex}
+  .cw-nav__perfil{padding:0 8px 0 4px}
+  .cw-nav__derecha{gap:4px}
+}
+
+/* --- Celular: menos de 768 ----------------------------------------------- */
+@media (max-width:767px){
+  .cw-solo-escritorio{display:none!important}
+  .cw-contenedor{width:calc(100% - 32px)}
+  .cw-cabeza-fija > .cl-banda-ensayo{padding-left:16px;padding-right:16px}
+  .cw-reticula{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:16px}
+  .cw-reticula > *{grid-column:1 / -1!important}
+  .cw-rejilla-3,.cw-rejilla-4{grid-template-columns:minmax(0,1fr);gap:16px}
+  .cw-pagina{padding:16px 0 32px}
+  .cw-seccion + .cw-seccion{margin-top:32px}
+  .cw-titulo-pagina{flex-direction:column;align-items:flex-start;margin-bottom:16px}
+  .cw-pie{padding:32px 0}
+  .cw-pie__fila{flex-direction:column;align-items:flex-start}
+  .cw-dialogo{padding:24px}
+  .cw-velo{place-items:end center;padding:0}
+  .cw-velo > .cw-dialogo{width:100%;border-radius:var(--cl-forma-esquina-l) var(--cl-forma-esquina-l) 0 0;max-height:90dvh}
+  .cw-mensajes{display:block;height:auto;min-height:calc(100dvh - 56px)}
+  .cw-mensajes > *{min-height:calc(100dvh - 56px - 64px)}
+  .cw-mensajes[data-panel="conversacion"] > .cw-bandeja{display:none}
+  .cw-mensajes[data-panel="bandeja"] > :not(.cw-bandeja){display:none}
+  .cw-escenario{display:block;padding:0;min-height:calc(100dvh - 56px)}
+  .cw-cabecera-web{position:relative}
+  /* Barra de pestañas de 5, como en la app, solo con sesión */
+  .cw-barra-pestanas{display:grid;position:sticky;bottom:0;z-index:30;height:64px;padding:0 8px}
+  /* Con la barra de pestañas, las barras fijas de compra se apoyan encima de ella */
+  .cw-con-pestanas .cw-f1-c4-fija,.cw-con-pestanas .cw-f1-barra-fija,.cw-con-pestanas .cw-barra-compra{bottom:64px}
+  .cw-con-pestanas .cw-responsable-fija{bottom:136px}
+  .cw-barra-compra{position:sticky;bottom:0;z-index:30}
+  .cw-responsable-fija{position:sticky;bottom:72px;z-index:30}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:0.01ms!important;transition-duration:0.01ms!important}
+}
+
+/* Enlace para saltar al contenido: visible al recibir foco */
+.cw-saltar:focus{position:fixed!important;left:16px;top:16px;z-index:100;width:auto;height:auto;clip:auto;padding:12px 16px;background:var(--cl-fondo);border:2px solid var(--cl-color-marca-tinta);border-radius:var(--cl-forma-radio-pildora)}

@@ -1,0 +1,29 @@
+"""Dinero en pesos colombianos ENTEROS. Nunca flotantes.
+
+Los porcentajes se guardan en puntos básicos (pb): 14 % = 1400 pb, 2,9 % = 290 pb.
+Redondeo: al peso más cercano, mitades hacia arriba (supuesto anotado en docs/arquitectura.md).
+"""
+
+PB_POR_CIENTO = 100
+PB_TOTAL = 10_000
+
+
+def porcentaje(monto: int, pb: int) -> int:
+    """`pb` puntos básicos de `monto`, redondeado al peso (mitades hacia arriba)."""
+    if not isinstance(monto, int) or not isinstance(pb, int):
+        raise TypeError("El dinero y los porcentajes son enteros (pesos y puntos básicos).")
+    return (monto * pb + PB_TOTAL // 2) // PB_TOTAL
+
+
+def formato_pesos(monto: int) -> str:
+    """$ 80.000 — como lo muestran las pantallas."""
+    signo = "− " if monto < 0 else ""
+    return f"{signo}$ {abs(monto):,}".replace(",", ".")
+
+
+def formato_pb(pb: int) -> str:
+    """1400 → «14 %», 290 → «2,9 %»."""
+    entero, resto = divmod(pb, PB_POR_CIENTO)
+    if resto == 0:
+        return f"{entero} %"
+    return f"{entero},{str(resto).rjust(2, '0').rstrip('0')} %"

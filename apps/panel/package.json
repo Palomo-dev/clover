@@ -1,0 +1,32 @@
+{
+  "name": "@clover/panel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clover · panel de administración (escritorio, 1440 px). Next.js con datos de ejemplo o API.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3103",
+    "build": "next build",
+    "start": "next start --port 3103",
+    "tipos": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "prueba": "vitest run",
+    "api:tipos": "node herramientas/generar-tipos-api.mjs",
+    "prueba:anchos": "vitest run -c herramientas/anchos.config.mts"
+  },
+  "dependencies": {
+    "@clover/tokens": "0.1.0",
+    "@clover/ui-web": "0.1.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@clover/config": "0.1.0",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "~19.3.0",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "^27.0.0"
+  }
+}

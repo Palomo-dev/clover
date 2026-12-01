@@ -1,0 +1,169 @@
+/* g3 · Moderación e inteligencia artificial (A13 a A16) · prefijo px-g3- para no chocar con g1 y g2 */
+
+/* 1. Cabecera de la cola: resumen, pestañas, herramientas y ayuda ---------- */
+.px-g3-resumen{text-wrap:balance;padding:0 var(--cl-espacio-6) var(--cl-espacio-3);font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-pestanas{padding:0 var(--cl-espacio-6);gap:var(--cl-espacio-5)}
+.px-g3-pestanas .cl-chip__cuenta{margin-left:6px}
+.px-g3-herr{padding-top:var(--cl-espacio-4)}
+.px-g3-herr .cl-entrada{flex:1 1 220px;width:auto;min-width:0}
+.px-g3-herr .cl-chip{padding:0 var(--cl-espacio-3);gap:4px}
+.px-g3-herr .cl-chip .cl-icono{color:var(--cl-texto-2)}
+.px-g3-ayuda{padding:0 var(--cl-espacio-6) var(--cl-espacio-3);font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+.px-g3-enlace{color:var(--cl-texto);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;white-space:nowrap}
+.px-g3-terciario{border:0;background:none;padding:0;cursor:pointer;font-family:inherit}
+.px-g3-meta.px-g3-meta--pie{font-size:12px;line-height:17px}
+.px-g3-enlace--pie{font-size:12px;line-height:17px}
+
+/* 2. Tabla de la cola ------------------------------------------------------- */
+.px-g3-tabla{table-layout:fixed}
+.px-g3-tabla th.cl-tabla__num,.px-g3-consumo th.cl-tabla__num{text-align:right}
+.px-g3-tabla td{height:64px}
+.px-g3-tabla .px-una-linea{display:block}
+.px-g3-celda{display:flex;align-items:center;gap:var(--cl-espacio-3);min-width:0}
+.px-g3-celda > div{min-width:0;flex:1}
+.px-g3-celda > .cl-icono{color:var(--cl-texto-2)}
+.px-g3-mini{flex:none;display:grid;place-items:center;width:27px;height:48px;border-radius:4px 0 4px 4px;background:var(--cl-color-neutro-800);color:var(--cl-color-neutro-400)}
+.px-g3-mini .cl-icono{width:12px;height:12px}
+.px-g3-hora{display:block;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-nota-cola{margin:var(--cl-espacio-5) var(--cl-espacio-6);display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.px-g3-nota-cola p{font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+.px-g3-nota-cola b{color:var(--cl-texto);font-weight:600}
+
+/* 3. Cabecera y piezas del detalle ------------------------------------------- */
+.px-g3-fila{display:flex;align-items:center;gap:var(--cl-espacio-2);flex-wrap:wrap}
+.px-g3-meta{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-sub{font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+.px-g3-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cl-espacio-5);align-items:start}
+.px-g3-tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+.px-g3-titulo{display:flex;align-items:baseline;justify-content:space-between;gap:var(--cl-espacio-3)}
+.px-g3-tarjeta{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.px-g3-aviso-gris{display:grid;grid-template-columns:auto 1fr;gap:var(--cl-espacio-3);align-items:start;padding:var(--cl-espacio-3) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);font-size:16px;line-height:24px}
+.px-g3-aviso-gris .cl-icono{width:20px;height:20px;margin-top:2px}
+.px-g3-sug .px-sugerencia__cuerpo > .cl-etiqueta{align-self:flex-start}
+.px-g3-sug .px-sugerencia__cuerpo > p:not(.px-sugerencia__pie){font-size:16px;line-height:24px}
+
+.px-g3-confianza{white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.px-g3-confianza .cl-dato{color:var(--cl-texto)}
+
+/* 4. Vista previa vertical del video (marcador 9:16, sin fotos) --------------- */
+.px-g3-video{display:grid;grid-template-columns:216px minmax(0,1fr);gap:var(--cl-espacio-5);align-items:start}
+.px-g3-vista{flex:none;width:216px;height:384px;border-radius:var(--cl-forma-esquina-m)}
+.px-g3-vista__marca{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-2);color:var(--cl-color-neutro-400);font-size:12px;line-height:17px;font-weight:500}
+.px-g3-vista__arriba{position:absolute;z-index:2;top:12px;left:12px;right:12px;display:flex;align-items:center;gap:6px;font-size:12px;line-height:17px;font-weight:600;color:var(--cl-texto)}
+.px-g3-vista__arriba .cl-icono{width:16px;height:16px;color:var(--cl-texto-verde)}
+.px-g3-vista__info{position:absolute;z-index:2;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;color:var(--cl-texto)}
+.px-g3-vista__datos{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.px-g3-vista__aut{align-self:flex-start;display:flex;flex-direction:column;padding:4px 8px;border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo)}
+.px-g3-vista__aut small{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-texto-2)}
+.px-g3-vista__aut b{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.px-g3-controles{display:flex;flex-direction:column;gap:var(--cl-espacio-2);width:216px;margin-top:var(--cl-espacio-3)}
+.px-g3-tiempo{position:relative;height:4px;margin:6px 0;border-radius:2px;background:var(--cl-color-neutro-200)}
+.px-g3-tiempo > span{position:absolute;top:0;bottom:0;left:0;border-radius:2px;background:var(--cl-texto);width:var(--valor,0%)}
+.px-g3-tiempo > i{position:absolute;top:-4px;width:2px;height:12px;background:var(--cl-texto);left:var(--en,0%)}
+.px-g3-reproductor{display:flex;align-items:center;gap:var(--cl-espacio-1)}
+.px-g3-reproductor .cl-btn-icono{width:40px;height:40px}
+.px-g3-reproductor .cl-dato{margin-right:auto}
+.px-g3-interruptor{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);font-size:16px;line-height:24px}
+.px-g3-fotogramas{display:flex;gap:var(--cl-espacio-4)}
+.px-g3-fotogramas figure{display:flex;flex-direction:column;align-items:center;gap:6px}
+.px-g3-fotogramas figure > span{display:block;width:36px;height:64px;border-radius:4px 0 4px 4px;background:var(--cl-color-neutro-800)}
+.px-g3-fotogramas figure.is-hallazgo > span{outline:2px solid var(--cl-texto);outline-offset:2px}
+.px-g3-fotogramas figcaption{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-fotogramas figure.is-hallazgo figcaption{color:var(--cl-texto)}
+
+/* 5. Chequeos (sin verde: «Cumple» va con visto negro) ------------------------ */
+.px-g3-chequeos .px-chequeo{grid-template-columns:20px minmax(0,1fr) auto}
+.px-g3-chequeos .px-chequeo.is-falla{padding-inline:12px 8px;margin-inline:-12px -8px;box-shadow:inset 3px 0 0 var(--cl-texto)}
+.px-g3-estado{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.px-g3-estado b{font-weight:600;color:var(--cl-texto)}
+.px-g3-estado .cl-dato{color:var(--cl-texto)}
+
+/* 6. Transcripción y texto en pantalla ---------------------------------------- */
+.px-g3-trans{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-g3-trans li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--cl-espacio-2);font-size:16px;line-height:24px}
+.px-g3-trans--rango li{grid-template-columns:92px minmax(0,1fr)}
+.px-g3-trans time{padding-top:4px;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-trans mark,.px-g3-marca{background:none;color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.px-g3-trans .cl-etiqueta{margin-top:4px}
+.px-g3-trans li > div{display:flex;flex-direction:column;align-items:flex-start}
+
+/* 7. Hilo de chat del panel (nadie es «propio») ------------------------------- */
+.px-g3-hilo{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-g3-hilo .cl-burbuja{max-width:86%}
+.px-g3-hilo .cl-chat__dia{padding:2px 0}
+.px-g3-otro{align-self:flex-end;background:var(--cl-fondo);color:var(--cl-texto);border:1px solid var(--cl-linea);border-radius:16px 0 16px 16px}
+.px-g3-msg{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:92%}
+.px-g3-msg .cl-burbuja{max-width:100%;box-shadow:inset 0 0 0 2px var(--cl-texto)}
+.px-g3-msg .cl-burbuja--asistente,.px-g3-msg .cl-burbuja--automatica{border-color:transparent}
+.px-g3-msg--der{align-self:flex-end;align-items:flex-end}
+.px-g3-oculto{display:inline;border:1px solid var(--cl-linea);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.px-g3-oculto .cl-icono{display:inline-block;width:14px;height:14px;margin:-2px 4px 0 0;vertical-align:middle}
+.px-g3-hilo .cl-chat__bloqueo{font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.px-g3-hilo .cl-chat__bloqueo b{color:var(--cl-texto)}
+.px-g3-hilo .cl-chat__bloqueo .cl-icono{width:16px;height:16px;color:var(--cl-texto)}
+.px-g3-mas{align-self:center;font-size:12px;line-height:17px}
+
+/* 8. Cita (apelación o queja) y fichas --------------------------------------- */
+.px-g3-cita{display:flex;flex-direction:column;gap:var(--cl-espacio-1);padding:var(--cl-espacio-3) var(--cl-espacio-4);background:var(--cl-superficie);box-shadow:inset 3px 0 0 var(--cl-texto);border-radius:0 0 var(--cl-forma-radio-s) 0}
+.px-g3-cita > p:last-child{font-size:16px;line-height:24px}
+.px-g3-ficha{display:flex;align-items:center;gap:var(--cl-espacio-3);min-width:0}
+.px-g3-ficha > div{min-width:0}
+.px-g3-bloques{display:flex;flex-direction:column}
+.px-g3-bloques > *{display:flex;flex-direction:column;gap:2px;padding-block:var(--cl-espacio-3);border-top:1px solid var(--cl-linea)}
+.px-g3-bloques > *:first-child{border-top:0;padding-top:0}
+.px-g3-hallazgos{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-g3-hallazgos li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--cl-espacio-2);font-size:16px;line-height:24px}
+.px-g3-num{display:inline-grid;place-items:center;width:20px;height:20px;margin-top:2px;border:1px solid var(--cl-texto);border-radius:5px 0 5px 5px;font:500 12px/1 var(--cl-tipografia-familia-mono)}
+sup.px-g3-num{display:inline-grid;width:16px;height:16px;margin:0 0 0 2px;vertical-align:super;font-size:12px}
+
+/* 9. Comparador de respuestas (A16) ----------------------------------------- */
+.px-g3-comparar{align-items:stretch}
+.px-g3-original{padding:var(--cl-espacio-4);background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-m);font-size:16px;line-height:26px}
+.px-g3-corregida{display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-3) var(--cl-espacio-4);border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-m);font-size:16px;line-height:24px}
+.px-g3-corregida ul{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.px-g3-corregida li{padding-left:14px;position:relative}
+.px-g3-corregida li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--cl-texto)}
+.px-g3-borrador{font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.px-g3-borrador .cl-icono{display:inline-block;width:16px;height:16px;margin:-2px 6px 0 0;vertical-align:middle;color:var(--cl-texto)}
+.px-g3-cambios{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.px-g3-cambios li{position:relative;padding-left:16px;font-size:16px;line-height:24px}
+.px-g3-cambios li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--cl-texto-2)}
+
+/* 10. Barra de acciones ----------------------------------------------------- */
+.px-g3-acciones .cl-btn--texto{flex:none;margin-right:auto;padding:0 var(--cl-espacio-2)}
+.px-g3-acciones .px-razon{align-items:center}
+.px-g3-justos .cl-btn{padding:0 var(--cl-espacio-2)}
+.px-g3-principal-ancho .cl-btn--secundario{flex:0 0 auto;padding:0 var(--cl-espacio-5)}
+.px-g3-pestanas--juntas{gap:var(--cl-espacio-4)}
+.px-g3-apilar{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-g3-apilar .cl-acciones__botones .cl-btn{flex:1}
+
+/* 11. Diálogos ---------------------------------------------------------------- */
+.px-g3-denso{gap:var(--cl-espacio-3)}
+.px-g3-denso .cl-entrada textarea{min-height:72px;resize:none}
+.px-g3-denso .cl-entrada textarea.px-g3-3l{min-height:96px}
+.px-g3-casillas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--cl-espacio-4)}
+.px-g3-casillas .cl-casilla,.px-g3-casilla{min-height:0;padding-block:4px}
+.px-g3-casillas .cl-casilla__texto,.px-g3-casilla .cl-casilla__texto{font-size:16px;line-height:24px}
+.px-g3-contador{display:flex;justify-content:space-between;gap:var(--cl-espacio-3)}
+.px-g3-contador span:last-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.px-g3-tipo{flex:none}
+.px-g3-tipo button{flex:none;padding:0 var(--cl-espacio-3);white-space:nowrap}
+.px-g3-tipo .cl-chip__cuenta{margin-left:4px}
+.px-g3-segmentado button{padding:0 var(--cl-espacio-3);white-space:nowrap}
+.px-g3-segmentado button:disabled{color:var(--cl-texto-3);cursor:not-allowed}
+.px-g3-duracion{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3)}
+
+/* 12. Estados y tabla de consumo -------------------------------------------- */
+.px-g3-detalle-vacio{flex:1;display:grid;place-items:center;padding:var(--cl-espacio-6);text-align:center;color:var(--cl-texto-2)}
+.px-g3-vacio{flex:1;display:flex;flex-direction:column;justify-content:center;border-top:1px solid var(--cl-linea)}
+.px-g3-ancho{display:flex;flex-direction:column;min-width:0;min-height:0}
+.px-g3-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--cl-espacio-4);padding:0 var(--cl-espacio-6) var(--cl-espacio-3)}
+.px-g3-uso{display:flex;align-items:center;gap:var(--cl-espacio-2)}
+.px-g3-uso .px-barra{width:112px;flex:none}
+.px-g3-uso .cl-dato{white-space:nowrap}
+.px-g3-consumo{table-layout:fixed}
+.px-g3-estado-fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3)}
+.px-g3-estado-fila > div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.px-g3-limite{background:var(--cl-fondo);border-color:var(--cl-texto);color:var(--cl-texto);font-weight:600}
+.px-g3-cerca{background:var(--cl-color-neutro-200);color:var(--cl-texto)}

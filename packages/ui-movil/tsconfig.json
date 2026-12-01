@@ -1,0 +1,5 @@
+{
+  "extends": "@clover/config/tsconfig.expo.json",
+  "compilerOptions": { "types": ["jest"] },
+  "include": ["src"]
+}

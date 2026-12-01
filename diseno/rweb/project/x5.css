@@ -1,0 +1,295 @@
+/* ==========================================================================
+   Clover · Rifadores · Web · x5.css · Flujo 5 · Crear rifa (R7 a R13)
+   Solo clases w5-. Usa tokens de clover.css y el armazón de extra.css.
+   ========================================================================== */
+
+/* Utilidades del flujo ---------------------------------------------------- */
+.w5-mono{font-family:var(--cl-tipografia-familia-mono);font-weight:500;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.w5-dato{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.w5-pie{font-size:12px;line-height:17px;font-weight:400}
+.w5-gris{color:var(--cl-texto-2)}
+.w5-fuerte{font-weight:600}
+.w5-verde{color:var(--cl-texto-verde)}
+.w5-sub{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.w5-fila{display:flex;align-items:center;gap:8px}
+.w5-fila-sep{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.w5-pila-1{display:flex;flex-direction:column;gap:4px}
+.w5-pila-2{display:flex;flex-direction:column;gap:8px}
+.w5-pila-3{display:flex;flex-direction:column;gap:12px}
+.w5-pila-4{display:flex;flex-direction:column;gap:16px}
+.w5-pila-5{display:flex;flex-direction:column;gap:24px}
+.w5-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.w5-linea{height:1px;background:var(--cl-linea);border:0;margin:0}
+.w5-tarjeta{background:var(--cl-fondo);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);padding:16px}
+.w5-tarjeta--gris{background:var(--cl-superficie);border-color:transparent}
+.w5-tarjeta--tinta{border-color:#000}
+.w5-tarjeta--12{padding:12px}
+.w5-ico-verde{color:var(--cl-color-marca-verde-trebol)}
+.w5-enlace{color:var(--cl-texto-verde);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.w5-enlace--12{font-size:12px;line-height:17px}
+.w5-enlace.is-inactivo{color:var(--cl-texto-3);text-decoration:none}
+
+/* Chips de naturaleza del dato: «Regla legal» y «Supuesto» (12/17, esquina ganadora) */
+.w5-chip{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:var(--cl-forma-esquina-s);font:500 12px/17px var(--cl-tipografia-familia-sans);white-space:nowrap;vertical-align:1px;flex:none}
+.w5-chip--legal{border:1px solid #000;color:#000;background:transparent}
+.w5-chip--supuesto{background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-800)}
+.cl-negativo .w5-chip--legal,.w5-negra .w5-chip--legal{border-color:#fff;color:#fff}
+.w5-chip--ia{background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-800)}
+.w5-chip--tinta{background:#000;color:#fff}
+
+/* 1. Riel del modo enfoque ---------------------------------------------- */
+.w-riel a.w5-riel__crear{background:#000;color:#fff;border-radius:50%;box-shadow:0 0 0 2px var(--cl-color-neutro-300);margin-bottom:8px}
+.w-riel a.w5-riel__crear .cl-icono{color:#fff}
+.w5-riel-sep{width:32px;height:1px;background:var(--cl-linea);margin:4px 0}
+
+/* 2. Cabecera del asistente --------------------------------------------- */
+.w5-cab-titulo{font-size:20px;line-height:25px;font-weight:600;letter-spacing:-.01em}
+.w5-btn-ia{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 10px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-radio-pildora);background:var(--cl-fondo);font:600 16px/1 var(--cl-tipografia-familia-sans);color:var(--cl-texto);white-space:nowrap}
+.w5-btn-ia .cl-icono{width:20px;height:20px}
+.w5-btn-ia small{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.w5-cab-acciones .cl-btn--texto{min-height:40px}
+
+/* 3. Columna de pasos ---------------------------------------------------- */
+.w5-borrador{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--cl-linea)}
+.w5-borrador__nombre{font-size:16px;line-height:24px;font-weight:600}
+.w5-mini{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-400);flex:none}
+.w5-mini--56{width:56px;height:56px}
+.w5-pasos{display:flex;flex-direction:column;gap:4px}
+.w5-paso{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:center;height:48px;padding:0 12px;border:1px solid transparent;border-radius:var(--cl-forma-esquina-s);font-size:16px;line-height:24px;color:var(--cl-texto-2);text-decoration:none}
+.w5-paso__m{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--cl-color-neutro-400);font:500 12px/1 var(--cl-tipografia-familia-mono);color:var(--cl-texto-2)}
+.w5-paso__m .cl-icono{width:14px;height:14px}
+.w5-paso.is-hecho{color:var(--cl-texto)}
+.w5-paso.is-hecho .w5-paso__m{background:var(--cl-color-marca-verde-trebol);border-color:var(--cl-color-marca-verde-trebol);color:#000}
+.w5-paso.is-actual{background:var(--cl-fondo);border-color:var(--cl-linea);color:var(--cl-texto);font-weight:600}
+.w5-paso.is-actual .w5-paso__m{background:#000;border-color:#000;color:#fff}
+.w5-pasos__pie{margin-top:auto;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-pasos__pie b{font-weight:600;color:var(--cl-texto)}
+
+/* 4. Formulario ----------------------------------------------------------- */
+.w-crear__form.w5-desplaza{overflow:visible}
+.w5-form{width:640px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.w5-form--696{width:696px}
+.w5-encabezado{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.w5-encabezado h2{font-size:28px;line-height:32px;font-weight:600;letter-spacing:-.02em}
+.w5-encabezado p{font-size:16px;line-height:24px;color:var(--cl-texto-2)}
+.w5-h3{font-size:20px;line-height:25px;font-weight:600;letter-spacing:-.01em}
+.w5-h4{font-size:16px;line-height:24px;font-weight:600}
+.w5-cupo{display:flex;align-items:center;gap:8px;font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-cupo .cl-icono{width:20px;height:20px;color:var(--cl-texto)}
+.w5-reglas{display:grid;grid-template-columns:40px minmax(0,1fr);gap:16px;align-items:start}
+.w5-vinetas{display:flex;flex-direction:column;gap:4px;font-size:16px;line-height:24px}
+.w5-vinetas li{position:relative;padding-left:16px}
+.w5-vinetas li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:#000}
+.w5-campo-cab{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.w5-contador{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.w5-entrada-valor{font-size:16px;line-height:24px;flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.w5-area{display:block;min-height:120px;padding:12px 16px;border:1px solid var(--cl-linea-control);border-radius:var(--cl-forma-radio-s);font-size:16px;line-height:24px}
+.w5-fila-campos{display:grid;gap:24px}
+.w5-fila-campos--416{grid-template-columns:416px 200px}
+.w5-fila-campos--308{grid-template-columns:308px 308px}
+
+/* Fotos */
+.w5-soltar{display:flex;align-items:center;gap:16px;height:72px;padding:0 16px;border:1.5px dashed var(--cl-color-neutro-400);border-radius:var(--cl-forma-esquina-m);color:var(--cl-texto-2);font-size:16px;line-height:24px}
+.w5-soltar .cl-btn{margin-left:auto;min-height:40px;padding:0 16px}
+.w5-rejilla{display:grid;grid-template-columns:repeat(4,148px);gap:16px}
+.w5-foto{position:relative;width:148px;height:148px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-neutro-100);display:grid;place-items:center;color:var(--cl-color-neutro-400)}
+.w5-foto .cl-icono{width:32px;height:32px}
+.w5-foto__portada{position:absolute;left:8px;bottom:8px;height:24px;padding:0 8px;display:inline-flex;align-items:center;border-radius:var(--cl-forma-esquina-s);background:#000;color:#fff;font:500 12px/17px var(--cl-tipografia-familia-sans)}
+.w5-foto__quitar{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;background:#fff;border:1px solid var(--cl-linea);display:grid;place-items:center;padding:0;color:#000}
+.w5-foto__quitar .cl-icono{width:14px;height:14px}
+.w5-foto--agregar{background:var(--cl-fondo);border:1.5px dashed var(--cl-color-neutro-400);color:var(--cl-texto);font-size:16px;line-height:24px;align-content:center;gap:4px;justify-items:center}
+.w5-foto--agregar .cl-icono{width:24px;height:24px}
+.w5-foto--vacia{background:var(--cl-fondo);border:1.5px dashed var(--cl-color-neutro-200)}
+.w5-video{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:12px 12px 12px 16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.w5-video__mini{width:48px;height:85px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-100);display:grid;place-items:center;color:var(--cl-color-neutro-400)}
+
+/* Segmentado de cantidad */
+.w5-seg{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:4px;border-radius:var(--cl-forma-radio-pildora);background:var(--cl-superficie-2)}
+.w5-seg button{height:40px;border:0;border-radius:var(--cl-forma-radio-pildora);background:transparent;font:500 16px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.w5-seg button[aria-selected="true"]{background:#000;color:#fff}
+.w5-seg--texto button{font:600 16px/1 var(--cl-tipografia-familia-sans)}
+.w5-seg--texto button[aria-selected="true"]{background:var(--cl-fondo);color:var(--cl-texto);box-shadow:var(--cl-sombra-1)}
+
+/* Error de campo: borde rojo de 2 px */
+.cl-campo.is-error .cl-entrada.w5-entrada-error{border-width:2px;box-shadow:none}
+
+/* Tarjetas de opción con radio */
+.w5-opciones{display:grid;grid-template-columns:repeat(2,308px);gap:24px}
+.w5-opcion{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:start;padding:12px 16px;border:1px solid var(--cl-linea-control);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.w5-opcion.is-elegida{border:2px solid #000;padding:11px 15px}
+.w5-radio{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--cl-linea-control);display:grid;place-items:center;margin-top:0}
+.w5-opcion.is-elegida .w5-radio{border-color:#000;background:#000}
+.w5-opcion.is-elegida .w5-radio::after{content:"";width:10px;height:10px;border-radius:50%;background:#fff}
+.w5-opcion__t{font-size:16px;line-height:24px;font-weight:600}
+.w5-opcion__d{font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+
+/* Calendario de dos meses (R9) */
+.w5-cal{position:relative;display:grid;grid-template-columns:304px 304px;gap:32px}
+.w5-cal__flecha{position:absolute;top:-4px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--cl-linea);background:var(--cl-fondo);padding:0;color:var(--cl-texto)}
+.w5-cal__flecha:disabled{color:var(--cl-texto-3);border-color:var(--cl-color-neutro-100)}
+.w5-cal__flecha--izq{left:0}
+.w5-cal__flecha--der{right:0}
+.w5-mes__titulo{height:32px;display:block;text-align:center;padding-top:4px;font-size:16px;line-height:24px;font-weight:600;margin-bottom:12px}
+.w5-dias{display:grid;grid-template-columns:repeat(7,40px);gap:4px;justify-content:space-between}
+.w5-dias span{height:40px;display:grid;place-items:center;font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-3);border-radius:var(--cl-forma-esquina-s)}
+.w5-dias .w5-sem{height:24px;font:400 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.w5-dias .is-disp{border:1px solid #000;color:#000}
+.w5-dias .is-elegida{background:#000;color:#fff;border:1px solid #000}
+.w5-leyenda{display:flex;gap:24px;font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-leyenda span{display:inline-flex;align-items:center;gap:8px}
+.w5-leyenda i{width:20px;height:20px;border-radius:5px 0 5px 5px;display:inline-block}
+.w5-leyenda .l-disp{border:1px solid #000}
+.w5-leyenda .l-eleg{background:#000}
+.w5-leyenda .l-no{background:var(--cl-color-neutro-100)}
+
+/* Datos (etiqueta arriba, valor abajo) */
+.w5-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.w5-dl--una{grid-template-columns:1fr}
+.w5-dl dt{font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-dl dd{margin:2px 0 0;font-size:16px;line-height:24px}
+.w5-dl dd.w5-dato{font-size:14px;line-height:20px}
+
+/* Lista de documentos y carga (R10) */
+.w5-docs{display:grid;grid-template-columns:260px 412px;gap:24px;align-items:start}
+.w5-doc{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;min-height:88px;padding:12px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.w5-doc.is-elegido{background:var(--cl-superficie);border-color:#000}
+.w5-doc.is-error{border-color:var(--cl-color-funcional-error)}
+.w5-doc__estado{display:flex;align-items:center;gap:4px;font-size:12px;line-height:17px;font-weight:500}
+.w5-doc__estado .cl-icono{width:16px;height:16px}
+.w5-archivo{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.w5-archivo__nombre{font-weight:600;font-size:16px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w5-archivo .cl-btn--texto{min-height:32px;padding:0 6px;font-size:16px}
+.w5-pdf{height:200px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);display:grid;place-items:center}
+.w5-pdf__hoja{width:136px;height:176px;background:#fff;border:1px solid var(--cl-linea);padding:14px 12px;display:flex;flex-direction:column;gap:7px}
+.w5-pdf__hoja i{display:block;height:5px;border-radius:3px;background:var(--cl-color-neutro-200)}
+.w5-lectura{border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);padding:16px;display:flex;flex-direction:column;gap:12px}
+.w5-coincide{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-verde)}
+.w5-coincide .cl-icono{width:16px;height:16px}
+.w5-soltar-grande{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:180px;padding:24px;border:1.5px dashed var(--cl-color-neutro-400);border-radius:var(--cl-forma-esquina-m);text-align:center;color:var(--cl-texto-2);font-size:16px;line-height:24px}
+.w5-soltar-grande.is-error{border:2px solid var(--cl-color-funcional-error)}
+.w5-error{display:flex;align-items:flex-start;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-color-funcional-error)}
+.w5-error .cl-icono{width:16px;height:16px}
+
+/* Barra de acciones */
+.w5-barra-ayuda{font-size:12px;line-height:17px;color:var(--cl-texto-2);text-align:right}
+.w5-barra .cl-btn{min-width:160px}
+.w5-total-barra{display:flex;align-items:baseline;gap:12px}
+
+/* 5. Simulador ------------------------------------------------------------ */
+.w-crear__sim.w5-sim{padding:16px;gap:12px}
+.w5-sim__cab{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.w5-sim__cab h2{font-size:20px;line-height:25px;font-weight:600;letter-spacing:-.01em}
+.w5-sim__cab p{font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-des{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start}
+.w5-des__et{font-size:16px;line-height:24px;display:flex;align-items:center;flex-wrap:wrap;gap:0 6px}
+.w5-des__base{grid-column:1/-1;font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w5-des__cifra{grid-column:2;grid-row:1;min-width:112px;text-align:right;font:500 14px/24px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.w5-des--total{padding-top:8px;border-top:1px solid var(--cl-linea)}
+.w5-des--total .w5-des__et{font-weight:600}
+.w5-des--total .w5-des__cifra{font-weight:500}
+.w5-des.is-vacio .w5-des__cifra{color:var(--cl-texto-3)}
+.w5-estado{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px;font-weight:600}
+.w5-estado .cl-icono{width:20px;height:20px}
+.w5-estado.is-gris{color:var(--cl-texto-2);font-weight:400}
+.w5-negra{background:#000;color:#fff;border-radius:var(--cl-forma-esquina-m);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.w5-negra__rotulo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:#fff}
+.w5-negra__cifra{font:500 28px/32px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.w5-negra .w5-des__base{color:var(--cl-color-neutro-300)}
+.w5-negra__nota{font-size:12px;line-height:17px;color:var(--cl-color-neutro-300);padding-top:8px;border-top:1px solid var(--cl-color-neutro-700)}
+.w5-negra .is-vacio .w5-des__cifra,.w5-negra__cifra.is-vacio{color:var(--cl-color-neutro-500)}
+.w5-escenarios{display:grid;grid-template-columns:168px 168px;gap:8px}
+.w5-esc{border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);padding:12px;display:flex;flex-direction:column}
+.w5-esc__t{font-size:16px;line-height:24px;font-weight:600;white-space:nowrap}
+.w5-esc__sub{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.w5-esc__et{font-size:12px;line-height:17px;color:var(--cl-texto-2);margin-top:8px}
+.w5-esc__cifra{font:500 16px/24px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.w5-esc__pie{font-size:12px;line-height:17px;color:var(--cl-texto-2);margin-top:4px}
+.w5-esc.is-vacio .w5-esc__cifra{color:var(--cl-texto-3)}
+.w5-nota{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:12px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);font-size:12px;line-height:17px}
+.w5-nota .cl-icono{width:20px;height:20px}
+.w5-cuentas-gris{display:grid;place-items:center;min-height:96px;padding:16px 24px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);font-size:16px;line-height:24px;color:var(--cl-texto-2);text-align:center}
+.w5-calc{display:flex;flex-direction:column;gap:8px}
+.w5-calc__t{font-size:16px;line-height:24px;font-weight:600}
+
+/* 6. Mesa sin asistente (Enviado y modo corrección) ---------------------- */
+.w5-centro{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:64px 32px 32px}
+.w5-exito{width:560px;display:flex;flex-direction:column;gap:24px}
+.w5-exito__ico{width:64px;height:64px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-marca-verde-trebol);color:#000;display:grid;place-items:center}
+.w5-exito__ico .cl-icono{width:32px;height:32px}
+
+/* 7. R13 · línea de tiempo --------------------------------------------- */
+.w5-rifa-cab{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px}
+.w5-rifa-cab h2{font-size:20px;line-height:25px;font-weight:600;letter-spacing:-.01em}
+.w5-tl{display:flex;flex-direction:column}
+.w5-tl__paso{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;column-gap:16px;padding-bottom:24px;min-height:64px}
+.w5-tl__paso:last-child{padding-bottom:0;min-height:0}
+.w5-tl__paso::before{content:"";position:absolute;left:11px;top:26px;bottom:2px;width:2px;background:var(--cl-color-marca-verde-trebol)}
+.w5-tl__paso:last-child::before{display:none}
+.w5-tl__paso.c-punteado::before{background:none;border-left:2px dotted var(--cl-color-neutro-300);width:0}
+.w5-tl__marca{width:24px;height:24px;display:grid;place-items:center}
+.w5-tl__marca i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%}
+.is-hecho .w5-tl__marca i{background:var(--cl-color-marca-verde-trebol);color:#000}
+.is-hecho .w5-tl__marca .cl-icono{width:12px;height:12px}
+.is-pendiente .w5-tl__marca i{border:2px solid var(--cl-color-neutro-400);background:#fff}
+.is-desvio .w5-tl__marca i{background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-600)}
+.is-desvio .w5-tl__marca .cl-icono{width:14px;height:14px}
+.is-actual .w5-tl__marca i{width:24px;height:24px;background:#000;box-shadow:0 0 0 2px #fff,0 0 0 4px #000}
+.is-actual .w5-tl__marca i::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.w5-tl__titulo{font-size:16px;line-height:24px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.is-actual .w5-tl__titulo{font-weight:600}
+.is-pendiente .w5-tl__titulo{color:var(--cl-texto-2)}
+.w5-tl__nota{font-size:12px;line-height:17px;color:var(--cl-texto-2);margin-top:2px}
+.w5-tl__fecha{font:500 12px/24px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);white-space:nowrap}
+.is-actual .w5-tl__fecha{color:var(--cl-texto)}
+.w5-ahora{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:var(--cl-forma-esquina-s);background:#000;color:#fff;font:500 12px/17px var(--cl-tipografia-familia-sans)}
+.w5-tl__detalle{grid-column:2/4;margin-top:12px}
+.w5-detalle{border:1px solid #000;border-radius:var(--cl-forma-esquina-m);padding:24px;display:flex;flex-direction:column;gap:16px}
+.w5-detalle--16{padding:16px}
+.w5-pago{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+.w5-sello{border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);padding:16px;display:flex;flex-direction:column;gap:12px}
+.w5-sello__fila{display:grid;grid-template-columns:20px minmax(0,1fr);gap:12px;align-items:start;font-size:16px;line-height:24px}
+.w5-sello__fila .cl-icono{width:20px;height:20px;margin-top:2px;color:var(--cl-texto-verde)}
+
+/* 390: barra inferior fija */
+.w5-barra-movil{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 16px 16px;border-top:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.w5-barra-movil .cl-btn{width:100%}
+.w-movil .w5-tl__paso{grid-template-columns:24px minmax(0,1fr) auto;column-gap:12px}
+.w-movil .w5-tl__detalle{grid-column:2/4}
+.w5-sin{white-space:nowrap}
+.w5-des__base .w5-chip{margin-right:6px}
+.w-crear__form.w5-form-r7{padding:24px 48px}
+.w5-pie > .w5-chip:first-child,p > .w5-chip:first-child{margin-right:6px}
+.w-crear__form.w5-form-ancho{padding:32px 24px}
+a.w5-doc{text-decoration:none;color:var(--cl-texto)}
+.w5-pdf--160{height:168px}
+.w5-pdf--160 .w5-pdf__hoja{height:144px;width:112px}
+.w5-calc .w5-des__cifra{min-width:0}
+.w5-calc{gap:6px}
+.w5-r12 .cl-casilla{padding-block:6px;min-height:40px}
+.w-crear__sim.w5-sim--r12{gap:10px}
+.w5-sim--r12 .w5-calc{gap:4px}
+.w5-sim--r12 .w5-des--total{padding-top:6px}
+
+/* 8. R8 · Panel «Cómo se calcula» en la columna del simulador ------------- */
+.w-crear__sim.w5-calcpanel{gap:16px}
+.w5-calcpanel__cab{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.w5-calcpanel__cab .cl-btn{min-height:40px;padding:0 16px}
+.w5-seg--2{grid-template-columns:repeat(2,1fr)}
+.w5-seg--2 button{font-size:16px;white-space:nowrap}
+.w5-calcpanel__filas{gap:8px}
+.w5-calcpanel__filas .w5-des{min-height:32px}
+.w5-calcpanel__filas .w5-des--total{padding-top:8px;margin-top:4px}
+
+/* 9. R10 · Error de tamaño y modo corrección --------------------------- */
+.w5-rojo{color:var(--cl-color-funcional-error)}
+.w5-soltar__ico{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie);color:var(--cl-texto)}
+.w5-soltar-grande .cl-btn{min-height:40px;padding:0 16px}
+.w-riel a.w5-riel__crear--libre{box-shadow:none}
+.w5-corr{flex:1;min-height:0;overflow:hidden;display:flex;justify-content:center;padding:32px 32px 24px}
+.w5-corr__contenido{width:736px;display:flex;flex-direction:column;gap:24px}
+.w5-corr .cl-aviso{border-radius:var(--cl-forma-esquina-m)}
+.w5-docs--452{grid-template-columns:260px 452px}
+.w5-doc--corregir{border:2px solid #000;padding:11px;background:var(--cl-superficie)}
+.w5-corr__barra{flex:none;height:80px;border-top:1px solid var(--cl-linea);background:var(--cl-fondo);display:flex;justify-content:center}
+.w5-corr__barra-in{width:736px;display:flex;align-items:center;justify-content:flex-end;gap:24px}
+.w5-corr__barra-in .cl-btn{min-width:160px}

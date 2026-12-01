@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R27 · Asistente del rifador · Creando la rifa · 1440</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="clover.css">
+<link rel="stylesheet" href="clover-fuentes.css">
+<link rel="stylesheet" href="extra.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cl-app w-lienzo" style="width: 1440px; height: 1600px; overflow: hidden; position: relative">
+<section class="w-mesa" aria-label="R27 Asistente de Clover">
+  <nav class="cl-menu-lateral" aria-label="Menú del rifador">
+    <img class="cl-menu-lateral__logo" src="clover_horizontal_positivo_sinfondo.svg" alt="Clover">
+    <a class="w-menu__crear" href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H20.5V17.5A3 3 0 0 1 17.5 20.5H6.5A3 3 0 0 1 3.5 17.5V6.5A3 3 0 0 1 6.5 3.5Z"/><path d="M12 8V16M8 12H16"/></g></svg>Crear rifa</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 3.5L20.5 10.5V20.5H14.5V15H9.5V20.5H3.5Z"/></g></svg>Inicio</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6H20.5M9.5 12H20.5M9.5 18H20.5"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></g></svg>Mis rifas</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A3 3 0 0 1 6.5 4H20.5V14A3 3 0 0 1 17.5 17H10L6 20.5V17A2.5 2.5 0 0 1 3.5 14.5Z"/></g></svg>Mensajes<span class="cl-menu-lateral__cuenta">8</span></a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5C4.5 16.5 7.8 14.5 12 14.5C16.2 14.5 19.5 16.5 19.5 20.5"/></g></svg>Perfil</a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Contenido</span>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.0 5H16.5V16.5A2.5 2.5 0 0 1 14.0 19H5.0A2.5 2.5 0 0 1 2.5 16.5V7.5A2.5 2.5 0 0 1 5.0 5Z"/><path d="M16.5 10L21.5 7V17L16.5 14"/></g></svg>Videos</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A3 3 0 0 1 6.5 4H20.5V14A3 3 0 0 1 17.5 17H10L6 20.5V17A2.5 2.5 0 0 1 3.5 14.5Z"/><path d="M9.9 8.6A2.3 2.3 0 1 1 12.9 10.8C12.3 11.1 12 11.5 12 12.1"/><circle cx="12" cy="14.1" r="1" fill="currentColor" stroke="none"/></g></svg>Preguntas<span class="cl-menu-lateral__cuenta">4</span></a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Herramientas</span>
+    <a href="#" aria-current="page"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg>Asistente de Clover</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5L5 13.5H11.5L10.5 21.5L19 10H12.5Z"/></g></svg>Respuestas automáticas</a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Cuenta</span>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12A8 8 0 1 0 6.3 6.3"/><path d="M6.3 2.8V6.3H2.8"/><path d="M12 7.5V12L15 14"/></g></svg>Historial y cuenta</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4L21 9.5Z"/><path d="M6 12.5V17M10 12.5V17M14 12.5V17M18 12.5V17M3 20.5H21"/></g></svg>Datos bancarios</a>
+    <p class="w-menu__cupo">Te queda <b>1</b> rifa en noviembre</p>
+    <div class="cl-menu-lateral__usuario">
+      <span class="cl-avatar cl-avatar--s cl-avatar--rifador" aria-hidden="true">MV</span>
+      <div class="w-menu__nombre">Motos del Valle S.A.S.<span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.35 2.06L20.35 5.06Q20.42 5.09 20.49 5.13Q20.55 5.16 20.61 5.21Q20.67 5.26 20.73 5.31Q20.78 5.37 20.82 5.43Q20.87 5.49 20.9 5.56Q20.93 5.63 20.95 5.7Q20.98 5.77 20.99 5.85Q21 5.92 21 6L21 11.5Q21 19.25 12.3 21.95Q12.26 21.97 12.22 21.97Q12.19 21.98 12.15 21.99Q12.11 21.99 12.08 22Q12.04 22 12 22Q11.96 22 11.92 22Q11.89 21.99 11.85 21.99Q11.81 21.98 11.78 21.97Q11.74 21.97 11.7 21.95Q3 19.25 3 11.5L3 6Q3 5.92 3.01 5.85Q3.02 5.77 3.05 5.7Q3.07 5.63 3.1 5.56Q3.13 5.49 3.18 5.43Q3.22 5.37 3.27 5.31Q3.33 5.26 3.39 5.21Q3.45 5.16 3.51 5.13Q3.58 5.09 3.65 5.06L11.65 2.06Q11.69 2.05 11.73 2.04Q11.78 2.02 11.82 2.02Q11.87 2.01 11.91 2Q11.96 2 12 2Q12.04 2 12.09 2Q12.13 2.01 12.18 2.02Q12.22 2.02 12.27 2.04Q12.31 2.05 12.35 2.06ZM5 6.69L12 4.07L19 6.69L19 11.5Q19 17.65 12 19.95Q5 17.65 5 11.5L5 6.69ZM9.19 11.48L10.96 13.17L14.86 8.92Q14.93 8.85 15.01 8.79Q15.09 8.73 15.18 8.69Q15.27 8.65 15.36 8.63Q15.46 8.6 15.56 8.6Q15.66 8.6 15.75 8.61Q15.85 8.63 15.94 8.66Q16.04 8.69 16.12 8.75Q16.2 8.8 16.28 8.86Q16.31 8.9 16.35 8.93Q16.38 8.97 16.41 9.01Q16.44 9.05 16.46 9.09Q16.49 9.13 16.51 9.18Q16.53 9.22 16.54 9.27Q16.56 9.32 16.57 9.36Q16.58 9.41 16.59 9.46Q16.6 9.51 16.6 9.56Q16.6 9.61 16.6 9.66Q16.6 9.71 16.59 9.75Q16.58 9.8 16.57 9.85Q16.56 9.9 16.54 9.94Q16.52 9.99 16.5 10.03Q16.48 10.08 16.45 10.12Q16.43 10.16 16.4 10.2Q16.37 10.24 16.34 10.28L11.74 15.28Q11.74 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.29 11.73 15.29Q11.73 15.29 11.73 15.29Q11.72 15.29 11.72 15.29Q11.72 15.29 11.72 15.29Q11.69 15.33 11.65 15.36Q11.61 15.39 11.57 15.42Q11.53 15.45 11.49 15.47Q11.45 15.5 11.4 15.52Q11.36 15.54 11.31 15.55Q11.26 15.57 11.22 15.58Q11.17 15.59 11.12 15.59Q11.07 15.6 11.02 15.6Q10.97 15.6 10.92 15.6Q10.87 15.59 10.82 15.58Q10.78 15.58 10.73 15.56Q10.68 15.55 10.64 15.53Q10.59 15.51 10.55 15.49Q10.5 15.47 10.46 15.44Q10.42 15.42 10.38 15.39Q10.34 15.36 10.31 15.32L7.81 12.92Q7.77 12.89 7.74 12.85Q7.71 12.81 7.68 12.77Q7.65 12.73 7.63 12.69Q7.6 12.65 7.58 12.6Q7.56 12.56 7.55 12.51Q7.53 12.46 7.52 12.42Q7.51 12.37 7.51 12.32Q7.5 12.27 7.5 12.22Q7.5 12.17 7.5 12.12Q7.51 12.07 7.52 12.02Q7.52 11.98 7.54 11.93Q7.55 11.88 7.57 11.84Q7.59 11.79 7.61 11.75Q7.63 11.7 7.66 11.66Q7.68 11.62 7.71 11.58Q7.74 11.54 7.78 11.51Q7.85 11.44 7.93 11.38Q8.01 11.32 8.1 11.28Q8.19 11.24 8.28 11.22Q8.38 11.2 8.48 11.2Q8.58 11.2 8.68 11.22Q8.77 11.23 8.86 11.27Q8.96 11.3 9.04 11.36Q9.12 11.41 9.19 11.48Z"/></svg>Rifador verificado</span></div>
+    </div>
+  </nav>
+  <div class="w-area">
+    <header class="w-cabecera">
+      <div class="w-cabecera__texto">
+        <span class="w-cabecera__migas">Asistente de Clover</span>
+        <div class="w7-titulo-ia"><h1 class="w-cabecera__titulo">Asistente de Clover</h1><span class="w7-etiqueta-ia">Inteligencia artificial</span></div>
+      </div>
+      <div class="w-cabecera__acciones"><button class="cl-btn-icono" type="button" aria-label="Más opciones"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g></svg></button></div>
+    </header>
+    <div class="w7-r27">
+      <section class="w7-r27__conv" aria-label="Conversación con el asistente">
+        <div class="w7-franja"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 7.39L11.66 6.2Q11.11 4.29 9.2 3.74Q7.76 3.33 6.46 4.05Q5.15 4.77 4.74 6.2Q4.33 7.64 5.05 8.94Q5.4 9.58 5.92 10L3 10Q2.9 10 2.8 10.02Q2.71 10.04 2.62 10.08Q2.53 10.11 2.44 10.17Q2.36 10.22 2.29 10.29Q2.22 10.36 2.17 10.44Q2.11 10.53 2.08 10.62Q2.04 10.71 2.02 10.8Q2 10.9 2 11Q2 11.1 2.02 11.2Q2.04 11.29 2.08 11.38Q2.11 11.47 2.17 11.56Q2.22 11.64 2.29 11.71Q2.36 11.78 2.44 11.83Q2.53 11.89 2.62 11.92Q2.71 11.96 2.8 11.98Q2.9 12 3 12L3.1 12Q3 12.45 3 13L3 18.5Q3 21.5 6 21.5L18 21.5Q21 21.5 21 18.5L21 12Q21.1 12 21.2 11.98Q21.29 11.96 21.38 11.92Q21.47 11.89 21.56 11.83Q21.64 11.78 21.71 11.71Q21.78 11.64 21.83 11.56Q21.89 11.47 21.92 11.38Q21.96 11.29 21.98 11.2Q22 11.1 22 11Q22 10.9 21.98 10.8Q21.96 10.71 21.92 10.62Q21.89 10.53 21.83 10.44Q21.78 10.36 21.71 10.29Q21.64 10.22 21.56 10.17Q21.47 10.11 21.38 10.08Q21.29 10.04 21.2 10.02Q21.1 10 21 10L18.11 10Q18.93 9.34 19.26 8.2Q19.67 6.76 18.95 5.46Q18.23 4.15 16.8 3.74Q15.36 3.33 14.06 4.05Q12.75 4.77 12.34 6.2L12 7.39ZM10.54 9.54L9.74 6.76Q9.49 5.91 8.64 5.66Q8.01 5.48 7.43 5.8Q6.85 6.12 6.66 6.76Q6.48 7.39 6.8 7.97Q7.12 8.55 7.76 8.74L10.54 9.54ZM16.24 8.74L13.46 9.54L14.26 6.76Q14.45 6.12 15.03 5.8Q15.61 5.48 16.24 5.66Q16.88 5.85 17.2 6.43Q17.52 7.01 17.34 7.64Q17.09 8.49 16.24 8.74ZM11 12L11 19.5L6 19.5Q5 19.5 5 18.5L5 13Q5 12 6 12L11 12ZM13 19.5L18 19.5Q19 19.5 19 18.5L19 12L13 12L13 19.5Z"/></svg><span class="w7-franja__texto"><span class="w7-fuerte w7-corta">Creando: Moto Yamaha MT-03 2027</span><span class="w7-mono-pie">Paso 4 de 6 · Evidencias</span></span><button class="cl-btn cl-btn--secundario" type="button">Ir al paso</button></div>
+        <div class="w7-r27__hilo">
+          <div class="w7-r27__ancho">
+            <span class="cl-chat__dia">Hoy · 10/11/2026</span>
+            <div class="cl-burbuja cl-burbuja--asistente">
+              <span class="cl-burbuja__autor"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg>Asistente de Clover · Inteligencia artificial</span>
+              <p>Hola. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a crear tu rifa y tus videos. Puedo equivocarme: revisa lo que te sugiero. No cambio nada sin que lo confirmes.</p>
+            </div>
+            <div class="cl-chips" style="flex-wrap:wrap" role="group" aria-label="Preguntas de inicio"><button class="cl-chip">Explícame la regla del <span class="w7-d">40</span>&nbsp;%</button><button class="cl-chip">Redacta la descripción</button><button class="cl-chip">Lee mi factura</button><button class="cl-chip">¿Qué me falta?</button></div>
+            <div class="cl-burbuja cl-burbuja--propia">Redacta la descripción.</div>
+            <div class="cl-burbuja cl-burbuja--asistente">
+              <span class="cl-burbuja__autor"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg>Asistente de Clover · Inteligencia artificial</span>
+              <p style="margin-bottom:12px">Esta es una propuesta con los datos de tu rifa. Revísala:</p>
+              <div class="w7-tarjeta-sug">
+                <span class="cl-campo__etiqueta w7-fuerte">Sugerencia · Descripción del premio</span>
+                <p>Moto Yamaha MT-03 2027, nueva, <span class="w7-d">0</span> kilómetros. Se entrega matriculada a nombre de quien gane, con SOAT por un año y garantía de fábrica. Factura a nombre de Motos del Valle S.A.S. Valor del premio: <span class="w7-d">$ 32.000.000</span>. Entrega en nuestra sede de Cali.</p>
+                <div class="cl-grupo-botones"><button class="cl-btn" type="button">Aplicar a la descripción</button><button class="cl-btn cl-btn--texto" type="button">Otra versión</button><button class="cl-btn cl-btn--texto" type="button"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.0 8.5H20.5V18.0A2.5 2.5 0 0 1 18.0 20.5H11.0A2.5 2.5 0 0 1 8.5 18.0V11.0A2.5 2.5 0 0 1 11.0 8.5Z"/><path d="M15.5 8.5V3.5H6A2.5 2.5 0 0 0 3.5 6V13A2.5 2.5 0 0 0 6 15.5H8.5"/></g></svg>Copiar</button></div>
+              </div>
+            </div>
+            <div class="cl-burbuja cl-burbuja--propia"><span class="w7-adjunto"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L16.5 19.5L14 21L12 19.5L10 21L7.5 19.5L5 21Z"/><path d="M8.5 8H15.5M8.5 12H15.5M8.5 16H12"/></g></svg><span class="w7-mono-pie" style="color:#fff">factura-mt03.pdf · 1 página · 820 KB</span></span>Lee mi factura.</div>
+            <div class="cl-burbuja cl-burbuja--asistente">
+              <span class="cl-burbuja__autor"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg>Asistente de Clover · Inteligencia artificial</span>
+              <p style="margin-bottom:12px">Leí la factura. Confirma que estos datos estén bien antes de usarlos:</p>
+              <div class="w7-datos"><span>Vendedor</span><span>Distribuidora de motos (marcador)</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Leído</span><span>A nombre de</span><span>Motos del Valle S.A.S. · NIT 900.000.000-0</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Coincide con tu cuenta</span><span>Producto</span><span>Yamaha MT-03 2027</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Coincide con tu rifa</span><span>Estado</span><span>Nueva, 0 kilómetros</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Cumple la regla</span><span>Fecha</span><span class="w7-mono" style="font-size:14px">05/11/2026</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Leído</span><span>Valor con IVA</span><span class="w7-mono" style="font-size:14px">$ 32.000.000</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg>Coincide con tu rifa</span><span>Serial (VIN)</span><span class="w7-mono" style="font-size:14px">000000000000000?0</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L21.5 20H2.5Z"/><path d="M12 9.5V13.5"/><circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/></g></svg>Revisar</span><span>Número de motor</span><span class="w7-mono" style="font-size:14px">000000?00</span><span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L21.5 20H2.5Z"/><path d="M12 9.5V13.5"/><circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/></g></svg>Revisar</span></div>
+              <p style="margin:12px 0">No pude leer bien el serial ni el número de motor: esa parte de la foto está borrosa. Compáralos con la moto o sube una foto más nítida.</p>
+              <div class="cl-grupo-botones"><button class="cl-btn" type="button">Usar estos datos</button><button class="cl-btn cl-btn--secundario" type="button">Corregir un dato</button><button class="cl-btn cl-btn--texto" type="button">Subir otra foto</button></div>
+            </div>
+          </div>
+        </div>
+        <p class="w7-r27__pie w7-pie">El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación.</p>
+        <div class="w7-r27__redactar">
+        <div class="w7-redactar">
+          <button class="cl-btn-icono" type="button" aria-label="Adjuntar"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5L12 19.5A5 5 0 0 1 5 12.5L12.5 5A3.5 3.5 0 0 1 17.5 10L10 17.5A2 2 0 0 1 7.2 14.7L14 8"/></g></svg></button>
+          <label class="cl-entrada"><textarea style="height:72px" placeholder="Pregúntale al asistente" aria-label="Pregúntale al asistente"></textarea></label>
+          <button class="cl-btn" type="button" disabled><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10.5 13.5M21 3L14.5 21L10.5 13.5L3 9.5Z"/></g></svg>Enviar</button>
+        </div>
+        </div>
+      </section>
+      <aside class="w7-r27__lado" aria-label="Lo que falta y sugerencias">
+        <section class="w7-falta" aria-label="Lo que falta">
+          <h2 class="cl-h3">Lo que falta</h2>
+          <p>Llevas 4 de 7. Esto es lo que falta para enviar la rifa a revisión:</p>
+          <div class="cl-progreso"><div class="cl-progreso__barra" style="height:6px"><span style="--valor:57%"></span></div><div class="cl-progreso__texto"><span>4 de 7 listos</span></div></div>
+          <div>
+            <div class="w7-pendiente"><svg class="cl-icono cl-icono--20 w7-ok" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5L11 15.5L16.5 9.5"/></g></svg><span>Premio, fotos y video</span><b>Listo</b></div>
+            <div class="w7-pendiente"><svg class="cl-icono cl-icono--20 w7-ok" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5L11 15.5L16.5 9.5"/></g></svg><span>Números y precio: <span class="w7-d">1.000</span> boletos a <span class="w7-d">$ 80.000</span></span><b>Listo</b></div>
+            <div class="w7-pendiente"><svg class="cl-icono cl-icono--20 w7-ok" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5L11 15.5L16.5 9.5"/></g></svg><span>Sorteo: <span class="w7-d">15/01/2027 · 23:00</span> · Lotería de Medellín</span><b>Listo</b></div>
+            <div class="w7-pendiente"><svg class="cl-icono cl-icono--20 w7-ok" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5L11 15.5L16.5 9.5"/></g></svg><span>Factura</span><b>Listo</b></div>
+            <div class="w7-pendiente"><span class="w7-circulo" aria-hidden="true"></span><span>Serial y número de motor<br><button class="cl-btn cl-btn--texto" type="button">Ir al paso</button></span><b>Falta</b></div>
+            <div class="w7-pendiente"><span class="w7-circulo" aria-hidden="true"></span><span>Prueba de propiedad (tarjeta de propiedad o certificado)<br><button class="cl-btn cl-btn--texto" type="button">Ir al paso</button></span><b>Falta</b></div>
+            <div class="w7-pendiente"><span class="w7-circulo" aria-hidden="true"></span><span>Póliza por <span class="w7-d">$ 32.000.000</span>: cotízala o sube la tuya<br><button class="cl-btn cl-btn--texto" type="button">Ir al paso</button></span><b>Falta</b></div>
+          </div>
+          <p class="w7-pie">Al final pagas por adelantado <span class="w7-mono">$ 18.240.000</span> en derechos, comisión y póliza. Porcentajes de ejemplo. Los valores finales los confirma Clover.</p>
+        </section>
+        <section class="w7-pila-3" aria-label="Sugerencias">
+          <h2 class="cl-h3">Sugerencias</h2>
+          <div class="w7-sug-lado">
+            <span class="cl-campo__etiqueta w7-fuerte">Datos de la factura · <span class="w7-mono">factura-mt03.pdf</span></span>
+            <p class="w7-sug-lado__texto">Vendedor, a nombre de, producto, estado, fecha y valor. Serial y número de motor por revisar.</p>
+            <button class="cl-btn w7-btn-chico" type="button" style="align-self:flex-start">Usar estos datos</button>
+          </div>
+          <div class="w7-sug-lado">
+            <span class="cl-campo__etiqueta w7-fuerte">Sugerencia · Descripción del premio</span>
+            <p class="w7-sug-lado__texto">Moto Yamaha MT-03 2027, nueva, 0 kilómetros. Se entrega matriculada a nombre de quien gane, con SOAT por un año y garantía de fábrica. Factura a nombre de Motos del Valle S.A.S. Valor del premio: $ 32.000.000. Entrega en nuestra sede de Cali.</p>
+            <button class="cl-btn w7-btn-chico" type="button" style="align-self:flex-start">Aplicar a la descripción</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+  </div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

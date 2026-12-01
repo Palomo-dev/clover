@@ -1,0 +1,29 @@
+# Base de datos de Clover para desarrollo y ensayo.
+# Puerto del anfitrión 55432 (5432 y 5433 suelen estar ocupados por otros proyectos).
+name: clover
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: clover-db
+    # Desarrollo y ensayo: confirmar sin esperar al disco. Ante una caída se pueden perder los últimos
+    # segundos, nunca se corrompe la base. En producción se usa la configuración durable por defecto.
+    command: ["postgres", "-c", "synchronous_commit=off"]
+    environment:
+      POSTGRES_USER: clover
+      POSTGRES_PASSWORD: ${CLOVER_DB_PASSWORD:-clover_local}
+      POSTGRES_DB: clover
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${CLOVER_DB_PUERTO:-55432}:5432"
+    volumes:
+      - clover-db-datos:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clover -d clover"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  clover-db-datos:

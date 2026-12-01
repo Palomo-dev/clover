@@ -1,0 +1,364 @@
+"""Contracargos (A7 «Contracargos»): el banco del comprador desconoce un cobro con tarjeta.
+
+Llegan por aviso firmado de la pasarela (idempotente). Estados: por_responder → respondido → ganado | perdido;
+por_responder → aceptado (Clover acepta y anula el boleto). Libro:
+    recibido:  contracargos_en_disputa ← pasarela_por_cobrar
+    ganado:    pasarela_por_cobrar ← contracargos_en_disputa
+    aceptado o perdido: se carga al rifador si aún no se le pagó (custodia o rifador_por_pagar, y se descuenta del
+              desembolso); si ya se le pagó, es pérdida de Clover (perdidas_contracargos).
+"""
+
+import uuid
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import eventos, reloj
+from app.core.dinero import formato_pesos
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.paginacion import Paginacion
+from app.modulos.acceso import permisos
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.auditoria import servicio as auditoria
+from app.modulos.boletos.modelos import Boleto
+from app.modulos.dinero_entrega import comun, libro
+from app.modulos.dinero_entrega.comun import iso
+from app.modulos.dinero_entrega.modelos import (
+    CONTRACARGOS_ABIERTOS,
+    MAQUINA_CONTRACARGO,
+    Contracargo,
+    Desembolso,
+    EstadoContracargo,
+    EstadoDesembolso,
+)
+from app.modulos.pagos.modelos import Pago, TipoPago
+from app.modulos.rifas.modelos import Rifa
+from app.modulos.sorteos.modelos import Liquidacion
+
+C = EstadoContracargo
+EVIDENCIAS = ("boleto_nominativo", "identidad_verificada", "segundo_paso", "boleto_visto")
+
+
+def _cambiar(
+    db: Session, cc: Contracargo, hacia: EstadoContracargo, actor: Any, datos: dict[str, Any] | None = None
+) -> None:
+    desde = cc.estado
+    MAQUINA_CONTRACARGO.validar(desde, hacia)
+    cc.estado = hacia
+    auditoria.registrar(
+        db,
+        f"contracargo.{hacia}",
+        "contracargo",
+        cc.codigo,
+        actor,
+        {"desde": desde, "hacia": str(hacia), "valor": cc.valor, **(datos or {})},
+    )
+    db.flush()
+
+
+def recibir(db: Session, aviso: dict[str, Any]) -> str:
+    referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "").strip()
+    if not referencia:
+        raise ErrorClover("AVISO_INVALIDO", "El contracargo no trae su referencia.", 400)
+    if db.scalar(select(Contracargo.id).where(Contracargo.referencia_contracargo == referencia)) is not None:
+        return "sin_cambios"
+    pago = db.scalar(select(Pago).where(Pago.referencia == str(aviso.get("pago_referencia") or "")))
+    if pago is None or pago.tipo != TipoPago.COMPRA_BOLETOS:
+        raise NoEncontrado("No encontramos el pago de ese contracargo.", "PAGO_NO_ENCONTRADO")
+    valor = int(aviso.get("monto") or pago.monto)
+    if valor <= 0 or valor > pago.monto:
+        raise ErrorClover("MONTO_INVALIDO", "El valor del contracargo no es válido.", 400)
+    boletos = db.scalars(select(Boleto).where(Boleto.pago_id == pago.id).order_by(Boleto.numero)).all()
+    numero = aviso.get("numero")
+    boleto = next(
+        (b for b in boletos if numero is not None and b.numero == int(numero)), boletos[0] if boletos else None
+    )
+    ahora = reloj.ahora()
+    cc = Contracargo(
+        id=uuid.uuid4(),
+        referencia_contracargo=referencia[:64],
+        pago_id=pago.id,
+        boleto_id=boleto.id if boleto else None,
+        rifa_id=pago.rifa_id,
+        usuario_id=pago.pagador_id,
+        valor=valor,
+        motivo_banco=str(aviso.get("motivo") or "El titular no reconoce la compra.")[:200],
+        estado=C.POR_RESPONDER,
+        recibido_en=ahora,
+        vence=ahora + timedelta(days=int(comun.parametro(db, "contracargo_plazo_respuesta_dias"))),
+    )
+    db.add(cc)
+    db.flush()
+    db.refresh(cc)
+    libro.asentar_una_vez(
+        db,
+        f"contracargo:{cc.referencia_contracargo}:recibido",
+        f"Contracargo {cc.codigo} del pago {pago.referencia}",
+        [(libro.CONTRACARGOS, valor, 0), (libro.PASARELA_POR_COBRAR, 0, valor)],
+        rifa_id=pago.rifa_id,
+        pago_id=pago.id,
+    )
+    auditoria.registrar(
+        db, "contracargo.recibido", "contracargo", cc.codigo, None, {"pago": pago.referencia, "valor": valor}
+    )
+    rifa = db.get(Rifa, pago.rifa_id) if pago.rifa_id else None
+    eventos.publicar(
+        db,
+        "dinero.contracargo_recibido",
+        {"contracargo": cc.codigo, "rifa_codigo": rifa.codigo if rifa else None, "valor": valor},
+    )
+    return "contracargo_registrado"
+
+
+def _exigir_escritura(db: Session, actor: Usuario) -> None:
+    if permisos.es_solo_lectura(actor):
+        raise permisos.error_solo_lectura()
+    permisos.exigir(db, actor, "finanzas.aprobar")
+
+
+def _obtener(db: Session, codigo: str, bloquear: bool = False) -> Contracargo:
+    q = select(Contracargo).where(Contracargo.codigo == codigo.upper())
+    if bloquear:
+        q = q.with_for_update()
+    cc = db.scalar(q)
+    if cc is None:
+        raise NoEncontrado("No encontramos ese contracargo.", "CONTRACARGO_NO_ENCONTRADO")
+    return cc
+
+
+def responder(db: Session, actor: Usuario, codigo: str, evidencias: list[str]) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    cc = _obtener(db, codigo, bloquear=True)
+    elegidas = [e for e in evidencias if e in EVIDENCIAS]
+    if not elegidas or len(elegidas) != len(evidencias):
+        raise ErrorClover(
+            "EVIDENCIA_INVALIDA",
+            "Elige al menos una evidencia de la lista.",
+            422,
+            detalles={"evidencias": list(EVIDENCIAS)},
+        )
+    disponibles = {e["codigo"] for e in _evidencias(db, cc) if e["disponible"]}
+    faltan = [e for e in elegidas if e not in disponibles]
+    if faltan:
+        raise ErrorClover(
+            "EVIDENCIA_NO_DISPONIBLE",
+            "Esa evidencia no está disponible para este pago.",
+            422,
+            detalles={"faltan": faltan},
+        )
+    cc.respuesta_evidencias, cc.respondido_por, cc.respondido_en = elegidas, actor.id, reloj.ahora()
+    _cambiar(db, cc, C.RESPONDIDO, actor, {"evidencias": elegidas})
+    db.commit()
+    salida = detalle(db, codigo, actor)
+    salida["mensaje"] = "Enviamos la respuesta al banco con la evidencia. Queda en la bitácora."
+    return salida
+
+
+def aceptar(
+    db: Session, actor: Usuario, codigo: str, motivo_codigo: str | None, detalle_m: str | None
+) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    cc = _obtener(db, codigo, bloquear=True)
+    codigo_m, texto = comun.validar_motivo(db, "aceptar_contracargo", motivo_codigo, detalle_m)
+    cc.aceptado_por, cc.aceptado_en, cc.aceptado_motivo_codigo, cc.aceptado_motivo_detalle = (
+        actor.id,
+        reloj.ahora(),
+        codigo_m,
+        texto,
+    )
+    _cambiar(db, cc, C.ACEPTADO, actor, {"motivo": codigo_m})
+    _cargar_perdida(db, cc, actor)
+    db.commit()
+    salida = detalle(db, codigo, actor)
+    salida["mensaje"] = "Aceptaste el contracargo. El boleto queda anulado. Queda en la bitácora."
+    return salida
+
+
+def resolver(db: Session, aviso: dict[str, Any]) -> str:
+    referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "")
+    cc = db.scalar(select(Contracargo).where(Contracargo.referencia_contracargo == referencia).with_for_update())
+    if cc is None:
+        raise NoEncontrado("No encontramos ese contracargo.", "CONTRACARGO_NO_ENCONTRADO")
+    if cc.estado not in CONTRACARGOS_ABIERTOS:
+        return "sin_cambios"
+    resultado = aviso.get("resultado")
+    cc.resuelto_en = reloj.ahora()
+    if resultado == "ganado":
+        if cc.estado != C.RESPONDIDO:
+            raise Conflicto("CONTRACARGO_SIN_RESPUESTA", "Un contracargo sin respuesta no se puede ganar.")
+        _cambiar(db, cc, C.GANADO, None)
+        libro.asentar_una_vez(
+            db,
+            f"contracargo:{cc.referencia_contracargo}:ganado",
+            f"Contracargo {cc.codigo} ganado",
+            [(libro.PASARELA_POR_COBRAR, cc.valor, 0), (libro.CONTRACARGOS, 0, cc.valor)],
+            rifa_id=cc.rifa_id,
+            pago_id=cc.pago_id,
+        )
+        return "contracargo_ganado"
+    if resultado == "perdido":
+        _cambiar(db, cc, C.PERDIDO, None)
+        _cargar_perdida(db, cc, None)
+        return "contracargo_perdido"
+    raise ErrorClover("AVISO_INVALIDO", "Resultado de contracargo desconocido.", 400)
+
+
+def _cargar_perdida(db: Session, cc: Contracargo, actor: Any) -> None:
+    rifa = db.get(Rifa, cc.rifa_id) if cc.rifa_id else None
+    d = db.scalar(select(Desembolso).where(Desembolso.rifa_id == cc.rifa_id)) if cc.rifa_id else None
+    liquidada = (
+        cc.rifa_id is not None
+        and db.scalar(select(Liquidacion.id).where(Liquidacion.rifa_id == cc.rifa_id)) is not None
+    )
+    if d is not None and d.estado in (EstadoDesembolso.EN_TRANSFERENCIA, EstadoDesembolso.TRANSFERIDO):
+        cuenta = libro.PERDIDAS_CONTRACARGOS
+    elif liquidada:
+        cuenta = libro.RIFADOR_POR_PAGAR
+    else:
+        cuenta = libro.CUSTODIA
+    cc.cargado_a = cuenta
+    libro.asentar_una_vez(
+        db,
+        f"contracargo:{cc.referencia_contracargo}:perdido",
+        f"Contracargo {cc.codigo} {cc.estado}: lo asume {cuenta}",
+        [(cuenta, cc.valor, 0), (libro.CONTRACARGOS, 0, cc.valor)],
+        rifa_id=cc.rifa_id,
+        pago_id=cc.pago_id,
+    )
+    if cuenta == libro.RIFADOR_POR_PAGAR and rifa is not None:
+        from app.modulos.dinero_entrega import desembolsos
+
+        desembolsos.descontar(db, rifa, f"contracargo:{cc.codigo}", cc.valor, f"Contracargo {cc.codigo}")
+    _anular_boleto(db, cc, actor)
+
+
+def aplicar_pendientes_a_desembolso(db: Session, rifa: Rifa, d: Desembolso) -> None:
+    """Contracargos perdidos o aceptados ANTES de liquidar quedaron en custodia: la liquidación ya los excluye
+    solo si anularon el boleto; si no, se descuentan aquí para que el rifador no cobre lo que el banco devolvió."""
+    for cc in db.scalars(
+        select(Contracargo).where(
+            Contracargo.rifa_id == rifa.id,
+            Contracargo.estado.in_([C.ACEPTADO, C.PERDIDO]),
+            Contracargo.cargado_a.in_([libro.CUSTODIA, libro.RIFADOR_POR_PAGAR]),
+        )
+    ):
+        if cc.cargado_a == libro.CUSTODIA and cc.anulacion_boleto == "hecha":
+            continue  # el boleto anulado ya no cuenta en la liquidación
+        if any(a.get("clave") == f"contracargo:{cc.codigo}" for a in d.ajustes or []):
+            continue
+        from app.modulos.dinero_entrega import desembolsos
+
+        desembolsos.descontar(db, rifa, f"contracargo:{cc.codigo}", cc.valor, f"Contracargo {cc.codigo}")
+
+
+def _anular_boleto(db: Session, cc: Contracargo, actor: Any) -> None:
+    """Pedido a la integradora: `boletos.servicio.anular_boleto(db, boleto_id, motivo, actor)`."""
+    if cc.boleto_id is None:
+        return
+    from app.modulos.boletos import servicio as boletos
+
+    anular = getattr(boletos, "anular_boleto", None)
+    if anular is None:
+        cc.anulacion_boleto = "pendiente_integracion"
+        return
+    anular(db, cc.boleto_id, f"Contracargo {cc.codigo}", actor)
+    cc.anulacion_boleto = "hecha"
+
+
+# ---- Vistas -----------------------------------------------------------------------------------------
+
+
+def _evidencias(db: Session, cc: Contracargo) -> list[dict[str, Any]]:
+    boleto = db.get(Boleto, cc.boleto_id) if cc.boleto_id else None
+    return [
+        {
+            "codigo": "boleto_nominativo",
+            "texto": f"Boleto nominativo a nombre de {boleto.titular_nombre_publico}"
+            if boleto
+            else "Boleto nominativo",
+            "disponible": boleto is not None,
+        },
+        {"codigo": "identidad_verificada", "texto": "Identidad verificada (solo ganadores)", "disponible": False},
+        {"codigo": "segundo_paso", "texto": "Ingreso con código de un solo uso", "disponible": True},
+        {"codigo": "boleto_visto", "texto": "Boleto visto en la app", "disponible": False},
+    ]
+
+
+def fila(db: Session, cc: Contracargo) -> dict[str, Any]:
+    from app.modulos.dinero_entrega.entregas import _rifa_breve
+
+    rifa = db.get(Rifa, cc.rifa_id) if cc.rifa_id else None
+    boleto = db.get(Boleto, cc.boleto_id) if cc.boleto_id else None
+    return {
+        "id": cc.codigo,
+        "rifa": _rifa_breve(db, rifa) if rifa else None,
+        "usuario": comun.usuario_breve(db, cc.usuario_id),
+        "boleto": boleto.numero if boleto else None,
+        "valor": cc.valor,
+        "valor_texto": formato_pesos(cc.valor),
+        "estado": cc.estado,
+        "recibido": iso(cc.recibido_en),
+        "vence": iso(cc.vence),
+    }
+
+
+def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
+    cc = _obtener(db, codigo)
+    pago = db.get(Pago, cc.pago_id)
+    boleto = db.get(Boleto, cc.boleto_id) if cc.boleto_id else None
+    solo = permisos.es_solo_lectura(lector)
+    tiene = permisos.puede(db, lector, "finanzas.aprobar")
+
+    def accion(ok: bool) -> Any:
+        if solo:
+            return comun.bloqueo("solo_lectura")
+        if not tiene:
+            return comun.bloqueo("sin_permiso")
+        return True if ok else comun.bloqueo("estado")
+
+    salida = {
+        **fila(db, cc),
+        "pago": {
+            "referencia": pago.referencia if pago else None,
+            "cuando": iso(pago.resuelto_en) if pago else None,
+            "nominativo_a": boleto.titular_nombre_publico if boleto else None,
+            "medio": pago.medio if pago else None,
+        },
+        "motivo_banco": cc.motivo_banco,
+        "evidencias": _evidencias(db, cc),
+        "respuesta": {
+            "quien": comun.persona(db, cc.respondido_por),
+            "cuando": iso(cc.respondido_en),
+            "evidencias": cc.respuesta_evidencias,
+        }
+        if cc.respondido_en
+        else None,
+        "aceptado": {
+            "quien": comun.persona(db, cc.aceptado_por),
+            "cuando": iso(cc.aceptado_en),
+            "motivo": {"codigo": cc.aceptado_motivo_codigo, "detalle": cc.aceptado_motivo_detalle},
+        }
+        if cc.aceptado_en
+        else None,
+        "resuelto_en": iso(cc.resuelto_en),
+        "cargado_a": cc.cargado_a,
+        "anulacion_boleto": cc.anulacion_boleto,
+        "acciones": {
+            "responder": accion(cc.estado == C.POR_RESPONDER),
+            "aceptar": accion(cc.estado == C.POR_RESPONDER),
+        },
+    }
+    db.commit()
+    return salida
+
+
+def listar(db: Session, pag: Paginacion, estado: str | None = None) -> dict[str, Any]:
+    q = select(Contracargo).order_by(Contracargo.vence)
+    if estado == "abiertos":
+        q = q.where(Contracargo.estado.in_(CONTRACARGOS_ABIERTOS))
+    elif estado and estado != "todos":
+        q = q.where(Contracargo.estado == estado)
+    filas = db.scalars(q).all()
+    return {"filas": [fila(db, c) for c in filas[pag.desde : pag.desde + pag.por_pagina]], "total": len(filas)}

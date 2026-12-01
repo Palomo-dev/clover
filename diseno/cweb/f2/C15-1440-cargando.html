@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<title>C15 · Verificador público · 1440 · Cargando</title>
+<link rel="stylesheet" href="../../clover/clover.css">
+<link rel="stylesheet" href="../../clover/clover-fuentes.css">
+<link rel="stylesheet" href="../extra.css">
+</head>
+<body class="cl-app cw-lienzo">
+<main class="cw-mesa cw-mesa--libre" aria-label="C15 Verificador público, cargando">
+  <header class="cw-nav">
+    <div class="cw-contenedor">
+      <a class="cw-nav__logo" href="#"><img src="../../marca/logo/clover_horizontal_positivo_sinfondo.svg" alt="Clover"></a>
+      <nav class="cw-nav__enlaces" aria-label="Principal">
+        <a href="#">Descubrir</a>
+        <a href="#">Rifas</a>
+        <a href="#" aria-current="page">Verificar un boleto</a>
+      </nav>
+      <div class="cw-nav__derecha">
+        <label class="cl-entrada cw-nav__buscar">
+          <svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-buscar"></use></svg>
+          <input type="search" placeholder="Busca una rifa o un premio" aria-label="Busca una rifa o un premio">
+        </label>
+        <a class="cl-btn cl-btn--secundario" href="#">Ingresar</a>
+      </div>
+    </div>
+  </header>
+  <div class="cw-pagina">
+    <div class="cw-contenedor">
+      <div class="cw-reticula">
+        <div style="grid-column:4 / span 6">
+          <h1 class="cl-h1">Verifica un boleto</h1>
+          <p class="cl-cuerpo" style="margin-top:8px">Comprueba que un boleto de Clover es real y a nombre de quién está. No necesitas cuenta.</p>
+          <form class="cl-pila cl-pila--5" action="#" style="margin-top:32px">
+            <div class="cw-f2-verificar">
+              <div class="cl-campo">
+                <label class="cl-campo__etiqueta" for="codigo">Código de verificación</label>
+              <div class="cl-entrada cl-entrada--mono"><input id="codigo" type="text" placeholder="CLV-0000-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" value="CLV-0427-7KQ2"></div>
+              </div>
+              <button class="cl-btn cl-btn--bloque" type="button" disabled="disabled" aria-busy="true" style="padding:0 12px;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)"><span class="cw-f2-indicador" aria-hidden="true"></span>Verificando…</button>
+              <p class="cl-campo__ayuda">Está en el talón del boleto, debajo del QR.</p>
+            </div>
+            <p class="cw-f2-o">o</p>
+            <div><button class="cl-btn cl-btn--secundario" type="button"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-camara"></use></svg>Escanear el QR</button></div>
+          </form>
+          <div class="cw-f2-resultado" aria-hidden="true" style="margin-top:32px">
+            <div class="cw-f2-resultado__cabeza">
+              <span class="cl-esqueleto" style="width:48px;height:48px;border-radius:var(--cl-forma-esquina-s)"></span>
+              <div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--titulo" style="width:180px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:220px"></span></div>
+            </div>
+            <div style="display:grid;grid-template-columns:262px 262px;gap:20px 0"><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:200px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:64px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:170px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:80px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:190px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:180px;height:16px"></span></div><div style="display:flex;flex-direction:column;gap:8px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:96px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:150px;height:16px"></span></div></div>
+          </div>
+          <div class="cw-f2-seccion" aria-hidden="true">
+            <span class="cl-esqueleto cl-esqueleto--titulo" style="width:200px"></span>
+            <div style="display:flex;flex-direction:column;gap:20px"><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:140px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:260px"></span></div></div><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:90px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:210px"></span></div></div><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:150px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:270px"></span></div></div><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:80px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:200px"></span></div></div><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:110px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:230px"></span></div></div><div style="display:grid;grid-template-columns:20px 1fr;gap:16px;align-items:start"><span class="cl-esqueleto" style="width:20px;height:20px;border-radius:50%"></span><div style="display:flex;flex-direction:column;gap:8px;padding-top:2px"><span class="cl-esqueleto cl-esqueleto--texto" style="width:160px;height:16px"></span><span class="cl-esqueleto cl-esqueleto--texto" style="width:280px"></span></div></div></div>
+          </div>
+          <p class="cl-oculto" role="status">Verificando…</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="cw-pie">
+    <div class="cw-contenedor">
+      <div class="cw-pie__fila">
+        <img src="../../marca/logo/clover_horizontal_positivo_sinfondo.svg" alt="Clover">
+        <nav class="cw-pie__enlaces" aria-label="Pie"><a href="#">Verificar un boleto</a><a href="#">Ayuda</a><a href="#">Términos y condiciones</a><a href="#">Tratamiento de datos</a></nav>
+      </div>
+      <p class="cl-responsable">Juega con responsabilidad · +18 · Aplican condiciones</p>
+    </div>
+  </footer>
+  <div class="cw-pliegue" aria-hidden="true"></div>
+</main>
+</body>
+</html>

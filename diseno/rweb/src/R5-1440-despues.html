@@ -1,0 +1,73 @@
+<!-- mesa: R5 · Datos bancarios · ¿Lo dejas para después? · 1440 | 1440x900 | x4 -->
+<section class="w-entrada" style="position:relative" aria-label="R5 Datos bancarios, ¿lo dejas para después?">
+  <div class="w-entrada__marca cl-negativo w4-marca">
+    <img class="w4-firma" src="clover_horizontal_negativo_sinfondo.svg" alt="Clover">
+    <div class="w4-alta">
+      <p class="w4-alta__cuenta">Paso 3 de 3</p>
+      <ol class="cl-pasos" aria-label="Pasos del alta">
+        <li class="cl-paso is-hecho"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-check"></use></svg></span><p class="cl-paso__titulo">Tu cuenta</p></li>
+        <li class="cl-paso is-hecho"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-check"></use></svg></span><p class="cl-paso__titulo">Tu identidad</p></li>
+        <li class="cl-paso is-actual" aria-current="step"><span class="cl-paso__marca">3</span><p class="cl-paso__titulo">Tu cuenta bancaria</p></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="w-entrada__trabajo w4-trabajo">
+    <header class="w4-barra">
+      <button class="cl-btn-icono" type="button" aria-label="Volver"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"></use></svg></button>
+      <h1 class="w4-barra__titulo">Cuenta bancaria</h1>
+    </header>
+    <main class="w4-cuerpo" style="padding-top:16px">
+      <div class="w4-encabezado">
+        <h2 class="cl-h2">¿Dónde te enviamos el dinero?</h2>
+        <p class="cl-cuerpo cl-texto-2">Aquí te desembolsamos lo recaudado después de entregar el premio. La cuenta debe estar a nombre de Motos del Valle S.A.S.</p>
+      </div>
+
+      <div class="cl-campo" style="margin-top:24px">
+        <span class="cl-campo__etiqueta">Titular de la cuenta</span>
+        <div class="w4-lectura">
+          <div class="w4-lectura__texto"><span>Motos del Valle S.A.S.</span><span class="cl-dato cl-texto-2">NIT 900.000.000-0</span></div>
+          <svg class="cl-icono cl-icono--20" aria-label="No se puede cambiar" role="img"><use href="#cl-i-candado"></use></svg>
+        </div>
+        <span class="cl-campo__ayuda">Es el titular verificado. Por seguridad, no se puede cambiar.</span>
+      </div>
+
+      <div class="w4-fila-banco" style="margin-top:24px">
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Banco</span><span class="cl-entrada"><select><option>Banco Ejemplo</option></select><svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="#cl-i-abajo"></use></svg></span></label>
+        <div class="cl-campo"><span class="cl-campo__etiqueta">Tipo de cuenta</span><div class="cl-segmentado" role="tablist" aria-label="Tipo de cuenta"><button role="tab" type="button">Ahorros</button><button role="tab" aria-selected="true" type="button">Corriente</button></div></div>
+      </div>
+
+      <div class="w4-dos" style="margin-top:16px">
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Número de cuenta</span><span class="cl-entrada cl-entrada--mono"><input value="0000 0000 4321" inputmode="numeric"></span></label>
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Confirma el número de cuenta</span><span class="cl-entrada cl-entrada--mono"><input value="0000 0000 4321" inputmode="numeric"></span></label>
+      </div>
+
+      <div class="cl-campo" style="margin-top:24px">
+        <span class="cl-campo__etiqueta">Certificación bancaria</span>
+        <span class="cl-campo__ayuda">Expedida hace menos de <span class="w4-n">30</span> días, a nombre del titular. PDF o foto, máximo <span class="w4-n">10 MB</span>.</span>
+        <div class="cl-archivo" style="margin-top:4px">
+          <span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"></use></svg></span>
+          <div style="min-width:0"><p class="cl-archivo__nombre">certificacion-bancaria.pdf</p><p class="cl-dato cl-texto-2" style="font-size:12px;line-height:17px">Expedida 25/02/2025</p></div>
+          <a class="w4-archivo-cambiar" href="#">Cambiar</a>
+        </div>
+      </div>
+
+      <div class="cl-aviso" style="margin-top:16px"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"></use></svg><p>Revisamos que la certificación coincida con el titular y el número. Si después cambias de cuenta, te pediremos un código y una certificación nueva.</p></div>
+
+      <div class="w4-accion" style="margin-top:24px">
+        <button class="cl-btn" type="button">Guardar</button>
+        <a class="w4-enlace" href="#">Lo hago después</a>
+      </div>
+    </main>
+  </div>
+  <div class="w-velo">
+    <div class="w-dialogo w4-dialogo" role="dialog" aria-modal="true" aria-labelledby="r5-despues">
+      <h2 class="cl-h3" id="r5-despues">¿Lo dejas para después?</h2>
+      <p class="cl-cuerpo">Puedes crear tu primera rifa, pero necesitas la cuenta antes de enviarla a revisión.</p>
+      <div class="w-dialogo__botones">
+        <button class="cl-btn cl-btn--secundario" type="button">Ir al inicio</button>
+        <button class="cl-btn" type="button">Registrar ahora</button>
+      </div>
+    </div>
+  </div>
+</section>

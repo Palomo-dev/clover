@@ -1,0 +1,76 @@
+<!-- mesa: R2 · Registro · Errores de campo · 1440 | 1440x1480 | x4 -->
+<section class="w-entrada" aria-label="R2 Registro, errores de campo">
+  <div class="w-entrada__marca cl-negativo w4-marca">
+    <img class="w4-firma" src="clover_horizontal_negativo_sinfondo.svg" alt="Clover">
+    <div class="w4-alta">
+      <p class="w4-alta__cuenta">Paso 1 de 3</p>
+      <ol class="cl-pasos" aria-label="Pasos del alta">
+        <li class="cl-paso is-actual" aria-current="step"><span class="cl-paso__marca">1</span><p class="cl-paso__titulo">Tu cuenta</p></li>
+        <li class="cl-paso is-pendiente"><span class="cl-paso__marca">2</span><p class="cl-paso__titulo">Tu identidad</p></li>
+        <li class="cl-paso is-pendiente"><span class="cl-paso__marca">3</span><p class="cl-paso__titulo">Tu cuenta bancaria</p></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="w-entrada__trabajo w4-trabajo">
+    <header class="w4-barra">
+      <button class="cl-btn-icono" type="button" aria-label="Volver"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"></use></svg></button>
+      <h1 class="w4-barra__titulo">Crear cuenta</h1>
+    </header>
+    <main class="w4-cuerpo">
+      <div class="cl-aviso w4-aviso-error w4-resumen-error" role="alert">
+        <svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"></use></svg>
+        <div><p class="cl-cuerpo-fuerte">Revisa <span class="w4-n">3</span> datos para seguir.</p><p class="w4-resumen-error__enlaces"><a class="w4-enlace" href="#r2-correo">Correo electrónico</a><a class="w4-enlace" href="#r2-nit">NIT</a><a class="w4-enlace" href="#r2-terminos">Términos y condiciones para rifadores</a></p></div>
+      </div>
+
+      <div class="w4-encabezado" style="margin-top:32px">
+        <h2 class="cl-h2">Crea tu cuenta de rifador</h2>
+        <p class="cl-cuerpo cl-texto-2">Te enviamos un código para confirmar que eres tú. No necesitas contraseña.</p>
+      </div>
+
+      <div class="w4-grupo" style="margin-top:40px">
+        <p class="w4-grupo__titulo">¿Cómo quieres entrar?</p>
+        <div class="cl-segmentado w4-seg" role="tablist" aria-label="¿Cómo quieres entrar?"><button role="tab" aria-selected="true" type="button">Correo</button><button role="tab" type="button">Celular</button></div>
+        <label class="cl-campo is-error" style="margin-top:8px"><span class="cl-campo__etiqueta">Correo electrónico</span><span class="cl-entrada"><input id="r2-correo" type="email" value="andres.gomez@ejemplo" placeholder="nombre@empresa.com" aria-invalid="true"></span><span class="cl-campo__error"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-error-circulo"></use></svg>Revisa el correo. Debe verse así: nombre@empresa.com</span></label>
+      </div>
+
+      <div class="w4-grupo" style="margin-top:40px">
+        <p class="w4-grupo__titulo">¿A nombre de quién vas a rifar?</p>
+        <div class="w4-opciones" role="radiogroup" aria-label="¿A nombre de quién vas a rifar?">
+          <label class="w4-opcion"><span class="w4-opcion__radio" aria-hidden="true"></span><span><span class="w4-opcion__titulo">Persona natural</span><span class="w4-opcion__texto" style="display:block">Las rifas van a tu nombre, con tu cédula.</span></span></label>
+          <label class="w4-opcion is-elegida"><span class="w4-opcion__radio" aria-hidden="true"></span><span><span class="w4-opcion__titulo">Persona jurídica</span><span class="w4-opcion__texto" style="display:block">Las rifas van a nombre de tu empresa, con NIT y representante legal.</span></span></label>
+        </div>
+      </div>
+
+      <div class="w4-dos" style="margin-top:24px">
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Razón social</span><span class="cl-entrada"><input value="Motos del Valle S.A.S."></span><span class="cl-campo__ayuda">Tal como aparece en la Cámara de Comercio.</span></label>
+        <label class="cl-campo is-error"><span class="cl-campo__etiqueta">NIT</span><span class="cl-entrada cl-entrada--mono"><input id="r2-nit" value="900.000.000" inputmode="numeric" aria-invalid="true"></span><span class="cl-campo__error"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-error-circulo"></use></svg>Revisa el NIT: son 9 dígitos y el dígito de verificación, así: 900.000.000-0.</span></label>
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Nombre del representante legal</span><span class="cl-entrada"><input value="Andrés Gómez"></span></label>
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Cédula del representante legal</span><span class="cl-entrada cl-entrada--mono"><input value="0.000.000.000" inputmode="numeric"></span></label>
+      </div>
+
+      <div class="cl-campo" style="margin-top:16px">
+        <span class="cl-campo__etiqueta">Certificado de existencia y representación legal</span>
+        <span class="cl-campo__ayuda">De la Cámara de Comercio, expedido hace menos de <span class="w4-n">30</span> días. PDF de máximo <span class="w4-n">10 MB</span>.</span>
+        <div class="cl-archivo" style="margin-top:4px">
+          <span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"></use></svg></span>
+          <div style="min-width:0"><p class="cl-archivo__nombre">certificado-camara.pdf</p><p class="cl-dato cl-texto-2" style="font-size:12px;line-height:17px">Expedido 27/02/2025</p></div>
+          <a class="w4-archivo-cambiar" href="#">Cambiar</a>
+        </div>
+      </div>
+
+      <div class="cl-aviso" style="margin-top:16px"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"></use></svg><p>En el paso <span class="w4-n">2</span>, el representante legal se verifica con su cédula y una selfie. Si no eres tú, ten a esa persona cerca.</p></div>
+
+      <div class="w4-casillas" style="margin-top:32px">
+        <label class="cl-casilla"><input type="checkbox" checked><span class="cl-casilla__texto">Soy mayor de <span class="w4-n">18</span> años y puedo actuar en nombre de esta empresa.</span></label>
+        <label class="cl-casilla is-error"><input id="r2-terminos" type="checkbox" aria-invalid="true"><span class="cl-casilla__texto">Acepto los <a class="w4-enlace" href="#">Términos y condiciones para rifadores</a>.<span class="cl-campo__error" style="margin-top:4px"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-error-circulo"></use></svg>Acepta los términos para seguir.</span></span></label>
+        <label class="cl-casilla"><input type="checkbox" checked><span class="cl-casilla__texto">Autorizo el tratamiento de mis datos personales según la <a class="w4-enlace" href="#">Política de tratamiento de datos</a>.</span></label>
+      </div>
+
+      <div class="w4-accion" style="margin-top:32px">
+        <button class="cl-btn" type="button">Continuar</button>
+        <p class="w4-accion__otra">¿Ya tienes cuenta?<a class="w4-enlace" href="#">Ingresar</a></p>
+      </div>
+    </main>
+  </div>
+</section>

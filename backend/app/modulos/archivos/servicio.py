@@ -1,0 +1,307 @@
+"""Archivos: subida, consulta, descarga y borrado, y el contrato que usan los demás módulos.
+
+Contrato público (lo usan rifadores, rifas, sorteos, cuenta):
+
+validar_referencia(db, referencia, propietario_id, propositos) -> Archivo | None
+    - Si `referencia` empieza por «ARC-»: debe existir, no estar eliminada, ser del propietario y tener uno
+      de esos propósitos; si no, ErrorClover ARCHIVO_INVALIDO (422).
+    - Si es texto libre (como en la primera ronda): se acepta solo fuera de producción y devuelve None.
+    - No hace commit.
+
+Operaciones del módulo (hacen commit):
+
+subir(db, usuario, proposito, nombre, origen, tamano) -> Archivo
+    El contenido ya viene leído (con tope) en un archivo temporal `origen`. Valida propósito, tamaño y tipo
+    real (firma mágica), calcula SHA-256, lo guarda en el almacén con nombre del servidor y deja bitácora.
+obtener_visible(db, usuario, referencia) -> Archivo           (404 si no existe o no lo puede ver)
+abrir_contenido(db, usuario, referencia) -> (Archivo, flujo)   (bitácora si quien descarga no es el dueño)
+eliminar(db, usuario, referencia) -> None                      (solo el dueño; 409 si ya está en uso)
+
+Quién ve un archivo: su dueño; o alguien del panel con un rol que no sea de solo lectura; los de identidad
+(sensibles), solo los roles que deciden perfiles (operaciones, cumplimiento, superadministrador,
+administrador). A los demás se les responde 404, igual que si no existiera.
+"""
+
+import hashlib
+import re
+import uuid
+from collections.abc import Iterator
+from typing import Any, BinaryIO
+
+import structlog
+from sqlalchemy import exists, or_, select
+from sqlalchemy.orm import Session
+
+from app.core import reloj
+from app.core.config import obtener_settings
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
+from app.core.seguridad import codigo_alfanumerico
+from app.modulos.acceso.dependencias import requiere_rol
+from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, Rol, Usuario
+from app.modulos.archivos.almacen import almacen_actual
+from app.modulos.archivos.modelos import Archivo, PropositoArchivo
+from app.modulos.archivos.tipos import (
+    BYTES_FIRMA,
+    LIMITES_POR_PROPOSITO,
+    MB,
+    NOMBRES_PROPOSITOS,
+    LimiteArchivo,
+    detectar_tipo,
+)
+from app.modulos.auditoria import servicio as auditoria
+
+log = structlog.get_logger("clover.archivos")
+
+PREFIJO_REFERENCIA = "ARC-"
+LARGO_REFERENCIA = 12
+TAMANO_PARTE = 1024 * 1024  # se lee y se escribe de a 1 MB
+
+# Roles del panel que pueden ver documentos y evidencias de otros (no los de solo lectura).
+ROLES_PANEL_VEN_ARCHIVOS = frozenset(ROLES_PANEL - ROLES_SOLO_LECTURA)
+# Roles que pueden ver documentos de identidad (los que deciden perfiles).
+ROLES_VEN_IDENTIDAD = (Rol.OPERACIONES, Rol.CUMPLIMIENTO, Rol.SUPERADMINISTRADOR, Rol.ADMINISTRADOR)
+_requiere_rol_identidad = requiere_rol(*ROLES_VEN_IDENTIDAD)
+
+_NO_ENCONTRADO = "No encontramos ese archivo."
+
+
+# --- Contrato público ------------------------------------------------------------------------------------
+def validar_referencia(
+    db: Session, referencia: str | None, propietario_id: uuid.UUID, propositos: set[str] | list[str]
+) -> Archivo | None:
+    if not referencia:
+        return None
+    if not referencia.startswith(PREFIJO_REFERENCIA):
+        if obtener_settings().es_produccion:
+            raise ErrorClover("ARCHIVO_INVALIDO", "Sube el archivo antes de guardarlo.", 422)
+        return None
+    archivo = db.scalar(select(Archivo).where(Archivo.referencia == referencia, Archivo.eliminado_en.is_(None)))
+    if archivo is None or archivo.propietario_id != propietario_id or archivo.proposito not in set(propositos):
+        raise ErrorClover(
+            "ARCHIVO_INVALIDO",
+            "No encontramos ese archivo entre los tuyos, o no sirve para este paso. Súbelo de nuevo.",
+            422,
+            detalles={"referencia": referencia},
+        )
+    return archivo
+
+
+# --- Validaciones ------------------------------------------------------------------------------------------
+def limite_de(proposito: str | None) -> LimiteArchivo:
+    limite = LIMITES_POR_PROPOSITO.get(proposito or "")
+    if limite is None:
+        raise ErrorClover(
+            "PROPOSITO_INVALIDO",
+            "Dinos para qué es el archivo: elige un propósito de la lista.",
+            422,
+            detalles={"permitidos": list(NOMBRES_PROPOSITOS)},
+        )
+    return limite
+
+
+def error_demasiado_grande(limite: LimiteArchivo) -> ErrorClover:
+    mb = limite.tamano_maximo / MB
+    texto = f"{mb:.0f}" if mb >= 1 else f"{mb:.2f}".replace(".", ",")
+    return ErrorClover(
+        "ARCHIVO_DEMASIADO_GRANDE",
+        f"El archivo pesa más de {texto} MB. Sube uno más liviano.",
+        413,
+        detalles={"tamano_maximo": limite.tamano_maximo},
+    )
+
+
+def _error_tipo(limite: LimiteArchivo) -> ErrorClover:
+    tipos = limite.nombres_tipos
+    lista = ", ".join(tipos[:-1]) + f" o {tipos[-1]}" if len(tipos) > 1 else tipos[0]
+    return ErrorClover(
+        "TIPO_NO_PERMITIDO",
+        f"Este archivo no es {lista}. Sube un archivo {lista}.",
+        415,
+        detalles={"permitidos": tipos},
+    )
+
+
+_CARACTERES_PROHIBIDOS = set('<>:"|?*')
+
+
+def limpiar_nombre(nombre: str | None, extension: str) -> str:
+    """Solo el último tramo del nombre, sin rutas ni caracteres de control. Es un dato para mostrar: el
+    archivo se guarda SIEMPRE con un nombre generado por el servidor."""
+    base = re.split(r"[\\/]", nombre or "")[-1]
+    base = "".join(c for c in base if c.isprintable() and c not in _CARACTERES_PROHIBIDOS)
+    base = base.strip(" .")[:160]
+    return base or f"archivo.{extension}"
+
+
+def _nueva_referencia(db: Session) -> str:
+    for _ in range(8):
+        ref = PREFIJO_REFERENCIA + codigo_alfanumerico(LARGO_REFERENCIA)
+        if not db.scalar(select(exists().where(Archivo.referencia == ref))):
+            return ref
+    raise ErrorClover("ERROR_INTERNO", "No pudimos guardar el archivo. Inténtalo de nuevo.", 500)  # pragma: no cover
+
+
+# --- Operaciones -------------------------------------------------------------------------------------------
+def subir(
+    db: Session, usuario: Usuario, proposito: str | None, nombre: str | None, origen: BinaryIO, tamano: int
+) -> Archivo:
+    limite = limite_de(proposito)
+    if tamano > limite.tamano_maximo:
+        raise error_demasiado_grande(limite)
+    if tamano <= 0:
+        raise ErrorClover("ARCHIVO_VACIO", "El archivo está vacío. Elige otro.", 422)
+    origen.seek(0)
+    tipo = detectar_tipo(origen.read(BYTES_FIRMA))
+    if tipo is None or tipo not in limite.tipos:
+        raise _error_tipo(limite)
+
+    sha = hashlib.sha256()
+    leidos = 0
+
+    def partes() -> Iterator[bytes]:
+        nonlocal leidos
+        origen.seek(0)
+        while parte := origen.read(TAMANO_PARTE):
+            leidos += len(parte)
+            if leidos > limite.tamano_maximo:  # defensa extra: el origen creció
+                raise error_demasiado_grande(limite)
+            sha.update(parte)
+            yield parte
+
+    almacen = almacen_actual()
+    ruta = almacen.guardar_partes(partes(), tipo.extension)
+    try:
+        archivo = Archivo(
+            referencia=_nueva_referencia(db),
+            propietario_id=usuario.id,
+            proposito=str(proposito),
+            nombre_original=limpiar_nombre(nombre, tipo.extension),
+            tipo_contenido=tipo.tipo_contenido,
+            tamano=leidos,
+            sha256=sha.hexdigest(),
+            ruta_interna=ruta,
+            sensible=limite.sensible,
+        )
+        db.add(archivo)
+        db.flush()
+        datos: dict[str, Any] = {
+            "proposito": archivo.proposito,
+            "tipo_contenido": archivo.tipo_contenido,
+            "tamano": archivo.tamano,
+            "sha256": archivo.sha256,
+        }
+        if not archivo.sensible:
+            datos["nombre"] = archivo.nombre_original
+        auditoria.registrar(db, "archivo.subido", "archivo", archivo.referencia, usuario, datos)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        almacen.borrar(ruta)
+        raise
+    db.refresh(archivo)
+    return archivo
+
+
+def _puede_ver(usuario: Usuario, archivo: Archivo) -> bool:
+    if archivo.propietario_id == usuario.id:
+        return True
+    if archivo.sensible or archivo.proposito == PropositoArchivo.IDENTIDAD:
+        try:
+            _requiere_rol_identidad(usuario)
+        except SinPermiso:
+            return False
+        return True
+    return usuario.tiene_rol(*ROLES_PANEL_VEN_ARCHIVOS)
+
+
+def _vigente(db: Session, referencia: str, bloquear: bool = False) -> Archivo:
+    consulta = select(Archivo).where(Archivo.referencia == referencia, Archivo.eliminado_en.is_(None))
+    if bloquear:
+        consulta = consulta.with_for_update()
+    archivo = db.scalar(consulta)
+    if archivo is None:
+        raise NoEncontrado(_NO_ENCONTRADO)
+    return archivo
+
+
+def obtener_visible(db: Session, usuario: Usuario, referencia: str) -> Archivo:
+    archivo = _vigente(db, referencia)
+    if not _puede_ver(usuario, archivo):
+        raise NoEncontrado(_NO_ENCONTRADO)  # no revela que existe
+    return archivo
+
+
+def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Archivo, BinaryIO]:
+    archivo = obtener_visible(db, usuario, referencia)
+    flujo = almacen_actual().abrir(archivo.ruta_interna)
+    if archivo.propietario_id != usuario.id:
+        # Acción del panel sobre un archivo ajeno: queda en la bitácora (sin contenido ni nombre).
+        try:
+            auditoria.registrar(
+                db,
+                "archivo.consultado",
+                "archivo",
+                archivo.referencia,
+                usuario,
+                {"proposito": archivo.proposito, "sensible": archivo.sensible},
+            )
+            db.commit()
+        except BaseException:
+            flujo.close()
+            raise
+    return archivo, flujo
+
+
+def en_uso(db: Session, referencia: str) -> bool:
+    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza) o un resultado de sorteo capturado?"""
+    from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
+    from app.modulos.sorteos.modelos import CapturaResultado
+
+    en_rifa_enviada = exists().where(
+        Rifa.enviada_en.is_not(None),
+        or_(
+            Rifa.poliza_documento_ref == referencia,
+            exists().where(EvidenciaRifa.rifa_id == Rifa.id, EvidenciaRifa.archivo_ref == referencia),
+        ),
+    )
+    en_resultado = exists().where(CapturaResultado.evidencia_ref == referencia)
+    return bool(db.scalar(select(or_(en_rifa_enviada, en_resultado))))
+
+
+def eliminar(db: Session, usuario: Usuario, referencia: str) -> None:
+    archivo = _vigente(db, referencia, bloquear=True)
+    if archivo.propietario_id != usuario.id:
+        raise NoEncontrado(_NO_ENCONTRADO)
+    if en_uso(db, referencia):
+        raise Conflicto(
+            "ARCHIVO_EN_USO",
+            "Este archivo ya hace parte de una rifa enviada a revisión y no se puede borrar.",
+            detalles={"referencia": referencia},
+        )
+    almacen = almacen_actual()
+    archivo.eliminado_en = reloj.ahora()
+    datos: dict[str, Any] = {"proposito": archivo.proposito}
+    if not archivo.sensible:
+        datos["nombre"] = archivo.nombre_original
+    auditoria.registrar(db, "archivo.eliminado", "archivo", archivo.referencia, usuario, datos)
+    db.commit()
+    # El contenido se borra después de confirmar: si fallara, queda un huérfano en el almacén (no un
+    # registro que apunta a un archivo que ya no está).
+    try:
+        almacen.borrar(archivo.ruta_interna)
+    except Exception as exc:  # pragma: no cover
+        log.warning("archivo_no_borrado_del_almacen", referencia=referencia, tipo=type(exc).__name__)
+
+
+def a_salida(archivo: Archivo) -> dict[str, Any]:
+    """Lo que sale por la API. Nunca la ruta interna."""
+    return {
+        "referencia": archivo.referencia,
+        "proposito": archivo.proposito,
+        "nombre": archivo.nombre_original,
+        "tipo_contenido": archivo.tipo_contenido,
+        "tamano": archivo.tamano,
+        "sha256": archivo.sha256,
+        "creado_en": archivo.creado_en,
+        "url_contenido": f"/archivos/{archivo.referencia}/contenido",
+    }

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R02 · Registro</title>
+<link rel="stylesheet" href="../../clover/clover.css">
+<link rel="stylesheet" href="../../clover/clover-fuentes.css">
+<link rel="stylesheet" href="../extra.css">
+<link rel="stylesheet" href="../e4.css">
+<script src="_base.js" defer></script>
+<style>body{display:flex;flex-wrap:wrap;gap:48px;align-items:flex-start;padding:24px;background:#EBEBEB;margin:0}</style>
+</head>
+<body class="cl-app">
+
+<!-- R2 · normal, persona jurídica elegida (arriba) -->
+<section class="cl-mesa-movil" data-mesa="R02a" aria-label="R2 · Registro · Normal: persona jurídica">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza">
+<div class="cl-pila cl-pila--5">
+<div class="r4-avance"><div class="cl-progreso cl-progreso--fina"><div class="cl-progreso__barra"><span style="--valor:33.3%"></span></div></div><p class="cl-pie cl-texto-2">Paso <span class="cl-mono">1</span> de <span class="cl-mono">3</span> · Tu cuenta</p></div>
+<div class="r4-encabezado">
+<h2 class="cl-h2">Crea tu cuenta de rifador</h2>
+<p class="cl-texto-2">Te enviamos un código para confirmar que eres tú. No necesitas contraseña.</p>
+</div>
+<div class="cl-pila">
+<p class="r4-grupo__titulo" id="r2a-entrar">¿Cómo quieres entrar?</p>
+<div class="cl-segmentado" role="tablist" aria-labelledby="r2a-entrar"><button role="tab" aria-selected="true">Correo</button><button role="tab" aria-selected="false">Celular</button></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2a-correo">Correo electrónico</label><span class="cl-entrada"><input id="r2a-correo" type="email" value="andres.gomez@ejemplo.com" readonly="readonly"/></span><span class="cl-campo__ayuda">Aquí te llega el código y los avisos de tus rifas.</span></div>
+</div>
+<div class="r4-grupo">
+<p class="r4-grupo__titulo">¿A nombre de quién vas a rifar?</p>
+<div class="r4-opciones">
+<label class="r4-opcion" for="r2a-natural"><input type="radio" name="r2a-persona" id="r2a-natural"/><span><span class="r4-opcion__titulo">Persona natural</span><span class="r4-opcion__texto">Las rifas van a tu nombre, con tu cédula.</span></span></label>
+<label class="r4-opcion is-elegida" for="r2a-juridica"><input type="radio" name="r2a-persona" id="r2a-juridica" checked="checked"/><span><span class="r4-opcion__titulo">Persona jurídica</span><span class="r4-opcion__texto">Las rifas van a nombre de tu empresa, con NIT y representante legal.</span></span></label>
+</div>
+</div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2a-razon">Razón social</label><span class="cl-entrada"><input id="r2a-razon" value="Motos del Valle S.A.S." readonly="readonly"/></span><span class="cl-campo__ayuda">Tal como aparece en la Cámara de Comercio.</span></div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque">Continuar</button>
+<p class="r4-barra-pie">¿Ya tienes cuenta? <a class="r4-enlace" href="#">Ingresar</a></p>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R2 · desplazada: datos de la empresa, certificado y declaraciones -->
+<section class="cl-mesa-movil" data-mesa="R02b" aria-label="R2 · Registro · Desplazada: datos de la empresa">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera cl-cabecera--linea">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza r4-desplazada">
+<div class="cl-pila cl-pila--5">
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2b-nit">NIT</label><span class="cl-entrada cl-entrada--mono"><input id="r2b-nit" inputmode="numeric" value="900.000.000-0" readonly="readonly"/></span><span class="cl-campo__ayuda">Con el dígito de verificación.</span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2b-rep">Nombre del representante legal</label><span class="cl-entrada"><input id="r2b-rep" value="Andrés Gómez" readonly="readonly"/></span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2b-cc">Cédula del representante legal</label><span class="cl-entrada cl-entrada--mono"><input id="r2b-cc" inputmode="numeric" value="0.000.000.000" readonly="readonly"/></span></div>
+<div class="cl-campo"><span class="cl-campo__etiqueta">Certificado de existencia y representación legal</span>
+<div class="cl-archivo"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"/></svg></span><div class="r4-archivo__datos"><p class="cl-archivo__nombre">certificado-camara.pdf</p><p class="cl-pie cl-mono cl-texto-2">Expedido 27/02/2025</p></div><a class="r4-enlace" href="#">Cambiar</a></div>
+<span class="cl-campo__ayuda">De la Cámara de Comercio, expedido hace menos de <span class="cl-mono">30</span> días. PDF de máximo <span class="cl-mono">10 MB</span>.</span></div>
+<div class="cl-aviso"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"/></svg><p>En el paso <span class="cl-mono">2</span>, el representante legal se verifica con su cédula y una selfie. Si no eres tú, ten a esa persona cerca.</p></div>
+<div>
+<label class="cl-casilla" for="r2b-d1"><input type="checkbox" id="r2b-d1" checked="checked"/><span class="cl-casilla__texto">Soy mayor de <span class="cl-mono">18</span> años y puedo actuar en nombre de esta empresa.</span></label>
+<label class="cl-casilla" for="r2b-d2"><input type="checkbox" id="r2b-d2" checked="checked"/><span class="cl-casilla__texto">Acepto los <a class="r4-enlace" href="#">Términos y condiciones para rifadores</a>.</span></label>
+<label class="cl-casilla" for="r2b-d3"><input type="checkbox" id="r2b-d3" checked="checked"/><span class="cl-casilla__texto">Autorizo el tratamiento de mis datos personales según la <a class="r4-enlace" href="#">Política de tratamiento de datos</a>.</span></label>
+</div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque">Continuar</button>
+<p class="r4-barra-pie">¿Ya tienes cuenta? <a class="r4-enlace" href="#">Ingresar</a></p>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R2 · errores: la pantalla sube al primer error -->
+<section class="cl-mesa-movil" data-mesa="R02c" aria-label="R2 · Registro · Error: datos faltantes">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera cl-cabecera--linea">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza r4-desplazada">
+<div class="cl-pila cl-pila--5">
+<div class="cl-pila">
+<p class="r4-grupo__titulo" id="r2c-entrar">¿Cómo quieres entrar?</p>
+<div class="cl-segmentado" role="tablist" aria-labelledby="r2c-entrar"><button role="tab" aria-selected="true">Correo</button><button role="tab" aria-selected="false">Celular</button></div>
+<div class="cl-campo is-error"><label class="cl-campo__etiqueta" for="r2c-correo">Correo electrónico</label><span class="cl-entrada"><input id="r2c-correo" type="email" value="andres.gomez@ejemplo" readonly="readonly"/></span><span class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>Revisa el correo. Debe verse así: nombre@empresa.com</span></div>
+</div>
+<div class="r4-grupo">
+<p class="r4-grupo__titulo">¿A nombre de quién vas a rifar?</p>
+<div class="r4-opciones">
+<label class="r4-opcion is-error" for="r2c-natural"><input type="radio" name="r2c-persona" id="r2c-natural"/><span><span class="r4-opcion__titulo">Persona natural</span><span class="r4-opcion__texto">Las rifas van a tu nombre, con tu cédula.</span></span></label>
+<label class="r4-opcion is-error" for="r2c-juridica"><input type="radio" name="r2c-persona" id="r2c-juridica"/><span><span class="r4-opcion__titulo">Persona jurídica</span><span class="r4-opcion__texto">Las rifas van a nombre de tu empresa, con NIT y representante legal.</span></span></label>
+</div>
+<p class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>Elige si rifas como persona natural o jurídica.</p>
+</div>
+<div>
+<label class="cl-casilla is-error r4-casilla-error" for="r2c-d1"><input type="checkbox" id="r2c-d1"/><span class="cl-casilla__texto">Soy mayor de <span class="cl-mono">18</span> años.<span class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>Confirma que eres mayor de <span class="cl-mono">18</span> años para seguir.</span></span></label>
+<label class="cl-casilla is-error r4-casilla-error" for="r2c-d2"><input type="checkbox" id="r2c-d2"/><span class="cl-casilla__texto">Acepto los <a class="r4-enlace" href="#">Términos y condiciones para rifadores</a>.<span class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>Acepta los términos para seguir.</span></span></label>
+<label class="cl-casilla is-error r4-casilla-error" for="r2c-d3"><input type="checkbox" id="r2c-d3"/><span class="cl-casilla__texto">Autorizo el tratamiento de mis datos personales según la <a class="r4-enlace" href="#">Política de tratamiento de datos</a>.<span class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>Autoriza el tratamiento de datos para seguir.</span></span></label>
+</div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque">Continuar</button>
+<p class="r4-barra-pie">¿Ya tienes cuenta? <a class="r4-enlace" href="#">Ingresar</a></p>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R2 · hoja inferior de origen del archivo -->
+<section class="cl-mesa-movil" data-mesa="R02d" aria-label="R2 · Registro · Hoja: sube el certificado">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera cl-cabecera--linea">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza r4-desplazada">
+<div class="cl-pila cl-pila--5">
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2d-nit">NIT</label><span class="cl-entrada cl-entrada--mono"><input id="r2d-nit" value="900.000.000-0" readonly="readonly"/></span><span class="cl-campo__ayuda">Con el dígito de verificación.</span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2d-rep">Nombre del representante legal</label><span class="cl-entrada"><input id="r2d-rep" value="Andrés Gómez" readonly="readonly"/></span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r2d-cc">Cédula del representante legal</label><span class="cl-entrada cl-entrada--mono"><input id="r2d-cc" value="0.000.000.000" readonly="readonly"/></span></div>
+<div class="cl-campo"><span class="cl-campo__etiqueta">Certificado de existencia y representación legal</span>
+<div class="cl-carga"><svg class="cl-icono cl-icono--32" aria-hidden="true"><use href="#cl-i-subir"/></svg><button class="cl-btn cl-btn--secundario">Subir archivo</button></div>
+<span class="cl-campo__ayuda">De la Cámara de Comercio, expedido hace menos de <span class="cl-mono">30</span> días. PDF de máximo <span class="cl-mono">10 MB</span>.</span></div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque">Continuar</button>
+<p class="r4-barra-pie">¿Ya tienes cuenta? <a class="r4-enlace" href="#">Ingresar</a></p>
+</div>
+<div class="cl-velo"></div>
+<div class="cl-hoja rx-hoja-abajo r4-hoja"><span class="rx-asa"></span>
+<h2 class="cl-h3">Sube el certificado</h2>
+<div class="cl-lista">
+<a class="cl-lista__fila" href="#"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"/></svg><span class="cl-lista__texto">Elegir archivo</span></a>
+<a class="cl-lista__fila" href="#"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-imagen"/></svg><span class="cl-lista__texto">Elegir de Fotos</span></a>
+<a class="cl-lista__fila" href="#"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-camara"/></svg><span class="cl-lista__texto">Tomar foto</span></a>
+</div>
+<button class="cl-btn cl-btn--secundario cl-btn--bloque">Cancelar</button>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R2.1 · código con teclado numérico -->
+<section class="cl-mesa-movil" data-mesa="R02e" aria-label="R2.1 · Código de verificación · Teclado abierto">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza">
+<div class="cl-pila cl-pila--5">
+<div class="r4-avance"><div class="cl-progreso cl-progreso--fina"><div class="cl-progreso__barra"><span style="--valor:33.3%"></span></div></div><p class="cl-pie cl-texto-2">Paso <span class="cl-mono">1</span> de <span class="cl-mono">3</span> · Tu cuenta</p></div>
+<div class="r4-encabezado">
+<h2 class="cl-h2">Escribe el código</h2>
+<p class="cl-texto-2">Lo enviamos a <span class="cl-mono">andres.gomez@ejemplo.com</span>.</p>
+<p><a class="r4-enlace" href="#">Cambiar correo</a></p>
+</div>
+<div class="cl-campo">
+<label class="cl-oculto" for="r2e-c1">Código de verificación</label>
+<div class="cl-codigo r4-codigo"><input id="r2e-c1" inputmode="numeric" value="4" readonly="readonly"/><input id="r2e-c2" aria-label="Cifra 2" value="8" readonly="readonly"/><input id="r2e-c3" aria-label="Cifra 3" value="1" readonly="readonly"/><input id="r2e-c4" aria-label="Cifra 4" value="0" readonly="readonly"/><input id="r2e-c5" aria-label="Cifra 5" value="2" readonly="readonly"/><input id="r2e-c6" class="is-foco" aria-label="Cifra 6" value="7" readonly="readonly"/></div>
+</div>
+<div class="r4-encabezado">
+<p class="cl-pie cl-mono cl-texto-2">Puedes pedir otro código en 00:45</p>
+<p class="cl-pie cl-texto-2">El código vence en <span class="cl-mono">10</span> minutos.</p>
+</div>
+</div>
+</main>
+<div class="rx-barra-accion rx-barra-accion--sobre-tabbar"><button class="cl-btn cl-btn--bloque">Continuar</button></div>
+<div class="rx-teclado rx-teclado--numerico">
+<span class="rx-tecla">1</span><span class="rx-tecla">2</span><span class="rx-tecla">3</span>
+<span class="rx-tecla">4</span><span class="rx-tecla">5</span><span class="rx-tecla">6</span>
+<span class="rx-tecla">7</span><span class="rx-tecla">8</span><span class="rx-tecla">9</span>
+<span class="rx-tecla rx-tecla--vacia"></span><span class="rx-tecla">0</span><span class="rx-tecla rx-tecla--vacia">⌫</span>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R2.1 · código incorrecto -->
+<section class="cl-mesa-movil" data-mesa="R02f" aria-label="R2.1 · Código de verificación · Error: código incorrecto">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Crear cuenta</h1>
+</header>
+<main class="cl-contenido r4-desliza">
+<div class="cl-pila cl-pila--5">
+<div class="r4-avance"><div class="cl-progreso cl-progreso--fina"><div class="cl-progreso__barra"><span style="--valor:33.3%"></span></div></div><p class="cl-pie cl-texto-2">Paso <span class="cl-mono">1</span> de <span class="cl-mono">3</span> · Tu cuenta</p></div>
+<div class="r4-encabezado">
+<h2 class="cl-h2">Escribe el código</h2>
+<p class="cl-texto-2">Lo enviamos a <span class="cl-mono">andres.gomez@ejemplo.com</span>.</p>
+<p><a class="r4-enlace" href="#">Cambiar correo</a></p>
+</div>
+<div class="cl-campo">
+<label class="cl-oculto" for="r2f-c1">Código de verificación</label>
+<div class="cl-codigo r4-codigo is-error"><input id="r2f-c1" inputmode="numeric" value="4" readonly="readonly"/><input id="r2f-c2" aria-label="Cifra 2" value="8" readonly="readonly"/><input id="r2f-c3" aria-label="Cifra 3" value="1" readonly="readonly"/><input id="r2f-c4" aria-label="Cifra 4" value="0" readonly="readonly"/><input id="r2f-c5" aria-label="Cifra 5" value="7" readonly="readonly"/><input id="r2f-c6" aria-label="Cifra 6" value="2" readonly="readonly"/></div>
+<p class="cl-campo__error"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg><span>El código no coincide. Te quedan <span class="cl-mono">2</span> intentos.</span></p>
+</div>
+<div class="r4-encabezado">
+<p class="cl-pie cl-mono cl-texto-2">Puedes pedir otro código en 00:32</p>
+<p class="cl-pie cl-texto-2">El código vence en <span class="cl-mono">10</span> minutos.</p>
+</div>
+</div>
+</main>
+<div class="rx-barra-accion rx-barra-accion--sobre-tabbar"><button class="cl-btn cl-btn--bloque">Continuar</button></div>
+<div class="rx-teclado rx-teclado--numerico">
+<span class="rx-tecla">1</span><span class="rx-tecla">2</span><span class="rx-tecla">3</span>
+<span class="rx-tecla">4</span><span class="rx-tecla">5</span><span class="rx-tecla">6</span>
+<span class="rx-tecla">7</span><span class="rx-tecla">8</span><span class="rx-tecla">9</span>
+<span class="rx-tecla rx-tecla--vacia"></span><span class="rx-tecla">0</span><span class="rx-tecla rx-tecla--vacia">⌫</span>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+</body>
+</html>

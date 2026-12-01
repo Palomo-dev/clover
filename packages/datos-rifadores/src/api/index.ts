@@ -1,0 +1,26 @@
+export {
+  crearRepositorioApi,
+  crearCliente,
+  reglasDesdeParametros,
+  catalogoDesdeParametros,
+  tamanoDesdeApi,
+  reglaDesdeApi,
+  rifaDesdeDetalle,
+  resultadoDesdeApi,
+  liquidacionDesdeApi,
+  enBogota,
+  categoriasDesdeApi,
+  ventasDesdeApi,
+  ventaDesdeApi,
+  rifaPasadaDesdeApi,
+  documentoDesdeApi,
+  rifadorDesdeApi,
+  pasoDesdeApi,
+  solicitudRegistro,
+  ventasDeHoy,
+  operacionesEjemplo,
+  OPERACIONES_API,
+  ErrorApi,
+} from './repositorio-api';
+export type { OpcionesApi } from './repositorio-api';
+export type * as Contrato from './contrato';

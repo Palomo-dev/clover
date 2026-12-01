@@ -1,0 +1,35 @@
+{
+  "name": "clover",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clover: rifas legales en Colombia. Monorepo de npm con el sistema de diseño (packages/) y las aplicaciones (apps/).",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "apps/galeria/*"
+  ],
+  "engines": {
+    "node": ">=22.14.0",
+    "npm": ">=11.0.0"
+  },
+  "packageManager": "npm@11.0.0",
+  "scripts": {
+    "sistema:tokens": "npm run generar -w @clover/tokens",
+    "sistema:tipos": "node herramientas-sistema/por-paquete.mjs tipos",
+    "sistema:lint": "node herramientas-sistema/por-paquete.mjs lint",
+    "sistema:pruebas": "node herramientas-sistema/por-paquete.mjs test",
+    "sistema:revisar": "node herramientas-sistema/por-paquete.mjs tipos lint test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "eslint": "9.39.5",
+    "typescript": "~6.0.3",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "@types/react": "~19.3.0"
+  }
+}

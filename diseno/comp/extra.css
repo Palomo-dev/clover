@@ -1,0 +1,24 @@
+/* Compradores · extra.css · lo que la base no cubre. Solo clases cx-. */
+
+/* Indicador de inicio (zona segura inferior, iOS). Úsalo como último hijo de la mesa
+   en pantallas SIN barra de pestañas: <div class="cx-inicio" aria-hidden="true"></div> */
+.cx-inicio{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:999px;background:var(--cl-color-marca-tinta);z-index:50;pointer-events:none}
+.cl-negativo .cx-inicio,.cx-inicio--claro{background:var(--cl-color-marca-papel)}
+
+/* Portada del lienzo (solo Main.dc.html) */
+.cx-portada{width:1200px;height:844px;box-sizing:border-box;display:grid;grid-template-columns:7fr 5fr;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);font-family:var(--cl-tipografia-familia-sans)}
+.cx-portada__izq{display:flex;flex-direction:column;justify-content:space-between;padding:64px}
+.cx-portada__logo{width:168px;height:auto;display:block}
+.cx-portada__rotulo{color:var(--cl-color-texto-sobre-tinta-secundario);margin:0}
+.cx-portada .cl-display{margin:0;color:var(--cl-color-marca-papel)}
+.cx-portada__texto{max-width:560px;margin:0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__pie{margin:0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__der{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:64px 64px 64px 0}
+.cx-portada__flujo{background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta);border-radius:16px 0 16px 16px;padding:24px;display:flex;flex-direction:column;gap:4px}
+.cx-portada__flujo p{margin:0}
+.cx-portada__der > .cl-pie{margin:8px 0 0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__num{display:flex;align-items:center;gap:8px}
+
+/* Boleto vertical: datos en mono sin partir (unifica C7, C10 y C31). */
+.cl-boleto__datos{grid-template-columns:repeat(2,max-content);column-gap:var(--cl-espacio-6)}
+.cl-boleto__datos dd{white-space:nowrap}

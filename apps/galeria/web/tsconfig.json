@@ -1,0 +1,9 @@
+{
+  "extends": "@clover/config/tsconfig.nextjs.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["next-env.d.ts", "app", "componentes", "next.config.ts", ".next/types/**/*.ts"],
+  "exclude": ["node_modules", ".next"]
+}

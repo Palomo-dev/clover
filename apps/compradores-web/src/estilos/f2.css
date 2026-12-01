@@ -1,0 +1,257 @@
+/* Flujo 2: ajustes de producción y celular. Clases propias con prefijo cw-f2- o .cw-f2 como raíz. */
+/* Lo que dibujan las mesas está en web.css (copia de cweb/extra.css); aquí va lo que la web real necesita:
+   estados interactivos, diálogos sobre la ventana, cámara, tableta (768–1279) y celular (< 768). */
+
+/* 1. Utilidades ------------------------------------------------------------ */
+.cw-f2-zona-error{margin-top:48px}
+.cw-f2-aviso-690{max-width:690px}
+.cw-f2-btn-200{width:200px}
+.cw-f2-btn-220{width:220px}
+.cw-f2-btn-260{width:260px}
+.cw-f2-caja-48{width:48px;height:48px}
+.cw-f2-gris-600{color:var(--cl-texto-2)}
+.cw-f2-sin-borde{border:0;margin:0;padding:0;min-width:0}
+.cw-f2-chips-envuelven{flex-wrap:wrap;overflow:visible}
+.cw-f2-ayuda--16{font-size:16px;line-height:24px;font-weight:400}
+.cw-f2-texto-izq{align-self:flex-start;padding-left:0;padding-right:0}
+.cw-f2-hasta-1279{display:none}
+.cw-f2-esq-resumen{display:block;margin-top:12px}
+.cw-f2-esq-foto,.cw-f2-esq-etiqueta,.cw-f2-esq-caja{border-radius:var(--cl-forma-esquina-s)}
+.cw-f2-esq-punto{border-radius:50%}
+.cw-f2-esq-boton{border-radius:var(--cl-forma-radio-pildora)}
+.cw-f2-esq-datos{display:grid;grid-template-columns:262px 262px;gap:20px 0}
+.cw-f2-aviso-error{border-color:var(--cl-error,#C62828)}
+.cw-f2-aviso-error .cl-icono{color:var(--cl-error,#C62828)}
+.cw-f2-indicador{animation:cw-f2-gira .8s linear infinite}
+@keyframes cw-f2-gira{to{transform:rotate(360deg)}}
+.cw-f2-btn-cargando:disabled{padding:0 12px;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);cursor:progress}
+
+/* Aviso breve (éxito), abajo al centro */
+.cw-f2-toast{position:fixed;left:50%;bottom:32px;z-index:70;transform:translateX(-50%);pointer-events:none}
+.cw-f2-toast .cl-toast{margin:0}
+
+/* Diálogos: los anchos de las mesas sobre la ventana */
+.cw-dialogo.cw-f2-visor{width:min(792px,100%)}
+.cw-dialogo.cw-f2-evidencia-dialogo{width:min(792px,100%)}
+.cw-dialogo.cw-f2-dialogo-qr{width:auto}
+.cw-f2-qr-grande{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cw-f2-qr-320{display:block;max-width:100%;height:auto!important}
+
+/* 2. C9 · Boletos ---------------------------------------------------------- */
+.cw-f2-grupo{cursor:pointer}
+.cw-f2-grupo:hover{border-color:var(--cl-color-neutro-400)}
+.cw-f2-grupo.is-seleccionado:hover{border-color:var(--cl-color-marca-tinta)}
+.cw-f2-grupo:focus-visible{outline:2px solid var(--cl-color-marca-tinta);outline-offset:2px}
+.cw-f2-bcs{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+a.cw-f2-bc{text-decoration:none}
+a.cw-f2-bc:hover{background:var(--cl-superficie)}
+.cw-f2-btn-reclamar{width:220px}
+.cw-f2-vacio{grid-column:4 / span 6;margin-top:96px;padding:0}
+.cw-f2-vacio__caja{width:80px;height:80px;border-radius:var(--cl-forma-esquina-m)}
+.cw-f2-vacio__responsable{margin-top:12px}
+.cw-f2-sin-resultados{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:32px}
+.cw-f2-sin-resultados .cl-btn--texto{padding:0}
+
+/* 3. C10 y C11 ------------------------------------------------------------- */
+.cw-f2-boleto-zona{margin-top:32px}
+.cw-f2-boleto-v-zona{display:none}
+.cw-f2-acciones-boleto{margin-top:24px}
+.cw-f2-celda{width:88px;display:inline-flex;gap:6px;justify-content:center;text-decoration:none}
+.cw-f2-silueta--h{display:grid;grid-template-columns:1fr 196px;width:100%;max-width:680px;height:300px}
+.cw-f2-silueta--h .cw-f2-silueta__cuerpo,.cw-f2-silueta--h .cw-f2-silueta__talon{height:auto}
+.cw-f2-giro{transform-origin:50% 50%;animation:cw-f2-giro 600ms var(--cl-movimiento-giro-curva,ease-out) 1 both}
+@keyframes cw-f2-giro{from{transform:rotate(0)}to{transform:rotate(12deg)}}
+@media (prefers-reduced-motion:reduce){.cw-f2-giro{animation:none}}
+.cw-f2-etiqueta--anulado{background:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.cw-f2-pildora--gris{background:var(--cl-color-neutro-200)}
+.cw-f2-foto-boton{border:0;padding:0;cursor:zoom-in}
+.cw-f2-foto-boton:focus-visible{outline:2px solid var(--cl-color-marca-tinta);outline-offset:2px}
+.cw-f2-confirmando{align-items:flex-start;text-align:left;padding:0;margin-top:16px}
+.cw-f2-confirmando .cl-btn--texto{padding:0}
+.cw-f2-visor-comprobante{display:flex;flex-direction:column;gap:8px;margin:0}
+.cw-f2-visor-comprobante__marco{overflow:auto;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie-2)}
+.cw-f2-visor-comprobante__marco .cl-foto{width:100%;height:420px;aspect-ratio:auto;transform-origin:0 0;transition:transform 150ms}
+.cw-f2-evidencia-dialogo{overflow:auto}
+
+/* 4. Proceso del ganador (C12–C14) ----------------------------------------- */
+.cw-f2-enlace-ayuda.cl-btn--texto{min-height:0;padding:0;font-size:12px;line-height:17px;font-weight:600;vertical-align:baseline}
+.cw-f2-politica{margin-left:24px}
+.cw-f2-boton-ayuda.cl-btn--texto{font-size:12px;min-height:32px;padding:0}
+.cw-f2-enviar{margin-top:32px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.cw-f2-enviando{width:100%;max-width:588px;display:flex;flex-direction:column;gap:8px}
+.cw-f2-captura.is-error{border-color:#C62828;box-shadow:inset 0 0 0 1px #C62828}
+.cw-f2-captura .cl-foto img{width:100%;height:100%;object-fit:cover}
+.cw-f2-qr-celular{display:block}
+.cw-f2-celular.is-conectado .cw-f2-qr-celular{opacity:.24}
+.cw-f2-celular.is-conectado .cw-f2-celular__franja{color:var(--cl-texto);font-weight:600}
+.cw-f2-qr-vencido{width:184px;height:184px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.cw-f2-vence{font-size:14px;color:var(--cl-texto)}
+.cw-f2-puntos i{animation:cw-f2-punto 1.2s infinite}
+.cw-f2-puntos i:nth-child(2){animation-delay:.2s}
+.cw-f2-puntos i:nth-child(3){animation-delay:.4s}
+@keyframes cw-f2-punto{0%,100%{background:var(--cl-color-neutro-400)}33%{background:var(--cl-color-marca-tinta)}}
+.cw-f2-resultado-paso,.cw-f2-rechazo{display:flex;flex-direction:column;align-items:flex-start;gap:16px;max-width:690px}
+.cw-f2-rechazo .cl-cuerpo-fuerte{margin-bottom:-12px}
+.cw-f2-datos-309{grid-template-columns:309px 309px;gap:16px 24px}
+.cw-f2-carga-fila{min-height:96px;max-width:690px;flex-direction:row;gap:16px;cursor:pointer;justify-content:flex-start}
+.cw-f2-carga__texto{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.cw-f2-carga{cursor:pointer}
+.cw-f2-carga:focus-within{outline:2px solid var(--cl-color-marca-tinta);outline-offset:2px}
+.cw-f2-carga.is-encima{border-style:solid;border-color:var(--cl-color-marca-tinta)}
+.cw-f2-archivo{max-width:690px}
+.cw-f2-archivo .cl-progreso{margin-top:6px}
+.cw-f2-archivo .cl-progreso__barra{height:6px}
+.cw-f2-interruptor{max-width:690px;border-top:1px solid var(--cl-linea)}
+
+/* 5. Visor de cámara ------------------------------------------------------- */
+.cw-f2-visor__cuadro{max-width:100%;aspect-ratio:744 / 418;height:auto}
+.cw-f2-visor__video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cw-f2-visor__marco{position:relative;z-index:1}
+.cw-f2-visor__marco--qr{width:240px;height:240px}
+.cw-f2-visor__marco--selfie{width:240px;height:300px;border-radius:50%}
+.cw-f2-anillo{position:absolute;inset:-10px;width:calc(100% + 20px);height:calc(100% + 20px);transform:rotate(-90deg)}
+.cw-f2-anillo circle{fill:none;stroke:var(--cl-color-marca-verde-trebol);stroke-width:2;transition:stroke-dasharray 300ms}
+.cw-f2-visor__cuadro:focus-visible{outline:2px solid var(--cl-color-marca-papel);outline-offset:2px}
+.cw-f2-visor__foto{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.cw-f2-visor__aviso{text-align:center;font-size:14px;line-height:20px;color:var(--cl-color-marca-papel)}
+.cw-f2-visor__botones{justify-content:center}
+.cw-f2-btn-claro{background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-papel)}
+.cw-f2-btn-blanco.cl-btn--texto{color:var(--cl-color-marca-papel)}
+.cw-f2-btn-blanco.cl-btn--texto:hover{background:rgba(255,255,255,.12)}
+.cw-f2-disparo:disabled{opacity:.4;cursor:not-allowed}
+.cw-f2-disparo:focus-visible{outline:2px solid var(--cl-color-marca-papel);outline-offset:4px}
+/* Cámara negada: sobre blanco */
+.cw-dialogo.cw-f2-visor--negado{background:var(--cl-fondo);color:var(--cl-texto)}
+.cw-f2-visor--negado .cl-btn-icono{color:var(--cl-texto)}
+.cw-f2-visor--negado .cw-f2-visor__cabeza span{color:var(--cl-texto-2)}
+.cw-f2-negado{padding:32px 0 8px}
+.cw-f2-camara-negada{position:relative;width:48px;height:48px}
+.cw-f2-camara-negada::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:2px;margin:-1px 0 0 -15px;background:currentColor;transform:rotate(-45deg);box-shadow:0 0 0 2px var(--cl-superficie-2)}
+
+/* 6. C15 · Verificador ----------------------------------------------------- */
+.cw-f2-columna-6{grid-column:4 / span 6;min-width:0}
+.cw-f2-formulario{margin-top:32px}
+.cw-f2-zona-resultado{scroll-margin-top:96px}
+.cw-f2-zona-resultado > :first-child{margin-top:32px}
+.cw-f2-otro{margin-top:24px;margin-left:-12px}
+.cw-f2-solo-clover{margin-top:32px}
+.cw-f2-verificar .cl-campo__error{grid-column:1}
+
+/* 7. C16 · Cuenta y soporte ------------------------------------------------ */
+.cw-f2-fila-boton{width:100%;border:0;border-bottom:1px solid var(--cl-linea);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.cw-f2-fila-boton:hover{background:var(--cl-superficie)}
+button.cw-f2-reclamo{width:100%;background:var(--cl-fondo);font:inherit;text-align:left;cursor:pointer}
+.cw-f2-reclamo:hover{border-color:var(--cl-color-neutro-400)}
+.cw-f2-reclamo > small,.cw-f2-reclamo > b{grid-column:1}
+.cw-f2-escribir{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.cw-f2-c16 .cl-lista__fila .cl-etiqueta{margin-left:auto}
+.cw-f2-c16 .cl-lista__fila .cl-etiqueta + .cl-icono{margin-left:0}
+.cw-f2-dialogo-form{overflow:auto}
+.cw-f2-dialogo-form .cl-archivo{grid-template-columns:40px minmax(0,1fr) auto}
+.cw-f2-c16 [id]{scroll-margin-top:96px}
+
+/* --- Tableta: 768 a 1279 ------------------------------------------------- */
+@media (max-width:1279px){
+  .cw-f2-solo-1280{display:none!important}
+  .cw-f2-hasta-1279{display:block}
+  .cw-f2-columna-6{grid-column:2 / span 10}
+  .cw-f2-vacio{grid-column:2 / span 10}
+  .cw-f2-derecha{grid-column:1 / -1}
+  /* Proceso del ganador: la columna pasa a franja arriba y el panel usa todo el ancho */
+  .cw-f2-panel{grid-column:1 / -1;margin-top:32px}
+  .cw-f2-proceso > .cl-foto{display:none}
+  .cw-f2-proceso__premio{margin-top:0}
+  .cw-f2-pasos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+  .cw-f2-paso.is-en-curso{margin:-12px}
+  .cw-f2-proceso__ayuda{flex-direction:row;gap:16px;margin-top:16px}
+  /* Ajustes: subnavegación como pestañas de sección arriba */
+  .cw-f2-subnav{grid-column:1 / -1;flex-direction:row;flex-wrap:wrap;position:static;margin-bottom:24px;border-bottom:1px solid var(--cl-linea)}
+  .cw-f2-subnav a[aria-current="page"]{box-shadow:inset 0 -2px 0 var(--cl-color-marca-tinta);border-radius:0}
+  .cw-f2-ajustes{grid-column:1 / span 9}
+  .cw-f2-datos-2,.cw-f2-datos-309,.cw-f2-consejos,.cw-f2-opciones,.cw-f2-evidencia{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-f2-evidencia .cl-foto{width:100%;height:auto;aspect-ratio:4/3}
+}
+
+/* --- Celular: menos de 768 ------------------------------------------------ */
+@media (max-width:767px){
+  .cw-f2-pagina--migas{padding-top:16px}
+  .cw-f2-columna-6,.cw-f2-vacio,.cw-f2-ajustes{grid-column:1 / -1}
+  .cw-f2-c9 .cl-h1,.cw-f2-c10 .cl-h1,.cw-f2-c11 .cl-h1,.cw-f2-c12 .cl-h1,.cw-f2-c13 .cl-h1,.cw-f2-c14 .cl-h1,.cw-f2-c15 .cl-h1,.cw-f2-c16 .cl-h1{font-size:28px;line-height:32px}
+  .cw-f2-datos-2,.cw-f2-datos-309,.cw-f2-consejos,.cw-f2-opciones,.cw-f2-evidencia,.cw-f2-esq-datos{grid-template-columns:minmax(0,1fr)}
+  .cw-f2-texto{max-width:none}
+
+  /* C9: grupo apilado, como la app */
+  .cw-f2-cabecera{align-items:center}
+  .cw-f2-btn-verificar{width:48px;min-width:48px;padding:0}
+  .cw-f2-btn-verificar span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .cw-f2-grupo__cabeza{grid-template-columns:64px minmax(0,1fr)}
+  .cw-f2-grupo__estado{grid-column:2;flex-direction:row;align-items:center;flex-wrap:wrap}
+  .cw-f2-grupo__sorteo > span{display:block}
+  .cw-f2-grupo__sorteo > .cw-f2-sep{display:none}
+  .cw-f2-grupo__pie{margin-left:0;flex-wrap:wrap}
+  .cw-f2-grupo__pie > p{flex-basis:100%}
+  .cw-f2-grupo__pie .cl-progreso{width:100%}
+  .cw-f2-btn-reclamar{width:100%}
+  .cw-f2-vacio{margin-top:48px}
+  .cw-f2-vacio .cl-grupo-botones{flex-direction:column;width:100%}
+
+  /* C10: boleto vertical y sin título repetido (va en el encabezado de paso) */
+  .cw-f2-titulo-escritorio{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .cw-f2-boleto-zona{margin-top:0}
+  .cw-f2-boleto-h-zona{display:none}
+  .cw-f2-boleto-v-zona{display:flex;justify-content:center}
+  .cw-f2-silueta--h{grid-template-columns:1fr;height:auto}
+  .cw-f2-silueta--h .cw-f2-silueta__cuerpo{height:300px}
+  .cw-f2-silueta--h .cw-f2-silueta__talon{height:300px}
+  .cw-f2-numero-ganador .cl-display{font-size:48px;line-height:52px}
+  .cw-f2-rifa-fila{grid-template-columns:48px minmax(0,1fr)}
+  .cw-f2-rifa-fila > .cl-etiqueta{grid-column:2;justify-self:start}
+
+  /* Proceso del ganador: pasos apilados */
+  .cw-f2-pasos{grid-template-columns:minmax(0,1fr)}
+  .cw-f2-proceso__ayuda{flex-direction:column;gap:0}
+  .cw-f2-celular__cuerpo{grid-template-columns:1fr}
+  .cw-f2-captura{grid-template-columns:48px minmax(0,1fr)}
+  .cw-f2-captura__lado{grid-column:1 / -1;justify-content:flex-end}
+  .cw-f2-politica{margin-left:0}
+  .cw-f2-btn-200,.cw-f2-btn-220,.cw-f2-btn-260{width:100%}
+  .cw-f2-enviar{align-items:stretch}
+  .cw-f2-enviar .cl-btn{width:100%}
+
+  /* Visor de cámara a pantalla completa dentro de la página */
+  .cw-velo > .cw-dialogo.cw-f2-visor{width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding:16px}
+  .cw-f2-visor__cuadro{aspect-ratio:auto;flex:1;min-height:0}
+  .cw-f2-visor__marco{width:min(300px,80%);height:auto;aspect-ratio:420 / 265}
+  .cw-f2-visor__marco--qr{width:240px;aspect-ratio:1}
+  .cw-f2-visor__marco--selfie{width:220px;aspect-ratio:240 / 300}
+
+  /* C15: formulario y resultado a una columna */
+  .cw-f2-verificar{grid-template-columns:minmax(0,1fr);gap:6px}
+  .cw-f2-verificar > .cl-btn{order:3;margin-top:10px}
+  .cw-f2-formulario.cl-pila--5{gap:16px;margin-top:24px}
+  .cw-f2-formulario .cl-btn--secundario{width:100%}
+  .cw-f2-zona-resultado > :first-child{margin-top:24px}
+  .cw-f2-resultado{padding:20px;gap:20px}
+  .cw-f2-resultado .cl-datos{grid-template-columns:minmax(0,1fr);gap:0}
+  .cw-f2-resultado .cl-datos > div{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:6px 0;border-bottom:1px solid var(--cl-linea)}
+  .cw-f2-resultado .cl-datos > div:last-child{border-bottom:0}
+  .cw-f2-historial{margin-top:24px}
+  .cw-f2-solo-clover{margin-top:8px}
+
+  /* C16 */
+  .cw-f2-subnav{flex-wrap:nowrap;overflow-x:auto}
+  .cw-f2-subnav a{white-space:nowrap}
+  .cw-f2-c16 .cl-lista__fila{flex-wrap:wrap}
+  .cw-f2-reclamo{grid-template-columns:minmax(0,1fr)}
+  .cw-f2-reclamo__lado{grid-row:auto;grid-column:1;flex-direction:row;align-items:center;gap:8px}
+}
+
+/* Las columnas de la retícula no crecen con su contenido */
+.cw-f2-c9 .cw-reticula > *,.cw-f2-c10 .cw-reticula > *,.cw-f2-c11 .cw-reticula > *,.cw-f2-c12 .cw-reticula > *,.cw-f2-c13 .cw-reticula > *,.cw-f2-c14 .cw-reticula > *,.cw-f2-c15 .cw-reticula > *,.cw-f2-c16 .cw-reticula > *{min-width:0}
+:is(.cw-f2-c9,.cw-f2-c10,.cw-f2-c11,.cw-f2-c12,.cw-f2-c13,.cw-f2-c14,.cw-f2-c15,.cw-f2-c16) .cl-esqueleto{max-width:100%}
+/* Celular: como la app, C13 y C14 van sin la columna del proceso (C12 la muestra completa). */
+@media (max-width:767px){
+  .cw-f2-c13 .cw-f2-proceso,.cw-f2-c14 .cw-f2-proceso{display:none}
+  .cw-f2-c13 .cw-f2-panel,.cw-f2-c14 .cw-f2-panel{margin-top:0}
+}
+.cw-f2-hilo{display:flex;flex-direction:column;gap:8px}

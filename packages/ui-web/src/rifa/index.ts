@@ -1,0 +1,13 @@
+export { TarjetaRifa, type TarjetaRifaProps } from "./TarjetaRifa";
+export { FotoPremio, type FotoPremioProps } from "./FotoPremio";
+export { Etiqueta, type EtiquetaProps, type TonoEtiqueta } from "./Etiqueta";
+export { Verificado, type VerificadoProps } from "./Verificado";
+export { SelloGarantias, type SelloGarantiasProps } from "./SelloGarantias";
+export { Garantias, type GarantiasProps, type ItemGarantia } from "./Garantias";
+export { Progreso, type ProgresoProps } from "./Progreso";
+export { Boleto, type BoletoProps } from "./Boleto";
+export { QrMarcador } from "./QrMarcador";
+export { Numero, numeroElegible, type NumeroProps, type EstadoNumero } from "./Numero";
+export { CuadriculaNumeros, type CuadriculaNumerosProps, type NumeroCuadricula } from "./CuadriculaNumeros";
+export { LeyendaNumeros, type LeyendaNumerosProps } from "./LeyendaNumeros";
+export { Video, type VideoProps } from "./Video";

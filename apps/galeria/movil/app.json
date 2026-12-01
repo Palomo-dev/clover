@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Galería Clover",
+    "slug": "galeria-clover",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android", "web"],
+    "web": { "bundler": "metro", "output": "single", "name": "Galería Clover" }
+  }
+}

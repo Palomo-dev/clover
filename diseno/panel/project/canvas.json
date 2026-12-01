@@ -1,0 +1,424 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-01T00:36:43Z"
+ },
+ "title": "Clover · Panel",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "A1 · Ingreso"
+  },
+  "A01-1-codigo.dc.html": {
+   "x": 1520,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "A1 · Ingreso · Paso 2, código"
+  },
+  "A01-2-bloqueada.dc.html": {
+   "x": 3040,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "A1 · Ingreso · Cuenta bloqueada"
+  },
+  "A02.dc.html": {
+   "x": 0,
+   "y": 1280,
+   "w": 1440,
+   "h": 900,
+   "title": "A2 · Tablero"
+  },
+  "A02-1-descartar.dc.html": {
+   "x": 1520,
+   "y": 1280,
+   "w": 1440,
+   "h": 900,
+   "title": "A2 · Tablero · Descartar alerta con motivo"
+  },
+  "A02-2-cargando.dc.html": {
+   "x": 3040,
+   "y": 1280,
+   "w": 1440,
+   "h": 900,
+   "title": "A2 · Tablero · Cargando"
+  },
+  "A03.dc.html": {
+   "x": 0,
+   "y": 2300,
+   "w": 1440,
+   "h": 900,
+   "title": "A3 · Perfiles"
+  },
+  "A03-1-rechazar.dc.html": {
+   "x": 1520,
+   "y": 2300,
+   "w": 1440,
+   "h": 900,
+   "title": "A3 · Perfiles · Rechazar con motivo"
+  },
+  "A03-2-comparar.dc.html": {
+   "x": 3040,
+   "y": 2300,
+   "w": 1440,
+   "h": 900,
+   "title": "A3 · Perfiles · Comparar lado a lado"
+  },
+  "A04.dc.html": {
+   "x": 0,
+   "y": 3320,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · Revisión de rifas"
+  },
+  "A04-1-devolver.dc.html": {
+   "x": 1520,
+   "y": 3320,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · Revisión de rifas · Devolver con motivo"
+  },
+  "A04-2-reabrir.dc.html": {
+   "x": 3040,
+   "y": 3320,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · Revisión de rifas · Reabrir con doble aprobación"
+  },
+  "A05.dc.html": {
+   "x": 0,
+   "y": 4340,
+   "w": 1440,
+   "h": 900,
+   "title": "A5 · Autorizaciones"
+  },
+  "A05-1-radicar.dc.html": {
+   "x": 1520,
+   "y": 4340,
+   "w": 1440,
+   "h": 900,
+   "title": "A5 · Autorizaciones · Radicar (modo Aliado)"
+  },
+  "A05-2-ensayo.dc.html": {
+   "x": 3040,
+   "y": 4340,
+   "w": 1440,
+   "h": 900,
+   "title": "A5 · Autorizaciones · Ensayo, modo Simulado"
+  },
+  "A06.dc.html": {
+   "x": 0,
+   "y": 5360,
+   "w": 1440,
+   "h": 900,
+   "title": "A6 · Sorteos"
+  },
+  "A06-1-nocoinciden.dc.html": {
+   "x": 1520,
+   "y": 5360,
+   "w": 1440,
+   "h": 900,
+   "title": "A6 · Sorteos · Fuentes que no coinciden"
+  },
+  "A06-2-correccion.dc.html": {
+   "x": 3040,
+   "y": 5360,
+   "w": 1440,
+   "h": 900,
+   "title": "A6 · Sorteos · Corrección con doble aprobación"
+  },
+  "A07.dc.html": {
+   "x": 0,
+   "y": 6840,
+   "w": 1440,
+   "h": 900,
+   "title": "A7 · Finanzas"
+  },
+  "A07-1-conciliacion.dc.html": {
+   "x": 1520,
+   "y": 6840,
+   "w": 1440,
+   "h": 900,
+   "title": "A7 · Finanzas · Conciliación con diferencia"
+  },
+  "A07-2-separacion.dc.html": {
+   "x": 3040,
+   "y": 6840,
+   "w": 1440,
+   "h": 900,
+   "title": "A7 · Finanzas · Quien pide no aprueba"
+  },
+  "A08.dc.html": {
+   "x": 0,
+   "y": 7860,
+   "w": 1440,
+   "h": 900,
+   "title": "A8 · Entregas"
+  },
+  "A08-1-vencida.dc.html": {
+   "x": 1520,
+   "y": 7860,
+   "w": 1440,
+   "h": 900,
+   "title": "A8 · Entregas · Entrega vencida"
+  },
+  "A08-2-cerrar.dc.html": {
+   "x": 3040,
+   "y": 7860,
+   "w": 1440,
+   "h": 900,
+   "title": "A8 · Entregas · Cerrar entrega"
+  },
+  "A09.dc.html": {
+   "x": 0,
+   "y": 8880,
+   "w": 1440,
+   "h": 900,
+   "title": "A9 · Reclamos y fraude"
+  },
+  "A09-1-alerta.dc.html": {
+   "x": 1520,
+   "y": 8880,
+   "w": 1440,
+   "h": 900,
+   "title": "A9 · Reclamos y fraude · Alerta de fraude"
+  },
+  "A09-2-bloqueo.dc.html": {
+   "x": 3040,
+   "y": 8880,
+   "w": 1440,
+   "h": 900,
+   "title": "A9 · Reclamos y fraude · Bloqueo en chat"
+  },
+  "A10.dc.html": {
+   "x": 0,
+   "y": 9900,
+   "w": 1440,
+   "h": 900,
+   "title": "A10 · Bitácora"
+  },
+  "A10-1-exportar.dc.html": {
+   "x": 1520,
+   "y": 9900,
+   "w": 1440,
+   "h": 900,
+   "title": "A10 · Bitácora · Exportar"
+  },
+  "A10-2-registro.dc.html": {
+   "x": 3040,
+   "y": 9900,
+   "w": 1440,
+   "h": 900,
+   "title": "A10 · Bitácora · Detalle de un registro"
+  },
+  "A11.dc.html": {
+   "x": 0,
+   "y": 10920,
+   "w": 1440,
+   "h": 900,
+   "title": "A11 · Configuración"
+  },
+  "A11-1-aprobar.dc.html": {
+   "x": 1520,
+   "y": 10920,
+   "w": 1440,
+   "h": 900,
+   "title": "A11 · Configuración · Aprobar cambio pendiente"
+  },
+  "A11-2-guardar.dc.html": {
+   "x": 3040,
+   "y": 10920,
+   "w": 1440,
+   "h": 900,
+   "title": "A11 · Configuración · Guardar cambios"
+  },
+  "A12.dc.html": {
+   "x": 0,
+   "y": 11940,
+   "w": 1440,
+   "h": 900,
+   "title": "A12 · Fiscalización"
+  },
+  "A12-1-exportar.dc.html": {
+   "x": 1520,
+   "y": 11940,
+   "w": 1440,
+   "h": 900,
+   "title": "A12 · Fiscalización · Exportar un reporte"
+  },
+  "A12-2-comprobante.dc.html": {
+   "x": 3040,
+   "y": 11940,
+   "w": 1440,
+   "h": 900,
+   "title": "A12 · Fiscalización · Ver un comprobante"
+  },
+  "A13.dc.html": {
+   "x": 0,
+   "y": 13420,
+   "w": 1440,
+   "h": 900,
+   "title": "A13 · Moderación de videos"
+  },
+  "A13-1-rechazar.dc.html": {
+   "x": 1520,
+   "y": 13420,
+   "w": 1440,
+   "h": 900,
+   "title": "A13 · Moderación de videos · Rechazar con motivo"
+  },
+  "A13-2-vacio.dc.html": {
+   "x": 3040,
+   "y": 13420,
+   "w": 1440,
+   "h": 900,
+   "title": "A13 · Moderación de videos · Cola vacía"
+  },
+  "A14.dc.html": {
+   "x": 0,
+   "y": 14440,
+   "w": 1440,
+   "h": 900,
+   "title": "A14 · Reportes"
+  },
+  "A14-1-sancionar.dc.html": {
+   "x": 1520,
+   "y": 14440,
+   "w": 1440,
+   "h": 900,
+   "title": "A14 · Reportes · Sancionar"
+  },
+  "A14-2-grupo.dc.html": {
+   "x": 3040,
+   "y": 14440,
+   "w": 1440,
+   "h": 900,
+   "title": "A14 · Reportes · Reporte de grupo"
+  },
+  "A15.dc.html": {
+   "x": 0,
+   "y": 15460,
+   "w": 1440,
+   "h": 900,
+   "title": "A15 · Sanciones"
+  },
+  "A15-1-expulsion.dc.html": {
+   "x": 1520,
+   "y": 15460,
+   "w": 1440,
+   "h": 900,
+   "title": "A15 · Sanciones · Segunda aprobación de expulsión"
+  },
+  "A15-2-suspendidos.dc.html": {
+   "x": 3040,
+   "y": 15460,
+   "w": 1440,
+   "h": 900,
+   "title": "A15 · Sanciones · Suspendidos"
+  },
+  "A16.dc.html": {
+   "x": 0,
+   "y": 16480,
+   "w": 1440,
+   "h": 900,
+   "title": "A16 · Calidad del asistente"
+  },
+  "A16-1-consumo.dc.html": {
+   "x": 1520,
+   "y": 16480,
+   "w": 1440,
+   "h": 900,
+   "title": "A16 · Calidad del asistente · Consumo por usuario"
+  },
+  "A16-2-automatica.dc.html": {
+   "x": 3040,
+   "y": 16480,
+   "w": 1440,
+   "h": 900,
+   "title": "A16 · Calidad del asistente · Respuesta automática reportada"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A01-1-codigo.dc.html",
+  "A01-2-bloqueada.dc.html",
+  "A02.dc.html",
+  "A02-1-descartar.dc.html",
+  "A02-2-cargando.dc.html",
+  "A03.dc.html",
+  "A03-1-rechazar.dc.html",
+  "A03-2-comparar.dc.html",
+  "A04.dc.html",
+  "A04-1-devolver.dc.html",
+  "A04-2-reabrir.dc.html",
+  "A05.dc.html",
+  "A05-1-radicar.dc.html",
+  "A05-2-ensayo.dc.html",
+  "A06.dc.html",
+  "A06-1-nocoinciden.dc.html",
+  "A06-2-correccion.dc.html",
+  "A07.dc.html",
+  "A07-1-conciliacion.dc.html",
+  "A07-2-separacion.dc.html",
+  "A08.dc.html",
+  "A08-1-vencida.dc.html",
+  "A08-2-cerrar.dc.html",
+  "A09.dc.html",
+  "A09-1-alerta.dc.html",
+  "A09-2-bloqueo.dc.html",
+  "A10.dc.html",
+  "A10-1-exportar.dc.html",
+  "A10-2-registro.dc.html",
+  "A11.dc.html",
+  "A11-1-aprobar.dc.html",
+  "A11-2-guardar.dc.html",
+  "A12.dc.html",
+  "A12-1-exportar.dc.html",
+  "A12-2-comprobante.dc.html",
+  "A13.dc.html",
+  "A13-1-rechazar.dc.html",
+  "A13-2-vacio.dc.html",
+  "A14.dc.html",
+  "A14-1-sancionar.dc.html",
+  "A14-2-grupo.dc.html",
+  "A15.dc.html",
+  "A15-1-expulsion.dc.html",
+  "A15-2-suspendidos.dc.html",
+  "A16.dc.html",
+  "A16-1-consumo.dc.html",
+  "A16-2-automatica.dc.html"
+ ],
+ "notes": {
+  "operacion": {
+   "x": 0,
+   "y": 0,
+   "text": "Operación · A1 a A6",
+   "kind": "title1",
+   "maxW": 4480
+  },
+  "dinero": {
+   "x": 0,
+   "y": 6580,
+   "text": "Dinero y control · A7 a A12",
+   "kind": "title1",
+   "maxW": 4480
+  },
+  "moderacion": {
+   "x": 0,
+   "y": 13160,
+   "text": "Moderación e inteligencia artificial · A13 a A16",
+   "kind": "title1",
+   "maxW": 4480
+  }
+ },
+ "designSystems": []
+}

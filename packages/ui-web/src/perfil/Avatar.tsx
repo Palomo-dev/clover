@@ -1,0 +1,37 @@
+import type { HTMLAttributes } from "react";
+import { cx } from "../utilidades/cx";
+import { iniciales as sacarIniciales } from "../utilidades/formato";
+
+export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
+  /** Nombre de la persona o la empresa. Da las iniciales y el nombre accesible. */
+  nombre: string;
+  /** 32 (cl-avatar--s), 40 (por defecto) o 72 (cl-avatar--l). */
+  tamano?: 32 | 40 | 72;
+  /** Rifadores y empresas: esquina ganadora. Personas: redondo. */
+  rifador?: boolean;
+  /** Foto. Sin ella, las iniciales. */
+  imagen?: string;
+  /** Iniciales propias. Por defecto salen del nombre («Motos del Valle S.A.S.» → «MV»). */
+  iniciales?: string;
+  /** Si el nombre ya está escrito al lado, el avatar es decorativo. */
+  decorativo?: boolean;
+}
+
+/** Avatar con iniciales o foto (cl-avatar). */
+export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decorativo, className, ...resto }: AvatarProps) {
+  return (
+    <span
+      className={cx("cl-avatar", tamano === 32 && "cl-avatar--s", tamano === 72 && "cl-avatar--l", rifador && "cl-avatar--rifador", className)}
+      role={decorativo ? undefined : "img"}
+      aria-label={decorativo ? undefined : nombre}
+      aria-hidden={decorativo || undefined}
+      {...resto}
+    >
+      {imagen ? (
+        <img src={imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      ) : (
+        (iniciales ?? sacarIniciales(nombre))
+      )}
+    </span>
+  );
+}

@@ -1,0 +1,5 @@
+tsc salida: 0
+eslint salida: 0
+Test Suites: 12 passed, 12 total
+Tests:       82 passed, 82 total
+Time:        67.532 s, estimated 358 s

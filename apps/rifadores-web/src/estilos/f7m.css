@@ -1,0 +1,80 @@
+/* Flujo 7 · mensajes (R22 a R26). Prefijo r7m-. Las clases w7- del diseño están en web.css. */
+
+/* Oculto a la vista, presente para lectores de pantalla */
+.r7m-oculto{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Columnas del chat con desplazamiento propio (las mesas las dibujan sin barra) */
+.w-chat > .r7m-bandeja{overflow-y:auto;scrollbar-width:thin}
+.w-chat > .r7m-contexto{overflow-y:auto;scrollbar-width:thin}
+.w-chat__hilo{position:relative}
+.w7-mensajes.r7m-hilo{overflow-y:auto;justify-content:flex-start;scrollbar-width:thin}
+.w7-mensajes.r7m-hilo > :first-child{margin-top:auto}
+.w7-mensajes.r7m-hilo:focus-visible{outline:2px solid var(--cl-texto);outline-offset:-2px}
+.r7m-filas{display:flex;flex-direction:column}
+
+/* Fila de conversación con acciones al pasar el cursor (deslizar en la app) */
+.r7m-fila{position:relative}
+.r7m-fila__acciones{position:absolute;right:12px;bottom:8px;display:none;gap:2px;padding:2px;border-radius:999px;background:var(--cl-fondo);box-shadow:var(--cl-sombra-1)}
+.r7m-fila:hover .r7m-fila__acciones,.r7m-fila:focus-within .r7m-fila__acciones{display:flex}
+.r7m-fila__acciones .cl-btn-icono{width:36px;height:36px;min-width:36px;min-height:36px}
+.w7-conv:focus-visible,.w7-fijada:focus-visible,.w7-banda:focus-visible{outline:2px solid var(--cl-texto);outline-offset:-2px}
+.r7m-sub-rol{flex-wrap:wrap;white-space:normal;row-gap:2px;gap:4px 6px;margin:2px 0}
+.r7m-sin-resultados{display:flex;flex-direction:column;gap:var(--cl-espacio-2);align-items:flex-start;padding:var(--cl-espacio-4)}
+
+/* Menú de opciones (hoja inferior de la app → menú) */
+.r7m-menu{position:relative;flex:none}
+.r7m-menu__lista{position:absolute;right:0;top:calc(100% + 4px);z-index:40;min-width:240px;padding:var(--cl-espacio-2) 0;background:var(--cl-fondo);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);box-shadow:var(--cl-sombra-2);display:flex;flex-direction:column}
+.r7m-menu__item{display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:44px;padding:0 var(--cl-espacio-4);border:0;background:none;font:inherit;font-size:16px;line-height:24px;color:var(--cl-texto);text-align:left;cursor:pointer;white-space:nowrap}
+.r7m-menu__item:hover,.r7m-menu__item:focus-visible{background:var(--cl-superficie);outline:none}
+.r7m-menu__item[aria-selected="true"]{font-weight:600}
+.r7m-fila .r7m-menu__lista{top:auto;bottom:calc(100% + 4px)}
+
+/* Fragmento oculto dentro de la burbuja propia: píldora gris 800 con texto blanco (f7) */
+.cl-burbuja--propia .cl-dato-oculto.w7-oculto{background:var(--cl-color-neutro-800);color:#fff}
+
+/* Error al enviar (sin rojo) */
+.r7m-reintentar{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+/* Volver a la bandeja: solo cuando la bandeja se oculta (< 1024) */
+.r7m-volver{display:none}
+@media (max-width:1023px){.r7m-volver{display:inline-grid}}
+
+/* Aviso breve sobre el área de trabajo */
+.r7m-toast{position:fixed;z-index:80}
+
+/* N3 · notificaciones negadas: línea fina gris 50 */
+.r7m-n3{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:var(--cl-espacio-2);align-items:center;margin:0 var(--cl-espacio-4) var(--cl-espacio-3);padding:var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-3);background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-s);font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.r7m-n3 .cl-btn-icono{width:32px;height:32px;min-width:32px;min-height:32px}
+
+/* Esqueletos de carga */
+.r7m-esqueleto-fila{display:grid;grid-template-columns:48px minmax(0,1fr);gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) var(--cl-espacio-4);border-top:1px solid var(--cl-linea)}
+.r7m-esq-av{width:48px;height:48px;border-radius:50%;background:var(--cl-color-neutro-100)}
+.r7m-esq-lineas{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.r7m-esq-lineas > span,.r7m-esq-linea{display:block;height:12px;border-radius:6px;background:var(--cl-color-neutro-100)}
+.r7m-esq-linea{margin-top:8px}
+.r7m-esq-burbuja{display:block;width:260px;height:56px;border-radius:0 16px 16px 16px;background:var(--cl-color-neutro-100)}
+.r7m-esq-burbuja--propia{align-self:flex-end;border-radius:16px 0 16px 16px}
+
+/* R24: foto adjunta a la novedad (archivo local, sin subir) */
+.r7m-foto-adjunta{flex:none;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) var(--cl-espacio-6) 0}
+.r7m-foto-adjunta img{width:64px;height:64px;object-fit:cover;border-radius:var(--cl-forma-esquina-s)}
+.r7m-novedad-foto{width:100%;max-height:252px;object-fit:cover;border-radius:var(--cl-forma-esquina-s)}
+
+/* R26: la pregunta de la tarjeta es el botón que la elige */
+.r7m-r26 .w7-pregunta{cursor:pointer}
+.r7m-pregunta__texto{display:block;width:100%;padding:0;border:0;background:none;font:inherit;font-size:16px;line-height:24px;color:var(--cl-texto);text-align:left;cursor:pointer}
+.r7m-pregunta__texto:focus-visible{outline:2px solid var(--cl-texto);outline-offset:4px;border-radius:4px}
+.r7m-r26__lista{overflow-y:auto;max-height:100%;padding:2px;margin:-2px}
+.r7m-r26{min-height:0}
+
+/* Anchos angostos */
+@media (max-width:1279px){
+  .r7m-r26.w7-r26{grid-template-columns:minmax(0,1fr) 400px}
+}
+@media (max-width:1023px){
+  .r7m-r26.w7-r26{grid-template-columns:minmax(0,1fr);overflow:auto}
+}
+
+/* Segmentado como grupo de radios (R25 · Crear un grupo): el elegido igual que aria-selected */
+.cl-segmentado button[role="radio"][aria-checked="true"]{background:var(--cl-fondo);color:var(--cl-texto);box-shadow:var(--cl-sombra-1)}
+.r7m-toast .r7m-toast__alerta{color:#fff}

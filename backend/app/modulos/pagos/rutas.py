@@ -1,0 +1,102 @@
+"""Rutas de pagos: aviso de la pasarela (servidor a servidor), estado de un pago y pasarela simulada."""
+
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Request
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.core.config import obtener_settings
+from app.core.db import obtener_db
+from app.core.errores import NoEncontrado, SinPermiso
+from app.modulos.acceso import permisos
+from app.modulos.acceso.dependencias import usuario_actual
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.pagos import servicio
+from app.modulos.pagos.modelos import Pago
+
+router = APIRouter(tags=["Pagos"])
+
+
+class EstadoDePago(BaseModel):
+    referencia: str
+    tipo: str
+    estado: str
+    monto: int
+    medio: str
+    motivo: str | None
+    creado_en: datetime
+    resuelto_en: datetime | None
+    url_pasarela: str | None
+
+    @classmethod
+    def de(cls, p: Pago) -> "EstadoDePago":
+        return cls(
+            referencia=p.referencia,
+            tipo=p.tipo,
+            estado=p.estado,
+            monto=p.monto,
+            medio=p.medio,
+            motivo=p.motivo,
+            creado_en=p.creado_en,
+            resuelto_en=p.resuelto_en,
+            url_pasarela=servicio.url_pasarela(p) if p.estado == "pendiente" else None,
+        )
+
+
+class ResultadoNotificacion(BaseModel):
+    evento_id: str
+    duplicada: bool
+    efecto: str | None
+    estado_pago: str | None = None
+
+
+@router.post(
+    "/pasarela/notificaciones",
+    response_model=ResultadoNotificacion,
+    summary="Aviso firmado de la pasarela (idempotente). Único camino para confirmar un pago.",
+)
+async def notificacion(
+    request: Request,
+    x_firma_pasarela: str = Header(default=""),
+    db: Session = Depends(obtener_db),
+) -> ResultadoNotificacion:
+    cuerpo = await request.body()
+    return ResultadoNotificacion(**servicio.procesar_notificacion(db, cuerpo, x_firma_pasarela))
+
+
+@router.get("/pagos/{referencia}", response_model=EstadoDePago, summary="Estado de un pago (C6, R12)")
+def estado_pago(
+    referencia: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> EstadoDePago:
+    pago = servicio.obtener_pago(db, referencia)
+    if pago.pagador_id != usuario.id and not (
+        {"finanzas.ver", "fiscalizacion.ver"} & permisos.permisos_de(db, usuario)
+    ):
+        raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
+    return EstadoDePago.de(pago)
+
+
+class ResultadoSimulado(BaseModel):
+    resultado: Literal["aprobado", "rechazado"]
+
+
+@router.post(
+    "/ensayo/pasarela/{referencia}/resultado",
+    response_model=ResultadoNotificacion,
+    tags=["Ensayo"],
+    summary="Pasarela simulada: decide el final del pago y envía el aviso firmado (solo local y ensayo)",
+)
+def simular(
+    referencia: str,
+    cuerpo: ResultadoSimulado,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> ResultadoNotificacion:
+    if not obtener_settings().permite_herramientas_de_ensayo:
+        raise NoEncontrado()
+    pago = servicio.obtener_pago(db, referencia)
+    if pago.pagador_id != usuario.id and not ({"finanzas.pedir"} & permisos.permisos_de(db, usuario)):
+        raise SinPermiso("Solo quien paga puede completar este pago.")
+    return ResultadoNotificacion(**servicio.simular_resultado(db, referencia, cuerpo.resultado))

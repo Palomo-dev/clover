@@ -1,0 +1,28 @@
+[project]
+name = "clover-backend"
+version = "0.1.0"
+description = "Backend de Clover: rifas legales en Colombia (monolito modular FastAPI)"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+  "S101",   # assert en pruebas
+  "B008",   # Depends() en argumentos por defecto (patrón de FastAPI)
+  "RUF001", "RUF002", "RUF003",  # texto en español con tildes y comillas latinas
+  "S311",   # random no criptográfico solo donde se marca; los códigos usan secrets
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]
+"scripts/**" = ["S105", "S106", "S113"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore:Using `httpx`"]

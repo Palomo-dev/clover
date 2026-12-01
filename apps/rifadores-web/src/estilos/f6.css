@@ -1,0 +1,129 @@
+/* Flujo 6 · estilos propios de la app (lo que web.css no cubre). Prefijo r6-. */
+
+/* Botones con aspecto de fila o de celda: sin estilos del navegador (especificidad cero). */
+:where(.r6-boton) { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.w6-pieza.r6-boton { width: 81px; }
+.w6-m-carrusel .w6-pieza.r6-boton { flex: none; }
+.w6-comprador.r6-boton { width: auto; }
+.r6-celda { appearance: none; padding: 0; cursor: pointer; }
+.r6-celda--cargando { background: var(--cl-color-neutro-100); border-color: transparent; color: transparent; }
+.r6-celdas--5 .w6-celda { font-size: 11px; letter-spacing: -.05em; }
+.w6-bloque.r6-bloque--ancho { grid-template-columns: 100px 56px 1fr 16px; }
+.r6-bloque--ancho .w6-bloque__cuentas { font-size: 11px; }
+.w6-m-bloque.r6-bloque--ancho { grid-template-columns: 100px 1fr 120px 16px; }
+
+/* Título con etiqueta dentro del h1 de la cabecera */
+.r6-titulo { display: inline-flex; vertical-align: top; max-width: 100%; }
+.r6-titulo__texto { overflow: hidden; text-overflow: ellipsis; }
+
+/* Contenido con desplazamiento propio (la franja queda fija debajo de la cabecera) */
+.r6-contenido { overflow: auto; }
+
+/* Escritorio o celular */
+.r6-movil { display: none !important; }
+@media (max-width: 767px) {
+  .r6-escritorio, .r6-franja { display: none !important; }
+  .r6-movil { display: flex !important; }
+  /* R14 a 390: cabecera e invitación fijas, el contenido se desplaza y «Compartir» queda abajo */
+  .w-area:has(.r6-m-contenido) { height: calc(100vh - var(--r-tabbar, 0px)); height: calc(100dvh - var(--r-tabbar, 0px)); min-height: 0; overflow: hidden; }
+  .r6-m-contenido { flex: 1; min-height: 0; overflow: auto; }
+  .r6-contenido { padding: 16px; overflow: visible; }
+}
+@media (max-width: 1023px) {
+  .r6-contenido .w6-ventas { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  .r6-contenido .w6-ventas__izq { border-right: 0; padding-right: 0; }
+}
+
+/* Velo del panel «Comparte tu rifa»: deja ver menú y cabecera */
+.w6-velo.r6-velo { position: fixed; left: 272px; top: 72px; right: 0; bottom: 0; z-index: 50; }
+/* El velo empieza donde termina la navegación: menú (272), franja (72) o nada en celular. */
+.w-mesa.r-contraido .w6-velo.r6-velo { left: 72px; }
+@media (max-width: 1199px) { .w6-velo.r6-velo { left: 72px; } }
+@media (max-width: 767px) { .w6-velo.r6-velo { left: 0; bottom: var(--r-tabbar, 0px); } }
+.w-panel-der.r6-panel { top: 72px; }
+@media (max-width: 767px) { .w-panel-der.r6-panel { top: 0; z-index: 75; } }
+.r6-panel__cuerpo { overflow: auto; }
+
+/* Menú «Más opciones» */
+.r6-menu-ancla { position: relative; display: inline-flex; }
+.w6-menu.r6-menu { top: 52px; right: 0; z-index: 40; }
+.w6-menu .r6-boton { display: flex; align-items: center; min-height: 48px; padding: 0 var(--cl-espacio-4); }
+.w6-menu a:hover, .w6-menu .r6-boton:hover { background: var(--cl-superficie); }
+
+/* Aviso breve (toast) */
+.r6-toast-zona { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90; }
+@media (max-width: 767px) { .r6-toast-zona { bottom: calc(96px + var(--r-tabbar, 0px)); } }
+
+/* Buscador del mapa: el error va debajo sin mover la leyenda */
+.w6-buscador { position: relative; }
+.w6-buscador .r6-error-flotante { position: absolute; top: 100%; left: 0; width: max-content; margin-top: 4px; }
+
+/* Sin conexión: cifras en gris y aviso con ícono negro */
+.r6-gris .w6-ventas__grande, .r6-gris .w6-ventas__valor, .r6-gris .w6-m-cifra span:last-child, .r6-gris .w6-dato { color: var(--cl-texto-2); }
+.r6-aviso-tinta .cl-icono { color: #000; }
+.r6-aviso-fila { display: flex; align-items: center; justify-content: space-between; gap: var(--cl-espacio-3); }
+
+/* Panel de compartir: mensaje de texto y publicación */
+.r6-mensaje { padding: var(--cl-espacio-4); border-radius: var(--cl-forma-esquina-m); background: var(--cl-superficie); font-size: 16px; line-height: 24px; }
+.w6-historia-caja.r6-publicacion-caja { width: 336px; height: 420px; }
+.w6-historia.r6-publicacion { width: 672px; height: 840px; }
+.r6-publicacion__cuerpo { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 24px; }
+.r6-publicacion__cuerpo > .w6-historia__foto { height: 240px; }
+.r6-publicacion__datos { display: flex; flex-direction: column; gap: 12px; }
+.r6-publicacion__compra { grid-column: 1 / -1; align-self: end; }
+
+/* Celular: compradores y garantías desplegados */
+.r6-m-compradores { list-style: none; margin: 0; padding: 0; }
+.r6-m-compradores li { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; border-bottom: 1px solid var(--cl-linea); font-size: 14px; }
+.r6-m-garantias { padding-bottom: var(--cl-espacio-3); border-bottom: 1px solid var(--cl-linea); }
+
+/* R15 · Resultado */
+.r6-premio { display: flex; gap: 48px; align-items: flex-end; }
+.w6-selector.r6-selector { position: relative; padding: 0 12px 0 0; }
+.r6-selector select { appearance: none; border: 0; background: transparent; font: inherit; color: inherit; height: 38px; padding: 0 28px 0 16px; cursor: pointer; }
+.r6-selector .cl-icono { position: absolute; right: 12px; pointer-events: none; }
+.cl-btn.r6-deshabilitado:disabled { background: var(--cl-color-neutro-200); color: var(--cl-texto-2); opacity: 1; }
+.cl-icono.r6-icono-negro { color: #000; }
+.r6-celdas-cierre .w6-celda { cursor: default; }
+@keyframes r6-giro { from { transform: rotate(0); } to { transform: rotate(12deg); } }
+.r6-giro { animation: r6-giro 600ms ease-out 1 both; }
+@media (prefers-reduced-motion: reduce) { .r6-giro { animation: none; } }
+.r6-celdas-cierre { margin-top: 16px; }
+
+/* R16 · Entrega: zonas de carga vacías */
+.w6-foto__mini.r6-carga { background: #fff; border: 2px dashed var(--cl-linea-control); }
+.w6-foto__mini.r6-carga--error { border-color: var(--cl-error); }
+.r6-carga .cl-btn { min-height: 36px; }
+
+/* R17 · Liquidación */
+.w-velo:has(> .r6-dialogo-comprobante) { background: rgba(0, 0, 0, .24); }
+.r6-fija { position: sticky; top: 0; }
+
+/* R18 · Historial */
+.r6-fila-boton { display: block; }
+.r6-fila-boton .cl-tabla__sub { display: block; }
+.w6-enlace-fila.r6-boton { width: 100%; }
+.r6-foco-titulo:focus { outline: none; }
+.r6-docs .w6-doc__nombre { min-width: 0; }
+.r6-docs .w6-doc__nombre b { overflow: hidden; text-overflow: ellipsis; }
+.r6-docs .w6-doc__texto { min-width: 0; }
+
+/* R15 en celular (sin mesa de 390): una columna para la evidencia y las cifras del premio mayor. */
+@media (max-width: 767px) {
+  .w6-evidencia { grid-template-columns: minmax(0, 1fr) !important; display: grid; gap: 16px; }
+  .w6-evidencia__foto { width: 100%; }
+  .w6-tarjeta { min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* R15 y R17 en celular (sin mesa de 390): cifras en una columna y el premio mayor a un tamaño que cabe. */
+@media (max-width: 767px) {
+  .w6-cifras { grid-template-columns: minmax(0, 1fr) !important; display: grid; gap: 12px; }
+  .w6-cifras > .w6-cifra { width: auto; min-width: 0; }
+  .w6-premio { font-size: 56px !important; line-height: 60px !important; white-space: nowrap; }
+}
+
+/* Franja de datos bajo la cabecera (R14–R17): en anchos medianos se parte en varias líneas en vez de desbordar. */
+@media (max-width: 1365px) {
+  .w6-franja.r6-franja { height: auto; min-height: 40px; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; white-space: normal; }
+  .w6-franja.r6-franja > * { white-space: nowrap; }
+}

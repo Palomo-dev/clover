@@ -1,0 +1,48 @@
+Decisiones en vivo · 2026-12-01T17:36:55.236Z · API http://127.0.0.1:8000
+Ingreso de dos pasos (usuario + contraseña → código del buzón) por el repositorio: agomez, jtorres, vortiz, dcardenas y fiscal.01 · ok
+A3 · fiscal.01 aprueba US-200066 → solo_lectura · «Tu rol es de solo lectura: no puedes cambiar nada.»
+   captura plan/vivo2/a3-1-antes-de-rechazar.png · agomez · /perfiles?id=US-200066
+A3 · agomez aprueba US-200065 (Mónica Arango) con nota y confirma_revision → ok · «Perfil aprobado. Queda en la bitácora.»
+A3 · jtorres rechaza US-200066 (Juan Pablo Arango) con «cedula_borrosa» y nuevo intento → ok · «Perfil rechazado. Queda en la bitácora.»
+   captura plan/vivo2/a3-2-despues-de-rechazar.png · agomez · /perfiles?pestana=rechazados&id=US-200066
+A4 · agomez devuelve RF-00208 con motivos [fotos_insuficientes] → ok · «Rifa devuelta. Queda en la bitácora.»
+   captura plan/vivo2/a4-1-devuelta.png · agomez · /rifas?pestana=devueltas&id=RF-00208
+A4 · agomez rechaza RF-00207 con «documentos_falsos» → ok · «Rifa rechazada. Queda en la bitácora.»
+A4 · agomez (quien rechazó) pide la reapertura de RF-00207 → separacion_funciones · «Tú rechazaste esta rifa: otra persona del equipo pide y aprueba la reapertura.»
+A4 · jtorres pide la reapertura de RF-00207 (1 de 2) → ok · «Pediste la reapertura. Falta la segunda aprobación.»
+A4 · jtorres aprueba su propio pedido → misma_persona · «Tú pediste este cambio: la segunda aprobación la da otra persona del equipo.»
+   captura plan/vivo2/a4-2-reapertura-quien-pide-no-aprueba.png · jtorres · /rifas?pestana=rechazadas&id=RF-00207
+A4 · vortiz da la segunda aprobación → ok · «Reapertura aprobada. La rifa vuelve a revisión.»
+A4 · agomez (quien la rechazó) decide la revisión reabierta → separacion_funciones · «Tú rechazaste esta rifa: la revisión reabierta la decide otra persona del equipo.»
+A4 · jtorres aprueba RF-00207 (reabierta) → ok · «Rifa aprobada. Queda en la bitácora.»
+A5 · jtorres radica RF-00207 con esperar_respuesta → ok · «Trámite radicado: RAD-SIM-HJEKRSXQ. Queda en la bitácora.» · radicado RAD-SIM-HJEKRSXQ
+   captura plan/vivo2/a5-1-esperando-respuesta.png · jtorres · /autorizaciones?pestana=esperando&id=RF-00207
+A5 · jtorres registra la respuesta «autorizada» de RF-00207 → ok · «Autorización registrada. Queda en la bitácora.»
+   captura plan/vivo2/a5-2-respuesta-registrada.png · jtorres · /autorizaciones?pestana=autorizadas&id=RF-00207
+A5 · vortiz radica RF-00241 → ok · «Trámite radicado: RAD-SIM-XZPTJ6SA. Queda en la bitácora.»
+A5 · vortiz simula la respuesta «con observaciones» de RF-00241 (sin registrar) → ok · «Respuesta simulada recibida. Regístrala para seguir.»
+A5 · vortiz registra «con observaciones» de RF-00241 → ok · «Rifa devuelta con las observaciones del operador. Queda en la bitácora.»
+A6 · pendientes: RF-00245 (confirmar), RF-00244 (capturar_fuentes), RF-00243 (capturar_fuentes), RF-00246 (confirmar)
+A6 · jtorres captura la fuente 1 de RF-00244 (4985 · 087, sorteo 4612) → ok · «Fuente 1 capturada. Queda en la bitácora.»
+A6 · jtorres intenta también la fuente 2 → separacion_funciones · «Ya capturaste la fuente 1. La fuente 2 la captura otra persona.»
+A6 · agomez (aprobó la rifa) intenta la fuente 2 → separacion_funciones · «No puedes capturar el resultado de esta rifa: aprobaste esta rifa. Lo hace alguien de Clover que no la aprobó.»
+A6 · vortiz captura la fuente 2 de RF-00244 → ok · «Fuente 2 capturada. Queda en la bitácora.»
+   captura plan/vivo2/a6-1-dos-fuentes.png · dcardenas · /sorteos?pestana=pendientes&id=RF-00244
+A6 · dcardenas confirma RF-00244 → ok · «El número 85 no se vendió. El premio se sortea de nuevo entre los 30 boletos vendidos con el sorteo de la Lotería de Medellín del 04/12/2026.» · ganador 0085
+   captura plan/vivo2/a6-2-confirmado.png · dcardenas · /sorteos?pestana=confirmados&id=RF-00244
+A6 · RF-00243: fuente 1 = 7314 · fuente 2 = 7341 → ok · «Fuente 2 capturada. Queda en la bitácora.»
+A6 · dcardenas intenta confirmar RF-00243 con fuentes distintas → estado_invalido · «Las dos fuentes no coinciden. Nadie puede confirmar hasta que coincidan: pide una nueva captura.»
+A6 · dcardenas pide nueva captura de la fuente 2 de RF-00243 → ok · «Le pedimos a Valentina Ortiz una nueva captura de la fuente 2. Queda en la bitácora.»
+A6 · vortiz vuelve a capturar la fuente 2 (7314) → ok · «Fuente 2 capturada. Queda en la bitácora.»
+A6 · dcardenas confirma RF-00243 → ok · «El número 14 no se vendió. El premio se sortea de nuevo entre los 30 boletos vendidos con el sorteo de la Lotería de Boyacá del 05/12/2026.»
+A6 · dcardenas confirma RF-00245 → ok · «Resultado confirmado. El boleto N.º 0090 ganó la Generador eléctrico Honda EU22i. Queda en la bitácora.»
+A6 · jtorres pide la corrección de RF-00245 (serie 531 → 532) · 1 de 2 → ok · «Pediste la corrección (DA-000002). Falta la segunda aprobación; la entrega queda en pausa.»
+A6 · jtorres aprueba su propia corrección → misma_persona · «Tú pediste este cambio: la segunda aprobación la da otra persona del equipo.»
+A6 · dcardenas (confirmó el resultado original) aprueba → separacion_funciones · «Confirmaste el resultado original: la segunda aprobación la da otra persona.»
+   captura plan/vivo2/a6-3-correccion-pendiente-quien-pide-no-aprueba.png · jtorres · /sorteos?pestana=confirmados&id=RF-00245
+A6 · fiscal.01 aprueba la corrección → solo_lectura · «Tu rol es de solo lectura: no puedes cambiar nada.»
+A6 · vortiz da la segunda aprobación de la corrección → ok · «Corrección aprobada. El resultado quedó corregido y queda en la bitácora.»
+A6 · RF-00245 después de corregir: premio 5290 serie 532 · ganador 0090 · capturas anteriores 2
+   captura plan/vivo2/a6-4-correccion-aprobada.png · vortiz · /sorteos?pestana=confirmados&id=RF-00245
+   captura plan/vivo2/a12-fiscalizador-solo-lectura.png · fiscal.01 · /fiscalizacion/bitacora
+A12 · bitácora para fiscal.01: 371 registros; el último «Fiscalizacion: consulta» de Fiscal Uno

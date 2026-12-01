@@ -1,0 +1,198 @@
+"""Adaptadores de proveedores externos del módulo. En local y ensayo son simulados; en producción fallan con un
+error claro (503) hasta que haya un proveedor contratado.
+
+    identidad_ganador() -> IdentidadGanador    verifica cédula + selfie del ganador contra el titular del boleto
+    banco() -> Banco                           transfiere el desembolso a la cuenta del rifador
+    pasarela() -> PasarelaDinero               devuelve un pago al mismo medio y entrega el corte del día
+
+Los resultados del banco y de la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso
+firmado (HMAC) a `/dinero/avisos/banco` o `/dinero/avisos/pasarela`, que es idempotente.
+El backend nunca ve imágenes de la cédula ni datos de tarjeta: solo referencias opacas.
+"""
+
+import json
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Protocol
+
+from app.core.config import obtener_settings
+from app.core.errores import ErrorClover
+from app.core.seguridad import codigo_alfanumerico, firmar
+
+# ---- Identidad del ganador ---------------------------------------------------------------------------
+
+ESCENARIOS_IDENTIDAD = ("aprobada", "en_revision", "rechazada", "no_coincide")
+
+# Motivos de rechazo de C13 (lista `rechazo_ganador`) y la foto que hay que repetir.
+FOTO_POR_MOTIVO = {
+    "respaldo_borroso": "cedula_reverso",
+    "frente_borroso": "cedula_frente",
+    "cedula_no_coincide": "cedula_frente",
+    "selfie_no_coincide": "selfie",
+    "foto_de_pantalla": "selfie",
+    "prueba_de_vida": "selfie",
+}
+
+
+@dataclass(frozen=True)
+class SolicitudIdentidad:
+    cedula_frente_ref: str
+    cedula_reverso_ref: str
+    selfie_ref: str
+    documento_titular: str | None  # documento del titular del boleto (para comparar; no sale del servidor)
+    escenario: str | None = None  # solo el simulado
+    motivo_codigo: str | None = None
+
+
+@dataclass(frozen=True)
+class RespuestaIdentidad:
+    resultado: str  # aprobada | en_revision | rechazada
+    referencia: str
+    documento_coincide: bool | None
+    documento_ultimos4: str | None
+    mayor_de_edad: bool | None
+    motivo_codigo: str | None = None
+    datos: dict[str, Any] = field(default_factory=dict)
+
+
+class IdentidadGanador(Protocol):
+    nombre: str
+
+    def verificar(self, solicitud: SolicitudIdentidad) -> RespuestaIdentidad: ...
+
+
+class IdentidadGanadorSimulada:
+    """Responde según el escenario (por omisión, aprobada). «no_coincide» rechaza por documento distinto."""
+
+    nombre = "simulado"
+
+    def verificar(self, s: SolicitudIdentidad) -> RespuestaIdentidad:
+        ref = f"IDG-SIM-{codigo_alfanumerico(12)}"
+        ultimos4 = (s.documento_titular or "")[-4:] or None
+        escenario = s.escenario or "aprobada"
+        if escenario not in ESCENARIOS_IDENTIDAD:
+            raise ErrorClover("ESCENARIO_INVALIDO", "Ese escenario del proveedor simulado no existe.", 422)
+        if escenario == "no_coincide":
+            return RespuestaIdentidad("rechazada", ref, False, None, True, "cedula_no_coincide")
+        if escenario == "rechazada":
+            return RespuestaIdentidad("rechazada", ref, True, ultimos4, True, s.motivo_codigo or "selfie_no_coincide")
+        if escenario == "en_revision":
+            return RespuestaIdentidad("en_revision", ref, True, ultimos4, True)
+        return RespuestaIdentidad("aprobada", ref, True, ultimos4, True)
+
+
+class IdentidadGanadorNoConfigurada:
+    nombre = "no_configurado"
+
+    def verificar(self, s: SolicitudIdentidad) -> RespuestaIdentidad:
+        raise ErrorClover(
+            "PROVEEDOR_IDENTIDAD_NO_CONFIGURADO",
+            "La verificación de identidad todavía no está disponible. Falta contratar el proveedor de identidad.",
+            503,
+        )
+
+
+def identidad_ganador() -> IdentidadGanador:
+    if obtener_settings().es_produccion:
+        return IdentidadGanadorNoConfigurada()
+    return IdentidadGanadorSimulada()
+
+
+# ---- Banco (desembolsos) -----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OrdenTransferencia:
+    referencia: str  # la nuestra (TR-…), única por intento
+    valor: int
+    titular: str
+    cuenta_ultimos4: str
+    cuenta_boveda_ref: str | None  # referencia de la bóveda donde está el número completo (nunca el número)
+
+
+class Banco(Protocol):
+    nombre: str
+
+    def transferir(self, orden: OrdenTransferencia) -> str:
+        """Acepta la orden y devuelve la referencia del banco. El resultado llega luego por aviso firmado."""
+
+
+class BancoSimulado:
+    nombre = "simulado"
+
+    def transferir(self, orden: OrdenTransferencia) -> str:
+        if orden.valor <= 0:
+            raise ErrorClover("MONTO_INVALIDO", "El valor a transferir no es válido.", 422)
+        return f"BAN-SIM-{codigo_alfanumerico(10)}"
+
+
+class BancoNoConfigurado:
+    nombre = "no_configurado"
+
+    def transferir(self, orden: OrdenTransferencia) -> str:
+        raise ErrorClover(
+            "BANCO_NO_CONFIGURADO",
+            "Los desembolsos reales todavía no están disponibles. Falta integrar el banco.",
+            503,
+        )
+
+
+def banco() -> Banco:
+    if obtener_settings().es_produccion:
+        return BancoNoConfigurado()
+    return BancoSimulado()
+
+
+# ---- Pasarela (devoluciones y corte del día) ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OrdenDevolucion:
+    referencia: str  # la nuestra (DV-…)
+    pago_referencia: str | None
+    valor: int
+
+
+class PasarelaDinero(Protocol):
+    nombre: str
+
+    def devolver(self, orden: OrdenDevolucion) -> str:
+        """Pide devolver al mismo medio de pago. El resultado llega luego por aviso firmado."""
+
+
+class PasarelaDineroSimulada:
+    nombre = "simulada"
+
+    def devolver(self, orden: OrdenDevolucion) -> str:
+        return f"DEV-SIM-{codigo_alfanumerico(10)}"
+
+
+class PasarelaDineroNoConfigurada:
+    nombre = "no_configurada"
+
+    def devolver(self, orden: OrdenDevolucion) -> str:
+        raise ErrorClover("PASARELA_NO_CONFIGURADA", "Todavía no hay pasarela de pagos real configurada.", 503)
+
+
+def pasarela() -> PasarelaDinero:
+    if obtener_settings().es_produccion:
+        return PasarelaDineroNoConfigurada()
+    return PasarelaDineroSimulada()
+
+
+# ---- Avisos firmados simulados (ensayo y pruebas) ----------------------------------------------------
+
+
+def aviso_firmado(datos: dict[str, Any], evento_id: str | None = None) -> tuple[bytes, str]:
+    """Arma el aviso firmado con el secreto de la pasarela (el banco simulado usa el mismo en ensayo)."""
+
+    def _texto(v: Any) -> Any:
+        return v.isoformat() if isinstance(v, datetime) else v
+
+    cuerpo = json.dumps(
+        {"evento_id": evento_id or f"EV-{uuid.uuid4().hex[:16]}", **{k: _texto(v) for k, v in datos.items()}},
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return cuerpo, firmar(cuerpo, obtener_settings().pasarela_secreto)

@@ -1,0 +1,141 @@
+{
+  "rifa_codigo": "RF-00202",
+  "rifa_nombre": "Moto Honda XR190L 2027",
+  "estado": "sorteada",
+  "estado_visible": "Sorteada",
+  "loteria": "Lotería de Medellín",
+  "fecha_sorteo": "2027-01-08T23:00:00-05:00",
+  "cierre_ventas_en": "2027-01-08T20:00:00-05:00",
+  "cierre": {
+    "ventas_cerradas_en": "2027-01-08T20:01:00.469719-05:00",
+    "emitidos": 1000,
+    "vendidos": 25,
+    "no_vendidos": 975,
+    "recaudo": 2000000,
+    "porcentaje_vendido": 2,
+    "ayuda": "Los 975 boletos sin vender no participan en el sorteo."
+  },
+  "reporte_previo": {
+    "radicado": "RAD-SIM-ET9C4FU7",
+    "enviado_al_operador": true,
+    "generado_en": "2027-01-08T20:01:00.469719-05:00",
+    "texto": "Es la lista de los 25 boletos vendidos. Se envía antes del sorteo para que nadie pueda cambiarla después.",
+    "enviado_operador_en": "2027-01-08T20:01:00.516687-05:00",
+    "linea_tiempo": [
+      {
+        "paso": "ventas_cerradas",
+        "titulo": "Ventas cerradas",
+        "estado": "hecho",
+        "fecha": "2027-01-08T20:01:00.469719-05:00"
+      },
+      {
+        "paso": "lista_a_clover",
+        "titulo": "Lista enviada a Clover",
+        "estado": "hecho",
+        "fecha": "2027-01-08T20:01:00.469719-05:00"
+      },
+      {
+        "paso": "lista_al_operador",
+        "titulo": "Lista enviada al operador",
+        "estado": "hecho",
+        "fecha": "2027-01-08T20:01:00.516687-05:00"
+      },
+      {
+        "paso": "sorteo",
+        "titulo": "Sorteo de la Lotería de Medellín",
+        "estado": "pendiente",
+        "fecha": "2027-01-08T23:00:00-05:00"
+      },
+      {
+        "paso": "resultado_publicado",
+        "titulo": "Resultado publicado en Clover",
+        "estado": "hecho",
+        "fecha": "2027-01-08T23:40:00.989047-05:00"
+      }
+    ]
+  },
+  "regla": "El ganador es el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 08/01/2027.",
+  "regla_no_vendido": "Si el número ganador no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín.",
+  "resultado": {
+    "rifa_codigo": "RF-00202",
+    "rifa_nombre": "Moto Honda XR190L 2027",
+    "loteria": "Lotería de Medellín",
+    "fecha_sorteo": "2027-01-08T23:00:00-05:00",
+    "intento": 1,
+    "estado": "confirmado",
+    "cifras": 3,
+    "regla": "El ganador es el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 08/01/2027.",
+    "regla_no_vendido": "Si el número ganador no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín.",
+    "numero_premio_mayor": "5427",
+    "serie": "117",
+    "cifras_ganadoras": "427",
+    "numero_ganador": "0427",
+    "ganador_vendido": true,
+    "ganador_nombre_publico": "Compradora D.",
+    "boletos_vendidos": 25,
+    "boletos_emitidos": 1000,
+    "fuentes": [
+      {
+        "fuente": 1,
+        "nombre_fuente": "Sitio oficial de la lotería",
+        "evidencia_ref": "resultado-fuente-1.pdf",
+        "capturado_en": "2027-01-08T23:40:00.679027-05:00"
+      },
+      {
+        "fuente": 2,
+        "nombre_fuente": "Boletín impreso de resultados",
+        "evidencia_ref": "resultado-fuente-2.pdf",
+        "capturado_en": "2027-01-08T23:40:00.848082-05:00"
+      }
+    ],
+    "confirmado_en": "2027-01-08T23:40:00.989047-05:00",
+    "confirmado_por": "Equipo de sorteos de Clover, en dos fuentes oficiales",
+    "mensaje": "El premio mayor fue 5427: termina en 427, gana el boleto 0427.",
+    "nuevo_sorteo": null,
+    "tus_numeros": null,
+    "ganaste": null
+  },
+  "ganador": {
+    "numero": "0427",
+    "nombre_publico": "Compradora D."
+  },
+  "ganador_entrega": {
+    "numero": "0427",
+    "nombre_publico": "Compradora D.",
+    "nombre_completo": "Compradora De Prueba",
+    "ciudad": null,
+    "verificacion_identidad": "pendiente",
+    "verificacion_identidad_texto": "Verificando identidad",
+    "resultado_publicado_en": "2027-01-08T23:40:00.989047-05:00",
+    "notificado_en": null,
+    "identidad_verificada_en": null,
+    "linea_tiempo": [
+      {
+        "paso": "resultado_publicado",
+        "titulo": "Resultado publicado",
+        "estado": "hecho",
+        "fecha": "2027-01-08T23:40:00.989047-05:00"
+      },
+      {
+        "paso": "ganador_notificado",
+        "titulo": "Ganador notificado",
+        "estado": "pendiente",
+        "fecha": null
+      },
+      {
+        "paso": "verificando_identidad",
+        "titulo": "Verificando identidad",
+        "estado": "pendiente",
+        "fecha": null
+      },
+      {
+        "paso": "identidad_verificada",
+        "titulo": "Identidad verificada",
+        "estado": "pendiente",
+        "fecha": null
+      }
+    ]
+  },
+  "ventas_cerradas_en": "2027-01-08T20:01:00.469719-05:00",
+  "resultado_publicado_en": "2027-01-08T23:40:00.989047-05:00"
+}

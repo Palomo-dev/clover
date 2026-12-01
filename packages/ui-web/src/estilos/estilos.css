@@ -1,0 +1,7 @@
+/* @clover/ui-web: todo lo necesario en una importación.
+   import "@clover/ui-web/estilos.css";  (en app/layout.tsx) */
+@import "@clover/tokens/css/fuentes.css";
+@import "@clover/tokens/css/tokens.css";
+@import "./componentes.css";
+@import "./codigo.css";
+@import "./avanzados.css";

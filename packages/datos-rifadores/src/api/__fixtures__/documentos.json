@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "tipo": "certificado_camara",
+      "nombre": "Certificado de cámara de comercio",
+      "grupo": "empresa",
+      "estado": "verificado",
+      "estado_visible": "Verificado",
+      "fecha": "2025-03-03T10:00:00-05:00",
+      "vence": null,
+      "detalle": "Subido 03/03/2025",
+      "rifa_codigo": null,
+      "rifa_nombre": null
+    },
+    {
+      "tipo": "verificacion_identidad",
+      "nombre": "Cédula del representante legal",
+      "grupo": "empresa",
+      "estado": "verificado",
+      "estado_visible": "Verificado",
+      "fecha": "2025-03-03T10:42:00-05:00",
+      "vence": null,
+      "detalle": "Andrés Gómez · Verificada 03/03/2025",
+      "rifa_codigo": null,
+      "rifa_nombre": null
+    },
+    {
+      "tipo": "certificacion_bancaria",
+      "nombre": "Certificación bancaria",
+      "grupo": "empresa",
+      "estado": "verificado",
+      "estado_visible": "Verificado",
+      "fecha": "2026-12-01T07:47:40.568647-05:00",
+      "vence": null,
+      "detalle": "Cuenta terminada en 4321 · 01/12/2026",
+      "rifa_codigo": null,
+      "rifa_nombre": null
+    },
+    {
+      "tipo": "poliza",
+      "nombre": "Póliza N.º 000000",
+      "grupo": "rifas",
+      "estado": "vigente",
+      "estado_visible": "Vigente",
+      "fecha": "2026-11-10T10:00:00-05:00",
+      "vence": "2027-05-17",
+      "detalle": "Moto Yamaha MT-03 2027 · Aseguradora aliada",
+      "rifa_codigo": "RF-00142",
+      "rifa_nombre": "Moto Yamaha MT-03 2027"
+    }
+  ],
+  "total": 4
+}

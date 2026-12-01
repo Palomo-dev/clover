@@ -1,0 +1,60 @@
+{
+  "saludo": "Hola, Motos del Valle",
+  "nombre": "Motos del Valle",
+  "fecha_texto": "Martes 01/12/2026",
+  "insignia": {
+    "verificado": true,
+    "texto": "Rifador verificado"
+  },
+  "aviso": null,
+  "ventas_hoy": {
+    "etiqueta": "VENTAS DE HOY",
+    "boletos": 5,
+    "boletos_texto": "5 boletos",
+    "recaudo": 400000,
+    "recaudo_texto": "$ 400.000",
+    "pie": "En todas tus rifas en venta."
+  },
+  "cupo": {
+    "mes": "2026-12",
+    "usadas": 0,
+    "maximo": 2,
+    "restantes": 2,
+    "indicador": "0 de 2",
+    "texto": "Te quedan 2 rifas en diciembre",
+    "pie": "Cuentan por el mes en que envías la rifa a revisión.",
+    "accion": "Crear rifa",
+    "puede_enviar": true,
+    "proximo_mes_desde": "01/01/2027"
+  },
+  "rifas_activas": [
+    {
+      "codigo": "RF-00142",
+      "nombre": "Moto Yamaha MT-03 2027",
+      "estado": "en_venta",
+      "estado_visible": "En venta",
+      "sorteo_en": "2027-01-15T23:00:00-05:00",
+      "sorteo_texto": "Sorteo 15/01/2027 · 23:00",
+      "loteria": "Lotería de Medellín",
+      "loteria_texto": "Lotería de Medellín · Faltan 45 días",
+      "faltan_dias": 45,
+      "con_ventas": true,
+      "emitidos": 1000,
+      "vendidos": 645,
+      "reservados": 0,
+      "disponibles": 355,
+      "porcentaje": 64,
+      "avance_texto": "645 de 1.000 boletos · 64 %",
+      "recaudo": 51600000,
+      "recaudo_texto": "$ 51.600.000",
+      "numero_autorizacion": "Res. 0000 de 2026",
+      "enviada_texto": null
+    }
+  ],
+  "rifas_activas_total": 1,
+  "vacio": null,
+  "tareas": [],
+  "tareas_total": 0,
+  "mensajes_sin_leer": null,
+  "preguntas_sin_responder": null
+}

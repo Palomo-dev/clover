@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R14 · Panel de la rifa · Compartir · 1440</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="clover.css">
+<link rel="stylesheet" href="clover-fuentes.css">
+<link rel="stylesheet" href="extra.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cl-app w-lienzo" style="width: 1440px; height: 900px; overflow: hidden; position: relative">
+<section class="w-mesa" aria-label="R14 Panel de la rifa">
+  <nav class="cl-menu-lateral" aria-label="Menú del rifador">
+    <img class="cl-menu-lateral__logo" src="clover_horizontal_positivo_sinfondo.svg" alt="Clover">
+    <a class="w-menu__crear" href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H20.5V17.5A3 3 0 0 1 17.5 20.5H6.5A3 3 0 0 1 3.5 17.5V6.5A3 3 0 0 1 6.5 3.5Z"/><path d="M12 8V16M8 12H16"/></g></svg>Crear rifa</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 3.5L20.5 10.5V20.5H14.5V15H9.5V20.5H3.5Z"/></g></svg>Inicio</a>
+    <a href="#" aria-current="page"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6H20.5M9.5 12H20.5M9.5 18H20.5"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></g></svg>Mis rifas</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A3 3 0 0 1 6.5 4H20.5V14A3 3 0 0 1 17.5 17H10L6 20.5V17A2.5 2.5 0 0 1 3.5 14.5Z"/></g></svg>Mensajes<span class="cl-menu-lateral__cuenta">8</span></a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5C4.5 16.5 7.8 14.5 12 14.5C16.2 14.5 19.5 16.5 19.5 20.5"/></g></svg>Perfil</a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Contenido</span>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.0 5H16.5V16.5A2.5 2.5 0 0 1 14.0 19H5.0A2.5 2.5 0 0 1 2.5 16.5V7.5A2.5 2.5 0 0 1 5.0 5Z"/><path d="M16.5 10L21.5 7V17L16.5 14"/></g></svg>Videos</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A3 3 0 0 1 6.5 4H20.5V14A3 3 0 0 1 17.5 17H10L6 20.5V17A2.5 2.5 0 0 1 3.5 14.5Z"/><path d="M9.9 8.6A2.3 2.3 0 1 1 12.9 10.8C12.3 11.1 12 11.5 12 12.1"/><circle cx="12" cy="14.1" r="1" fill="currentColor" stroke="none"/></g></svg>Preguntas<span class="cl-menu-lateral__cuenta">4</span></a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Herramientas</span>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg>Asistente de Clover</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5L5 13.5H11.5L10.5 21.5L19 10H12.5Z"/></g></svg>Respuestas automáticas</a>
+    <span class="cl-menu-lateral__grupo cl-rotulo">Cuenta</span>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12A8 8 0 1 0 6.3 6.3"/><path d="M6.3 2.8V6.3H2.8"/><path d="M12 7.5V12L15 14"/></g></svg>Historial y cuenta</a>
+    <a href="#"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4L21 9.5Z"/><path d="M6 12.5V17M10 12.5V17M14 12.5V17M18 12.5V17M3 20.5H21"/></g></svg>Datos bancarios</a>
+    <p class="w-menu__cupo">Te queda <b>1</b> rifa en noviembre</p>
+    <div class="cl-menu-lateral__usuario">
+      <span class="cl-avatar cl-avatar--s cl-avatar--rifador" aria-hidden="true">MV</span>
+      <div class="w-menu__nombre">Motos del Valle S.A.S.<span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.35 2.06L20.35 5.06Q20.42 5.09 20.49 5.13Q20.55 5.16 20.61 5.21Q20.67 5.26 20.73 5.31Q20.78 5.37 20.82 5.43Q20.87 5.49 20.9 5.56Q20.93 5.63 20.95 5.7Q20.98 5.77 20.99 5.85Q21 5.92 21 6L21 11.5Q21 19.25 12.3 21.95Q12.26 21.97 12.22 21.97Q12.19 21.98 12.15 21.99Q12.11 21.99 12.08 22Q12.04 22 12 22Q11.96 22 11.92 22Q11.89 21.99 11.85 21.99Q11.81 21.98 11.78 21.97Q11.74 21.97 11.7 21.95Q3 19.25 3 11.5L3 6Q3 5.92 3.01 5.85Q3.02 5.77 3.05 5.7Q3.07 5.63 3.1 5.56Q3.13 5.49 3.18 5.43Q3.22 5.37 3.27 5.31Q3.33 5.26 3.39 5.21Q3.45 5.16 3.51 5.13Q3.58 5.09 3.65 5.06L11.65 2.06Q11.69 2.05 11.73 2.04Q11.78 2.02 11.82 2.02Q11.87 2.01 11.91 2Q11.96 2 12 2Q12.04 2 12.09 2Q12.13 2.01 12.18 2.02Q12.22 2.02 12.27 2.04Q12.31 2.05 12.35 2.06ZM5 6.69L12 4.07L19 6.69L19 11.5Q19 17.65 12 19.95Q5 17.65 5 11.5L5 6.69ZM9.19 11.48L10.96 13.17L14.86 8.92Q14.93 8.85 15.01 8.79Q15.09 8.73 15.18 8.69Q15.27 8.65 15.36 8.63Q15.46 8.6 15.56 8.6Q15.66 8.6 15.75 8.61Q15.85 8.63 15.94 8.66Q16.04 8.69 16.12 8.75Q16.2 8.8 16.28 8.86Q16.31 8.9 16.35 8.93Q16.38 8.97 16.41 9.01Q16.44 9.05 16.46 9.09Q16.49 9.13 16.51 9.18Q16.53 9.22 16.54 9.27Q16.56 9.32 16.57 9.36Q16.58 9.41 16.59 9.46Q16.6 9.51 16.6 9.56Q16.6 9.61 16.6 9.66Q16.6 9.71 16.59 9.75Q16.58 9.8 16.57 9.85Q16.56 9.9 16.54 9.94Q16.52 9.99 16.5 10.03Q16.48 10.08 16.45 10.12Q16.43 10.16 16.4 10.2Q16.37 10.24 16.34 10.28L11.74 15.28Q11.74 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.29 11.73 15.29Q11.73 15.29 11.73 15.29Q11.72 15.29 11.72 15.29Q11.72 15.29 11.72 15.29Q11.69 15.33 11.65 15.36Q11.61 15.39 11.57 15.42Q11.53 15.45 11.49 15.47Q11.45 15.5 11.4 15.52Q11.36 15.54 11.31 15.55Q11.26 15.57 11.22 15.58Q11.17 15.59 11.12 15.59Q11.07 15.6 11.02 15.6Q10.97 15.6 10.92 15.6Q10.87 15.59 10.82 15.58Q10.78 15.58 10.73 15.56Q10.68 15.55 10.64 15.53Q10.59 15.51 10.55 15.49Q10.5 15.47 10.46 15.44Q10.42 15.42 10.38 15.39Q10.34 15.36 10.31 15.32L7.81 12.92Q7.77 12.89 7.74 12.85Q7.71 12.81 7.68 12.77Q7.65 12.73 7.63 12.69Q7.6 12.65 7.58 12.6Q7.56 12.56 7.55 12.51Q7.53 12.46 7.52 12.42Q7.51 12.37 7.51 12.32Q7.5 12.27 7.5 12.22Q7.5 12.17 7.5 12.12Q7.51 12.07 7.52 12.02Q7.52 11.98 7.54 11.93Q7.55 11.88 7.57 11.84Q7.59 11.79 7.61 11.75Q7.63 11.7 7.66 11.66Q7.68 11.62 7.71 11.58Q7.74 11.54 7.78 11.51Q7.85 11.44 7.93 11.38Q8.01 11.32 8.1 11.28Q8.19 11.24 8.28 11.22Q8.38 11.2 8.48 11.2Q8.58 11.2 8.68 11.22Q8.77 11.23 8.86 11.27Q8.96 11.3 9.04 11.36Q9.12 11.41 9.19 11.48Z"/></svg>Rifador verificado</span></div>
+    </div>
+  </nav>
+  <div class="w-area">
+    <header class="w-cabecera">
+      <div class="w-cabecera__texto">
+        <span class="w-cabecera__migas">Mis rifas / Moto Yamaha MT-03 2027</span>
+        <div class="w6-titulo"><h1 class="w-cabecera__titulo">Moto Yamaha MT-03 2027</h1><span class="cl-etiqueta w6-contorno">En venta</span></div>
+      </div>
+      <div class="w-cabecera__acciones">
+        <button class="cl-btn-icono" type="button" aria-label="Más opciones"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g></svg></button>
+        <button class="cl-btn" type="button"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M17.5 9.5Q21 9.5 21 6Q21 2.5 17.5 2.5Q14 2.5 14 6Q14 6.4 14.04 6.75L9.16 9.41Q8.28 8.5 6.5 8.5Q3 8.5 3 12Q3 15.5 6.5 15.5Q8.28 15.5 9.16 14.59L14.04 17.25Q14 17.6 14 18Q14 21.5 17.5 21.5Q21 21.5 21 18Q21 14.5 17.5 14.5Q15.72 14.5 14.84 15.41L9.96 12.75Q10 12.4 10 12Q10 11.6 9.96 11.25L14.84 8.59Q15.72 9.5 17.5 9.5ZM7.94 12.55Q8 12.31 8 12Q8 11.69 7.94 11.45Q7.93 11.44 7.92 11.43Q7.91 11.42 7.9 11.41Q7.9 11.4 7.89 11.39Q7.88 11.38 7.87 11.37Q7.87 11.35 7.86 11.34Q7.85 11.33 7.85 11.32Q7.84 11.31 7.83 11.3Q7.83 11.29 7.82 11.28Q7.81 11.26 7.8 11.24Q7.79 11.23 7.79 11.21Q7.78 11.19 7.77 11.17Q7.76 11.15 7.76 11.13Q7.75 11.11 7.74 11.1Q7.74 11.08 7.73 11.06Q7.73 11.04 7.72 11.02Q7.72 11 7.72 10.98Q7.35 10.5 6.5 10.5Q5 10.5 5 12Q5 13.5 6.5 13.5Q7.35 13.5 7.72 13.02Q7.72 13 7.72 12.98Q7.73 12.96 7.73 12.94Q7.74 12.92 7.74 12.9Q7.75 12.89 7.76 12.87Q7.76 12.85 7.77 12.83Q7.78 12.81 7.79 12.79Q7.79 12.77 7.8 12.76Q7.81 12.74 7.82 12.72Q7.83 12.71 7.83 12.7Q7.84 12.69 7.85 12.68Q7.85 12.67 7.86 12.66Q7.87 12.65 7.87 12.63Q7.88 12.62 7.89 12.61Q7.9 12.6 7.9 12.59Q7.91 12.58 7.92 12.57Q7.93 12.56 7.94 12.55ZM16.06 17.45Q16.07 17.44 16.08 17.43Q16.09 17.42 16.1 17.41Q16.1 17.4 16.11 17.39Q16.12 17.38 16.13 17.37Q16.13 17.35 16.14 17.34Q16.15 17.33 16.15 17.32Q16.16 17.31 16.17 17.3Q16.17 17.29 16.18 17.28Q16.19 17.26 16.2 17.24Q16.21 17.23 16.21 17.21Q16.22 17.19 16.23 17.17Q16.24 17.15 16.24 17.13Q16.25 17.11 16.26 17.1Q16.26 17.08 16.27 17.06Q16.27 17.04 16.28 17.02Q16.28 17 16.28 16.98Q16.65 16.5 17.5 16.5Q19 16.5 19 18Q19 19.5 17.5 19.5Q16 19.5 16 18Q16 17.69 16.06 17.45ZM16.18 6.72Q16.19 6.74 16.2 6.76Q16.21 6.77 16.21 6.79Q16.22 6.81 16.23 6.83Q16.24 6.85 16.24 6.87Q16.25 6.89 16.26 6.9Q16.26 6.92 16.27 6.94Q16.27 6.96 16.28 6.98Q16.28 7 16.28 7.02Q16.65 7.5 17.5 7.5Q19 7.5 19 6Q19 4.5 17.5 4.5Q16 4.5 16 6Q16 6.31 16.06 6.55Q16.07 6.56 16.08 6.57Q16.09 6.58 16.1 6.59Q16.1 6.6 16.11 6.61Q16.12 6.62 16.13 6.63Q16.13 6.65 16.14 6.66Q16.15 6.67 16.15 6.68Q16.16 6.69 16.17 6.7Q16.17 6.71 16.18 6.72Z"/></svg>Compartir</button>
+        <button class="cl-btn-icono" type="button" aria-label="Notificaciones"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11A6 6 0 0 1 18 11V16L19.5 18.5H4.5Z"/><path d="M10 21H14"/></g></svg></button>
+        <button class="cl-btn-icono" type="button" aria-label="Asistente de Clover"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8H20V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V11A3 3 0 0 1 7 8Z"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 13V14.5M15 13V14.5M10 17H14M2 13V15M22 13V15"/></g></svg></button>
+      </div>
+    </header>
+    <div class="w6-franja" aria-label="Datos legales de la rifa">
+      <svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M9 4L9 3Q9 2.9 8.98 2.8Q8.96 2.71 8.92 2.62Q8.89 2.53 8.83 2.44Q8.78 2.36 8.71 2.29Q8.64 2.22 8.56 2.17Q8.47 2.11 8.38 2.08Q8.29 2.04 8.2 2.02Q8.1 2 8 2Q7.9 2 7.8 2.02Q7.71 2.04 7.62 2.08Q7.53 2.11 7.44 2.17Q7.36 2.22 7.29 2.29Q7.22 2.36 7.17 2.44Q7.11 2.53 7.08 2.62Q7.04 2.71 7.02 2.8Q7 2.9 7 3L7 4L6 4Q2.5 4 2.5 7.5L2.5 18Q2.5 21.5 6 21.5L18 21.5Q21.5 21.5 21.5 18L21.5 5Q21.5 4.9 21.48 4.8Q21.46 4.71 21.42 4.62Q21.39 4.53 21.33 4.44Q21.28 4.36 21.21 4.29Q21.14 4.22 21.06 4.17Q20.97 4.11 20.88 4.08Q20.79 4.04 20.7 4.02Q20.6 4 20.5 4L17 4L17 3Q17 2.9 16.98 2.8Q16.96 2.71 16.92 2.62Q16.89 2.53 16.83 2.44Q16.78 2.36 16.71 2.29Q16.64 2.22 16.56 2.17Q16.47 2.11 16.38 2.08Q16.29 2.04 16.2 2.02Q16.1 2 16 2Q15.9 2 15.8 2.02Q15.71 2.04 15.62 2.08Q15.53 2.11 15.44 2.17Q15.36 2.22 15.29 2.29Q15.22 2.36 15.17 2.44Q15.11 2.53 15.08 2.62Q15.04 2.71 15.02 2.8Q15 2.9 15 3L15 4L9 4ZM15 6.5L15 6L9 6L9 6.5Q9 6.6 8.98 6.7Q8.96 6.79 8.92 6.88Q8.89 6.97 8.83 7.06Q8.78 7.14 8.71 7.21Q8.64 7.28 8.56 7.33Q8.47 7.39 8.38 7.42Q8.29 7.46 8.2 7.48Q8.1 7.5 8 7.5Q7.9 7.5 7.8 7.48Q7.71 7.46 7.62 7.42Q7.53 7.39 7.44 7.33Q7.36 7.28 7.29 7.21Q7.22 7.14 7.17 7.06Q7.11 6.97 7.08 6.88Q7.04 6.79 7.02 6.7Q7 6.6 7 6.5L7 6L6 6Q4.5 6 4.5 7.5L4.5 8.5L19.5 8.5L19.5 6L17 6L17 6.5Q17 6.6 16.98 6.7Q16.96 6.79 16.92 6.88Q16.89 6.97 16.83 7.06Q16.78 7.14 16.71 7.21Q16.64 7.28 16.56 7.33Q16.47 7.39 16.38 7.42Q16.29 7.46 16.2 7.48Q16.1 7.5 16 7.5Q15.9 7.5 15.8 7.48Q15.71 7.46 15.62 7.42Q15.53 7.39 15.44 7.33Q15.36 7.28 15.29 7.21Q15.22 7.14 15.17 7.06Q15.11 6.97 15.08 6.88Q15.04 6.79 15.02 6.7Q15 6.6 15 6.5ZM4.5 18L4.5 10.5L19.5 10.5L19.5 18Q19.5 19.5 18 19.5L6 19.5Q4.5 19.5 4.5 18ZM12 16.6Q12.16 16.6 12.31 16.57Q12.47 16.54 12.61 16.48Q12.76 16.42 12.89 16.33Q13.02 16.24 13.13 16.13Q13.24 16.02 13.33 15.89Q13.42 15.76 13.48 15.61Q13.54 15.47 13.57 15.31Q13.6 15.16 13.6 15Q13.6 14.84 13.57 14.69Q13.54 14.53 13.48 14.39Q13.42 14.24 13.33 14.11Q13.24 13.98 13.13 13.87Q13.02 13.76 12.89 13.67Q12.76 13.58 12.61 13.52Q12.47 13.46 12.31 13.43Q12.16 13.4 12 13.4Q11.84 13.4 11.69 13.43Q11.53 13.46 11.39 13.52Q11.24 13.58 11.11 13.67Q10.98 13.76 10.87 13.87Q10.76 13.98 10.67 14.11Q10.58 14.24 10.52 14.39Q10.46 14.53 10.43 14.69Q10.4 14.84 10.4 15Q10.4 15.16 10.43 15.31Q10.46 15.47 10.52 15.61Q10.58 15.76 10.67 15.89Q10.76 16.02 10.87 16.13Q10.98 16.24 11.11 16.33Q11.24 16.42 11.39 16.48Q11.53 16.54 11.69 16.57Q11.84 16.6 12 16.6Z"/></svg><span>Sorteo <span class="w6-mono">15/01/2027 · 23:00</span></span><i>·</i>
+      <span>Lotería de Medellín</span><i>·</i>
+      <span>Boleto <span class="w6-mono">$ 80.000</span></span><i>·</i><span><span class="w6-mono">1.000</span> boletos</span><i>·</i>
+      <span class="w6-mono">Res. 0000 de 2026</span>
+    </div>
+    <main class="w6-contenido">
+      <div class="w-reticula">
+
+        <section class="w6-tarjeta w6-ventas w-c12" aria-label="Ventas en vivo">
+          <div class="w6-ventas__izq">
+            <div class="w6-tarjeta__cabeza"><span class="w6-pie" style="color:var(--cl-texto)">Ventas en vivo</span><span class="w6-pie w6-mono">Actualizado 09:41</span></div>
+            <div class="w6-fila w6-fila--base" style="gap:12px"><span class="w6-ventas__grande">640</span><span>de <span class="w6-mono" style="font-size:14px">1.000</span> boletos vendidos</span></div>
+            <div class="w6-barra" role="img" aria-label="64 % vendido: 640 de 1.000 boletos"><div class="cl-progreso__barra"><span style="--valor:64%"></span></div><span>64 %</span></div>
+          </div>
+          <div class="w6-ventas__der">
+            <div class="w6-ventas__dato"><span class="w6-pie">Recaudo</span><span class="w6-ventas__valor">$ 51.200.000</span></div>
+            <div class="w6-ventas__dato"><span class="w6-pie">Vendidos hoy</span><span class="w6-ventas__valor">38 boletos</span><span class="w6-dato">$ 3.040.000</span></div>
+            <div class="w6-ventas__dato"><span class="w6-pie">Reservados ahora</span><span class="w6-ventas__valor">18</span></div>
+            <div class="w6-ventas__dato"><span class="w6-pie">Disponibles</span><span class="w6-ventas__valor">342</span></div>
+            <p class="w6-pie" style="grid-column:3/5;padding:8px 0 0 16px;border-left:1px solid var(--cl-linea)">Un número reservado vuelve a estar disponible si no se paga en <span class="w6-mono">10</span> minutos.</p>
+          </div>
+        </section>
+
+        <section class="w6-tarjeta w6-mapa w-c8" aria-label="Mapa de números" style="min-height:592px">
+          <div class="w6-fila w6-fila--base"><h2 class="w6-h3">Mapa de números</h2><span class="w6-dato w6-gris" style="color:var(--cl-texto-2)">0000 a 0999</span></div>
+          <div class="w6-mapa__herr">
+            <label class="cl-campo w6-buscador"><span class="cl-oculto">Buscar un número</span><span class="cl-entrada cl-entrada--mono"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.2 16.2L20.5 20.5"/></g></svg><input placeholder="0427" maxlength="4" aria-label="Buscar un número"></span></label>
+            <ul class="w6-leyenda" aria-label="Leyenda">
+              <li><span class="w6-muestra w6-muestra--v"></span>Vendido <b>640</b></li>
+              <li><span class="w6-muestra w6-muestra--r"></span>Reservado <b>18</b></li>
+              <li><span class="w6-muestra"></span>Disponible <b>342</b></li>
+            </ul>
+          </div>
+          <div class="w6-mapa__cuerpo">
+            <div>
+              <div class="w6-bloques">
+<a class="w6-bloque" href="#" aria-label="Números 0000 a 0099: 82 vendidos, 1 reservados, 17 disponibles"><span class="w6-bloque__rango">0000–0099</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:82%"></i><i class="r" style="width:1%"></i></span><span class="w6-bloque__cuentas">82 · 1 · 17</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0100 a 0199: 76 vendidos, 2 reservados, 22 disponibles"><span class="w6-bloque__rango">0100–0199</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:76%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">76 · 2 · 22</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0200 a 0299: 71 vendidos, 3 reservados, 26 disponibles"><span class="w6-bloque__rango">0200–0299</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:71%"></i><i class="r" style="width:3%"></i></span><span class="w6-bloque__cuentas">71 · 3 · 26</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0300 a 0399: 68 vendidos, 2 reservados, 30 disponibles"><span class="w6-bloque__rango">0300–0399</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:68%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">68 · 2 · 30</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-current="true" aria-label="Números 0400 a 0499: 64 vendidos, 2 reservados, 34 disponibles"><span class="w6-bloque__rango">0400–0499</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:64%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">64 · 2 · 34</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0500 a 0599: 59 vendidos, 1 reservados, 40 disponibles"><span class="w6-bloque__rango">0500–0599</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:59%"></i><i class="r" style="width:1%"></i></span><span class="w6-bloque__cuentas">59 · 1 · 40</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0600 a 0699: 57 vendidos, 2 reservados, 41 disponibles"><span class="w6-bloque__rango">0600–0699</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:57%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">57 · 2 · 41</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0700 a 0799: 55 vendidos, 2 reservados, 43 disponibles"><span class="w6-bloque__rango">0700–0799</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:55%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">55 · 2 · 43</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0800 a 0899: 54 vendidos, 1 reservados, 45 disponibles"><span class="w6-bloque__rango">0800–0899</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:54%"></i><i class="r" style="width:1%"></i></span><span class="w6-bloque__cuentas">54 · 1 · 45</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+<a class="w6-bloque" href="#" aria-label="Números 0900 a 0999: 54 vendidos, 2 reservados, 44 disponibles"><span class="w6-bloque__rango">0900–0999</span><span class="w6-apilada" aria-hidden="true"><i class="v" style="width:54%"></i><i class="r" style="width:2%"></i></span><span class="w6-bloque__cuentas">54 · 2 · 44</span><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></a>
+              </div>
+              <p class="w6-pie" style="margin-top:12px">Haz clic en un bloque para ver sus <span class="w6-mono">100</span> números.</p>
+            </div>
+            <div class="w6-abierto">
+              <div class="w6-abierto__cabeza"><strong>Números 0400 a 0499</strong><span>64 vendidos · 2 reservados · 34 disponibles</span></div>
+              <div class="w6-celdas" role="grid" aria-label="Números 0400 a 0499">
+<span class="w6-celda v" aria-label="Número 0400, vendido">0400</span>
+<span class="w6-celda" aria-label="Número 0401, disponible">0401</span>
+<span class="w6-celda v" aria-label="Número 0402, vendido">0402</span>
+<span class="w6-celda" aria-label="Número 0403, disponible">0403</span>
+<span class="w6-celda v" aria-label="Número 0404, vendido">0404</span>
+<span class="w6-celda" aria-label="Número 0405, disponible">0405</span>
+<span class="w6-celda v" aria-label="Número 0406, vendido">0406</span>
+<span class="w6-celda v" aria-label="Número 0407, vendido">0407</span>
+<span class="w6-celda" aria-label="Número 0408, disponible">0408</span>
+<span class="w6-celda v" aria-label="Número 0409, vendido">0409</span>
+<span class="w6-celda v" aria-label="Número 0410, vendido">0410</span>
+<span class="w6-celda" aria-label="Número 0411, disponible">0411</span>
+<span class="w6-celda v" aria-label="Número 0412, vendido">0412</span>
+<span class="w6-celda" aria-label="Número 0413, disponible">0413</span>
+<span class="w6-celda v" aria-label="Número 0414, vendido">0414</span>
+<span class="w6-celda" aria-label="Número 0415, disponible">0415</span>
+<span class="w6-celda v" aria-label="Número 0416, vendido">0416</span>
+<span class="w6-celda v" aria-label="Número 0417, vendido">0417</span>
+<span class="w6-celda v" aria-label="Número 0418, vendido">0418</span>
+<span class="w6-celda" aria-label="Número 0419, disponible">0419</span>
+<span class="w6-celda v" aria-label="Número 0420, vendido">0420</span>
+<span class="w6-celda v" aria-label="Número 0421, vendido">0421</span>
+<span class="w6-celda" aria-label="Número 0422, disponible">0422</span>
+<span class="w6-celda v" aria-label="Número 0423, vendido">0423</span>
+<span class="w6-celda" aria-label="Número 0424, disponible">0424</span>
+<span class="w6-celda v" aria-label="Número 0425, vendido">0425</span>
+<span class="w6-celda v" aria-label="Número 0426, vendido">0426</span>
+<span class="w6-celda v s" aria-label="Número 0427, vendido">0427</span>
+<span class="w6-celda v" aria-label="Número 0428, vendido">0428</span>
+<span class="w6-celda v" aria-label="Número 0429, vendido">0429</span>
+<span class="w6-celda" aria-label="Número 0430, disponible">0430</span>
+<span class="w6-celda v" aria-label="Número 0431, vendido">0431</span>
+<span class="w6-celda v" aria-label="Número 0432, vendido">0432</span>
+<span class="w6-celda r" aria-label="Número 0433, reservado">0433</span>
+<span class="w6-celda v" aria-label="Número 0434, vendido">0434</span>
+<span class="w6-celda v" aria-label="Número 0435, vendido">0435</span>
+<span class="w6-celda" aria-label="Número 0436, disponible">0436</span>
+<span class="w6-celda v" aria-label="Número 0437, vendido">0437</span>
+<span class="w6-celda v" aria-label="Número 0438, vendido">0438</span>
+<span class="w6-celda" aria-label="Número 0439, disponible">0439</span>
+<span class="w6-celda v" aria-label="Número 0440, vendido">0440</span>
+<span class="w6-celda v" aria-label="Número 0441, vendido">0441</span>
+<span class="w6-celda" aria-label="Número 0442, disponible">0442</span>
+<span class="w6-celda v" aria-label="Número 0443, vendido">0443</span>
+<span class="w6-celda" aria-label="Número 0444, disponible">0444</span>
+<span class="w6-celda v" aria-label="Número 0445, vendido">0445</span>
+<span class="w6-celda v" aria-label="Número 0446, vendido">0446</span>
+<span class="w6-celda" aria-label="Número 0447, disponible">0447</span>
+<span class="w6-celda v" aria-label="Número 0448, vendido">0448</span>
+<span class="w6-celda v" aria-label="Número 0449, vendido">0449</span>
+<span class="w6-celda" aria-label="Número 0450, disponible">0450</span>
+<span class="w6-celda v" aria-label="Número 0451, vendido">0451</span>
+<span class="w6-celda" aria-label="Número 0452, disponible">0452</span>
+<span class="w6-celda v" aria-label="Número 0453, vendido">0453</span>
+<span class="w6-celda v" aria-label="Número 0454, vendido">0454</span>
+<span class="w6-celda v" aria-label="Número 0455, vendido">0455</span>
+<span class="w6-celda" aria-label="Número 0456, disponible">0456</span>
+<span class="w6-celda v" aria-label="Número 0457, vendido">0457</span>
+<span class="w6-celda" aria-label="Número 0458, disponible">0458</span>
+<span class="w6-celda v" aria-label="Número 0459, vendido">0459</span>
+<span class="w6-celda v" aria-label="Número 0460, vendido">0460</span>
+<span class="w6-celda" aria-label="Número 0461, disponible">0461</span>
+<span class="w6-celda v" aria-label="Número 0462, vendido">0462</span>
+<span class="w6-celda" aria-label="Número 0463, disponible">0463</span>
+<span class="w6-celda v" aria-label="Número 0464, vendido">0464</span>
+<span class="w6-celda v" aria-label="Número 0465, vendido">0465</span>
+<span class="w6-celda v" aria-label="Número 0466, vendido">0466</span>
+<span class="w6-celda" aria-label="Número 0467, disponible">0467</span>
+<span class="w6-celda v" aria-label="Número 0468, vendido">0468</span>
+<span class="w6-celda v" aria-label="Número 0469, vendido">0469</span>
+<span class="w6-celda" aria-label="Número 0470, disponible">0470</span>
+<span class="w6-celda v" aria-label="Número 0471, vendido">0471</span>
+<span class="w6-celda v" aria-label="Número 0472, vendido">0472</span>
+<span class="w6-celda v" aria-label="Número 0473, vendido">0473</span>
+<span class="w6-celda" aria-label="Número 0474, disponible">0474</span>
+<span class="w6-celda v" aria-label="Número 0475, vendido">0475</span>
+<span class="w6-celda" aria-label="Número 0476, disponible">0476</span>
+<span class="w6-celda v" aria-label="Número 0477, vendido">0477</span>
+<span class="w6-celda" aria-label="Número 0478, disponible">0478</span>
+<span class="w6-celda v" aria-label="Número 0479, vendido">0479</span>
+<span class="w6-celda v" aria-label="Número 0480, vendido">0480</span>
+<span class="w6-celda r" aria-label="Número 0481, reservado">0481</span>
+<span class="w6-celda v" aria-label="Número 0482, vendido">0482</span>
+<span class="w6-celda v" aria-label="Número 0483, vendido">0483</span>
+<span class="w6-celda v" aria-label="Número 0484, vendido">0484</span>
+<span class="w6-celda" aria-label="Número 0485, disponible">0485</span>
+<span class="w6-celda v" aria-label="Número 0486, vendido">0486</span>
+<span class="w6-celda v" aria-label="Número 0487, vendido">0487</span>
+<span class="w6-celda" aria-label="Número 0488, disponible">0488</span>
+<span class="w6-celda v" aria-label="Número 0489, vendido">0489</span>
+<span class="w6-celda" aria-label="Número 0490, disponible">0490</span>
+<span class="w6-celda v" aria-label="Número 0491, vendido">0491</span>
+<span class="w6-celda v" aria-label="Número 0492, vendido">0492</span>
+<span class="w6-celda" aria-label="Número 0493, disponible">0493</span>
+<span class="w6-celda v" aria-label="Número 0494, vendido">0494</span>
+<span class="w6-celda" aria-label="Número 0495, disponible">0495</span>
+<span class="w6-celda v" aria-label="Número 0496, vendido">0496</span>
+<span class="w6-celda" aria-label="Número 0497, disponible">0497</span>
+<span class="w6-celda v" aria-label="Número 0498, vendido">0498</span>
+<span class="w6-celda" aria-label="Número 0499, disponible">0499</span>
+              </div>
+              <p class="w6-detalle-celda">N.º 0427 · Vendido · laura.r · 30/11/2026 · 09:32</p>
+              <div class="w6-abierto__botones">
+                <button class="cl-btn cl-btn--secundario" type="button"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12L15 19"/></g></svg>Bloque anterior</button>
+                <button class="cl-btn cl-btn--secundario" type="button">Bloque siguiente<svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></g></svg></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="w-c4 w-pila-5">
+          <section class="w6-tarjeta" aria-label="Cierre de ventas">
+            <p class="w6-pie">Cierre de ventas en</p>
+            <p class="w6-cuenta" style="margin:4px 0 8px">46 días 10:19:00</p>
+            <p class="w6-pie">Las ventas cierran el <span class="w6-mono">15/01/2027</span> a las <span class="w6-mono">20:00</span>, tres horas antes del sorteo. Después ya no se puede comprar.</p>
+          </section>
+          <section class="w6-tarjeta w-pila-4" aria-label="Comparte tu rifa">
+            <h2 class="w6-h3">Comparte tu rifa</h2>
+            <div class="w6-enlace"><span>clover.co/r/mdv-mt03-2027</span><button class="cl-btn cl-btn--texto" type="button">Copiar</button></div>
+            <div class="w6-piezas">
+              <a class="w6-pieza" href="#" aria-label="Historia, 1080 × 1920">
+                <span class="w6-mini w6-mini--historia" aria-hidden="true"><span class="w6-mini__marca"><img src="clover_horizontal_negativo_sinfondo.svg" alt=""></span><span class="w6-mini__foto"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 7.39L11.66 6.2Q11.11 4.29 9.2 3.74Q7.76 3.33 6.46 4.05Q5.15 4.77 4.74 6.2Q4.33 7.64 5.05 8.94Q5.4 9.58 5.92 10L3 10Q2.9 10 2.8 10.02Q2.71 10.04 2.62 10.08Q2.53 10.11 2.44 10.17Q2.36 10.22 2.29 10.29Q2.22 10.36 2.17 10.44Q2.11 10.53 2.08 10.62Q2.04 10.71 2.02 10.8Q2 10.9 2 11Q2 11.1 2.02 11.2Q2.04 11.29 2.08 11.38Q2.11 11.47 2.17 11.56Q2.22 11.64 2.29 11.71Q2.36 11.78 2.44 11.83Q2.53 11.89 2.62 11.92Q2.71 11.96 2.8 11.98Q2.9 12 3 12L3.1 12Q3 12.45 3 13L3 18.5Q3 21.5 6 21.5L18 21.5Q21 21.5 21 18.5L21 12Q21.1 12 21.2 11.98Q21.29 11.96 21.38 11.92Q21.47 11.89 21.56 11.83Q21.64 11.78 21.71 11.71Q21.78 11.64 21.83 11.56Q21.89 11.47 21.92 11.38Q21.96 11.29 21.98 11.2Q22 11.1 22 11Q22 10.9 21.98 10.8Q21.96 10.71 21.92 10.62Q21.89 10.53 21.83 10.44Q21.78 10.36 21.71 10.29Q21.64 10.22 21.56 10.17Q21.47 10.11 21.38 10.08Q21.29 10.04 21.2 10.02Q21.1 10 21 10L18.11 10Q18.93 9.34 19.26 8.2Q19.67 6.76 18.95 5.46Q18.23 4.15 16.8 3.74Q15.36 3.33 14.06 4.05Q12.75 4.77 12.34 6.2L12 7.39ZM10.54 9.54L9.74 6.76Q9.49 5.91 8.64 5.66Q8.01 5.48 7.43 5.8Q6.85 6.12 6.66 6.76Q6.48 7.39 6.8 7.97Q7.12 8.55 7.76 8.74L10.54 9.54ZM16.24 8.74L13.46 9.54L14.26 6.76Q14.45 6.12 15.03 5.8Q15.61 5.48 16.24 5.66Q16.88 5.85 17.2 6.43Q17.52 7.01 17.34 7.64Q17.09 8.49 16.24 8.74ZM11 12L11 19.5L6 19.5Q5 19.5 5 18.5L5 13Q5 12 6 12L11 12ZM13 19.5L18 19.5Q19 19.5 19 18.5L19 12L13 12L13 19.5Z"/></svg></span><span class="w6-mini__linea w6-mini__linea--negra"></span><span class="w6-mini__linea" style="width:50%"></span><span class="w6-mini__linea" style="width:70%"></span><span class="w6-mini__linea" style="width:62%"></span><span class="w6-mini__chip"></span><span class="w6-mini__pie"></span></span>
+                <span class="w6-pieza__nombre">Historia<span class="w6-mono">1080 × 1920</span></span>
+              </a>
+              <a class="w6-pieza" href="#" aria-label="Publicación, 1080 × 1350">
+                <span class="w6-mini w6-mini--post" aria-hidden="true"><span class="w6-mini__marca"><img src="clover_horizontal_negativo_sinfondo.svg" alt=""></span><span class="w6-mini__cuerpo"><span class="w6-mini__foto"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 7.39L11.66 6.2Q11.11 4.29 9.2 3.74Q7.76 3.33 6.46 4.05Q5.15 4.77 4.74 6.2Q4.33 7.64 5.05 8.94Q5.4 9.58 5.92 10L3 10Q2.9 10 2.8 10.02Q2.71 10.04 2.62 10.08Q2.53 10.11 2.44 10.17Q2.36 10.22 2.29 10.29Q2.22 10.36 2.17 10.44Q2.11 10.53 2.08 10.62Q2.04 10.71 2.02 10.8Q2 10.9 2 11Q2 11.1 2.02 11.2Q2.04 11.29 2.08 11.38Q2.11 11.47 2.17 11.56Q2.22 11.64 2.29 11.71Q2.36 11.78 2.44 11.83Q2.53 11.89 2.62 11.92Q2.71 11.96 2.8 11.98Q2.9 12 3 12L3.1 12Q3 12.45 3 13L3 18.5Q3 21.5 6 21.5L18 21.5Q21 21.5 21 18.5L21 12Q21.1 12 21.2 11.98Q21.29 11.96 21.38 11.92Q21.47 11.89 21.56 11.83Q21.64 11.78 21.71 11.71Q21.78 11.64 21.83 11.56Q21.89 11.47 21.92 11.38Q21.96 11.29 21.98 11.2Q22 11.1 22 11Q22 10.9 21.98 10.8Q21.96 10.71 21.92 10.62Q21.89 10.53 21.83 10.44Q21.78 10.36 21.71 10.29Q21.64 10.22 21.56 10.17Q21.47 10.11 21.38 10.08Q21.29 10.04 21.2 10.02Q21.1 10 21 10L18.11 10Q18.93 9.34 19.26 8.2Q19.67 6.76 18.95 5.46Q18.23 4.15 16.8 3.74Q15.36 3.33 14.06 4.05Q12.75 4.77 12.34 6.2L12 7.39ZM10.54 9.54L9.74 6.76Q9.49 5.91 8.64 5.66Q8.01 5.48 7.43 5.8Q6.85 6.12 6.66 6.76Q6.48 7.39 6.8 7.97Q7.12 8.55 7.76 8.74L10.54 9.54ZM16.24 8.74L13.46 9.54L14.26 6.76Q14.45 6.12 15.03 5.8Q15.61 5.48 16.24 5.66Q16.88 5.85 17.2 6.43Q17.52 7.01 17.34 7.64Q17.09 8.49 16.24 8.74ZM11 12L11 19.5L6 19.5Q5 19.5 5 18.5L5 13Q5 12 6 12L11 12ZM13 19.5L18 19.5Q19 19.5 19 18.5L19 12L13 12L13 19.5Z"/></svg></span><span><span class="w6-mini__linea w6-mini__linea--negra" style="width:100%"></span><span class="w6-mini__linea"></span><span class="w6-mini__linea" style="width:80%"></span><span class="w6-mini__chip" style="width:100%"></span></span></span><span class="w6-mini__pie"></span></span>
+                <span class="w6-pieza__nombre">Publicación<span class="w6-mono">1080 × 1350</span></span>
+              </a>
+              <a class="w6-pieza" href="#" aria-label="Mensaje de texto">
+                <span class="w6-mini w6-mini--msj" aria-hidden="true"><span class="w6-mini__burbuja"><span class="w6-mini__linea"></span><span class="w6-mini__linea" style="width:85%"></span><span class="w6-mini__linea" style="width:90%"></span><span class="w6-mini__linea" style="width:60%"></span><span class="w6-mini__linea" style="width:75%"></span></span></span>
+                <span class="w6-pieza__nombre">Mensaje de texto</span>
+              </a>
+            </div>
+            <button class="cl-btn cl-btn--texto" type="button" style="align-self:flex-start;margin-left:-12px"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.0 3.5H10V8.5A1.5 1.5 0 0 1 8.5 10H5.0A1.5 1.5 0 0 1 3.5 8.5V5.0A1.5 1.5 0 0 1 5.0 3.5Z"/><path d="M15.5 3.5H20.5V8.5A1.5 1.5 0 0 1 19.0 10H15.5A1.5 1.5 0 0 1 14 8.5V5.0A1.5 1.5 0 0 1 15.5 3.5Z"/><path d="M5.0 14H10V19.0A1.5 1.5 0 0 1 8.5 20.5H5.0A1.5 1.5 0 0 1 3.5 19.0V15.5A1.5 1.5 0 0 1 5.0 14Z"/><path d="M14 14V16.5M17.5 14H20.5M14 20.5H17M20.5 17.5V20.5"/><circle cx="17.5" cy="17.5" r="1" fill="currentColor" stroke="none"/></g></svg>Descargar el código QR de la rifa</button>
+            <p class="w6-pie">Las piezas se generan con los datos de tu rifa. El texto legal no se puede quitar.</p>
+          </section>
+        </div>
+
+        <section class="w6-tarjeta w-c8" aria-label="Compradores">
+          <div class="w6-tarjeta__cabeza">
+            <div class="w6-fila w6-fila--base"><h2 class="w6-h3">Compradores</h2><span class="w6-dato">412</span></div>
+            <div class="cl-segmentado" role="tablist" style="width:300px"><button role="tab" aria-selected="true" type="button">Más recientes</button><button role="tab" type="button">Más boletos</button></div>
+          </div>
+          <p class="w6-pie" style="margin:8px 0 8px">Ves el alias y el nombre parcial de cada comprador. Los datos completos solo aparecen del ganador, cuando Clover verifique su identidad.</p>
+          <table class="cl-tabla w6-tabla">
+            <colgroup><col style="width:220px"><col><col style="width:110px"><col style="width:110px"></colgroup>
+            <thead><tr><th>Comprador</th><th>Números</th><th class="cl-tabla__num">Boletos</th><th class="cl-tabla__num">Hora</th></tr></thead>
+            <tbody>
+              <tr><td><div class="w6-comprador"><span class="cl-avatar" aria-hidden="true">L</span><div><span class="cl-tabla__principal">laura.r</span><span class="cl-tabla__sub">Laura R.</span></div></div></td><td class="w6-numeros">N.º&nbsp;0427</td><td class="cl-tabla__dato cl-tabla__num">1 boleto</td><td class="cl-tabla__dato cl-tabla__num">Hoy, 09:32</td></tr>
+              <tr><td><div class="w6-comprador"><span class="cl-avatar" aria-hidden="true">J</span><div><span class="cl-tabla__principal">jdmontoya</span><span class="cl-tabla__sub">Juan D.</span></div></div></td><td class="w6-numeros">N.º&nbsp;0612, N.º&nbsp;0613, N.º&nbsp;0614, N.º&nbsp;0615</td><td class="cl-tabla__dato cl-tabla__num">4 boletos</td><td class="cl-tabla__dato cl-tabla__num">Hoy, 08:57</td></tr>
+              <tr><td><div class="w6-comprador"><span class="cl-avatar" aria-hidden="true">C</span><div><span class="cl-tabla__principal">caro.vel</span><span class="cl-tabla__sub">Carolina V.</span></div></div></td><td class="w6-numeros">N.º&nbsp;0108, N.º&nbsp;0109</td><td class="cl-tabla__dato cl-tabla__num">2 boletos</td><td class="cl-tabla__dato cl-tabla__num">Hoy, 08:15</td></tr>
+              <tr><td><div class="w6-comprador"><span class="cl-avatar" aria-hidden="true">M</span><div><span class="cl-tabla__principal">motero.cali</span><span class="cl-tabla__sub">Felipe O.</span></div></div></td><td class="w6-numeros">N.º&nbsp;0900 a N.º&nbsp;0909</td><td class="cl-tabla__dato cl-tabla__num">10 boletos</td><td class="cl-tabla__dato cl-tabla__num">Hoy, 07:48</td></tr>
+              <tr><td><div class="w6-comprador"><span class="cl-avatar" aria-hidden="true">S</span><div><span class="cl-tabla__principal">sandra.mz</span><span class="cl-tabla__sub">Sandra M.</span></div></div></td><td class="w6-numeros">N.º&nbsp;0777</td><td class="cl-tabla__dato cl-tabla__num">1 boleto</td><td class="cl-tabla__dato cl-tabla__num">Hoy, 06:20</td></tr>
+            </tbody>
+          </table>
+          <button class="cl-btn cl-btn--secundario" type="button" style="margin-top:20px">Ver los <span class="cl-btn__dato">412</span> compradores</button>
+        </section>
+
+        <section class="w6-tarjeta w-c4" aria-label="Garantías de esta rifa">
+          <h2 class="w6-h3" style="margin-bottom:8px">Garantías de esta rifa</h2>
+          <div class="w6-garantia"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.35 2.06L20.35 5.06Q20.42 5.09 20.49 5.13Q20.55 5.16 20.61 5.21Q20.67 5.26 20.73 5.31Q20.78 5.37 20.82 5.43Q20.87 5.49 20.9 5.56Q20.93 5.63 20.95 5.7Q20.98 5.77 20.99 5.85Q21 5.92 21 6L21 11.5Q21 19.25 12.3 21.95Q12.26 21.97 12.22 21.97Q12.19 21.98 12.15 21.99Q12.11 21.99 12.08 22Q12.04 22 12 22Q11.96 22 11.92 22Q11.89 21.99 11.85 21.99Q11.81 21.98 11.78 21.97Q11.74 21.97 11.7 21.95Q3 19.25 3 11.5L3 6Q3 5.92 3.01 5.85Q3.02 5.77 3.05 5.7Q3.07 5.63 3.1 5.56Q3.13 5.49 3.18 5.43Q3.22 5.37 3.27 5.31Q3.33 5.26 3.39 5.21Q3.45 5.16 3.51 5.13Q3.58 5.09 3.65 5.06L11.65 2.06Q11.69 2.05 11.73 2.04Q11.78 2.02 11.82 2.02Q11.87 2.01 11.91 2Q11.96 2 12 2Q12.04 2 12.09 2Q12.13 2.01 12.18 2.02Q12.22 2.02 12.27 2.04Q12.31 2.05 12.35 2.06ZM5 6.69L12 4.07L19 6.69L19 11.5Q19 17.65 12 19.95Q5 17.65 5 11.5L5 6.69ZM9.19 11.48L10.96 13.17L14.86 8.92Q14.93 8.85 15.01 8.79Q15.09 8.73 15.18 8.69Q15.27 8.65 15.36 8.63Q15.46 8.6 15.56 8.6Q15.66 8.6 15.75 8.61Q15.85 8.63 15.94 8.66Q16.04 8.69 16.12 8.75Q16.2 8.8 16.28 8.86Q16.31 8.9 16.35 8.93Q16.38 8.97 16.41 9.01Q16.44 9.05 16.46 9.09Q16.49 9.13 16.51 9.18Q16.53 9.22 16.54 9.27Q16.56 9.32 16.57 9.36Q16.58 9.41 16.59 9.46Q16.6 9.51 16.6 9.56Q16.6 9.61 16.6 9.66Q16.6 9.71 16.59 9.75Q16.58 9.8 16.57 9.85Q16.56 9.9 16.54 9.94Q16.52 9.99 16.5 10.03Q16.48 10.08 16.45 10.12Q16.43 10.16 16.4 10.2Q16.37 10.24 16.34 10.28L11.74 15.28Q11.74 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.29 11.73 15.29Q11.73 15.29 11.73 15.29Q11.72 15.29 11.72 15.29Q11.72 15.29 11.72 15.29Q11.69 15.33 11.65 15.36Q11.61 15.39 11.57 15.42Q11.53 15.45 11.49 15.47Q11.45 15.5 11.4 15.52Q11.36 15.54 11.31 15.55Q11.26 15.57 11.22 15.58Q11.17 15.59 11.12 15.59Q11.07 15.6 11.02 15.6Q10.97 15.6 10.92 15.6Q10.87 15.59 10.82 15.58Q10.78 15.58 10.73 15.56Q10.68 15.55 10.64 15.53Q10.59 15.51 10.55 15.49Q10.5 15.47 10.46 15.44Q10.42 15.42 10.38 15.39Q10.34 15.36 10.31 15.32L7.81 12.92Q7.77 12.89 7.74 12.85Q7.71 12.81 7.68 12.77Q7.65 12.73 7.63 12.69Q7.6 12.65 7.58 12.6Q7.56 12.56 7.55 12.51Q7.53 12.46 7.52 12.42Q7.51 12.37 7.51 12.32Q7.5 12.27 7.5 12.22Q7.5 12.17 7.5 12.12Q7.51 12.07 7.52 12.02Q7.52 11.98 7.54 11.93Q7.55 11.88 7.57 11.84Q7.59 11.79 7.61 11.75Q7.63 11.7 7.66 11.66Q7.68 11.62 7.71 11.58Q7.74 11.54 7.78 11.51Q7.85 11.44 7.93 11.38Q8.01 11.32 8.1 11.28Q8.19 11.24 8.28 11.22Q8.38 11.2 8.48 11.2Q8.58 11.2 8.68 11.22Q8.77 11.23 8.86 11.27Q8.96 11.3 9.04 11.36Q9.12 11.41 9.19 11.48Z"/></svg></span><div><p>Rifador verificado</p><small>Motos del Valle S.A.S. · NIT <span class="w6-mono">900.000.000-0</span></small></div></div>
+          <div class="w6-garantia"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 7.39L11.66 6.2Q11.11 4.29 9.2 3.74Q7.76 3.33 6.46 4.05Q5.15 4.77 4.74 6.2Q4.33 7.64 5.05 8.94Q5.4 9.58 5.92 10L3 10Q2.9 10 2.8 10.02Q2.71 10.04 2.62 10.08Q2.53 10.11 2.44 10.17Q2.36 10.22 2.29 10.29Q2.22 10.36 2.17 10.44Q2.11 10.53 2.08 10.62Q2.04 10.71 2.02 10.8Q2 10.9 2 11Q2 11.1 2.02 11.2Q2.04 11.29 2.08 11.38Q2.11 11.47 2.17 11.56Q2.22 11.64 2.29 11.71Q2.36 11.78 2.44 11.83Q2.53 11.89 2.62 11.92Q2.71 11.96 2.8 11.98Q2.9 12 3 12L3.1 12Q3 12.45 3 13L3 18.5Q3 21.5 6 21.5L18 21.5Q21 21.5 21 18.5L21 12Q21.1 12 21.2 11.98Q21.29 11.96 21.38 11.92Q21.47 11.89 21.56 11.83Q21.64 11.78 21.71 11.71Q21.78 11.64 21.83 11.56Q21.89 11.47 21.92 11.38Q21.96 11.29 21.98 11.2Q22 11.1 22 11Q22 10.9 21.98 10.8Q21.96 10.71 21.92 10.62Q21.89 10.53 21.83 10.44Q21.78 10.36 21.71 10.29Q21.64 10.22 21.56 10.17Q21.47 10.11 21.38 10.08Q21.29 10.04 21.2 10.02Q21.1 10 21 10L18.11 10Q18.93 9.34 19.26 8.2Q19.67 6.76 18.95 5.46Q18.23 4.15 16.8 3.74Q15.36 3.33 14.06 4.05Q12.75 4.77 12.34 6.2L12 7.39ZM10.54 9.54L9.74 6.76Q9.49 5.91 8.64 5.66Q8.01 5.48 7.43 5.8Q6.85 6.12 6.66 6.76Q6.48 7.39 6.8 7.97Q7.12 8.55 7.76 8.74L10.54 9.54ZM16.24 8.74L13.46 9.54L14.26 6.76Q14.45 6.12 15.03 5.8Q15.61 5.48 16.24 5.66Q16.88 5.85 17.2 6.43Q17.52 7.01 17.34 7.64Q17.09 8.49 16.24 8.74ZM11 12L11 19.5L6 19.5Q5 19.5 5 18.5L5 13Q5 12 6 12L11 12ZM13 19.5L18 19.5Q19 19.5 19 18.5L19 12L13 12L13 19.5Z"/></svg></span><div><p>Premio verificado</p><small>Factura y serial revisados por Clover</small></div></div>
+          <div class="w6-garantia"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5A3 3 0 0 1 15 6.5C15 8.5 13.5 9.5 13.5 11.5V13H10.5V11.5C10.5 9.5 9 8.5 9 6.5A3 3 0 0 1 12 3.5Z"/><path d="M6.0 13H19.5V16.0A1.5 1.5 0 0 1 18.0 17.5H6.0A1.5 1.5 0 0 1 4.5 16.0V14.5A1.5 1.5 0 0 1 6.0 13Z"/><path d="M5 20.5H19"/></g></svg></span><div><p>Autorizada · <span class="w6-mono" style="font-size:14px">Res. 0000 de 2026</span></p><small>Autorizada el <span class="w6-mono">20/11/2026</span></small></div></div>
+          <div class="w6-garantia"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12C2.5 7 6.8 3.5 12 3.5C17.2 3.5 21.5 7 21.5 12Z"/><path d="M12 12V18.5A2.5 2.5 0 0 1 7 18.5"/></g></svg></span><div><p>Póliza vigente</p><small><span class="w6-mono">Póliza N.º 000000</span> · Aseguradora aliada</small></div></div>
+          <div class="w6-garantia"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L16.5 19.5L14 21L12 19.5L10 21L7.5 19.5L5 21Z"/><path d="M8.5 11.5L11 14L15.5 9.5"/></g></svg></span><div><p>Derechos pagados</p><small><span class="w6-mono">$ 11.200.000</span> · Comprobante <span class="w6-mono">N.º 000000</span></small></div></div>
+          <button class="cl-btn cl-btn--texto" type="button" style="margin:8px 0 4px -12px">Ver los comprobantes</button>
+          <p class="w6-pie">Tus compradores ven este mismo sello en la ficha de la rifa y en su boleto.</p>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</section>
+<div class="w6-velo" style="left:272px;top:72px" aria-hidden="true"></div>
+<aside class="w6-panel" role="dialog" aria-label="Comparte tu rifa">
+  <div class="w6-panel__cabeza"><h2 class="w6-h3">Comparte tu rifa</h2><button class="cl-btn-icono" type="button" aria-label="Cerrar"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18M18 6L6 18"/></g></svg></button></div>
+  <div class="w6-panel__cuerpo">
+    <div class="cl-segmentado" role="tablist"><button role="tab" aria-selected="true" type="button">Historia</button><button role="tab" type="button">Publicación</button><button role="tab" type="button">Mensaje de texto</button></div>
+    <div class="w6-vista" aria-label="Vista previa de la historia, 1080 × 1920">
+      <div class="w6-historia-caja"><div class="w6-historia">
+        <div class="w6-historia__marca"><img src="clover_horizontal_negativo_sinfondo.svg" alt="Clover"></div>
+        <div class="w6-historia__cuerpo">
+          <div class="w6-historia__foto"><svg class="cl-icono cl-icono--48" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 7.39L11.66 6.2Q11.11 4.29 9.2 3.74Q7.76 3.33 6.46 4.05Q5.15 4.77 4.74 6.2Q4.33 7.64 5.05 8.94Q5.4 9.58 5.92 10L3 10Q2.9 10 2.8 10.02Q2.71 10.04 2.62 10.08Q2.53 10.11 2.44 10.17Q2.36 10.22 2.29 10.29Q2.22 10.36 2.17 10.44Q2.11 10.53 2.08 10.62Q2.04 10.71 2.02 10.8Q2 10.9 2 11Q2 11.1 2.02 11.2Q2.04 11.29 2.08 11.38Q2.11 11.47 2.17 11.56Q2.22 11.64 2.29 11.71Q2.36 11.78 2.44 11.83Q2.53 11.89 2.62 11.92Q2.71 11.96 2.8 11.98Q2.9 12 3 12L3.1 12Q3 12.45 3 13L3 18.5Q3 21.5 6 21.5L18 21.5Q21 21.5 21 18.5L21 12Q21.1 12 21.2 11.98Q21.29 11.96 21.38 11.92Q21.47 11.89 21.56 11.83Q21.64 11.78 21.71 11.71Q21.78 11.64 21.83 11.56Q21.89 11.47 21.92 11.38Q21.96 11.29 21.98 11.2Q22 11.1 22 11Q22 10.9 21.98 10.8Q21.96 10.71 21.92 10.62Q21.89 10.53 21.83 10.44Q21.78 10.36 21.71 10.29Q21.64 10.22 21.56 10.17Q21.47 10.11 21.38 10.08Q21.29 10.04 21.2 10.02Q21.1 10 21 10L18.11 10Q18.93 9.34 19.26 8.2Q19.67 6.76 18.95 5.46Q18.23 4.15 16.8 3.74Q15.36 3.33 14.06 4.05Q12.75 4.77 12.34 6.2L12 7.39ZM10.54 9.54L9.74 6.76Q9.49 5.91 8.64 5.66Q8.01 5.48 7.43 5.8Q6.85 6.12 6.66 6.76Q6.48 7.39 6.8 7.97Q7.12 8.55 7.76 8.74L10.54 9.54ZM16.24 8.74L13.46 9.54L14.26 6.76Q14.45 6.12 15.03 5.8Q15.61 5.48 16.24 5.66Q16.88 5.85 17.2 6.43Q17.52 7.01 17.34 7.64Q17.09 8.49 16.24 8.74ZM11 12L11 19.5L6 19.5Q5 19.5 5 18.5L5 13Q5 12 6 12L11 12ZM13 19.5L18 19.5Q19 19.5 19 18.5L19 12L13 12L13 19.5Z"/></svg></div>
+          <p class="w6-historia__nombre">Moto Yamaha MT-03 2027</p>
+          <p class="w6-historia__premio">Premio avaluado en $ 32.000.000</p>
+          <dl class="w6-historia__datos"><dt>BOLETO</dt><dd>$ 80.000</dd><dt>BOLETOS</dt><dd>1.000</dd><dt>SORTEO</dt><dd>15/01/2027 · 23:00</dd></dl>
+          <p class="w6-historia__texto">Lotería de Medellín · Ganan las últimas tres cifras del premio mayor.</p>
+          <span class="w6-historia__sello"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.35 2.06L20.35 5.06Q20.42 5.09 20.49 5.13Q20.55 5.16 20.61 5.21Q20.67 5.26 20.73 5.31Q20.78 5.37 20.82 5.43Q20.87 5.49 20.9 5.56Q20.93 5.63 20.95 5.7Q20.98 5.77 20.99 5.85Q21 5.92 21 6L21 11.5Q21 19.25 12.3 21.95Q12.26 21.97 12.22 21.97Q12.19 21.98 12.15 21.99Q12.11 21.99 12.08 22Q12.04 22 12 22Q11.96 22 11.92 22Q11.89 21.99 11.85 21.99Q11.81 21.98 11.78 21.97Q11.74 21.97 11.7 21.95Q3 19.25 3 11.5L3 6Q3 5.92 3.01 5.85Q3.02 5.77 3.05 5.7Q3.07 5.63 3.1 5.56Q3.13 5.49 3.18 5.43Q3.22 5.37 3.27 5.31Q3.33 5.26 3.39 5.21Q3.45 5.16 3.51 5.13Q3.58 5.09 3.65 5.06L11.65 2.06Q11.69 2.05 11.73 2.04Q11.78 2.02 11.82 2.02Q11.87 2.01 11.91 2Q11.96 2 12 2Q12.04 2 12.09 2Q12.13 2.01 12.18 2.02Q12.22 2.02 12.27 2.04Q12.31 2.05 12.35 2.06ZM5 6.69L12 4.07L19 6.69L19 11.5Q19 17.65 12 19.95Q5 17.65 5 11.5L5 6.69ZM9.19 11.48L10.96 13.17L14.86 8.92Q14.93 8.85 15.01 8.79Q15.09 8.73 15.18 8.69Q15.27 8.65 15.36 8.63Q15.46 8.6 15.56 8.6Q15.66 8.6 15.75 8.61Q15.85 8.63 15.94 8.66Q16.04 8.69 16.12 8.75Q16.2 8.8 16.28 8.86Q16.31 8.9 16.35 8.93Q16.38 8.97 16.41 9.01Q16.44 9.05 16.46 9.09Q16.49 9.13 16.51 9.18Q16.53 9.22 16.54 9.27Q16.56 9.32 16.57 9.36Q16.58 9.41 16.59 9.46Q16.6 9.51 16.6 9.56Q16.6 9.61 16.6 9.66Q16.6 9.71 16.59 9.75Q16.58 9.8 16.57 9.85Q16.56 9.9 16.54 9.94Q16.52 9.99 16.5 10.03Q16.48 10.08 16.45 10.12Q16.43 10.16 16.4 10.2Q16.37 10.24 16.34 10.28L11.74 15.28Q11.74 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.28 11.73 15.28Q11.73 15.29 11.73 15.29Q11.73 15.29 11.73 15.29Q11.72 15.29 11.72 15.29Q11.72 15.29 11.72 15.29Q11.69 15.33 11.65 15.36Q11.61 15.39 11.57 15.42Q11.53 15.45 11.49 15.47Q11.45 15.5 11.4 15.52Q11.36 15.54 11.31 15.55Q11.26 15.57 11.22 15.58Q11.17 15.59 11.12 15.59Q11.07 15.6 11.02 15.6Q10.97 15.6 10.92 15.6Q10.87 15.59 10.82 15.58Q10.78 15.58 10.73 15.56Q10.68 15.55 10.64 15.53Q10.59 15.51 10.55 15.49Q10.5 15.47 10.46 15.44Q10.42 15.42 10.38 15.39Q10.34 15.36 10.31 15.32L7.81 12.92Q7.77 12.89 7.74 12.85Q7.71 12.81 7.68 12.77Q7.65 12.73 7.63 12.69Q7.6 12.65 7.58 12.6Q7.56 12.56 7.55 12.51Q7.53 12.46 7.52 12.42Q7.51 12.37 7.51 12.32Q7.5 12.27 7.5 12.22Q7.5 12.17 7.5 12.12Q7.51 12.07 7.52 12.02Q7.52 11.98 7.54 11.93Q7.55 11.88 7.57 11.84Q7.59 11.79 7.61 11.75Q7.63 11.7 7.66 11.66Q7.68 11.62 7.71 11.58Q7.74 11.54 7.78 11.51Q7.85 11.44 7.93 11.38Q8.01 11.32 8.1 11.28Q8.19 11.24 8.28 11.22Q8.38 11.2 8.48 11.2Q8.58 11.2 8.68 11.22Q8.77 11.23 8.86 11.27Q8.96 11.3 9.04 11.36Q9.12 11.41 9.19 11.48Z"/></svg>Rifador verificado · Autorizada · Res. 0000 de 2026</span>
+          <p class="w6-historia__texto" style="color:#000">Rifa de Motos del Valle S.A.S.</p>
+          <div class="w6-historia__compra">
+            <div><span class="w6-historia__chip">Compra tu boleto en Clover</span><p class="w6-historia__url">clover.co/r/mdv-mt03-2027</p></div>
+            <img src="qr-marcador.svg" alt="Código QR de la rifa (marcador)">
+          </div>
+        </div>
+        <p class="w6-historia__legal">Juega con responsabilidad · +18 · Aplican condiciones</p>
+      </div></div>
+    </div>
+    <div class="w6-enlace"><span>clover.co/r/mdv-mt03-2027</span><button class="cl-btn cl-btn--texto" type="button">Copiar</button></div>
+    <button class="cl-btn cl-btn--texto" type="button" style="align-self:flex-start;margin:-8px 0 0 -12px"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.0 3.5H10V8.5A1.5 1.5 0 0 1 8.5 10H5.0A1.5 1.5 0 0 1 3.5 8.5V5.0A1.5 1.5 0 0 1 5.0 3.5Z"/><path d="M15.5 3.5H20.5V8.5A1.5 1.5 0 0 1 19.0 10H15.5A1.5 1.5 0 0 1 14 8.5V5.0A1.5 1.5 0 0 1 15.5 3.5Z"/><path d="M5.0 14H10V19.0A1.5 1.5 0 0 1 8.5 20.5H5.0A1.5 1.5 0 0 1 3.5 19.0V15.5A1.5 1.5 0 0 1 5.0 14Z"/><path d="M14 14V16.5M17.5 14H20.5M14 20.5H17M20.5 17.5V20.5"/><circle cx="17.5" cy="17.5" r="1" fill="currentColor" stroke="none"/></g></svg>Descargar el código QR de la rifa</button>
+  </div>
+  <div class="w6-panel__pie"><button class="cl-btn" type="button"><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5V15M7 10L12 15L17 10M4 20.5H20"/></g></svg>Descargar</button></div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

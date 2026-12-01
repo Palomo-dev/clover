@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Clover",
+    "slug": "clover-compradores",
+    "scheme": "clover",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "bundleIdentifier": "co.clover.compradores",
+      "supportsTablet": false,
+      "associatedDomains": ["applinks:clover.co"],
+      "infoPlist": {
+        "NSCameraUsageDescription": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.",
+        "NSPhotoLibraryUsageDescription": "Clover usa tus fotos para tu foto de perfil, la declaración del premio y la evidencia de un reporte.",
+        "NSPhotoLibraryAddUsageDescription": "Clover guarda la imagen de tu boleto en tus fotos."
+      }
+    },
+    "android": {
+      "package": "co.clover.compradores",
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS"],
+      "blockedPermissions": ["RECORD_AUDIO"],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "clover.co", "pathPrefix": "/v" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": [
+      "expo-router",
+      ["expo-camera", { "cameraPermission": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.", "recordAudioAndroid": false }],
+      ["expo-image-picker", { "photosPermission": "Clover usa tus fotos para tu foto de perfil, la declaración del premio y la evidencia de un reporte." }],
+      ["expo-media-library", { "savePhotosPermission": "Clover guarda la imagen de tu boleto en tus fotos.", "granularPermissions": ["photo"] }],
+      "expo-notifications",
+      "expo-video"
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

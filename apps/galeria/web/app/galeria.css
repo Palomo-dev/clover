@@ -1,0 +1,67 @@
+/* Estilos solo de la galería (prefijo g-), copiados de diseno/clover/componentes.html para comparar lado a lado.
+   Los componentes usan solo @clover/ui-web/estilos.css. */
+body{margin:0;background:#fff}
+.g{max-width:1240px;margin:0 auto;padding:0 32px 96px}
+.g-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:40px 0 32px;border-bottom:1px solid var(--cl-linea)}
+.g-cab img{width:144px;margin:-12px 0 0 -12px}
+.g-cab p{max-width:560px;color:var(--cl-texto-2)}
+.g-indice{display:flex;flex-wrap:wrap;gap:8px 20px;padding:20px 0 8px}
+.g-indice a{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-texto-2);text-decoration:none}
+.g-indice a:hover{color:var(--cl-texto)}
+.g-sec{padding-top:56px;display:flex;flex-direction:column;gap:20px;scroll-margin-top:16px}
+.g-sec > header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;align-items:end}
+.g-sec > header p{color:var(--cl-texto-2)}
+.g-clases{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.g-clases code{color:var(--cl-texto);background:var(--cl-superficie);padding:1px 4px;border-radius:4px}
+.g-esc{background:var(--cl-color-neutro-50);border-radius:var(--cl-forma-esquina-m);padding:32px;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;--cl-boleto-muesca:var(--cl-color-neutro-50)}
+.g-esc--blanco{background:#fff;border:1px solid var(--cl-linea)}
+.g-esc--tinta{background:#000}
+.g-esc--col{flex-direction:column}
+.g-item{display:flex;flex-direction:column;gap:10px;min-width:0}
+.g-item > .g-nota{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-texto-2)}
+.g-esc--tinta .g-nota{color:#A3A3A3}
+.g-movil{width:358px}
+.g-desborde{overflow-x:auto;border-radius:var(--cl-forma-esquina-m);border:1px solid var(--cl-linea)}
+.g-mesa{box-shadow:0 0 0 1px var(--cl-linea),var(--cl-sombra-2);border-radius:28px;overflow:hidden}
+.g-muestras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;width:100%}
+.g-muestra{display:flex;flex-direction:column;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);overflow:hidden;background:#fff}
+.g-muestra i{display:block;height:96px}
+.g-muestra div{padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.g-muestra b{font-weight:600}
+.g-grises{display:grid;grid-template-columns:repeat(9,1fr);gap:0;width:100%;border-radius:var(--cl-forma-esquina-m);overflow:hidden;border:1px solid var(--cl-linea)}
+.g-grises div{height:88px;padding:8px;display:flex;flex-direction:column;justify-content:flex-end;font:500 12px/17px var(--cl-tipografia-familia-mono)}
+.g-escala{width:100%;display:flex;flex-direction:column}
+.g-escala > div{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--cl-linea)}
+.g-escala > div:last-child{border-bottom:0}
+.g-escala .g-nota2{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.g-espacios{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.g-espacios div{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2)}
+.g-espacios i{display:block;background:#000}
+.g-radios{display:flex;gap:20px;flex-wrap:wrap}
+.g-radios div{display:flex;flex-direction:column;gap:8px;font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2)}
+.g-radios i{display:block;width:96px;height:72px;background:#000}
+.g-iconos{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;width:100%}
+.g-icono{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px;background:#fff;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-s);min-width:0}
+.g-icono b{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.g-icono span{font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.g-icono.is-oficial{border-color:#000}
+.g-logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:100%}
+.g-logos figure{display:flex;flex-direction:column;gap:8px}
+.g-logos figure > div{display:grid;place-items:center;height:160px;border-radius:var(--cl-forma-esquina-m);border:1px solid var(--cl-linea);background:#fff}
+.g-logos figure > div.n{background:#000;border-color:#000}
+.g-logos figure > div.v{background:#00B86B;border-color:#00B86B}
+.g-logos img{max-height:112px;max-width:80%}
+.g-logos figcaption{font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2)}
+.g-contraste{width:100%;border-collapse:collapse;font-size:14px}
+.g-contraste td,.g-contraste th{padding:8px 10px;border-bottom:1px solid var(--cl-linea);text-align:left}
+.g-contraste th{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-texto-2)}
+.g-contraste td:nth-child(3),.g-contraste td:nth-child(4){font-family:var(--cl-tipografia-familia-mono)}
+.g-aa{display:inline-grid;place-items:center;width:36px;height:28px;border-radius:6px 0 6px 6px;font-weight:600;border:1px solid var(--cl-linea)}
+@media (max-width:900px){.g-sec > header{grid-template-columns:1fr}.g-muestras{grid-template-columns:repeat(2,1fr)}.g-logos{grid-template-columns:1fr}.g-grises{grid-template-columns:repeat(3,1fr)}}
+
+/* Añadidos de la galería en código (no existen en componentes.html) */
+.g-indice a[aria-current="page"]{color:var(--cl-texto)}
+.g-indice__extra{display:flex;gap:20px;padding-left:20px;border-left:1px solid var(--cl-linea)}
+.g-demo-boton{align-self:flex-start}
+/* El componente Logo pone width y height; aquí manda el ancho de la galería. */
+.g-cab img{height:auto}

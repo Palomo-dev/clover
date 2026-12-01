@@ -1,0 +1,197 @@
+/* Clover · Rifadores · Flujo 5 (Crear rifa, R7 a R13). Prefijo r5-.
+   Solo lo que la base (clover.css) y extra.css no traen. Solo tokens de la base. */
+
+/* ---------- Marco del asistente ---------- */
+/* Barra superior: cerrar o atrás · «Crear rifa» centrado · «Guardar y salir» */
+.r5-cabecera{position:relative;justify-content:space-between}
+.r5-cabecera__titulo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:600 16px/24px var(--cl-tipografia-familia-sans);white-space:nowrap;pointer-events:none}
+.r5-cabecera .cl-btn--texto{text-decoration:none;padding:0 var(--cl-espacio-3)}
+/* Línea de paso y barra segmentada debajo de la cabecera */
+.r5-progreso{flex:none;padding:0 var(--cl-margen-movil) var(--cl-espacio-3)}
+/* Título y bajada de cada paso */
+.r5-encabezado{display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding-top:var(--cl-espacio-2)}
+/* Línea con ícono de 20 px (cupo, avisos cortos) */
+.r5-linea-icono{display:flex;gap:var(--cl-espacio-2);align-items:flex-start;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.r5-linea-icono .cl-icono{width:20px;height:20px;flex:none;color:var(--cl-texto);margin-top:-2px}
+/* Cabeza de campo con contador a la derecha */
+.r5-campo-cabeza{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-3)}
+.r5-contador{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+/* Campo enfocado (maqueta del foco) */
+.r5-enfocado{border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+.r5-entrada-sel{cursor:pointer}
+.r5-entrada-sel .cl-icono{color:var(--cl-texto)}
+/* Título de sección con dato a la derecha */
+.r5-seccion-cabeza{display:flex;justify-content:space-between;align-items:center;gap:var(--cl-espacio-3)}
+/* Lista con viñeta de punto negro */
+.r5-vinetas{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.r5-vinetas li{position:relative;padding-left:16px}
+.r5-vinetas li::before{content:"";position:absolute;left:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--cl-texto)}
+.r5-tarjeta-cabeza{display:flex;gap:var(--cl-espacio-3);align-items:center}
+.r5-tarjeta-tinta{border-color:var(--cl-texto)}
+.r5-grupo-chip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cl-espacio-1) var(--cl-espacio-2)}
+.r5-sin-borde{border-top:0}
+
+/* ---------- R7 · Rejilla de fotos y video ---------- */
+.r5-fotos{display:grid;grid-template-columns:repeat(4,82px);gap:var(--cl-espacio-2);justify-content:space-between}
+.r5-foto{position:relative;width:82px;height:82px;display:grid;place-items:center;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);color:var(--cl-texto-3)}
+.r5-foto__portada{position:absolute;left:4px;bottom:4px;height:20px;padding:0 6px;border-radius:6px 0 6px 6px;background:var(--cl-color-marca-tinta);color:#fff;font:500 12px/20px var(--cl-tipografia-familia-sans);letter-spacing:.01em}
+.r5-foto__quitar{position:absolute;top:4px;right:4px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:#fff;color:#000;box-shadow:var(--cl-sombra-1);cursor:pointer}
+.r5-foto__quitar .cl-icono{width:16px;height:16px}
+.r5-foto--vacia{background:transparent;border:1px dashed var(--cl-color-neutro-400);color:var(--cl-texto);gap:2px;align-content:center;font:500 12px/17px var(--cl-tipografia-familia-sans)}
+.r5-foto--libre{border-color:var(--cl-color-neutro-200)}
+.r5-video{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.r5-video__mini{width:48px;height:85px;display:grid;place-items:center;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);color:var(--cl-texto-2)}
+.r5-video__acciones{display:flex;align-items:center}
+
+/* ---------- R8 · Simulador ---------- */
+.r5-segmentado-mono button{font-family:var(--cl-tipografia-familia-mono);font-weight:500;letter-spacing:.02em}
+/* Línea de estado de la regla del 40 % */
+.r5-regla-estado{display:flex;gap:var(--cl-espacio-2);align-items:flex-start;padding-top:var(--cl-espacio-3);border-top:1px solid var(--cl-linea);font-weight:600}
+.r5-regla-estado .cl-icono{width:20px;height:20px;margin-top:2px}
+.r5-icono-ok{color:var(--cl-texto-verde)}
+/* Etiqueta de fila de desglose con chip que baja de línea si no cabe */
+.r5-etq{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cl-espacio-1) var(--cl-espacio-2)}
+/* Tarjeta negra «Pagas por adelantado» (sobre rx-inversa) */
+.r5-adelanto{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.r5-adelanto__rotulo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-neutro-300)}
+.r5-adelanto__cifra{margin-bottom:var(--cl-espacio-2)}
+.r5-adelanto .rx-desglose{border-top:1px solid var(--cl-color-neutro-700)}
+.r5-adelanto .rx-desglose__fila + .rx-desglose__fila{border-top-color:var(--cl-color-neutro-700)}
+.r5-adelanto .rx-desglose__base{color:var(--cl-color-neutro-300)}
+.r5-adelanto__nota{color:var(--cl-color-neutro-300);padding-top:var(--cl-espacio-2);border-top:1px solid var(--cl-color-neutro-700)}
+/* Dos escenarios lado a lado */
+.r5-escenarios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cl-espacio-2)}
+.r5-escenario{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--cl-espacio-3);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.r5-escenario__base{margin-bottom:var(--cl-espacio-2)}
+.r5-escenario__cifra{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.r5-escenario__cifra2{font:500 16px/24px var(--cl-tipografia-familia-mono);letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.r5-escenario__sep{height:1px;background:var(--cl-linea);margin:var(--cl-espacio-2) 0}
+/* Tarjeta gris que reemplaza las cuentas cuando no se cumple el 40 % */
+.r5-sin-cuentas{display:flex;gap:var(--cl-espacio-3);align-items:flex-start}
+/* Barra de resultado pegada encima del teclado */
+.r5-resultado{flex:none;display:flex;justify-content:space-between;align-items:center;gap:var(--cl-espacio-3);height:56px;padding:0 var(--cl-margen-movil);border-top:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.r5-resultado__dato{display:flex;flex-direction:column}
+.r5-resultado__estado{display:flex;align-items:center;gap:6px;font:600 16px/24px var(--cl-tipografia-familia-sans)}
+.r5-resultado__estado .cl-icono{width:20px;height:20px}
+/* Hoja alta (90 % de la pantalla) con el desglose */
+.r5-hoja-alta{top:64px;gap:var(--cl-espacio-2)}
+.r5-hoja-alta .cl-segmentado{margin-bottom:var(--cl-espacio-2)}
+.r5-hoja-pasarela{top:68px;gap:var(--cl-espacio-3)}
+.r5-hoja .rx-desglose__fila{padding:6px 0}
+.r5-desglose-compacto .rx-desglose__fila{padding:6px 0}
+.r5-signo{font-family:var(--cl-tipografia-familia-mono)}
+
+/* ---------- R9 · Calendario de fechas válidas ---------- */
+.r5-cal{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.r5-cal__cabeza{display:flex;align-items:center;justify-content:space-between}
+.r5-cal__cabeza .cl-btn-icono:disabled{color:var(--cl-texto-3);cursor:not-allowed}
+.r5-cal__mes{font:600 16px/24px var(--cl-tipografia-familia-sans)}
+.r5-cal__semana,.r5-cal__dias{display:grid;grid-template-columns:repeat(7,48px);justify-content:center}
+.r5-cal__semana span{text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.r5-cal__dias{row-gap:4px}
+.r5-dia{justify-self:center;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid transparent;border-radius:var(--cl-forma-esquina-s);background:none;
+  font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--cl-texto-3);cursor:not-allowed}
+.r5-dia.is-disponible{border-color:var(--cl-texto);color:var(--cl-texto);cursor:pointer}
+.r5-dia.is-elegida{border-color:var(--cl-color-marca-tinta);background:var(--cl-color-marca-tinta);color:#fff;cursor:pointer}
+.r5-cal-leyenda{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2) var(--cl-espacio-5);justify-content:center}
+.r5-cal-leyenda li{display:flex;align-items:center;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.r5-muestra{width:24px;height:24px;display:grid;place-items:center;border:1px solid transparent;border-radius:6px 0 6px 6px;font:500 12px/1 var(--cl-tipografia-familia-mono);color:var(--cl-texto-3)}
+.r5-muestra.is-disponible{border-color:var(--cl-texto);color:var(--cl-texto)}
+.r5-muestra.is-elegida{border-color:var(--cl-color-marca-tinta);background:var(--cl-color-marca-tinta);color:#fff}
+/* Cifras que cuentan, subrayadas */
+.r5-subrayado{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+/* Fila de hoja con radio y dos líneas */
+.r5-radio-fila{min-height:64px;padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea);align-items:center}
+.r5-radio-fila:last-of-type{border-bottom:0}
+.r5-radio-fila small{display:block;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.r5-radio-fila .cl-icono{margin-left:auto;color:var(--cl-texto-2)}
+
+/* ---------- R10 y R11 · Carga de archivo y asistente ---------- */
+.r5-archivo{grid-template-columns:40px minmax(0,1fr) auto;row-gap:var(--cl-espacio-2)}
+.r5-archivo__pie{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:var(--cl-espacio-1);margin:0 -8px -8px 0}
+.r5-archivo__pie .cl-btn--texto{min-height:40px}
+.r5-archivo__progreso{grid-column:1 / -1;display:flex;flex-direction:column;gap:6px}
+.r5-archivo.is-error{border:2px solid var(--cl-error);padding:11px}
+.r5-archivo.is-resaltado{border:2px solid var(--cl-texto);padding:11px}
+.r5-lista{display:inline-flex;align-items:center;gap:4px;color:var(--cl-texto-verde);font:600 12px/17px var(--cl-tipografia-familia-sans)}
+.r5-lista .cl-icono{width:16px;height:16px}
+/* Tarjeta de lectura del asistente */
+.r5-ia{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.r5-ia__cabeza{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cl-espacio-2)}
+/* Filas de dato en vertical: etiqueta arriba, valor abajo */
+.r5-datos{display:flex;flex-direction:column}
+.r5-datos > div{display:flex;flex-direction:column;gap:2px;padding:var(--cl-espacio-2) 0;border-top:1px solid var(--cl-linea)}
+.r5-datos dt{font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.r5-datos dd{font-size:16px;line-height:24px}
+.r5-datos .r5-lista,.r5-datos .r5-coincide{margin-top:2px}
+.r5-coincide{display:inline-flex;align-items:center;gap:4px;color:var(--cl-texto-verde);font:600 12px/17px var(--cl-tipografia-familia-sans)}
+.r5-coincide .cl-icono{width:16px;height:16px}
+/* Tarjeta de opción con radio */
+.r5-opcion{padding:var(--cl-espacio-3) var(--cl-espacio-4);border:1px solid var(--cl-linea-control);border-radius:var(--cl-forma-esquina-m)}
+.r5-opcion.is-elegida{padding:11px 15px;border:2px solid var(--cl-texto)}
+.r5-opcion .cl-casilla__texto{display:flex;flex-direction:column;gap:2px}
+.r5-opcion .cl-casilla__texto b{font-weight:600}
+.r5-prima{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--cl-espacio-3)}
+
+/* ---------- R12 · Resumen y pagos ---------- */
+.r5-bloque{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.r5-bloque + .r5-bloque{margin-top:var(--cl-espacio-4);padding-top:var(--cl-espacio-4);border-top:1px solid var(--cl-linea)}
+.r5-bloque__cabeza{display:flex;justify-content:space-between;align-items:center;gap:var(--cl-espacio-3)}
+.r5-bloque .cl-resumen{gap:var(--cl-espacio-1)}
+.r5-bloque .cl-resumen__fila{align-items:flex-start}
+.r5-texto{font-family:var(--cl-tipografia-familia-sans) !important;font-size:16px !important;line-height:24px !important;letter-spacing:0 !important}
+.r5-premio-mini{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--cl-espacio-3);align-items:center}
+.r5-premio-mini .cl-foto{width:56px;height:56px}
+.r5-total{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-3)}
+.r5-notas{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.r5-casilla-enlace{color:var(--cl-texto-verde);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+/* Hoja de la pasarela: cabecera de Clover y cuerpo ajeno */
+.r5-pasarela-cabeza{display:flex;align-items:center;gap:var(--cl-espacio-2);margin-right:-12px}
+.r5-pasarela-cabeza .cl-cuerpo-fuerte{flex:1}
+.r5-pasarela{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-2);border:1px dashed var(--cl-color-neutro-400);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);color:var(--cl-texto-2);text-align:center;padding:var(--cl-espacio-5)}
+/* Pantalla de éxito */
+.r5-exito{flex:1;display:flex;flex-direction:column;justify-content:center;gap:var(--cl-espacio-4);padding:0 var(--cl-margen-movil)}
+
+/* ---------- R13 · Estado de la revisión ---------- */
+.r5-atras-texto{display:inline-flex;align-items:center;gap:2px;min-height:48px;padding:0 var(--cl-espacio-2) 0 var(--cl-espacio-1);color:var(--cl-texto);text-decoration:none;font:400 16px/24px var(--cl-tipografia-familia-sans)}
+.r5-rifa-cabeza{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--cl-espacio-3);align-items:center}
+.r5-rifa-cabeza .cl-foto{width:56px;height:56px}
+/* Línea de tiempo sobre cl-pasos */
+.r5-linea .cl-paso.is-hecho .cl-paso__titulo{font-weight:400}
+.r5-linea .cl-paso.is-actual .cl-paso__marca{box-shadow:0 0 0 2px var(--cl-fondo),0 0 0 4px var(--cl-color-marca-tinta)}
+.r5-linea .cl-paso.is-actual::before,.r5-linea .cl-paso.is-pendiente::before{background:repeating-linear-gradient(180deg,var(--cl-color-neutro-300) 0 4px,transparent 4px 8px)}
+.r5-linea .cl-paso.is-actual::before{top:32px}
+.r5-linea .cl-paso.is-pendiente .cl-paso__marca{border-color:var(--cl-color-neutro-400)}
+.r5-linea .r5-paso--pasado .cl-paso__marca{border-color:var(--cl-color-neutro-100);background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-600)}
+.r5-linea .r5-paso--pasado .cl-paso__titulo{font-weight:400}
+.r5-linea .r5-paso--pasado::before{background:var(--cl-color-marca-tinta)}
+.r5-punto{width:8px;height:8px;border-radius:50%;background:currentColor}
+.r5-paso-cabeza{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 var(--cl-espacio-2)}
+.r5-paso-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cl-espacio-2)}
+.r5-detalle{display:flex;flex-direction:column;gap:var(--cl-espacio-2);margin-top:var(--cl-espacio-2);padding:var(--cl-espacio-3) var(--cl-espacio-4);border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-m)}
+.r5-pago{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--cl-espacio-3);align-items:start;padding:var(--cl-espacio-3) 0;border-top:1px solid var(--cl-linea);border-bottom:1px solid var(--cl-linea)}
+
+/* ---------- Utilidades ---------- */
+.r5-pila-1{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.r5-pila-2{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.r5-sin-barra{scrollbar-width:none}
+.r5-nowrap{white-space:nowrap}
+.cl-contenido.r5-arriba{padding-top:var(--cl-espacio-2)}
+.r5-btn-izq{align-self:flex-start;margin-left:calc(-1 * var(--cl-espacio-3))}
+.r5-radio-fila--56{min-height:56px;padding:var(--cl-espacio-2) 0}
+.r5-hoja-lista{gap:var(--cl-espacio-2)}
+.r5-hoja-lista .cl-h3{margin-bottom:var(--cl-espacio-1)}
+.r5-sin-redim{resize:none !important}
+.r5-radio-fila--72{min-height:72px}
+.r5-fecha-grande{font:600 20px/25px var(--cl-tipografia-familia-sans);letter-spacing:-.01em}
+.r5-fecha-grande .cl-mono{font-weight:500;letter-spacing:0}
+.r5-requisito{display:flex;gap:var(--cl-espacio-2);align-items:flex-start}
+.r5-requisito .cl-icono{width:20px;height:20px;margin-top:2px}
+.r5-fieldset{margin:0;padding:0;border:0;min-width:0}
+.r5-fieldset legend{padding:0;margin-bottom:var(--cl-espacio-3)}
+.r5-total-grande .rx-desglose__fila--total .rx-desglose__cifra{font-size:20px;line-height:25px}
+.r5-total-grande .rx-desglose__fila--total .r5-etq{font-size:20px;line-height:25px;letter-spacing:-.01em}
+.r5-barra-total{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-3)}
+.r5-hoja-pasarela .r5-pasarela{margin-bottom:var(--cl-espacio-2)}
+.r5-fila-vertical{flex-direction:column;align-items:flex-start !important;gap:0}
+.r5-fila-vertical dd{text-align:left}

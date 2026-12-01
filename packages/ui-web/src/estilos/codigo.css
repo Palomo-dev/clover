@@ -1,0 +1,84 @@
+/* Ajustes propios del código (no existen en clover.css). Cada regla dice por qué. */
+
+/* Texto solo para lectores de pantalla. */
+.cl-solo-lector{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Texto: un dato (precio, fecha, código) nunca se parte en dos líneas (regla de marca). */
+.cl-sin-partir{white-space:nowrap}
+
+/* Campo: «(opcional)» junto a la etiqueta, en gris, sin otro tamaño. */
+.cl-campo__opcional{color:var(--cl-texto-2);font-weight:400}
+
+/* Casilla con error: el diseño pone margin-top:4px en línea al mensaje de error. */
+.cl-casilla__texto .cl-campo__error{margin-top:4px}
+/* Opción con descripción: la descripción va debajo, en estilo «ayuda». */
+.cl-casilla__texto .cl-campo__ayuda{display:block}
+/* Casilla e interruptor deshabilitados: el diseño no los define; se atenúan como el campo. */
+.cl-casilla.is-deshabilitado{cursor:not-allowed;color:var(--cl-texto-2)}
+.cl-casilla.is-deshabilitado input,.cl-interruptor:disabled{cursor:not-allowed;opacity:.5}
+/* Interruptor: el diseño lo pone en una cl-fila con justify-content:space-between en línea. */
+.cl-fila--entre{justify-content:space-between}
+
+/* Carga de archivo en curso o con error (el diseño solo dibuja el estado vacío y el listo). */
+.cl-carga[aria-busy="true"]{cursor:progress}
+.cl-carga .cl-campo__error{justify-content:center}
+
+/* Tarjeta de rifa, ítem de garantías y contexto del chat como <button> (alPresionar sin href):
+   se quitan los estilos del navegador para que se vean igual que el <a> del diseño. */
+button.cl-rifa,button.cl-garantias__item,button.cl-chat__contexto,button.cl-lista__fila{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
+button.cl-garantias__item,button.cl-lista__fila{background:none}
+button.cl-lista__fila{padding-inline:0}
+
+/* Cuadrícula de números como grid accesible: las filas y celdas ARIA no deben romper la cuadrícula CSS. */
+.cl-numeros__fila,.cl-numeros__celda{display:contents}
+.cl-numero[aria-disabled="true"]{cursor:not-allowed}
+
+/* Pestañas con cuenta: el diseño no la dibuja; va en mono como el resto de conteos. */
+.cl-pestanas__cuenta{margin-left:6px;font:500 12px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+
+/* Notificación (toast) con acción o cierre: el fondo es siempre negro, así que el botón va en blanco. */
+.cl-toast__texto{flex:1;min-width:0}
+.cl-toast .cl-btn-icono,.cl-toast .cl-btn--texto{color:#fff;margin-left:auto}
+.cl-toast .cl-btn-icono:hover,.cl-toast .cl-btn--texto:hover{background:var(--cl-color-neutro-800)}
+
+/* Aviso con acción: la acción va debajo del texto, en la misma columna. */
+.cl-aviso__cuerpo{display:flex;flex-direction:column;gap:var(--cl-espacio-2);align-items:flex-start}
+
+/* Lista sin la línea de la última fila (el diseño la quita en línea con border-bottom:0). */
+.cl-lista--sin-final > .cl-lista__fila:last-child{border-bottom:0}
+.cl-lista__dato{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap;color:var(--cl-texto)}
+
+/* Resumen: fila fuerte sin ser el total. */
+.cl-resumen__fila.is-fuerte dt{color:var(--cl-texto);font-weight:600}
+
+/* Capas: el diseño muestra la hoja dentro de una mesa con el velo absoluto.
+   En una app real la capa cubre la ventana: velo fijo encima de todo. */
+.cl-velo--fijo{position:fixed;z-index:50}
+.cl-velo--centro{justify-content:center;align-items:center;padding:var(--cl-espacio-4)}
+/* Hoja pegada abajo: el diseño le pone border-radius:24px 0 0 0 en línea (solo la esquina superior izquierda). */
+.cl-velo > .cl-hoja{border-radius:24px 0 0 0;max-height:calc(100% - 24px);overflow:auto}
+.cl-hoja:focus{outline:0}
+/* Diálogo centrado: tarjeta con esquina ganadora grande, sin la manija de la hoja. */
+.cl-velo > .cl-dialogo{width:min(100%,440px);padding:var(--cl-espacio-5);border-radius:var(--cl-forma-esquina-l)}
+.cl-dialogo::before{display:none}
+.cl-dialogo__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--cl-espacio-3)}
+.cl-dialogo__cabeza .cl-btn-icono{margin:-12px -12px 0 0}
+
+/* Video: el diseño desplaza la parte de arriba (top:44px) y la columna lateral (bottom:136px) en línea. */
+.cl-video__arriba--con-estado{top:44px}
+.cl-video__lateral--sobre-info{bottom:136px}
+
+/* Respeta «reducir movimiento» también en el giro único y en transiciones de los controles. */
+@media (prefers-reduced-motion:reduce){
+  .cl-giro--una{animation:none!important}
+  .cl-interruptor,.cl-interruptor::after,.cl-btn{transition:none}
+}
+
+/* Tarjeta de rifa: precio y fecha nunca se parten (regla de marca); el diseño no lo fija en los span. */
+.cl-rifa__datos span{white-space:nowrap}
+
+/* Perfil: el diseño pone style="flex:1" en línea a los dos botones de la tarjeta. */
+.cl-perfil > .cl-grupo-botones > .cl-btn{flex:1}
+
+/* Cabecera del chat: el diseño separa el título del avatar con margin-left:8px en línea. */
+.cl-cabecera .cl-avatar + .cl-cabecera__titulo{margin-left:8px}

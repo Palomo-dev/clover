@@ -1,0 +1,198 @@
+{
+  "categorias": [
+    {
+      "codigo": "motos",
+      "nombre": "Motos",
+      "grupo": "motos",
+      "grupo_nombre": "Motos",
+      "orden": 1,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "carros",
+      "nombre": "Carros",
+      "grupo": "carros",
+      "grupo_nombre": "Carros",
+      "orden": 2,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "celulares",
+      "nombre": "Celulares",
+      "grupo": "tecnologia",
+      "grupo_nombre": "Tecnología",
+      "orden": 3,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "computadores-y-tecnologia",
+      "nombre": "Computadores y tecnología",
+      "grupo": "tecnologia",
+      "grupo_nombre": "Tecnología",
+      "orden": 4,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "electrodomesticos",
+      "nombre": "Electrodomésticos",
+      "grupo": "electrodomesticos",
+      "grupo_nombre": "Electrodomésticos",
+      "orden": 5,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "hogar-y-muebles",
+      "nombre": "Hogar y muebles",
+      "grupo": "hogar",
+      "grupo_nombre": "Hogar",
+      "orden": 6,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "bicicletas-y-deporte",
+      "nombre": "Bicicletas y deporte",
+      "grupo": "deportes",
+      "grupo_nombre": "Deportes y bicicletas",
+      "orden": 7,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "instrumentos-musicales",
+      "nombre": "Instrumentos musicales",
+      "grupo": "instrumentos",
+      "grupo_nombre": "Instrumentos musicales",
+      "orden": 8,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "videojuegos",
+      "nombre": "Videojuegos",
+      "grupo": "videojuegos",
+      "grupo_nombre": "Videojuegos",
+      "orden": 9,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "herramientas",
+      "nombre": "Herramientas",
+      "grupo": "herramientas",
+      "grupo_nombre": "Herramientas",
+      "orden": 10,
+      "estado": "habilitada",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11."
+    },
+    {
+      "codigo": "viajes",
+      "nombre": "Viajes",
+      "grupo": "viajes",
+      "grupo_nombre": "Viajes",
+      "orden": 11,
+      "estado": "por_validar",
+      "disponible_para_crear": true,
+      "fuente": "supuesto",
+      "referencia": "Unión de R7 (rifadores) y C1 (compradores), 01/12/2026. Las categorías permitidas las fija Clover en A11. Por validar con el abogado: un viaje es un servicio."
+    }
+  ],
+  "grupos": [
+    {
+      "codigo": "motos",
+      "nombre": "Motos",
+      "categorias": [
+        "motos"
+      ]
+    },
+    {
+      "codigo": "carros",
+      "nombre": "Carros",
+      "categorias": [
+        "carros"
+      ]
+    },
+    {
+      "codigo": "tecnologia",
+      "nombre": "Tecnología",
+      "categorias": [
+        "celulares",
+        "computadores-y-tecnologia"
+      ]
+    },
+    {
+      "codigo": "electrodomesticos",
+      "nombre": "Electrodomésticos",
+      "categorias": [
+        "electrodomesticos"
+      ]
+    },
+    {
+      "codigo": "hogar",
+      "nombre": "Hogar",
+      "categorias": [
+        "hogar-y-muebles"
+      ]
+    },
+    {
+      "codigo": "deportes",
+      "nombre": "Deportes y bicicletas",
+      "categorias": [
+        "bicicletas-y-deporte"
+      ]
+    },
+    {
+      "codigo": "instrumentos",
+      "nombre": "Instrumentos musicales",
+      "categorias": [
+        "instrumentos-musicales"
+      ]
+    },
+    {
+      "codigo": "videojuegos",
+      "nombre": "Videojuegos",
+      "categorias": [
+        "videojuegos"
+      ]
+    },
+    {
+      "codigo": "herramientas",
+      "nombre": "Herramientas",
+      "categorias": [
+        "herramientas"
+      ]
+    },
+    {
+      "codigo": "viajes",
+      "nombre": "Viajes",
+      "categorias": [
+        "viajes"
+      ]
+    }
+  ]
+}

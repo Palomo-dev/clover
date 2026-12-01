@@ -1,0 +1,235 @@
+/* Compradores · x2.css · extras del flujo 2. Solo clases c2-. Lo escribe el subagente del flujo 2.
+   Solo lo que la base no trae. Colores siempre desde los tokens --cl-* de clover.css. */
+
+/* ---------------------------------------------------------------- comunes */
+/* Título grande dentro de la cabecera (pantallas raíz de pestaña: «Boletos») */
+.c2-titulo{flex:1;min-width:0;padding-left:var(--cl-espacio-3)}
+/* Pie fijo: encima de la barra de pestañas o de la zona segura */
+.c2-pie{flex:none;display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4) var(--cl-margen-movil) 34px;background:var(--cl-fondo);border-top:1px solid var(--cl-linea)}
+.c2-pie--tabbar{padding-bottom:var(--cl-espacio-4)}
+.c2-pie .cl-campo__ayuda,.c2-pie .c2-ayuda{text-align:center}
+.c2-ayuda{font:400 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+/* Enlace dentro de un texto (botón de texto en línea) */
+.c2-enlace{color:var(--cl-texto);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+/* Separación entre secciones de una pantalla larga */
+.c2-secciones{display:flex;flex-direction:column;gap:var(--cl-espacio-6);padding-top:var(--cl-espacio-2)}
+.c2-seccion{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+/* Línea de datos corta en mono 12 */
+.c2-meta{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-meta b{font-weight:500;color:var(--cl-texto)}
+.c2-meta span{white-space:nowrap}
+/* Contenido centrado en el alto libre (vacío, error, confirmaciones) */
+.c2-centro{flex:1;display:flex;flex-direction:column;justify-content:center}
+/* Ícono tachado: el trazo diagonal sobre el ícono base */
+.c2-tachado{overflow:visible}
+
+/* ---------------------------------------------------------------- lista de datos (no navega) */
+.c2-datos{display:flex;flex-direction:column}
+.c2-datos > div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-4);padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea)}
+.c2-datos > div:last-child{border-bottom:0}
+.c2-datos dt{flex:none;max-width:46%;color:var(--cl-texto-2)}
+.c2-datos dd{min-width:0;text-align:right;overflow-wrap:anywhere}
+.c2-datos dd.cl-dato{white-space:normal}
+.c2-datos dd .cl-verificado,.c2-datos dd .cl-etiqueta{vertical-align:middle}
+.c2-datos--arriba > div{border-top:1px solid var(--cl-linea)}
+.c2-datos--arriba > div + div{border-top:0}
+
+/* ---------------------------------------------------------------- C9 · grupo de boletos por rifa */
+.c2-grupo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:inherit;text-decoration:none}
+.c2-grupo__cabeza{display:grid;grid-template-columns:64px 1fr;gap:var(--cl-espacio-3);align-items:start}
+.c2-grupo__cabeza .cl-foto{width:64px;height:64px;background:var(--cl-color-neutro-100)}
+.c2-grupo__titulos{display:flex;flex-direction:column;gap:2px;min-width:0}
+.c2-grupo__nombre{font-weight:600;font-size:16px;line-height:24px}
+.c2-grupo__estado{display:flex;align-items:center;gap:var(--cl-espacio-2);flex-wrap:wrap;margin-top:var(--cl-espacio-1)}
+.c2-grupo__pie{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3)}
+.c2-grupo .cl-btn--texto{padding:0;min-height:40px}
+
+/* Boleto compacto: el número en mono dentro de una pieza con esquina ganadora */
+.c2-boleto-mini{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-s);
+  background:var(--cl-fondo);color:var(--cl-texto);font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.c2-boleto-mini .cl-icono{width:16px;height:16px}
+.c2-boleto-mini--ganador .cl-icono{color:var(--cl-texto-verde)}
+.c2-boleto-mini--apagado{border-color:var(--cl-linea);color:var(--cl-texto-2)}
+
+/* ---------------------------------------------------------------- C11 · número ganador y evidencia */
+.c2-ganador{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-2);padding:var(--cl-espacio-5) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);text-align:center}
+.c2-ganador__numero{font:500 64px/64px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.c2-cifras{display:inline-block;padding:0 4px;border-radius:4px 0 4px 4px;background:var(--cl-color-neutro-200);color:var(--cl-color-marca-tinta)}
+.c2-cifras--verde{background:var(--cl-color-marca-verde-trebol)}
+.c2-revelado{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-3);text-align:center;padding:var(--cl-espacio-2) 0}
+.c2-revelado img{width:40px;height:40px}
+.c2-evidencia{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c2-evidencia .cl-foto{width:100%;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-neutro-100)}
+
+/* Fila de rifa compacta sin precio (resultado, premio) */
+.c2-fila-rifa{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c2-fila-rifa .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+
+/* ---------------------------------------------------------------- C12 · pasos del premio */
+.c2-paso-cabeza{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--cl-espacio-2)}
+.c2-pasos .cl-paso__texto{font-size:16px;line-height:24px;font-weight:400}
+.c2-pasos .cl-paso{padding-bottom:var(--cl-espacio-4)}
+.c2-pasos .cl-paso:last-child{padding-bottom:0}
+
+/* ---------------------------------------------------------------- C13 · tarjeta de captura */
+.c2-captura{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:var(--cl-espacio-3);min-height:72px;padding:var(--cl-espacio-3);
+  border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c2-captura .cl-icono-caja{width:48px;height:48px}
+.c2-captura__texto{min-width:0;display:flex;flex-direction:column}
+.c2-captura__titulo{font-weight:600;font-size:16px;line-height:24px}
+.c2-captura__detalle{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c2-captura .cl-btn{min-height:40px;padding:0 var(--cl-espacio-4);font-size:16px}
+.c2-captura__mini{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-800);color:var(--cl-color-neutro-400);overflow:hidden}
+.c2-captura__lista{display:inline-flex;align-items:center;gap:4px;font:600 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-verde)}
+.c2-captura__lista .cl-icono{width:16px;height:16px}
+.c2-captura.is-error{border-color:var(--cl-error);box-shadow:inset 0 0 0 1px var(--cl-error)}
+.c2-captura.is-error .c2-captura__detalle{color:var(--cl-error)}
+.c2-captura__fila{display:flex;align-items:center;gap:var(--cl-espacio-3)}
+.c2-captura__fila .cl-btn--texto{min-height:32px;padding:0}
+
+/* Consejos y listas con ícono */
+.c2-consejos{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.c2-consejos li{display:grid;grid-template-columns:20px 1fr;gap:var(--cl-espacio-3);align-items:start}
+.c2-consejos .cl-icono{width:20px;height:20px;margin-top:2px}
+
+/* ---------------------------------------------------------------- permiso previo (forma pantalla) */
+.c2-permiso{flex:1;display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding:var(--cl-espacio-6) var(--cl-margen-movil) 0}
+.c2-permiso .cl-icono-caja--l{margin-bottom:var(--cl-espacio-2)}
+.c2-permiso .c2-consejos{margin-top:var(--cl-espacio-2);padding-top:var(--cl-espacio-4);border-top:1px solid var(--cl-linea)}
+.c2-permiso .c2-consejos .cl-icono{color:var(--cl-texto)}
+.c2-pie--limpio{border-top:0}
+
+/* ---------------------------------------------------------------- visor de cámara (nuevo) */
+/* Mesa en negativo: la imagen de cámara, encima el velo con el hueco del marco, la guía y los controles */
+.c2-camara{background:var(--cl-color-marca-tinta)}
+.c2-camara > .cl-estado-sistema{position:relative;z-index:4}
+.c2-camara__imagen{position:absolute;inset:0;z-index:0;overflow:hidden;
+  background:radial-gradient(110% 65% at 50% 42%,var(--cl-color-neutro-600) 0,var(--cl-color-neutro-700) 40%,var(--cl-color-neutro-800) 75%,var(--cl-color-neutro-900) 100%)}
+/* Escena de mesa: plano de fondo para que se lea como imagen de cámara */
+.c2-camara__imagen::before{content:"";position:absolute;left:-10%;right:-10%;top:60%;bottom:-10%;background:linear-gradient(180deg,var(--cl-color-neutro-700),var(--cl-color-neutro-900))}
+.c2-camara__barra{position:relative;z-index:4;flex:none;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:var(--cl-espacio-2);padding:0 var(--cl-espacio-1);min-height:var(--cl-cabecera-alto);color:var(--cl-color-marca-papel)}
+.c2-camara__titulo{text-align:center;font-weight:600;font-size:16px;line-height:24px}
+.c2-camara__titulo small{display:block;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-color-texto-sobre-tinta-secundario)}
+/* Marco: el box-shadow enorme es el velo negro al 60 % fuera del marco */
+.c2-camara__marco{position:absolute;z-index:2;left:50%;overflow:hidden;border:2px solid var(--cl-color-marca-papel);border-radius:var(--cl-forma-esquina-m);
+  box-shadow:0 0 0 2000px color-mix(in srgb,var(--cl-color-marca-tinta) 60%,transparent)}
+.c2-camara__marco--cedula{top:236px;width:326px;height:206px;margin-left:-163px}
+.c2-camara__marco--rostro{top:184px;width:240px;height:300px;margin-left:-120px;border-radius:var(--cl-forma-esquina-l)}
+.c2-camara__marco--qr{top:220px;width:240px;height:240px;margin-left:-120px}
+.c2-camara__guia{position:absolute;z-index:3;left:var(--cl-margen-movil);right:var(--cl-margen-movil);text-align:center;color:var(--cl-color-marca-papel);text-wrap:balance}
+.c2-camara__guia--cedula{top:466px}
+.c2-camara__guia--rostro{top:524px}
+.c2-camara__guia--qr{top:484px}
+.c2-camara__controles{position:absolute;z-index:3;left:0;right:0;bottom:58px;display:grid;grid-template-columns:1fr 72px 1fr;align-items:center;justify-items:center;padding:0 var(--cl-margen-movil)}
+.c2-camara__controles .cl-btn-icono{color:var(--cl-color-marca-papel);background:color-mix(in srgb,var(--cl-color-marca-papel) 14%,transparent)}
+.c2-camara__abajo{position:absolute;z-index:3;left:var(--cl-margen-movil);right:var(--cl-margen-movil);bottom:42px;display:flex;flex-direction:column;align-items:stretch;gap:var(--cl-espacio-2)}
+.c2-camara .cl-btn--texto{color:var(--cl-color-marca-papel)}
+/* Botón de captura: obturador blanco de 72 px con anillo */
+.c2-obturador{display:block;width:72px;height:72px;padding:5px;border:4px solid var(--cl-color-marca-papel);border-radius:50%;background:transparent;cursor:pointer}
+.c2-obturador::after{content:"";display:block;width:100%;height:100%;border-radius:50%;background:var(--cl-color-marca-papel)}
+/* Lo que la cámara ve dentro del marco (solo maqueta) */
+.c2-escena-cedula{position:absolute;inset:14px 18px;border-radius:10px;background:var(--cl-color-neutro-400);opacity:.9;
+  display:grid;grid-template-columns:84px 1fr;gap:14px;padding:16px;transform:rotate(-1.5deg)}
+.c2-escena-cedula i{display:block;border-radius:4px;background:var(--cl-color-neutro-600)}
+.c2-escena-cedula i:first-child{grid-row:span 4;height:110px;border-radius:6px}
+.c2-escena-cedula i:nth-child(n+2){height:10px;align-self:center}
+.c2-escena-cedula i:nth-child(3){width:70%}
+.c2-escena-cedula i:nth-child(4){width:85%}
+.c2-escena-cedula i:nth-child(5){width:55%}
+.c2-escena-cedula--congelada{opacity:1}
+.c2-escena-qr{position:absolute;inset:28px;display:grid;place-items:center;border-radius:8px;background:var(--cl-color-marca-papel);transform:rotate(-3deg)}
+.c2-escena-qr img{width:150px;height:150px}
+.c2-escena-rostro{position:absolute;left:50%;top:54px;width:132px;height:170px;margin-left:-66px;border-radius:50% 50% 46% 46%;background:var(--cl-color-neutro-600)}
+.c2-escena-rostro::after{content:"";position:absolute;left:-44px;right:-44px;top:150px;height:120px;border-radius:50% 50% 0 0;background:var(--cl-color-neutro-600)}
+/* Anillo de avance de la prueba de vida (SVG alrededor del marco) */
+.c2-anillo{position:absolute;z-index:3;left:50%;top:176px;width:256px;height:316px;margin-left:-128px;overflow:visible}
+.c2-anillo path{fill:none;stroke-width:4;stroke-linecap:round}
+.c2-anillo__fondo{stroke:var(--cl-color-neutro-600);stroke-dasharray:4 1}
+.c2-anillo__avance{stroke:var(--cl-color-marca-verde-trebol);stroke-dasharray:4 1 4 1 4 1 4 1 4 1 4 1 4 1 4 1 4 1 0 100}
+.c2-camara__paso{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-texto-sobre-tinta-secundario)}
+/* Revisión de la foto: panel inferior en negro */
+.c2-camara__revision{position:absolute;z-index:3;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-5) var(--cl-margen-movil) 42px;background:var(--cl-color-marca-tinta)}
+.c2-camara__revision .cl-h3{color:var(--cl-color-marca-papel);text-align:center}
+.c2-camara .cl-aviso{background:var(--cl-color-neutro-800);color:var(--cl-color-marca-papel)}
+
+/* ---------------------------------------------------------------- C14 · selector de fecha y franja, diálogo */
+.c2-calendario{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c2-calendario__mes{display:flex;align-items:center;justify-content:space-between}
+.c2-calendario__dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.c2-calendario__dias span{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;color:var(--cl-texto-2);padding:4px 0}
+.c2-calendario__dias button{height:40px;border:1px solid transparent;border-radius:var(--cl-forma-esquina-s);background:transparent;font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto);cursor:pointer}
+.c2-calendario__dias button:disabled{color:var(--cl-texto-3);cursor:not-allowed}
+.c2-calendario__dias button.is-hoy{border-color:var(--cl-linea)}
+.c2-calendario__dias button[aria-pressed="true"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.c2-calendario__dias i{display:block}
+/* Velo con contenido centrado: diálogo de confirmación */
+.c2-velo-centro{justify-content:center;padding:0 var(--cl-espacio-5)}
+.c2-dialogo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-5);border-radius:var(--cl-forma-esquina-l);background:var(--cl-fondo);box-shadow:var(--cl-sombra-2)}
+.c2-dialogo .cl-grupo-botones{margin-top:var(--cl-espacio-2)}
+.c2-dialogo .cl-casilla{padding-block:4px}
+/* Hoja con título y cerrar */
+.c2-hoja-cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);margin-top:-4px}
+.c2-hoja-cabeza .cl-btn-icono{margin-right:-12px}
+.c2-hoja--alta{flex:none;height:90%}
+.c2-hoja--80{flex:none;min-height:80%}
+.c2-hoja .cl-lista__fila{min-height:56px}
+
+/* ---------------------------------------------------------------- C15 · encabezado público y separador */
+.c2-publico{flex:none;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c2-publico__barra{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:var(--cl-cabecera-alto);padding:0 var(--cl-margen-movil) 0 var(--cl-espacio-1)}
+.c2-publico__barra img{position:absolute;left:50%;top:50%;width:112px;height:auto;transform:translate(-50%,-50%)}
+.c2-publico__barra .cl-rotulo{color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c2-separador-o{display:flex;align-items:center;gap:var(--cl-espacio-3);font:400 16px/24px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c2-separador-o::before,.c2-separador-o::after{content:"";flex:1;height:1px;background:var(--cl-linea)}
+.c2-pie-publico{flex:none;display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4) var(--cl-margen-movil) 34px;background:var(--cl-superficie)}
+.c2-pie-publico .cl-grupo-botones{gap:0;margin-left:calc(var(--cl-espacio-3) * -1)}
+.c2-pie-publico .cl-btn--texto{min-height:40px;font-size:12px;font-weight:500}
+.c2-resultado{display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding-top:var(--cl-espacio-5);border-top:1px solid var(--cl-linea)}
+.c2-resultado__cabeza{display:grid;grid-template-columns:48px 1fr;gap:var(--cl-espacio-3);align-items:center}
+.c2-resultado__cabeza .cl-icono-caja{width:48px;height:48px}
+.c2-etiqueta-anulado{background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+
+/* ---------------------------------------------------------------- C16 · ajustes y reclamos */
+.c2-ajustes{display:flex;flex-direction:column}
+.c2-ajustes .cl-lista__fila{gap:var(--cl-espacio-3)}
+.c2-ajuste__valor{flex:none;max-width:58%;color:var(--cl-texto-2);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c2-ajuste__valor.cl-dato{font-size:14px}
+.c2-interruptor-fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-4);min-height:56px;padding:var(--cl-espacio-2) 0;border-bottom:1px solid var(--cl-linea)}
+.c2-interruptor-fila .cl-lista__texto small{margin-top:2px}
+.c2-interruptor-fila.is-fijo .cl-interruptor{opacity:.45;cursor:not-allowed}
+.c2-ajustes.is-inactivo .cl-interruptor{background:var(--cl-color-neutro-200)}
+.c2-ajustes.is-inactivo .cl-interruptor:checked{background:var(--cl-color-neutro-400)}
+.c2-ajustes.is-inactivo .cl-lista__texto{color:var(--cl-texto-2)}
+.c2-reclamo{display:grid;grid-template-columns:1fr auto;gap:2px var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea);color:inherit;text-decoration:none}
+.c2-reclamo__codigo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-reclamo__asunto{grid-column:1}
+.c2-reclamo__pie{grid-column:1;display:flex;align-items:center;gap:var(--cl-espacio-2);flex-wrap:wrap}
+.c2-reclamo > .cl-icono{grid-column:2;grid-row:1 / span 3;color:var(--cl-texto-2)}
+.c2-contador{display:flex;justify-content:space-between;gap:var(--cl-espacio-3)}
+.c2-contador span:last-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-version{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);text-align:center}
+.c2-btn-apagado{color:var(--cl-texto-2)}
+
+/* Insignia de verificado en Tinta (acuerdo de la unificación), sobre la base cl-verificado */
+.c2-verificado{color:var(--cl-texto)}
+/* Esqueleto con la silueta del boleto: cuerpo gris 900, talón gris 100 */
+.c2-esqueleto-boleto{display:flex;flex-direction:column;width:100%}
+.c2-esqueleto-boleto span:first-child{height:280px;border-radius:16px 0 0 0;background:var(--cl-color-neutro-900)}
+.c2-esqueleto-boleto span:last-child{height:256px;border-radius:0 0 16px 16px;background:var(--cl-color-neutro-100)}
+/* Lista de datos con valores largos: etiqueta arriba, valor abajo */
+.c2-datos--apilada > div{flex-direction:column;align-items:flex-start;gap:2px}
+.c2-datos--apilada dt{max-width:none}
+.c2-datos--apilada dd{text-align:left}
+/* Marcador grande del premio (358 × 160) */
+.c2-foto-premio{width:100%;aspect-ratio:358/160;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-neutro-100)}
+
+/* C14 · resumen del premio, pasos cortos y zona de carga baja */
+.c2-resumen-premio{display:grid;grid-template-columns:auto 1fr;gap:var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c2-pasos--corta .cl-paso{padding-bottom:var(--cl-espacio-3)}
+.c2-pasos--corta .cl-paso:last-child{padding-bottom:0}
+.c2-carga{min-height:96px;padding:var(--cl-espacio-4)}
+.c2-carga.is-gris{opacity:.55}
+.c2-tarjeta-pila{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.c2-apagado{color:var(--cl-texto-2)}
+.c2-apagado .cl-cuerpo{color:var(--cl-texto-2)}
+.c2-chips-envuelve{flex-wrap:wrap;overflow:visible}

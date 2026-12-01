@@ -1,0 +1,18 @@
+C9-1440.html | C9 · Boletos · 1440
+C9-1440-cargando.html | C9 · Boletos · 1440 · Cargando
+C9-1440-vacio.html | C9 · Boletos · 1440 · Vacío
+C10-1440.html | C10 · Detalle de boleto · 1440
+C11-1440.html | C11 · Resultado del sorteo · 1440
+C12-1440.html | C12 · Ganaste · 1440
+C13-1440.html | C13 · Verificación del ganador · 1440
+C13-1440-camara.html | C13 · Verificación del ganador · 1440 · Cámara del computador
+C14-1440.html | C14 · Entrega del premio · 1440
+C14-1440-propuesta.html | C14 · Entrega del premio · 1440 · Propuesta del rifador
+C14-1440-recibiste.html | C14 · Entrega del premio · 1440 · ¿Recibiste tu premio?
+C15-1440.html | C15 · Verificador público · 1440
+C15-1440-no-valido.html | C15 · Verificador público · 1440 · Código no válido
+C15-1440-cargando.html | C15 · Verificador público · 1440 · Cargando
+C15-390-valido.html | C15 · Verificador público · 390 · Boleto válido
+C15-390-inicial.html | C15 · Verificador público · 390 · Inicial
+C16-1440.html | C16 · Cuenta y soporte · 1440
+C16-1440-reclamo.html | C16 · Cuenta y soporte · 1440 · Abrir un reclamo

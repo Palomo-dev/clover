@@ -1,0 +1,90 @@
+/* Panel · lo que necesita la app y no las mesas fijas del diseño.
+   La mesa del diseño mide 1440 × 900; en la app ocupa la ventana (mínimo 1280 de ancho). */
+html,body{margin:0;height:100%}
+body.cl-app{overflow:hidden}
+.px-raiz{display:flex;flex-direction:column;height:100dvh;min-height:640px}
+.px-raiz > .px-banda-panel{flex:none;padding-inline:var(--cl-espacio-5)}
+.px-mesa-app{width:100%;height:auto;flex:1;min-height:0}
+.px-mesa-app > .px-cuerpo-pantalla{outline:0}
+.px-cuerpo-pantalla > .cl-panel-area{flex:1;min-height:0}
+/* Saltar al contenido: visible solo con el teclado */
+.px-saltar{position:absolute;left:var(--cl-espacio-3);top:-64px;z-index:30;padding:var(--cl-espacio-2) var(--cl-espacio-4);background:#000;color:#fff;border-radius:var(--cl-forma-esquina-s)}
+.px-saltar:focus{top:var(--cl-espacio-3)}
+/* Diálogo nativo con el aspecto de .px-dialogo */
+dialog.px-dialogo-nativo{border:0;margin:auto;max-height:min(820px,calc(100dvh - 48px))}
+dialog.px-dialogo-nativo:not([open]){display:none}
+dialog.px-dialogo-nativo:focus{outline:0}
+dialog.px-dialogo-nativo::backdrop{background:rgba(0,0,0,.48)}
+/* Aviso de éxito abajo a la derecha */
+.px-aviso-lugar{position:fixed;right:24px;bottom:24px;z-index:40}
+/* Filas de las colas como enlaces: toda la fila es clicable, el enlace va en la primera celda */
+.cl-tabla tbody tr{position:relative}
+.px-fila-enlace{color:inherit;text-decoration:none}
+.px-fila-enlace::after{content:"";position:absolute;inset:0}
+.px-fila-enlace:focus-visible{outline:0}
+.cl-tabla tbody tr:has(.px-fila-enlace:focus-visible) td{box-shadow:inset 0 0 0 2px var(--cl-foco)}
+
+/* ── Menú lateral contraíble ───────────────────────────────────────────────
+   Abierto 272 px; contraído, franja de íconos de 72 px. Sin elección guardada
+   («auto») va contraído por debajo de 1440 px. Por debajo de 1024 px no se
+   rediseña: la franja sigue y el contenido se desplaza en horizontal en su zona. */
+.px-mesa-app{grid-template-columns:auto minmax(0,1fr)}
+.px-mesa-app > .px-cuerpo-pantalla{overflow-x:auto;overflow-y:hidden}
+.px-mesa-app > .px-cuerpo-pantalla > *{min-width:960px}
+.px-menu{width:272px}
+.px-menu-cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);margin:-8px 0 var(--cl-espacio-2)}
+.px-menu-cabeza .cl-menu-lateral__logo{margin:0}
+.px-menu-logo-corto{display:none;width:32px;height:32px}
+.px-menu-boton{flex:none}
+.px-menu-lista{display:flex;flex-direction:column;gap:var(--cl-espacio-1)}
+.cl-menu-lateral a{position:relative}
+.px-menu-burbuja{position:fixed;z-index:50;transform:translateY(-50%);padding:6px 10px;border-radius:var(--cl-forma-esquina-s);
+  background:#000;color:#fff;font:500 12px/17px var(--cl-tipografia-familia-sans);white-space:nowrap;pointer-events:none}
+.px-aviso-ancho{position:fixed;left:16px;bottom:16px;z-index:40;display:flex;align-items:center;gap:var(--cl-espacio-2);max-width:calc(100vw - 32px);
+  padding:var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);
+  background:#000;color:#fff;font-size:16px;line-height:24px;box-shadow:var(--cl-sombra-2)}
+.px-aviso-ancho .cl-btn-icono{color:#fff}
+/* Contraído por elección */
+.px-menu--contraido{width:72px;padding-left:12px;padding-right:12px}
+.px-menu--contraido .px-menu-cabeza{flex-direction:column;gap:var(--cl-espacio-2)}
+.px-menu--contraido .px-menu-logo-largo{display:none}
+.px-menu--contraido .px-menu-logo-corto{display:block}
+.px-menu--contraido .px-menu-texto{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.px-menu--contraido a{justify-content:center;padding:0}
+.px-menu--contraido .cl-menu-lateral__cuenta{position:absolute;top:0;right:-2px;min-width:20px;padding:0 4px;border-radius:10px;background:var(--cl-superficie-2);text-align:center;line-height:16px}
+.px-menu--contraido .cl-menu-lateral__grupo{height:1px;margin:8px 6px 4px;background:var(--cl-linea)}
+.px-menu--contraido .px-menu-solo-lectura{justify-content:center;margin:0 0 8px !important;padding:6px}
+.px-menu--contraido .cl-menu-lateral__usuario{flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-2) 0}
+/* Contraído sin elección, por debajo de 1440 px */
+@media (max-width:1439px){
+.px-menu--auto{width:72px;padding-left:12px;padding-right:12px}
+.px-menu--auto .px-menu-cabeza{flex-direction:column;gap:var(--cl-espacio-2)}
+.px-menu--auto .px-menu-logo-largo{display:none}
+.px-menu--auto .px-menu-logo-corto{display:block}
+.px-menu--auto .px-menu-texto{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.px-menu--auto a{justify-content:center;padding:0}
+.px-menu--auto .cl-menu-lateral__cuenta{position:absolute;top:0;right:-2px;min-width:20px;padding:0 4px;border-radius:10px;background:var(--cl-superficie-2);text-align:center;line-height:16px}
+.px-menu--auto .cl-menu-lateral__grupo{height:1px;margin:8px 6px 4px;background:var(--cl-linea)}
+.px-menu--auto .px-menu-solo-lectura{justify-content:center;margin:0 0 8px !important;padding:6px}
+.px-menu--auto .cl-menu-lateral__usuario{flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-2) 0}
+}
+
+/* ── Contenido flexible (regla del 01/12/2026) ─────────────────────────────
+   El contenido ocupa todo lo que queda al lado del menú, hasta 1920 px; por encima
+   se centra con márgenes iguales. Nada de anchos fijos en píxeles para las columnas. */
+.px-mesa-app > .px-cuerpo-pantalla > *{width:100%;max-width:1920px;margin-inline:auto}
+/* Cola y detalle en proporción: a 1440 con el menú abierto dan 736 + 432 (o 528 + 640 en
+   las pantallas de detalle ancho: A3, A6, A13 y A16). Al crecer, crecen los dos. */
+.cl-panel-area{grid-template-columns:minmax(400px,63fr) minmax(360px,37fr)}
+.cl-panel-area[style*="--cl-detalle-ancho"]{grid-template-columns:minmax(400px,45fr) minmax(360px,55fr)}
+/* Las columnas de texto de las tablas densas se ensanchan con la cola. */
+.cl-panel-cola{container:cola / inline-size}
+@container cola (min-width: 760px){
+  .cl-tabla td .px-una-linea{max-width:29cqi !important}
+}
+/* El tablero usa el ancho extra para mostrar más columnas: el lateral pasa a dos. */
+.px-tablero{container:tablero / inline-size}
+@container tablero (min-width: 1400px){
+  .px-tablero__cols{grid-template-columns:minmax(0,1fr) minmax(0,46%)}
+  .px-tablero__lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+}

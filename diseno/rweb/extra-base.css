@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Clover · Rifadores · Web · extra.css
+   Solo lo que clover.css no cubre para la web del rifador. Prefijo w-.
+   Usa los tokens y alias de clover.css (--cl-*). No redefine clases cl-.
+   Las hojas x4.css a x7.css (una por flujo, prefijos w4- a w7-) van aparte
+   mientras se construye y se funden aquí al final.
+   ========================================================================== */
+
+/* Lienzo de la mesa (lo pone armar.py) */
+.w-lienzo{background:var(--cl-fondo);color:var(--cl-texto)}
+
+/* 1. Marco de escritorio ------------------------------------------------- */
+.w-mesa{display:grid;grid-template-columns:var(--cl-menu-lateral) minmax(0,1fr);width:1440px;height:100%;min-height:0;background:var(--cl-fondo)}
+.w-mesa--enfoque{grid-template-columns:72px minmax(0,1fr)}
+.w-mesa--sin-menu{display:block}
+.w-area{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+
+/* Menú lateral: usa .cl-menu-lateral; esto solo añade el botón y el cupo */
+.cl-menu-lateral a.w-menu__crear{justify-content:center;min-height:48px;margin:0 0 var(--cl-espacio-3);border-radius:var(--cl-forma-radio-pildora);background:var(--cl-accion);color:var(--cl-sobre-accion);font-weight:600}
+.cl-menu-lateral a.w-menu__crear .cl-icono{color:var(--cl-sobre-accion)}
+.cl-menu-lateral a.w-menu__crear:hover{background:var(--cl-color-neutro-800)}
+.cl-menu-lateral a.w-menu__crear[aria-current="page"]{background:var(--cl-color-neutro-800);border-color:transparent}
+.w-menu__cupo{margin:var(--cl-espacio-4) var(--cl-espacio-3) 0;padding-top:var(--cl-espacio-3);border-top:1px solid var(--cl-linea);font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+.w-menu__cupo b{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto);font-weight:500}
+.w-menu__nombre{display:flex;flex-direction:column;min-width:0;font-size:16px;line-height:24px}
+.w-menu__nombre span{font-size:12px;line-height:17px;color:var(--cl-texto-verde);display:inline-flex;gap:4px;align-items:center}
+.w-menu__ia{margin-left:auto;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+
+/* Riel de íconos (modo enfoque del asistente de creación) */
+.w-riel{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-2);padding:var(--cl-espacio-5) 0;background:var(--cl-superficie);border-right:1px solid var(--cl-linea)}
+.w-riel img{width:32px;height:32px;margin-bottom:var(--cl-espacio-4)}
+.w-riel a{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--cl-forma-esquina-s);color:var(--cl-texto-2);border:1px solid transparent}
+.w-riel a[aria-current="page"]{background:var(--cl-fondo);border-color:var(--cl-linea);color:var(--cl-texto)}
+.w-riel .w-riel__pie{margin-top:auto}
+
+/* Cabecera de página: 72 px */
+.w-cabecera{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-5);height:72px;padding:0 var(--cl-espacio-6);border-bottom:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.w-cabecera__texto{display:flex;flex-direction:column;min-width:0}
+.w-cabecera__migas{font-size:12px;line-height:17px;color:var(--cl-texto-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-cabecera__titulo{font-size:28px;line-height:32px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-cabecera__acciones{display:flex;align-items:center;gap:var(--cl-espacio-2);flex:none}
+
+/* Contenido y retícula: 12 columnas, medianil 24, márgenes 32 */
+.w-contenido{flex:1;min-height:0;overflow:hidden;padding:var(--cl-espacio-5) var(--cl-espacio-6) var(--cl-espacio-6)}
+.w-reticula{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--cl-espacio-5);align-items:start}
+.w-c3{grid-column:span 3}.w-c4{grid-column:span 4}.w-c5{grid-column:span 5}.w-c6{grid-column:span 6}
+.w-c7{grid-column:span 7}.w-c8{grid-column:span 8}.w-c9{grid-column:span 9}.w-c12{grid-column:1/-1}
+.w-lectura{max-width:640px}
+.w-bloque{border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);padding:var(--cl-espacio-5);background:var(--cl-fondo);min-width:0}
+.w-bloque__cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);margin-bottom:var(--cl-espacio-4)}
+
+/* 2. Plantilla Entrada (alta) -------------------------------------------- */
+.w-entrada{display:grid;grid-template-columns:560px minmax(0,1fr);width:1440px;height:100%}
+.w-entrada__marca{display:flex;flex-direction:column;gap:var(--cl-espacio-6);padding:var(--cl-espacio-7) var(--cl-espacio-7) var(--cl-espacio-6)}
+.w-entrada__marca > img{width:160px}
+.w-entrada__trabajo{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:var(--cl-espacio-7);min-width:0;overflow:hidden}
+.w-entrada__form{width:100%;max-width:520px;display:flex;flex-direction:column;gap:var(--cl-espacio-5)}
+.w-entrada__pie{margin-top:auto;font-size:12px;line-height:17px;color:var(--cl-texto-2)}
+
+/* 3. Plantilla Asistente por pasos (R7 a R12) ---------------------------- */
+.w-crear{display:grid;grid-template-columns:248px minmax(0,1fr) 376px;grid-template-rows:minmax(0,1fr) 80px;min-height:0;flex:1}
+.w-crear__pasos{grid-row:1/2;background:var(--cl-superficie);border-right:1px solid var(--cl-linea);padding:var(--cl-espacio-5);display:flex;flex-direction:column;gap:var(--cl-espacio-4);min-height:0}
+.w-crear__form{grid-row:1/2;overflow:hidden;padding:var(--cl-espacio-6) var(--cl-espacio-7);min-width:0}
+.w-crear__sim{grid-row:1/3;grid-column:3;border-left:1px solid var(--cl-linea);padding:var(--cl-espacio-5);overflow:hidden;display:flex;flex-direction:column;gap:var(--cl-espacio-4);background:var(--cl-fondo)}
+.w-crear__barra{grid-column:1/3;grid-row:2;display:flex;align-items:center;gap:var(--cl-espacio-3);padding:0 var(--cl-espacio-6);border-top:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.w-crear__barra .w-empuje{margin-left:auto}
+/* Lista vertical de pasos del asistente */
+.w-pasos{display:flex;flex-direction:column;gap:2px}
+.w-paso{display:grid;grid-template-columns:28px 1fr;gap:var(--cl-espacio-3);align-items:center;min-height:48px;padding:0 var(--cl-espacio-2);border-radius:var(--cl-forma-esquina-s);color:var(--cl-texto-2);text-decoration:none}
+.w-paso__n{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--cl-forma-esquina-s);border:1px solid var(--cl-linea-control);font:500 14px/1 var(--cl-tipografia-familia-mono);color:var(--cl-texto)}
+.w-paso.is-hecho{color:var(--cl-texto)}
+.w-paso.is-hecho .w-paso__n{background:var(--cl-color-marca-verde-trebol);border-color:var(--cl-color-marca-verde-trebol);color:#000}
+.w-paso.is-actual{background:var(--cl-fondo);border:1px solid var(--cl-linea);color:var(--cl-texto);font-weight:600}
+.w-paso.is-actual .w-paso__n{background:#000;border-color:#000;color:#fff}
+/* Filas del simulador */
+.w-sim__fila{display:flex;justify-content:space-between;gap:var(--cl-espacio-3);font-size:16px;line-height:24px}
+.w-sim__fila > :last-child{font:500 14px/24px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.w-sim__total{border-top:1px solid var(--cl-linea);padding-top:var(--cl-espacio-2);font-weight:600}
+.w-supuesto{display:inline-flex;align-items:center;height:20px;padding:0 6px;margin-left:6px;border:1px solid var(--cl-linea-control);border-radius:var(--cl-forma-esquina-s);font:500 12px/1 var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);vertical-align:2px}
+
+/* 4. Formulario con archivos -------------------------------------------- */
+.w-carga{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-3);min-height:240px;padding:var(--cl-espacio-6);border:2px dashed var(--cl-linea-control);border-radius:var(--cl-forma-esquina-m);text-align:center;color:var(--cl-texto-2)}
+.w-carga.is-encima{border-color:#000;background:var(--cl-superficie)}
+.w-vista-previa{border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);display:grid;place-items:center;color:var(--cl-texto-2);overflow:hidden}
+
+/* 5. Chat de tres columnas ---------------------------------------------- */
+.w-chat{display:grid;grid-template-columns:360px minmax(0,1fr) 320px;flex:1;min-height:0}
+.w-chat--dos{grid-template-columns:360px minmax(0,1fr)}
+.w-chat__bandeja{border-right:1px solid var(--cl-linea);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.w-chat__hilo{display:flex;flex-direction:column;min-width:0;min-height:0}
+.w-chat__contexto{border-left:1px solid var(--cl-linea);padding:var(--cl-espacio-5);display:flex;flex-direction:column;gap:var(--cl-espacio-5);overflow:hidden;background:var(--cl-fondo)}
+.w-hilo-fila{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) var(--cl-espacio-4);border-bottom:1px solid var(--cl-linea)}
+.w-hilo-fila[aria-current="true"]{background:var(--cl-superficie)}
+
+/* 6. Diálogo centrado y panel lateral (reemplazan las hojas inferiores) - */
+.w-velo{position:absolute;inset:0;background:rgba(0,0,0,.48);display:grid;place-items:center;z-index:20}
+.w-dialogo{width:560px;max-width:calc(100% - 64px);background:var(--cl-fondo);border-radius:var(--cl-forma-esquina-l);padding:var(--cl-espacio-6);display:flex;flex-direction:column;gap:var(--cl-espacio-4);box-shadow:var(--cl-sombra-2)}
+.w-dialogo__botones{display:flex;justify-content:flex-end;gap:var(--cl-espacio-3);margin-top:var(--cl-espacio-2)}
+.w-panel-der{position:absolute;top:0;right:0;bottom:0;width:400px;background:var(--cl-fondo);border-left:1px solid var(--cl-linea);box-shadow:var(--cl-sombra-2);display:flex;flex-direction:column;z-index:15}
+/* Diálogo de permiso del navegador (maqueta; el dominio es marcador) */
+.w-permiso{position:absolute;top:12px;left:12px;width:340px;background:var(--cl-fondo);border:1px solid var(--cl-linea);border-radius:12px;box-shadow:var(--cl-sombra-2);padding:var(--cl-espacio-4);display:flex;flex-direction:column;gap:var(--cl-espacio-3);z-index:30;font-size:16px;line-height:24px}
+.w-permiso__botones{display:flex;justify-content:flex-end;gap:var(--cl-espacio-2)}
+.w-permiso .cl-btn{min-height:40px;padding:0 16px}
+
+/* 7. Web en celular (390) ----------------------------------------------- */
+.w-movil{display:flex;flex-direction:column;width:390px;height:100%;background:var(--cl-fondo);color:var(--cl-texto)}
+.w-cabecera-movil{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 var(--cl-espacio-4);border-bottom:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.w-cabecera-movil img{width:112px}
+.w-cabecera-movil__acciones{display:flex;gap:var(--cl-espacio-1)}
+.w-movil__contenido{flex:1;min-height:0;overflow:hidden;padding:var(--cl-espacio-4) var(--cl-espacio-4) var(--cl-espacio-6);display:flex;flex-direction:column;gap:var(--cl-espacio-5)}
+/* Invitación sobria a la app: banda descartable de 64 px, sin verde */
+.w-invitacion{flex:none;display:flex;align-items:center;gap:var(--cl-espacio-3);height:64px;padding:0 var(--cl-espacio-2) 0 var(--cl-espacio-4);background:var(--cl-superficie);border-bottom:1px solid var(--cl-linea);font-size:12px;line-height:17px}
+.w-invitacion img{width:32px;height:32px;flex:none}
+.w-invitacion p{flex:1;min-width:0;font-size:12px;line-height:17px}
+.w-invitacion .cl-btn{min-height:36px;padding:0 12px;font-size:12px;flex:none}
+.w-invitacion .cl-btn-icono{flex:none}
+
+/* 8. Utilidades --------------------------------------------------------- */
+.w-mono{font-family:var(--cl-tipografia-familia-mono);font-weight:500;letter-spacing:.02em}
+.w-derecha{text-align:right}
+.w-gris{color:var(--cl-texto-2)}
+.w-sin-envolver{white-space:nowrap}
+.w-separa{display:flex;justify-content:space-between;align-items:center;gap:var(--cl-espacio-3)}
+.w-pila-2{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.w-pila-3{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.w-pila-4{display:flex;flex-direction:column;gap:var(--cl-espacio-4)}
+.w-pila-5{display:flex;flex-direction:column;gap:var(--cl-espacio-5)}
+.w-placeholder{display:grid;place-items:center;background:var(--cl-superficie);border:1px solid var(--cl-linea);color:var(--cl-texto-2);font-size:12px;line-height:17px;text-align:center}

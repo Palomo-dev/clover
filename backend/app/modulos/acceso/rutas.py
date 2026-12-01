@@ -1,0 +1,98 @@
+"""Rutas de acceso: códigos de un solo uso, sesiones y datos del usuario (C5, R2, A1)."""
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from app.core.db import obtener_db
+from app.core.limites import limitar
+from app.modulos.acceso import panel, rutas_panel, servicio
+from app.modulos.acceso.dependencias import token_actual, usuario_actual
+from app.modulos.acceso.esquemas import (
+    CodigoEnviado,
+    DatosComprador,
+    IngresoPanel,
+    SegundoFactor,
+    SegundoFactorEnviado,
+    SesionAbierta,
+    SesionPanel,
+    SolicitudCodigo,
+    SolicitudIngreso,
+    UsuarioPublico,
+)
+from app.modulos.acceso.modelos import Usuario
+
+router = APIRouter(tags=["Acceso"])
+router.include_router(rutas_panel.router)
+
+
+@router.post(
+    "/acceso/codigos",
+    response_model=CodigoEnviado,
+    status_code=201,
+    summary="Enviar un código de un solo uso al correo o al celular (C5, R2, A1)",
+    dependencies=[Depends(limitar("codigos"))],
+)
+def enviar_codigo(cuerpo: SolicitudCodigo, db: Session = Depends(obtener_db)) -> CodigoEnviado:
+    return CodigoEnviado(**servicio.solicitar_codigo(db, cuerpo.canal, cuerpo.destino))
+
+
+@router.post(
+    "/acceso/sesiones",
+    response_model=SesionAbierta,
+    status_code=201,
+    summary="Ingresar o crear la cuenta con el código recibido",
+)
+def ingresar(cuerpo: SolicitudIngreso, db: Session = Depends(obtener_db)) -> SesionAbierta:
+    token, usuario, es_nuevo = servicio.ingresar(db, cuerpo.canal, cuerpo.destino, cuerpo.codigo, cuerpo.app)
+    return SesionAbierta(token=token, es_nuevo=es_nuevo, usuario=UsuarioPublico.de(usuario))
+
+
+@router.delete("/acceso/sesiones/actual", status_code=204, summary="Cerrar la sesión")
+def cerrar(
+    token: str | None = Depends(token_actual),
+    _: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    if token:
+        servicio.cerrar_sesion(db, token)
+    return Response(status_code=204)
+
+
+@router.get("/usuarios/yo", response_model=UsuarioPublico, summary="Mis datos")
+def yo(usuario: Usuario = Depends(usuario_actual)) -> UsuarioPublico:
+    return UsuarioPublico.de(usuario)
+
+
+@router.put(
+    "/usuarios/yo/datos",
+    response_model=UsuarioPublico,
+    summary="Completar nombre, documento y mayoría de edad (C5 paso 3)",
+)
+def completar_datos(
+    cuerpo: DatosComprador, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> UsuarioPublico:
+    return UsuarioPublico.de(servicio.completar_datos(db, usuario, cuerpo.model_dump()))
+
+
+@router.post(
+    "/acceso/panel/ingreso",
+    response_model=SegundoFactorEnviado,
+    status_code=201,
+    summary="Ingreso al panel, paso 1: usuario y contraseña; envía el código del segundo factor (A1)",
+    dependencies=[Depends(limitar("panel_ingreso"))],
+)
+def ingreso_panel(cuerpo: IngresoPanel, db: Session = Depends(obtener_db)) -> SegundoFactorEnviado:
+    return SegundoFactorEnviado(**panel.ingresar_con_contrasena(db, cuerpo.usuario, cuerpo.contrasena))
+
+
+@router.post(
+    "/acceso/panel/segundo-factor",
+    response_model=SesionPanel,
+    status_code=201,
+    summary="Ingreso al panel, paso 2: código del segundo factor; abre la sesión del panel (A1)",
+    dependencies=[Depends(limitar("panel_ingreso"))],
+)
+def segundo_factor(cuerpo: SegundoFactor, db: Session = Depends(obtener_db)) -> SesionPanel:
+    token, usuario, expira = panel.confirmar_segundo_factor(db, cuerpo.intento, cuerpo.codigo)
+    return SesionPanel(token=token, expira_inactividad=expira, usuario=UsuarioPublico.de(usuario))

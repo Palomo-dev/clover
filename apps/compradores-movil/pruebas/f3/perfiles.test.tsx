@@ -1,0 +1,167 @@
+import { mockRouter, reiniciar } from "./simulaciones";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import C19Rifador from "@/pantallas/f3/C19Rifador";
+import C20Preguntas from "@/pantallas/f3/C20Preguntas";
+import C21Editar from "@/pantallas/f3/C21Editar";
+import C21MiPerfil from "@/pantallas/f3/C21MiPerfil";
+import C22OtroComprador from "@/pantallas/f3/C22OtroComprador";
+import C23Privacidad from "@/pantallas/f3/C23Privacidad";
+import { ProveedorDePrueba, crearRepoPrueba } from "../utilidades";
+
+const RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones";
+
+describe("C19 · Perfil del rifador", () => {
+  beforeEach(() => reiniciar({ id: "motos-del-valle" }));
+
+  it("muestra al rifador, sus cifras, la rifa activa con la línea responsable y abre el chat", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C19Rifador />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Motos del Valle S.A.S.")).toBeTruthy();
+    expect(screen.getByText("3.400")).toBeTruthy();
+    expect(screen.getByText("Activas · 1")).toBeTruthy();
+    expect(screen.getByText("Moto Yamaha MT-03 2027")).toBeTruthy();
+    expect(screen.getByText(RESPONSABLE)).toBeTruthy();
+    expect(screen.getByText("Ganó el 0318")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Escribirle"));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/chat/c-motos-del-valle"));
+  });
+
+  it("pide confirmación para dejar de seguir y muestra las entregas", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C19Rifador />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("Siguiendo"));
+    expect(screen.getByText("¿Dejar de seguir a Motos del Valle S.A.S.?")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Dejar de seguir"));
+    expect(await screen.findByText("Seguir")).toBeTruthy();
+    expect(screen.getByText("3.399")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Entregas"));
+    expect(screen.getByText("Entregada el 12/11/2026 · Medellín")).toBeTruthy();
+    expect(screen.getByText("Mostramos el número ganador, no el nombre de quien ganó.")).toBeTruthy();
+  });
+});
+
+describe("C20 · Preguntas", () => {
+  beforeEach(() => reiniciar({ id: "moto-yamaha-mt03" }));
+
+  it("lista las preguntas con la respuesta del rifador y la automática", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C20Preguntas />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("¿Qué día es el sorteo y con qué lotería?")).toBeTruthy();
+    expect(screen.getByText("18 preguntas")).toBeTruthy();
+    expect(screen.getByText("Respuesta automática")).toBeTruthy();
+    expect(screen.getByText("Rifador")).toBeTruthy();
+    expect(screen.getByText("Sin respuesta todavía")).toBeTruthy();
+    expect(screen.getByText("Ocultamos esta pregunta porque incumplía las reglas.")).toBeTruthy();
+    expect(screen.queryByText(RESPONSABLE)).toBeNull();
+  });
+
+  it("no deja publicar con un teléfono y publica una pregunta válida", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C20Preguntas />
+      </ProveedorDePrueba>,
+    );
+    await screen.findByText("18 preguntas");
+    await fireEvent.press(screen.getByText("Preguntar"));
+    const campo = screen.getByLabelText("Pregunta");
+    await fireEvent.changeText(campo, "Llámame al 300 123 4567 por favor");
+    expect(screen.getByText("Quita el teléfono, correo o enlace para publicar. Aquí no se comparten datos de contacto ni de pago.")).toBeTruthy();
+    await fireEvent.changeText(campo, "¿La moto trae garantía de fábrica?");
+    expect(screen.getByText("34/280")).toBeTruthy();
+    const botones = screen.getAllByText("Preguntar");
+    await fireEvent.press(botones[botones.length - 1]!);
+    expect(await screen.findByText("¿La moto trae garantía de fábrica?")).toBeTruthy();
+    expect(await screen.findByText("Publicamos tu pregunta. Te avisamos cuando el rifador responda.")).toBeTruthy();
+  });
+});
+
+describe("C21 · Mi perfil", () => {
+  beforeEach(() => reiniciar());
+
+  it("muestra lo que otros ven y abre Editar", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C21MiPerfil />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("laura.r")).toBeTruthy();
+    expect(screen.getByText("Tu nombre y tus datos de contacto no se muestran en tu perfil.")).toBeTruthy();
+    expect(screen.getByText("Motos")).toBeTruthy();
+    expect(screen.getByText("Nevera Samsung 400 L")).toBeTruthy();
+    expect(screen.getByText("Visible en tu perfil")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Editar" }));
+    expect(mockRouter.push).toHaveBeenCalledWith("/perfil/editar");
+    await fireEvent.press(screen.getByText("Ver cómo te ven"));
+    expect(screen.getByText("Así te ven otros compradores")).toBeTruthy();
+  });
+
+  it("Editar valida el alias y pide confirmar antes de descartar", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C21Editar />
+      </ProveedorDePrueba>,
+    );
+    const alias = await screen.findByLabelText("Alias");
+    await fireEvent.changeText(alias, "andres.m");
+    await fireEvent.press(screen.getByText("Guardar"));
+    expect(await screen.findByText("Ese alias ya existe. Prueba con otro.")).toBeTruthy();
+    await fireEvent.changeText(alias, "l!");
+    await fireEvent.press(screen.getByText("Guardar"));
+    expect(await screen.findByText("Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo.")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancelar"));
+    expect(screen.getByText("¿Descartar los cambios?")).toBeTruthy();
+  });
+});
+
+describe("C22 · Perfil de otro comprador", () => {
+  beforeEach(() => reiniciar({ id: "andres-m" }));
+
+  it("muestra solo lo que eligió mostrar y bloquea con confirmación", async () => {
+    const repo = crearRepoPrueba();
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C22OtroComprador />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("andres.m eligió mostrar solo su alias, su foto y sus intereses.")).toBeTruthy();
+    expect(screen.getByText("Viajes")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Bloquear"));
+    expect(screen.getByText("¿Bloquear a andres.m?")).toBeTruthy();
+    const botones = screen.getAllByText("Bloquear");
+    await fireEvent.press(botones[botones.length - 1]!);
+    expect(await screen.findByText("Bloqueaste a andres.m. No puede escribirte ni ver tu perfil.")).toBeTruthy();
+    expect((await repo.privacidad()).bloqueados.some((b) => b.id === "andres-m")).toBe(true);
+  });
+});
+
+describe("C23 · Privacidad", () => {
+  beforeEach(() => reiniciar());
+
+  it("activa Guardar solo con cambios y desbloquea al instante", async () => {
+    await render(
+      <ProveedorDePrueba>
+        <C23Privacidad />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Bloqueados · 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Nadie" }));
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Guardamos tus cambios.")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Desbloquear a pablo.c"));
+    expect(screen.getByText("¿Desbloquear a pablo.c?")).toBeTruthy();
+    const botones = screen.getAllByText("Desbloquear");
+    await fireEvent.press(botones[botones.length - 1]!);
+    expect(await screen.findByText("Bloqueados · 1")).toBeTruthy();
+  });
+});

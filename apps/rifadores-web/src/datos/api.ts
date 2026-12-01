@@ -1,0 +1,22 @@
+/**
+ * Repositorio contra la API de Clover. La implementación vive en el paquete
+ * (`@clover/datos-rifadores/api`), la misma que usa la app móvil.
+ * Lo que el contrato aún no ofrece responde con datos de ejemplo: ver BRECHAS-api.md.
+ */
+import type { RepositorioRifadores } from '@clover/datos-rifadores';
+import { crearRepositorioApi as crear } from '@clover/datos-rifadores/api';
+
+const LLAVE = 'clover-rifadores-token';
+
+/** Correo del rifador de ensayo sembrado en el backend (`scripts/sembrar.py`); solo se usa si la API dice que es ensayo. */
+const CORREO_ENSAYO = process.env.NEXT_PUBLIC_CLOVER_CORREO_ENSAYO ?? 'andres.gomez@ejemplo.com';
+
+export function crearRepositorioApi(url: string): RepositorioRifadores {
+  const almacen = typeof window === 'undefined' ? null : window.sessionStorage;
+  return crear({
+    url,
+    correoEnsayo: CORREO_ENSAYO,
+    token: () => almacen?.getItem(LLAVE) ?? null,
+    guardarToken: (t) => (t ? almacen?.setItem(LLAVE, t) : almacen?.removeItem(LLAVE)),
+  });
+}

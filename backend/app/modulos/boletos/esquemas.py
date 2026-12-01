@@ -1,0 +1,437 @@
+"""Esquemas de boletos: números (C4), reservas (C4–C6, C8), pago (C6), boletos (C7, C9, C10) y
+verificador público (C15).
+
+Convención: un número va como entero (`numero`) y, para mostrar, con cuatro cifras (`texto`: «0427»).
+"""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.core.paginacion import Pagina
+
+# ---- Peticiones ---------------------------------------------------------------------------------
+
+
+class SolicitudReserva(BaseModel):
+    """C4 «Reservar»: números elegidos y/o cuántos más al azar."""
+
+    numeros: list[int] = Field(default_factory=list, examples=[[427]])
+    al_azar: int = Field(default=0, ge=0, examples=[0])
+
+    @model_validator(mode="after")
+    def _algo_que_reservar(self) -> "SolicitudReserva":
+        if not self.numeros and not self.al_azar:
+            raise ValueError("Elige al menos un número.")
+        return self
+
+
+class SolicitudPago(BaseModel):
+    """C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar»."""
+
+    medio: str = Field(examples=["pse"])
+
+
+# ---- Piezas comunes -----------------------------------------------------------------------------
+
+
+class ResumenRifa(BaseModel):
+    codigo: str
+    nombre: str | None
+    rifador: str | None
+    rifador_verificado: bool
+    estado: str
+    precio_boleto: int | None
+    precio_texto: str | None
+    cantidad_boletos: int | None
+    valor_premio: int | None
+    loteria: str | None
+    loteria_corta: str | None
+    fecha_sorteo: datetime | None
+    sorteo_texto: str | None
+    cierre_ventas_en: datetime | None
+    cierre_texto: str | None
+    numero_autorizacion: str | None
+    linea: str  # «$ 80.000 · 1.000 boletos · Sorteo 15/01/2027 · Lotería de Medellín»
+    rifador_id: str | None = Field(default=None, description="Código público del rifador («US-100214»)")
+
+
+class NumeroConEstado(BaseModel):
+    numero: int
+    texto: str  # «0427»
+    estado: str  # disponible | reservado | vendido
+    estado_texto: str  # Disponible | Reservado | Vendido | Tuyo
+    tuyo: bool
+
+
+class FilaDato(BaseModel):
+    rotulo: str
+    valor: str
+
+
+class PasoLineaTiempo(BaseModel):
+    clave: str
+    titulo: str
+    texto: str
+    estado: Literal["hecho", "actual", "pendiente"]
+    progreso: dict[str, Any] | None = None
+    fecha: datetime | None = Field(default=None, description="Fecha del paso (ISO), cuando la hay")
+
+
+# ---- C4 · Números -------------------------------------------------------------------------------
+
+
+class Conteos(BaseModel):
+    emitidos: int
+    disponibles: int
+    reservados: int
+    vendidos: int
+    porcentaje_vendido: int
+
+
+class Bloque(BaseModel):
+    desde: int
+    hasta: int
+    rango: str  # «0400–0499»
+    disponibles: int
+    reservados: int
+    vendidos: int
+    texto: str  # «34 disponibles» o «Sin disponibles»
+
+
+class NumerosRifa(BaseModel):
+    """C4 · disponibilidad. Con `desde`, `hasta` y `tamano_bloque` los bloques bajan de nivel dentro de ese
+    rango; sin ellos cubren la rifa entera (100 bloques)."""
+
+    rifa: ResumenRifa
+    ventas_abiertas: bool
+    rango: str  # «0000 a 0999»
+    conteos: Conteos
+    disponibles_texto: str
+    tamano_bloque: int  # 100 en rifas de hasta 10.000; cantidad/100 en las más grandes
+    bloques: list[Bloque]
+    mios: list[int]  # números de mis reservas activas
+    max_numeros_por_compra: int
+    max_rango: int  # números por consulta en /numeros/rango
+    reserva_minutos: int
+    desde: int | None = Field(default=None, description="Inicio del rango de los bloques")
+    hasta: int | None = Field(default=None, description="Fin del rango de los bloques")
+
+
+class NumerosAlAzar(BaseModel):
+    """C4 · «Elegir al azar»: números libres al azar. NO los reserva: se reservan con POST …/reservas."""
+
+    rifa_codigo: str
+    cantidad: int
+    numeros: list[int]
+    numeros_texto: list[str]
+    reservados: bool = Field(default=False, description="Siempre false: elegir al azar no aparta los números")
+    mensaje: str | None = None
+
+
+class ConteosEnVivo(BaseModel):
+    """C2 y C4 · disponibilidad en vivo (liviana). `version` cambia cuando cambia algo de los números."""
+
+    rifa_codigo: str
+    estado: str
+    ventas_abiertas: bool
+    emitidos: int
+    disponibles: int
+    reservados: int
+    vendidos: int
+    porcentaje_vendido: int
+    en_vivo: str | None = Field(description="«En vivo · 12 en reserva ahora»")
+    disponibles_texto: str
+    version: int = Field(description="Cambia cuando cambia algo (se compara por igualdad; es el ETag)")
+    actualizado_en: datetime
+
+
+class NumerosEnRango(BaseModel):
+    """C4 · cuadrícula de un bloque (o cualquier rango de hasta `max_rango` números)."""
+
+    desde: int
+    hasta: int
+    rango: str
+    numeros: list["NumeroConEstado"]
+
+
+class BusquedaNumero(BaseModel):
+    """C4 · buscador: «0427 · Disponible» o «0427 ya se vendió. Cercanos disponibles:»."""
+
+    numero: int
+    texto: str
+    estado: str
+    estado_texto: str
+    tuyo: bool
+    mensaje: str
+    cercanos_disponibles: list[int]
+    cercanos_texto: list[str]
+    bloque_desde: int  # inicio del bloque donde está, para saltar a él
+
+
+# ---- C4–C6 · Reservas ---------------------------------------------------------------------------
+
+
+class ReservaCreada(BaseModel):
+    id: str
+    estado: str
+    rifa_codigo: str
+    numeros: list[int]
+    numeros_texto: list[str]
+    cantidad: int
+    precio_unitario: int
+    total: int
+    total_texto: str
+    expira_en: datetime
+    segundos_restantes: int
+    token_reserva: str | None = Field(
+        default=None, description="Solo en reservas sin sesión. Se entrega una sola vez: guárdalo."
+    )
+    siguiente_paso: str  # «C5» sin sesión, «C6» con sesión
+    creada_en: datetime | None = None
+
+
+class MedioPago(BaseModel):
+    clave: str
+    nombre: str
+    descripcion: str
+
+
+class ResumenCompra(BaseModel):
+    """C6 · Resumen de compra."""
+
+    rifa: str | None
+    rifador: str | None
+    sorteo_texto: str | None
+    loteria: str | None
+    numeros: list[str]
+    precio_unitario: int
+    precio_texto: str
+    cantidad: int
+    total: int
+    total_texto: str
+    titular_texto: str | None  # «El boleto queda a nombre de Laura Restrepo · C.C. terminada en 4821.»
+    boton: str  # «Pagar $ 80.000»
+
+
+class PagoResumido(BaseModel):
+    referencia: str
+    estado: str
+    medio: str
+    monto: int
+    creado_en: datetime
+
+
+class DetalleReserva(BaseModel):
+    id: str
+    estado: str
+    vigente: bool
+    rifa: ResumenRifa
+    numeros: list[NumeroConEstado]
+    precio_unitario: int
+    cantidad: int
+    total: int
+    total_texto: str
+    expira_en: datetime
+    segundos_restantes: int
+    temporizador_texto: str  # «07:42»
+    con_dueno: bool  # ya está asociada a una cuenta
+    compra: ResumenCompra
+    medios_pago: list[MedioPago]
+    pago: PagoResumido | None
+    creada_en: datetime | None = None
+
+
+class PagoIniciado(BaseModel):
+    referencia: str
+    monto: int
+    estado: str
+    medio: str
+    url_pasarela: str
+    resumen: ResumenCompra
+
+
+# ---- C7 · Boleto (talón) ------------------------------------------------------------------------
+
+
+class Talon(BaseModel):
+    id: str
+    rifa_codigo: str
+    rifa: str | None
+    etiqueta: str  # «BOLETO DIGITAL» o «BOLETO DE ENSAYO»
+    datos: list[FilaDato]  # SORTEO, LOTERÍA, VALOR, TITULAR
+    linea_responsable: str
+    numero: int
+    numero_texto: str
+    codigo_verificacion: str
+    qr_contenido: str
+    estado: str
+    codigo_corto: str | None = Field(default=None, description="El código sin el prefijo «ENSAYO-»")
+    comprado_en: datetime | None = None
+    valor: int | None = Field(default=None, description="Valor pagado por el boleto, en pesos")
+    titular: str | None = Field(default=None, description="«Laura R.»")
+
+
+class ConfirmacionCompra(BaseModel):
+    titulo: str
+    texto: str
+    pie: str
+
+
+class ResultadoCompra(BaseModel):
+    """C7 (pagada), C8 (pago fallido o reserva vencida) o «Estamos confirmando tu pago»."""
+
+    tipo: Literal[
+        "boletos_emitidos",
+        "confirmando_pago",
+        "reserva_activa",
+        "pago_fallido",
+        "reserva_vencida",
+        "reserva_cancelada",
+    ]
+    reserva_id: str
+    rifa_codigo: str
+    titulo: str
+    textos: list[str]
+    confirmacion: ConfirmacionCompra | None = None
+    boletos: list[Talon] = Field(default_factory=list)
+    numeros: list[NumeroConEstado] = Field(default_factory=list)
+    aviso_numeros: str | None = None
+    referencia_intento: str | None = None
+    referencia_texto: str | None = None
+    hubo_cobro: bool = False
+    cobro_texto: str | None = None
+    reclamo: str | None = None
+    accion: str | None = None
+
+
+# ---- C9 · Mis boletos ---------------------------------------------------------------------------
+
+
+class BoletoCompacto(BaseModel):
+    id: str
+    numero: int
+    numero_texto: str
+    ganador: bool
+    codigo_verificacion: str | None = None
+    codigo_corto: str | None = None
+    comprado_en: datetime | None = None
+    precio_pagado: int | None = None
+    titular: str | None = None
+    estado: str | None = None  # vigente | ganador | no_ganador
+
+
+class Progreso(BaseModel):
+    vendidos: int
+    emitidos: int
+    porcentaje: int
+    texto: str
+
+
+class GrupoBoletos(BaseModel):
+    seccion: Literal["requiere_accion", "proximos", "realizados"]
+    rifa: ResumenRifa
+    estado: Literal["en_venta", "sorteo_pendiente", "ganador", "no_ganador", "otro"]
+    estado_texto: str
+    sorteo_texto: str | None
+    segundos_para_sorteo: int | None
+    cuenta_regresiva: str | None
+    progreso: Progreso | None
+    resultado_texto: str | None
+    boletos: list[BoletoCompacto]
+    accion: str | None
+
+
+class MisBoletos(Pagina[GrupoBoletos]):
+    """Paginación uniforme (un item por rifa, ya ordenados por sección) más el resumen de C9."""
+
+    resumen: str  # «4 rifas · 4 boletos»
+    filtro: str
+    vacio: bool
+    mensaje_filtro: str | None
+
+
+# ---- C10 · Detalle de boleto --------------------------------------------------------------------
+
+
+class EstadoBoleto(BaseModel):
+    clave: str
+    texto: str
+    cuenta_regresiva: str | None
+    segundos_para_sorteo: int | None
+    sorteo_texto: str | None
+    resultado_texto: str | None
+
+
+class DetalleBoleto(BaseModel):
+    talon: Talon
+    estado: EstadoBoleto
+    tus_numeros: list[NumeroConEstado]
+    datos_compra: list[FilaDato]  # Titular, Comprado el, Pagaste
+    titular_texto: str  # «Laura Restrepo · C.C. terminada en 4821»
+    como_se_elige: list[str]
+    cifras: int
+    linea_tiempo: list[PasoLineaTiempo]
+    datos_rifa: list[FilaDato]
+    rifador_verificado: bool
+    sello: dict[str, Any]
+    acciones: list[str]
+    ayuda_verificar: str
+    comprado_en: datetime | None = None
+    valor: int | None = None
+    rifador_id: str | None = None
+
+
+# ---- C15 · Verificador público ------------------------------------------------------------------
+
+
+class ResultadoSorteoPublico(BaseModel):
+    numero_premio_mayor: str | None
+    serie: str | None
+    numero_ganador: int | None
+    numero_ganador_texto: str | None
+    confirmado_en: datetime | None
+
+
+class Verificacion(BaseModel):
+    resultado: Literal["valido", "anulado"]
+    titulo: str  # «Boleto válido» o «Boleto anulado»
+    codigo: str
+    consultado_en: datetime
+    consultado_texto: str
+    rifa: str | None
+    numero: int
+    numero_texto: str
+    titular: str | None  # solo «Laura R.»; nunca en anulados
+    estado_boleto: str
+    estado_boleto_texto: str
+    estado_rifa: str
+    estado_rifa_texto: str
+    sorteo_texto: str | None
+    rifador: str | None
+    rifador_verificado: bool
+    autorizacion: str | None
+    sello: dict[str, Any]
+    historial: list[PasoLineaTiempo]
+    anulado_en: datetime | None = None
+    anulado_texto: str | None = None
+    motivo_anulacion: str | None = None
+    texto: str | None = None
+    # Segunda ronda (aditivos): datos para la app sin leer textos.
+    codigo_corto: str | None = Field(default=None, description="El código sin el prefijo «ENSAYO-»")
+    rifa_codigo: str | None = None
+    cantidad_boletos: int | None = None
+    vendidos: int | None = None
+    cierre_ventas_en: datetime | None = None
+    fecha_sorteo: datetime | None = None
+    loteria: str | None = None
+    regla: str | None = Field(default=None, description="«las 3 últimas cifras del número del premio mayor»")
+    cifras: int | None = Field(default=None, description="Cifras que cuentan para ganar")
+    ancho_numero: int | None = Field(default=None, description="Cifras con que se muestra el número (0427 → 4)")
+    usa_serie: bool | None = None
+    resultado_sorteo: ResultadoSorteoPublico | None = Field(
+        default=None, description="Resultado confirmado (`resultado` ya es «valido» o «anulado»)"
+    )
+    comprado_en: datetime | None = None
+    rifador_id: str | None = None

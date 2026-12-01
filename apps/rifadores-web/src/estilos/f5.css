@@ -1,0 +1,96 @@
+/* Flujo 5 · estilos propios de la app (lo que web.css no cubre). Prefijo r5-. */
+
+/* Asistente por pasos en modo enfoque: el riel como lo dibuja la mesa (crear negro, ocho íconos seguidos) */
+.r5-asistente .w-riel > a[href="/crear/premio"],
+.r5-enfoque .w-riel > a[href="/crear/premio"] { background: #000; color: #fff; border-radius: 50%; margin-bottom: 8px; }
+.r5-asistente .w-riel > a[href="/crear/premio"] .cl-icono,
+.r5-enfoque .w-riel > a[href="/crear/premio"] .cl-icono { color: #fff; }
+.r5-asistente .w-riel > a[href="/crear/premio"][aria-current="page"] { box-shadow: 0 0 0 2px var(--cl-color-neutro-300); }
+.r5-asistente .w-riel .w-riel__pie,
+.r5-enfoque .w-riel .w-riel__pie { display: contents; }
+.r5-asistente .w-riel a[href="/respuestas-automaticas"], .r5-asistente .w-riel a[href="/cuenta/banco"],
+.r5-enfoque .w-riel a[href="/respuestas-automaticas"], .r5-enfoque .w-riel a[href="/cuenta/banco"] { display: none; }
+.r5-asistente .w-riel a .cl-icono, .r5-enfoque .w-riel a .cl-icono { width: 24px; height: 24px; }
+
+/* Cabecera del asistente: título 20/25 y el botón del asistente de la mesa en lugar del ícono */
+.r5-asistente .w-cabecera__titulo { font-size: 20px; line-height: 25px; letter-spacing: -.01em; }
+.r5-asistente .w-cabecera__acciones, .r5-con-ia .w-cabecera__acciones { gap: 16px; }
+.r5-asistente .w-cabecera__acciones .cl-btn--texto { min-height: 40px; }
+.r5-asistente .w-cabecera__acciones > button.cl-btn-icono[aria-label="Asistente de Clover"],
+.r5-con-ia .w-cabecera__acciones > button.cl-btn-icono[aria-label="Asistente de Clover"] { display: none; }
+
+/* Las columnas se desplazan por dentro (en la mesa de alto libre todo cabe) */
+.r5-asistente .w-crear__form { overflow: auto; }
+.r5-asistente .w-crear__sim { overflow: auto; }
+.r5-asistente .w-crear__pasos { overflow: auto; }
+
+/* Botón con aspecto de enlace */
+.r5-enlace-boton { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.r5-enlace-boton.w5-enlace--12 { font-size: 12px; line-height: 17px; }
+
+/* Segmentado como grupo de radios */
+.w5-seg button[aria-checked="true"] { background: #000; color: #fff; }
+
+/* Fotos y carga */
+.w5-soltar.r5-encima, .w5-soltar-grande.r5-encima { border: 2px solid #000; }
+.r5-foto-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.w5-foto { overflow: hidden; cursor: grab; }
+.w5-foto .w5-foto__portada, .w5-foto .w5-foto__quitar { z-index: 1; }
+.w5-foto--vacia { cursor: default; }
+.w5-foto--agregar { cursor: pointer; }
+.r5-arrastrando { opacity: .4; }
+.r5-agregar-video { width: 100%; background: var(--cl-fondo); cursor: pointer; justify-content: flex-start; }
+
+/* Aviso de cupo agotado (gris 50, borde negro) */
+.r5-aviso-cupo { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px 16px; background: var(--cl-superficie); border: 1px solid #000; border-radius: var(--cl-forma-esquina-m); font-size: 16px; line-height: 24px; }
+
+/* Panel lateral «No se puede rifar» */
+.r5-panel__cuerpo { padding: 24px; display: flex; flex-direction: column; gap: 16px; overflow: auto; }
+.r5-lista-no { display: flex; flex-direction: column; gap: 12px; list-style: none; padding: 0; margin: 0; }
+.r5-lista-no li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; }
+
+/* Aviso breve */
+.r5-toast-zona { position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%); z-index: 80; pointer-events: none; }
+
+/* Calendario (R9): días como botones */
+.w5-dias button { height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; background: none; font: 500 14px/18px var(--cl-tipografia-familia-mono); letter-spacing: .02em; color: var(--cl-texto-3); border-radius: var(--cl-forma-esquina-s); cursor: default; }
+.w5-dias button.is-disp { border-color: #000; color: #000; cursor: pointer; }
+.w5-dias button.is-elegida { background: #000; color: #fff; border-color: #000; cursor: pointer; }
+.w5-dias button:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+
+/* Opciones con radio reales */
+.w5-opcion { cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.w5-opcion:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.r5-aviso-gris { padding: 12px 16px; border-radius: var(--cl-forma-esquina-m); background: var(--cl-superficie); font-size: 16px; line-height: 24px; }
+
+/* Pasarela simulada (R12) */
+.w-dialogo.r5-pasarela { width: 560px; padding: 0; gap: 0; overflow: hidden; }
+.r5-pasarela__cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--cl-linea); }
+.r5-pasarela__cuerpo { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.r5-pasarela__marcador { min-height: 360px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border-radius: var(--cl-forma-esquina-m); background: var(--cl-superficie); border: 1px dashed var(--cl-color-neutro-400); color: var(--cl-texto-2); text-align: center; padding: 24px; }
+.r5-velo-negro { position: fixed; inset: 0; z-index: 90; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.r5-velo-negro img { width: 56px; height: 56px; animation: r5-giro 1.2s ease-in-out infinite alternate; }
+.r5-velo-negro p + p { color: var(--cl-color-neutro-300); font-size: 16px; }
+@keyframes r5-giro { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .r5-velo-negro img { animation: none; } }
+.r5-aviso-negro { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding: 12px 16px; border: 1px solid #000; border-radius: var(--cl-forma-esquina-m); }
+
+/* R13 · revisión */
+.r5-movil-solo { display: none; }
+@media (max-width: 767px) {
+  .r5-escritorio-solo { display: none !important; }
+  .r5-movil-solo { display: flex; }
+}
+.r5-rifa-movil h2 { font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -.01em; }
+.r5-doc-boton { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+@media (max-width: 767px) {
+  .r5-revision .r5-movil { flex-direction: column; gap: 24px; overflow: visible; padding: 16px; }
+  .r5-revision .r5-barra-movil { position: sticky; bottom: var(--r-tabbar, 0px); z-index: 5; }
+  .r5-revision .w-cabecera { display: none; }
+}
+/* R12 enviado: el asistente antes de la campana, como en la mesa */
+.r5-enviado .w-cabecera__acciones > button[aria-label="Asistente de Clover"] { order: -1; }
+/* R13 a 390: sin la línea antes de «Tu pago», como en la mesa */
+.r5-movil > hr.w5-linea { display: none; }
+
+@media (max-width: 767px) { .r5-toast-zona { bottom: calc(104px + var(--r-tabbar, 0px)); } }

@@ -1,0 +1,4036 @@
+{
+ "estados": [
+  {
+   "flujo": "f4",
+   "codigo": "R1",
+   "nombre": "Bienvenida · arriba",
+   "ruta": "/alta/bienvenida",
+   "archivo": "001-r1-bienvenida-arriba.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real PARA RIFADORES Rifas legales. Reglas claras. Antes de empezar, conoce "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R1",
+   "nombre": "Bienvenida · reglas 3 a 6",
+   "ruta": "/alta/bienvenida?variante=reglas",
+   "archivo": "002-r1-bienvenida-reglas-3-a-6.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real PARA RIFADORES Rifas legales. Reglas claras. Antes de empezar, conoce "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R1",
+   "nombre": "Bienvenida · ejemplo y Ten a mano",
+   "ruta": "/alta/bienvenida?variante=ejemplo",
+   "archivo": "003-r1-bienvenida-ejemplo-y-ten-a-mano.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real PARA RIFADORES Rifas legales. Reglas claras. Antes de empezar, conoce "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R1",
+   "nombre": "Bienvenida · sin conexión",
+   "ruta": "/alta/bienvenida?variante=sin-conexion",
+   "archivo": "004-r1-bienvenida-sin-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real PARA RIFADORES Rifas legales. Reglas claras. Antes de empezar, conoce "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R1",
+   "nombre": "Bienvenida · modo lectura",
+   "ruta": "/alta/bienvenida?modo=lectura",
+   "archivo": "005-r1-bienvenida-modo-lectura.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Reglas de una rifa Seis reglas para cada rifa Son de la ley de juegos "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · inicial",
+   "ruta": "/alta/registro",
+   "archivo": "006-r2-registro-inicial.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · persona jurídica",
+   "ruta": "/alta/registro?variante=juridica",
+   "archivo": "007-r2-registro-persona-juridica.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · persona natural",
+   "ruta": "/alta/registro?variante=natural",
+   "archivo": "008-r2-registro-persona-natural.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · celular",
+   "ruta": "/alta/registro?variante=celular",
+   "archivo": "009-r2-registro-celular.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · errores",
+   "ruta": "/alta/registro?variante=errores",
+   "archivo": "010-r2-registro-errores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · hoja «Sube el certificado»",
+   "ruta": "/alta/registro?variante=hoja",
+   "archivo": "011-r2-registro-hoja-sube-el-certificado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · certificado vencido",
+   "ruta": "/alta/registro?variante=certificado-vencido",
+   "archivo": "012-r2-registro-certificado-vencido.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · cuenta existente",
+   "ruta": "/alta/registro?variante=cuenta-existente",
+   "archivo": "013-r2-registro-cuenta-existente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · NIT ya registrado",
+   "ruta": "/alta/registro?variante=nit-registrado",
+   "archivo": "014-r2-registro-nit-ya-registrado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · enviando código",
+   "ruta": "/alta/registro?variante=cargando",
+   "archivo": "015-r2-registro-enviando-codigo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2",
+   "nombre": "Registro · error de red",
+   "ruta": "/alta/registro?variante=error-red",
+   "archivo": "016-r2-registro-error-de-red.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Crea tu cuenta de rifador Te envi"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · vacío",
+   "ruta": "/alta/codigo",
+   "archivo": "017-r2-1-codigo-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · lleno",
+   "ruta": "/alta/codigo?variante=lleno",
+   "archivo": "018-r2-1-codigo-lleno.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · incorrecto",
+   "ruta": "/alta/codigo?variante=error",
+   "archivo": "019-r2-1-codigo-incorrecto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · verificando",
+   "ruta": "/alta/codigo?variante=validando",
+   "archivo": "020-r2-1-codigo-verificando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · sin intentos",
+   "ruta": "/alta/codigo?variante=sin-intentos",
+   "archivo": "021-r2-1-codigo-sin-intentos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · vencido",
+   "ruta": "/alta/codigo?variante=vencido",
+   "archivo": "022-r2-1-codigo-vencido.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · reenviado",
+   "ruta": "/alta/codigo?variante=reenviado",
+   "archivo": "023-r2-1-codigo-reenviado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos a a"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R2.1",
+   "nombre": "Código · por SMS",
+   "ruta": "/alta/codigo?variante=celular",
+   "archivo": "024-r2-1-codigo-por-sms.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear cuenta Paso 1 de 3 · Tu cuenta Escribe el código Lo enviamos por"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · pasos pendientes",
+   "ruta": "/alta/verificacion",
+   "archivo": "025-r3-0-verificacion-pasos-pendientes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica al represen"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · todo listo",
+   "ruta": "/alta/verificacion?variante=listo",
+   "archivo": "026-r3-0-verificacion-todo-listo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica al represen"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · foto con error",
+   "ruta": "/alta/verificacion?variante=error-foto",
+   "archivo": "027-r3-0-verificacion-foto-con-error.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica al represen"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · enviando",
+   "ruta": "/alta/verificacion?variante=enviando",
+   "archivo": "028-r3-0-verificacion-enviando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad Enviando tus fotos… No cierres"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · error al enviar",
+   "ruta": "/alta/verificacion?variante=error-envio",
+   "archivo": "029-r3-0-verificacion-error-al-enviar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica al represen"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · «¿Terminas después?»",
+   "ruta": "/alta/verificacion?variante=salir",
+   "archivo": "030-r3-0-verificacion-terminas-despues.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica al represen"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.0",
+   "nombre": "Verificación · persona natural",
+   "ruta": "/alta/verificacion?variante=natural",
+   "archivo": "031-r3-0-verificacion-persona-natural.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Más tarde Paso 2 de 3 · Tu identidad Verifica tu identida"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.P",
+   "nombre": "Permiso de cámara · previa",
+   "ruta": "/alta/verificacion/permiso?destino=frente",
+   "archivo": "032-r3-p-permiso-de-camara-previa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Clover necesita tu cámara La usamos para fotografiar tus documentos, t"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.P",
+   "nombre": "Permiso de cámara · diálogo",
+   "ruta": "/alta/verificacion/permiso?destino=frente&variante=dialogo",
+   "archivo": "033-r3-p-permiso-de-camara-dialogo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Clover necesita tu cámara La usamos para fotografiar tus documentos, t"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.P",
+   "nombre": "Permiso de cámara · negado",
+   "ruta": "/alta/verificacion/permiso?destino=frente&variante=negado",
+   "archivo": "034-r3-p-permiso-de-camara-negado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real La cámara está desactivada para Clover Sin la cámara no podemos hacer "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · antes",
+   "ruta": "/alta/verificacion/cedula?cara=frente",
+   "archivo": "035-r3-1-cedula-frente-antes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: frente 1 de 4 Toma la foto del frente Usa la cédula original, "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · capturando",
+   "ruta": "/alta/verificacion/cedula?cara=frente&variante=capturando",
+   "archivo": "036-r3-1-cedula-frente-capturando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Encuadra el frente de tu cédula Quieto, ya casi…"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · detectada",
+   "ruta": "/alta/verificacion/cedula?cara=frente&variante=detectada",
+   "archivo": "037-r3-1-cedula-frente-detectada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Encuadra el frente de tu cédula Quieto, ya casi…"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · error (borrosa)",
+   "ruta": "/alta/verificacion/cedula?cara=frente&variante=error&motivo=borrosa",
+   "archivo": "038-r3-1-cedula-frente-error-borrosa.png",
+   "desborde": 0,
+   "errores": [
+    "Blocked call to navigator.vibrate because user hasn't tapped on the frame or any embedded frame yet: https://www.chromestatus.com/feature/5644273861001216."
+   ],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: frente 1 de 4 Toma la foto otra vez La foto quedó borrosa. Apo"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · lista",
+   "ruta": "/alta/verificacion/cedula?cara=frente&variante=lista",
+   "archivo": "039-r3-1-cedula-frente-lista.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: frente 1 de 4 Se lee bien Leímos: Andrés Gómez · C.C. 0.000.00"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.1",
+   "nombre": "Cédula frente · no coincide",
+   "ruta": "/alta/verificacion/cedula?cara=frente&variante=no-coincide",
+   "archivo": "040-r3-1-cedula-frente-no-coincide.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: frente 1 de 4 Se lee bien El número de esta cédula no coincide"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.2",
+   "nombre": "Cédula reverso · antes",
+   "ruta": "/alta/verificacion/cedula?cara=reverso",
+   "archivo": "041-r3-2-cedula-reverso-antes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: reverso 2 de 4 Ahora el reverso Usa la cédula original, no una"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.2",
+   "nombre": "Cédula reverso · error (cara)",
+   "ruta": "/alta/verificacion/cedula?cara=reverso&variante=error&motivo=cara",
+   "archivo": "042-r3-2-cedula-reverso-error-cara.png",
+   "desborde": 0,
+   "errores": [
+    "Blocked call to navigator.vibrate because user hasn't tapped on the frame or any embedded frame yet: https://www.chromestatus.com/feature/5644273861001216."
+   ],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cédula: reverso 2 de 4 Toma la foto otra vez Esta es la cara del frent"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.3",
+   "nombre": "Autorización biométrica · sin marcar",
+   "ruta": "/alta/verificacion/biometria",
+   "archivo": "043-r3-3-autorizacion-biometrica-sin-marcar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Autorización 3 de 4 Tu cara, solo para verificarte Vamos a comparar tu"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.3",
+   "nombre": "Autorización biométrica · marcada",
+   "ruta": "/alta/verificacion/biometria?variante=marcada",
+   "archivo": "044-r3-3-autorizacion-biometrica-marcada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Autorización 3 de 4 Tu cara, solo para verificarte Vamos a comparar tu"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.3",
+   "nombre": "Autorización biométrica · videollamada",
+   "ruta": "/alta/verificacion/biometria?variante=hoja",
+   "archivo": "045-r3-3-autorizacion-biometrica-videollamada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Autorización 3 de 4 Tu cara, solo para verificarte Vamos a comparar tu"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.4",
+   "nombre": "Selfie · antes",
+   "ruta": "/alta/verificacion/selfie",
+   "archivo": "046-r3-4-selfie-antes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Selfie 4 de 4 Ahora, una selfie en vivo Quítate gafas oscuras, gorra y"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.4",
+   "nombre": "Selfie · capturando (paso 2)",
+   "ruta": "/alta/verificacion/selfie?variante=capturando&paso=2",
+   "archivo": "047-r3-4-selfie-capturando-paso-2.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Selfie 4 de 4 Gira despacio la cabeza a la derecha Paso 2 de 4"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.4",
+   "nombre": "Selfie · error",
+   "ruta": "/alta/verificacion/selfie?variante=error&motivo=vivo",
+   "archivo": "048-r3-4-selfie-error.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Selfie 4 de 4 Ahora, una selfie en vivo Quítate gafas oscuras, gorra y"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.4",
+   "nombre": "Selfie · error tras 3 intentos",
+   "ruta": "/alta/verificacion/selfie?variante=error&motivo=oscuro&intentos=3",
+   "archivo": "049-r3-4-selfie-error-tras-3-intentos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Selfie 4 de 4 Ahora, una selfie en vivo Quítate gafas oscuras, gorra y"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R3.4",
+   "nombre": "Selfie · lista",
+   "ruta": "/alta/verificacion/selfie?variante=lista",
+   "archivo": "050-r3-4-selfie-lista.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Selfie 4 de 4 Listo, ya tenemos tu selfie Seguir"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · Aprobada",
+   "ruta": "/alta/estado?variante=aprobada",
+   "archivo": "051-r4-estado-aprobada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad Aprobada Identidad verificada "
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · En revisión manual",
+   "ruta": "/alta/estado?variante=revision",
+   "archivo": "052-r4-estado-en-revision-manual.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad En revisión manual Estamos rev"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · permiso de notificaciones",
+   "ruta": "/alta/estado?variante=notificaciones",
+   "archivo": "053-r4-estado-permiso-de-notificaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad En revisión manual Estamos rev"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · videollamada",
+   "ruta": "/alta/estado?variante=videollamada",
+   "archivo": "054-r4-estado-videollamada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad En revisión manual Estamos rev"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · Rechazada",
+   "ruta": "/alta/estado?variante=rechazada",
+   "archivo": "055-r4-estado-rechazada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad Rechazada Falta corregir una f"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · Rechazada (selfie)",
+   "ruta": "/alta/estado?variante=rechazada&motivo=selfie",
+   "archivo": "056-r4-estado-rechazada-selfie.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad Rechazada Falta corregir una f"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · cargando",
+   "ruta": "/alta/estado?variante=cargando",
+   "archivo": "057-r4-estado-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación Paso 2 de 3 · Tu identidad"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R4",
+   "nombre": "Estado · error de carga",
+   "ruta": "/alta/estado?variante=error",
+   "archivo": "058-r4-estado-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Verificación No pudimos traer el estado de tu verificación. Reintentar"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · vacía",
+   "ruta": "/cuenta/datos-bancarios?desde=alta",
+   "archivo": "059-r5-cuenta-bancaria-vacia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · normal",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=normal",
+   "archivo": "060-r5-cuenta-bancaria-normal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · errores",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=errores",
+   "archivo": "061-r5-cuenta-bancaria-errores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · titular no coincide",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=titular",
+   "archivo": "062-r5-cuenta-bancaria-titular-no-coincide.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · número no coincide",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=numero",
+   "archivo": "063-r5-cuenta-bancaria-numero-no-coincide.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · leyendo",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=leyendo",
+   "archivo": "064-r5-cuenta-bancaria-leyendo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · elige tu banco",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=bancos",
+   "archivo": "065-r5-cuenta-bancaria-elige-tu-banco.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · guardando",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=guardando",
+   "archivo": "066-r5-cuenta-bancaria-guardando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · guardada",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=exito",
+   "archivo": "067-r5-cuenta-bancaria-guardada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Cuenta guardada. La confirmamos en máximo 1 día hábil."
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · error de red",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=error-red",
+   "archivo": "068-r5-cuenta-bancaria-error-de-red.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · «Lo hago después»",
+   "ruta": "/cuenta/datos-bancarios?desde=alta&variante=despues",
+   "archivo": "069-r5-cuenta-bancaria-lo-hago-despues.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria Paso 3 de 3 · Tu cuenta bancaria ¿Dónde te enviamos el"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R5",
+   "nombre": "Cuenta bancaria · desde Perfil",
+   "ruta": "/cuenta/datos-bancarios",
+   "archivo": "070-r5-cuenta-bancaria-desde-perfil.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Cuenta bancaria ¿Dónde te enviamos el dinero? Aquí te desembolsamos lo"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · hoy 30/11/2026",
+   "ruta": "/inicio?variante=hoy",
+   "archivo": "071-r6-inicio-hoy-30-11-2026.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 VENTAS DE HOY 38 boletos $ 3.04"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · vacío (rifador nuevo)",
+   "ruta": "/inicio?variante=vacio",
+   "archivo": "072-r6-inicio-vacio-rifador-nuevo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 03/03/2025 0 de 2 Te quedan 2 rifas en mar"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · sin cupo mensual",
+   "ruta": "/inicio?variante=sin-cupo",
+   "archivo": "073-r6-inicio-sin-cupo-mensual.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 VENTAS DE HOY 38 boletos $ 3.04"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · sin ventas hoy",
+   "ruta": "/inicio?variante=sin-ventas",
+   "archivo": "074-r6-inicio-sin-ventas-hoy.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 VENTAS DE HOY 0 boletos Hoy aún"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · permiso de notificaciones",
+   "ruta": "/inicio?variante=notificaciones",
+   "archivo": "075-r6-inicio-permiso-de-notificaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 Entérate de cada venta Te avisa"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · verificación pendiente",
+   "ruta": "/inicio?variante=verificacion-pendiente",
+   "archivo": "076-r6-inicio-verificacion-pendiente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 Estamos revisando tu identidad."
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · verificación rechazada",
+   "ruta": "/inicio?variante=verificacion-rechazada",
+   "archivo": "077-r6-inicio-verificacion-rechazada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Hola, Motos del Valle Lunes 30/11/2026 Falta corregir una foto de tu v"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · sin conexión",
+   "ruta": "/inicio?variante=sin-conexion",
+   "archivo": "078-r6-inicio-sin-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sin conexión. Mostramos los datos de las 9:41. Hola, Motos del Valle L"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · cargando",
+   "ruta": "/inicio?variante=cargando",
+   "archivo": "079-r6-inicio-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Inicio Mis rifas Crear 8 Mensajes Perfil"
+  },
+  {
+   "flujo": "f4",
+   "codigo": "R6",
+   "nombre": "Inicio · error de carga",
+   "ruta": "/inicio?variante=error",
+   "archivo": "080-r6-inicio-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real No pudimos cargar tu inicio. Revisa tu conexión e inténtalo de nuevo. "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · lleno (ejemplo)",
+   "ruta": "/crear-rifa/premio?variante=lleno",
+   "archivo": "081-r7-premio-lleno-ejemplo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:46 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · vacío (primera vez)",
+   "ruta": "/crear-rifa/premio?variante=vacio",
+   "archivo": "082-r7-premio-vacio-primera-vez.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · errores al tocar Siguiente",
+   "ruta": "/crear-rifa/premio?variante=errores",
+   "archivo": "083-r7-premio-errores-al-tocar-siguiente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · hoja «Categoría del premio»",
+   "ruta": "/crear-rifa/premio?variante=hoja-categoria",
+   "archivo": "084-r7-premio-hoja-categoria-del-premio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · hoja «No se puede rifar»",
+   "ruta": "/crear-rifa/premio?variante=hoja-no-rifar",
+   "archivo": "085-r7-premio-hoja-no-se-puede-rifar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · hoja «Agregar»",
+   "ruta": "/crear-rifa/premio?variante=hoja-agregar",
+   "archivo": "086-r7-premio-hoja-agregar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · permiso de fotos · pantalla previa",
+   "ruta": "/crear-rifa/premio?variante=permiso-previa",
+   "archivo": "087-r7-premio-permiso-de-fotos-pantalla-previa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · permiso de fotos · diálogo del sistema",
+   "ruta": "/crear-rifa/premio?variante=permiso-dialogo",
+   "archivo": "088-r7-premio-permiso-de-fotos-dialogo-del-sistema.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · permiso negado",
+   "ruta": "/crear-rifa/premio?variante=permiso-negado",
+   "archivo": "089-r7-premio-permiso-negado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · acceso limitado",
+   "ruta": "/crear-rifa/premio?variante=acceso-limitado",
+   "archivo": "090-r7-premio-acceso-limitado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · subiendo foto 62 %",
+   "ruta": "/crear-rifa/premio?variante=subiendo",
+   "archivo": "091-r7-premio-subiendo-foto-62.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · error de archivo",
+   "ruta": "/crear-rifa/premio?variante=error-archivo",
+   "archivo": "092-r7-premio-error-de-archivo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:47 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R7",
+   "nombre": "Premio · sin cupo",
+   "ruta": "/crear-rifa/premio?variante=sin-cupo",
+   "archivo": "093-r7-premio-sin-cupo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 1 de 6 · Premio Guardado 01:48 ¿Qué va"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · normal",
+   "ruta": "/crear-rifa/numeros?variante=normal",
+   "archivo": "094-r8-numeros-y-precio-normal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · teclado abierto",
+   "ruta": "/crear-rifa/numeros?variante=teclado",
+   "archivo": "095-r8-numeros-y-precio-teclado-abierto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · calculando",
+   "ruta": "/crear-rifa/numeros?variante=calculando",
+   "archivo": "096-r8-numeros-y-precio-calculando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · incumple el 40 % (precio $ 90.000)",
+   "ruta": "/crear-rifa/numeros?variante=incumple",
+   "archivo": "097-r8-numeros-y-precio-incumple-el-40-precio-90-000.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · incumple el 40 % (cantidad)",
+   "ruta": "/crear-rifa/numeros?variante=incumple-cantidad",
+   "archivo": "098-r8-numeros-y-precio-incumple-el-40-cantidad.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · hoja «Cómo se calcula»",
+   "ruta": "/crear-rifa/numeros?variante=hoja-calculo",
+   "archivo": "099-r8-numeros-y-precio-hoja-como-se-calcula.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · precio vacío",
+   "ruta": "/crear-rifa/numeros?variante=vacio",
+   "archivo": "100-r8-numeros-y-precio-precio-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · precio cero",
+   "ruta": "/crear-rifa/numeros?variante=cero",
+   "archivo": "101-r8-numeros-y-precio-precio-cero.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R8",
+   "nombre": "Números y precio · con póliza propia",
+   "ruta": "/crear-rifa/numeros?variante=poliza-propia",
+   "archivo": "102-r8-numeros-y-precio-con-poliza-propia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 2 de 6 · Números y precio Guardado 01:"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · fecha elegida (enero 2027)",
+   "ruta": "/crear-rifa/sorteo?variante=elegida",
+   "archivo": "103-r9-sorteo-fecha-elegida-enero-2027.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:50 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · sin fecha (diciembre 2026)",
+   "ruta": "/crear-rifa/sorteo?variante=sin-fecha",
+   "archivo": "104-r9-sorteo-sin-fecha-diciembre-2026.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:50 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · sin lotería",
+   "ruta": "/crear-rifa/sorteo?variante=sin-loteria",
+   "archivo": "105-r9-sorteo-sin-loteria.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:50 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · hoja «Elige la lotería»",
+   "ruta": "/crear-rifa/sorteo?variante=hoja-loteria",
+   "archivo": "106-r9-sorteo-hoja-elige-la-loteria.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:51 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · cambio de lotería",
+   "ruta": "/crear-rifa/sorteo?variante=cambio-loteria",
+   "archivo": "107-r9-sorteo-cambio-de-loteria.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:51 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · toque en fecha apagada",
+   "ruta": "/crear-rifa/sorteo?variante=toque-apagada",
+   "archivo": "108-r9-sorteo-toque-en-fecha-apagada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:51 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · error sin fecha",
+   "ruta": "/crear-rifa/sorteo?variante=error",
+   "archivo": "109-r9-sorteo-error-sin-fecha.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:51 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R9",
+   "nombre": "Sorteo · cargando fechas",
+   "ruta": "/crear-rifa/sorteo?variante=cargando",
+   "archivo": "110-r9-sorteo-cargando-fechas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 3 de 6 · Sorteo Guardado 01:51 ¿Cuándo"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · factura leída, prueba subiendo 62 %",
+   "ruta": "/crear-rifa/evidencias?variante=leida",
+   "archivo": "111-r10-evidencias-factura-leida-prueba-subiendo-62.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:51 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · vacío",
+   "ruta": "/crear-rifa/evidencias?variante=vacio",
+   "archivo": "112-r10-evidencias-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:51 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · leyendo la factura",
+   "ruta": "/crear-rifa/evidencias?variante=leyendo",
+   "archivo": "113-r10-evidencias-leyendo-la-factura.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:51 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · el asistente no pudo leerla",
+   "ruta": "/crear-rifa/evidencias?variante=no-pudo",
+   "archivo": "114-r10-evidencias-el-asistente-no-pudo-leerla.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:51 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · archivo ilegible",
+   "ruta": "/crear-rifa/evidencias?variante=ilegible",
+   "archivo": "115-r10-evidencias-archivo-ilegible.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · error de formato",
+   "ruta": "/crear-rifa/evidencias?variante=error-formato",
+   "archivo": "116-r10-evidencias-error-de-formato.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · error de tamaño",
+   "ruta": "/crear-rifa/evidencias?variante=error-tamano",
+   "archivo": "117-r10-evidencias-error-de-tamano.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · factura a nombre de otro",
+   "ruta": "/crear-rifa/evidencias?variante=otro-nombre",
+   "archivo": "118-r10-evidencias-factura-a-nombre-de-otro.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · valor distinto",
+   "ruta": "/crear-rifa/evidencias?variante=valor-distinto",
+   "archivo": "119-r10-evidencias-valor-distinto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · errores al tocar Siguiente",
+   "ruta": "/crear-rifa/evidencias?variante=errores",
+   "archivo": "120-r10-evidencias-errores-al-tocar-siguiente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · hoja «Agregar documento»",
+   "ruta": "/crear-rifa/evidencias?variante=hoja-documento",
+   "archivo": "121-r10-evidencias-hoja-agregar-documento.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · permiso de cámara · pantalla previa",
+   "ruta": "/crear-rifa/evidencias?variante=camara-previa",
+   "archivo": "122-r10-evidencias-permiso-de-camara-pantalla-previa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · permiso negado",
+   "ruta": "/crear-rifa/evidencias?variante=permiso-negado",
+   "archivo": "123-r10-evidencias-permiso-negado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 4 de 6 · Evidencias Guardado 01:52 Pru"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R10",
+   "nombre": "Evidencias · modo corrección",
+   "ruta": "/crear-rifa/evidencias?modo=correccion&rifa=RF-00142",
+   "archivo": "124-r10-evidencias-modo-correccion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Corregir rifa Observación del 12/11/2026 La foto de la factura no se l"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · cotización con la aseguradora aliada",
+   "ruta": "/crear-rifa/poliza?variante=cotizacion",
+   "archivo": "125-r11-poliza-cotizacion-con-la-aseguradora-aliada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · cotización elegida",
+   "ruta": "/crear-rifa/poliza?variante=elegida",
+   "archivo": "126-r11-poliza-cotizacion-elegida.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · cotizando",
+   "ruta": "/crear-rifa/poliza?variante=cotizando",
+   "archivo": "127-r11-poliza-cotizando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · sin elegir",
+   "ruta": "/crear-rifa/poliza?variante=sin-elegir",
+   "archivo": "128-r11-poliza-sin-elegir.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · no se pudo cotizar",
+   "ruta": "/crear-rifa/poliza?variante=error-cotizar",
+   "archivo": "129-r11-poliza-no-se-pudo-cotizar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · póliza propia",
+   "ruta": "/crear-rifa/poliza?variante=propia",
+   "archivo": "130-r11-poliza-poliza-propia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R11",
+   "nombre": "Póliza · póliza propia con error de cobertura",
+   "ruta": "/crear-rifa/poliza?variante=propia-error",
+   "archivo": "131-r11-poliza-poliza-propia-con-error-de-cobertura.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 5 de 6 · Póliza Guardado 01:53 Póliza "
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · listo para pagar",
+   "ruta": "/crear-rifa/resumen?variante=listo",
+   "archivo": "132-r12-resumen-listo-para-pagar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:53 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · hoja «Elige cómo pagar»",
+   "ruta": "/crear-rifa/resumen?variante=hoja-pago",
+   "archivo": "133-r12-resumen-hoja-elige-como-pagar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · hoja de la pasarela de pagos",
+   "ruta": "/crear-rifa/resumen?variante=pasarela",
+   "archivo": "134-r12-resumen-hoja-de-la-pasarela-de-pagos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · pagando",
+   "ruta": "/crear-rifa/resumen?variante=pagando",
+   "archivo": "135-r12-resumen-pagando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · enviado a revisión",
+   "ruta": "/crear-rifa/resumen?variante=enviado",
+   "archivo": "136-r12-resumen-enviado-a-revision.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "Tu rifa está en revisión Recibimos tu pago. Revisamos el premio, las evidencias y la póliza, y te avisamos aquí y por co"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · pago pendiente",
+   "ruta": "/crear-rifa/resumen?variante=pendiente",
+   "archivo": "137-r12-resumen-pago-pendiente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Tu ban"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · pago rechazado",
+   "ruta": "/crear-rifa/resumen?variante=rechazado",
+   "archivo": "138-r12-resumen-pago-rechazado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Tu pag"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · sin cupo",
+   "ruta": "/crear-rifa/resumen?variante=sin-cupo",
+   "archivo": "139-r12-resumen-sin-cupo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Ya cre"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · fecha de sorteo ya no válida",
+   "ruta": "/crear-rifa/resumen?variante=fecha-invalida",
+   "archivo": "140-r12-resumen-fecha-de-sorteo-ya-no-valida.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · con póliza propia",
+   "ruta": "/crear-rifa/resumen?variante=poliza-propia",
+   "archivo": "141-r12-resumen-con-poliza-propia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R12",
+   "nombre": "Resumen · casilla sin marcar (lector de pantalla)",
+   "ruta": "/crear-rifa/resumen?variante=sin-marcar",
+   "archivo": "142-r12-resumen-casilla-sin-marcar-lector-de-pantalla.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Crear rifa Guardar y salir Paso 6 de 6 · Resumen Guardado 01:54 Revisa"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · en revisión",
+   "ruta": "/rifa/RF-00142/revision?variante=en-revision",
+   "archivo": "143-r13-revision-en-revision.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · con observaciones",
+   "ruta": "/rifa/RF-00142/revision?variante=observaciones",
+   "archivo": "144-r13-revision-con-observaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · corregida, en revisión otra vez",
+   "ruta": "/rifa/RF-00142/revision?variante=corregida",
+   "archivo": "145-r13-revision-corregida-en-revision-otra-vez.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · radicada",
+   "ruta": "/rifa/RF-00142/revision?variante=radicada",
+   "archivo": "146-r13-revision-radicada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · autorizada",
+   "ruta": "/rifa/RF-00142/revision?variante=autorizada",
+   "archivo": "147-r13-revision-autorizada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · hoja «¿Publicar la rifa?»",
+   "ruta": "/rifa/RF-00142/revision?variante=hoja-publicar",
+   "archivo": "148-r13-revision-hoja-publicar-la-rifa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Moto Yamaha MT-03 2027 1.000 boletos · $ 80.000 · S"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · cargando",
+   "ruta": "/rifa/RF-00142/revision?variante=cargando",
+   "archivo": "149-r13-revision-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión"
+  },
+  {
+   "flujo": "f5",
+   "codigo": "R13",
+   "nombre": "Revisión · sin conexión",
+   "ruta": "/rifa/RF-00142/revision?variante=sin-conexion",
+   "archivo": "150-r13-revision-sin-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Revisión Sin conexión. Mostramos el último estado que tenemo"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "Mis rifas",
+   "nombre": "Mis rifas · Lista por estado",
+   "ruta": "/mis-rifas",
+   "archivo": "151-mis-rifas-mis-rifas-lista-por-estado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas En venta 2 Moto Yamaha MT-03 2027 En venta 64 % 640 de 1.000"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "Mis rifas+",
+   "nombre": "Mis rifas · Cada estado del cierre",
+   "ruta": "/mis-rifas?variante=estados",
+   "archivo": "152-mis-rifas-mis-rifas-cada-estado-del-cierre.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas En venta 1 Moto Yamaha MT-03 2027 En venta 64 % 640 de 1.000"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "Mis rifas+",
+   "nombre": "Mis rifas · Sin rifas",
+   "ruta": "/mis-rifas?variante=vacio",
+   "archivo": "153-mis-rifas-mis-rifas-sin-rifas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis rifas Aún no tienes rifas Crea tu primera rifa: te guiamos paso a "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14a",
+   "nombre": "Panel de la rifa · En vivo",
+   "ruta": "/rifa/RF-00142/panel",
+   "archivo": "154-r14a-panel-de-la-rifa-en-vivo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14b",
+   "nombre": "Panel de la rifa · Garantías",
+   "ruta": "/rifa/RF-00142/panel?seccion=garantias",
+   "archivo": "155-r14b-panel-de-la-rifa-garantias.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14c",
+   "nombre": "Panel de la rifa · Mapa de números",
+   "ruta": "/rifa/RF-00142/panel?seccion=mapa",
+   "archivo": "156-r14c-panel-de-la-rifa-mapa-de-numeros.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14d",
+   "nombre": "Panel de la rifa · Compradores",
+   "ruta": "/rifa/RF-00142/panel?seccion=compradores",
+   "archivo": "157-r14d-panel-de-la-rifa-compradores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14e",
+   "nombre": "Panel de la rifa · Compartir",
+   "ruta": "/rifa/RF-00142/panel?seccion=compartir",
+   "archivo": "158-r14e-panel-de-la-rifa-compartir.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14f",
+   "nombre": "Panel de la rifa · Enlace copiado",
+   "ruta": "/rifa/RF-00142/panel?variante=copiado&seccion=compartir",
+   "archivo": "159-r14f-panel-de-la-rifa-enlace-copiado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14g",
+   "nombre": "Panel de la rifa · Bloque 0400 a 0499 abierto",
+   "ruta": "/rifa/RF-00142/panel?variante=bloque&seccion=mapa",
+   "archivo": "160-r14g-panel-de-la-rifa-bloque-0400-a-0499-abierto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14h",
+   "nombre": "Panel de la rifa · Sin ventas aún",
+   "ruta": "/rifa/RF-00142/panel?variante=sin-ventas",
+   "archivo": "161-r14h-panel-de-la-rifa-sin-ventas-aun.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14i",
+   "nombre": "Panel de la rifa · Sin ventas aún, compradores",
+   "ruta": "/rifa/RF-00142/panel?variante=sin-ventas&seccion=compradores",
+   "archivo": "162-r14i-panel-de-la-rifa-sin-ventas-aun-compradores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14+",
+   "nombre": "Panel de la rifa · Cargando",
+   "ruta": "/rifa/RF-00142/panel?variante=cargando",
+   "archivo": "163-r14-panel-de-la-rifa-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 Compartir"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14+",
+   "nombre": "Panel de la rifa · Error al actualizar",
+   "ruta": "/rifa/RF-00142/panel?variante=error",
+   "archivo": "164-r14-panel-de-la-rifa-error-al-actualizar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 En venta Sorteo 15/01/2027 · 23:00 Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14+",
+   "nombre": "Panel de la rifa · Ventas cerradas",
+   "ruta": "/rifa/RF-00142/panel?variante=cerradas",
+   "archivo": "165-r14-panel-de-la-rifa-ventas-cerradas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 Ventas cerradas Sorteo 15/01/2027 · 23:00 Loter"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14+",
+   "nombre": "Panel de la rifa · Solo lectura (liquidada)",
+   "ruta": "/rifa/RF-00142/panel?variante=solo-lectura",
+   "archivo": "166-r14-panel-de-la-rifa-solo-lectura-liquidada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moto Yamaha MT-03 2027 Liquidada Sorteo 15/01/2027 · 23:00 Lotería de "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R14+",
+   "nombre": "Panel de la rifa · 100.000 boletos (mapa por niveles)",
+   "ruta": "/rifa/RF-00150/panel?seccion=mapa",
+   "archivo": "167-r14-panel-de-la-rifa-100-000-boletos-mapa-por-niveles.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Carro Renault Duster 2027 En venta Sorteo 29/01/2027 · 23:00 Lotería d"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15a",
+   "nombre": "Sorteo y resultado · Ventas cerradas",
+   "ruta": "/rifa/RF-00142/sorteo?variante=cerradas",
+   "archivo": "168-r15a-sorteo-y-resultado-ventas-cerradas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Ventas cerradas Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15b",
+   "nombre": "Sorteo y resultado · Reporte previo",
+   "ruta": "/rifa/RF-00142/sorteo?variante=cerradas&seccion=reporte",
+   "archivo": "169-r15b-sorteo-y-resultado-reporte-previo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Ventas cerradas Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Esperando el resultado",
+   "ruta": "/rifa/RF-00142/sorteo?variante=esperando",
+   "archivo": "170-r15-sorteo-y-resultado-esperando-el-resultado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Ventas cerradas Lotería de M"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15c",
+   "nombre": "Sorteo y resultado · Resultado publicado",
+   "ruta": "/rifa/RF-00142/sorteo?variante=resultado",
+   "archivo": "171-r15c-sorteo-y-resultado-resultado-publicado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15d",
+   "nombre": "Sorteo y resultado · Evidencia",
+   "ruta": "/rifa/RF-00142/sorteo?variante=resultado&seccion=evidencia",
+   "archivo": "172-r15d-sorteo-y-resultado-evidencia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15e",
+   "nombre": "Sorteo y resultado · Verificando al ganador",
+   "ruta": "/rifa/RF-00142/sorteo?variante=resultado&seccion=verificacion",
+   "archivo": "173-r15e-sorteo-y-resultado-verificando-al-ganador.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15f",
+   "nombre": "Sorteo y resultado · Ganador verificado",
+   "ruta": "/rifa/RF-00142/sorteo?variante=verificado",
+   "archivo": "174-r15f-sorteo-y-resultado-ganador-verificado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15g",
+   "nombre": "Sorteo y resultado · Ganador verificado, verificación",
+   "ruta": "/rifa/RF-00142/sorteo?variante=verificado&seccion=verificacion",
+   "archivo": "175-r15g-sorteo-y-resultado-ganador-verificado-verificacion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Verificación rechazada",
+   "ruta": "/rifa/RF-00142/sorteo?variante=rechazada",
+   "archivo": "176-r15-sorteo-y-resultado-verificacion-rechazada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Número ganador sin vender",
+   "ruta": "/rifa/RF-00142/sorteo?variante=sin-vender",
+   "archivo": "177-r15-sorteo-y-resultado-numero-ganador-sin-vender.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Moto Yamaha MT-03 2027 Sorteada Lotería de Medellín"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Número y serie (100.000 boletos)",
+   "ruta": "/rifa/RF-00150/sorteo?variante=verificado",
+   "archivo": "178-r15-sorteo-y-resultado-numero-y-serie-100-000-boletos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado Carro Renault Duster 2027 Sorteada Lotería de Medel"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Cargando",
+   "ruta": "/rifa/RF-00142/sorteo?variante=cargando",
+   "archivo": "179-r15-sorteo-y-resultado-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R15+",
+   "nombre": "Sorteo y resultado · Sin conexión",
+   "ruta": "/rifa/RF-00142/sorteo?variante=error",
+   "archivo": "180-r15-sorteo-y-resultado-sin-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Sorteo y resultado No pudimos cargar el resultado. Revisa tu conexión."
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16a",
+   "nombre": "Entrega del premio · Pendiente",
+   "ruta": "/rifa/RF-00142/entrega?variante=pendiente",
+   "archivo": "181-r16a-entrega-del-premio-pendiente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega pendiente Coordinar "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16b",
+   "nombre": "Entrega del premio · Datos de la entrega",
+   "ruta": "/rifa/RF-00142/entrega?variante=pendiente&seccion=datos",
+   "archivo": "182-r16b-entrega-del-premio-datos-de-la-entrega.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega pendiente Coordinar "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16+",
+   "nombre": "Entrega del premio · Propuesta enviada",
+   "ruta": "/rifa/RF-00142/entrega?variante=propuesta&seccion=datos",
+   "archivo": "183-r16-entrega-del-premio-propuesta-enviada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega pendiente Coordinar "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16+",
+   "nombre": "Entrega del premio · Confirmada",
+   "ruta": "/rifa/RF-00142/entrega?variante=confirmada&seccion=datos",
+   "archivo": "184-r16-entrega-del-premio-confirmada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega pendiente Coordinar "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16c",
+   "nombre": "Entrega del premio · En curso, acta",
+   "ruta": "/rifa/RF-00142/entrega?variante=en-curso",
+   "archivo": "185-r16c-entrega-del-premio-en-curso-acta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega en curso Coordinar E"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16d",
+   "nombre": "Entrega del premio · En curso, fotos y firmas",
+   "ruta": "/rifa/RF-00142/entrega?variante=en-curso-lista&seccion=fotos",
+   "archivo": "186-r16d-entrega-del-premio-en-curso-fotos-y-firmas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega en curso Coordinar E"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16e",
+   "nombre": "Entrega del premio · En curso, declaración jurada",
+   "ruta": "/rifa/RF-00142/entrega?variante=en-curso-lista&seccion=firmas",
+   "archivo": "187-r16e-entrega-del-premio-en-curso-declaracion-jurada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega en curso Coordinar E"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16f",
+   "nombre": "Entrega del premio · Hoja de firma",
+   "ruta": "/rifa/RF-00142/entrega?variante=firma&seccion=fotos",
+   "archivo": "188-r16f-entrega-del-premio-hoja-de-firma.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Entrega en curso Coordinar E"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16g",
+   "nombre": "Entrega del premio · Registrada, esperando validación",
+   "ruta": "/rifa/RF-00142/entrega?variante=registrada",
+   "archivo": "189-r16g-entrega-del-premio-registrada-esperando-validacion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Esperando validación Coordin"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16h",
+   "nombre": "Entrega del premio · Registrada, acta en solo lectura",
+   "ruta": "/rifa/RF-00142/entrega?variante=registrada&seccion=acta",
+   "archivo": "190-r16h-entrega-del-premio-registrada-acta-en-solo-lectura.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Esperando validación Coordin"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16+",
+   "nombre": "Entrega del premio · Validada (premio entregado)",
+   "ruta": "/rifa/RF-00142/entrega?variante=validada",
+   "archivo": "191-r16-entrega-del-premio-validada-premio-entregado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Premio entregado Coordinar E"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16+",
+   "nombre": "Entrega del premio · Acta con observaciones",
+   "ruta": "/rifa/RF-00142/entrega?variante=observaciones",
+   "archivo": "192-r16-entrega-del-premio-acta-con-observaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio Moto Yamaha MT-03 2027 Acta con observaciones Coord"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R16+",
+   "nombre": "Entrega del premio · Cargando",
+   "ruta": "/rifa/RF-00142/entrega?variante=cargando",
+   "archivo": "193-r16-entrega-del-premio-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Entrega del premio"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17a",
+   "nombre": "Liquidación · Transferido",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=transferido",
+   "archivo": "194-r17a-liquidacion-transferido.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Transferido 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17b",
+   "nombre": "Liquidación · Desglose",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=transferido&seccion=desglose",
+   "archivo": "195-r17b-liquidacion-desglose.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Transferido 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17c",
+   "nombre": "Liquidación · Tu resultado",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=transferido&seccion=resultado",
+   "archivo": "196-r17c-liquidacion-tu-resultado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Transferido 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17d",
+   "nombre": "Liquidación · Estado del desembolso",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=transferido&seccion=estado",
+   "archivo": "197-r17d-liquidacion-estado-del-desembolso.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Transferido 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17e",
+   "nombre": "Liquidación · Comprobante de transferencia",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=comprobante",
+   "archivo": "198-r17e-liquidacion-comprobante-de-transferencia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Transferido 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17+",
+   "nombre": "Liquidación · En revisión",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=revision",
+   "archivo": "199-r17-liquidacion-en-revision.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 En revisión 900 de 1.000 boletos ve"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17+",
+   "nombre": "Liquidación · Aprobado",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=aprobado",
+   "archivo": "200-r17-liquidacion-aprobado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Aprobado 900 de 1.000 boletos vendi"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17+",
+   "nombre": "Liquidación · Pago devuelto",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=devuelto",
+   "archivo": "201-r17-liquidacion-pago-devuelto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación Moto Yamaha MT-03 2027 Pago devuelto 900 de 1.000 boletos "
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17+",
+   "nombre": "Liquidación · Cargando",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=cargando",
+   "archivo": "202-r17-liquidacion-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R17+",
+   "nombre": "Liquidación · Error de carga",
+   "ruta": "/rifa/RF-00142/liquidacion?variante=error",
+   "archivo": "203-r17-liquidacion-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Liquidación No pudimos cargar tu liquidación. Revisa tu conexión. Rein"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18a",
+   "nombre": "Historial y cuenta · Rifas",
+   "ruta": "/cuenta/historial",
+   "archivo": "204-r18a-historial-y-cuenta-rifas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18b",
+   "nombre": "Historial y cuenta · Rifas anteriores",
+   "ruta": "/cuenta/historial?segmento=rifas",
+   "archivo": "205-r18b-historial-y-cuenta-rifas-anteriores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18c",
+   "nombre": "Historial y cuenta · Documentos",
+   "ruta": "/cuenta/historial?segmento=documentos",
+   "archivo": "206-r18c-historial-y-cuenta-documentos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18d",
+   "nombre": "Historial y cuenta · Soporte",
+   "ruta": "/cuenta/historial?segmento=soporte",
+   "archivo": "207-r18d-historial-y-cuenta-soporte.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18+",
+   "nombre": "Historial y cuenta · Después de liquidar la moto",
+   "ruta": "/cuenta/historial?variante=despues",
+   "archivo": "208-r18-historial-y-cuenta-despues-de-liquidar-la-moto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18+",
+   "nombre": "Historial y cuenta · Sin rifas anteriores",
+   "ruta": "/cuenta/historial?variante=nuevo",
+   "archivo": "209-r18-historial-y-cuenta-sin-rifas-anteriores.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18+",
+   "nombre": "Historial y cuenta · Sin casos de soporte",
+   "ruta": "/cuenta/historial?segmento=soporte&variante=sin-casos",
+   "archivo": "210-r18-historial-y-cuenta-sin-casos-de-soporte.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta MV Motos del Valle S.A.S. Rifador verificado NIT 90"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18+",
+   "nombre": "Historial y cuenta · Cargando",
+   "ruta": "/cuenta/historial?variante=cargando",
+   "archivo": "211-r18-historial-y-cuenta-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta"
+  },
+  {
+   "flujo": "f6",
+   "codigo": "R18+",
+   "nombre": "Historial y cuenta · Error de carga",
+   "ruta": "/cuenta/historial?variante=error",
+   "archivo": "212-r18-historial-y-cuenta-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Historial y cuenta No pudimos cargar tu historial. Revisa tu conexión."
+  },
+  {
+   "flujo": "f7",
+   "codigo": "Perfil",
+   "nombre": "Perfil · Raíz de la pestaña",
+   "ruta": "/perfil",
+   "archivo": "213-perfil-perfil-raiz-de-la-pestana.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil MV Motos del Valle S.A.S. Rifador verificado Cali Ver mi perfil"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19a",
+   "nombre": "Perfil público · Sin cambios",
+   "ruta": "/cuenta/perfil-publico",
+   "archivo": "214-r19a-perfil-publico-sin-cambios.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Editando",
+   "ruta": "/cuenta/perfil-publico?variante=editando",
+   "archivo": "215-r19-perfil-publico-editando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Cargando",
+   "ruta": "/cuenta/perfil-publico?variante=cargando",
+   "archivo": "216-r19-perfil-publico-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Error de carga",
+   "ruta": "/cuenta/perfil-publico?variante=error",
+   "archivo": "217-r19-perfil-publico-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público No pudimos cargar esto No pudimos cargar tu perfil. Rev"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19d",
+   "nombre": "Perfil público · Descripción con teléfono",
+   "ruta": "/cuenta/perfil-publico?variante=telefono",
+   "archivo": "218-r19d-perfil-publico-descripcion-con-telefono.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Descripción con enlace",
+   "ruta": "/cuenta/perfil-publico?variante=enlace",
+   "archivo": "219-r19-perfil-publico-descripcion-con-enlace.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Descripción con promesa",
+   "ruta": "/cuenta/perfil-publico?variante=promesa",
+   "archivo": "220-r19-perfil-publico-descripcion-con-promesa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Descripción de más de 300",
+   "ruta": "/cuenta/perfil-publico?variante=largo",
+   "archivo": "221-r19-perfil-publico-descripcion-de-mas-de-300.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Foto del perfil (hoja)",
+   "ruta": "/cuenta/perfil-publico?variante=foto",
+   "archivo": "222-r19-perfil-publico-foto-del-perfil-hoja.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Subiendo foto",
+   "ruta": "/cuenta/perfil-publico?variante=subiendo-foto",
+   "archivo": "223-r19-perfil-publico-subiendo-foto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Guardado",
+   "ruta": "/cuenta/perfil-publico?variante=guardado",
+   "archivo": "224-r19-perfil-publico-guardado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Nombre en revisión",
+   "ruta": "/cuenta/perfil-publico?variante=revision",
+   "archivo": "225-r19-perfil-publico-nombre-en-revision.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Insignia no activa",
+   "ruta": "/cuenta/perfil-publico?variante=inactiva",
+   "archivo": "226-r19-perfil-publico-insignia-no-activa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · Cómo se gana la insignia",
+   "ruta": "/cuenta/perfil-publico?variante=insignia",
+   "archivo": "227-r19-perfil-publico-como-se-gana-la-insignia.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19",
+   "nombre": "Perfil público · ¿Salir sin guardar?",
+   "ruta": "/cuenta/perfil-publico?variante=salir",
+   "archivo": "228-r19-perfil-publico-salir-sin-guardar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Perfil público Guardar Esto es lo que ven los compradores cuando entra"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R19e",
+   "nombre": "Perfil público · Vista previa a pantalla completa",
+   "ruta": "/cuenta/perfil-publico?variante=completa",
+   "archivo": "229-r19e-perfil-publico-vista-previa-a-pantalla-completa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Vista previa · Así te ven los compradores MV Motos del Valle S.A.S. Ri"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20a",
+   "nombre": "Subir video · Eligiendo",
+   "ruta": "/videos/subir",
+   "archivo": "230-r20a-subir-video-eligiendo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20c",
+   "nombre": "Subir video · Permiso de cámara y micrófono",
+   "ruta": "/videos/subir?variante=permiso",
+   "archivo": "231-r20c-subir-video-permiso-de-camara-y-microfono.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Reglas: vertical, rifa en venta, premio real, adultos, fecha y precio."
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Permiso de fotos y videos",
+   "ruta": "/videos/subir?variante=permiso-galeria",
+   "archivo": "232-r20-subir-video-permiso-de-fotos-y-videos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Reglas: vertical, rifa en venta, premio real, adultos, fecha y precio."
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20d",
+   "nombre": "Subir video · Diálogo del sistema",
+   "ruta": "/videos/subir?variante=dialogo",
+   "archivo": "233-r20d-subir-video-dialogo-del-sistema.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Reglas: vertical, rifa en venta, premio real, adultos, fecha y precio."
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Permiso negado (cámara)",
+   "ruta": "/videos/subir?variante=negado",
+   "archivo": "234-r20-subir-video-permiso-negado-camara.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Permiso negado (galería)",
+   "ruta": "/videos/subir?variante=negado-galeria",
+   "archivo": "235-r20-subir-video-permiso-negado-galeria.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Grabando",
+   "ruta": "/videos/subir?variante=camara",
+   "archivo": "236-r20-subir-video-grabando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20e",
+   "nombre": "Subir video · Subiendo",
+   "ruta": "/videos/subir?variante=subiendo",
+   "archivo": "237-r20e-subir-video-subiendo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Subida fallida",
+   "ruta": "/videos/subir?variante=fallida",
+   "archivo": "238-r20-subir-video-subida-fallida.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Revisión previa en curso",
+   "ruta": "/videos/subir?variante=revision-curso",
+   "archivo": "239-r20-subir-video-revision-previa-en-curso.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20f",
+   "nombre": "Subir video · Revisión previa con 2 observaciones",
+   "ruta": "/videos/subir?variante=observaciones",
+   "archivo": "240-r20f-subir-video-revision-previa-con-2-observaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20h",
+   "nombre": "Subir video · Confirmar cambio de texto",
+   "ruta": "/videos/subir?variante=confirmar-texto",
+   "archivo": "241-r20h-subir-video-confirmar-cambio-de-texto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Revisión previa sin observaciones",
+   "ruta": "/videos/subir?variante=sin-observaciones",
+   "archivo": "242-r20-subir-video-revision-previa-sin-observaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20i",
+   "nombre": "Subir video · Detalles del video",
+   "ruta": "/videos/subir?variante=detalles",
+   "archivo": "243-r20i-subir-video-detalles-del-video.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · ¿Enviar con cosas por revisar?",
+   "ruta": "/videos/subir?variante=enviar-con-observaciones",
+   "archivo": "244-r20-subir-video-enviar-con-cosas-por-revisar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas: vertical, rifa en venta, premio real, adultos, fec"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20k",
+   "nombre": "Subir video · Enviado",
+   "ruta": "/videos/subir?variante=enviado",
+   "archivo": "245-r20k-subir-video-enviado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Reglas: vertical, rifa en venta, premio real, adultos, fecha y precio."
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Sin rifas en venta",
+   "ruta": "/videos/subir?variante=sin-rifas",
+   "archivo": "246-r20-subir-video-sin-rifas-en-venta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Video horizontal",
+   "ruta": "/videos/subir?variante=error-horizontal",
+   "archivo": "247-r20-subir-video-video-horizontal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Video largo",
+   "ruta": "/videos/subir?variante=error-largo",
+   "archivo": "248-r20-subir-video-video-largo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Video corto",
+   "ruta": "/videos/subir?variante=error-corto",
+   "archivo": "249-r20-subir-video-video-corto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Video pesado",
+   "ruta": "/videos/subir?variante=error-pesado",
+   "archivo": "250-r20-subir-video-video-pesado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Formato que no se lee",
+   "ruta": "/videos/subir?variante=error-formato",
+   "archivo": "251-r20-subir-video-formato-que-no-se-lee.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · Todas las reglas",
+   "ruta": "/videos/subir?variante=reglas",
+   "archivo": "252-r20-subir-video-todas-las-reglas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R20",
+   "nombre": "Subir video · ¿Descartar este video?",
+   "ruta": "/videos/subir?variante=salir",
+   "archivo": "253-r20-subir-video-descartar-este-video.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Nuevo video Reglas para que publiquemos tu video Lo revisa una persona"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21a",
+   "nombre": "Mis videos · Normal",
+   "ruta": "/videos",
+   "archivo": "254-r21a-mis-videos-normal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos Noviembre de 2026 · videos publicados 18.382 vistas 444 gua"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Cargando",
+   "ruta": "/videos?variante=cargando",
+   "archivo": "255-r21-mis-videos-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos Noviembre de 2026 · videos publicados Todos En revisión Pub"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21d",
+   "nombre": "Mis videos · Vacío",
+   "ruta": "/videos?variante=vacio",
+   "archivo": "256-r21d-mis-videos-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos Aún no tienes videos Los videos cortos ayudan a que los com"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Vacío sin rifa en venta",
+   "ruta": "/videos?variante=vacio-sin-rifa",
+   "archivo": "257-r21-mis-videos-vacio-sin-rifa-en-venta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos Aún no tienes videos Para subir un video necesitas una rifa"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Filtro sin resultados",
+   "ruta": "/videos?variante=filtro-vacio",
+   "archivo": "258-r21-mis-videos-filtro-sin-resultados.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos Noviembre de 2026 · videos publicados 18.382 vistas 444 gua"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Error de carga",
+   "ruta": "/videos?variante=error",
+   "archivo": "259-r21-mis-videos-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mis videos No pudimos cargar esto No pudimos cargar tus videos. Revisa"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Detalle (publicado)",
+   "ruta": "/videos/VD-00218",
+   "archivo": "260-r21-mis-videos-detalle-publicado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Video Autorizada · Res. 0000 de 2026 Juega con responsabilidad · +18 ·"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · Detalle (rechazado)",
+   "ruta": "/videos/VD-00215",
+   "archivo": "261-r21-mis-videos-detalle-rechazado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Video Autorizada · Res. 0000 de 2026 Juega con responsabilidad · +18 ·"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R21",
+   "nombre": "Mis videos · ¿Retirar este video?",
+   "ruta": "/videos/VD-00218?variante=retirar",
+   "archivo": "262-r21-mis-videos-retirar-este-video.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Video Autorizada · Res. 0000 de 2026 Juega con responsabilidad · +18 ·"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22a",
+   "nombre": "Mensajes · Normal",
+   "ruta": "/mensajes",
+   "archivo": "263-r22a-mensajes-normal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22b",
+   "nombre": "Mensajes · Fila deslizada",
+   "ruta": "/mensajes?variante=deslizada",
+   "archivo": "264-r22b-mensajes-fila-deslizada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Permiso de notificaciones",
+   "ruta": "/mensajes?variante=permiso",
+   "archivo": "265-r22-mensajes-permiso-de-notificaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Notificaciones negadas",
+   "ruta": "/mensajes?variante=negado",
+   "archivo": "266-r22-mensajes-notificaciones-negadas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Cargando",
+   "ruta": "/mensajes?variante=cargando",
+   "archivo": "267-r22-mensajes-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Vacío",
+   "ruta": "/mensajes?variante=vacio",
+   "archivo": "268-r22-mensajes-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Filtro Grupos",
+   "ruta": "/mensajes?variante=grupos",
+   "archivo": "269-r22-mensajes-filtro-grupos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Búsqueda sin resultados",
+   "ruta": "/mensajes?variante=busqueda",
+   "archivo": "270-r22-mensajes-busqueda-sin-resultados.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Sin preguntas pendientes",
+   "ruta": "/mensajes?variante=sin-preguntas",
+   "archivo": "271-r22-mensajes-sin-preguntas-pendientes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Sin conexión",
+   "ruta": "/mensajes?variante=sin-conexion",
+   "archivo": "272-r22-mensajes-sin-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Sin conexión. Te mostramos lo último que cargamos. Asistente "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Error de carga",
+   "ruta": "/mensajes?variante=error",
+   "archivo": "273-r22-mensajes-error-de-carga.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes No pudimos cargar esto No pudimos cargar tus mensajes. Revisa"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R22",
+   "nombre": "Mensajes · Menú",
+   "ruta": "/mensajes?variante=menu",
+   "archivo": "274-r22-mensajes-menu.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Mensajes Asistente de Clover Inteligencia artificial Te ayudo con tus "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23a",
+   "nombre": "Conversación · Normal con sugerencias",
+   "ruta": "/mensajes/CV-laura",
+   "archivo": "275-r23a-conversacion-normal-con-sugerencias.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23d",
+   "nombre": "Conversación · Sugerencia en el compositor",
+   "ruta": "/mensajes/CV-laura?variante=sugerencia",
+   "archivo": "276-r23d-conversacion-sugerencia-en-el-compositor.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Sugerencias cargando",
+   "ruta": "/mensajes/CV-laura?variante=sugerencias-cargando",
+   "archivo": "277-r23-conversacion-sugerencias-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23e",
+   "nombre": "Conversación · Teléfono antes de enviar",
+   "ruta": "/mensajes/CV-laura?variante=telefono",
+   "archivo": "278-r23e-conversacion-telefono-antes-de-enviar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23f",
+   "nombre": "Conversación · Teléfono bloqueado al enviar",
+   "ruta": "/mensajes/CV-laura?variante=bloqueado-envio",
+   "archivo": "279-r23f-conversacion-telefono-bloqueado-al-enviar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Error al enviar",
+   "ruta": "/mensajes/CV-laura?variante=error-envio",
+   "archivo": "280-r23-conversacion-error-al-enviar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23g",
+   "nombre": "Conversación · Reportar",
+   "ruta": "/mensajes/CV-laura?variante=reportar",
+   "archivo": "281-r23g-conversacion-reportar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Reporte recibido",
+   "ruta": "/mensajes/CV-laura?variante=reporte-enviado",
+   "archivo": "282-r23-conversacion-reporte-recibido.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · ¿Bloquear?",
+   "ruta": "/mensajes/CV-laura?variante=bloquear",
+   "archivo": "283-r23-conversacion-bloquear.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Bloqueada",
+   "ruta": "/mensajes/CV-laura?variante=bloqueada",
+   "archivo": "284-r23-conversacion-bloqueada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Te bloqueó el comprador",
+   "ruta": "/mensajes/CV-laura?variante=te-bloqueo",
+   "archivo": "285-r23-conversacion-te-bloqueo-el-comprador.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Respuesta automática que no supo",
+   "ruta": "/mensajes/CV-laura?variante=no-supo",
+   "archivo": "286-r23-conversacion-respuesta-automatica-que-no-supo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r Compradora · 1 boleto de esta rifa Moto Yamaha MT-03 2027 $ 80"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Cargando",
+   "ruta": "/mensajes/CV-laura?variante=cargando",
+   "archivo": "287-r23-conversacion-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real laura.r"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Respuesta automática (diana.s)",
+   "ruta": "/mensajes/CV-diana",
+   "archivo": "288-r23-conversacion-respuesta-automatica-diana-s.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real diana.s Compra en esta rifa Moto Yamaha MT-03 2027 $ 80.000 · 640 de 1"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R23",
+   "nombre": "Conversación · Chat del grupo",
+   "ruta": "/mensajes/CV-moteros",
+   "archivo": "289-r23-conversacion-chat-del-grupo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Moteros del Valle Grupo · 248 miembros Moto Yamaha MT-03 2027 $ 80.000"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24a",
+   "nombre": "Canal de la rifa · Normal",
+   "ruta": "/mensajes/canal/RF-00142",
+   "archivo": "290-r24a-canal-de-la-rifa-normal.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24b",
+   "nombre": "Canal de la rifa · Borrador del asistente",
+   "ruta": "/mensajes/canal/RF-00142?variante=borrador",
+   "archivo": "291-r24b-canal-de-la-rifa-borrador-del-asistente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24c",
+   "nombre": "Canal de la rifa · Confirmar publicación",
+   "ruta": "/mensajes/canal/RF-00142?variante=confirmar",
+   "archivo": "292-r24c-canal-de-la-rifa-confirmar-publicacion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Revisión previa del asistente",
+   "ruta": "/mensajes/canal/RF-00142?variante=revision",
+   "archivo": "293-r24-canal-de-la-rifa-revision-previa-del-asistente.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Teléfono en la novedad",
+   "ruta": "/mensajes/canal/RF-00142?variante=telefono",
+   "archivo": "294-r24-canal-de-la-rifa-telefono-en-la-novedad.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Escribiendo con foto",
+   "ruta": "/mensajes/canal/RF-00142?variante=foto",
+   "archivo": "295-r24-canal-de-la-rifa-escribiendo-con-foto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Vacío",
+   "ruta": "/mensajes/canal/RF-00142?variante=vacio",
+   "archivo": "296-r24-canal-de-la-rifa-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · ¿Borrar esta novedad?",
+   "ruta": "/mensajes/canal/RF-00142?variante=borrar",
+   "archivo": "297-r24-canal-de-la-rifa-borrar-esta-novedad.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Ventas cerradas",
+   "ruta": "/mensajes/canal/RF-00142?variante=ventas-cerradas",
+   "archivo": "298-r24-canal-de-la-rifa-ventas-cerradas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R24",
+   "nombre": "Canal de la rifa · Liquidada",
+   "ruta": "/mensajes/canal/RF-00142?variante=cerrado",
+   "archivo": "299-r24-canal-de-la-rifa-liquidada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Canal de la rifa Moto Yamaha MT-03 2027 Moto Yamaha MT-03 2027 $ 80.00"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25a",
+   "nombre": "Grupos · Lista",
+   "ruta": "/cuenta/grupos",
+   "archivo": "300-r25a-grupos-lista.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Grupos para conversar con tus seguidores. Las ventas y los pago"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25b",
+   "nombre": "Grupos · Vacío",
+   "ruta": "/cuenta/grupos?variante=vacio",
+   "archivo": "301-r25b-grupos-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Aún no tienes grupos Crea un grupo para conversar con tus segui"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25",
+   "nombre": "Grupos · Crear un grupo (hoja)",
+   "ruta": "/cuenta/grupos?variante=crear",
+   "archivo": "302-r25-grupos-crear-un-grupo-hoja.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Grupos para conversar con tus seguidores. Las ventas y los pago"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25",
+   "nombre": "Grupos · Invita a tu grupo",
+   "ruta": "/cuenta/grupos?variante=invitar",
+   "archivo": "303-r25-grupos-invita-a-tu-grupo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Grupos para conversar con tus seguidores. Las ventas y los pago"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25",
+   "nombre": "Grupos · Límite",
+   "ruta": "/cuenta/grupos?variante=limite",
+   "archivo": "304-r25-grupos-limite.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Grupos para conversar con tus seguidores. Las ventas y los pago"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25",
+   "nombre": "Grupos · Fila deslizada",
+   "ruta": "/cuenta/grupos?variante=deslizada",
+   "archivo": "305-r25-grupos-fila-deslizada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos Grupos para conversar con tus seguidores. Las ventas y los pago"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R25",
+   "nombre": "Grupos · Cargando",
+   "ruta": "/cuenta/grupos?variante=cargando",
+   "archivo": "306-r25-grupos-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Grupos"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26a",
+   "nombre": "Preguntas · Pendientes",
+   "ruta": "/mensajes/preguntas",
+   "archivo": "307-r26a-preguntas-pendientes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas Pendientes 4 Respondidas 23 Moto Yamaha MT-03 2027 Las pregu"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26b",
+   "nombre": "Preguntas · Respondiendo",
+   "ruta": "/mensajes/preguntas?variante=respondiendo",
+   "archivo": "308-r26b-preguntas-respondiendo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas karen.h 28/11/2026 ¿Qué pasa si no se venden todos los bolet"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26c",
+   "nombre": "Preguntas · Sugerencia en el compositor",
+   "ruta": "/mensajes/preguntas?variante=sugerencia",
+   "archivo": "309-r26c-preguntas-sugerencia-en-el-compositor.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas karen.h 28/11/2026 ¿Qué pasa si no se venden todos los bolet"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · Sugerencia cargando",
+   "ruta": "/mensajes/preguntas?variante=sugerencia-cargando",
+   "archivo": "310-r26-preguntas-sugerencia-cargando.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas karen.h 28/11/2026 ¿Qué pasa si no se venden todos los bolet"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · ¿Publicar tu respuesta?",
+   "ruta": "/mensajes/preguntas?variante=confirmar",
+   "archivo": "311-r26-preguntas-publicar-tu-respuesta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas karen.h 28/11/2026 ¿Qué pasa si no se venden todos los bolet"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · Revisión del asistente (promesa)",
+   "ruta": "/mensajes/preguntas?variante=promesa",
+   "archivo": "312-r26-preguntas-revision-del-asistente-promesa.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas karen.h 28/11/2026 ¿Qué pasa si no se venden todos los bolet"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · Respondidas",
+   "ruta": "/mensajes/preguntas?variante=respondidas",
+   "archivo": "313-r26-preguntas-respondidas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas Pendientes 4 Respondidas 23 Moto Yamaha MT-03 2027 Las pregu"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · Vacío de pendientes",
+   "ruta": "/mensajes/preguntas?variante=vacio",
+   "archivo": "314-r26-preguntas-vacio-de-pendientes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas Pendientes 0 Respondidas 23 Moto Yamaha MT-03 2027 Las pregu"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R26",
+   "nombre": "Preguntas · ¿Ocultar esta pregunta?",
+   "ruta": "/mensajes/preguntas?variante=ocultar",
+   "archivo": "315-r26-preguntas-ocultar-esta-pregunta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Preguntas Pendientes 4 Respondidas 23 Moto Yamaha MT-03 2027 Las pregu"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27a",
+   "nombre": "Asistente · Primera vez",
+   "ruta": "/mensajes/asistente",
+   "archivo": "316-r27a-asistente-primera-vez.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27b",
+   "nombre": "Asistente · Regla del 40 %",
+   "ruta": "/mensajes/asistente?variante=regla",
+   "archivo": "317-r27b-asistente-regla-del-40.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27c",
+   "nombre": "Asistente · Descripción sugerida",
+   "ruta": "/mensajes/asistente?variante=descripcion",
+   "archivo": "318-r27c-asistente-descripcion-sugerida.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27d",
+   "nombre": "Asistente · Confirmar cambio de descripción",
+   "ruta": "/mensajes/asistente?variante=confirmar-descripcion",
+   "archivo": "319-r27d-asistente-confirmar-cambio-de-descripcion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Descripción aplicada",
+   "ruta": "/mensajes/asistente?variante=aplicado",
+   "archivo": "320-r27-asistente-descripcion-aplicada.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27e",
+   "nombre": "Asistente · Factura leída",
+   "ruta": "/mensajes/asistente?variante=factura",
+   "archivo": "321-r27e-asistente-factura-leida.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · ¿Llenar el paso Evidencias?",
+   "ruta": "/mensajes/asistente?variante=confirmar-factura",
+   "archivo": "322-r27-asistente-llenar-el-paso-evidencias.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27g",
+   "nombre": "Asistente · Lista de pendientes",
+   "ruta": "/mensajes/asistente?variante=pendientes",
+   "archivo": "323-r27g-asistente-lista-de-pendientes.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Escribiendo",
+   "ruta": "/mensajes/asistente?variante=escribiendo",
+   "archivo": "324-r27-asistente-escribiendo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Leyendo un archivo",
+   "ruta": "/mensajes/asistente?variante=leyendo",
+   "archivo": "325-r27-asistente-leyendo-un-archivo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · No puede leer el archivo",
+   "ruta": "/mensajes/asistente?variante=no-lee",
+   "archivo": "326-r27-asistente-no-puede-leer-el-archivo.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Pedido fuera de las reglas",
+   "ruta": "/mensajes/asistente?variante=fuera",
+   "archivo": "327-r27-asistente-pedido-fuera-de-las-reglas.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Pregunta que no sabe",
+   "ruta": "/mensajes/asistente?variante=no-sabe",
+   "archivo": "328-r27-asistente-pregunta-que-no-sabe.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Error de conexión",
+   "ruta": "/mensajes/asistente?variante=error",
+   "archivo": "329-r27-asistente-error-de-conexion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · ¿Borrar la conversación?",
+   "ruta": "/mensajes/asistente?variante=borrar",
+   "archivo": "330-r27-asistente-borrar-la-conversacion.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Cómo funciona",
+   "ruta": "/mensajes/asistente?variante=como-funciona",
+   "archivo": "331-r27-asistente-como-funciona.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Creando: Moto Yamaha MT-03"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Videos · Primera vez",
+   "ruta": "/mensajes/asistente?contexto=video",
+   "archivo": "332-r27-asistente-videos-primera-vez.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Nuevo video: Moto Yamaha M"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27i",
+   "nombre": "Asistente · Guion de 30 segundos",
+   "ruta": "/mensajes/asistente?contexto=video&variante=guion",
+   "archivo": "333-r27i-asistente-guion-de-30-segundos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Nuevo video: Moto Yamaha M"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · ¿Poner el guion como texto?",
+   "ruta": "/mensajes/asistente?contexto=video&variante=confirmar-guion",
+   "archivo": "334-r27-asistente-poner-el-guion-como-texto.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Nuevo video: Moto Yamaha M"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Subtítulos",
+   "ruta": "/mensajes/asistente?contexto=video&variante=subtitulos",
+   "archivo": "335-r27-asistente-subtitulos.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Nuevo video: Moto Yamaha M"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R27",
+   "nombre": "Asistente · Revisión previa del video",
+   "ruta": "/mensajes/asistente?contexto=video&variante=revision",
+   "archivo": "336-r27-asistente-revision-previa-del-video.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Asistente de Clover Inteligencia artificial Nuevo video: Moto Yamaha M"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28a",
+   "nombre": "Respuestas automáticas · Sin cambios",
+   "ruta": "/cuenta/respuestas-automaticas",
+   "archivo": "337-r28a-respuestas-automaticas-sin-cambios.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Cambios sin guardar",
+   "ruta": "/cuenta/respuestas-automaticas?variante=cambios",
+   "archivo": "338-r28-respuestas-automaticas-cambios-sin-guardar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28e",
+   "nombre": "Respuestas automáticas · Activar por primera vez",
+   "ruta": "/cuenta/respuestas-automaticas?variante=primera-vez",
+   "archivo": "339-r28e-respuestas-automaticas-activar-por-primera-vez.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Guardado",
+   "ruta": "/cuenta/respuestas-automaticas?variante=guardado",
+   "archivo": "340-r28-respuestas-automaticas-guardado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Desactivado",
+   "ruta": "/cuenta/respuestas-automaticas?variante=desactivado",
+   "archivo": "341-r28-respuestas-automaticas-desactivado.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Ningún tema",
+   "ruta": "/cuenta/respuestas-automaticas?variante=sin-temas",
+   "archivo": "342-r28-respuestas-automaticas-ningun-tema.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Sin rifas en venta",
+   "ruta": "/cuenta/respuestas-automaticas?variante=sin-rifas",
+   "archivo": "343-r28-respuestas-automaticas-sin-rifas-en-venta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Las respuestas automáticas funcionan con rifas "
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Registro vacío",
+   "ruta": "/cuenta/respuestas-automaticas?variante=registro-vacio",
+   "archivo": "344-r28-respuestas-automaticas-registro-vacio.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · Reportar una respuesta",
+   "ruta": "/cuenta/respuestas-automaticas?variante=reportar",
+   "archivo": "345-r28-respuestas-automaticas-reportar-una-respuesta.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "R28",
+   "nombre": "Respuestas automáticas · ¿Salir sin guardar?",
+   "ruta": "/cuenta/respuestas-automaticas?variante=salir",
+   "archivo": "346-r28-respuestas-automaticas-salir-sin-guardar.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Respuestas automáticas Cuando no alcanzas a responder, el Asistente de"
+  },
+  {
+   "flujo": "f7",
+   "codigo": "Ajustes",
+   "nombre": "Notificaciones",
+   "ruta": "/cuenta/notificaciones",
+   "archivo": "347-ajustes-notificaciones.png",
+   "desborde": 0,
+   "errores": [],
+   "inicio": "ENSAYO Entorno de ensayo · Ninguna compra es real Notificaciones Te avisamos de mensajes de compradores, preguntas nueva"
+  }
+ ],
+ "mesas": [
+  {
+   "id": "R01a",
+   "titulo": "R1 · Bienvenida y requisitos · Arriba"
+  },
+  {
+   "id": "R01b",
+   "titulo": "R1 · Bienvenida y requisitos · Desplazada: reglas 3 a 6"
+  },
+  {
+   "id": "R01c",
+   "titulo": "R1 · Bienvenida y requisitos · Desplazada: ejemplo y Ten a mano"
+  },
+  {
+   "id": "R01d",
+   "titulo": "R1 · Bienvenida y requisitos · Modo lectura"
+  },
+  {
+   "id": "R02a",
+   "titulo": "R2 · Registro · Normal: persona jurídica"
+  },
+  {
+   "id": "R02b",
+   "titulo": "R2 · Registro · Desplazada: datos de la empresa"
+  },
+  {
+   "id": "R02c",
+   "titulo": "R2 · Registro · Error: datos faltantes"
+  },
+  {
+   "id": "R02d",
+   "titulo": "R2 · Registro · Hoja: sube el certificado"
+  },
+  {
+   "id": "R02e",
+   "titulo": "R2.1 · Código de verificación · Teclado abierto"
+  },
+  {
+   "id": "R02f",
+   "titulo": "R2.1 · Código de verificación · Error: código incorrecto"
+  },
+  {
+   "id": "R03a",
+   "titulo": "R3 · Verificación de identidad · Resumen de pasos"
+  },
+  {
+   "id": "R03b",
+   "titulo": "R3 · Verificación de identidad · Resumen: todo listo"
+  },
+  {
+   "id": "R03c",
+   "titulo": "R3 · Verificación de identidad · Permiso de cámara: pantalla previa"
+  },
+  {
+   "id": "R03d",
+   "titulo": "R3 · Verificación de identidad · Permiso de cámara: diálogo del sistema"
+  },
+  {
+   "id": "R03e",
+   "titulo": "R3 · Verificación de identidad · Permiso de cámara: negado"
+  },
+  {
+   "id": "R03f",
+   "titulo": "R3 · Verificación de identidad · Cédula: frente · Capturando"
+  },
+  {
+   "id": "R03g",
+   "titulo": "R3 · Verificación de identidad · Cédula: frente · Detectada"
+  },
+  {
+   "id": "R03h",
+   "titulo": "R3 · Verificación de identidad · Cédula: frente · Error: foto borrosa"
+  },
+  {
+   "id": "R03i",
+   "titulo": "R3 · Verificación de identidad · Autorización biométrica: sin marcar"
+  },
+  {
+   "id": "R03j",
+   "titulo": "R3 · Verificación de identidad · Selfie: capturando"
+  },
+  {
+   "id": "R04a",
+   "titulo": "R4 · Estado de la verificación · Aprobada"
+  },
+  {
+   "id": "R04b",
+   "titulo": "R4 · Estado de la verificación · En revisión manual"
+  },
+  {
+   "id": "R04c",
+   "titulo": "R4 · Estado de la verificación · En revisión manual: permiso de notificaciones"
+  },
+  {
+   "id": "R04d",
+   "titulo": "R4 · Estado de la verificación · Rechazada"
+  },
+  {
+   "id": "R05a",
+   "titulo": "R5 · Datos bancarios · Normal"
+  },
+  {
+   "id": "R05b",
+   "titulo": "R5 · Datos bancarios · Error: el titular no coincide"
+  },
+  {
+   "id": "R06a",
+   "titulo": "R6 · Inicio · Hoy 30/11/2026"
+  },
+  {
+   "id": "R06b",
+   "titulo": "R6 · Inicio · Desplazada: rifa activa y pendientes"
+  },
+  {
+   "id": "R06c",
+   "titulo": "R6 · Inicio · Vacío: rifador nuevo"
+  },
+  {
+   "id": "R06d",
+   "titulo": "R6 · Inicio · Sin cupo mensual"
+  },
+  {
+   "id": "R07a",
+   "titulo": "R7 · Premio · Normal, con fotos subidas"
+  },
+  {
+   "id": "R07b",
+   "titulo": "R7 · Premio · Permiso de fotos · Pantalla previa"
+  },
+  {
+   "id": "R07c",
+   "titulo": "R7 · Premio · Permiso de fotos · Diálogo del sistema"
+  },
+  {
+   "id": "R07d",
+   "titulo": "R7 · Premio · Hoja «Categoría del premio»"
+  },
+  {
+   "id": "R08a",
+   "titulo": "R8 · Números y precio · Normal"
+  },
+  {
+   "id": "R08b",
+   "titulo": "R8 · Números y precio · Teclado abierto"
+  },
+  {
+   "id": "R08c",
+   "titulo": "R8 · Números y precio · Incumple el 40 %"
+  },
+  {
+   "id": "R08d",
+   "titulo": "R8 · Números y precio · Hoja «Cómo se calcula» · Si vendes el 60 %"
+  },
+  {
+   "id": "R09a",
+   "titulo": "R9 · Sorteo · Fecha elegida (enero 2027)"
+  },
+  {
+   "id": "R09b",
+   "titulo": "R9 · Sorteo · Sin fecha (diciembre 2026)"
+  },
+  {
+   "id": "R09c",
+   "titulo": "R9 · Sorteo · Hoja «Elige la lotería»"
+  },
+  {
+   "id": "R10a",
+   "titulo": "R10 · Evidencias · Factura leída por el asistente, prueba subiendo 62 %"
+  },
+  {
+   "id": "R10b",
+   "titulo": "R10 · Evidencias · Archivo ilegible"
+  },
+  {
+   "id": "R11a",
+   "titulo": "R11 · Póliza · Cotización con la aseguradora aliada"
+  },
+  {
+   "id": "R11b",
+   "titulo": "R11 · Póliza · Póliza propia con error de cobertura"
+  },
+  {
+   "id": "R12a",
+   "titulo": "R12 · Resumen y pagos · Listo para pagar"
+  },
+  {
+   "id": "R12b",
+   "titulo": "R12 · Resumen y pagos · Hoja «Elige cómo pagar»"
+  },
+  {
+   "id": "R12c",
+   "titulo": "R12 · Resumen y pagos · Hoja de la pasarela de pagos"
+  },
+  {
+   "id": "R12d",
+   "titulo": "R12 · Resumen y pagos · Pagando"
+  },
+  {
+   "id": "R12e",
+   "titulo": "R12 · Resumen y pagos · Enviado a revisión"
+  },
+  {
+   "id": "R13a",
+   "titulo": "R13 · Estado de la revisión · En revisión"
+  },
+  {
+   "id": "R13b",
+   "titulo": "R13 · Estado de la revisión · Con observaciones"
+  },
+  {
+   "id": "R13c",
+   "titulo": "R13 · Estado de la revisión · Autorizada"
+  },
+  {
+   "id": "R13d",
+   "titulo": "R13 · Estado de la revisión · Hoja «¿Publicar la rifa?»"
+  },
+  {
+   "id": "R14a",
+   "titulo": "R14 · Panel de la rifa · En vivo"
+  },
+  {
+   "id": "R14b",
+   "titulo": "R14 · Panel de la rifa · En vivo, desplazada a garantías"
+  },
+  {
+   "id": "R14c",
+   "titulo": "R14 · Panel de la rifa · En vivo, desplazada al mapa de números"
+  },
+  {
+   "id": "R14d",
+   "titulo": "R14 · Panel de la rifa · En vivo, desplazada a compradores"
+  },
+  {
+   "id": "R14e",
+   "titulo": "R14 · Panel de la rifa · En vivo, desplazada a compartir"
+  },
+  {
+   "id": "R14f",
+   "titulo": "R14 · Panel de la rifa · Enlace copiado"
+  },
+  {
+   "id": "R14g",
+   "titulo": "R14 · Panel de la rifa · Bloque 0400 a 0499 abierto"
+  },
+  {
+   "id": "R14h",
+   "titulo": "R14 · Panel de la rifa · Sin ventas aún"
+  },
+  {
+   "id": "R14i",
+   "titulo": "R14 · Panel de la rifa · Sin ventas aún, desplazada a compradores"
+  },
+  {
+   "id": "R15a",
+   "titulo": "R15 · Sorteo y resultado · Ventas cerradas"
+  },
+  {
+   "id": "R15b",
+   "titulo": "R15 · Sorteo y resultado · Ventas cerradas, desplazada al reporte previo"
+  },
+  {
+   "id": "R15c",
+   "titulo": "R15 · Sorteo y resultado · Resultado publicado"
+  },
+  {
+   "id": "R15d",
+   "titulo": "R15 · Sorteo y resultado · Resultado publicado, desplazada a la evidencia"
+  },
+  {
+   "id": "R15e",
+   "titulo": "R15 · Sorteo y resultado · Verificando al ganador"
+  },
+  {
+   "id": "R15f",
+   "titulo": "R15 · Sorteo y resultado · Ganador verificado"
+  },
+  {
+   "id": "R15g",
+   "titulo": "R15 · Sorteo y resultado · Ganador verificado, desplazada a la verificación"
+  },
+  {
+   "id": "R16a",
+   "titulo": "R16 · Entrega del premio · Pendiente"
+  },
+  {
+   "id": "R16b",
+   "titulo": "R16 · Entrega del premio · Pendiente, desplazada a los datos de la entrega"
+  },
+  {
+   "id": "R16c",
+   "titulo": "R16 · Entrega del premio · En curso, acta de entrega"
+  },
+  {
+   "id": "R16d",
+   "titulo": "R16 · Entrega del premio · En curso, fotos y firmas"
+  },
+  {
+   "id": "R16e",
+   "titulo": "R16 · Entrega del premio · En curso, declaración jurada"
+  },
+  {
+   "id": "R16f",
+   "titulo": "R16 · Entrega del premio · Hoja de firma"
+  },
+  {
+   "id": "R16g",
+   "titulo": "R16 · Entrega del premio · Registrada, esperando validación"
+  },
+  {
+   "id": "R16h",
+   "titulo": "R16 · Entrega del premio · Registrada, acta en solo lectura"
+  },
+  {
+   "id": "R17a",
+   "titulo": "R17 · Liquidación · Transferido"
+  },
+  {
+   "id": "R17b",
+   "titulo": "R17 · Liquidación · Transferido, desplazada al desglose"
+  },
+  {
+   "id": "R17c",
+   "titulo": "R17 · Liquidación · Transferido, desplazada a tu resultado"
+  },
+  {
+   "id": "R17d",
+   "titulo": "R17 · Liquidación · Transferido, desplazada al estado del desembolso"
+  },
+  {
+   "id": "R17e",
+   "titulo": "R17 · Liquidación · Comprobante de transferencia"
+  },
+  {
+   "id": "R18a",
+   "titulo": "R18 · Historial y cuenta · Rifas"
+  },
+  {
+   "id": "R18b",
+   "titulo": "R18 · Historial y cuenta · Rifas, desplazada a anteriores"
+  },
+  {
+   "id": "R18c",
+   "titulo": "R18 · Historial y cuenta · Documentos"
+  },
+  {
+   "id": "R18d",
+   "titulo": "R18 · Historial y cuenta · Soporte"
+  },
+  {
+   "id": "R19a",
+   "titulo": "R19 · Perfil público · Sin cambios"
+  },
+  {
+   "id": "R19b",
+   "titulo": "R19 · Perfil público · Lo pone Clover"
+  },
+  {
+   "id": "R19c",
+   "titulo": "R19 · Perfil público · Vista previa"
+  },
+  {
+   "id": "R19d",
+   "titulo": "R19 · Perfil público · Descripción con teléfono"
+  },
+  {
+   "id": "R19e",
+   "titulo": "R19 · Perfil público · Vista previa a pantalla completa"
+  },
+  {
+   "id": "R20a",
+   "titulo": "R20 · Subir video · Eligiendo"
+  },
+  {
+   "id": "R20b",
+   "titulo": "R20 · Subir video · Eligiendo desplazada"
+  },
+  {
+   "id": "R20c",
+   "titulo": "R20 · Subir video · Permiso de cámara y micrófono"
+  },
+  {
+   "id": "R20d",
+   "titulo": "R20 · Subir video · Diálogo del sistema"
+  },
+  {
+   "id": "R20e",
+   "titulo": "R20 · Subir video · Subiendo"
+  },
+  {
+   "id": "R20f",
+   "titulo": "R20 · Subir video · Revisión previa con 2 observaciones"
+  },
+  {
+   "id": "R20g",
+   "titulo": "R20 · Subir video · Revisión previa desplazada"
+  },
+  {
+   "id": "R20h",
+   "titulo": "R20 · Subir video · Confirmar cambio de texto"
+  },
+  {
+   "id": "R20i",
+   "titulo": "R20 · Subir video · Detalles del video"
+  },
+  {
+   "id": "R20j",
+   "titulo": "R20 · Subir video · Detalles del video desplazada"
+  },
+  {
+   "id": "R20k",
+   "titulo": "R20 · Subir video · Enviado"
+  },
+  {
+   "id": "R21a",
+   "titulo": "R21 · Mis videos · Normal"
+  },
+  {
+   "id": "R21b",
+   "titulo": "R21 · Mis videos · Desplazada"
+  },
+  {
+   "id": "R21c",
+   "titulo": "R21 · Mis videos · Desplazada hasta el final"
+  },
+  {
+   "id": "R21d",
+   "titulo": "R21 · Mis videos · Vacío"
+  },
+  {
+   "id": "R22a",
+   "titulo": "R22 · Mensajes · Normal"
+  },
+  {
+   "id": "R22b",
+   "titulo": "R22 · Mensajes · Fila deslizada"
+  },
+  {
+   "id": "R23a",
+   "titulo": "R23 · Conversación con comprador · Respuesta automática"
+  },
+  {
+   "id": "R23b",
+   "titulo": "R23 · Conversación con comprador · Teléfono y enlace bloqueados"
+  },
+  {
+   "id": "R23c",
+   "titulo": "R23 · Conversación con comprador · Normal con teclado"
+  },
+  {
+   "id": "R23d",
+   "titulo": "R23 · Conversación con comprador · Sugerencia en el compositor"
+  },
+  {
+   "id": "R23e",
+   "titulo": "R23 · Conversación con comprador · Teléfono antes de enviar"
+  },
+  {
+   "id": "R23f",
+   "titulo": "R23 · Conversación con comprador · Teléfono bloqueado al enviar"
+  },
+  {
+   "id": "R23g",
+   "titulo": "R23 · Conversación con comprador · Reportar"
+  },
+  {
+   "id": "R24a",
+   "titulo": "R24 · Canal de la rifa · Normal"
+  },
+  {
+   "id": "R24b",
+   "titulo": "R24 · Canal de la rifa · Borrador del asistente con teclado"
+  },
+  {
+   "id": "R24c",
+   "titulo": "R24 · Canal de la rifa · Confirmar publicación"
+  },
+  {
+   "id": "R25a",
+   "titulo": "R25 · Grupos · Lista"
+  },
+  {
+   "id": "R25b",
+   "titulo": "R25 · Grupos · Vacío"
+  },
+  {
+   "id": "R26a",
+   "titulo": "R26 · Preguntas de sus rifas · Pendientes"
+  },
+  {
+   "id": "R26b",
+   "titulo": "R26 · Preguntas de sus rifas · Respondiendo con teclado"
+  },
+  {
+   "id": "R26c",
+   "titulo": "R26 · Preguntas de sus rifas · Sugerencia en el compositor"
+  },
+  {
+   "id": "R27a",
+   "titulo": "R27 · Asistente del rifador · Primera vez"
+  },
+  {
+   "id": "R27b",
+   "titulo": "R27 · Asistente del rifador · Regla del 40 %"
+  },
+  {
+   "id": "R27c",
+   "titulo": "R27 · Asistente del rifador · Descripción sugerida"
+  },
+  {
+   "id": "R27d",
+   "titulo": "R27 · Asistente del rifador · Confirmar cambio de descripción"
+  },
+  {
+   "id": "R27e",
+   "titulo": "R27 · Asistente del rifador · Factura leída"
+  },
+  {
+   "id": "R27f",
+   "titulo": "R27 · Asistente del rifador · Factura leída desplazada"
+  },
+  {
+   "id": "R27g",
+   "titulo": "R27 · Asistente del rifador · Lista de pendientes"
+  },
+  {
+   "id": "R27h",
+   "titulo": "R27 · Asistente del rifador · Lista de pendientes desplazada"
+  },
+  {
+   "id": "R27i",
+   "titulo": "R27 · Asistente del rifador · Guion de 30 segundos"
+  },
+  {
+   "id": "R27j",
+   "titulo": "R27 · Asistente del rifador · Guion de 30 segundos desplazado"
+  },
+  {
+   "id": "R28a",
+   "titulo": "R28 · Respuestas automáticas · Sin cambios"
+  },
+  {
+   "id": "R28b",
+   "titulo": "R28 · Respuestas automáticas · Temas y lo que nunca contesta"
+  },
+  {
+   "id": "R28c",
+   "titulo": "R28 · Respuestas automáticas · Registro"
+  },
+  {
+   "id": "R28d",
+   "titulo": "R28 · Respuestas automáticas · Registro hasta el final"
+  },
+  {
+   "id": "R28e",
+   "titulo": "R28 · Respuestas automáticas · Activar por primera vez"
+  }
+ ]
+}

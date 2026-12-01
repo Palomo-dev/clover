@@ -1,0 +1,5 @@
+{
+  "extends": "@clover/config/tsconfig.expo.json",
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "dist", ".expo"]
+}

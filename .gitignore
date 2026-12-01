@@ -1,0 +1,47 @@
+# Manual de marca: borrador de uso interno, no se versiona ni se publica
+diseno/marca/
+
+# Secretos y entornos
+.env
+*.env
+!.env.example
+backend/.venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Node (apps web de otras sesiones)
+node_modules/
+.next/
+dist/
+build/
+.turbo/
+coverage/
+*.log
+
+# Credenciales FICTICIAS de ensayo: este ejemplo sí se versiona
+!backend/credenciales-ensayo.example.env
+# Almacén local de archivos subidos (ensayo)
+backend/almacen/
+
+# Entornos locales de cada app (cualquier variante de .env; el ejemplo sí se versiona)
+.env*
+!.env.example
+!**/.env.example
+
+# Expo, compilaciones incrementales y estado de herramientas
+.expo/
+*.tsbuildinfo
+.claude/
+.instalando/
+test-results/
+playwright-report/

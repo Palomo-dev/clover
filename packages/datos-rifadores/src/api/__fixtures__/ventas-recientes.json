@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "alias": "Comprador",
+      "nombre_publico": "Prueba W.",
+      "numeros": "0645",
+      "cantidad": 1,
+      "total": 80000,
+      "medio": "pse",
+      "medio_visible": "PSE",
+      "hora": "2026-12-01T10:05:53.729664-05:00"
+    },
+    {
+      "alias": "Comprador",
+      "nombre_publico": "Prueba W.",
+      "numeros": "0656",
+      "cantidad": 1,
+      "total": 80000,
+      "medio": "pse",
+      "medio_visible": "PSE",
+      "hora": "2026-12-01T10:04:36.251598-05:00"
+    },
+    {
+      "alias": "Comprador",
+      "nombre_publico": "Prueba M.",
+      "numeros": "0641",
+      "cantidad": 1,
+      "total": 80000,
+      "medio": "tarjeta",
+      "medio_visible": "Tarjeta",
+      "hora": "2026-12-01T08:37:18.246695-05:00"
+    },
+    {
+      "alias": "Comprador",
+      "nombre_publico": "Prueba W.",
+      "numeros": "0677",
+      "cantidad": 1,
+      "total": 80000,
+      "medio": "pse",
+      "medio_visible": "PSE",
+      "hora": "2026-12-01T08:24:32.150801-05:00"
+    },
+    {
+      "alias": "Comprador",
+      "nombre_publico": "Prueba W.",
+      "numeros": "0640",
+      "cantidad": 1,
+      "total": 80000,
+      "medio": "pse",
+      "medio_visible": "PSE",
+      "hora": "2026-12-01T08:16:03.398301-05:00"
+    }
+  ],
+  "total": 645,
+  "pagina": 1,
+  "por_pagina": 5,
+  "paginas": 129
+}

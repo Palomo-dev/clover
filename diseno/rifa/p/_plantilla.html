@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R00 · Plantilla</title>
+<link rel="stylesheet" href="../../clover/clover.css">
+<link rel="stylesheet" href="../../clover/clover-fuentes.css">
+<link rel="stylesheet" href="../extra.css">
+<link rel="stylesheet" href="../e4.css">
+<script src="_base.js" defer></script>
+<style>body{display:flex;flex-wrap:wrap;gap:48px;align-items:flex-start;padding:24px;background:#EBEBEB;margin:0}</style>
+</head>
+<body class="cl-app">
+
+<!-- Mesa 1: pantalla con barra de pestañas -->
+<section class="cl-mesa-movil" data-mesa="R00a" aria-label="R0 · Plantilla · Con pestañas">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera cl-cabecera--marca">
+<img class="cl-cabecera__logo" src="../../marca/logo/clover_horizontal_positivo_sinfondo.svg" alt="Clover"/>
+<div class="cl-cabecera__acciones"><button class="cl-btn-icono" aria-label="Notificaciones"><svg class="cl-icono"><use href="#cl-i-notificaciones"/></svg></button></div>
+</header>
+<main class="cl-contenido">
+<div class="cl-pila">
+<h1 class="cl-h2">Hola, Motos del Valle</h1>
+<div class="cl-progreso"><div class="cl-progreso__barra"><span style="--valor:64%"></span></div><div class="cl-progreso__texto"><span><b>64 %</b> vendido</span><span>640 de 1.000</span></div></div>
+<div class="rx-desglose">
+<div class="rx-desglose__fila"><span class="rx-desglose__etiqueta"><span>Comisión Clover <span class="rx-chip-supuesto">Supuesto</span></span><span class="rx-desglose__base">8 % del total emitido</span></span><span class="rx-desglose__cifra">$ 6.400.000</span></div>
+</div>
+<button class="cl-btn">Crear rifa</button>
+</div>
+</main>
+<nav class="cl-tabbar" aria-label="Principal">
+<a href="#" aria-current="page"><svg class="cl-icono"><use href="#cl-i-inicio"/></svg>Inicio</a>
+<a href="#"><svg class="cl-icono"><use href="#cl-i-mis-rifas"/></svg>Mis rifas</a>
+<a href="#" class="cl-tabbar__crear"><span class="cl-icono-caja"><svg class="cl-icono"><use href="#cl-i-crear"/></svg></span>Crear</a>
+<a href="#"><svg class="cl-icono"><use href="#cl-i-mensajes"/></svg>Mensajes<span class="cl-tabbar__aviso">8</span></a>
+<a href="#"><svg class="cl-icono"><use href="#cl-i-perfil"/></svg>Perfil</a>
+</nav>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- Mesa 2: paso de un formulario, sin pestañas, con teclado numérico -->
+<section class="cl-mesa-movil" data-mesa="R00b" aria-label="R0 · Plantilla · Teclado abierto">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono"><use href="#cl-i-atras"/></svg></button>
+<span class="cl-cabecera__titulo">Paso 2 de 6</span>
+</header>
+<main class="cl-contenido">
+<div class="cl-pila">
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="p1">Precio del boleto</label><input class="cl-entrada cl-entrada--mono" id="p1" value="$ 80.000" readonly="readonly"/></div>
+</div>
+</main>
+<div class="rx-barra-accion rx-barra-accion--sobre-tabbar"><button class="cl-btn cl-btn--bloque">Siguiente</button></div>
+<div class="rx-teclado rx-teclado--numerico">
+<span class="rx-tecla">1</span><span class="rx-tecla">2</span><span class="rx-tecla">3</span>
+<span class="rx-tecla">4</span><span class="rx-tecla">5</span><span class="rx-tecla">6</span>
+<span class="rx-tecla">7</span><span class="rx-tecla">8</span><span class="rx-tecla">9</span>
+<span class="rx-tecla rx-tecla--vacia"></span><span class="rx-tecla">0</span><span class="rx-tecla rx-tecla--vacia">⌫</span>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+</body>
+</html>

@@ -1,0 +1,385 @@
+"""Contrato público del catálogo.
+
+parametros(db) -> Parametros                       # valores vigentes, tipados
+parametro(db, clave, defecto?) -> Any               # un parámetro por clave (los de los módulos de extensión)
+listar_parametros(db) -> list[Parametro]           # con fuente y referencia (GET /parametros)
+loteria(db, codigo) -> Loteria                      # NoEncontrado si no existe o no está habilitada
+fechas_validas(db, codigo, desde, hasta) -> list[FechaSorteo]
+validar_fecha_sorteo(db, codigo, fecha_hora) -> FechaSorteo   # ErrorClover si no es válida
+cifras_para(params, cantidad_boletos) -> int
+tamanos(db) -> list[TamanoRifa]                       # catálogo configurable de tamaños
+tamano_para_crear(db, cantidad) -> TamanoRifa         # valida que el tamaño se pueda usar en este entorno
+regla_para(params, cantidad) -> dict                  # regla de sorteo de ese tamaño
+numero_ganador(regla, numero_premio_mayor, serie) -> int
+formato_numero(params, cantidad, n) -> str            # «0427», «0027», «05427»
+cargar_reloj(db) / fijar_reloj(db, delta, actor)    # reloj de ensayo
+"""
+
+from dataclasses import MISSING, dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import reloj
+from app.core.config import obtener_settings
+from app.core.errores import ErrorClover, NoEncontrado
+from app.modulos.auditoria import servicio as auditoria
+from app.modulos.catalogo.modelos import CategoriaPremio, Festivo, Loteria, Parametro, RelojEnsayo, TamanoRifa
+
+
+@dataclass(frozen=True)
+class Parametros:
+    derechos_explotacion_pb: int
+    premio_minimo_pb: int
+    max_rifas_mes: int
+    dias_minimos_sorteo: int
+    poliza_meses_despues_sorteo: int
+    comision_plataforma_pb: int
+    comision_se_ajusta_a_lo_vendido: bool
+    derechos_se_ajustan_a_lo_vendido: bool
+    poliza_prima_pb: int
+    pasarela_pb: int
+    simulador_escenario_parcial_pb: int
+    regla_ganador_no_vendido: str
+    reserva_minutos: int
+    max_numeros_por_compra: int
+    cierre_ventas_horas_antes: int
+    edad_minima: int
+    devolver_si_no_se_autoriza: bool
+    categorias_premio: list[str]
+    medios_pago: list[str]
+    ancho_minimo_numero: int = 4
+    umbral_doble_aprobacion: int = 20_000_000
+    plazo_entrega_dias: int = 30
+    plazo_reclamo_premio_dias: int = 30
+    verificacion_dias_habiles: int = 2
+    verificacion_videollamada_dias_habiles: int = 3
+    verificacion_hora_limite: str = "18:00"
+    # Del catálogo `tamanos_rifa` (no de la tabla de parámetros): cantidad -> cifras y cantidad -> regla.
+    tamanos_rifa: dict[int, int] = field(default_factory=dict)
+    reglas_sorteo: dict[int, dict[str, Any]] = field(default_factory=dict)
+
+    def como_dict(self) -> dict[str, Any]:
+        d = dict(self.__dict__)
+        d["tamanos_rifa"] = {str(k): v for k, v in self.tamanos_rifa.items()}
+        d["reglas_sorteo"] = {str(k): v for k, v in self.reglas_sorteo.items()}
+        return d
+
+
+_CAMPOS_DE_CATALOGO = {"tamanos_rifa", "reglas_sorteo"}
+
+
+def _regla_simple(cifras: int) -> dict[str, Any]:
+    return {"partes": [{"fuente": "numero", "ultimas": cifras}]}
+
+
+def parametros(db: Session) -> Parametros:
+    filas = {p.clave: p.valor for p in db.scalars(select(Parametro))}
+    datos: dict[str, Any] = {}
+    for nombre, campo in Parametros.__dataclass_fields__.items():
+        if nombre in _CAMPOS_DE_CATALOGO:
+            continue
+        if nombre not in filas:
+            if campo.default is not MISSING:
+                continue
+            raise ErrorClover("PARAMETRO_FALTANTE", f"Falta el parámetro «{nombre}» en la configuración.", 500)
+        datos[nombre] = filas[nombre]
+    catalogo_tamanos = tamanos(db)
+    datos["tamanos_rifa"] = {t.cantidad: t.cifras for t in catalogo_tamanos}
+    datos["reglas_sorteo"] = {t.cantidad: t.regla for t in catalogo_tamanos}
+    return Parametros(**datos)
+
+
+def parametros_desde_dict(d: dict[str, Any]) -> Parametros:
+    """Reconstruye los parámetros congelados en una rifa (tolera congelados de antes del catálogo)."""
+    conocidos = set(Parametros.__dataclass_fields__)
+    datos = {k: v for k, v in d.items() if k in conocidos}
+    datos["tamanos_rifa"] = {int(k): int(v) for k, v in (datos.get("tamanos_rifa") or {}).items()}
+    reglas = {int(k): v for k, v in (datos.get("reglas_sorteo") or {}).items()}
+    for cantidad, cifras in datos["tamanos_rifa"].items():
+        reglas.setdefault(cantidad, _regla_simple(cifras))
+    datos["reglas_sorteo"] = reglas
+    return Parametros(**datos)
+
+
+_SIN_DEFECTO: Any = object()
+
+
+def parametro(db: Session, clave: str, defecto: Any = _SIN_DEFECTO) -> Any:
+    """Valor vigente de UN parámetro por su clave (los módulos de extensión leen así los suyos).
+
+    Sin `defecto`, falta el parámetro → 500 PARAMETRO_FALTANTE (se siembra con el módulo; ver docs/backend-modulos.md).
+    """
+    fila = db.get(Parametro, clave)
+    if fila is None:
+        if defecto is _SIN_DEFECTO:
+            raise ErrorClover("PARAMETRO_FALTANTE", f"Falta el parámetro «{clave}» en la configuración.", 500)
+        return defecto
+    return fila.valor
+
+
+def listar_parametros(db: Session) -> list[Parametro]:
+    return list(db.scalars(select(Parametro).order_by(Parametro.fuente, Parametro.clave)))
+
+
+def _miles(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def cifras_para(params: Parametros, cantidad_boletos: int) -> int:
+    if cantidad_boletos not in params.tamanos_rifa:
+        opciones = ", ".join(_miles(t) for t in sorted(params.tamanos_rifa))
+        raise ErrorClover("TAMANO_NO_PERMITIDO", f"Las rifas pueden tener {opciones} boletos.", 422)
+    return params.tamanos_rifa[cantidad_boletos]
+
+
+def regla_para(params: Parametros, cantidad_boletos: int) -> dict[str, Any]:
+    cifras = cifras_para(params, cantidad_boletos)
+    return params.reglas_sorteo.get(cantidad_boletos) or _regla_simple(cifras)
+
+
+# ---- Catálogo de tamaños ---------------------------------------------------------------------------
+
+
+def tamanos(db: Session) -> list[TamanoRifa]:
+    return list(db.scalars(select(TamanoRifa).order_by(TamanoRifa.cantidad)))
+
+
+def _usable(t: TamanoRifa) -> bool:
+    return t.estado == "habilitado" or obtener_settings().permite_herramientas_de_ensayo
+
+
+def tamanos_disponibles(db: Session) -> list[TamanoRifa]:
+    """Los que se pueden usar para crear rifas en este entorno."""
+    return [t for t in tamanos(db) if _usable(t)]
+
+
+def tamano_para_crear(db: Session, cantidad: int) -> TamanoRifa:
+    """En local y ensayo se aceptan tamaños «por validar»; en producción solo los «habilitado»."""
+    t = db.get(TamanoRifa, cantidad)
+    if t is None or not _usable(t):
+        disponibles = tamanos_disponibles(db)
+        opciones = ", ".join(_miles(x.cantidad) for x in disponibles)
+        raise ErrorClover(
+            "TAMANO_NO_PERMITIDO",
+            f"Las rifas pueden tener {opciones} boletos.",
+            422,
+            detalles={"permitidos": [x.cantidad for x in disponibles]},
+        )
+    return t
+
+
+def numero_ganador(regla: dict[str, Any], numero_premio_mayor: str, serie: str) -> int:
+    """Arma el número ganador con la regla del tamaño. Número de 4 cifras y serie de 3, en texto.
+
+    100 → últimas 2 del número; 1.000 → últimas 3; 10.000 → las 4;
+    100.000 (por validar) → última cifra de la serie + las 4 del número: serie 117, número 5427 → 75427.
+    """
+    if not (numero_premio_mayor.isdigit() and len(numero_premio_mayor) == 4):
+        raise ErrorClover("RESULTADO_INVALIDO", "El número del premio mayor tiene 4 cifras.", 422)
+    if not (serie.isdigit() and len(serie) == 3):
+        raise ErrorClover("RESULTADO_INVALIDO", "La serie del premio mayor tiene 3 cifras.", 422)
+    fuentes = {"numero": numero_premio_mayor, "serie": serie}
+    cifras = ""
+    for parte in regla["partes"]:
+        texto = fuentes[parte["fuente"]]
+        ultimas = int(parte["ultimas"])
+        if ultimas > len(texto):
+            raise ErrorClover("REGLA_INVALIDA", "La regla pide más cifras de las que trae el resultado.", 500)
+        cifras += texto[-ultimas:]
+    return int(cifras)
+
+
+def descripcion_regla(regla: dict[str, Any]) -> str:
+    """«las 3 últimas cifras del número del premio mayor»."""
+    nombres = {"numero": "del número", "serie": "de la serie"}
+    trozos = []
+    for p in regla["partes"]:
+        cuantas = "la última cifra" if p["ultimas"] == 1 else f"las {p['ultimas']} últimas cifras"
+        trozos.append(f"{cuantas} {nombres[p['fuente']]}")
+    return " y ".join(trozos) + " del premio mayor"
+
+
+def formato_numero(params: Parametros, cantidad_boletos: int, n: int) -> str:
+    """Ceros a la izquierda según las cifras del tamaño, nunca menos que `ancho_minimo_numero`."""
+    cifras = params.tamanos_rifa.get(cantidad_boletos, len(str(max(cantidad_boletos - 1, 0))))
+    return str(n).rjust(max(cifras, params.ancho_minimo_numero), "0")
+
+
+# ---- Loterías -----------------------------------------------------------------------------------
+
+
+def listar_loterias(db: Session) -> list[Loteria]:
+    return list(db.scalars(select(Loteria).where(Loteria.habilitada.is_(True)).order_by(Loteria.dia_semana)))
+
+
+def loteria(db: Session, codigo: str) -> Loteria:
+    lot = db.get(Loteria, codigo)
+    if lot is None or not lot.habilitada:
+        raise NoEncontrado("Esa lotería no está habilitada.", "LOTERIA_NO_HABILITADA")
+    return lot
+
+
+@dataclass(frozen=True)
+class FechaSorteo:
+    loteria: str
+    fecha: date
+    sorteo_en: datetime
+    cierre_ventas_en: datetime
+
+
+def primera_fecha_posible(params: Parametros, hoy: date) -> date:
+    """«A más de 30 días»: el día 31 después de hoy es el primero válido (10/11/2026 → 11/12/2026)."""
+    return hoy + timedelta(days=params.dias_minimos_sorteo + 1)
+
+
+def _fecha_sorteo(lot: Loteria, params: Parametros, dia: date) -> FechaSorteo:
+    sorteo_en = reloj.en_bogota(dia, lot.hora_sorteo)
+    return FechaSorteo(
+        loteria=lot.codigo,
+        fecha=dia,
+        sorteo_en=sorteo_en,
+        cierre_ventas_en=sorteo_en - timedelta(hours=params.cierre_ventas_horas_antes),
+    )
+
+
+def fechas_validas(db: Session, codigo: str, desde: date | None = None, hasta: date | None = None) -> list[FechaSorteo]:
+    params = parametros(db)
+    lot = loteria(db, codigo)
+    hoy = reloj.hoy_bogota()
+    inicio = max(desde or hoy, primera_fecha_posible(params, hoy))
+    fin = hasta or (inicio + timedelta(days=92))
+    if (fin - inicio).days > 400:
+        fin = inicio + timedelta(days=400)
+    dia = inicio + timedelta(days=(lot.dia_semana - inicio.weekday()) % 7)
+    salida = []
+    while dia <= fin:
+        salida.append(_fecha_sorteo(lot, params, dia))
+        dia += timedelta(days=7)
+    return salida
+
+
+def validar_fecha_sorteo(db: Session, codigo: str, fecha: date) -> FechaSorteo:
+    """Valida que la fecha sea día de sorteo de esa lotería y esté a más de N días de hoy."""
+    params = parametros(db)
+    lot = loteria(db, codigo)
+    if fecha.weekday() != lot.dia_semana:
+        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
+        raise ErrorClover(
+            "FECHA_SORTEO_INVALIDA",
+            f"La {lot.nombre} juega los {dias[lot.dia_semana]}. Elige otra fecha.",
+            detalles={"loteria": lot.codigo},
+        )
+    primera = primera_fecha_posible(params, reloj.hoy_bogota())
+    if fecha < primera:
+        raise ErrorClover(
+            "FECHA_SORTEO_MUY_CERCANA",
+            f"La fecha del sorteo debe estar a más de {params.dias_minimos_sorteo} días de hoy. "
+            f"La primera posible es el {primera:%d/%m/%Y}.",
+            detalles={"primera_fecha_posible": primera.isoformat()},
+        )
+    return _fecha_sorteo(lot, params, fecha)
+
+
+def siguiente_sorteo(db: Session, codigo: str, despues_de: datetime) -> FechaSorteo:
+    """Siguiente fecha de la misma lotería (para «se sortea de nuevo»), sin la regla de los 30 días."""
+    params = parametros(db)
+    lot = loteria(db, codigo)
+    dia = despues_de.astimezone(reloj.ZONA_NEGOCIO).date() + timedelta(days=1)
+    dia += timedelta(days=(lot.dia_semana - dia.weekday()) % 7)
+    return _fecha_sorteo(lot, params, dia)
+
+
+# ---- Reloj de ensayo ----------------------------------------------------------------------------
+
+
+def cargar_reloj(db: Session) -> timedelta:
+    if not obtener_settings().permite_herramientas_de_ensayo:
+        reloj.fijar_desplazamiento(timedelta(0))
+        return timedelta(0)
+    fila = db.get(RelojEnsayo, 1)
+    delta = timedelta(seconds=fila.desplazamiento_segundos if fila else 0)
+    reloj.fijar_desplazamiento(delta)
+    return delta
+
+
+def fijar_reloj(db: Session, delta: timedelta, actor: Any) -> timedelta:
+    if not obtener_settings().permite_herramientas_de_ensayo:
+        raise ErrorClover("SOLO_EN_ENSAYO", "El reloj solo se puede adelantar en local o ensayo.", 403)
+    if delta < timedelta(0):
+        raise ErrorClover("RELOJ_HACIA_ATRAS", "El reloj de ensayo solo se adelanta (o vuelve a cero).")
+    fila = db.get(RelojEnsayo, 1)
+    if fila is None:
+        fila = RelojEnsayo(id=1, desplazamiento_segundos=0)
+        db.add(fila)
+    anterior = fila.desplazamiento_segundos
+    fila.desplazamiento_segundos = int(delta.total_seconds())
+    fila.actualizado_en = datetime.now(reloj.ZONA_NEGOCIO)
+    reloj.fijar_desplazamiento(delta)
+    auditoria.registrar(
+        db,
+        "reloj.ajustado",
+        "reloj_ensayo",
+        "1",
+        actor,
+        {"desplazamiento_anterior_s": anterior, "desplazamiento_nuevo_s": fila.desplazamiento_segundos},
+    )
+    db.commit()
+    return delta
+
+
+# ---- Categorías (lista única) y días hábiles (segunda ronda) ------------------------------------------
+
+
+def categorias(db: Session, solo_usables: bool = True) -> list[CategoriaPremio]:
+    """Categorías de premio. `solo_usables`: las habilitadas, y en local/ensayo también las «por validar»."""
+    filas = list(db.scalars(select(CategoriaPremio).order_by(CategoriaPremio.orden)))
+    if not solo_usables:
+        return filas
+    ensayo = obtener_settings().permite_herramientas_de_ensayo
+    return [c for c in filas if c.estado == "habilitada" or ensayo]
+
+
+def categoria(db: Session, valor: str, para_crear: bool = True) -> CategoriaPremio:
+    """Busca por código («computadores-y-tecnologia») o por nombre («Computadores y tecnología»)."""
+    valor_n = (valor or "").strip()
+    fila = db.get(CategoriaPremio, valor_n.lower()) or db.scalar(
+        select(CategoriaPremio).where(CategoriaPremio.nombre.ilike(valor_n))
+    )
+    if fila is None or (para_crear and fila not in categorias(db)):
+        opciones = ", ".join(c.nombre for c in categorias(db))
+        raise ErrorClover(
+            "CATEGORIA_NO_PERMITIDA",
+            f"Elige una categoría de la lista: {opciones}.",
+            422,
+            detalles={"permitidas": [c.codigo for c in categorias(db)]},
+        )
+    return fila
+
+
+def categorias_de_grupo(db: Session, grupo: str) -> list[CategoriaPremio]:
+    return [c for c in categorias(db, solo_usables=False) if c.grupo == grupo]
+
+
+def festivos(db: Session, desde: date, hasta: date) -> set[date]:
+    return set(db.scalars(select(Festivo.fecha).where(Festivo.fecha >= desde, Festivo.fecha <= hasta)))
+
+
+def es_habil(db: Session, dia: date) -> bool:
+    return dia.weekday() < 5 and dia not in festivos(db, dia, dia)
+
+
+def sumar_dias_habiles(db: Session, desde: datetime, dias: int, hora: str | None = None) -> datetime:
+    """`dias` días hábiles (lunes a viernes, sin festivos de la tabla) después de `desde`, a la `hora` dada."""
+    inicio = desde.astimezone(reloj.ZONA_NEGOCIO)
+    libres = festivos(db, inicio.date(), inicio.date() + timedelta(days=dias * 3 + 15))
+    dia = inicio.date()
+    contados = 0
+    while contados < dias:
+        dia += timedelta(days=1)
+        if dia.weekday() < 5 and dia not in libres:
+            contados += 1
+    hh, mm = (int(x) for x in (hora or inicio.strftime("%H:%M")).split(":"))
+    return datetime.combine(dia, datetime.min.time().replace(hour=hh, minute=mm), tzinfo=reloj.ZONA_NEGOCIO)

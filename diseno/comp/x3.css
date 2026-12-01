@@ -1,0 +1,302 @@
+/* Compradores · x3.css · extras del flujo 3. Solo clases c3-. Lo escribe el subagente del flujo 3. */
+/* Solo lo que la base no trae. Colores, radios y tipos salen de las variables --cl-* de clover.css. */
+
+/* ---- Avatares de otros tamaños e insignia en Tinta -------------------- */
+.c3-avatar-24{width:24px;height:24px;font-size:12px}
+.c3-avatar-48{width:48px;height:48px}
+.c3-avatar-88{width:88px;height:88px;font-size:28px}
+.c3-avatar-88.cl-avatar--rifador{border-radius:var(--cl-forma-esquina-m)}
+.c3-avatar-ia{background:var(--cl-color-marca-tinta)}
+.c3-avatar-ia img{width:72%;height:72%}
+.c3-avatar-gris{background:var(--cl-superficie-2);color:var(--cl-texto-2)}
+/* Insignia de verificado: la pone Clover; va en Tinta (acuerdo de la unificación) */
+.c3-insignia{display:inline-flex;flex:none;color:var(--cl-texto)}
+.c3-insignia .cl-icono{width:20px;height:20px}
+.c3-insignia--16 .cl-icono{width:16px;height:16px}
+
+/* ---- Encabezado de conversación (avatar + nombre + insignia) ---------- */
+.c3-cab-quien{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.c3-cab-quien__texto{min-width:0;display:flex;flex-direction:column}
+.c3-cab-quien__nombre{display:flex;align-items:center;gap:4px;min-width:0;font-weight:600;font-size:16px;line-height:24px}
+.c3-cab-quien__nombre span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-cab-quien__sub{font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.c3-cab-quien .cl-etiqueta{align-self:flex-start;margin-top:2px}
+
+/* ---- Cabecera de perfil ----------------------------------------------- */
+.c3-perfil{display:flex;flex-direction:column;gap:12px;padding-top:4px}
+.c3-perfil__nombre{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.c3-perfil__linea{font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.c3-mas{font-weight:600;color:var(--cl-texto);text-decoration:underline;text-underline-offset:3px}
+.c3-cifras-2{grid-template-columns:repeat(2,1fr)}
+.c3-cifras-2 div,.c3-perfil .cl-perfil__cifras div{min-width:0}
+
+/* Fila informativa con acción a la derecha (insignia, avisos con botón) */
+.c3-franja{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:4px 4px 4px 16px;
+  border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);font-size:16px;line-height:24px}
+.c3-franja > .cl-icono{width:20px;height:20px}
+.c3-franja .cl-btn--texto{padding:0 12px}
+
+/* Encabezado de sección: título + acción o dato a la derecha */
+.c3-seccion-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.c3-seccion-cab .cl-btn--texto{margin-right:-12px}
+.c3-subtitulo{font-weight:600;font-size:16px;line-height:24px}
+.c3-subtitulo .cl-mono{font-weight:500}
+.c3-nota{display:flex;align-items:flex-start;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.c3-nota .cl-icono{width:16px;height:16px;margin-top:0}
+.c3-nota--centro{justify-content:center;text-align:center}
+
+/* Pestañas de sección fijas: la base trae .cl-pestanas; aquí solo el anclaje */
+.c3-pestanas-fijas{position:sticky;top:0;z-index:2;background:var(--cl-fondo);margin:0 -16px;padding:0 16px}
+
+/* ---- Tarjeta de rifa compacta (fila) ---------------------------------- */
+.c3-rifa-fila{grid-template-columns:56px 1fr;align-items:center;background:var(--cl-fondo);border:1px solid var(--cl-linea)}
+.c3-rifa-fila .cl-foto{width:56px;height:56px}
+.c3-rifa-fila .cl-rifa__cuerpo{gap:2px}
+.c3-rifa-fila .cl-rifa__nombre{-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}
+.c3-dato-12{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-dato-12 b{font-weight:500;color:var(--cl-texto)}
+.c3-rifa-fila__pie{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+/* Tarjeta de rifa completa en blanco (perfil, asistente) */
+.c3-rifa-completa{display:flex;flex-direction:column;gap:12px;padding:0 0 16px;overflow:hidden;border:1px solid var(--cl-linea);
+  border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:inherit;text-decoration:none}
+.c3-rifa-completa > .cl-foto{border-radius:0;background:var(--cl-color-neutro-200)}
+.c3-rifa-completa > :not(.cl-foto){margin:0 16px}
+.c3-rifa-completa__premio{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);margin-top:-8px!important}
+.c3-lista-datos{display:flex;flex-direction:column;gap:2px;font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-fila-sello{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.c3-fila-sello > span:last-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+
+/* Etiqueta neutra con contorno Tinta («Rifador», «Premio entregado») */
+.c3-etiqueta-tinta{background:var(--cl-fondo);border-color:var(--cl-texto);color:var(--cl-texto)}
+
+/* ---- Videos del perfil ------------------------------------------------ */
+.c3-videos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.c3-video{position:relative;display:block;aspect-ratio:9/16;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-200);color:var(--cl-texto-2);overflow:hidden}
+.c3-video > .cl-icono{position:absolute;top:50%;left:50%;margin:-12px 0 0 -12px}
+.c3-video__vistas{position:absolute;left:6px;bottom:6px;display:flex;align-items:center;gap:2px;font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto)}
+
+/* ---- Entregas con evidencia ------------------------------------------- */
+.c3-entrega{display:flex;flex-direction:column;gap:12px;padding:0 0 8px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);overflow:hidden}
+.c3-entrega > .cl-foto{border-radius:0;background:var(--cl-color-neutro-200)}
+.c3-entrega > :not(.cl-foto){margin:0 16px}
+.c3-entrega__acciones{display:flex;flex-wrap:wrap;margin:0 4px!important}
+
+/* ---- Diálogo de confirmación y hojas ---------------------------------- */
+.c3-velo-centro{justify-content:center;padding:0 24px;z-index:20}
+.c3-dialogo{display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--cl-fondo);border-radius:var(--cl-forma-esquina-l);box-shadow:var(--cl-sombra-2)}
+.c3-dialogo .cl-grupo-botones{margin-top:12px}
+.c3-dialogo .cl-casilla{padding-block:4px;min-height:0}
+.c3-hoja-abajo{border-radius:24px 0 0 0;padding-bottom:50px}
+.c3-hoja-abajo .cl-lista__fila:last-of-type{border-bottom:0}
+.c3-hoja-cab{display:flex;align-items:center;gap:4px;margin:-4px -12px 0 -12px}
+.c3-hoja-cab .cl-h3{flex:1}
+/* Hoja alta que deja ver 12 px de la pantalla de origen */
+.c3-velo-flujo{position:relative;inset:auto;flex:1;justify-content:flex-start;background:rgba(0,0,0,.48)}
+.c3-velo-flujo > .cl-estado-sistema{color:var(--cl-color-marca-papel)}
+.c3-hoja-alta{flex:1;margin-top:12px;border-radius:24px 0 0 0;padding-bottom:50px}
+
+/* ---- Permiso previo --------------------------------------------------- */
+.c3-permiso{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-permiso__cerrar{position:absolute;top:4px;right:4px}
+.c3-permiso .cl-grupo-botones{gap:4px}
+
+/* ---- Bandeja de mensajes ---------------------------------------------- */
+.c3-conv{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--cl-linea);color:inherit;text-decoration:none}
+.c3-conv__medio{min-width:0;display:flex;flex-direction:column}
+.c3-conv__nombre{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600;font-size:16px;line-height:24px}
+.c3-conv__nombre > span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-conv__nombre .cl-etiqueta,.c3-conv__nombre .c3-insignia{flex:none}
+.c3-conv__vista{font-size:16px;line-height:24px;color:var(--cl-texto-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-conv__lado{align-self:start;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:3px}
+.c3-conv__hora{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-conv--fijada{border:0;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);padding:12px;margin-top:4px}
+.c3-conv--fijada .c3-conv__vista{white-space:normal}
+.c3-conv--fijada .c3-conv__lado{color:var(--cl-texto-2)}
+.c3-noleidos{display:inline-block;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--cl-accion);color:var(--cl-sobre-accion);
+  font:500 12px/20px var(--cl-tipografia-familia-mono);text-align:center}
+
+/* ---- Conversación ----------------------------------------------------- */
+.c3-zona-fija{flex:none;padding:0 16px 12px;border-bottom:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.c3-chat-rifa{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;padding:12px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-chat-rifa > .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+.c3-chat-rifa__cuerpo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.c3-chat-rifa__cuerpo .cl-progreso{margin-top:6px}
+.c3-chat-rifa__pie{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--cl-linea);margin-top:4px}
+.c3-chat-rifa__pie .cl-btn--texto{min-height:40px;margin:-4px -12px -8px 0}
+.c3-chat-rifa__pie .cl-dato b{font-weight:500}
+.c3-elipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-chat-hilo{padding-top:12px}
+.c3-visto{align-self:flex-end;margin-top:-4px;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-bloqueo-acciones{grid-column:2;display:flex;margin:0 0 -8px -12px}
+.c3-bloqueo-acciones .cl-btn--texto{min-height:40px}
+.c3-sistema{align-self:center;text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);padding:0 24px}
+/* Mensaje de otra persona en grupo: avatar 24 + alias encima de la burbuja */
+.c3-de-otro{align-self:flex-start;display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;max-width:88%}
+.c3-de-otro > .cl-avatar{margin-top:20px}
+.c3-de-otro__col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.c3-de-otro__alias{font:600 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);text-decoration:none}
+.c3-de-otro .cl-burbuja{max-width:100%;align-self:flex-start}
+/* Franja de reglas del grupo */
+.c3-reglas{flex:none;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:4px 4px 4px 16px;background:var(--cl-superficie);
+  font:500 12px/17px var(--cl-tipografia-familia-sans);border-bottom:1px solid var(--cl-linea)}
+.c3-reglas > .cl-icono{width:16px;height:16px}
+/* Barra de escritura reemplazada */
+.c3-sin-redactar{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 16px 34px;border-top:1px solid var(--cl-linea);background:var(--cl-superficie);text-align:center}
+/* Tarjeta de rifa dentro de una burbuja (ancho de la burbuja) */
+.c3-burbuja-rifa{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;margin-top:8px;padding:12px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo);border:1px solid var(--cl-linea);color:var(--cl-texto)}
+.c3-burbuja-rifa > .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+.c3-burbuja-rifa__pie{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.c3-burbuja-rifa__pie .cl-btn--texto{min-height:40px;margin:0 -12px -8px 0}
+
+/* ---- Preguntas de la rifa --------------------------------------------- */
+.c3-reglas-caja{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:16px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c3-reglas-caja > .cl-icono{grid-row:span 2;width:20px;height:20px;margin-top:2px}
+.c3-reglas-caja ul{display:flex;flex-direction:column;gap:4px;font-size:16px;line-height:24px}
+.c3-reglas-caja li{position:relative;padding-left:14px}
+.c3-reglas-caja li::before{content:"";position:absolute;left:0;top:10px;width:5px;height:5px;border-radius:50%;background:var(--cl-texto)}
+.c3-preg{display:flex;flex-direction:column;gap:8px;padding:16px 0;border-bottom:1px solid var(--cl-linea)}
+.c3-preg__cab{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:8px;margin-right:-12px}
+.c3-preg__quien{display:flex;flex-direction:column;min-width:0}
+.c3-preg__quien b{font-weight:600;font-size:16px;line-height:24px}
+.c3-resp{display:flex;flex-direction:column;gap:6px;margin-left:16px;padding-left:12px;border-left:2px solid var(--cl-linea)}
+.c3-resp__cab{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600;font-size:12px;line-height:17px}
+.c3-oculta{padding:12px 16px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie);margin-block:16px}
+
+/* ---- Mi perfil -------------------------------------------------------- */
+.c3-seguidos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.c3-seguidos a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:inherit;text-decoration:none;min-width:0}
+.c3-seguidos span:last-child{font:500 12px/17px var(--cl-tipografia-familia-sans);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.c3-avatar-insignia{position:relative}
+.c3-avatar-insignia .c3-insignia{position:absolute;right:-6px;bottom:-4px;background:var(--cl-fondo);border-radius:50%;padding:1px}
+.c3-premios{display:flex;flex-direction:column;gap:12px}
+
+/* ---- Interruptores y opciones ----------------------------------------- */
+.c3-ajuste{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--cl-linea)}
+.c3-ajuste > span:not(.cl-avatar):not(.cl-etiqueta):not(.cl-casilla){flex:1;min-width:0}
+.c3-ajuste small{display:block;font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.c3-ajuste .cl-interruptor:disabled{opacity:.48;cursor:not-allowed}
+.c3-opciones{display:flex;flex-direction:column}
+.c3-opciones .cl-casilla{border-bottom:1px solid var(--cl-linea);align-items:center}
+.c3-opciones .cl-casilla:last-child{border-bottom:0}
+.c3-opciones .cl-casilla input{margin-left:auto;order:2}
+
+/* ---- Pie fijo sobre la barra de pestañas o la zona segura -------------- */
+.c3-pie-fijo{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.c3-pie-fijo--seguro{padding-bottom:34px}
+
+/* ---- Canal de la rifa ------------------------------------------------- */
+.c3-post{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-post__autor{display:flex;align-items:center;gap:6px;font:600 12px/17px var(--cl-tipografia-familia-sans)}
+.c3-post__autor small{font-weight:500;color:var(--cl-texto-2)}
+.c3-post__fecha{margin-left:auto;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-post__titulo{font-weight:600;font-size:16px;line-height:24px}
+.c3-post__video{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:end}
+.c3-post__video .c3-video{width:96px}
+.c3-post .cl-btn--texto{align-self:flex-start;margin-left:-12px;min-height:40px}
+
+/* ---- Reportar --------------------------------------------------------- */
+.c3-cita{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c3-cita blockquote{margin:0;padding-left:12px;border-left:2px solid var(--cl-texto)}
+.c3-cargas{display:flex;gap:12px}
+.c3-carga-img{display:grid;place-items:center;width:80px;height:80px;border:1px dashed var(--cl-linea-control);border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);color:var(--cl-texto)}
+.c3-campo-pie{display:flex;justify-content:space-between;gap:12px}
+.c3-contador{flex:none;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+
+/* ---- Asistente -------------------------------------------------------- */
+.c3-ia-burbuja{display:flex;flex-direction:column;gap:8px;max-width:100%!important;align-self:stretch!important}
+.c3-ia-acciones{display:flex;margin:-4px 0 -8px -12px;color:var(--cl-texto-2)}
+.c3-ia-acciones .cl-btn-icono{width:40px;height:40px;color:var(--cl-texto-2)}
+.c3-ia-acciones .cl-icono{width:20px;height:20px}
+.c3-sugerencias-grandes{display:flex;flex-direction:column;gap:8px}
+.c3-sugerencias-grandes .cl-chip{justify-content:space-between;height:auto;min-height:48px;padding:12px 16px;border-style:dashed;border-radius:var(--cl-forma-esquina-m);white-space:normal;text-align:left;line-height:24px}
+.c3-ia-linea{flex:none;padding:0 16px 30px;text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);background:var(--cl-fondo)}
+.c3-redactar-ia{padding-bottom:6px}
+.c3-pensando{display:inline-flex;align-items:center;gap:8px;color:var(--cl-texto-2)}
+.c3-pensando i{width:6px;height:6px;border-radius:50%;background:var(--cl-texto-2)}
+.c3-pensando i:nth-child(2){opacity:.6}
+.c3-pensando i:nth-child(3){opacity:.3}
+/* Boletos compactos en lista (respuesta del asistente) */
+.c3-boletos{display:flex;flex-direction:column;gap:8px}
+.c3-boleto-fila{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;padding:8px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo)}
+.c3-boleto-fila__num{display:grid;place-items:center;height:48px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);
+  font:500 16px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-boleto-fila__texto{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.c3-boleto-fila__texto b{font-weight:600;font-size:16px;line-height:24px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- Compra guiada ---------------------------------------------------- */
+.c3-resumen-chat{display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-resumen-chat .cl-resumen__fila{align-items:center}
+.c3-resumen-chat .cl-resumen__fila dd{max-width:70%}
+.c3-numero-mini{display:inline-grid;place-items:center;width:64px;height:32px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);
+  font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-temporizador{align-items:center}
+
+/* Formulario de la pasarela: componente de otro dueño, a propósito distinto.
+   Borde gris, cuatro esquinas iguales (sin esquina ganadora), franja con candado y su nombre. */
+.c3-pasarela{border:1px solid var(--cl-linea);border-radius:12px;background:var(--cl-fondo);overflow:hidden}
+.c3-pasarela__franja{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 8px;padding:12px 16px;background:var(--cl-superficie-2)}
+.c3-pasarela__franja > .cl-icono{width:20px;height:20px}
+.c3-pasarela__nombre{font-weight:600;font-size:16px;line-height:24px}
+.c3-pasarela__seguro{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-pasarela__aviso{grid-column:1/-1;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto)}
+.c3-pasarela__cuerpo{display:flex;flex-direction:column;gap:16px;padding:16px}
+.c3-pasarela__concepto{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--cl-linea)}
+.c3-pasarela__concepto p:first-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-pasarela__concepto p:last-child{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.c3-pasarela__medio{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:4px 0 4px 12px;border:1px solid var(--cl-linea);border-radius:8px}
+.c3-pasarela__medio small{display:block;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-pasarela__par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.c3-pasarela__terminos{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);text-align:center;margin-top:-4px}
+.c3-pasarela__cuerpo .cl-entrada{border-radius:8px}
+.c3-btn-pago{min-height:52px}
+/* Pasarela plegada después del pago */
+.c3-pasarela--plegada .c3-pasarela__franja{grid-template-columns:auto 1fr}
+.c3-pasarela__resultado{grid-column:1/-1;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto)}
+
+/* Boleto compacto (pago aprobado) */
+.c3-boleto{display:grid;grid-template-columns:minmax(0,1fr) 112px;border-radius:var(--cl-forma-esquina-m);overflow:hidden;filter:drop-shadow(0 4px 12px rgba(0,0,0,.10))}
+.c3-boleto__cuerpo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);min-width:0}
+.c3-boleto__cuerpo .cl-etiqueta{background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta)}
+.c3-boleto__rotulo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c3-boleto__rifa{font-weight:600;font-size:16px;line-height:24px}
+.c3-boleto__dato{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c3-boleto__dato b{font-weight:500;color:var(--cl-color-marca-papel)}
+.c3-boleto__talon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 8px;background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta);
+  border-left:2px dashed var(--cl-color-neutro-300)}
+.c3-boleto__numero{font:500 28px/32px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-boleto__talon img{width:72px;height:72px}
+
+/* ---- Teclado del sistema (maqueta) ------------------------------------ */
+.c3-teclado{flex:none;display:flex;flex-direction:column;gap:10px;padding:8px 4px 42px;background:var(--cl-color-neutro-200)}
+.c3-teclado div{display:flex;justify-content:center;gap:6px}
+.c3-teclado span{flex:0 0 31px;height:42px;display:grid;place-items:center;border-radius:6px;background:var(--cl-color-marca-papel);
+  font:400 20px/1 var(--cl-tipografia-familia-sans);box-shadow:0 1px 0 var(--cl-color-neutro-400)}
+.c3-teclado .c3-tecla-ancha{flex:0 0 44px;background:var(--cl-color-neutro-300);font-size:12px;font-weight:500}
+.c3-teclado .c3-tecla-espacio{flex:1 1 auto;max-width:190px;font-size:16px}
+.c3-teclado .c3-tecla-accion{flex:0 0 88px;background:var(--cl-color-neutro-300);font-size:16px}
+.c3-nw{white-space:nowrap}
+.c3-cab-raiz{padding-left:16px}
+.c3-enviar-inactivo{background:var(--cl-superficie-2);color:var(--cl-texto-3);cursor:not-allowed}
+.c3-hilo-abajo{display:flex;flex-direction:column;justify-content:flex-end}
+.c3-pestanas-grupo{flex:none;padding:0 16px}
+.c3-chat-hilo{padding-bottom:4px}
+/* Tarjeta de rifa compartida como mensaje (grupo) */
+.c3-burbuja-rifa--sola{margin-top:0;border-radius:0 16px 16px 16px}
+.c3-burbuja-rifa__hora{grid-column:1/-1;text-align:right;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);margin-top:-4px}
+.c3-enlace{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:8px;background:var(--cl-superficie);border:1px solid var(--cl-linea)}
+/* Burbuja del asistente a todo el ancho cuando lleva tarjetas */
+.c3-ia-burbuja .c3-rifa-completa,.c3-ia-burbuja .cl-garantias,.c3-ia-burbuja .c3-resumen-chat{margin-top:4px}
+.c3-ia-burbuja .cl-garantias__item{padding:8px 12px}
+.c3-ia-burbuja .cl-garantias__cabeza{padding:12px}
+.c3-ia-burbuja .cl-btn--texto{align-self:flex-start;margin-left:-12px;min-height:40px}
+.c3-ia-burbuja .cl-burbuja__autor small{margin-left:0}
+.c3-rifa-completa__acciones{display:flex;align-items:center;gap:4px}
+.c3-rifa-completa__acciones .cl-btn--texto{margin-left:0!important}
+/* Hoja que pinta la pasarela: esquinas iguales, sin esquina ganadora */
+.c3-hoja-pasarela{border-radius:12px 12px 0 0;padding-top:0;overflow:hidden}
+.c3-hoja-pasarela::before{position:absolute;top:8px;left:50%;margin-left:-20px}
+.c3-hoja-pasarela .c3-pasarela__franja{margin:0 -16px;padding-top:20px}
+.c3-boleto-fila{color:inherit;text-decoration:none}
+.c3-pasarela__concepto{flex-direction:column;align-items:flex-start;gap:4px}
+.c3-resumen-chat dt{white-space:nowrap}
+.c3-fila-larga dd{font-size:12px!important;line-height:17px!important}

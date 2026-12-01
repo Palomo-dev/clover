@@ -1,0 +1,28 @@
+<!-- titulo: A1 · Ingreso -->
+<section class="cl-negativo px-ingreso" aria-label="A1 Ingreso">
+  <div class="px-ingreso__marca">
+    <img class="px-ingreso__logo" src="clover_vertical_negativo_sinfondo.svg" alt="Clover">
+    <p class="cl-rotulo">Panel de administración</p>
+  </div>
+  <div class="px-ingreso__columna">
+    <form class="px-ingreso__form" aria-label="Entrar al panel">
+      <div class="px-ingreso__titulo">
+        <p class="cl-rotulo">Paso 1 de 2</p>
+        <h1 class="cl-h1">Entra al panel</h1>
+        <p class="cl-cuerpo cl-texto-2">Usa tu usuario del equipo. Después te pedimos el código de tu app autenticadora.</p>
+      </div>
+      <div class="cl-campo">
+        <label class="cl-campo__etiqueta" for="a1-usuario">Usuario</label>
+        <span class="cl-entrada cl-entrada--mono"><input id="a1-usuario" value="agomez" autocomplete="username"></span>
+      </div>
+      <div class="cl-campo">
+        <label class="cl-campo__etiqueta" for="a1-clave">Contraseña</label>
+        <span class="cl-entrada" style="padding-right:4px"><input id="a1-clave" type="password" value="contrasena12" autocomplete="current-password"><button type="button" class="cl-btn-icono" style="width:40px;height:40px" aria-label="Mostrar contraseña"><svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="#cl-i-ojo"></use></svg></button></span>
+        <a class="px-enlace cl-pie" href="#" style="align-self:flex-end">¿Olvidaste tu contraseña?</a>
+      </div>
+      <button type="submit" class="cl-btn cl-btn--bloque">Continuar</button>
+    </form>
+  </div>
+  <p class="px-ingreso__pie cl-pie cl-texto-2">Toda actividad en el panel queda en la bitácora con tu usuario, la fecha y la hora.</p>
+  <p class="px-ingreso__entorno cl-pie cl-mono cl-texto-2">Entorno: Producción</p>
+</section>

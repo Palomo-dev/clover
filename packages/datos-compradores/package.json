@@ -1,0 +1,25 @@
+{
+  "name": "@clover/datos-compradores",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipos del dominio del comprador, repositorio de datos (ejemplo y API), datos de ejemplo y lógica pura de Clover.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ejemplo": "./src/ejemplo/index.ts",
+    "./api": "./src/api/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "tipos": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "prueba": "vitest run",
+    "contrato": "node herramientas/generar-contrato.mjs"
+  },
+  "devDependencies": {
+    "@clover/config": "0.1.0"
+  }
+}

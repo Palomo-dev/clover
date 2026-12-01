@@ -1,0 +1,188 @@
+/* Componentes nuevos del código (calendario, gráficas, simulador, marco de cámara,
+   mapa de números, pasarela) y ajustes del panel. Mismas reglas de marca:
+   tres colores, verde solo para lo bueno, esquina ganadora, Geist Mono para todo dato,
+   escala 64/40/28/20/16/12 (+14 en mono), objetivos de 48 px. */
+
+/* ═════════════ Panel ═════════════ */
+
+/* En la app real la mesa ocupa la ventana; el diseño mide 1440 × 900 exactos. */
+.cl-mesa-panel--completa{width:100%;min-width:1280px;height:100vh;height:100dvh}
+.cl-panel-area--sin-detalle{grid-template-columns:minmax(0,1fr)}
+.cl-panel-area--sin-detalle .cl-panel-cola{border-right:0}
+.cl-panel-cabecera__texto{gap:var(--cl-espacio-1)}
+.cl-menu-lateral__persona{min-width:0}
+/* Menú denso (A2–A11, quince colas): como .px-menu-denso del diseño del panel. */
+.cl-menu-lateral--denso{padding-bottom:var(--cl-espacio-2)}  /* 15 colas + 4 grupos + usuario caben en 900 */
+.cl-menu-lateral--denso a{min-height:36px}
+.cl-menu-lateral--denso .cl-menu-lateral__grupo{margin:12px var(--cl-espacio-3) 2px}
+.cl-menu-lateral--denso .cl-menu-lateral__logo{margin-bottom:var(--cl-espacio-2)}
+.cl-fila--envuelve{flex-wrap:wrap}
+
+/* Tabla: sin cursor de mano si no se elige; foco visible en la fila; datos que no se parten. */
+.cl-tabla--estatica tbody tr{cursor:default}
+.cl-tabla--estatica tbody tr:hover td{background:none}
+.cl-tabla tbody tr:focus-visible{outline:2px solid var(--cl-foco);outline-offset:-2px}
+.cl-tabla__sub--dato{letter-spacing:.02em;white-space:nowrap}
+.cl-tabla tbody tr.cl-tabla__vacia{cursor:default}
+.cl-tabla tbody tr.cl-tabla__vacia:hover td{background:none}
+.cl-tabla__vacia td{height:auto;padding-block:var(--cl-espacio-6)}
+
+/* Datos: el dato no se parte (clover.css deja overflow-wrap:anywhere para textos largos). */
+.cl-datos__dato{white-space:nowrap;overflow-wrap:normal}
+.cl-datos dd.cl-datos__nota{margin-top:2px;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+
+/* Documentos que se abren: la miniatura es el botón. */
+.cl-documentos__abrir{width:100%;border:0;padding:0;cursor:pointer;text-decoration:none}
+.cl-documentos__abrir:hover{background:var(--cl-color-neutro-200);color:var(--cl-texto)}
+
+.cl-cifra__valor{white-space:nowrap}
+.cl-cifra__cambio{display:inline-flex;align-items:flex-start;gap:4px;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.cl-cifra__cambio .cl-icono{flex:none;width:16px;height:16px}
+
+/* ═════════════ Calendario ═════════════ */
+
+.cl-calendario{display:flex;flex-direction:column;gap:var(--cl-espacio-2);max-width:360px}
+.cl-calendario__cabeza{display:flex;align-items:center;justify-content:space-between}
+.cl-calendario__cabeza .cl-btn-icono:disabled{color:var(--cl-texto-3);cursor:not-allowed;background:none}
+.cl-calendario__mes{font:600 16px/24px var(--cl-tipografia-familia-sans)}
+.cl-calendario__dias{border-collapse:separate;border-spacing:0 4px;margin-inline:auto;table-layout:fixed}
+.cl-calendario__dias th{width:48px;height:24px;padding:0;text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.cl-calendario__dias td{width:48px;height:48px;padding:0;text-align:center;vertical-align:middle}
+.cl-calendario__dia{cursor:pointer;border-radius:var(--cl-forma-esquina-s)}
+.cl-calendario__dia span{display:inline-grid;place-items:center;width:44px;height:44px;border:1px solid transparent;border-radius:var(--cl-forma-esquina-s);
+  font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.cl-calendario__dia.is-disponible span{border-color:var(--cl-linea-control);color:var(--cl-texto)}
+.cl-calendario__dia.is-disponible:hover span{border-color:var(--cl-texto)}
+.cl-calendario__dia.is-no-disponible{cursor:not-allowed}
+.cl-calendario__dia.is-no-disponible span{color:var(--cl-texto-3)}
+/* La elegida en tinta, con texto papel (nunca verde: elegir no es «ganar»). */
+.cl-calendario__dia.is-elegida span{border-color:var(--cl-accion);background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-calendario__leyenda{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--cl-espacio-2) var(--cl-espacio-5)}
+.cl-calendario__leyenda li{display:flex;align-items:center;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.cl-calendario__muestra{display:grid;place-items:center;width:24px;height:24px;border:1px solid transparent;border-radius:6px 0 6px 6px;
+  font:500 12px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-3)}
+.cl-calendario__muestra.is-disponible{border-color:var(--cl-linea-control);color:var(--cl-texto)}
+.cl-calendario__muestra.is-elegida{background:var(--cl-accion);border-color:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-calendario__hora{margin-top:var(--cl-espacio-2)}
+.cl-calendario__hora .cl-entrada.is-solo-lectura{background:var(--cl-superficie);border-color:var(--cl-linea)}
+.cl-calendario__resultado{font-size:16px;line-height:24px;color:var(--cl-texto-2)}
+.cl-calendario__resultado .cl-dato{color:var(--cl-texto);white-space:nowrap}
+
+/* ═════════════ Gráficas ═════════════ */
+
+.cl-grafica{display:flex;flex-direction:column;gap:var(--cl-espacio-3);min-width:0}
+.cl-grafica__cabeza{display:flex;flex-direction:column;gap:2px}
+.cl-grafica__titulo{font-size:16px;line-height:24px;font-weight:600}
+.cl-grafica__descripcion{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.cl-grafica__lienzo{width:100%;min-width:0;overflow:hidden}
+.cl-grafica__lienzo svg{display:block;max-width:none}
+.cl-grafica text{font-family:var(--cl-tipografia-familia-mono);font-size:12px;font-weight:500;letter-spacing:.02em;fill:var(--cl-texto-2);font-variant-numeric:tabular-nums}
+.cl-grafica__rejilla line{stroke:var(--cl-linea);stroke-width:1;shape-rendering:crispEdges}
+.cl-grafica__rejilla line.cl-grafica__base{stroke:var(--cl-texto)}
+/* Barras en gris 500 (3,9:1 sobre papel); la resaltada en Verde Trébol con borde de tinta. */
+.cl-grafica__barra{fill:var(--cl-color-neutro-500)}
+.cl-grafica__barra.is-resaltada{fill:var(--cl-color-marca-verde-trebol);stroke:var(--cl-color-marca-tinta);stroke-width:1}
+.cl-negativo .cl-grafica__barra{fill:var(--cl-color-neutro-600)}
+.cl-grafica text.cl-grafica__valor{fill:var(--cl-texto)}
+.cl-grafica__linea{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cl-grafica__linea.is-serie-1{stroke:var(--cl-texto)}
+.cl-grafica__linea.is-serie-2,.cl-grafica__linea.is-serie-3{stroke:var(--cl-color-neutro-500)}
+.cl-grafica__linea.is-serie-4{stroke:var(--cl-color-neutro-700)}
+.cl-grafica__punto.is-resaltado{fill:var(--cl-color-marca-verde-trebol);stroke:var(--cl-color-marca-tinta);stroke-width:2}
+.cl-grafica__leyenda{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2) var(--cl-espacio-5)}
+.cl-grafica__leyenda li{display:flex;align-items:center;gap:var(--cl-espacio-2);font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.cl-grafica__leyenda svg{flex:none}
+.cl-grafica__alternar{align-self:flex-start;padding-inline:0}
+.cl-grafica__datos{width:100%;border-collapse:collapse}
+.cl-grafica__datos th,.cl-grafica__datos td{height:40px;padding:0 var(--cl-espacio-3);border-bottom:1px solid var(--cl-linea);text-align:left;white-space:nowrap}
+.cl-grafica__datos thead th{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-texto-2)}
+.cl-grafica__datos .cl-tabla__num{text-align:right}
+.cl-grafica__datos tr.is-resaltada th,.cl-grafica__datos tr.is-resaltada td{font-weight:600}
+
+/* ═════════════ Simulador ═════════════ */
+
+.cl-simulador{display:flex;flex-direction:column;gap:var(--cl-espacio-4)}
+.cl-simulador__entradas{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--cl-espacio-3)}
+.cl-simulador__entradas input{text-align:right;font-variant-numeric:tabular-nums}
+.cl-segmentado button[role="radio"]{padding:0 var(--cl-espacio-3);white-space:nowrap}
+.cl-segmentado button[aria-checked="true"]{background:var(--cl-fondo);color:var(--cl-texto);box-shadow:var(--cl-sombra-1)}
+.cl-simulador__resumen dt{display:flex;flex-direction:column}
+.cl-simulador__resumen dd{white-space:nowrap}
+.cl-simulador__base{font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.cl-simulador__base.cl-mono{letter-spacing:.02em}
+.cl-simulador__resumen output{font:inherit}
+.cl-simulador__avisos{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.cl-simulador__avisos:empty{display:none}
+.cl-simulador__avisos .cl-dato{white-space:nowrap}
+
+/* ═════════════ Marco de cámara ═════════════ */
+
+.cl-camara{position:relative;display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding:var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);overflow:hidden}
+.cl-camara__visor{position:relative;display:grid;place-items:center;aspect-ratio:3/4;max-height:560px;width:100%;min-width:0;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-900)}
+.cl-camara--documento .cl-camara__visor{aspect-ratio:4/3}
+.cl-camara__vista{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.cl-camara__vista > *{width:100%;height:100%;object-fit:cover;display:block}
+.cl-camara__guia{position:relative;display:block;pointer-events:none}
+.cl-camara--qr .cl-camara__guia{width:min(64%,240px);aspect-ratio:1}
+.cl-camara--documento .cl-camara__guia{width:82%;aspect-ratio:1.586}  /* tarjeta ID-1 (cédula) */
+.cl-camara--rostro .cl-camara__guia{width:58%;aspect-ratio:3/4}
+/* Esquinas de la guía: tres redondeadas y la superior derecha recta (esquina ganadora). */
+.cl-camara__esquina{position:absolute;width:32px;height:32px;border:0 solid var(--cl-color-marca-papel)}
+.cl-camara__esquina.is-arriba-izquierda{top:0;left:0;border-width:4px 0 0 4px;border-top-left-radius:16px}
+.cl-camara__esquina.is-arriba-derecha{top:0;right:0;border-width:4px 4px 0 0;border-top-right-radius:0}
+.cl-camara__esquina.is-abajo-izquierda{bottom:0;left:0;border-width:0 0 4px 4px;border-bottom-left-radius:16px}
+.cl-camara__esquina.is-abajo-derecha{bottom:0;right:0;border-width:0 4px 4px 0;border-bottom-right-radius:16px}
+.cl-camara__ovalo{position:absolute;inset:0;border:4px solid var(--cl-color-marca-papel);border-radius:50%}
+/* Leyendo: la guía pasa a Verde Trébol (progreso) y un barrido recorre el marco. */
+.cl-camara.is-leyendo .cl-camara__esquina,.cl-camara.is-leyendo .cl-camara__ovalo{border-color:var(--cl-color-marca-verde-trebol)}
+.cl-camara__barrido{position:absolute;left:6%;right:6%;top:8%;height:2px;border-radius:1px;background:var(--cl-color-marca-verde-trebol);animation:cl-barrido 1600ms ease-in-out infinite alternate}
+@keyframes cl-barrido{from{top:8%}to{top:92%}}
+@media (prefers-reduced-motion:reduce){
+  .cl-camara__barrido{animation:none;top:50%}
+}
+.cl-camara__estado{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-3);width:100%;max-width:320px;min-width:0;padding:var(--cl-espacio-5);text-align:center}
+.cl-camara__estado .cl-icono-caja{margin-bottom:var(--cl-espacio-2)}
+.cl-camara__estado .cl-h3{text-wrap:balance}
+.cl-camara__estado .cl-btn{margin-top:var(--cl-espacio-2);max-width:100%}
+.cl-camara__instruccion{min-height:24px;font-size:16px;line-height:24px;text-align:center;text-wrap:balance}
+.cl-camara__leyendo{font:500 14px/24px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-verde)}
+.cl-camara__alternativas{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--cl-espacio-2)}
+
+/* ═════════════ Mapa de números (mini) ═════════════ */
+
+.cl-mapa{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.cl-mapa__resumen{color:var(--cl-texto)}
+.cl-mapa__leyenda{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2) var(--cl-espacio-4)}
+.cl-mapa__leyenda li{display:flex;align-items:center;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.cl-mapa__leyenda b{font-weight:500;color:var(--cl-texto)}
+.cl-mapa__muestra,.cl-mapa__celdas i{display:block;border:1px solid var(--cl-color-neutro-500);border-radius:2px 0 2px 2px;background:var(--cl-fondo)}
+.cl-mapa__muestra{width:16px;height:16px;border-radius:4px 0 4px 4px}
+/* Sin color: vendido relleno de tinta, reservado rayado con borde discontinuo, libre vacío, ganador verde con borde de tinta. */
+.cl-mapa__muestra.is-vendido,.cl-mapa__celdas i.is-vendido{background:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-tinta)}
+.cl-mapa__muestra.is-reservado,.cl-mapa__celdas i.is-reservado{border-style:dashed;border-color:var(--cl-color-marca-tinta);
+  background:repeating-linear-gradient(-45deg,var(--cl-color-neutro-500) 0 1px,var(--cl-fondo) 1px 3px)}
+.cl-mapa__muestra.is-ganador,.cl-mapa__celdas i.is-ganador{background:var(--cl-color-marca-verde-trebol);border-color:var(--cl-color-marca-tinta)}
+.cl-mapa__bloques{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:var(--cl-espacio-3)}
+.cl-mapa__bloque{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;padding:var(--cl-espacio-2);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo);color:inherit;text-align:left}
+button.cl-mapa__bloque{position:relative;cursor:pointer}
+button.cl-mapa__bloque:hover{border-color:var(--cl-texto)}
+.cl-mapa__abrir{position:absolute;top:8px;right:6px;color:var(--cl-texto-2)}
+.cl-mapa__rango{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.cl-mapa__celdas{display:grid;grid-template-columns:repeat(10,8px);gap:1px}
+.cl-mapa__celdas i{width:8px;height:8px;border-width:.5px}
+
+/* ═════════════ Pasarela ═════════════ */
+
+.cl-pasarela{display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding:var(--cl-espacio-4);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.cl-pasarela__franja{display:flex;align-items:center;gap:var(--cl-espacio-2);margin:calc(-1 * var(--cl-espacio-4)) calc(-1 * var(--cl-espacio-4)) 0;padding:var(--cl-espacio-3) var(--cl-espacio-4);
+  border-bottom:1px solid var(--cl-linea);border-radius:16px 0 0 0;background:var(--cl-superficie)}
+.cl-pasarela__proveedor{font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em}
+.cl-pasarela__concepto{font-size:16px;line-height:24px;text-wrap:balance}
+.cl-pasarela__resumen .cl-resumen__total dd{white-space:nowrap}
+.cl-pasarela__medios{display:flex;flex-direction:column;margin:0;padding:0;border:0;min-width:0}
+.cl-pasarela__medios legend{padding:0;margin-bottom:var(--cl-espacio-1)}
+.cl-pasarela__medio{align-items:center;border-bottom:1px solid var(--cl-linea)}
+.cl-pasarela__medio:last-child{border-bottom:0}
+.cl-pasarela__medio .cl-icono{flex:none;color:var(--cl-texto-2)}
+.cl-pasarela__medio.is-elegido .cl-casilla__texto{font-weight:600}
+.cl-pasarela__nota{text-wrap:pretty}

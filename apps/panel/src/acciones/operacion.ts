@@ -1,0 +1,204 @@
+"use server";
+/**
+ * Acciones del servidor de A2–A6. Cada una lee el formulario, llama al repositorio con
+ * la sesión y, si sale bien, deja el aviso, revalida (conteos del menú) y vuelve a la
+ * URL de la cola sin `?accion=`. Las reglas las valida el repositorio.
+ */
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { obtenerRepositorio, type Repositorio } from "@/datos";
+import type { ClavePersona, IdRifa, IdUsuario, Motivo, Resultado } from "@/datos/tipos/comun";
+import type { DatosCaptura, NuevaFuente, RefAsignable, RespuestaARegistrar, RespuestaSimulada } from "@/datos/tipos/operacion";
+import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
+import { leerToken } from "@/locales/sesion";
+
+const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const marcado = (fd: FormData, k: string) => fd.get(k) === "on" || fd.get(k) === "si";
+const motivo = (fd: FormData): Motivo => {
+  const m = leerMotivo(fd);
+  return { codigo: m.codigo ?? "", detalle: m.detalle ?? "" };
+};
+
+function volverDe(fd: FormData): string {
+  const v = texto(fd, "volver");
+  return v.startsWith("/") && !v.startsWith("//") ? v : "/tablero";
+}
+
+/** «2026-12-04T10:30» (campo datetime-local) → ISO con la zona de Bogotá. */
+function isoBogota(v: string): string {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? `${v}:00-05:00` : v;
+}
+
+async function correr(fd: FormData, fn: (repo: Repositorio, token: string) => Promise<Resultado<unknown>>): Promise<EstadoAccion> {
+  const token = await leerToken();
+  if (!token) redirect("/ingreso");
+  const r = await fn(obtenerRepositorio(), token);
+  if (!r.ok) return aEstado(r);
+  await avisar(r.mensaje);
+  revalidatePath("/", "layout");
+  redirect(volverDe(fd));
+}
+
+const id = (fd: FormData) => texto(fd, "id");
+
+// ───────────────────────────── A2 · Tablero ─────────────────────────────
+
+export async function descartarAlerta(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.descartarAlerta(t, id(fd), motivo(fd)));
+}
+
+export async function reabrirAlerta(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.reabrirAlerta(t, id(fd)));
+}
+
+// ───────────────────────────── Común A3–A5 ─────────────────────────────
+
+export async function pasarAOtraPersona(_: EstadoAccion, fd: FormData) {
+  const pantalla = texto(fd, "pantalla");
+  const ref = (pantalla === "A3" ? { pantalla, id: id(fd) as IdUsuario } : { pantalla, id: id(fd) as IdRifa }) as RefAsignable;
+  return correr(fd, (r, t) => r.pasarAOtraPersona(t, ref, texto(fd, "a") as ClavePersona));
+}
+
+// ───────────────────────────── A3 · Perfiles ─────────────────────────────
+
+export async function aprobarPerfil(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) =>
+    r.aprobarPerfil(t, id(fd) as IdUsuario, { revisionConfirmada: marcado(fd, "revision"), nota: texto(fd, "nota") }),
+  );
+}
+
+export async function rechazarPerfil(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) =>
+    r.rechazarPerfil(t, id(fd) as IdUsuario, motivo(fd), { permitirNuevoIntento: marcado(fd, "nuevo_intento") }),
+  );
+}
+
+/** «Ver completo»: no cambia de pantalla; devuelve el documento en el estado. */
+export async function verDocumento(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const token = await leerToken();
+  if (!token) redirect("/ingreso");
+  const r = await obtenerRepositorio().verDocumento(token, id(fd) as IdUsuario);
+  return r.ok ? { ok: true, mensaje: r.valor.documento } : aEstado(r);
+}
+
+// ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
+
+export async function aprobarRifa(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.aprobarRifa(t, id(fd) as IdRifa));
+}
+
+export async function devolverRifa(_: EstadoAccion, fd: FormData) {
+  const motivos = fd.getAll("motivos").map(String).filter(Boolean);
+  return correr(fd, (r, t) =>
+    r.devolverRifa(t, id(fd) as IdRifa, { motivos, mensaje: texto(fd, "motivo_detalle"), partioDelAsistente: marcado(fd, "asistente") }),
+  );
+}
+
+export async function rechazarRifa(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.rechazarRifa(t, id(fd) as IdRifa, motivo(fd)));
+}
+
+export async function pedirReapertura(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.pedirReapertura(t, id(fd) as IdRifa, motivo(fd)));
+}
+
+export async function aprobarReapertura(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.aprobarReapertura(t, id(fd) as IdRifa, texto(fd, "motivo_detalle")));
+}
+
+export async function rechazarReapertura(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.rechazarReapertura(t, id(fd) as IdRifa, motivo(fd)));
+}
+
+// ───────────────────────────── A5 · Autorizaciones ─────────────────────────────
+
+export async function radicar(_: EstadoAccion, fd: FormData) {
+  const radicado = texto(fd, "radicado");
+  const datos = radicado
+    ? {
+        radicado: radicado as `RAD-${string}`,
+        fecha: isoBogota(texto(fd, "fecha")),
+        comprobante: { nombre: texto(fd, "comprobante") || "comprobante-radicacion.pdf", peso: "—" },
+      }
+    : undefined;
+  return correr(fd, (r, t) => r.radicar(t, id(fd) as IdRifa, datos));
+}
+
+export async function registrarRespuesta(_: EstadoAccion, fd: FormData) {
+  const tipo = texto(fd, "tipo");
+  let respuesta: RespuestaARegistrar;
+  if (tipo === "con_observaciones") respuesta = { tipo, observacion: texto(fd, "observacion"), motivo: motivo(fd) };
+  else if (tipo === "negada") respuesta = { tipo, motivo: motivo(fd) };
+  else {
+    const nota = texto(fd, "nota");
+    respuesta = {
+      tipo: "autorizada",
+      numero: texto(fd, "numero"),
+      fechaResolucion: texto(fd, "fecha_resolucion"),
+      vigenteHasta: texto(fd, "vigente_hasta"),
+      ...(nota ? { nota } : {}),
+    };
+  }
+  return correr(fd, (r, t) => r.registrarRespuesta(t, id(fd) as IdRifa, respuesta));
+}
+
+export async function simularRespuesta(_: EstadoAccion, fd: FormData) {
+  const simulada = {
+    tipo: texto(fd, "tipo") as RespuestaSimulada["tipo"],
+    demoraDias: Number(texto(fd, "demora")) as RespuestaSimulada["demoraDias"],
+  };
+  return correr(fd, (r, t) => r.simularRespuesta(t, id(fd) as IdRifa, simulada));
+}
+
+export async function desistirTramite(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.desistirTramite(t, id(fd) as IdRifa, motivo(fd)));
+}
+
+// ───────────────────────────── A6 · Sorteos ─────────────────────────────
+
+function captura(fd: FormData, p = ""): DatosCaptura {
+  return {
+    tipo: texto(fd, `${p}tipo`),
+    premio: { numero: texto(fd, `${p}numero`), serie: texto(fd, `${p}serie`) },
+    numeroSorteo: texto(fd, `${p}sorteo`),
+    fechaSorteo: texto(fd, `${p}fecha`),
+    evidencia: { nombre: texto(fd, `${p}evidencia`) || "evidencia.pdf", peso: "—" },
+  };
+}
+
+export async function capturarFuente(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.capturarFuente(t, id(fd) as IdRifa, texto(fd, "fuente") === "2" ? 2 : 1, captura(fd)));
+}
+
+export async function confirmarResultado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.confirmarResultado(t, id(fd) as IdRifa, { revisoEvidencias: marcado(fd, "revise") }));
+}
+
+export async function pedirConfirmacion(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.pedirConfirmacion(t, id(fd) as IdRifa, texto(fd, "a") as ClavePersona));
+}
+
+export async function pedirNuevaCaptura(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) =>
+    r.pedirNuevaCaptura(t, id(fd) as IdRifa, texto(fd, "fuente") === "1" ? 1 : 2, texto(fd, "motivo_detalle")),
+  );
+}
+
+export async function enviarReportePrevio(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.enviarReportePrevio(t, id(fd) as IdRifa));
+}
+
+export async function pedirCorreccionResultado(_: EstadoAccion, fd: FormData) {
+  const fuente = (p: string): NuevaFuente => ({ ...captura(fd, p), quien: texto(fd, `${p}quien`) as ClavePersona });
+  return correr(fd, (r, t) => r.pedirCorreccionResultado(t, id(fd) as IdRifa, motivo(fd), [fuente("f1_"), fuente("f2_")]));
+}
+
+export async function aprobarCorreccionResultado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) =>
+    r.aprobarCorreccionResultado(t, id(fd) as IdRifa, { nota: texto(fd, "motivo_detalle"), revisoEvidencias: marcado(fd, "revise") }),
+  );
+}
+
+export async function rechazarCorreccionResultado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.rechazarCorreccionResultado(t, id(fd) as IdRifa, motivo(fd)));
+}

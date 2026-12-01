@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Clover Rifadores",
+    "slug": "clover-rifadores",
+    "scheme": "cloverrifadores",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "bundleIdentifier": "co.clover.rifadores",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Clover usa tu cámara para fotografiar tu cédula, tomar la selfie de verificación y grabar videos de tus rifas.",
+        "NSMicrophoneUsageDescription": "Clover usa el micrófono para grabar el audio de los videos de tus rifas.",
+        "NSPhotoLibraryUsageDescription": "Clover usa tus fotos para subir las del premio, las evidencias y tus videos."
+      }
+    },
+    "android": {
+      "package": "co.clover.rifadores",
+      "permissions": ["CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": false }
+  }
+}

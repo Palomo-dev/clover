@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R5 · Datos bancarios · ¿Lo dejas para después? · 1440</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="clover.css">
+<link rel="stylesheet" href="clover-fuentes.css">
+<link rel="stylesheet" href="extra.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cl-app w-lienzo" style="width: 1440px; height: 900px; overflow: hidden; position: relative">
+<section class="w-entrada" style="position:relative" aria-label="R5 Datos bancarios, ¿lo dejas para después?">
+  <div class="w-entrada__marca cl-negativo w4-marca">
+    <img class="w4-firma" src="clover_horizontal_negativo_sinfondo.svg" alt="Clover">
+    <div class="w4-alta">
+      <p class="w4-alta__cuenta">Paso 3 de 3</p>
+      <ol class="cl-pasos" aria-label="Pasos del alta">
+        <li class="cl-paso is-hecho"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg></span><p class="cl-paso__titulo">Tu cuenta</p></li>
+        <li class="cl-paso is-hecho"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5L10 17.5L19 7.5"/></g></svg></span><p class="cl-paso__titulo">Tu identidad</p></li>
+        <li class="cl-paso is-actual" aria-current="step"><span class="cl-paso__marca">3</span><p class="cl-paso__titulo">Tu cuenta bancaria</p></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="w-entrada__trabajo w4-trabajo">
+    <header class="w4-barra">
+      <button class="cl-btn-icono" type="button" aria-label="Volver"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12L15 19"/></g></svg></button>
+      <h1 class="w4-barra__titulo">Cuenta bancaria</h1>
+    </header>
+    <main class="w4-cuerpo" style="padding-top:16px">
+      <div class="w4-encabezado">
+        <h2 class="cl-h2">¿Dónde te enviamos el dinero?</h2>
+        <p class="cl-cuerpo cl-texto-2">Aquí te desembolsamos lo recaudado después de entregar el premio. La cuenta debe estar a nombre de Motos del Valle S.A.S.</p>
+      </div>
+
+      <div class="cl-campo" style="margin-top:24px">
+        <span class="cl-campo__etiqueta">Titular de la cuenta</span>
+        <div class="w4-lectura">
+          <div class="w4-lectura__texto"><span>Motos del Valle S.A.S.</span><span class="cl-dato cl-texto-2">NIT 900.000.000-0</span></div>
+          <svg class="cl-icono cl-icono--20" aria-label="No se puede cambiar" role="img" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.0 10.5H19.5V18.0A2.5 2.5 0 0 1 17.0 20.5H7.0A2.5 2.5 0 0 1 4.5 18.0V13.0A2.5 2.5 0 0 1 7.0 10.5Z"/><path d="M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5M12 14.5V16.5"/></g></svg>
+        </div>
+        <span class="cl-campo__ayuda">Es el titular verificado. Por seguridad, no se puede cambiar.</span>
+      </div>
+
+      <div class="w4-fila-banco" style="margin-top:24px">
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Banco</span><span class="cl-entrada"><select><option>Banco Ejemplo</option></select><svg class="cl-icono cl-icono--20" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9L12 16L19 9"/></g></svg></span></label>
+        <div class="cl-campo"><span class="cl-campo__etiqueta">Tipo de cuenta</span><div class="cl-segmentado" role="tablist" aria-label="Tipo de cuenta"><button role="tab" type="button">Ahorros</button><button role="tab" aria-selected="true" type="button">Corriente</button></div></div>
+      </div>
+
+      <div class="w4-dos" style="margin-top:16px">
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Número de cuenta</span><span class="cl-entrada cl-entrada--mono"><input value="0000 0000 4321" inputmode="numeric"></span></label>
+        <label class="cl-campo"><span class="cl-campo__etiqueta">Confirma el número de cuenta</span><span class="cl-entrada cl-entrada--mono"><input value="0000 0000 4321" inputmode="numeric"></span></label>
+      </div>
+
+      <div class="cl-campo" style="margin-top:24px">
+        <span class="cl-campo__etiqueta">Certificación bancaria</span>
+        <span class="cl-campo__ayuda">Expedida hace menos de <span class="w4-n">30</span> días, a nombre del titular. PDF o foto, máximo <span class="w4-n">10 MB</span>.</span>
+        <div class="cl-archivo" style="margin-top:4px">
+          <span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5H14L19.5 8V18.5A3 3 0 0 1 16.5 21.5H7.5A3 3 0 0 1 4.5 18.5V5.5A3 3 0 0 1 7.5 2.5Z"/><path d="M14 2.5V8H19.5M8.5 13H15.5M8.5 17H13"/></g></svg></span>
+          <div style="min-width:0"><p class="cl-archivo__nombre">certificacion-bancaria.pdf</p><p class="cl-dato cl-texto-2" style="font-size:12px;line-height:17px">Expedida 25/02/2025</p></div>
+          <a class="w4-archivo-cambiar" href="#">Cambiar</a>
+        </div>
+      </div>
+
+      <div class="cl-aviso" style="margin-top:16px"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11V16.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></g></svg><p>Revisamos que la certificación coincida con el titular y el número. Si después cambias de cuenta, te pediremos un código y una certificación nueva.</p></div>
+
+      <div class="w4-accion" style="margin-top:24px">
+        <button class="cl-btn" type="button">Guardar</button>
+        <a class="w4-enlace" href="#">Lo hago después</a>
+      </div>
+    </main>
+  </div>
+  <div class="w-velo">
+    <div class="w-dialogo w4-dialogo" role="dialog" aria-modal="true" aria-labelledby="r5-despues">
+      <h2 class="cl-h3" id="r5-despues">¿Lo dejas para después?</h2>
+      <p class="cl-cuerpo">Puedes crear tu primera rifa, pero necesitas la cuenta antes de enviarla a revisión.</p>
+      <div class="w-dialogo__botones">
+        <button class="cl-btn cl-btn--secundario" type="button">Ir al inicio</button>
+        <button class="cl-btn" type="button">Registrar ahora</button>
+      </div>
+    </div>
+  </div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

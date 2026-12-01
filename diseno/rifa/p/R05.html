@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>R05 · Datos bancarios</title>
+<link rel="stylesheet" href="../../clover/clover.css">
+<link rel="stylesheet" href="../../clover/clover-fuentes.css">
+<link rel="stylesheet" href="../extra.css">
+<link rel="stylesheet" href="../e4.css">
+<script src="_base.js" defer></script>
+<style>body{display:flex;flex-wrap:wrap;gap:48px;align-items:flex-start;padding:24px;background:#EBEBEB;margin:0}</style>
+</head>
+<body class="cl-app">
+
+<!-- R5 · normal (datos llenos) -->
+<section class="cl-mesa-movil" data-mesa="R05a" aria-label="R5 · Datos bancarios · Normal">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Cuenta bancaria</h1>
+</header>
+<main class="cl-contenido r4-desliza">
+<div class="cl-pila cl-pila--5">
+<div class="r4-avance"><div class="cl-progreso cl-progreso--fina"><div class="cl-progreso__barra"><span style="--valor:100%"></span></div></div><p class="cl-pie cl-texto-2">Paso <span class="cl-mono">3</span> de <span class="cl-mono">3</span> · Tu cuenta bancaria</p></div>
+<div class="r4-encabezado">
+<h2 class="cl-h2">¿Dónde te enviamos el dinero?</h2>
+<p class="cl-texto-2">Aquí te desembolsamos lo recaudado después de entregar el premio. La cuenta debe estar a nombre de Motos del Valle S.A.S.</p>
+</div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5a-titular">Titular de la cuenta</label>
+<span class="cl-entrada r4-fija"><span class="r4-fija__valor"><input id="r5a-titular" value="Motos del Valle S.A.S." readonly="readonly"/><span class="cl-pie cl-mono cl-texto-2">NIT 900.000.000-0</span></span><svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="#cl-i-candado"/></svg></span>
+<span class="cl-campo__ayuda">Es el titular verificado. Por seguridad, no se puede cambiar.</span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5a-banco">Banco</label><span class="cl-entrada"><input id="r5a-banco" value="Banco Ejemplo" readonly="readonly"/><svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="#cl-i-abajo"/></svg></span></div>
+<div class="cl-campo"><span class="cl-campo__etiqueta" id="r5a-tipo">Tipo de cuenta</span><div class="cl-segmentado" role="tablist" aria-labelledby="r5a-tipo"><button role="tab" aria-selected="false">Ahorros</button><button role="tab" aria-selected="true">Corriente</button></div></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5a-num">Número de cuenta</label><span class="cl-entrada cl-entrada--mono"><input id="r5a-num" inputmode="numeric" value="0000 0000 4321" readonly="readonly"/></span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5a-num2">Confirma el número de cuenta</label><span class="cl-entrada cl-entrada--mono"><input id="r5a-num2" inputmode="numeric" value="0000 0000 4321" readonly="readonly"/></span></div>
+<div class="cl-campo"><span class="cl-campo__etiqueta">Certificación bancaria</span>
+<div class="cl-archivo"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"/></svg></span><div class="r4-archivo__datos"><p class="cl-archivo__nombre">certificacion-bancaria.pdf</p><p class="cl-pie cl-mono cl-texto-2">Expedida 25/02/2025</p></div><a class="r4-enlace" href="#">Cambiar</a></div>
+<span class="cl-campo__ayuda">Expedida hace menos de <span class="cl-mono">30</span> días, a nombre del titular. PDF o foto, máximo <span class="cl-mono">10 MB</span>.</span></div>
+<div class="cl-aviso"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"/></svg><p>Revisamos que la certificación coincida con el titular y el número. Si después cambias de cuenta, te pediremos un código y una certificación nueva.</p></div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque">Guardar</button>
+<p class="r4-barra-pie"><a class="r4-enlace" href="#">Lo hago después</a></p>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+<!-- R5 · error clave: el titular no coincide (desplazada hasta la certificación) -->
+<section class="cl-mesa-movil" data-mesa="R05b" aria-label="R5 · Datos bancarios · Error: el titular no coincide">
+<div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+<header class="cl-cabecera cl-cabecera--linea">
+<button class="cl-btn-icono" aria-label="Atrás"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button>
+<h1 class="cl-cabecera__titulo">Cuenta bancaria</h1>
+</header>
+<main class="cl-contenido r4-desliza r4-desplazada">
+<div class="cl-pila cl-pila--5">
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5b-num">Número de cuenta</label><span class="cl-entrada cl-entrada--mono"><input id="r5b-num" inputmode="numeric" value="0000 0000 4321" readonly="readonly"/></span></div>
+<div class="cl-campo"><label class="cl-campo__etiqueta" for="r5b-num2">Confirma el número de cuenta</label><span class="cl-entrada cl-entrada--mono"><input id="r5b-num2" inputmode="numeric" value="0000 0000 4321" readonly="readonly"/></span></div>
+<div class="cl-campo"><span class="cl-campo__etiqueta">Certificación bancaria</span>
+<div class="cl-archivo r4-archivo-error"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"/></svg></span><div class="r4-archivo__datos"><p class="cl-archivo__nombre">certificacion-bancaria.pdf</p><p class="cl-pie cl-mono cl-texto-2">Expedida 25/02/2025</p></div><a class="r4-enlace" href="#">Cambiar</a></div>
+<span class="cl-campo__ayuda">Expedida hace menos de <span class="cl-mono">30</span> días, a nombre del titular. PDF o foto, máximo <span class="cl-mono">10 MB</span>.</span></div>
+<div class="cl-aviso r4-aviso-error" role="alert"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-error-circulo"/></svg>
+<div class="r4-aviso-error__cuerpo">
+<p class="r4-aviso-error__titulo">La cuenta no está a nombre de Motos del Valle S.A.S.</p>
+<p>La certificación dice que el titular es Andrés Gómez. Por seguridad, solo desembolsamos a cuentas del titular verificado. Sube la certificación de una cuenta de la empresa.</p>
+<button class="cl-btn cl-btn--secundario">Subir otra certificación</button>
+</div>
+</div>
+<div class="cl-aviso"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"/></svg><p>Revisamos que la certificación coincida con el titular y el número. Si después cambias de cuenta, te pediremos un código y una certificación nueva.</p></div>
+</div>
+</main>
+<div class="rx-barra-accion">
+<button class="cl-btn cl-btn--bloque" disabled="disabled">Guardar</button>
+<p class="r4-barra-pie"><a class="r4-enlace" href="#">Lo hago después</a></p>
+</div>
+<div class="rx-indicador"></div>
+</section><!--/mesa-->
+
+</body>
+</html>

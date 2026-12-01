@@ -1,0 +1,101 @@
+{
+  "rifa_codigo": "RF-00203",
+  "rifa_nombre": "Carro Renault Duster 2027",
+  "boletos_vendidos": 7,
+  "boletos_emitidos": 100000,
+  "precio_boleto": 2000,
+  "total_emitido": 200000000,
+  "ventas": 14000,
+  "costo_pasarela": 406,
+  "derechos_pagados": 28000000,
+  "derechos_causados": 1960,
+  "devolucion_derechos": 27998040,
+  "comision_pagada": 16000000,
+  "comision_causada": 1120,
+  "devolucion_comision": 15998880,
+  "poliza_pagada": 1800000,
+  "desembolso": 44010514,
+  "pagado_por_adelantado": 45800000,
+  "neto_despues_de_costos": -1789486,
+  "valor_premio": 90000000,
+  "neto_despues_del_premio": -91789486,
+  "estado_desembolso": "espera_entrega",
+  "estado_desembolso_texto": "Espera la entrega del premio",
+  "nota": "Se desembolsa cuando la entrega del premio esté registrada.",
+  "porcentajes": [
+    {
+      "clave": "pasarela_pb",
+      "pb": 290,
+      "texto": "2,9 %",
+      "fuente": "supuesto",
+      "referencia": "panel/COMUN.md"
+    },
+    {
+      "clave": "poliza_prima_pb",
+      "pb": 200,
+      "texto": "2 %",
+      "fuente": "supuesto",
+      "referencia": "rifa/COMUN.md"
+    },
+    {
+      "clave": "comision_plataforma_pb",
+      "pb": 800,
+      "texto": "8 %",
+      "fuente": "supuesto",
+      "referencia": "Pantallas de rifadores y panel (rifa/COMUN.md, panel/COMUN.md)"
+    },
+    {
+      "clave": "derechos_explotacion_pb",
+      "pb": 1400,
+      "texto": "14 %",
+      "fuente": "ley",
+      "referencia": "Decreto 1486 de 2024 (según el documento base; pendiente de validación jurídica)"
+    }
+  ],
+  "calculada_en": "2027-01-15T23:40:00.995428-05:00",
+  "linea_desembolso": [
+    {
+      "paso": "calculada",
+      "titulo": "Liquidación calculada",
+      "estado": "hecho",
+      "fecha": "2027-01-15T23:40:00.995428-05:00"
+    },
+    {
+      "paso": "entrega_registrada",
+      "titulo": "Entrega registrada",
+      "estado": "actual",
+      "fecha": null
+    },
+    {
+      "paso": "en_revision",
+      "titulo": "En revisión",
+      "estado": "pendiente",
+      "fecha": null
+    },
+    {
+      "paso": "aprobado",
+      "titulo": "Aprobado",
+      "estado": "pendiente",
+      "fecha": null
+    },
+    {
+      "paso": "transferido",
+      "titulo": "Transferido",
+      "estado": "pendiente",
+      "fecha": null
+    }
+  ],
+  "doble_aprobacion": {
+    "requerida": true,
+    "umbral": 20000000,
+    "texto": "Por ser mayor que $ 20.000.000, tu desembolso lo aprueban dos personas de Clover."
+  },
+  "cuenta_destino": {
+    "banco": "Banco Ejemplo",
+    "tipo": "ahorros",
+    "tipo_visible": "Ahorros",
+    "ultimos4": "0112",
+    "numero": "terminada en 0112",
+    "titular": "Paula Andrea Prueba Web"
+  }
+}

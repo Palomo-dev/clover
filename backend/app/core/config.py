@@ -1,0 +1,95 @@
+"""Configuración técnica por variables de entorno (prefijo CLOVER_).
+
+Los parámetros del negocio (porcentajes, límites legales y supuestos) NO viven aquí:
+están en la tabla `parametros` (ver app/modulos/catalogo/parametros_base.py), con su fuente.
+Aquí solo va lo técnico: entorno, conexiones, secretos, tiempos de sesión.
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Entorno(StrEnum):
+    LOCAL = "local"
+    ENSAYO = "ensayo"
+    PRODUCCION = "produccion"
+
+
+class ModoOperador(StrEnum):
+    SIMULADO = "simulado"
+    ALIADO = "aliado"
+    PROPIO = "propio"
+
+
+SECRETO_DE_EJEMPLO = "cambia-este-secreto-de-ensayo"
+SECRETO_APP_DE_EJEMPLO = "cambia-este-secreto-de-la-app"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore")
+
+    entorno: Entorno = Entorno.LOCAL
+    database_url: str = "postgresql+psycopg://clover:clover_local@127.0.0.1:55432/clover"
+    database_url_pruebas: str = "postgresql+psycopg://clover:clover_local@127.0.0.1:55432/clover_test"
+
+    modo_operador: ModoOperador = ModoOperador.SIMULADO
+    operador_simulado_escenario: str = Field(default="autoriza", pattern="^(autoriza|rechaza)$")
+
+    pasarela_secreto: str = SECRETO_DE_EJEMPLO
+    # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.
+    secreto_app: str = SECRETO_APP_DE_EJEMPLO
+    url_verificador: str = "https://ensayo.clover.example/verificar"
+    # Dirección pública de las apps (enlaces para compartir rifas: {url_publica}/r/RF-00142)
+    url_publica: str = "https://ensayo.clover.example"
+    # Carpeta del almacén local de archivos (vacía = backend/almacen). Solo local y ensayo.
+    almacen_carpeta: str = ""
+
+    sesion_horas: int = 720
+    otp_minutos: int = 10
+    otp_max_intentos: int = 3
+    otp_reenvio_segundos: int = 60
+    otp_bloqueo_minutos: int = 10
+
+    trabajos_intervalo_segundos: int = 30
+    limite_consultas_minuto: int = 30
+    cors_origenes: str = "http://localhost:3000"
+    log_nivel: str = "INFO"
+    log_json: bool = True
+
+    @property
+    def es_produccion(self) -> bool:
+        return self.entorno == Entorno.PRODUCCION
+
+    @property
+    def es_ensayo(self) -> bool:
+        return self.entorno == Entorno.ENSAYO
+
+    @property
+    def permite_herramientas_de_ensayo(self) -> bool:
+        """Buzón simulado, reloj ajustable y pasarela simulada: nunca en producción."""
+        return self.entorno != Entorno.PRODUCCION
+
+    @property
+    def lista_cors(self) -> list[str]:
+        return [o.strip() for o in self.cors_origenes.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _coherencia(self) -> "Settings":
+        if self.entorno == Entorno.PRODUCCION:
+            if self.modo_operador == ModoOperador.SIMULADO:
+                raise ValueError("En producción el operador no puede ser simulado.")
+            if self.pasarela_secreto == SECRETO_DE_EJEMPLO:
+                raise ValueError("En producción CLOVER_PASARELA_SECRETO debe venir de un gestor de secretos.")
+            if self.secreto_app == SECRETO_APP_DE_EJEMPLO:
+                raise ValueError("En producción CLOVER_SECRETO_APP debe venir de un gestor de secretos.")
+        elif self.modo_operador != ModoOperador.SIMULADO:
+            raise ValueError("En local y ensayo el operador debe ser simulado: ninguna rifa es real.")
+        return self
+
+
+@lru_cache
+def obtener_settings() -> Settings:
+    return Settings()

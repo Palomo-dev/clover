@@ -1,0 +1,272 @@
+{
+  "codigo": "RF-00142",
+  "estado": "en_venta",
+  "estado_visible": "En venta",
+  "modo_operador": "simulado",
+  "creada_en": "2026-11-10T09:30:00-05:00",
+  "actualizada_en": "2026-12-01T07:47:40.568647-05:00",
+  "enviada_en": "2026-11-10T10:00:00-05:00",
+  "publicada_en": "2026-11-21T10:00:00-05:00",
+  "premio": {
+    "nombre": "Moto Yamaha MT-03 2027",
+    "categoria": "Motos",
+    "categoria_codigo": "motos",
+    "descripcion": "Moto Yamaha MT-03 modelo 2027, 0 kilómetros, color azul. Nueva, con factura a nombre de Motos del Valle S.A.S. y garantía de fábrica. La entregamos en nuestra sede de Cali.",
+    "valor": 32000000,
+    "fotos": [
+      "rf-00142-foto-1.jpg",
+      "rf-00142-foto-2.jpg",
+      "rf-00142-foto-3.jpg",
+      "rf-00142-foto-4.jpg",
+      "rf-00142-foto-5.jpg"
+    ],
+    "portada": "rf-00142-foto-1.jpg",
+    "video": "rf-00142-video.mp4"
+  },
+  "numeros": {
+    "cantidad": 1000,
+    "tamano_por_validar": false,
+    "aviso_tamano": null,
+    "precio": 80000,
+    "total_emitido": 80000000,
+    "numeracion": "N.º 0000 a N.º 0999",
+    "ayuda": "Boletos del N.º 0000 al N.º 0999. Gana el que coincida con las 3 últimas cifras del número del premio mayor.",
+    "ayuda_precio": "En pesos, sin centavos. Con 1.000 boletos, el precio máximo para tu premio es $ 80.000.",
+    "regla_40": {
+      "total_emitido": 80000000,
+      "premio_minimo": 32000000,
+      "valor_premio": 32000000,
+      "cumple": true,
+      "precio_maximo": 80000,
+      "mensaje": null,
+      "estado": "Cumple. Tu premio está justo en el mínimo."
+    }
+  },
+  "sorteo": {
+    "loteria": {
+      "codigo": "medellin",
+      "nombre": "Lotería de Medellín",
+      "juega": "Juega los viernes · 23:00"
+    },
+    "fecha_sorteo": "2027-01-15T23:00:00-05:00",
+    "fecha_texto": "Viernes 15/01/2027 · 23:00",
+    "cierre_ventas_en": "2027-01-15T20:00:00-05:00",
+    "cierre_texto": "15/01/2027 · 20:00",
+    "ganador": "Las 3 últimas cifras del número del premio mayor",
+    "como_se_elige": "El ganador es el boleto que coincide con las 3 últimas cifras del número del premio mayor de la Lotería de Medellín del 15/01/2027.",
+    "ejemplo": "Si el premio mayor es 5427, gana el boleto N.º 0427.",
+    "rango": "Tus boletos van del N.º 0000 al N.º 0999.",
+    "regla_no_vendido": "Si ese boleto no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín, el 22/01/2027.",
+    "siguiente_sorteo": "2027-01-22T23:00:00-05:00"
+  },
+  "evidencias": [
+    {
+      "id": "7f79c99e-06e3-494c-b587-864f03af6f99",
+      "tipo": "factura",
+      "archivo_ref": "factura-premio.pdf",
+      "datos": {
+        "valor": 32000000,
+        "numero": "000000",
+        "a_nombre_de": "titular"
+      },
+      "orden": 6,
+      "creada_en": "2026-12-01T07:47:40.568647-05:00"
+    },
+    {
+      "id": "080a41ab-e822-4dd7-b8ad-07d97e2d7f5a",
+      "tipo": "propiedad",
+      "archivo_ref": "prueba-propiedad.pdf",
+      "datos": {},
+      "orden": 8,
+      "creada_en": "2026-12-01T07:47:40.568647-05:00"
+    },
+    {
+      "id": "444d2d26-acde-4c61-bd5b-ec7814acf754",
+      "tipo": "serial",
+      "archivo_ref": "serial.jpg",
+      "datos": {
+        "serial": "00000000000000000"
+      },
+      "orden": 7,
+      "creada_en": "2026-12-01T07:47:40.568647-05:00"
+    }
+  ],
+  "evidencias_listas": "3 de 3 listas",
+  "poliza": {
+    "modo": "aliada",
+    "aseguradora": "Aseguradora aliada",
+    "numero": "000000",
+    "valor_asegurado": 32000000,
+    "vigente_hasta": "2027-05-17",
+    "documento_ref": null,
+    "tipo": "Póliza de cumplimiento para la entrega del premio",
+    "prima": 640000,
+    "prima_texto": "2 % del valor del premio",
+    "vigencia_minima": "2027-05-15",
+    "requisitos": [
+      "Debe cubrir al menos el valor del premio: $ 32.000.000.",
+      "Debe estar vigente hasta el 15/05/2027, 4 meses después del sorteo."
+    ],
+    "texto": "Cubre $ 32.000.000 hasta el 17/05/2027"
+  },
+  "pasos": [
+    {
+      "numero": 1,
+      "clave": "premio",
+      "nombre": "Premio",
+      "completo": true
+    },
+    {
+      "numero": 2,
+      "clave": "numeros",
+      "nombre": "Números y precio",
+      "completo": true
+    },
+    {
+      "numero": 3,
+      "clave": "sorteo",
+      "nombre": "Sorteo",
+      "completo": true
+    },
+    {
+      "numero": 4,
+      "clave": "evidencias",
+      "nombre": "Evidencias",
+      "completo": false
+    },
+    {
+      "numero": 5,
+      "clave": "poliza",
+      "nombre": "Póliza",
+      "completo": true
+    },
+    {
+      "numero": 6,
+      "clave": "resumen",
+      "nombre": "Resumen",
+      "completo": true
+    }
+  ],
+  "faltantes": [
+    {
+      "paso": "evidencias",
+      "campo": "factura",
+      "codigo": "FACTURA_A_NOMBRE_DE_OTRO",
+      "mensaje": "La factura está a nombre de otra persona o empresa. El premio debe estar facturado a nombre de Motos del Valle S.A.S."
+    }
+  ],
+  "pago_previo": {
+    "referencia": null,
+    "estado": null,
+    "medio": null,
+    "monto": null,
+    "derechos": 11200000,
+    "comision": 6400000,
+    "poliza": 640000,
+    "comprobante_derechos": "000000",
+    "pagado_en": null,
+    "aviso": null
+  },
+  "observaciones": null,
+  "que_corregir": null,
+  "radicado": "RAD-2026-00142",
+  "numero_autorizacion": "Res. 0000 de 2026",
+  "autorizada_en": "2026-11-20T10:00:00-05:00",
+  "linea_tiempo": [
+    {
+      "clave": "enviada",
+      "titulo": "Enviada",
+      "estado": "hecho",
+      "fecha": "2026-11-10T10:00:00-05:00",
+      "detalle": null
+    },
+    {
+      "clave": "con_observaciones",
+      "titulo": "Con observaciones",
+      "estado": "desvio",
+      "fecha": "2026-11-12T10:00:00-05:00",
+      "detalle": "Pedimos la factura legible."
+    },
+    {
+      "clave": "corregida",
+      "titulo": "Corregida",
+      "estado": "hecho",
+      "fecha": "2026-11-12T10:00:00-05:00",
+      "detalle": null
+    },
+    {
+      "clave": "radicada",
+      "titulo": "Radicada ante el operador",
+      "estado": "hecho",
+      "fecha": "2026-11-14T10:00:00-05:00",
+      "detalle": null
+    },
+    {
+      "clave": "autorizada",
+      "titulo": "Autorizada",
+      "estado": "hecho",
+      "fecha": "2026-11-20T10:00:00-05:00",
+      "detalle": null
+    },
+    {
+      "clave": "en_venta",
+      "titulo": "En venta",
+      "estado": "actual",
+      "fecha": "2026-11-21T10:00:00-05:00",
+      "detalle": null
+    }
+  ],
+  "sello": {
+    "completo": true,
+    "resumen": "5 garantías · Res. 0000 de 2026",
+    "filas": [
+      {
+        "clave": "rifador_verificado",
+        "titulo": "Rifador verificado",
+        "cumple": true,
+        "dato": "NIT 900000000-0"
+      },
+      {
+        "clave": "premio_verificado",
+        "titulo": "Premio verificado",
+        "cumple": true,
+        "dato": null
+      },
+      {
+        "clave": "autorizada",
+        "titulo": "Autorizada · Res. 0000 de 2026",
+        "cumple": true,
+        "dato": "Res. 0000 de 2026"
+      },
+      {
+        "clave": "poliza_vigente",
+        "titulo": "Póliza vigente",
+        "cumple": true,
+        "dato": "Póliza N.º 000000"
+      },
+      {
+        "clave": "derechos_pagados",
+        "titulo": "Derechos pagados",
+        "cumple": true,
+        "dato": "Comprobante N.º 000000"
+      }
+    ]
+  },
+  "cupo": {
+    "mes": "2026-12",
+    "nombre_mes": "diciembre",
+    "usadas": 0,
+    "maximo": 2,
+    "restantes": 2,
+    "proximo_mes_desde": "2027-01-01",
+    "texto": "Al enviarla, usas 1 de tus 2 rifas de diciembre."
+  },
+  "acciones": {
+    "puede_editar": false,
+    "puede_pagar": false,
+    "puede_reenviar": false,
+    "puede_publicar": false
+  },
+  "enlace": "https://ensayo.clover.example/r/RF-00142",
+  "puede_descartar": false
+}

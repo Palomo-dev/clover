@@ -1,0 +1,189 @@
+import { DURACION_RESERVA_MS, MAXIMO_NUMEROS } from "@clover/datos-compradores";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import C4Numeros from "@/pantallas/f1/C4Numeros";
+import C5Ingreso from "@/pantallas/f1/C5Ingreso";
+import C6Pago from "@/pantallas/f1/C6Pago";
+import C7Boleto from "@/pantallas/f1/C7Boleto";
+import C8Fallo from "@/pantallas/f1/C8Fallo";
+import { compra } from "@/pantallas/f1/comun/compra";
+import { crearRepoPrueba } from "../utilidades";
+import { CARRO, conParametros, limpiar, MOTO, pintar, rutas } from "./ayuda";
+
+jest.mock("expo-router", () => (jest.requireActual("./routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
+jest.mock("react-native-view-shot", () => ({ captureRef: jest.fn(async () => "file:///boleto.png") }));
+jest.mock("@/permisos/permisos", () => ({
+  usePermiso: () => ({ estado: "concedido", solicitar: jest.fn(async () => "concedido"), refrescar: jest.fn() }),
+  PermisoNegado: () => null,
+}));
+
+beforeEach(limpiar);
+
+const disponibles = () => screen.getAllByRole("button", { name: /, disponible$/ });
+
+describe("C4 · Selector de números", () => {
+  it("rifa de 1.000: tira de rangos y cuadrícula; elegir y reservar lleva al pago", async () => {
+    conParametros({ rifaId: MOTO });
+    const repo = await pintar(<C4Numeros />);
+    expect(await screen.findByText("Elige tus números")).toBeTruthy();
+    expect(await screen.findByText("0000–0099")).toBeTruthy();
+    expect(screen.getByText("0900–0999")).toBeTruthy();
+    expect(await screen.findByTestId("celda-0000")).toBeTruthy();
+    expect(screen.getByText("0 números")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Reservar/ })).toBeDisabled();
+
+    const celda = disponibles()[0]!;
+    await fireEvent.press(celda);
+    expect(screen.getByText("1 número")).toBeTruthy();
+    expect(screen.getByText("$ 80.000")).toBeTruthy();
+    const espia = jest.spyOn(repo, "reservar");
+    await fireEvent.press(screen.getByRole("button", { name: /^Reservar/ }));
+    await waitFor(() => expect(rutas.push).toHaveBeenCalledWith(expect.stringMatching(/^\/compra\/reserva-/)));
+    expect(espia).toHaveBeenCalledWith(MOTO, [expect.stringMatching(/^\d{4}$/)]);
+    expect(screen.getByText("Juega con responsabilidad · +18 · Aplican condiciones")).toBeTruthy();
+  });
+
+  it("no deja elegir más del máximo por compra", async () => {
+    conParametros({ rifaId: MOTO });
+    await pintar(<C4Numeros />);
+    await screen.findByTestId("celda-0000");
+    for (let i = 0; i <= MAXIMO_NUMEROS; i++) await fireEvent.press(disponibles()[0]!);
+    expect(screen.getByText(`${MAXIMO_NUMEROS} números`)).toBeTruthy();
+    expect(screen.getByText(`Puedes elegir hasta ${MAXIMO_NUMEROS} números por compra.`)).toBeTruthy();
+  });
+
+  it("el buscador avisa si el número está fuera de la rifa", async () => {
+    conParametros({ rifaId: MOTO });
+    await pintar(<C4Numeros />);
+    await screen.findByTestId("celda-0000");
+    await fireEvent.changeText(screen.getByLabelText("Busca un número, por ejemplo 0427"), "1500");
+    expect(await screen.findByText("Esta rifa va de 0000 a 0999.", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("rifa de 100.000: primero el bloque, luego sus números con cinco cifras", async () => {
+    conParametros({ rifaId: CARRO });
+    const repo = await pintar(<C4Numeros />);
+    const espia = jest.spyOn(repo, "numeros");
+    expect(await screen.findByText("Elige un bloque para ver sus números.")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Bloque 04000 a 04999/ }));
+    expect(await screen.findByTestId("celda-04000")).toBeTruthy();
+    expect(screen.getByText("04000–04099")).toBeTruthy();
+    for (const [, rango] of espia.mock.calls) expect(rango.hasta - rango.desde + 1).toBeLessThanOrEqual(1000);
+  });
+
+  it("sin sesión, «Reservar» deja la reserva lista y lleva a /ingreso", async () => {
+    conParametros({ rifaId: MOTO });
+    await pintar(<C4Numeros />, { repositorio: crearRepoPrueba({ sesionIniciada: false }) });
+    await screen.findByTestId("celda-0000");
+    await fireEvent.press(disponibles()[0]!);
+    await fireEvent.press(screen.getByRole("button", { name: /^Reservar/ }));
+    await waitFor(() => expect(rutas.push).toHaveBeenCalledWith("/ingreso"));
+    expect(compra.enCurso()?.rifaId).toBe(MOTO);
+  });
+});
+
+describe("C5 · Registro o ingreso", () => {
+  it("cuenta nueva: celular, código y datos; al final reserva y sigue al pago", async () => {
+    const repo = crearRepoPrueba({ sesionIniciada: false });
+    const [numero] = await repo.alAzar(MOTO, 1);
+    compra.setEnCurso({ rifaId: MOTO, numeros: [numero!], vence: new Date(Date.now() + DURACION_RESERVA_MS).toISOString(), reservaId: null });
+    await pintar(<C5Ingreso />, { repositorio: repo });
+
+    expect(screen.getByText("Ingresa o crea tu cuenta")).toBeTruthy();
+    expect(screen.getByText(`Reservamos el ${numero!} por`)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    expect(await screen.findByText("Escribe un celular de 10 cifras que empiece por 3.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Número de celular"), "311 222 3333");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+
+    expect(await screen.findByText("Escribe el código")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Código de 6 cifras"), "000000");
+    expect(await screen.findByText("El código no es correcto. Te quedan 2 intentos.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Código de 6 cifras"), "123456");
+
+    expect(await screen.findByText("Completa tus datos")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar al pago" }));
+    expect(await screen.findByText("Escribe tus nombres como aparecen en tu documento.")).toBeTruthy();
+    expect(screen.getByText("Para comprar debes ser mayor de 18 años.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Nombres"), "Laura");
+    await fireEvent.changeText(screen.getByLabelText("Apellidos"), "Restrepo");
+    await fireEvent.changeText(screen.getByLabelText("Número de documento"), "1000004821");
+    for (const casilla of screen.getAllByRole("checkbox")) await fireEvent.press(casilla);
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar al pago" }));
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/compra\/reserva-/)));
+  });
+});
+
+describe("C6 · Resumen y pago", () => {
+  async function conReserva(opciones: Parameters<typeof crearRepoPrueba>[0] = {}) {
+    const repo = crearRepoPrueba(opciones);
+    const numeros = await repo.alAzar(MOTO, 1);
+    const reserva = await repo.reservar(MOTO, numeros);
+    conParametros({ reserva: reserva.id });
+    return { repo, reserva };
+  }
+
+  it("muestra el temporizador, el resumen y paga con la pasarela simulada: aprobado va al boleto", async () => {
+    const { repo, reserva } = await conReserva();
+    await pintar(<C6Pago />, { repositorio: repo });
+    expect(await screen.findByText("Tu reserva vence en")).toBeTruthy();
+    expect(screen.getByText("Lotería de Medellín")).toBeTruthy();
+    expect(screen.getByText("El boleto queda a nombre de Laura Restrepo · C.C. terminada en 4821.")).toBeTruthy();
+    expect(screen.getByText("PSE")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Pagar $ 80.000" }));
+    const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
+    await fireEvent.press(botones[botones.length - 1]!);
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+  });
+
+  it("pago rechazado va a C8 con motivo «pago»", async () => {
+    const { repo, reserva } = await conReserva({ pagoRechazado: true });
+    await pintar(<C6Pago />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
+    const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
+    await fireEvent.press(botones[botones.length - 1]!);
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/fallo?motivo=pago`));
+  });
+});
+
+describe("C7 · Boleto", () => {
+  it("muestra el boleto con su número y código, y «Ver mis boletos» va a Boletos", async () => {
+    const repo = crearRepoPrueba();
+    const numeros = await repo.alAzar(MOTO, 1);
+    const reserva = await repo.reservar(MOTO, numeros);
+    await repo.pagar(reserva.id, "pse");
+    conParametros({ reserva: reserva.id });
+    await pintar(<C7Boleto />, { repositorio: repo });
+    expect(await screen.findByText("Compra de ensayo confirmada")).toBeTruthy();
+    expect(screen.getByText(numeros[0]!)).toBeTruthy();
+    expect(screen.getByText(/^ENSAYO-CLV-/)).toBeTruthy();
+    expect(screen.getByText("BOLETO DE ENSAYO")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Ver mis boletos" }));
+    expect(rutas.dismissAll).toHaveBeenCalled();
+    expect(rutas.navigate).toHaveBeenCalledWith("/boletos");
+  });
+});
+
+describe("C8 · Pago fallido o reserva vencida", () => {
+  it("pago fallido: libera los números y «Volver a elegir» los propone de nuevo", async () => {
+    const repo = crearRepoPrueba({ pagoRechazado: true });
+    const numeros = await repo.alAzar(MOTO, 1);
+    const reserva = await repo.reservar(MOTO, numeros);
+    conParametros({ reserva: reserva.id, motivo: "pago" });
+    await pintar(<C8Fallo />, { repositorio: repo });
+    expect(screen.getByText("El pago no se completó")).toBeTruthy();
+    expect(screen.getByText("La pasarela de pagos rechazó el pago. No se hizo ningún cobro.")).toBeTruthy();
+    expect(await screen.findByText("Disponible")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Volver a elegir" }));
+    expect(rutas.replace).toHaveBeenCalledWith(`/numeros/${MOTO}?numeros=${numeros[0]!}`);
+  });
+
+  it("reserva vencida: dice que pasaron los 10 minutos, sin botón de reclamo", async () => {
+    const repo = crearRepoPrueba();
+    compra.setEnCurso({ rifaId: MOTO, numeros: ["0428"], vence: new Date().toISOString(), reservaId: null });
+    conParametros({ reserva: "pendiente", motivo: "vencida" });
+    await pintar(<C8Fallo />, { repositorio: repo });
+    expect(screen.getByText("Tu reserva venció")).toBeTruthy();
+    expect(await screen.findByText("0428")).toBeTruthy();
+    expect(screen.queryByText("¿Ves un cobro en tu cuenta? Abre un reclamo")).toBeNull();
+  });
+});

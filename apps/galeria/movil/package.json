@@ -1,0 +1,31 @@
+{
+  "name": "@clover/galeria-movil",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Galería de los componentes móviles de Clover, renderizada con Expo para web. Puerto 8100.",
+  "main": "index.ts",
+  "scripts": {
+    "web": "expo start --web --port 8100",
+    "exportar-web": "expo export --platform web",
+    "tipos": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@clover/tokens": "0.1.0",
+    "@clover/ui-movil": "0.1.0",
+    "@expo/metro-runtime": "~58.0.17",
+    "expo": "~58.1.0",
+    "expo-font": "~58.0.12",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "~0.21.4"
+  },
+  "devDependencies": {
+    "@clover/config": "0.1.0",
+    "@types/react": "~19.3.0"
+  }
+}

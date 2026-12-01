@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<title>C15 · Verificador público · 1440</title>
+<link rel="stylesheet" href="../../clover/clover.css">
+<link rel="stylesheet" href="../../clover/clover-fuentes.css">
+<link rel="stylesheet" href="../extra.css">
+</head>
+<body class="cl-app cw-lienzo">
+<main class="cw-mesa cw-mesa--libre" aria-label="C15 Verificador público">
+  <header class="cw-nav">
+    <div class="cw-contenedor">
+      <a class="cw-nav__logo" href="#"><img src="../../marca/logo/clover_horizontal_positivo_sinfondo.svg" alt="Clover"></a>
+      <nav class="cw-nav__enlaces" aria-label="Principal">
+        <a href="#">Descubrir</a>
+        <a href="#">Rifas</a>
+        <a href="#" aria-current="page">Verificar un boleto</a>
+      </nav>
+      <div class="cw-nav__derecha">
+        <label class="cl-entrada cw-nav__buscar">
+          <svg class="cl-icono cl-icono--20" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-buscar"></use></svg>
+          <input type="search" placeholder="Busca una rifa o un premio" aria-label="Busca una rifa o un premio">
+        </label>
+        <a class="cl-btn cl-btn--secundario" href="#">Ingresar</a>
+      </div>
+    </div>
+  </header>
+  <div class="cw-pagina">
+    <div class="cw-contenedor">
+      <div class="cw-reticula">
+        <div style="grid-column:4 / span 6">
+          <h1 class="cl-h1">Verifica un boleto</h1>
+          <p class="cl-cuerpo" style="margin-top:8px">Comprueba que un boleto de Clover es real y a nombre de quién está. No necesitas cuenta.</p>
+          <form class="cl-pila cl-pila--5" action="#" style="margin-top:32px">
+            <div class="cw-f2-verificar">
+              <div class="cl-campo">
+                <label class="cl-campo__etiqueta" for="codigo">Código de verificación</label>
+              <div class="cl-entrada cl-entrada--mono"><input id="codigo" type="text" placeholder="CLV-0000-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" value="CLV-0427-7KQ2"></div>
+              </div>
+              <button class="cl-btn cl-btn--bloque" type="submit">Verificar</button>
+              <p class="cl-campo__ayuda">Está en el talón del boleto, debajo del QR.</p>
+            </div>
+            <p class="cw-f2-o">o</p>
+            <div><button class="cl-btn cl-btn--secundario" type="button"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-camara"></use></svg>Escanear el QR</button></div>
+          </form>
+          <div style="margin-top:32px"><section class="cw-f2-resultado" aria-live="polite" aria-label="Resultado de la verificación">
+            <div class="cw-f2-resultado__cabeza">
+              <span class="cl-icono-caja cl-icono-caja--verde"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-verificado"></use></svg></span>
+              <div><h2 class="cl-h3">Boleto válido</h2><p class="cl-pie cl-mono cl-texto-2">Consultado el 30/11/2026 · 16:05</p></div>
+            </div>
+            <dl class="cl-datos">
+              <div><dt>Rifa</dt><dd>Moto Yamaha MT-03 2027</dd></div>
+              <div><dt>Número</dt><dd class="cl-dato">0427</dd></div>
+              <div><dt>Titular</dt><dd>Laura R.</dd></div>
+              <div><dt>Estado del boleto</dt><dd>Participa en el sorteo</dd></div>
+              <div><dt>Estado de la rifa</dt><dd style="margin-top:4px"><span class="cl-etiqueta cw-f2-etiqueta--venta">En venta</span></dd></div>
+              <div><dt>Sorteo</dt><dd><span class="cl-mono" style="font-size:14px">15/01/2027 · 23:00</span> · Lotería de Medellín</dd></div>
+              <div><dt>Rifador</dt><dd class="cw-f2-dd-fila">Motos del Valle S.A.S. <span class="cl-verificado"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-verificado"></use></svg>Verificado</span></dd></div>
+              <div><dt>Autorización</dt><dd class="cl-dato">Res. 0000 de 2026</dd></div>
+            </dl>
+            <div><span class="cl-sello"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-verificado"></use></svg>Garantías <span class="cl-sello__cuenta">5/5</span></span></div>
+          </section></div>
+          <section class="cw-f2-seccion" aria-label="Historial de la rifa">
+            <h2 class="cl-h3">Historial de la rifa</h2>
+            <ol class="cw-f2-tiempo"><li class="is-hecho"><span class="cw-f2-tiempo__punto"><svg class="cl-icono" aria-hidden="true"><use href="../../clover/iconos.svg#cl-i-check"></use></svg></span><div><p class="cw-f2-tiempo__titulo">Rifa autorizada</p><div class="cw-f2-tiempo__texto"><span class="cl-mono">03/11/2026</span> · Res. 0000 de 2026</div></div></li><li class="is-actual"><span class="cw-f2-tiempo__punto"></span><div><p class="cw-f2-tiempo__titulo">En venta</p><div class="cw-f2-tiempo__texto">Desde el <span class="cl-mono">05/11/2026</span> · <span class="cl-mono">640</span> de <span class="cl-mono">1.000</span> vendidos</div></div></li><li class="is-pendiente"><span class="cw-f2-tiempo__punto"></span><div><p class="cw-f2-tiempo__titulo">Cierre de ventas</p><div class="cw-f2-tiempo__texto"><span class="cl-mono">15/01/2027 · 18:00</span></div></div></li><li class="is-pendiente"><span class="cw-f2-tiempo__punto"></span><div><p class="cw-f2-tiempo__titulo">Sorteo</p><div class="cw-f2-tiempo__texto"><span class="cl-mono">15/01/2027 · 23:00</span> · Lotería de Medellín</div></div></li><li class="is-pendiente"><span class="cw-f2-tiempo__punto"></span><div><p class="cw-f2-tiempo__titulo">Resultado</p><div class="cw-f2-tiempo__texto">Se publica aquí después del sorteo</div></div></li><li class="is-pendiente"><span class="cw-f2-tiempo__punto"></span><div><p class="cw-f2-tiempo__titulo">Entrega del premio</p><div class="cw-f2-tiempo__texto">Pendiente</div></div></li></ol>
+          </section>
+          <div style="margin-top:24px;margin-left:-12px"><button class="cl-btn cl-btn--texto" type="button">Verificar otro boleto</button></div>
+          <div style="margin-top:32px"><p class="cw-f2-ayuda">Los boletos de Clover solo se venden en Clover y siempre llevan este código.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="cw-pie">
+    <div class="cw-contenedor">
+      <div class="cw-pie__fila">
+        <img src="../../marca/logo/clover_horizontal_positivo_sinfondo.svg" alt="Clover">
+        <nav class="cw-pie__enlaces" aria-label="Pie"><a href="#">Verificar un boleto</a><a href="#">Ayuda</a><a href="#">Términos y condiciones</a><a href="#">Tratamiento de datos</a></nav>
+      </div>
+      <p class="cl-responsable">Juega con responsabilidad · +18 · Aplican condiciones</p>
+    </div>
+  </footer>
+  <div class="cw-pliegue" aria-hidden="true"></div>
+</main>
+</body>
+</html>

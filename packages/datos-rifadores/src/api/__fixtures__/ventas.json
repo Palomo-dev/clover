@@ -1,0 +1,55 @@
+{
+  "rifa_codigo": "RF-00142",
+  "actualizado_en": "2026-12-01T12:16:18.752770-05:00",
+  "emitidos": 1000,
+  "hoy": {
+    "boletos": 5,
+    "recaudo": 400000,
+    "texto": "5 boletos · $ 400.000"
+  },
+  "total": {
+    "boletos": 645,
+    "recaudo": 51600000,
+    "porcentaje": 64
+  },
+  "compradores_distintos": 11,
+  "por_dia": [
+    {
+      "fecha": "2026-11-25",
+      "boletos": 71,
+      "recaudo": 5680000
+    },
+    {
+      "fecha": "2026-11-26",
+      "boletos": 70,
+      "recaudo": 5600000
+    },
+    {
+      "fecha": "2026-11-27",
+      "boletos": 70,
+      "recaudo": 5600000
+    },
+    {
+      "fecha": "2026-11-28",
+      "boletos": 71,
+      "recaudo": 5680000
+    },
+    {
+      "fecha": "2026-11-29",
+      "boletos": 70,
+      "recaudo": 5600000
+    },
+    {
+      "fecha": "2026-11-30",
+      "boletos": 30,
+      "recaudo": 2400000
+    },
+    {
+      "fecha": "2026-12-01",
+      "boletos": 5,
+      "recaudo": 400000
+    }
+  ],
+  "reservados_ahora": 0,
+  "proxima_reserva_vence": null
+}

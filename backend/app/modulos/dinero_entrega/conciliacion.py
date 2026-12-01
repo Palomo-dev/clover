@@ -1,0 +1,572 @@
+"""Conciliación (A7 «Conciliación»): lo que Clover vendió por rifa contra el corte diario de la pasarela.
+
+leer_corte(db, actor, fecha=None, duplicados=()) -> CortePasarela
+    Lee el corte de la pasarela (simulada: lo arma con los pagos que la pasarela aprobó). En ensayo se le pueden
+    agregar cobros duplicados para probar diferencias. Releer la misma fecha lo reemplaza.
+calcular(db, rifa) -> Conciliacion
+    Compara y abre partidas (idempotente): pago_sin_boleto, boleto_sin_pago, cobro_duplicado, contracargo.
+conciliar(db, actor, codigo)
+    Sin partidas abiertas: la rifa queda «Conciliada» y se asienta la liquidación de la pasarela al banco.
+"""
+
+import uuid
+from collections import defaultdict
+from datetime import date, datetime, time
+from typing import Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.core import eventos, reloj
+from app.core.dinero import formato_pesos, porcentaje
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.paginacion import Paginacion
+from app.modulos.acceso import permisos
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.auditoria import servicio as auditoria
+from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.catalogo import servicio as catalogo
+from app.modulos.dinero_entrega import comun, devoluciones, libro
+from app.modulos.dinero_entrega.comun import iso
+from app.modulos.dinero_entrega.modelos import (
+    MAQUINA_PARTIDA,
+    Conciliacion,
+    Contracargo,
+    CortePasarela,
+    EstadoConciliacion,
+    EstadoPartida,
+    LineaCorte,
+    Partida,
+    TipoDevolucion,
+    TipoLineaCorte,
+    TipoPartida,
+)
+from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
+from app.modulos.rifas import ciclo
+from app.modulos.rifas.modelos import EstadoRifa, Rifa
+
+P = EstadoPartida
+HORA_CORTE = time(6, 0)
+RIFAS_CONCILIABLES = {
+    EstadoRifa.VENTAS_CERRADAS,
+    EstadoRifa.GANADOR_NO_VENDIDO,
+    EstadoRifa.SORTEADA,
+    EstadoRifa.PREMIO_ENTREGADO,
+    EstadoRifa.LIQUIDADA,
+    EstadoRifa.CANCELADA,
+}
+
+
+def _exigir_escritura(db: Session, actor: Usuario) -> None:
+    if permisos.es_solo_lectura(actor):
+        raise permisos.error_solo_lectura()
+    permisos.exigir(db, actor, "finanzas.aprobar")
+
+
+# ---- Corte ------------------------------------------------------------------------------------------
+
+
+def leer_corte(
+    db: Session, actor: Usuario | None, fecha: date | None = None, duplicados: list[str] | None = None
+) -> CortePasarela:
+    """Corte simulado: cada pago de boletos aprobado (o aprobado sin aplicar) antes de las 06:00 es una línea de cobro;
+    cada contracargo registrado, una línea de contracargo; `duplicados` agrega un segundo cobro del mismo pago."""
+    from app.core.config import obtener_settings
+
+    if obtener_settings().es_produccion:
+        raise ErrorClover("PASARELA_NO_CONFIGURADA", "No pudimos leer el corte: no hay pasarela real configurada.", 503)
+    fecha = fecha or reloj.hoy_bogota()
+    corte_en = datetime.combine(fecha, HORA_CORTE, tzinfo=reloj.ZONA_NEGOCIO)
+    corte = db.scalar(select(CortePasarela).where(CortePasarela.fecha == fecha).with_for_update())
+    if corte is None:
+        corte = CortePasarela(
+            id=uuid.uuid4(), fecha=fecha, corte_en=corte_en, origen="simulada", leido_en=reloj.ahora()
+        )
+        db.add(corte)
+        db.flush()
+    else:
+        db.execute(delete(LineaCorte).where(LineaCorte.corte_id == corte.id))
+        corte.leido_en = reloj.ahora()
+    corte.leido_por = actor.id if actor else None
+    rifas = {r.id: r.codigo for r in db.scalars(select(Rifa))}
+    cobrados = db.scalars(
+        select(Pago).where(
+            Pago.tipo == TipoPago.COMPRA_BOLETOS,
+            Pago.estado.in_([EstadoPago.APROBADO, EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO]),
+            Pago.resuelto_en < corte_en,
+        )
+    ).all()
+    for pago in cobrados:
+        db.add(
+            LineaCorte(
+                corte_id=corte.id,
+                tipo=TipoLineaCorte.COBRO,
+                referencia_pago=pago.referencia,
+                referencia_pasarela=pago.referencia_pasarela or f"SIM-{pago.referencia}",
+                rifa_codigo=rifas.get(pago.rifa_id),
+                monto=pago.monto,
+                ocurrido_en=pago.resuelto_en or corte_en,
+            )
+        )
+    por_ref = {p.referencia: p for p in cobrados}
+    for ref in duplicados or []:
+        pago = por_ref.get(ref) or db.scalar(select(Pago).where(Pago.referencia == ref))
+        if pago is None:
+            raise NoEncontrado(f"No encontramos el pago {ref}.", "PAGO_NO_ENCONTRADO")
+        db.add(
+            LineaCorte(
+                corte_id=corte.id,
+                tipo=TipoLineaCorte.COBRO,
+                referencia_pago=pago.referencia,
+                referencia_pasarela=f"SIM-DUP-{pago.referencia}",
+                rifa_codigo=rifas.get(pago.rifa_id),
+                monto=pago.monto,
+                ocurrido_en=pago.resuelto_en or corte_en,
+            )
+        )
+    for cc in db.scalars(select(Contracargo).where(Contracargo.recibido_en < corte_en)):
+        pago = db.get(Pago, cc.pago_id)
+        db.add(
+            LineaCorte(
+                corte_id=corte.id,
+                tipo=TipoLineaCorte.CONTRACARGO,
+                referencia_pago=pago.referencia if pago else "",
+                referencia_pasarela=cc.referencia_contracargo,
+                rifa_codigo=rifas.get(cc.rifa_id),
+                monto=cc.valor,
+                ocurrido_en=cc.recibido_en,
+            )
+        )
+    db.flush()
+    auditoria.registrar(
+        db,
+        "conciliacion.corte_leido",
+        "corte_pasarela",
+        fecha.isoformat(),
+        actor,
+        {"corte": iso(corte_en), "duplicados": len(duplicados or [])},
+    )
+    return corte
+
+
+def ultimo_corte(db: Session) -> CortePasarela | None:
+    return db.scalar(select(CortePasarela).order_by(CortePasarela.fecha.desc()).limit(1))
+
+
+# ---- Calcular -----------------------------------------------------------------------------------------
+
+
+def _partida(
+    db: Session,
+    rifa: Rifa,
+    tipo: TipoPartida,
+    referencia: str,
+    valor: int,
+    detalle: str,
+    usuario_id: uuid.UUID | None = None,
+    pago_id: uuid.UUID | None = None,
+    boleto: int | None = None,
+) -> Partida:
+    existente = db.scalar(
+        select(Partida).where(Partida.rifa_id == rifa.id, Partida.tipo == tipo, Partida.referencia == referencia)
+    )
+    if existente is not None:
+        return existente
+    p = Partida(
+        id=uuid.uuid4(),
+        rifa_id=rifa.id,
+        tipo=tipo,
+        referencia=referencia,
+        valor=valor,
+        detalle=detalle[:500],
+        usuario_id=usuario_id,
+        pago_id=pago_id,
+        boleto_numero=boleto,
+        estado=P.ABIERTA,
+    )
+    db.add(p)
+    db.flush()
+    db.refresh(p)
+    auditoria.registrar(
+        db,
+        "conciliacion.partida_abierta",
+        "partida",
+        p.codigo,
+        None,
+        {"rifa": rifa.codigo, "tipo": tipo, "valor": valor},
+    )
+    return p
+
+
+def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Conciliacion:
+    """Compara Clover contra el corte y abre las partidas que falten. No hace commit."""
+    corte = corte or ultimo_corte(db)
+    conc = db.scalar(select(Conciliacion).where(Conciliacion.rifa_id == rifa.id).with_for_update())
+    if conc is None:
+        conc = Conciliacion(
+            id=uuid.uuid4(), rifa_id=rifa.id, estado=EstadoConciliacion.CON_DIFERENCIA, calculada_en=reloj.ahora()
+        )
+        db.add(conc)
+        db.flush()
+    boletos = db.scalars(select(Boleto).where(Boleto.rifa_id == rifa.id, Boleto.estado != EstadoBoleto.ANULADO)).all()
+    conc.clover_boletos = len(boletos)
+    conc.clover_valor = sum(b.precio_pagado for b in boletos)
+    conc.calculada_en = reloj.ahora()
+    if corte is None:
+        return conc
+    conc.corte_id = corte.id
+    lineas = db.scalars(
+        select(LineaCorte).where(LineaCorte.corte_id == corte.id, LineaCorte.rifa_codigo == rifa.codigo)
+    ).all()
+    cobros: dict[str, list[LineaCorte]] = defaultdict(list)
+    for ln in lineas:
+        if ln.tipo == TipoLineaCorte.COBRO:
+            cobros[ln.referencia_pago].append(ln)
+    contracargos = [ln for ln in lineas if ln.tipo == TipoLineaCorte.CONTRACARGO]
+    conc.pasarela_pagos = sum(len(v) for v in cobros.values())
+    conc.pasarela_valor = sum(ln.monto for v in cobros.values() for ln in v)
+    conc.contracargos_cantidad = len(contracargos)
+    conc.contracargos_valor = sum(ln.monto for ln in contracargos)
+    pagos_rifa = {
+        p.referencia: p
+        for p in db.scalars(select(Pago).where(Pago.rifa_id == rifa.id, Pago.tipo == TipoPago.COMPRA_BOLETOS))
+    }
+    con_boleto = {b.pago_id for b in boletos}
+    for ref, lns in cobros.items():
+        pago = pagos_rifa.get(ref)
+        if len(lns) > 1:
+            for extra in lns[1:]:
+                _partida(
+                    db,
+                    rifa,
+                    TipoPartida.COBRO_DUPLICADO,
+                    extra.referencia_pasarela,
+                    extra.monto,
+                    f"Cobro duplicado del pago {ref} ({extra.referencia_pasarela})",
+                    pago.pagador_id if pago else None,
+                    pago.id if pago else None,
+                )
+                libro.asentar_una_vez(
+                    db,
+                    f"cobro_duplicado:{extra.referencia_pasarela}",
+                    f"Cobro duplicado del pago {ref} en la pasarela",
+                    [(libro.PASARELA_POR_COBRAR, extra.monto, 0), (libro.POR_IDENTIFICAR, 0, extra.monto)],
+                    rifa_id=rifa.id,
+                    pago_id=pago.id if pago else None,
+                )
+        if pago is not None and pago.id not in con_boleto:
+            _partida(
+                db,
+                rifa,
+                TipoPartida.PAGO_SIN_BOLETO,
+                ref,
+                lns[0].monto,
+                f"Pago aprobado el {comun.fecha_txt(pago.resuelto_en)} sin boleto: {pago.motivo or 'no se aplicó'}",
+                pago.pagador_id,
+                pago.id,
+            )
+    for ref, pago in pagos_rifa.items():
+        if pago.id in con_boleto and ref not in cobros and pago.resuelto_en and pago.resuelto_en < corte.corte_en:
+            _partida(
+                db,
+                rifa,
+                TipoPartida.BOLETO_SIN_PAGO,
+                ref,
+                -pago.monto,
+                f"Boleto emitido con el pago {ref}, que la pasarela no reporta",
+                pago.pagador_id,
+                pago.id,
+            )
+    for ln in contracargos:
+        pago = pagos_rifa.get(ln.referencia_pago)
+        _partida(
+            db,
+            rifa,
+            TipoPartida.CONTRACARGO,
+            ln.referencia_pasarela,
+            -ln.monto,
+            f"Contracargo {ln.referencia_pasarela} del pago {ln.referencia_pago}",
+            pago.pagador_id if pago else None,
+            pago.id if pago else None,
+        )
+    conc.diferencia = conc.pasarela_valor - conc.contracargos_valor - conc.clover_valor
+    abiertas = _abiertas(db, rifa.id)
+    if conc.estado == EstadoConciliacion.CONCILIADO and abiertas:
+        conc.estado = EstadoConciliacion.CON_DIFERENCIA
+    db.flush()
+    return conc
+
+
+def _abiertas(db: Session, rifa_id: uuid.UUID) -> int:
+    return len(db.scalars(select(Partida.id).where(Partida.rifa_id == rifa_id, Partida.estado == P.ABIERTA)).all())
+
+
+# ---- Acciones ---------------------------------------------------------------------------------------
+
+
+def _partida_de(db: Session, rifa: Rifa, codigo_partida: str) -> Partida:
+    p = db.scalar(
+        select(Partida).where(Partida.codigo == codigo_partida.upper(), Partida.rifa_id == rifa.id).with_for_update()
+    )
+    if p is None:
+        raise NoEncontrado("No encontramos esa partida en esta rifa.", "PARTIDA_NO_ENCONTRADA")
+    return p
+
+
+def _cambiar_partida(
+    db: Session, p: Partida, hacia: EstadoPartida, actor: Usuario, accion: str, nota: str | None
+) -> None:
+    MAQUINA_PARTIDA.validar(p.estado, hacia)
+    p.estado, p.accion, p.nota, p.resuelta_por, p.resuelta_en = hacia, accion, nota, actor.id, reloj.ahora()
+    auditoria.registrar(
+        db, f"conciliacion.partida_{hacia}", "partida", p.codigo, actor, {"accion": accion, "nota": nota}
+    )
+
+
+def explicar(
+    db: Session, actor: Usuario, codigo: str, partida: str, motivo_codigo: str | None, detalle: str | None
+) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    rifa = ciclo.obtener(db, codigo)
+    p = _partida_de(db, rifa, partida)
+    codigo_m, texto = comun.validar_motivo(db, "partida_explicada", motivo_codigo, detalle)
+    p.motivo_codigo = codigo_m
+    _cambiar_partida(
+        db, p, P.EXPLICADA, actor, "marcar_explicada", texto or comun.texto_motivo(db, "partida_explicada", codigo_m)
+    )
+    db.commit()
+    return detalle_conciliacion(db, codigo, actor)
+
+
+def pedir_devolucion(
+    db: Session, actor: Usuario, codigo: str, partida: str, motivo_codigo: str | None, detalle: str | None
+) -> dict[str, Any]:
+    """Pago sin boleto o cobro duplicado → devolución (dos aprobaciones en «Devoluciones»).
+
+    La partida queda explicada."""
+    _exigir_escritura(db, actor)
+    rifa = ciclo.obtener(db, codigo)
+    p = _partida_de(db, rifa, partida)
+    if p.tipo not in (TipoPartida.PAGO_SIN_BOLETO, TipoPartida.COBRO_DUPLICADO):
+        raise Conflicto("ACCION_NO_APLICA", "Esta partida no se resuelve con una devolución.")
+    codigo_m, texto = comun.validar_motivo(db, "devolucion", motivo_codigo, detalle)
+    pago = db.get(Pago, p.pago_id) if p.pago_id else None
+    if pago is None or p.usuario_id is None:
+        raise Conflicto("PAGO_DESCONOCIDO", "No sabemos a quién devolver: abre un caso.")
+    if p.tipo == TipoPartida.PAGO_SIN_BOLETO:
+        dev = devoluciones.para_pago_por_devolver(db, pago, actor.id, partida=p)
+        if dev is None:
+            raise Conflicto("PAGO_NO_POR_DEVOLVER", "Ese pago no está pendiente de devolución en Pagos.")
+    else:
+        dev = devoluciones.crear(
+            db,
+            TipoDevolucion.COBRO_DUPLICADO,
+            [(p.usuario_id, pago.id, None, p.valor)],
+            codigo_m,
+            texto or f"Cobro duplicado del pago {pago.referencia}",
+            f"duplicado:{p.referencia}",
+            rifa=rifa,
+            pedida_por=actor.id,
+            partida=p,
+        )
+    _cambiar_partida(db, p, P.EXPLICADA, actor, "pedir_devolucion", f"Devolución {dev.codigo} en trámite")
+    db.commit()
+    salida = detalle_conciliacion(db, codigo, actor)
+    salida["mensaje"] = f"Pedimos la devolución {dev.codigo}. La aprueban dos personas en «Devoluciones»."
+    return salida
+
+
+def anular_boleto(
+    db: Session, actor: Usuario, codigo: str, partida: str, motivo_codigo: str | None, detalle: str | None
+) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    rifa = ciclo.obtener(db, codigo)
+    p = _partida_de(db, rifa, partida)
+    if p.tipo != TipoPartida.BOLETO_SIN_PAGO:
+        raise Conflicto("ACCION_NO_APLICA", "Solo se anula el boleto de una partida «boleto sin pago».")
+    comun.validar_motivo(db, "anular_boleto", motivo_codigo, detalle)
+    from app.modulos.boletos import servicio as boletos
+
+    anular = getattr(boletos, "anular_boleto", None)
+    if anular is None:
+        raise ErrorClover(
+            "MODULO_NO_DISPONIBLE", "Anular boletos todavía no está disponible: falta integrarlo en Boletos.", 503
+        )
+    for b in db.scalars(select(Boleto).where(Boleto.pago_id == p.pago_id, Boleto.estado != EstadoBoleto.ANULADO)):
+        anular(db, b.id, f"Partida {p.codigo}", actor)
+    _cambiar_partida(db, p, P.RESUELTA, actor, "anular_boleto", "Boleto anulado")
+    db.commit()
+    return detalle_conciliacion(db, codigo, actor)
+
+
+def abrir_caso(
+    db: Session, actor: Usuario, codigo: str, partida: str, motivo_codigo: str | None, detalle: str | None
+) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    rifa = ciclo.obtener(db, codigo)
+    p = _partida_de(db, rifa, partida)
+    codigo_m, texto = comun.validar_motivo(db, "abrir_caso", motivo_codigo, detalle)
+    escuchas = eventos.publicar(
+        db,
+        "dinero.caso_pedido",
+        {"rifa_codigo": rifa.codigo, "partida": p.codigo, "tipo": p.tipo, "motivo_codigo": codigo_m, "detalle": texto},
+    )
+    _cambiar_partida(
+        db,
+        p,
+        P.EXPLICADA,
+        actor,
+        "abrir_caso",
+        "Caso abierto en Reclamos" if escuchas else "Caso pedido a Reclamos (módulo aún no integrado)",
+    )
+    db.commit()
+    return detalle_conciliacion(db, codigo, actor)
+
+
+def conciliar(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
+    _exigir_escritura(db, actor)
+    rifa = ciclo.obtener(db, codigo, bloquear=True)
+    if rifa.estado not in RIFAS_CONCILIABLES:
+        raise Conflicto("VENTAS_ABIERTAS", "Se concilia una rifa con las ventas cerradas.")
+    corte = ultimo_corte(db)
+    if corte is None:
+        raise Conflicto("SIN_CORTE", "Todavía no hay corte de la pasarela. Léelo primero.")
+    conc = calcular(db, rifa, corte)
+    abiertas = _abiertas(db, rifa.id)
+    if abiertas:
+        raise Conflicto(
+            "PARTIDAS_ABIERTAS",
+            f"Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver.",
+            detalles={"partidas": abiertas},
+        )
+    bruto = conc.pasarela_valor - conc.contracargos_valor
+    comision = porcentaje(bruto, catalogo.parametros(db).pasarela_pb)
+    if bruto > 0:
+        libro.asentar_una_vez(
+            db,
+            f"conciliacion:{rifa.codigo}",
+            f"La pasarela liquida lo cobrado de {rifa.codigo} (corte {corte.fecha.isoformat()})",
+            [
+                (libro.BANCO, bruto - comision, 0),
+                (libro.PASARELA_COSTOS, comision, 0),
+                (libro.PASARELA_POR_COBRAR, 0, bruto),
+            ],
+            rifa_id=rifa.id,
+        )
+    conc.estado, conc.conciliada_en, conc.conciliada_por, conc.liquidado_banco = (
+        EstadoConciliacion.CONCILIADO,
+        reloj.ahora(),
+        actor.id,
+        bruto - comision,
+    )
+    auditoria.registrar(
+        db,
+        "conciliacion.conciliada",
+        "rifa",
+        rifa.codigo,
+        actor,
+        {"bruto": bruto, "comision_pasarela": comision, "corte": corte.fecha.isoformat()},
+    )
+    db.commit()
+    salida = detalle_conciliacion(db, codigo, actor)
+    salida["mensaje"] = (
+        f"Rifa conciliada. La pasarela liquida {formato_pesos(bruto - comision)} al banco. Queda en la bitácora."
+    )
+    return salida
+
+
+# ---- Vistas -----------------------------------------------------------------------------------------
+
+
+def _partida_dict(db: Session, p: Partida) -> dict[str, Any]:
+    acciones = []
+    if p.estado == P.ABIERTA:
+        acciones = ["marcar_explicada", "abrir_caso"]
+        if p.tipo in (TipoPartida.PAGO_SIN_BOLETO, TipoPartida.COBRO_DUPLICADO):
+            acciones.insert(0, "pedir_devolucion")
+        if p.tipo == TipoPartida.BOLETO_SIN_PAGO:
+            acciones.insert(0, "anular_boleto")
+    return {
+        "id": p.codigo,
+        "usuario": comun.usuario_breve(db, p.usuario_id),
+        "tipo": p.tipo,
+        "boleto": p.boleto_numero,
+        "detalle": p.detalle,
+        "valor": p.valor,
+        "estado": p.estado,
+        "nota": p.nota,
+        "caso": p.caso,
+        "acciones": acciones,
+    }
+
+
+def fila(db: Session, rifa: Rifa, conc: Conciliacion) -> dict[str, Any]:
+    from app.modulos.dinero_entrega.entregas import _rifa_breve
+
+    partidas = db.scalars(select(Partida).where(Partida.rifa_id == rifa.id)).all()
+    return {
+        "rifa": _rifa_breve(db, rifa),
+        "estado": conc.estado,
+        "diferencia": conc.diferencia,
+        "boletos": conc.clover_boletos,
+        "pagos": conc.pasarela_pagos,
+        "partidas": len(partidas),
+        "partidas_abiertas": sum(1 for p in partidas if p.estado == P.ABIERTA),
+    }
+
+
+def detalle_conciliacion(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
+    rifa = ciclo.obtener(db, codigo)
+    corte = ultimo_corte(db)
+    conc = calcular(db, rifa, corte)
+    partidas = db.scalars(select(Partida).where(Partida.rifa_id == rifa.id).order_by(Partida.creada_en)).all()
+    abiertas = sum(1 for p in partidas if p.estado == P.ABIERTA)
+    if permisos.es_solo_lectura(lector):
+        conciliar_ok: Any = comun.bloqueo("solo_lectura")
+    elif not permisos.puede(db, lector, "finanzas.aprobar"):
+        conciliar_ok = comun.bloqueo("sin_permiso")
+    elif conc.estado == EstadoConciliacion.CONCILIADO:
+        conciliar_ok = comun.bloqueo("estado")
+    elif abiertas:
+        conciliar_ok = comun.bloqueo("partidas_abiertas", cantidad=abiertas)
+    else:
+        conciliar_ok = True
+    salida = {
+        **fila(db, rifa, conc),
+        "corte": iso(corte.corte_en) if corte else None,
+        "clover": {"boletos": conc.clover_boletos, "valor": conc.clover_valor},
+        "pasarela": {
+            "pagos": conc.pasarela_pagos,
+            "valor": conc.pasarela_valor,
+            "contracargos": {"cantidad": conc.contracargos_cantidad, "valor": conc.contracargos_valor},
+            "neto": conc.pasarela_valor - conc.contracargos_valor,
+        },
+        "lista": [_partida_dict(db, p) for p in partidas],
+        "conciliada_en": iso(conc.conciliada_en),
+        "liquidado_banco": conc.liquidado_banco,
+        "acciones": {"conciliar": conciliar_ok},
+    }
+    db.commit()
+    return salida
+
+
+def listar(db: Session, pag: Paginacion, estado: str | None = None) -> dict[str, Any]:
+    corte = ultimo_corte(db)
+    rifas = db.scalars(
+        select(Rifa).where(Rifa.estado.in_(RIFAS_CONCILIABLES | {EstadoRifa.EN_VENTA})).order_by(Rifa.codigo)
+    ).all()
+    filas = []
+    for rifa in rifas:
+        conc = calcular(db, rifa, corte)
+        if estado and estado != conc.estado:
+            continue
+        filas.append(fila(db, rifa, conc))
+    filas.sort(
+        key=lambda f: (f["estado"] == EstadoConciliacion.CONCILIADO, -f["partidas_abiertas"], f["rifa"]["codigo"])
+    )
+    db.commit()
+    return {
+        "corte": iso(corte.corte_en) if corte else None,
+        "filas": filas[pag.desde : pag.desde + pag.por_pagina],
+        "total": len(filas),
+    }

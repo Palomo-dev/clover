@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "codigo": "RF-00203",
+      "nombre": "Carro Renault Duster 2027",
+      "estado": "sorteada",
+      "estado_visible": "Sorteada",
+      "fecha_sorteo": "2027-01-15T23:00:00-05:00",
+      "loteria": "Lotería de Medellín",
+      "cantidad_boletos": 100000,
+      "precio_boleto": 2000,
+      "vendidos": 7,
+      "ganador_numero": "35427",
+      "entrega_fecha": null,
+      "boletos_texto": "100.000 boletos a $ 2.000 · 7 vendidos",
+      "sorteo_texto": "Sorteo 15/01/2027 · Lotería de Medellín",
+      "ganador_texto": "Ganó el N.º 35427"
+    },
+    {
+      "codigo": "RF-00202",
+      "nombre": "Moto Honda XR190L 2027",
+      "estado": "sorteada",
+      "estado_visible": "Sorteada",
+      "fecha_sorteo": "2027-01-08T23:00:00-05:00",
+      "loteria": "Lotería de Medellín",
+      "cantidad_boletos": 1000,
+      "precio_boleto": 80000,
+      "vendidos": 25,
+      "ganador_numero": "0427",
+      "entrega_fecha": null,
+      "boletos_texto": "1.000 boletos a $ 80.000 · 25 vendidos",
+      "sorteo_texto": "Sorteo 08/01/2027 · Lotería de Medellín",
+      "ganador_texto": "Ganó el N.º 0427"
+    }
+  ],
+  "total": 2,
+  "pagina": 1,
+  "por_pagina": 50,
+  "paginas": 1
+}

@@ -1,0 +1,203 @@
+/*
+ * Rifadores web · adaptación de las mesas fijas (1440 y 390) a una web real.
+ * Las mesas de diseno/rweb tienen ancho fijo y columnas con desplazamiento interno;
+ * aquí ocupan la ventana y cambian en los puntos de quiebre de base.md §4.
+ */
+html, body { margin: 0; height: 100%; }
+body { background: var(--cl-fondo); }
+.r-raiz { min-height: 100vh; }
+
+/* Saltar al contenido */
+.r-saltar { position: absolute; left: -9999px; top: 8px; z-index: 100; padding: 8px 16px; background: var(--cl-fondo); border: 2px solid var(--cl-texto); border-radius: 999px; }
+.r-saltar:focus { left: 8px; }
+
+/* Banda de ensayo */
+.r-ensayo { position: sticky; top: 0; z-index: 50; padding: 6px 16px; background: var(--cl-texto); color: var(--cl-fondo); text-align: center; font-size: 12px; line-height: 17px; font-weight: 600; }
+
+/* Mesas a toda la ventana */
+.w-mesa, .w-entrada { width: 100%; height: 100vh; min-height: 640px; }
+.r-con-ensayo .w-mesa, .r-con-ensayo .w-entrada { height: calc(100vh - 29px); }
+.w-mesa > .cl-menu-lateral, .w-mesa > .w-riel { position: relative; }
+.w-mesa--enfoque > .r-nav-completo { display: none; }
+.w-contenido { overflow: auto; }
+.w-mesa .w-crear, .w-mesa .w-chat { overflow: hidden; }
+.w-movil { width: 100%; min-height: 100vh; height: auto; }
+.w-movil__contenido { overflow: visible; }
+.w-velo { position: fixed; z-index: 60; }
+.w-panel-der { position: fixed; z-index: 55; }
+
+/* Lo de escritorio o de celular según el ancho */
+.r-solo-movil { display: none !important; }
+
+/*
+ * Área de contenido (regla del 01/12/2026): es todo lo que queda al lado del menú y el contenido la
+ * ocupa, con márgenes laterales constantes y columnas flexibles; al contraer o abrir el menú se
+ * reacomoda. Crece hasta 1600 px; por encima se centra con márgenes iguales a los dos lados.
+ * El margen lateral es el de siempre (32) o el que haga falta para no pasar de 1600:
+ *   max(32px, (ancho del área − 1600) / 2)   — el % del padding es el ancho del área.
+ * La cabecera y la franja de datos de la rifa usan el mismo margen, para quedar alineadas.
+ * Las mesas de columnas a todo lo alto (crear rifa, chat, asistente) no tienen margen hasta 1664.
+ */
+:root { --r-tope: 1600px; }
+@media (min-width: 768px) {
+  main.w-contenido, .w-mesa .w7-contenido, .w6-contenido, .w-mesa .w-cabecera, .w6-franja {
+    padding-left: max(var(--cl-espacio-6), calc((100% - var(--r-tope)) / 2));
+    padding-right: max(var(--cl-espacio-6), calc((100% - var(--r-tope)) / 2));
+  }
+  .w-mesa .w-crear, .w-mesa .w-chat, .w-mesa .w7-r27 {
+    padding-left: max(0px, calc((100% - var(--r-tope)) / 2));
+    padding-right: max(0px, calc((100% - var(--r-tope)) / 2));
+  }
+  /* Texto corrido y formularios de un campo por fila: ancho de lectura, centrados en su área. */
+  .w-contenido > .w-lectura, .w-contenido > .w4-form-menu { margin-inline: auto; }
+}
+
+/*
+ * Navegación: nunca hay un ancho sin ella (tres rangos sin huecos).
+ *   ≥ 1200: menú lateral de 272 (acoplado); «Cerrar menú» lo contrae a la franja (.r-contraido, recordado).
+ *   768–1199: franja de 72 con nombres al pasar el cursor o enfocar; «Abrir menú» abre el panel superpuesto.
+ *   < 768: cabecera de celular (con el mismo panel) y barra inferior de cinco pestañas.
+ * Crear rifa (.w-mesa--enfoque) usa la franja en todos los anchos de escritorio, como en el diseño.
+ */
+.w-mesa > .r-nav-riel { display: none; }
+.w-mesa.r-contraido:not(.w-mesa--sin-menu), .w-mesa.w-mesa--enfoque { grid-template-columns: 72px minmax(0, 1fr); }
+.w-mesa.r-contraido > .r-nav-completo { display: none; }
+.w-mesa.r-contraido > .r-nav-riel, .w-mesa.w-mesa--enfoque > .r-nav-riel { display: flex; }
+.r-tabbar { display: none !important; }
+
+/* Cabeza del menú: logo y botón «Cerrar menú» */
+.r-menu-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: var(--cl-espacio-3); }
+.r-menu-cabeza .cl-menu-lateral__logo { margin: 0; }
+.r-boton-menu { flex: none; }
+
+/* Franja: botón de menú arriba y nombre visible al pasar el cursor o enfocar */
+.w-riel { position: relative; z-index: 30; overflow: visible; }
+.w-riel .r-riel-boton { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--cl-espacio-2); border: 1px solid var(--cl-linea); border-radius: 999px; background: var(--cl-fondo); color: var(--cl-texto); cursor: pointer; }
+.w-riel .r-riel-boton:hover { background: var(--cl-superficie); }
+.w-riel a, .w-riel .r-riel-boton { position: relative; }
+.w-riel [data-nombre]:hover::after,
+.w-riel [data-nombre]:focus-visible::after {
+  content: attr(data-nombre);
+  position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  padding: 6px 10px; border-radius: 8px; background: var(--cl-texto); color: var(--cl-fondo);
+  font-size: 12px; line-height: 17px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 90;
+}
+
+/* Panel superpuesto con el menú completo */
+.r-velo-menu { position: fixed; inset: 0; z-index: 85; background: rgba(0, 0, 0, .32); }
+.r-panel-menu { position: absolute; inset: 0 auto 0 0; width: 288px; max-width: calc(100vw - 48px); display: flex; background: var(--cl-superficie); box-shadow: var(--cl-sombra-2); }
+.r-panel-menu > .cl-menu-lateral { flex: 1; min-height: 0; overflow: auto; }
+
+/* Barra inferior de pestañas */
+.r-tabbar__cuenta { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--cl-texto); color: var(--cl-fondo); font-family: var(--cl-fuente-dato, inherit); font-size: 11px; line-height: 18px; text-align: center; }
+
+
+/* 1200–1279: menú completo; el contenido se ajusta */
+@media (max-width: 1279px) {
+  .w-crear { grid-template-columns: 220px minmax(0, 1fr) 320px; }
+  .w-chat { grid-template-columns: 320px minmax(0, 1fr); }
+  .w-chat > .w-chat__contexto { display: none; }
+  .w-panel-der { width: 400px; }
+  .w-entrada { grid-template-columns: 400px minmax(0, 1fr); }
+}
+
+/* 768–1199: franja de íconos y panel superpuesto */
+@media (max-width: 1199px) {
+  .w-mesa:not(.w-mesa--sin-menu) { grid-template-columns: 72px minmax(0, 1fr); }
+  .w-mesa > .r-nav-completo { display: none !important; }
+  .w-mesa > .r-nav-riel { display: flex; }
+}
+
+/* 768–1023: dos columnas como máximo */
+@media (max-width: 1023px) {
+  .w-crear { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto 80px; }
+  .w-crear > .w-crear__pasos { display: none; }
+  .w-chat { grid-template-columns: minmax(0, 1fr); }
+  .w-chat.r-chat-con-hilo > .w-chat__bandeja { display: none; }
+  .w-chat:not(.r-chat-con-hilo) > .w-chat__hilo { display: none; }
+  .w-reticula > [class*="w-c"] { grid-column: span 12; }
+  .w-entrada { grid-template-columns: minmax(0, 1fr); }
+  .w-entrada > .w-entrada__marca { display: none; }
+}
+
+/* < 768: web en celular, con barra inferior de pestañas */
+@media (max-width: 767px) {
+  :root { --r-tabbar: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .r-solo-escritorio { display: none !important; }
+  .r-solo-movil { display: flex !important; }
+  .w-mesa { display: block; height: auto; min-height: 100vh; padding-bottom: var(--r-tabbar); }
+  .w-mesa > .r-nav-completo, .w-mesa > .r-nav-riel { display: none !important; }
+  .w-area { min-height: calc(100vh - var(--r-tabbar)); }
+  .w-cabecera { height: auto; min-height: 64px; padding: 12px 16px; flex-wrap: wrap; }
+  .w-contenido { padding: 16px; overflow: visible; }
+  .w-crear, .w-chat { display: block; }
+  .w-crear > * { border: 0; }
+  .w-panel-der { width: 100%; bottom: var(--r-tabbar); }
+  .w-entrada { display: block; height: auto; min-height: 100vh; }
+  .r-tabbar {
+    display: grid !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    height: var(--r-tabbar); padding: 0 8px env(safe-area-inset-bottom, 0px);
+    background: var(--cl-fondo); border-top: 1px solid var(--cl-linea);
+  }
+}
+
+/* Estados de carga, error y vacío */
+.r-estado { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 24px; text-align: center; max-width: 480px; margin: 0 auto; }
+.r-estado .cl-icono { color: var(--cl-texto-2); }
+
+/* ================================================================ Anchos por tipo de pantalla (01/12/2026)
+ * Tableros: columna principal flexible y lateral de 360 a 440. Listados: tarjetas en rejilla de 1 a 3
+ * columnas. Formularios con vista previa: formulario hasta 720 y vista previa al lado, el conjunto centrado.
+ * «Ancho» = área sin margen: ≥ 1536 con el menú contraído o ≥ 1736 con el menú abierto (≥ 1464 de contenido).
+ */
+@media (min-width: 1280px) {
+  /* R6 Inicio (tablero) */
+  .w4-inicio { grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 440px); }
+  .w4-inicio > .w4-col-izq, .w4-inicio > .w4-col-der { grid-column: auto; }
+}
+@media (min-width: 1536px) {
+  .w-mesa.r-contraido .w4-inicio { grid-template-columns: minmax(0, 1fr) minmax(720px, 880px); }
+  .w-mesa.r-contraido .w4-col-der { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .w-mesa.r-contraido .w4-col-der > * { grid-column: 1; }
+  .w-mesa.r-contraido .w4-col-der > :last-child { grid-column: 2; grid-row: 1 / span 3; }
+}
+@media (min-width: 1736px) {
+  .w4-inicio { grid-template-columns: minmax(0, 1fr) minmax(720px, 880px); }
+  .w4-col-der { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .w4-col-der > * { grid-column: 1; }
+  .w4-col-der > :last-child { grid-column: 2; grid-row: 1 / span 3; }
+}
+
+/* Mis rifas (listado): todo el ancho y las tarjetas en rejilla */
+.w-reticula > .r4-mis-rifas { grid-column: 1 / -1; }
+.r4-mis-rifas .w4-pila-16 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+
+/* R3 Identidad: pasos y zona de captura flexibles. R4: el estado centrado en su área. */
+@media (min-width: 1280px) {
+  .w4-zonas { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); }
+}
+.w4-estado { width: 100%; max-width: 712px; margin-inline: auto; }
+/* Alta: columnas de dos datos que se reparten el ancho en vez de 364 + 364 (a 1280 se salían) */
+.w4-estado__cols, .w4-reglas__fila { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.w4-acc-estado { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+
+/* f7: columnas flexibles en vez de anchos fijos */
+@media (min-width: 1024px) {
+  /* R19 Perfil público: formulario hasta 720 y vista previa al lado; el conjunto centrado */
+  .w7-r19 { grid-template-columns: minmax(min(100%, 440px), 720px) 390px; justify-content: center; column-gap: 48px; }
+  .w7-r19 .w7-marco390 { width: 100%; }
+  /* R20 Nuevo video: reglas, formulario y vista previa */
+  .w7-r20 { grid-template-columns: minmax(200px, 296px) minmax(360px, 720px) 312px; justify-content: center; }
+  /* R21 Mis videos (tablero): lista flexible y detalle de 360 a 440 */
+  .w7-r21 { grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 440px); }
+  /* R26 Preguntas: lista flexible y panel de 400 a 520 */
+  .w7-r26 { grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); }
+  /* R28 Respuestas automáticas: formulario hasta 760 y el registro ocupa el resto */
+  .w7-r28 { grid-template-columns: minmax(min(100%, 480px), 760px) minmax(360px, 1fr); }
+}
+
+/* Crear rifa: el formulario del paso, con ancho de lectura y centrado en su columna (no pegado a la izquierda).
+ * Las evidencias (R10, .w5-form-ancho) ocupan la columna completa. */
+@media (min-width: 1280px) {
+  .w-mesa .w-crear__form:not(.w5-form-ancho) > :where(*) { max-width: 760px; margin-inline: auto; }
+}

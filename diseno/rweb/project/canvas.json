@@ -1,0 +1,895 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-30T19:40:00-05:00"
+ },
+ "title": "Clover · Rifadores · Web",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Portada · Clover · Rifadores · Web"
+  },
+  "R1-1440.dc.html": {
+   "x": 0,
+   "y": 1540,
+   "w": 1440,
+   "h": 1216,
+   "title": "R1 · Bienvenida y requisitos · 1440"
+  },
+  "R1-390.dc.html": {
+   "x": 1520,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "R1 · Bienvenida y requisitos · Vista inicial · 390"
+  },
+  "R1-390-desplazada.dc.html": {
+   "x": 1520,
+   "y": 2504,
+   "w": 390,
+   "h": 1800,
+   "title": "R1 · Bienvenida y requisitos · Desplazada · 390"
+  },
+  "R2-1440.dc.html": {
+   "x": 2110,
+   "y": 1540,
+   "w": 1440,
+   "h": 1360,
+   "title": "R2 · Registro · Persona jurídica · 1440"
+  },
+  "R2-1440-errores.dc.html": {
+   "x": 2110,
+   "y": 3020,
+   "w": 1440,
+   "h": 1480,
+   "title": "R2 · Registro · Errores de campo · 1440"
+  },
+  "R2-1440-codigo.dc.html": {
+   "x": 2110,
+   "y": 4620,
+   "w": 1440,
+   "h": 900,
+   "title": "R2.1 · Código de verificación · 1440"
+  },
+  "R2-1440-codigo-incorrecto.dc.html": {
+   "x": 2110,
+   "y": 5640,
+   "w": 1440,
+   "h": 900,
+   "title": "R2.1 · Código de verificación · Código incorrecto · 1440"
+  },
+  "R2-390.dc.html": {
+   "x": 3630,
+   "y": 1540,
+   "w": 390,
+   "h": 1800,
+   "title": "R2 · Registro · Persona jurídica · 390"
+  },
+  "R2-390-codigo.dc.html": {
+   "x": 3630,
+   "y": 3460,
+   "w": 390,
+   "h": 844,
+   "title": "R2.1 · Código de verificación · 390"
+  },
+  "R2-390-codigo-incorrecto.dc.html": {
+   "x": 3630,
+   "y": 4424,
+   "w": 390,
+   "h": 844,
+   "title": "R2.1 · Código de verificación · Código incorrecto · 390"
+  },
+  "R3-1440.dc.html": {
+   "x": 4220,
+   "y": 1540,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Frente por subir · 1440"
+  },
+  "R3-1440-frente-lista.dc.html": {
+   "x": 4220,
+   "y": 2560,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Frente lista · 1440"
+  },
+  "R3-1440-reverso-error.dc.html": {
+   "x": 4220,
+   "y": 3580,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Reverso con error · 1440"
+  },
+  "R3-1440-autorizacion.dc.html": {
+   "x": 4220,
+   "y": 4600,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Autorización biométrica · 1440"
+  },
+  "R3-1440-permiso.dc.html": {
+   "x": 4220,
+   "y": 5620,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Permiso de la cámara · 1440"
+  },
+  "R3-1440-camara-web.dc.html": {
+   "x": 4220,
+   "y": 6640,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Selfie con cámara web · 1440"
+  },
+  "R3-1440-camara-bloqueada.dc.html": {
+   "x": 4220,
+   "y": 7660,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Cámara bloqueada · 1440"
+  },
+  "R3-1440-celular.dc.html": {
+   "x": 4220,
+   "y": 8680,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Continúa en tu celular · 1440"
+  },
+  "R3-1440-todo-listo.dc.html": {
+   "x": 4220,
+   "y": 9700,
+   "w": 1440,
+   "h": 900,
+   "title": "R3 · Verificación de identidad · Todo listo · 1440"
+  },
+  "R4-1440.dc.html": {
+   "x": 5860,
+   "y": 1540,
+   "w": 1440,
+   "h": 900,
+   "title": "R4 · Estado de la verificación · Aprobada · 1440"
+  },
+  "R4-1440-revision.dc.html": {
+   "x": 5860,
+   "y": 2560,
+   "w": 1440,
+   "h": 900,
+   "title": "R4 · Estado de la verificación · En revisión manual · 1440"
+  },
+  "R4-1440-rechazada.dc.html": {
+   "x": 5860,
+   "y": 3580,
+   "w": 1440,
+   "h": 900,
+   "title": "R4 · Estado de la verificación · Rechazada · 1440"
+  },
+  "R5-1440.dc.html": {
+   "x": 7500,
+   "y": 1540,
+   "w": 1440,
+   "h": 900,
+   "title": "R5 · Datos bancarios · Llena · 1440"
+  },
+  "R5-1440-titular.dc.html": {
+   "x": 7500,
+   "y": 2560,
+   "w": 1440,
+   "h": 900,
+   "title": "R5 · Datos bancarios · Titular no coincide · 1440"
+  },
+  "R5-1440-despues.dc.html": {
+   "x": 7500,
+   "y": 3580,
+   "w": 1440,
+   "h": 900,
+   "title": "R5 · Datos bancarios · ¿Lo dejas para después? · 1440"
+  },
+  "R5-1440-menu.dc.html": {
+   "x": 7500,
+   "y": 4600,
+   "w": 1440,
+   "h": 900,
+   "title": "R5 · Datos bancarios · Desde el menú · 1440"
+  },
+  "R6-1440.dc.html": {
+   "x": 9140,
+   "y": 1540,
+   "w": 1440,
+   "h": 900,
+   "title": "R6 · Inicio · 1440"
+  },
+  "R6-1440-nuevo.dc.html": {
+   "x": 9140,
+   "y": 2560,
+   "w": 1440,
+   "h": 900,
+   "title": "R6 · Inicio · Rifador nuevo · 1440"
+  },
+  "R6-1440-sin-cupo.dc.html": {
+   "x": 9140,
+   "y": 3580,
+   "w": 1440,
+   "h": 900,
+   "title": "R6 · Inicio · Sin cupo mensual · 1440"
+  },
+  "R6-390.dc.html": {
+   "x": 10660,
+   "y": 1540,
+   "w": 390,
+   "h": 1216,
+   "title": "R6 · Inicio · 390"
+  },
+  "R7-1440.dc.html": {
+   "x": 0,
+   "y": 11360,
+   "w": 1440,
+   "h": 1600,
+   "title": "R7 · Premio · 1440"
+  },
+  "R8-1440.dc.html": {
+   "x": 1640,
+   "y": 11360,
+   "w": 1440,
+   "h": 1080,
+   "title": "R8 · Números y precio · 1440"
+  },
+  "R8-1440-incumple.dc.html": {
+   "x": 1640,
+   "y": 12560,
+   "w": 1440,
+   "h": 900,
+   "title": "R8 · Números y precio · Incumple el 40 % · 1440"
+  },
+  "R8-1440-calculo-todo.dc.html": {
+   "x": 1640,
+   "y": 13580,
+   "w": 1440,
+   "h": 900,
+   "title": "R8 · Números y precio · Cómo se calcula · Si vendes todo · 1440"
+  },
+  "R8-1440-calculo-60.dc.html": {
+   "x": 1640,
+   "y": 14600,
+   "w": 1440,
+   "h": 900,
+   "title": "R8 · Números y precio · Cómo se calcula · Si vendes el 60 % · 1440"
+  },
+  "R9-1440.dc.html": {
+   "x": 3280,
+   "y": 11360,
+   "w": 1440,
+   "h": 1480,
+   "title": "R9 · Sorteo · 1440"
+  },
+  "R10-1440.dc.html": {
+   "x": 4920,
+   "y": 11360,
+   "w": 1440,
+   "h": 1160,
+   "title": "R10 · Evidencias · 1440"
+  },
+  "R10-1440-error-tamano.dc.html": {
+   "x": 4920,
+   "y": 12640,
+   "w": 1440,
+   "h": 1080,
+   "title": "R10 · Evidencias · Error de tamaño · 1440"
+  },
+  "R10-1440-correccion.dc.html": {
+   "x": 4920,
+   "y": 13840,
+   "w": 1440,
+   "h": 900,
+   "title": "R10 · Evidencias · Modo corrección · 1440"
+  },
+  "R11-1440.dc.html": {
+   "x": 6560,
+   "y": 11360,
+   "w": 1440,
+   "h": 1080,
+   "title": "R11 · Póliza · Cotización elegida · 1440"
+  },
+  "R11-1440-propia.dc.html": {
+   "x": 6560,
+   "y": 12560,
+   "w": 1440,
+   "h": 1080,
+   "title": "R11 · Póliza · Póliza propia · Subiendo · 1440"
+  },
+  "R12-1440.dc.html": {
+   "x": 8200,
+   "y": 11360,
+   "w": 1440,
+   "h": 1600,
+   "title": "R12 · Resumen y pagos · 1440"
+  },
+  "R12-1440-enviado.dc.html": {
+   "x": 8200,
+   "y": 13080,
+   "w": 1440,
+   "h": 900,
+   "title": "R12 · Resumen y pagos · Enviado · 1440"
+  },
+  "R13-1440.dc.html": {
+   "x": 9840,
+   "y": 11360,
+   "w": 1440,
+   "h": 900,
+   "title": "R13 · Estado de la revisión · Con observaciones · 1440"
+  },
+  "R13-1440-autorizada.dc.html": {
+   "x": 9840,
+   "y": 12380,
+   "w": 1440,
+   "h": 900,
+   "title": "R13 · Estado de la revisión · Autorizada · 1440"
+  },
+  "R13-390.dc.html": {
+   "x": 11360,
+   "y": 11360,
+   "w": 390,
+   "h": 1260,
+   "title": "R13 · Estado de la revisión · Con observaciones · 390"
+  },
+  "R13-390-autorizada.dc.html": {
+   "x": 11360,
+   "y": 12740,
+   "w": 390,
+   "h": 1480,
+   "title": "R13 · Estado de la revisión · Autorizada · 390"
+  },
+  "R14-1440.dc.html": {
+   "x": 0,
+   "y": 16260,
+   "w": 1440,
+   "h": 1600,
+   "title": "R14 · Panel de la rifa · En vivo · 1440"
+  },
+  "R14-1440-comprador.dc.html": {
+   "x": 0,
+   "y": 17980,
+   "w": 1440,
+   "h": 900,
+   "title": "R14 · Panel de la rifa · Comprador abierto · 1440"
+  },
+  "R14-1440-compartir.dc.html": {
+   "x": 0,
+   "y": 19000,
+   "w": 1440,
+   "h": 900,
+   "title": "R14 · Panel de la rifa · Compartir · 1440"
+  },
+  "R14-390.dc.html": {
+   "x": 1520,
+   "y": 16260,
+   "w": 390,
+   "h": 1800,
+   "title": "R14 · Panel de la rifa · 390"
+  },
+  "R14-390-bloque.dc.html": {
+   "x": 1520,
+   "y": 18180,
+   "w": 390,
+   "h": 844,
+   "title": "R14 · Panel de la rifa · Bloque abierto · 390"
+  },
+  "R15-1440.dc.html": {
+   "x": 2110,
+   "y": 16260,
+   "w": 1440,
+   "h": 1200,
+   "title": "R15 · Sorteo y resultado · Resultado y ganador · 1440"
+  },
+  "R15-1440-cerradas.dc.html": {
+   "x": 2110,
+   "y": 17580,
+   "w": 1440,
+   "h": 900,
+   "title": "R15 · Sorteo y resultado · Ventas cerradas · 1440"
+  },
+  "R16-1440.dc.html": {
+   "x": 3750,
+   "y": 16260,
+   "w": 1440,
+   "h": 1480,
+   "title": "R16 · Entrega del premio · En curso · 1440"
+  },
+  "R16-1440-pendiente.dc.html": {
+   "x": 3750,
+   "y": 17860,
+   "w": 1440,
+   "h": 900,
+   "title": "R16 · Entrega del premio · Pendiente · 1440"
+  },
+  "R16-1440-validada.dc.html": {
+   "x": 3750,
+   "y": 18880,
+   "w": 1440,
+   "h": 940,
+   "title": "R16 · Entrega del premio · Validada · 1440"
+  },
+  "R17-1440.dc.html": {
+   "x": 5390,
+   "y": 16260,
+   "w": 1440,
+   "h": 1180,
+   "title": "R17 · Liquidación · Transferido · 1440"
+  },
+  "R17-1440-revision.dc.html": {
+   "x": 5390,
+   "y": 17560,
+   "w": 1440,
+   "h": 1180,
+   "title": "R17 · Liquidación · En revisión · 1440"
+  },
+  "R17-1440-comprobante.dc.html": {
+   "x": 5390,
+   "y": 18860,
+   "w": 1440,
+   "h": 900,
+   "title": "R17 · Liquidación · Comprobante · 1440"
+  },
+  "R18-1440.dc.html": {
+   "x": 7030,
+   "y": 16260,
+   "w": 1440,
+   "h": 1560,
+   "title": "R18 · Historial y cuenta · Rifas · 1440"
+  },
+  "R18-1440-documentos.dc.html": {
+   "x": 7030,
+   "y": 17940,
+   "w": 1440,
+   "h": 900,
+   "title": "R18 · Historial y cuenta · Documentos · 1440"
+  },
+  "R18-1440-soporte.dc.html": {
+   "x": 7030,
+   "y": 18960,
+   "w": 1440,
+   "h": 900,
+   "title": "R18 · Historial y cuenta · Soporte · 1440"
+  },
+  "R19-1440.dc.html": {
+   "x": 0,
+   "y": 20660,
+   "w": 1440,
+   "h": 1144,
+   "title": "R19 · Perfil público · Editando · 1440"
+  },
+  "R19-1440-errores.dc.html": {
+   "x": 0,
+   "y": 21924,
+   "w": 1440,
+   "h": 1200,
+   "title": "R19 · Perfil público · Errores · 1440"
+  },
+  "R19-1440-nombre.dc.html": {
+   "x": 0,
+   "y": 23244,
+   "w": 1440,
+   "h": 1200,
+   "title": "R19 · Perfil público · Nombre en revisión · 1440"
+  },
+  "R20-1440.dc.html": {
+   "x": 1640,
+   "y": 20660,
+   "w": 1440,
+   "h": 1580,
+   "title": "R20 · Subir video · Revisión previa con observaciones · 1440"
+  },
+  "R20-1440-eligiendo.dc.html": {
+   "x": 1640,
+   "y": 22360,
+   "w": 1440,
+   "h": 900,
+   "title": "R20 · Subir video · Eligiendo · 1440"
+  },
+  "R20-1440-permiso.dc.html": {
+   "x": 1640,
+   "y": 23380,
+   "w": 1440,
+   "h": 900,
+   "title": "R20 · Subir video · Permiso de cámara · 1440"
+  },
+  "R20-1440-subiendo.dc.html": {
+   "x": 1640,
+   "y": 24400,
+   "w": 1440,
+   "h": 900,
+   "title": "R20 · Subir video · Subiendo · 1440"
+  },
+  "R20-1440-texto.dc.html": {
+   "x": 1640,
+   "y": 25420,
+   "w": 1440,
+   "h": 900,
+   "title": "R20 · Subir video · Cambiar el texto · 1440"
+  },
+  "R20-1440-enviado.dc.html": {
+   "x": 1640,
+   "y": 26440,
+   "w": 1440,
+   "h": 900,
+   "title": "R20 · Subir video · Enviado · 1440"
+  },
+  "R21-1440.dc.html": {
+   "x": 3280,
+   "y": 20660,
+   "w": 1440,
+   "h": 900,
+   "title": "R21 · Mis videos · 1440"
+  },
+  "R21-1440-rechazado.dc.html": {
+   "x": 3280,
+   "y": 21680,
+   "w": 1440,
+   "h": 900,
+   "title": "R21 · Mis videos · Rechazado · 1440"
+  },
+  "R21-1440-retirar.dc.html": {
+   "x": 3280,
+   "y": 22700,
+   "w": 1440,
+   "h": 900,
+   "title": "R21 · Mis videos · Retirar · 1440"
+  },
+  "R21-1440-vacio.dc.html": {
+   "x": 3280,
+   "y": 23720,
+   "w": 1440,
+   "h": 900,
+   "title": "R21 · Mis videos · Vacío · 1440"
+  },
+  "R22-1440.dc.html": {
+   "x": 4920,
+   "y": 20660,
+   "w": 1440,
+   "h": 1004,
+   "title": "R22 · Mensajes · 1440"
+  },
+  "R22-1440-notificaciones.dc.html": {
+   "x": 4920,
+   "y": 21784,
+   "w": 1440,
+   "h": 1004,
+   "title": "R22 · Mensajes · Notificaciones · 1440"
+  },
+  "R22-1440-vacio.dc.html": {
+   "x": 4920,
+   "y": 22908,
+   "w": 1440,
+   "h": 900,
+   "title": "R22 · Mensajes · Vacío · 1440"
+  },
+  "R23-1440.dc.html": {
+   "x": 6560,
+   "y": 20660,
+   "w": 1440,
+   "h": 1530,
+   "title": "R23 · Conversación con comprador · 1440"
+  },
+  "R23-1440-sugerencia.dc.html": {
+   "x": 6560,
+   "y": 22310,
+   "w": 1440,
+   "h": 1240,
+   "title": "R23 · Conversación con comprador · Sugerencia en el campo · 1440"
+  },
+  "R23-1440-enlace.dc.html": {
+   "x": 6560,
+   "y": 23670,
+   "w": 1440,
+   "h": 1240,
+   "title": "R23 · Conversación con comprador · El rifador escribe un enlace · 1440"
+  },
+  "R23-1440-reportar.dc.html": {
+   "x": 6560,
+   "y": 25030,
+   "w": 1440,
+   "h": 900,
+   "title": "R23 · Conversación con comprador · Reportar · 1440"
+  },
+  "R23-1440-bloqueada.dc.html": {
+   "x": 6560,
+   "y": 26050,
+   "w": 1440,
+   "h": 1240,
+   "title": "R23 · Conversación con comprador · Bloqueada · 1440"
+  },
+  "R24-1440.dc.html": {
+   "x": 8200,
+   "y": 20660,
+   "w": 1440,
+   "h": 1524,
+   "title": "R24 · Canal de la rifa · 1440"
+  },
+  "R24-1440-revision.dc.html": {
+   "x": 8200,
+   "y": 22304,
+   "w": 1440,
+   "h": 1524,
+   "title": "R24 · Canal de la rifa · Revisión previa · 1440"
+  },
+  "R24-1440-confirmar.dc.html": {
+   "x": 8200,
+   "y": 23948,
+   "w": 1440,
+   "h": 900,
+   "title": "R24 · Canal de la rifa · Confirmar publicación · 1440"
+  },
+  "R24-1440-error.dc.html": {
+   "x": 8200,
+   "y": 24968,
+   "w": 1440,
+   "h": 1524,
+   "title": "R24 · Canal de la rifa · Error de contacto · 1440"
+  },
+  "R25-1440.dc.html": {
+   "x": 9840,
+   "y": 20660,
+   "w": 1440,
+   "h": 900,
+   "title": "R25 · Grupos · 1440"
+  },
+  "R25-1440-crear.dc.html": {
+   "x": 9840,
+   "y": 21680,
+   "w": 1440,
+   "h": 900,
+   "title": "R25 · Grupos · Crear un grupo · 1440"
+  },
+  "R25-1440-invitar.dc.html": {
+   "x": 9840,
+   "y": 22700,
+   "w": 1440,
+   "h": 900,
+   "title": "R25 · Grupos · Invita a tu grupo · 1440"
+  },
+  "R25-1440-vacio.dc.html": {
+   "x": 9840,
+   "y": 23720,
+   "w": 1440,
+   "h": 900,
+   "title": "R25 · Grupos · Vacío · 1440"
+  },
+  "R26-1440.dc.html": {
+   "x": 11480,
+   "y": 20660,
+   "w": 1440,
+   "h": 900,
+   "title": "R26 · Preguntas de sus rifas · Respondiendo · 1440"
+  },
+  "R26-1440-confirmar.dc.html": {
+   "x": 11480,
+   "y": 21680,
+   "w": 1440,
+   "h": 900,
+   "title": "R26 · Preguntas de sus rifas · Confirmar · 1440"
+  },
+  "R26-1440-revision.dc.html": {
+   "x": 11480,
+   "y": 22700,
+   "w": 1440,
+   "h": 900,
+   "title": "R26 · Preguntas de sus rifas · Revisión del asistente · 1440"
+  },
+  "R26-1440-vacio.dc.html": {
+   "x": 11480,
+   "y": 23720,
+   "w": 1440,
+   "h": 900,
+   "title": "R26 · Preguntas de sus rifas · Sin pendientes · 1440"
+  },
+  "R27-1440.dc.html": {
+   "x": 13120,
+   "y": 20660,
+   "w": 1440,
+   "h": 1600,
+   "title": "R27 · Asistente del rifador · Creando la rifa · 1440"
+  },
+  "R27-1440-descripcion.dc.html": {
+   "x": 13120,
+   "y": 22380,
+   "w": 1440,
+   "h": 900,
+   "title": "R27 · Asistente del rifador · Cambiar la descripción · 1440"
+  },
+  "R27-1440-factura.dc.html": {
+   "x": 13120,
+   "y": 23400,
+   "w": 1440,
+   "h": 900,
+   "title": "R27 · Asistente del rifador · Usar los datos de la factura · 1440"
+  },
+  "R27-1440-videos.dc.html": {
+   "x": 13120,
+   "y": 24420,
+   "w": 1440,
+   "h": 1600,
+   "title": "R27 · Asistente del rifador · Videos · 1440"
+  },
+  "R27-1440-panel-r10.dc.html": {
+   "x": 13120,
+   "y": 26140,
+   "w": 1440,
+   "h": 1160,
+   "title": "R27 · Asistente del rifador · Panel sobre R10 · 1440"
+  },
+  "R28-1440.dc.html": {
+   "x": 14760,
+   "y": 20660,
+   "w": 1440,
+   "h": 1330,
+   "title": "R28 · Respuestas automáticas · Cambios sin guardar · 1440"
+  },
+  "R28-1440-activar.dc.html": {
+   "x": 14760,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "R28 · Respuestas automáticas · Activar · 1440"
+  },
+  "R28-1440-desactivado.dc.html": {
+   "x": 14760,
+   "y": 23130,
+   "w": 1440,
+   "h": 1330,
+   "title": "R28 · Respuestas automáticas · Desactivado · 1440"
+  },
+  "R28-1440-error.dc.html": {
+   "x": 14760,
+   "y": 24580,
+   "w": 1440,
+   "h": 1330,
+   "title": "R28 · Respuestas automáticas · Error · 1440"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "R1-1440.dc.html",
+  "R1-390.dc.html",
+  "R1-390-desplazada.dc.html",
+  "R2-1440.dc.html",
+  "R2-1440-errores.dc.html",
+  "R2-1440-codigo.dc.html",
+  "R2-1440-codigo-incorrecto.dc.html",
+  "R2-390.dc.html",
+  "R2-390-codigo.dc.html",
+  "R2-390-codigo-incorrecto.dc.html",
+  "R3-1440.dc.html",
+  "R3-1440-frente-lista.dc.html",
+  "R3-1440-reverso-error.dc.html",
+  "R3-1440-autorizacion.dc.html",
+  "R3-1440-permiso.dc.html",
+  "R3-1440-camara-web.dc.html",
+  "R3-1440-camara-bloqueada.dc.html",
+  "R3-1440-celular.dc.html",
+  "R3-1440-todo-listo.dc.html",
+  "R4-1440.dc.html",
+  "R4-1440-revision.dc.html",
+  "R4-1440-rechazada.dc.html",
+  "R5-1440.dc.html",
+  "R5-1440-titular.dc.html",
+  "R5-1440-despues.dc.html",
+  "R5-1440-menu.dc.html",
+  "R6-1440.dc.html",
+  "R6-1440-nuevo.dc.html",
+  "R6-1440-sin-cupo.dc.html",
+  "R6-390.dc.html",
+  "R7-1440.dc.html",
+  "R8-1440.dc.html",
+  "R8-1440-incumple.dc.html",
+  "R8-1440-calculo-todo.dc.html",
+  "R8-1440-calculo-60.dc.html",
+  "R9-1440.dc.html",
+  "R10-1440.dc.html",
+  "R10-1440-error-tamano.dc.html",
+  "R10-1440-correccion.dc.html",
+  "R11-1440.dc.html",
+  "R11-1440-propia.dc.html",
+  "R12-1440.dc.html",
+  "R12-1440-enviado.dc.html",
+  "R13-1440.dc.html",
+  "R13-1440-autorizada.dc.html",
+  "R13-390.dc.html",
+  "R13-390-autorizada.dc.html",
+  "R14-1440.dc.html",
+  "R14-1440-comprador.dc.html",
+  "R14-1440-compartir.dc.html",
+  "R14-390.dc.html",
+  "R14-390-bloque.dc.html",
+  "R15-1440.dc.html",
+  "R15-1440-cerradas.dc.html",
+  "R16-1440.dc.html",
+  "R16-1440-pendiente.dc.html",
+  "R16-1440-validada.dc.html",
+  "R17-1440.dc.html",
+  "R17-1440-revision.dc.html",
+  "R17-1440-comprobante.dc.html",
+  "R18-1440.dc.html",
+  "R18-1440-documentos.dc.html",
+  "R18-1440-soporte.dc.html",
+  "R19-1440.dc.html",
+  "R19-1440-errores.dc.html",
+  "R19-1440-nombre.dc.html",
+  "R20-1440.dc.html",
+  "R20-1440-eligiendo.dc.html",
+  "R20-1440-permiso.dc.html",
+  "R20-1440-subiendo.dc.html",
+  "R20-1440-texto.dc.html",
+  "R20-1440-enviado.dc.html",
+  "R21-1440.dc.html",
+  "R21-1440-rechazado.dc.html",
+  "R21-1440-retirar.dc.html",
+  "R21-1440-vacio.dc.html",
+  "R22-1440.dc.html",
+  "R22-1440-notificaciones.dc.html",
+  "R22-1440-vacio.dc.html",
+  "R23-1440.dc.html",
+  "R23-1440-sugerencia.dc.html",
+  "R23-1440-enlace.dc.html",
+  "R23-1440-reportar.dc.html",
+  "R23-1440-bloqueada.dc.html",
+  "R24-1440.dc.html",
+  "R24-1440-revision.dc.html",
+  "R24-1440-confirmar.dc.html",
+  "R24-1440-error.dc.html",
+  "R25-1440.dc.html",
+  "R25-1440-crear.dc.html",
+  "R25-1440-invitar.dc.html",
+  "R25-1440-vacio.dc.html",
+  "R26-1440.dc.html",
+  "R26-1440-confirmar.dc.html",
+  "R26-1440-revision.dc.html",
+  "R26-1440-vacio.dc.html",
+  "R27-1440.dc.html",
+  "R27-1440-descripcion.dc.html",
+  "R27-1440-factura.dc.html",
+  "R27-1440-videos.dc.html",
+  "R27-1440-panel-r10.dc.html",
+  "R28-1440.dc.html",
+  "R28-1440-activar.dc.html",
+  "R28-1440-desactivado.dc.html",
+  "R28-1440-error.dc.html"
+ ],
+ "notes": {
+  "f4": {
+   "x": 0,
+   "y": 1220,
+   "text": "Flujo 4 · Alta",
+   "kind": "title1",
+   "maxW": 11050
+  },
+  "f5": {
+   "x": 0,
+   "y": 11040,
+   "text": "Flujo 5 · Crear rifa",
+   "kind": "title1",
+   "maxW": 11750
+  },
+  "f6": {
+   "x": 0,
+   "y": 15940,
+   "text": "Flujo 6 · Vender y cerrar",
+   "kind": "title1",
+   "maxW": 8470
+  },
+  "f7": {
+   "x": 0,
+   "y": 20340,
+   "text": "Flujo 7 · Videos, mensajes y asistente",
+   "kind": "title1",
+   "maxW": 16200
+  }
+ },
+ "designSystems": []
+}

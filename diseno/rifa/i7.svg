@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="r7-i-microfono" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6A3 3 0 0 1 15 6V11.5A3 3 0 0 1 9 11.5Z"/><path d="M5.5 11A6.5 6.5 0 0 0 18.5 11M12 17.5V21M9 21H15"/></g></symbol>
+<symbol id="r7-i-voltear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6.5L9.5 4H14.5L16 6.5H19A2.5 2.5 0 0 1 21.5 9V17.5A2.5 2.5 0 0 1 19 20H5A2.5 2.5 0 0 1 2.5 17.5V9A2.5 2.5 0 0 1 5 6.5Z"/><path d="M8.5 12.5A3.5 3.5 0 0 1 14.8 10.4M15.5 14A3.5 3.5 0 0 1 9.2 15.6"/><path d="M15 8.5V10.6H12.9M9 17.5V15.4H11.1"/></g></symbol>
+<symbol id="r7-i-archivar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5H21V8.5H3Z"/><path d="M4.5 8.5V18A2 2 0 0 0 6.5 20H17.5A2 2 0 0 0 19.5 18V8.5"/><path d="M10 12.5H14"/></g></symbol>
+<symbol id="r7-i-sin-notificaciones" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 6.2A6 6 0 0 1 18 11V15M6 11V16L4.5 18.5H17"/><path d="M10 21H14"/><path d="M3.5 3.5L20.5 20.5"/></g></symbol>
+<symbol id="r7-i-circulo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/></g></symbol>
+</svg>

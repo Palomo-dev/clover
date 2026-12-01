@@ -1,0 +1,993 @@
+/**
+ * Clover · Panel · grupo «Operación» (A1 a A6).
+ *
+ * Fuente: diseno/panel/g1.md y los fragmentos aprobados fuente/A01*.html … A06*.html
+ * (manda COMUN §11). A1 (ingreso) vive en la parte común del repositorio; aquí están
+ * A2 Tablero, A3 Perfiles, A4 Revisión de rifas, A5 Autorizaciones y A6 Sorteos.
+ *
+ * Reglas que esta interfaz deja ver:
+ * - Lecturas: reciben `token` y devuelven datos ya pensados para la pantalla de la
+ *   persona con la sesión (por ejemplo, las acciones que puede hacer y, si alguna está
+ *   bloqueada, por qué). Sin sesión o sin permiso devuelven una página vacía o `null`.
+ * - Escrituras: `token` primero, devuelven `Resultado` y dejan registro en la bitácora.
+ * - Toda decisión negativa pide `Motivo`. Reabrir una rifa y corregir un resultado son
+ *   doble aprobación, nunca la misma persona. En los sorteos hay separación de funciones.
+ * - La inteligencia artificial solo sugiere: `Sugerencia` es un dato; ninguna operación
+ *   la aplica sola.
+ */
+import type {
+  Aprobacion, CantidadBoletos, ClavePersona, DobleAprobacion, EstadoRifa, EventoHistorial, Fecha,
+  FechaHora, FiltroCola, IdMovimiento, IdRadicado, IdRifa, IdUsuario, Loteria, ModoOperador, Motivo,
+  OpcionMotivo, Pagina, Pantalla, PantallaCola, Pesos, PremioMayor, Resultado, Riesgo, Sugerencia,
+} from "./comun";
+import type { RazonBloqueo } from "../../reglas/aprobacion";
+
+// ───────────────────────────── Piezas compartidas por A2–A6 ─────────────────────────────
+
+/** Razón por la que una acción no se puede hacer (botón deshabilitado con su razón). */
+export type RazonBloqueoOperacion =
+  | RazonBloqueo
+  | "rechazo_la_rifa"
+  | "reglas_no_cumplen"
+  | "fuentes_no_coinciden"
+  | "faltan_fuentes"
+  | "fuera_de_horario"
+  | "faltan_documentos"
+  | "lo_decide_otra_persona";
+
+/**
+ * Bloqueo de una acción para la persona de la sesión. `texto` es la frase que se
+ * muestra bajo el botón y nombra a la persona y el porqué: «No puedes confirmar este
+ * sorteo: aprobaste esta rifa el 28/10/2026. Lo confirma … Daniel Cárdenas.»
+ */
+export interface Bloqueo {
+  razon: RazonBloqueoOperacion;
+  texto: string;
+}
+
+/** Acción que la pantalla ofrece a la persona de la sesión; sin `bloqueo`, se puede hacer. */
+export interface AccionOfrecida<A extends string> {
+  accion: A;
+  bloqueo?: Bloqueo;
+}
+
+/** Archivo adjunto (`cl-archivo`): «factura-FE-88213.pdf · 220 KB». */
+export interface Archivo {
+  nombre: string;
+  /** Peso como se muestra: «220 KB», «38 MB». */
+  peso: string;
+  /** Dato extra al lado del peso: «minuto 00:14:32». */
+  nota?: string;
+  /** false cuando no se pudo leer (estado «No pudimos leer este PDF»). */
+  legible?: boolean;
+}
+
+/** Fila del bloque «Historial»: el evento de la bitácora con el nombre ya resuelto. */
+export interface EventoDetalle extends EventoHistorial {
+  /** Como se muestra: «Andrea Gómez», «Proveedor de identidad», «Pasarela», «Sistema». */
+  quien: string;
+}
+
+/** Paso de una línea de tiempo (`cl-pasos`). */
+export interface PasoLineaTiempo {
+  titulo: string;
+  estado: "hecho" | "actual" | "pendiente";
+  /** Línea secundaria en Mono: «03/12/2026 20:41 · Julián Torres · …». */
+  detalle?: string;
+  archivo?: Archivo;
+}
+
+/** Rótulo y valor para listas cortas («Señales del caso»). */
+export interface DatoRotulado {
+  rotulo: string;
+  valor: string;
+}
+
+/**
+ * Página de una cola con los conteos de sus pestañas y el resumen del encabezado
+ * («23 por revisar · 3 con riesgo alto · 4 vencen hoy · plazo de 24 horas»).
+ */
+export interface PaginaCola<F, P extends string, R> extends Pagina<F> {
+  pestana: P;
+  pestanas: Record<P, number>;
+  resumen: R;
+}
+
+/** Elemento de una cola que se puede «Pasar a otra persona». */
+export type RefAsignable =
+  | { pantalla: "A3"; id: IdUsuario }
+  | { pantalla: "A4" | "A5"; id: IdRifa };
+
+/**
+ * Cifras del número ganador según el tamaño de la rifa (`cifrasDe` de reglas/tamano.ts).
+ * El tamaño ya no es una lista fija: lo define el catálogo de A11.
+ */
+export type CifrasGanadoras = number;
+
+/** Regla de sorteo del tamaño de la rifa, tal como está en el catálogo de A11. */
+export interface ReglaTamano {
+  boletos: CantidadBoletos;
+  cifras: CifrasGanadoras;
+  /** «Las 2 últimas cifras del premio mayor». */
+  regla: string;
+  /** true si el tamaño está «por validar» con la autoridad (punto de riesgo en A4). */
+  porValidar: boolean;
+}
+
+// ───────────────────────────── A2 · Tablero ─────────────────────────────
+
+export type GrupoCola = "operacion" | "dinero" | "moderacion";
+
+/** Fila de la tabla «Pendientes por cola». */
+export interface ResumenCola {
+  cola: PantallaCola;
+  grupo: GrupoCola;
+  nombre: string;
+  ruta: string;
+  pendientes: number;
+  vencenHoy: number;
+  /** «Recibido · más antiguo». */
+  masAntiguo?: FechaHora;
+  /** null = la cola no tiene puntaje del asistente (se muestra «—»). */
+  riesgoAlto: number | null;
+  /** false = el rol no ve la cola («Sin acceso», sin enlace). */
+  conAcceso: boolean;
+}
+
+export type EstadoAlerta = "abierta" | "descartada";
+
+export interface Alerta {
+  id: string;
+  cuando: FechaHora;
+  /** Texto con sus ids tal cual: «Hoy cierran ventas a las 20:00 en la RF-00163 …». */
+  texto: string;
+  /** Pantalla de origen; se muestra como etiqueta («Sorteos», «Finanzas»). */
+  origen: Pantalla;
+  /** Solo si la detectó el asistente: «Detectado por el asistente · confianza 86 %». */
+  sugerencia?: Sugerencia;
+  enlace: { texto: string; ruta: string };
+  rifa?: IdRifa;
+  estado: EstadoAlerta;
+  descarte?: Aprobacion & { motivo: Motivo };
+}
+
+export interface SorteoDelDia {
+  rifa: IdRifa;
+  nombre: string;
+  rifador: string;
+  loteria: Loteria;
+  sorteo: FechaHora;
+  estado: EstadoRifa;
+  boletos: CantidadBoletos;
+  vendidos: number;
+  tamano: ReglaTamano;
+  cierreVentas: FechaHora;
+  reportePrevioAntes: FechaHora;
+  /** Asignación del sorteo: quiénes capturan y quién confirma. */
+  capturan: ClavePersona[];
+  confirma?: ClavePersona;
+  /** Sorteo de anoche: fuentes capturadas (de 2) y si coinciden. */
+  fuentesCapturadas: number;
+  coinciden: boolean | null;
+  confirmarAntes: FechaHora;
+  ruta: string;
+}
+
+export interface Tablero {
+  ahora: FechaHora;
+  cifras: {
+    pendientes: number;
+    colas: number;
+    vencenHoy: number;
+    /** «el primero a las 10:55, en Perfiles». */
+    primeroQueVence?: { vence: FechaHora; cola: PantallaCola };
+    sorteosHoy: number;
+    loteriaHoy?: { loteria: Loteria; hora: FechaHora };
+    alertasAbiertas: number;
+    alertasDelAsistente: number;
+  };
+  colas: ResumenCola[];
+  sorteosDelDia: {
+    fecha: Fecha;
+    hoy: SorteoDelDia[];
+    anoche: SorteoDelDia[];
+    /** Pie: «Mañana · 05/12/2026 · Lotería de Boyacá · 22:40 · 2 sorteos». */
+    manana?: { fecha: Fecha; loteria: Loteria; hora: FechaHora; cantidad: number };
+  };
+  /** Solo las abiertas, de la más urgente (más reciente) a la menos. */
+  alertas: Alerta[];
+}
+
+export const MOTIVOS_DESCARTE_ALERTA: OpcionMotivo[] = [
+  { codigo: "ya_atendida", texto: "Ya se atendió" },
+  { codigo: "falsa_alarma", texto: "Falsa alarma" },
+  { codigo: "repetida", texto: "Está repetida" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+// ───────────────────────────── A3 · Perfiles ─────────────────────────────
+
+export type TipoVerificacion = "rifador" | "comprador";
+export type EstadoPerfil = "por_revisar" | "aprobado" | "rechazado";
+export type PestanaPerfiles = "por_revisar" | "aprobados" | "rechazados" | "todos";
+
+export interface FiltroPerfiles extends FiltroCola {
+  pestana?: PestanaPerfiles;
+  tipo?: TipoVerificacion;
+  riesgo?: Riesgo;
+  responsable?: ClavePersona;
+}
+
+export interface FilaPerfil {
+  id: IdUsuario;
+  nombre: string;
+  tipo: TipoVerificacion;
+  /** Empresa que representa, si es rifador persona jurídica: «Climas del Caribe S.A.S.». */
+  empresa?: string;
+  riesgo: Riesgo;
+  recibido: FechaHora;
+  /** Plazo de 24 horas desde que llegó. */
+  vence: FechaHora;
+  estado: EstadoPerfil;
+  /** Por qué está en la cola (tercera línea de la fila elegida). */
+  motivoCola: string;
+  responsable?: ClavePersona;
+}
+
+export interface ResumenPerfiles {
+  porRevisar: number;
+  riesgoAlto: number;
+  vencenHoy: number;
+  plazoHoras: 24;
+}
+
+export type CodigoPrueba = "rostro" | "vida" | "documento" | "datos" | "edad" | "listas";
+export type EstadoPrueba = "bajo_umbral" | "supera_umbral" | "coinciden" | "no_coinciden" | "cumple" | "no_cumple";
+
+/** Fila de «Resultado del proveedor de identidad». */
+export interface PruebaIdentidad {
+  codigo: CodigoPrueba;
+  /** Puntaje de 0 a 100 cuando lleva medidor; null en las pruebas sin puntaje. */
+  valor: number | null;
+  /** Umbral de 0 a 100 (marca del medidor); null si no tiene. */
+  umbral: number | null;
+  /** Lo que se muestra cuando no es un porcentaje: «3 de 3», «34 años», «Sin coincidencias». */
+  resultadoTexto?: string;
+  /** «3 de 3», «18 años», «—». */
+  umbralTexto?: string;
+  estado: EstadoPrueba;
+}
+
+export interface ImagenVerificacion {
+  codigo: "cedula_frente" | "cedula_reverso" | "selfie";
+  tomada?: FechaHora;
+  /** Etiqueta superpuesta en la selfie: prueba de vida (0 a 100). */
+  pruebaDeVida?: number;
+  /** false → «El proveedor no devolvió la selfie.» + «Consultar de nuevo». */
+  disponible: boolean;
+}
+
+export interface DatosPerfil {
+  nombreCompleto: string;
+  alias: string;
+  /** Enmascarado: «C.C. terminada en 4821». El completo se pide con `verDocumento`. */
+  documentoTipo: "C.C." | "C.E.";
+  documentoFinal: string;
+  nacimiento: Fecha;
+  ciudad: string;
+  celularVerificado?: Fecha;
+  correoVerificado?: Fecha;
+  cuentaCreada: Fecha;
+  /** «Rifador · persona natural», «Rifador · representante legal de …», «Comprador». */
+  pideSer: string;
+  compras: { boletos: number; rifas: number };
+  reportes: number;
+}
+
+export type AccionPerfil = "aprobar" | "rechazar" | "asignar" | "ver_documento";
+
+export interface DetallePerfil extends FilaPerfil {
+  alias: string;
+  sugerencia?: Sugerencia;
+  imagenes: ImagenVerificacion[];
+  consulta: { id: string; cuando: FechaHora; proveedor: string };
+  pruebas: PruebaIdentidad[];
+  /** true si algún puntaje está bajo el umbral: aprobar pide casilla y nota (≥ 20 caracteres). */
+  bajoUmbral: boolean;
+  datos: DatosPerfil;
+  intento: { numero: number; maximo: number };
+  senales: DatoRotulado[];
+  /** «Julián Torres está revisando este perfil desde las 10:30.» */
+  revisandoAhora?: { quien: ClavePersona; desde: FechaHora };
+  decision?: Aprobacion & { motivo?: Motivo; nota?: string; permitirNuevoIntento?: boolean };
+  historial: EventoDetalle[];
+  acciones: AccionOfrecida<AccionPerfil>[];
+}
+
+export interface OpcionesAprobarPerfil {
+  /** Casilla «Revisé la cédula y la selfie…», obligatoria si hay puntajes bajo el umbral. */
+  revisionConfirmada?: boolean;
+  /** «Por qué apruebas aunque haya puntajes bajo el umbral» (mínimo 20 caracteres). */
+  nota?: string;
+}
+
+export interface OpcionesRechazarPerfil {
+  /** «Permitir un nuevo intento»; los motivos de `MOTIVOS_SIN_NUEVO_INTENTO` lo bloquean. */
+  permitirNuevoIntento: boolean;
+}
+
+/** Mínimo de caracteres de la nota de A3 (rechazo y aprobación bajo el umbral). */
+export const MINIMO_NOTA_PERFIL = 20;
+/** Umbrales de aprobación automática (se cambian en A11 con doble aprobación). */
+export const UMBRALES_IDENTIDAD = { rostro: 80, vida: 85, documento: 85 } as const;
+
+export const MOTIVOS_RECHAZO_PERFIL: OpcionMotivo[] = [
+  { codigo: "selfie_no_en_vivo", texto: "La selfie no se tomó en vivo" },
+  { codigo: "rostro_no_coincide", texto: "El rostro no coincide con el de la cédula" },
+  { codigo: "cedula_borrosa", texto: "La cédula no se lee completa o está borrosa" },
+  { codigo: "cedula_alterada", texto: "La cédula parece alterada" },
+  { codigo: "datos_no_coinciden", texto: "Los datos no coinciden con los de la cédula" },
+  { codigo: "menor_de_edad", texto: "Es menor de 18 años" },
+  { codigo: "cedula_registrada", texto: "La cédula ya está registrada en otra cuenta" },
+  { codigo: "empresa_no_coincide", texto: "La empresa no coincide con su representante legal" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+/** Motivos que desmarcan y bloquean «Permitir un nuevo intento». */
+export const MOTIVOS_SIN_NUEVO_INTENTO: readonly string[] = ["cedula_alterada", "menor_de_edad", "cedula_registrada"];
+
+// ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
+
+export type EstadoRevision = "por_revisar" | "devuelta" | "aprobada" | "rechazada";
+export type PestanaRifas = "por_revisar" | "devueltas" | "aprobadas" | "rechazadas";
+
+export type CodigoRegla =
+  | "tamano"
+  | "premio_minimo"
+  | "maximo_rifas_mes"
+  | "sorteo_30_dias"
+  | "poliza"
+  | "factura_rifador"
+  | "derechos";
+
+export interface FiltroRifas extends FiltroCola {
+  pestana?: PestanaRifas;
+  riesgo?: Riesgo;
+  loteria?: Loteria;
+  /** «Regla que no cumple». */
+  regla?: CodigoRegla;
+  responsable?: ClavePersona;
+}
+
+/** «Devolver»: uno o más motivos de la lista + mensaje obligatorio para el rifador. */
+export interface Devolucion {
+  motivos: string[];
+  mensaje: string;
+  /** true si la persona partió de la redacción del asistente (queda marcado). */
+  partioDelAsistente?: boolean;
+}
+
+export interface FilaRevision {
+  id: IdRifa;
+  nombre: string;
+  rifadorId: IdUsuario;
+  rifador: string;
+  riesgo: Riesgo;
+  /** Valor del premio y su porcentaje del total emitido (38,3 → «38,3 % del total»). */
+  premio: Pesos;
+  porcentajePremio: number;
+  loteria: Loteria;
+  recibido: FechaHora;
+  /** Plazo de 72 horas desde que llegó. */
+  vence: FechaHora;
+  estado: EstadoRevision;
+  reglasQueFallan: CodigoRegla[];
+  responsable?: ClavePersona;
+  aprobacion?: Aprobacion;
+  /** Pestaña «Rechazadas»: motivo, quién y cuándo. */
+  rechazo?: Aprobacion & { motivo: Motivo };
+  /** Pestaña «Rechazadas»: reapertura en doble aprobación («Reapertura 1 de 2»). */
+  reapertura?: DobleAprobacion;
+  /** Pestaña «Devueltas». */
+  devolucion?: Aprobacion & Devolucion;
+}
+
+export interface ResumenRifas {
+  porRevisar: number;
+  riesgoAlto: number;
+  vencenHoy: number;
+  plazoHoras: 72;
+}
+
+/**
+ * Fila del «Chequeo de reglas». Lo calcula el sistema: no es una sugerencia.
+ * `tipo: "riesgo"` es un punto de riesgo que se muestra pero no bloquea «Aprobar»
+ * (por ejemplo, un tamaño de rifa «por validar»).
+ */
+export interface ChequeoRegla {
+  codigo: CodigoRegla;
+  tipo: "regla" | "riesgo";
+  /** «$ 3.450.000 de $ 9.000.000 = 38,3 % · mínimo $ 3.600.000». */
+  dato: string;
+  cumple: boolean;
+}
+
+export interface PagoPrevio {
+  concepto: string;
+  movimiento: IdMovimiento;
+  cuando: FechaHora;
+  valor: Pesos;
+  estado: "conciliado" | "por_verificar" | "incompleto";
+}
+
+export type AccionRevision =
+  | "aprobar"
+  | "devolver"
+  | "rechazar"
+  | "asignar"
+  | "pedir_reapertura"
+  | "aprobar_reapertura"
+  | "rechazar_reapertura";
+
+export interface DetalleRevision extends FilaRevision {
+  sugerencia?: Sugerencia;
+  chequeo: ChequeoRegla[];
+  rifa: {
+    boletos: CantidadBoletos;
+    precio: Pesos;
+    total: Pesos;
+    premio: Pesos;
+    porcentaje: number;
+    loteria: Loteria;
+    sorteo: FechaHora;
+    tamano: ReglaTamano;
+    creada: FechaHora;
+  };
+  premioDetalle: {
+    /** Rótulos de los marcadores: «Foto 1 de 3 · caja sellada». */
+    fotos: string[];
+    descripcion: string;
+    categoria: string;
+    estadoDeclarado: "Nuevo";
+    /** Precio de referencia del asistente: solo informativo. */
+    precioReferencia?: { valor: Pesos; nota: string };
+  };
+  propiedad: {
+    archivo: Archivo;
+    numero: string;
+    emisor: string;
+    aNombreDe: string;
+    nit?: string;
+    aNombreDelRifador: boolean;
+    fecha: Fecha;
+    valor: Pesos;
+    serial: string;
+    serialEnFoto: boolean;
+  };
+  poliza: {
+    archivo: Archivo;
+    numero: string;
+    tomador: string;
+    valorAsegurado: Pesos;
+    vigenciaDesde: Fecha;
+    vigenciaHasta: Fecha;
+  };
+  pagos: PagoPrevio[];
+  rifadorDetalle: {
+    id: IdUsuario;
+    nombre: string;
+    tipoPersona: "persona natural" | "persona jurídica";
+    ciudad: string;
+    verificado?: Fecha;
+    rifasRealizadas: number;
+    rifasEnElMes: number;
+    sanciones: string;
+  };
+  /** Redacción propuesta por el asistente para «Devolver»; la persona la revisa antes de enviar. */
+  redaccionSugerida?: string;
+  /** Motivos de devolución que vienen del chequeo («Del chequeo de reglas»). */
+  motivosDelChequeo: string[];
+  /** Pestaña «Rechazadas»: apelación del rifador. */
+  apelacion?: { archivo: Archivo; cuando: FechaHora };
+  derechosPagados?: Pesos;
+  /** Personas que no pueden decidir esta revisión (quien la rechazó, tras una reapertura). */
+  excluidos: ClavePersona[];
+  historial: EventoDetalle[];
+  acciones: AccionOfrecida<AccionRevision>[];
+}
+
+export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
+  { codigo: "premio_menor_40", texto: "El premio vale menos del 40 % del total emitido" },
+  { codigo: "factura_no_rifador", texto: "La factura no está a nombre del rifador" },
+  { codigo: "falta_factura", texto: "Falta la factura o no se lee" },
+  { codigo: "serial_no_coincide", texto: "El serial no coincide con la factura o las fotos" },
+  { codigo: "poliza_no_cubre", texto: "La póliza no cubre el valor del premio" },
+  { codigo: "poliza_vence", texto: "La póliza vence antes de la entrega del premio" },
+  { codigo: "sorteo_30_dias", texto: "La fecha del sorteo está a 30 días o menos" },
+  { codigo: "faltan_derechos", texto: "Faltan los derechos del 14 % o no están conciliados" },
+  { codigo: "fotos_insuficientes", texto: "Las fotos o la descripción del premio no alcanzan" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+/** Qué motivo de devolución corresponde a cada regla que no se cumple. */
+export const MOTIVO_POR_REGLA: Record<CodigoRegla, string> = {
+  premio_minimo: "premio_menor_40",
+  factura_rifador: "factura_no_rifador",
+  poliza: "poliza_no_cubre",
+  sorteo_30_dias: "sorteo_30_dias",
+  derechos: "faltan_derechos",
+  maximo_rifas_mes: "otro",
+  tamano: "otro",
+};
+
+export const MOTIVOS_RECHAZO_RIFA: OpcionMotivo[] = [
+  { codigo: "premio_dinero_o_usado", texto: "El premio es dinero o un bien usado" },
+  { codigo: "premio_ajeno", texto: "El premio no le pertenece al rifador" },
+  { codigo: "maximo_rifas_mes", texto: "Supera el máximo de 2 rifas al mes" },
+  { codigo: "documentos_falsos", texto: "Documentos falsos o alterados" },
+  { codigo: "categoria_no_permitida", texto: "La categoría del premio no está permitida" },
+  { codigo: "sancion_vigente", texto: "El rifador tiene una sanción vigente" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+export const MOTIVOS_REABRIR_RIFA: OpcionMotivo[] = [
+  { codigo: "rechazo_por_error", texto: "Se rechazó por error" },
+  { codigo: "apelacion_valida", texto: "El rifador presentó una apelación válida" },
+  { codigo: "orden_autoridad", texto: "Orden de la autoridad" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+/** Decisión propia: el diseño pide motivo al rechazar una reapertura pero no trae la lista. */
+export const MOTIVOS_RECHAZO_REAPERTURA: OpcionMotivo[] = [
+  { codigo: "apelacion_no_prueba", texto: "La apelación no prueba lo que dice" },
+  { codigo: "rechazo_correcto", texto: "El rechazo original sigue siendo correcto" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+// ───────────────────────────── A5 · Autorizaciones ─────────────────────────────
+
+/** Modo en producción según la lotería (COMUN §11.4). En ensayo, todo es «simulado». */
+export const MODO_POR_LOTERIA: Record<Loteria, Exclude<ModoOperador, "simulado">> = {
+  medellin: "propio",
+  manizales: "aliado",
+  bogota: "aliado",
+  boyaca: "aliado",
+};
+
+export const CONVENIO_ALIADO = "CV-2026-003";
+/** Días hábiles para radicar desde la aprobación, y para que el operador responda. */
+export const DIAS_PARA_RADICAR = 2;
+export const DIAS_DE_RESPUESTA = 15;
+
+export type PasoTramite =
+  | "por_radicar"
+  | "esperando"
+  | "respuesta_por_simular"
+  | "respuesta_por_registrar"
+  | "observaciones_por_registrar"
+  | "negacion_por_registrar"
+  | "autorizada"
+  | "devuelta"
+  | "negada"
+  | "desistida";
+
+export type PestanaAutorizaciones = "pendientes" | "por_registrar" | "por_radicar" | "esperando" | "autorizadas" | "negadas";
+
+export interface FiltroAutorizaciones extends FiltroCola {
+  pestana?: PestanaAutorizaciones;
+  modo?: ModoOperador;
+  loteria?: Loteria;
+  responsable?: ClavePersona;
+}
+
+export interface FilaTramite {
+  id: IdRifa;
+  nombre: string;
+  rifadorId: IdUsuario;
+  rifador: string;
+  estado: EstadoRifa;
+  paso: PasoTramite;
+  modo: ModoOperador;
+  loteria: Loteria;
+  radicado?: IdRadicado;
+  recibido: FechaHora;
+  /** Plazo del paso actual. En «esperando», la respuesta del operador (se muestra solo la fecha). */
+  vence: FechaHora;
+  /** «Esperando · 11 de 15 días hábiles». */
+  diasHabiles?: { transcurridos: number; total: number };
+  responsable?: ClavePersona;
+}
+
+export interface ResumenAutorizaciones {
+  pendientes: number;
+  porRegistrar: number;
+  porRadicar: number;
+  esperando: number;
+}
+
+export type TipoRespuesta = "autorizada" | "con_observaciones" | "negada";
+
+export interface Radicado {
+  numero: IdRadicado;
+  fecha: FechaHora;
+  /** «Radicó»: quien lo radicó (en Aliado, quien envió el paquete). */
+  quien: ClavePersona;
+  ante: "operador_aliado" | "autoridad" | "simulado";
+  convenio?: string;
+  /** Aliado: hora en que volvió el radicado («RAD-2026-00429 recibido a las 09:34»). */
+  recibido?: FechaHora;
+  /** Propio: comprobante de radicación. */
+  comprobante?: Archivo;
+  simulado: boolean;
+  /** Vence la respuesta del operador (15 días hábiles). */
+  venceRespuesta: FechaHora;
+}
+
+export interface RespuestaOperador {
+  tipo: TipoRespuesta;
+  cuando: FechaHora;
+  /** Días hábiles desde el radicado: «8 de 15 días hábiles». */
+  diasHabiles: number;
+  numero?: string;
+  fechaResolucion?: Fecha;
+  vigenteHasta?: Fecha;
+  observacion?: string;
+  documento?: Archivo;
+  simulada: boolean;
+}
+
+export type CodigoDocumentoTramite = "solicitud" | "reglamento" | "factura" | "poliza" | "derechos" | "certificado";
+
+export interface DocumentoTramite {
+  codigo: CodigoDocumentoTramite;
+  /** Referencia del documento: «FE-41077», «21-45-101873320», «MV-103402», el rifador del certificado. */
+  referencia?: string;
+  valor?: Pesos;
+  listo: boolean;
+}
+
+export type RespuestaARegistrar =
+  | {
+      tipo: "autorizada";
+      numero: string;
+      fechaResolucion: Fecha;
+      vigenteHasta: Fecha;
+      documento?: Archivo;
+      nota?: string;
+    }
+  | { tipo: "con_observaciones"; observacion: string; motivo: Motivo }
+  | { tipo: "negada"; motivo: Motivo };
+
+export type AccionTramite = "radicar" | "registrar_respuesta" | "simular_respuesta" | "desistir" | "asignar" | "ver_radicado";
+
+export interface DetalleTramite extends FilaTramite {
+  aprobacion: Aprobacion;
+  rifa: {
+    boletos: CantidadBoletos;
+    precio: Pesos;
+    total: Pesos;
+    premio: Pesos;
+    porcentaje: number;
+    loteria: Loteria;
+    sorteo: FechaHora;
+  };
+  /** Ante quién se radica en el modo actual (lo que se ve antes de radicar). */
+  radicarAnte: Radicado["ante"];
+  convenio?: string;
+  radicadoDatos?: Radicado;
+  respuesta?: RespuestaOperador;
+  documentos: DocumentoTramite[];
+  pasos: PasoLineaTiempo[];
+  sugerencia?: Sugerencia;
+  /** Lo registrado al cerrar el trámite. */
+  registro?: Aprobacion & { respuesta: RespuestaARegistrar };
+  historial: EventoDetalle[];
+  acciones: AccionOfrecida<AccionTramite>[];
+}
+
+/** Modo Propio: lo que escribe a mano quien radicó. */
+export interface DatosRadicacionPropia {
+  radicado: IdRadicado;
+  fecha: FechaHora;
+  comprobante: Archivo;
+}
+
+/** Solo en ensayo («Simular la respuesta del operador»). 16 días = vence el plazo. */
+export interface RespuestaSimulada {
+  tipo: TipoRespuesta | "sin_respuesta";
+  demoraDias: 0 | 5 | 15 | 16;
+}
+
+export const MOTIVOS_OBSERVACIONES: OpcionMotivo[] = [
+  { codigo: "falta_documento", texto: "Falta un documento" },
+  { codigo: "poliza_plazo", texto: "La póliza no cubre el plazo exigido" },
+  { codigo: "reglamento", texto: "El reglamento no cumple" },
+  { codigo: "datos_premio", texto: "Los datos del premio están incompletos" },
+  { codigo: "otro", texto: "Otro (copia la observación del operador)" },
+];
+
+export const MOTIVOS_NEGACION: OpcionMotivo[] = [
+  { codigo: "no_cumple_requisitos", texto: "El rifador no cumple los requisitos" },
+  { codigo: "premio_no_permitido", texto: "El premio no está permitido" },
+  { codigo: "documentos_no_validos", texto: "Documentos no válidos" },
+  { codigo: "loteria_fecha", texto: "La lotería o la fecha no están permitidas" },
+  { codigo: "otro", texto: "Otro (copia el motivo de la autoridad)" },
+];
+
+export const MOTIVOS_DESISTIR: OpcionMotivo[] = [
+  { codigo: "rifador_retiro", texto: "El rifador retiró la rifa" },
+  { codigo: "radicado_por_error", texto: "Se radicó por error" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+// ───────────────────────────── A6 · Sorteos ─────────────────────────────
+
+export type PestanaSorteos = "pendientes" | "hoy" | "proximos" | "confirmados";
+
+export interface FiltroSorteos extends FiltroCola {
+  pestana?: PestanaSorteos;
+  loteria?: Loteria;
+  /** «2026-12». */
+  mes?: string;
+}
+
+/** Lo que le falta al sorteo (segunda línea de la columna «Estado»). */
+export type FaltaSorteo =
+  | { tipo: "cierre_ventas"; a: FechaHora }
+  | { tipo: "reporte_previo"; antes: FechaHora }
+  | { tipo: "sorteo"; a: FechaHora }
+  | { tipo: "capturar_fuentes"; faltan: (1 | 2)[] }
+  | { tipo: "confirmar"; antes: FechaHora }
+  | { tipo: "correccion"; aprobacion: 1 | 2 }
+  | { tipo: "nada" };
+
+export interface FilaSorteo {
+  id: IdRifa;
+  nombre: string;
+  boletos: CantidadBoletos;
+  loteria: Loteria;
+  sorteo: FechaHora;
+  estado: EstadoRifa;
+  falta: FaltaSorteo;
+  /** Plazo de lo que falta (para «Vencen hoy» del tablero). */
+  vence?: FechaHora;
+  /** Desde cuándo está en la cola («Recibido · más antiguo» del tablero). */
+  recibido: FechaHora;
+  enCorreccion: boolean;
+}
+
+export interface ResumenSorteos {
+  pendientes: number;
+  porConfirmar: number;
+  hoy: number;
+  correcciones: number;
+}
+
+export interface DiaCalendario {
+  fecha: Fecha;
+  sorteos: number;
+  porConfirmar: boolean;
+  esHoy: boolean;
+  /** false para los días del mes anterior o siguiente (gris 400, sin datos). */
+  delMes: boolean;
+}
+
+export interface CalendarioSorteos {
+  /** «2026-12». */
+  mes: string;
+  /** Semanas de lunes a domingo. */
+  semanas: DiaCalendario[][];
+}
+
+export interface CapturaFuente {
+  fuente: 1 | 2;
+  /** «Publicación oficial de la Lotería de Bogotá», «Grabación de la transmisión en vivo del sorteo». */
+  tipo: string;
+  /** Número de 4 cifras y serie de 3 (`validarPremioMayor`). */
+  premio: PremioMayor;
+  numeroSorteo: string;
+  fechaSorteo: Fecha;
+  quien: ClavePersona;
+  cuando: FechaHora;
+  evidencia: Archivo;
+  /** Si se reemplazó con una nueva captura (la anterior queda en el historial). */
+  reemplazada?: FechaHora;
+}
+
+/** Las fuentes coinciden si coinciden número y serie; sorteo y fecha se muestran como apoyo. */
+export interface FilaComparacion {
+  campo: "numero" | "serie" | "sorteo" | "fecha";
+  fuente1: string;
+  fuente2: string;
+  coinciden: boolean;
+}
+
+export interface ResultadoSorteo {
+  premio: PremioMayor;
+  cifras: CifrasGanadoras;
+  /** Número ganador con todas sus cifras (`numeroGanador`): «41»; se muestra con `boleto(n, boletos)`. */
+  numero: string;
+}
+
+export interface CompradorBoleto {
+  id: IdUsuario;
+  nombre?: string;
+  alias: string;
+}
+
+export interface BoletoGanador {
+  numero: string;
+  comprador?: CompradorBoleto;
+  comprado?: FechaHora;
+  movimiento?: IdMovimiento;
+  valor?: Pesos;
+  /** false → «Ganadora por confirmar»; true → «Ganador». */
+  confirmado: boolean;
+}
+
+/** «Separación de funciones»: quién aprobó, quién capturó y quién puede confirmar. */
+export interface SeparacionSorteo {
+  aprobo: Aprobacion;
+  fuente1?: ClavePersona;
+  fuente2?: ClavePersona;
+  confirmo?: Aprobacion;
+  /** Asignación prevista antes del sorteo (A2 y sorteo de hoy). */
+  asignados: { fuente1?: ClavePersona; fuente2?: ClavePersona; confirma?: ClavePersona };
+  /** Personas del equipo que pueden confirmar ahora (ni aprobaron ni capturaron). */
+  puedenConfirmar: ClavePersona[];
+}
+
+export interface CorreccionResultado {
+  doble: DobleAprobacion;
+  antes: { premio: PremioMayor; numero: string; ganador?: CompradorBoleto; confirmo?: Aprobacion };
+  despues: { premio: PremioMayor; numero: string; ganador?: CompradorBoleto };
+  fuentes: [CapturaFuente, CapturaFuente];
+  coinciden: boolean;
+  /** La entrega del premio queda en pausa mientras se decide. */
+  pausaEntregaDesde: FechaHora;
+  /** Quiénes no pueden dar la segunda aprobación: quien pidió, quien aprobó la rifa y quien capturó. */
+  excluidos: ClavePersona[];
+}
+
+export type AccionSorteo =
+  | "capturar_fuente_1"
+  | "capturar_fuente_2"
+  | "confirmar"
+  | "pedir_confirmacion"
+  | "pedir_nueva_captura"
+  | "enviar_reporte_previo"
+  | "pedir_correccion"
+  | "aprobar_correccion"
+  | "rechazar_correccion";
+
+export interface DetalleSorteo extends FilaSorteo {
+  rifadorId: IdUsuario;
+  rifador: string;
+  vendidos: number;
+  tamano: ReglaTamano;
+  numeroSorteo?: string;
+  cierreVentas: FechaHora;
+  reportePrevioAntes: FechaHora;
+  /** Confirmar antes de las 12:00 del día siguiente al sorteo. */
+  confirmarAntes: FechaHora;
+  pasos: PasoLineaTiempo[];
+  fuentes: { 1?: CapturaFuente; 2?: CapturaFuente };
+  /** Capturas reemplazadas (quedan en el historial). */
+  anteriores: CapturaFuente[];
+  comparacion: FilaComparacion[];
+  /** null mientras falte alguna fuente. */
+  coinciden: boolean | null;
+  resultado: ResultadoSorteo | null;
+  ganador: BoletoGanador | null;
+  separacion: SeparacionSorteo;
+  correccion?: CorreccionResultado;
+  pedidoNuevaCaptura?: Aprobacion & { fuente: 1 | 2; nota: string };
+  historial: EventoDetalle[];
+  acciones: AccionOfrecida<AccionSorteo>[];
+}
+
+/** Datos de una captura (la persona que captura es la de la sesión). */
+export interface DatosCaptura {
+  tipo: string;
+  premio: PremioMayor;
+  numeroSorteo: string;
+  fechaSorteo: Fecha;
+  evidencia: Archivo;
+}
+
+/** Nueva fuente de una corrección: la capturó `quien` (dos personas distintas). */
+export interface NuevaFuente extends DatosCaptura {
+  quien: ClavePersona;
+  cuando?: FechaHora;
+}
+
+export const MOTIVOS_CORRECCION: OpcionMotivo[] = [
+  { codigo: "fe_de_erratas", texto: "La lotería corrigió el resultado publicado (fe de erratas)" },
+  { codigo: "error_transcripcion", texto: "Error al transcribir el número en las dos fuentes" },
+  { codigo: "otra_loteria_fecha", texto: "Se confirmó con otra lotería u otra fecha" },
+  { codigo: "sorteo_anulado", texto: "La lotería anuló o repitió el sorteo" },
+  { codigo: "orden_autoridad", texto: "Orden de la autoridad" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+export const MOTIVOS_RECHAZO_CORRECCION: OpcionMotivo[] = [
+  { codigo: "evidencia_no_muestra", texto: "La evidencia no muestra el cambio" },
+  { codigo: "fuentes_no_independientes", texto: "Las nuevas fuentes no son independientes" },
+  { codigo: "numero_no_coincide", texto: "El número capturado no coincide con la evidencia" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+// ───────────────────────────── Repositorio del grupo ─────────────────────────────
+
+export interface RepositorioOperacion {
+  // A2 · Tablero
+  tablero(token: string): Promise<Tablero | null>;
+  /** Descartar pide un motivo de la lista; el detalle es opcional salvo con «Otro motivo». */
+  descartarAlerta(token: string, id: string, motivo: Motivo): Promise<Resultado<Alerta>>;
+  /** «Deshacer» del descarte: la alerta vuelve a estar abierta. */
+  reabrirAlerta(token: string, id: string): Promise<Resultado<Alerta>>;
+
+  /** Común a A3–A5: «Pasar a otra persona». */
+  pasarAOtraPersona(token: string, ref: RefAsignable, a: ClavePersona): Promise<Resultado>;
+
+  // A3 · Perfiles
+  colaPerfiles(token: string, filtro: FiltroPerfiles): Promise<PaginaCola<FilaPerfil, PestanaPerfiles, ResumenPerfiles>>;
+  detallePerfil(token: string, id: IdUsuario): Promise<DetallePerfil | null>;
+  aprobarPerfil(token: string, id: IdUsuario, opciones?: OpcionesAprobarPerfil): Promise<Resultado<FilaPerfil>>;
+  rechazarPerfil(token: string, id: IdUsuario, motivo: Motivo, opciones: OpcionesRechazarPerfil): Promise<Resultado<FilaPerfil>>;
+  /** «Ver completo»: devuelve el documento sin enmascarar y deja el registro en la bitácora. */
+  verDocumento(token: string, id: IdUsuario): Promise<Resultado<{ documento: string }>>;
+
+  // A4 · Revisión de rifas
+  colaRevision(token: string, filtro: FiltroRifas): Promise<PaginaCola<FilaRevision, PestanaRifas, ResumenRifas>>;
+  detalleRevision(token: string, id: IdRifa): Promise<DetalleRevision | null>;
+  /** Solo si todas las reglas se cumplen. Quien aprueba queda fuera del sorteo de la rifa (A6). */
+  aprobarRifa(token: string, id: IdRifa): Promise<Resultado<FilaRevision>>;
+  devolverRifa(token: string, id: IdRifa, devolucion: Devolucion): Promise<Resultado<FilaRevision>>;
+  rechazarRifa(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<FilaRevision>>;
+  /** Aprobación 1 de 2 de la reapertura de una rifa rechazada. */
+  pedirReapertura(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<DobleAprobacion>>;
+  /** Aprobación 2 de 2: otra persona, que tampoco rechazó la rifa; pide su nota. */
+  aprobarReapertura(token: string, id: IdRifa, nota: string): Promise<Resultado<DobleAprobacion>>;
+  rechazarReapertura(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<DobleAprobacion>>;
+
+  // A5 · Autorizaciones
+  colaAutorizaciones(
+    token: string,
+    filtro: FiltroAutorizaciones,
+  ): Promise<PaginaCola<FilaTramite, PestanaAutorizaciones, ResumenAutorizaciones>>;
+  detalleTramite(token: string, id: IdRifa): Promise<DetalleTramite | null>;
+  /** Aliado y Simulado: el radicado vuelve solo. Propio: se escribe a mano (`datos`). */
+  radicar(token: string, id: IdRifa, datos?: DatosRadicacionPropia): Promise<Resultado<Radicado>>;
+  registrarRespuesta(token: string, id: IdRifa, respuesta: RespuestaARegistrar): Promise<Resultado<FilaTramite>>;
+  /** Solo en el entorno de ensayo (modo Simulado). */
+  simularRespuesta(token: string, id: IdRifa, simulada: RespuestaSimulada): Promise<Resultado<FilaTramite>>;
+  desistirTramite(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<FilaTramite>>;
+
+  // A6 · Sorteos
+  colaSorteos(token: string, filtro: FiltroSorteos): Promise<PaginaCola<FilaSorteo, PestanaSorteos, ResumenSorteos>>;
+  calendarioSorteos(token: string, mes: string): Promise<CalendarioSorteos | null>;
+  detalleSorteo(token: string, id: IdRifa): Promise<DetalleSorteo | null>;
+  /** Fuente 1 o 2, por personas distintas que no aprobaron la rifa. Reemplaza solo si hay pedido de nueva captura. */
+  capturarFuente(token: string, id: IdRifa, fuente: 1 | 2, datos: DatosCaptura): Promise<Resultado<CapturaFuente>>;
+  /** Una tercera persona; bloqueado si las fuentes no coinciden. Pide la casilla «Revisé las dos evidencias». */
+  confirmarResultado(token: string, id: IdRifa, opciones: { revisoEvidencias: boolean }): Promise<Resultado<BoletoGanador>>;
+  /** «Pedirle a Daniel Cárdenas que confirme»: aviso interno. */
+  pedirConfirmacion(token: string, id: IdRifa, a: ClavePersona): Promise<Resultado>;
+  /** «Qué debe revisar» es obligatorio. */
+  pedirNuevaCaptura(token: string, id: IdRifa, fuente: 1 | 2, nota: string): Promise<Resultado>;
+  enviarReportePrevio(token: string, id: IdRifa): Promise<Resultado>;
+  /** Aprobación 1 de 2 de la corrección de un resultado confirmado; la entrega queda en pausa. */
+  pedirCorreccionResultado(
+    token: string,
+    id: IdRifa,
+    motivo: Motivo,
+    fuentes: [NuevaFuente, NuevaFuente],
+  ): Promise<Resultado<DobleAprobacion>>;
+  aprobarCorreccionResultado(
+    token: string,
+    id: IdRifa,
+    opciones: { nota: string; revisoEvidencias: boolean },
+  ): Promise<Resultado<DobleAprobacion>>;
+  rechazarCorreccionResultado(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<DobleAprobacion>>;
+}

@@ -1,0 +1,23 @@
+/** Secciones de la galería, en el mismo orden que diseno/clover/componentes.html. */
+export const secciones = [
+  { id: "color", titulo: "Color" },
+  { id: "tipografia", titulo: "Tipografía" },
+  { id: "forma", titulo: "Espacio y forma" },
+  { id: "logos", titulo: "Logos" },
+  { id: "iconos", titulo: "Íconos" },
+  { id: "botones", titulo: "Botones" },
+  { id: "rifa", titulo: "Tarjeta de rifa" },
+  { id: "sello", titulo: "Sello de garantías" },
+  { id: "numeros", titulo: "Números" },
+  { id: "boleto", titulo: "Boleto" },
+  { id: "progreso", titulo: "Progreso, chips y etiquetas" },
+  { id: "formularios", titulo: "Formularios" },
+  { id: "pasos", titulo: "Pasos" },
+  { id: "navegacion", titulo: "Navegación" },
+  { id: "video", titulo: "Video" },
+  { id: "chat", titulo: "Chat" },
+  { id: "perfil", titulo: "Perfil" },
+  { id: "estados", titulo: "Estados" },
+  { id: "avisos", titulo: "Avisos y legales" },
+  { id: "capas", titulo: "Diálogo y hoja" },
+] as const;

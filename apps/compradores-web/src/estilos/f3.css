@@ -1,0 +1,239 @@
+/* Flujo 3: ajustes de producción y celular. Clases propias con prefijo cw-f3- o .cw-f3 como raíz. */
+
+/* --- Comunes --------------------------------------------------------------- */
+.cw-f3-izq{text-align:left}
+.cw-f3-centro{align-self:center}
+.cw-f3-solo-celular{display:none}
+.cw-f3-solo-angosto{display:none}
+.cw-f3-pagina-migas.cw-pagina{padding-top:24px}
+.cw-f3-avatar-foto{background-size:cover;background-position:center}
+.cw-f3-foto-72{width:72px;height:72px;aspect-ratio:auto;flex:none}
+.cw-f3-esq-foto{display:block;height:288px;width:100%;border-radius:0}
+.cw-f3-inactivo{opacity:.4;cursor:not-allowed}
+.cw-f3-girando{display:inline-block;width:24px;height:24px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:cw-f3-giro 700ms linear infinite}
+.cw-f3-girando--s{width:16px;height:16px}
+@keyframes cw-f3-giro{to{transform:rotate(360deg)}}
+
+/* Avisos arriba a la derecha, 24 px bajo la navegación */
+.cw-f3-avisos{position:fixed;z-index:70;top:96px;right:max(16px,calc((100vw - 1200px) / 2));display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 32px));pointer-events:none}
+.cw-f3-aviso{grid-template-columns:auto 1fr auto;align-items:center;pointer-events:auto;box-shadow:var(--cl-sombra-2)}
+.cw-f3-aviso .cl-btn-icono{width:32px;height:32px}
+
+/* Tooltip: repite el nombre accesible de un Botón de ícono */
+:is(.cw-f3,.cw-f3-mensajes,.cw-dialogo) [data-tip]{position:relative}
+:is(.cw-f3,.cw-f3-mensajes,.cw-dialogo) [data-tip]::after{content:attr(data-tip);position:absolute;z-index:45;top:calc(100% + 4px);left:50%;transform:translateX(-50%);padding:4px 8px;border-radius:8px;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);font:500 12px/17px var(--cl-tipografia-familia-sans);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity 120ms}
+:is(.cw-f3,.cw-f3-mensajes,.cw-dialogo) [data-tip]:hover::after,:is(.cw-f3,.cw-f3-mensajes,.cw-dialogo) [data-tip]:focus-visible::after{opacity:1}
+.cw-f3-cabeza-chat__acciones [data-tip]::after{left:auto;right:0;transform:none}
+
+/* Menú desplegable */
+.cw-f3-menu-caja{position:relative;display:inline-flex}
+.cw-f3-menu.cw-menu{z-index:46;width:240px;right:0;top:calc(100% + 4px)}
+.cw-f3-menu.cw-menu button{min-height:40px;font-size:16px;line-height:24px}
+.cw-f3-menu.cw-menu button:focus-visible{outline:2px solid var(--cl-color-marca-tinta);outline-offset:-2px}
+.cw-f3-menu-bloque{display:flex;width:100%}
+.cw-f3-menu-bloque > button{flex:1}
+
+/* --- Diálogos sobre Dialogo de @/locales -------------------------------- */
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo){padding:0;gap:0;max-height:min(804px,calc(100dvh - 32px));border-radius:var(--cl-forma-esquina-l)}
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo--alto){height:min(804px,calc(100dvh - 32px))}
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo) > .cw-dialogo__cabeza{flex:none;align-items:center;height:64px;padding:0 12px 0 24px;border-bottom:1px solid var(--cl-linea)}
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo) > .cw-dialogo__cabeza .cl-btn-icono{margin:0}
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo) > div:not(.cw-dialogo__cabeza):not(.cw-dialogo__pie){flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.cw-dialogo .cw-f3-modal__cuerpo{overflow:visible;flex:none}
+.cw-f3-modal__cuerpo--grupo.cw-f3-modal__cuerpo{gap:12px;padding:16px 24px 12px}
+.cw-dialogo:has(> div > .cw-f3-modal__cuerpo) > .cw-dialogo__pie{flex:none;justify-content:flex-start;align-items:center;min-height:80px;padding:0 24px;border-top:1px solid var(--cl-linea)}
+.cw-dialogo__pie:has(.cw-f3-error-pie){padding-block:12px}
+.cw-f3-error-pie{flex-basis:100%}
+.cw-dialogo:has(> div > .cw-f3-confirmar-cuerpo){width:min(480px,100%);padding:32px;gap:16px}
+.cw-dialogo:has(> div > .cw-f3-confirmar-cuerpo) > .cw-dialogo__pie{justify-content:flex-start;margin-top:8px}
+.cw-f3-confirmar-cuerpo{display:flex;flex-direction:column;gap:16px}
+.cw-dialogo:has(.cw-f3-exito){padding:0;gap:0}
+.cw-dialogo:has(.cw-f3-exito) > .cw-dialogo__cabeza{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cw-f3-motivos{border:0;margin:0;padding:0;min-width:0}
+.cw-f3-motivos legend{padding:0;margin-bottom:4px}
+.cw-f3-carga{cursor:pointer}
+.cw-f3-carga--llena{background-size:cover;background-position:center;color:var(--cl-color-marca-papel)}
+.cw-f3-carga--llena .cl-icono{background:rgba(0,0,0,.6);border-radius:50%;padding:2px}
+.cw-f3-recorte{display:grid;place-items:center;padding:8px 0}
+.cw-f3-recorte img{width:320px;height:320px;max-width:100%;object-fit:cover;border-radius:50%;box-shadow:0 0 0 1px var(--cl-linea)}
+
+/* --- C19 Perfil del rifador ------------------------------------------------ */
+.cw-f3-pestanas--fijas{position:sticky;top:72px;z-index:20;background:var(--cl-fondo)}
+.cw-f3-ancla{scroll-margin-top:136px}
+.cw-f3-vacio-col{max-width:792px}
+.cw-f3-vacio-col .cl-estado{align-items:flex-start;text-align:left;padding:24px 0}
+.cw-f3-cifras div[role="listitem"]{min-width:0}
+
+/* --- C20 Preguntas ---------------------------------------------------------- */
+.cw-f3-redactor textarea{resize:none}
+
+/* --- C21, C23 Ajustes ---------------------------------------------------- */
+.cw-f3-contenido-ajustes{grid-column:5 / span 6}
+.cw-f3-pestanas-ajustes{display:none}
+.cw-f3-franja-vista{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin-bottom:48px;padding:0 16px;background:var(--cl-superficie-2);border-radius:var(--cl-forma-esquina-s)}
+.cw-f3-solo-tu{padding:16px;background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-m)}
+.cw-f3-identidad__texto--centro{padding-top:40px}
+
+/* --- Mensajes: bandeja -------------------------------------------------------- */
+.cw-f3-mensajes .cw-conversacion{position:relative}
+.cw-f3-fila-caja{position:relative}
+.cw-f3-fila-mas{position:absolute;right:12px;top:50%;transform:translateY(-50%);opacity:0}
+.cw-f3-fila-mas--asistente{right:20px;top:calc(50% - 4px)}
+.cw-f3-fila-mas > .cl-btn-icono{width:36px;height:36px;background:var(--cl-fondo);box-shadow:0 0 0 1px var(--cl-linea)}
+.cw-f3-fila-caja:hover .cw-f3-fila-mas,.cw-f3-fila-caja:focus-within .cw-f3-fila-mas{opacity:1}
+.cw-f3-mensajes .cw-fila-chat:focus-visible,.cw-f3-asistente:focus-visible{outline:2px solid var(--cl-color-marca-tinta);outline-offset:-2px}
+.cw-f3-ayuda-bandeja{padding:8px 16px}
+.cw-f3-aviso-bandeja{margin:0 16px 12px}
+
+/* --- Mensajes: conversación ------------------------------------------------- */
+.cw-f3-msj__fila{display:flex;align-items:center;gap:4px;max-width:100%}
+.cw-f3-msj--propia .cw-f3-msj__fila{flex-direction:row-reverse}
+.cw-f3-msj__mas{opacity:0}
+.cw-f3-msj__mas > .cl-btn-icono{width:32px;height:32px}
+.cw-f3-msj:hover .cw-f3-msj__mas,.cw-f3-msj:focus-within .cw-f3-msj__mas{opacity:1}
+.cw-f3-burbuja-error{border:1px solid var(--cl-color-neutro-200)}
+.cl-burbuja--propia.cw-f3-burbuja-error{background:var(--cl-fondo);color:var(--cl-texto)}
+.cw-f3-burbuja-imagen{display:block;max-width:240px;border-radius:12px}
+.cw-f3-remitente{max-width:480px;text-align:right}
+.cw-f3-vacio--hilo{margin:auto;padding:24px 0}
+.cw-f3-redactar textarea{resize:none;height:24px;min-height:0;padding:11px 0;line-height:24px}
+.cw-f3-redactar .cl-entrada{align-items:flex-end}
+.cw-f3-redactar{padding:12px 24px}
+.cw-f3-aviso-barra{flex:none;margin:0 24px 8px}
+.cw-f3-cuadro{display:block;width:14px;height:14px;border-radius:2px;background:currentColor}
+.cw-f3-sin-escribir{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px;padding:12px 24px;border-top:1px solid var(--cl-linea);background:var(--cl-superficie)}
+.cw-f3-reglas.is-plegada{height:32px}
+.cw-f3-miembro--boton{width:100%;border:0;background:none;padding:0 4px;margin:0 -4px;text-align:left;color:inherit;font:inherit;cursor:pointer;border-radius:var(--cl-forma-radio-s)}
+.cw-f3-miembro--boton:hover{background:var(--cl-superficie)}
+.cw-f3-compacta--boton{width:100%;cursor:pointer;font:inherit;color:inherit}
+.cw-f3-compacta--boton:hover{border-color:var(--cl-color-neutro-400)}
+.cw-f3-contexto__cuerpo{overflow:auto}
+.cw-f3-publicacion__video{color:var(--cl-texto);text-decoration:none}
+.cw-f3-msj > .cl-btn{align-self:flex-start}
+
+/* --- Asistente y compra guiada ------------------------------------------- */
+.cw-f3-inicio-ia{display:flex;flex-direction:column;gap:8px;align-self:center;width:min(480px,100%);margin:auto 0}
+.cw-f3-inicio-ia .cl-chip{height:48px;justify-content:flex-start;border-style:dashed}
+.cw-f3-pensando{display:flex;align-items:center;gap:8px}
+.cw-f3-puntos{display:inline-flex;gap:3px}
+.cw-f3-puntos i{width:6px;height:6px;border-radius:50%;background:var(--cl-texto-2);animation:cw-f3-punto 900ms ease-in-out infinite alternate}
+.cw-f3-puntos i:nth-child(2){animation-delay:150ms}
+.cw-f3-puntos i:nth-child(3){animation-delay:300ms}
+@keyframes cw-f3-punto{to{opacity:.25}}
+.cw-f3-celda-libre.cl-numero{width:64px;height:40px;cursor:pointer;background:var(--cl-fondo);font:500 14px/18px var(--cl-tipografia-familia-mono)}
+.cw-f3-sugerencias-ia{flex-wrap:wrap;gap:8px}
+.cw-f3-sugerencias-ia .cl-chip{border-style:dashed}
+.cw-f3-pasarela__cuerpo{border:0;margin:0;min-width:0}
+.cw-f3-pasarela__medio{position:relative}
+.cw-f3-medios{position:absolute;z-index:30;right:-4px;top:calc(100% + 4px);display:flex;flex-direction:column;gap:8px;width:448px;max-width:calc(100vw - 32px);padding:16px;background:var(--cl-fondo);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);box-shadow:var(--cl-sombra-2)}
+.cw-f3-medios .cl-btn{align-self:flex-start;margin-left:0}
+.cw-f3-pasarela .cl-btn--compra{gap:8px}
+.cw-f3-msj--ancha{max-width:100%}
+
+/* --- Tableta: 768 a 1279 ------------------------------------------------- */
+@media (max-width:1279px){
+  .cw-f3-solo-angosto{display:inline-grid}
+  .cw-f3-mensajes > .cw-contexto.is-hoja{display:flex;position:fixed;z-index:55;top:0;right:0;bottom:0;width:min(360px,100%);background:var(--cl-fondo);box-shadow:var(--cl-sombra-2)}
+  .cw-f3 .cw-rejilla-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-f3-videos{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cw-f3-video .cl-foto{width:100%;height:auto;aspect-ratio:9/16}
+  .cw-f3-cabeza > .cw-c8,.cw-f3-cabeza > .cw-c4{grid-column:1 / -1}
+  .cw-f3-cabeza > .cw-f3-acciones{align-items:flex-start;margin-top:24px}
+  .cw-f3-cabeza > .cw-f3-acciones--apiladas{align-items:stretch;max-width:384px}
+  .cw-f3-subnav{display:none}
+  .cw-f3-pestanas-ajustes{display:flex;margin-top:24px}
+  .cw-f3-pestanas-ajustes a{display:flex;align-items:center;height:48px;color:var(--cl-texto-2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .cw-f3-pestanas-ajustes a[aria-current="page"]{color:var(--cl-texto);font-weight:600;border-bottom-color:var(--cl-texto)}
+  .cw-f3-contenido-ajustes{grid-column:1 / -1;max-width:588px}
+  .cw-f3-pasarela,.cw-f3-chat-rifa,.cw-f3-resumen,.cw-f3-boleto-grande,.cw-f3-garantias.cl-garantias,.cw-f3-msj--ancha{width:min(480px,100%)}
+  .cw-f3-publicacion{width:min(560px,100%)}
+}
+
+/* --- Celular: menos de 768 ----------------------------------------------- */
+@media (max-width:767px){
+  .cw-f3-solo-celular{display:inline-grid}
+  .cw-f3-avisos{top:72px;right:16px}
+  .cw-f3 .cw-rejilla-3{grid-template-columns:minmax(0,1fr)}
+  .cw-f3-videos{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .cw-f3-avatar-120{width:72px;height:72px;font-size:20px}
+  .cw-f3-identidad{gap:16px}
+  .cw-f3-identidad__texto--centro{padding-top:16px}
+  .cw-f3-cabeza .cl-h2{font-size:20px;line-height:25px}
+  .cw-f3-acciones{width:100%}
+  .cw-f3-acciones__botones{width:100%}
+  .cw-f3-acciones__botones .cl-btn{flex:1;width:auto}
+  .cw-f3-cabeza > .cw-f3-acciones{align-items:stretch;gap:12px;margin-top:16px}
+  .cw-f3-cifras{grid-template-columns:repeat(2,minmax(0,1fr));height:auto}
+  .cw-f3-cifras > div{padding:12px 16px}
+  .cw-f3-cifras > div:nth-child(3){border-left:0}
+  .cw-f3-cifras > div:nth-child(n+3){border-top:1px solid var(--cl-linea)}
+  .cw-f3-cifras b{font-size:20px;line-height:25px}
+  .cw-f3-pestanas--fijas{top:56px}
+  .cw-f3-ancla{scroll-margin-top:120px}
+  .cw-f3-siguiendo{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .cw-f3-cifras-linea{gap:24px}
+  .cw-f3-titulo-dato{flex-wrap:wrap}
+  /* Mensajes: un panel a la vez; la conversación ocupa la ventana con su propia cabecera */
+  .cw-raiz:has(.cw-f3-mensajes[data-panel="conversacion"]) .cw-cabeza-fija .cw-cabecera-paso{display:none}
+  .cw-f3-mensajes[data-panel="conversacion"]{display:flex;flex-direction:column;height:100dvh;min-height:0}
+  .cw-f3-mensajes[data-panel="conversacion"] > .cw-conversacion{flex:1;min-height:0}
+  .cw-f3-mensajes > .cw-contexto:not(.is-hoja){display:none}
+  .cw-f3-mensajes > .cw-contexto.is-hoja{width:100%}
+  .cw-f3-cabeza-chat.cw-conversacion__cabeza{padding:0 4px;gap:4px}
+  .cw-f3-cabeza-chat__id b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cw-f3-cabeza-chat__acciones .cl-btn-icono{width:40px;height:40px}
+  .cw-f3-hilo.cw-conversacion__hilo{padding:16px}
+  .cw-f3-redactar{padding:8px 16px}
+  .cw-f3-aviso-barra{margin:0 16px 8px}
+  .cw-f3-franja.cw-franja-rifa{padding:0 8px 0 16px}
+  .cw-f3-sugerencias{overflow-x:auto;padding:12px 16px}
+  .cw-f3-pie-canal{height:auto;padding:12px 16px}
+  .cw-f3-pie-canal > .cw-f3-fila{flex-wrap:wrap}
+  .cw-f3-pasarela__tres{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-f3-pasarela__tres > :last-child{grid-column:1 / -1}
+  .cw-f3-chat-rifa__arriba{grid-template-columns:96px minmax(0,1fr)}
+  .cw-f3-chat-rifa .cl-foto{width:96px;height:72px}
+  .cw-f3-publicacion__video{grid-template-columns:96px minmax(0,1fr)}
+  .cw-f3-publicacion__video .cl-foto{width:96px;height:170px}
+  .cw-f3-boleto-grande img{width:48px;height:48px}
+  /* En celular los menús de fila y de burbuja solo aparecen con el foco (en la app es mantener presionado) */
+  .cw-f3-mensajes .cw-bandeja{min-width:0;overflow-x:hidden}
+  .cw-f3-medios{right:-16px}
+}
+
+/* C20: el menú de cada pregunta va a la derecha */
+.cw-f3-pregunta__cabeza > .cw-f3-menu-caja{margin-left:auto}
+.cw-f3-pregunta__cabeza > .cw-f3-menu-caja .cl-btn-icono{width:40px;height:40px}
+
+/* Mensajes: la fila del marco no crece con el hilo (cada panel se desplaza solo) */
+@media (min-width:768px){
+  .cw-f3-mensajes.cw-mensajes{flex:none;grid-template-rows:minmax(0,1fr)}
+  .cw-f3-mensajes > *{min-height:0;overflow:hidden}
+  .cw-f3-mensajes > .cw-conversacion{display:flex;flex-direction:column}
+}
+
+/* El menú de la burbuja no le quita ancho (480 de burbuja) */
+.cw-f3-msj__fila{position:relative}
+.cw-f3-msj__mas{position:absolute;top:50%;left:100%;margin-left:4px;transform:translateY(-50%)}
+.cw-f3-msj--propia .cw-f3-msj__mas{left:auto;right:100%;margin:0 4px 0 0}
+/* El panel se desplaza; sus bloques no se encogen */
+.cw-f3-contexto__cuerpo > *{flex-shrink:0}
+
+/* Tableta: sugerencias desplazables y tarjeta de notificaciones en 320 */
+@media (max-width:1279px){
+  .cw-f3-sugerencias{overflow-x:auto;scrollbar-width:none}
+  .cw-f3-sugerencias .cl-chip{flex:none}
+  .cw-f3-permiso .cl-grupo-botones{flex-wrap:wrap}
+}
+
+/* Celular: el menú de la burbuja no sale del borde; solo con el foco (en la app es mantener presionado) */
+@media (max-width:767px){
+  .cw-f3-msj__mas,.cw-f3-msj--propia .cw-f3-msj__mas{position:static;transform:none;margin:0;width:0;overflow:hidden}
+  .cw-f3-msj:focus-within .cw-f3-msj__mas{width:auto;overflow:visible}
+}
+
+/* C19 en celular: la descripción se recorta a 3 líneas y «Ver más» queda debajo */
+@media (max-width:767px){
+  .cw-f3-recortada{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+}
+.cw-f3-redactar textarea{box-sizing:border-box}

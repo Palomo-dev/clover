@@ -1,0 +1,75 @@
+/* ==========================================================================
+   Clover · Panel · extra.css
+   Lo que la base (clover.css) no trae para el panel de administración.
+   Solo tokens --cl-*. Prefijo px- (panel extra). Nadie edita clover.css.
+   Secciones: 0 ajustes de mesa · 1 diálogo · 2 sugerencia del asistente
+   · 3 doble aprobación · 4 razón de bloqueo · 5 chequeos · 6 historial
+   · 7 medidor · 8 comparador · 9 utilidades
+   Al final se agregan las secciones de cada grupo (g1, g2, g3).
+   ========================================================================== */
+
+/* 0. Mesa del panel -------------------------------------------------------- */
+.cl-mesa-panel{position:relative}
+/* Menú de 15 entradas + 4 grupos: cabe en 900 px con elementos de 36 px */
+.px-menu-denso a{min-height:36px}
+.px-menu-denso .cl-menu-lateral__grupo{margin:12px var(--cl-espacio-3) 2px}
+.px-menu-denso .cl-menu-lateral__logo{margin-bottom:var(--cl-espacio-2)}
+/* Detalle ancho (A3, A6, A13, A16): style="--cl-detalle-ancho:640px" en .cl-panel-area */
+.px-cuerpo-pantalla{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+
+/* 1. Diálogo modal de escritorio ------------------------------------------ */
+.px-velo{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:rgba(0,0,0,.48)}
+.px-dialogo{width:480px;max-height:820px;overflow:auto;display:flex;flex-direction:column;gap:var(--cl-espacio-4);
+  padding:var(--cl-espacio-5);background:var(--cl-fondo);color:var(--cl-texto);border-radius:var(--cl-forma-esquina-m);box-shadow:var(--cl-sombra-2)}
+.px-dialogo--ancho{width:560px}
+.px-dialogo__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--cl-espacio-3)}
+.px-dialogo__botones{display:flex;justify-content:flex-end;gap:var(--cl-espacio-2);padding-top:var(--cl-espacio-2)}
+
+/* 2. Sugerencia del asistente (nunca es una decisión) ----------------------- */
+.px-sugerencia{display:grid;grid-template-columns:auto 1fr;gap:var(--cl-espacio-3);align-items:start;
+  padding:var(--cl-espacio-4);background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-m)}
+.px-sugerencia > .cl-icono{width:20px;height:20px;margin-top:2px}
+.px-sugerencia__cabeza{display:flex;align-items:baseline;justify-content:space-between;gap:var(--cl-espacio-3)}
+.px-sugerencia__cuerpo{display:flex;flex-direction:column;gap:var(--cl-espacio-1);min-width:0}
+.px-sugerencia__pie{font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+
+/* 3. Doble aprobación ------------------------------------------------------ */
+.px-doble{display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-3) var(--cl-espacio-4);
+  border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.px-doble__paso{display:grid;grid-template-columns:20px 1fr;gap:var(--cl-espacio-2);align-items:start;font-size:16px;line-height:24px}
+.px-doble__paso .cl-icono{width:20px;height:20px;margin-top:2px}
+.px-doble__paso.is-pendiente{color:var(--cl-texto-2)}
+
+/* 4. Botón bloqueado con su razón (separación de funciones) ----------------- */
+.px-razon{display:flex;align-items:flex-start;gap:var(--cl-espacio-2);font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+.px-razon .cl-icono{width:16px;height:16px;flex:none}
+
+/* 5. Chequeo de reglas ------------------------------------------------------ */
+.px-chequeos{display:flex;flex-direction:column;border-top:1px solid var(--cl-linea)}
+.px-chequeo{display:grid;grid-template-columns:20px 1fr auto;gap:var(--cl-espacio-3);align-items:start;padding:10px 0;border-bottom:1px solid var(--cl-linea)}
+.px-chequeo > .cl-icono{width:20px;height:20px;margin-top:2px}
+.px-chequeo__texto{display:flex;flex-direction:column;min-width:0;font-size:16px;line-height:24px}
+.px-chequeo__texto small{font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em;color:var(--cl-texto-2)}
+.px-chequeo.is-falla{background:var(--cl-superficie);padding-inline:var(--cl-espacio-2);margin-inline:calc(var(--cl-espacio-2) * -1)}
+.px-chequeo.is-falla .px-chequeo__texto > span{font-weight:600}
+.px-chequeo .cl-icono.is-cumple{color:var(--cl-texto-verde)}
+
+/* 6. Historial compacto ----------------------------------------------------- */
+.px-historial{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-historial li{display:grid;grid-template-columns:132px 1fr;gap:var(--cl-espacio-3);font-size:12px;line-height:17px;font-weight:500;letter-spacing:.01em}
+.px-historial time{font-family:var(--cl-tipografia-familia-mono);color:var(--cl-texto-2);letter-spacing:.02em}
+
+/* 7. Medidor de puntaje con umbral ------------------------------------------ */
+.px-medidor{position:relative;width:96px;height:4px;border-radius:2px;background:var(--cl-color-neutro-200)}
+.px-medidor > span{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--cl-texto);width:var(--valor,50%)}
+.px-medidor > i{position:absolute;top:-4px;width:2px;height:12px;background:var(--cl-texto-2);left:var(--umbral,80%)}
+
+/* 8. Comparador lado a lado -------------------------------------------------- */
+.px-comparar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cl-espacio-3)}
+
+/* 9. Utilidades -------------------------------------------------------------- */
+.px-sep-v{width:1px;align-self:stretch;background:var(--cl-linea)}
+.px-derecha{margin-left:auto}
+.px-una-linea{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.px-barra{height:6px;border-radius:3px;background:var(--cl-color-neutro-200);overflow:hidden}
+.px-barra > span{display:block;height:100%;background:var(--cl-texto);width:var(--valor,50%)}
