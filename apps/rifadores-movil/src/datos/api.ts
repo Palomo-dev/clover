@@ -6,6 +6,7 @@
  */
 import { crearRepositorioApi as crearApiDelPaquete, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { Platform } from "react-native";
+import { avisarSesionReemplazada } from "./sesion";
 
 const CLAVE = "clover.rifadores.token";
 let enMemoria: string | null = null;
@@ -34,6 +35,8 @@ export function crearRepositorioApi(baseUrl: string): RepositorioRifadores | nul
     url: baseUrl,
     token: () => almacen.leer(),
     guardarToken: (t) => almacen.guardar(t),
+    // Sesión única (A-06): el paquete borra el token y avisa una vez; la app muestra «Abriste Clover en otro dispositivo».
+    alSesionReemplazada: (mensaje) => avisarSesionReemplazada(mensaje),
     ...(correoEnsayo ? { correoEnsayo } : {}),
   });
 }

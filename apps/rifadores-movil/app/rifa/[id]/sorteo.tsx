@@ -2,19 +2,23 @@
  * R15 · Sorteo y resultado: cierre de ventas, reporte previo, resultado oficial con evidencia
  * y verificación del ganador. Lee la rifa, las reglas (tamaño y regla del sorteo) y el
  * resultado del repositorio; con regla «número y serie» muestra la serie y cómo sale el número.
+ * Coljuegos 2025: la fecha de cierre la da la rifa (A-01); el plazo para reclamar sale de las reglas (A-02); si el
+ * número ganador no se vendió, la rifa queda «Próximo a reprogramar» y se pide al operador otra fecha (A-20).
  * Variantes (`?variante=`): cerradas · esperando · resultado · verificado · rechazada ·
  * sin-vender · cargando · error. `?seccion=reporte|evidencia|verificacion` baja hasta esa parte.
+ *
+ * TR2 (`diseno/sorteo/p/TR2*.html`): si la rifa es con número aleatorio (`tipoSorteo === "aleatorio"`), esta ruta
+ * muestra el día del sorteo (`DiaSorteoAleatorio`, variante A: transmite Clover) con sus propias variantes:
+ * preparacion · en-vivo · ganador · sin-vender · sin-vender-enviada · cargando · error. Las rifas con lotería siguen
+ * con R15 como antes.
  */
 import {
   explicarGanador,
   formatearBoleto,
   formatearCantidad,
   formatearFecha,
-  formatearHora,
   formatearPesos,
-  horaCierreVentas,
   loteria,
-  sumarDias,
   tamanoDe,
   textoAyudaSorteo,
 } from "@clover/datos-rifadores";
@@ -22,7 +26,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
 import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, Hoja, Pantalla, Progreso, Tarjeta, Texto } from "@/locales";
+import { Aviso, Boton, ChipOrigen, Hoja, Pantalla, Progreso, Tarjeta, Texto } from "@/locales";
 import { espacio } from "@/tema";
 import { ESCENA, GANADOR_EXTRA, PUBLICACION, REPORTE_PREVIO } from "@/flujos/f6/complementos";
 import {
@@ -40,13 +44,34 @@ import {
   useToast,
   type PasoLinea,
 } from "@/flujos/f6/componentes";
+import { DiaSorteoAleatorio } from "@/flujos/f6/DiaSorteo";
 import { PremioMayor, TarjetaGanador } from "@/flujos/f6/ganador";
-import { elegirVariante, formatearCuenta, instante, nombreParcial, partirPremioMayor, porcentajeVendido, textoCuentan } from "@/flujos/f6/logica";
+import {
+  cierreDeVentas,
+  elegirVariante,
+  formatearCuenta,
+  instante,
+  nombreParcial,
+  partirPremioMayor,
+  porcentajeVendido,
+  sumarMinutos,
+  textoCuentan,
+  textoPlazoReclamo,
+} from "@/flujos/f6/logica";
 
 const VARIANTES = ["cerradas", "esperando", "resultado", "verificado", "rechazada", "sin-vender", "cargando", "error"] as const;
 type Variante = (typeof VARIANTES)[number];
 
-export default function SorteoResultado() {
+export default function Sorteo() {
+  const params = useLocalSearchParams<{ id: string; variante?: string }>();
+  const id = params.id ?? "RF-00142";
+  const tipo = useCarga(async (repo) => (await repo.obtenerRifa(id)).tipoSorteo ?? "loteria", [id]);
+  // TR2: con número aleatorio, el día del sorteo; con lotería (o mientras se sabe), R15.
+  if (tipo.estado === "listo" && tipo.datos === "aleatorio") return <DiaSorteoAleatorio id={id} variante={params.variante} />;
+  return <SorteoResultado />;
+}
+
+function SorteoResultado() {
   const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
   const id = params.id ?? "RF-00142";
   const datos = useCarga(
@@ -102,8 +127,11 @@ export default function SorteoResultado() {
   const { rifa, reglas, resultado } = datos.datos;
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
   const nombreLoteria = loteria(rifa.loteria).nombre;
-  const horaCierre = resultado ? formatearHora(resultado.cierreVentas) : horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
+  // A-01: el cierre lo da la rifa (o el resultado); la app no lo calcula salvo con la regla vieja «horas_antes».
+  const cierre = cierreDeVentas(rifa, reglas, resultado);
+  const fechaCierre = cierre ? formatearFecha(cierre.fecha) : undefined;
   const fechaSorteo = formatearFecha(rifa.fechaSorteo);
+  const plazoReclamo = textoPlazoReclamo(reglas.plazoReclamoPremio);
   const vendidos = resultado?.vendidosAlCierre ?? rifa.vendidos;
   const sinVender = rifa.boletos - vendidos;
   const cerradas = variante === "cerradas" || variante === "esperando";
@@ -111,10 +139,11 @@ export default function SorteoResultado() {
   const verificado = variante === "verificado";
   const sinVenderGanador = variante === "sin-vender" || (resultado ? !resultado.vendido : false);
 
+  const despuesDelCierre = (minutos: number) => (cierre ? `${fechaCierre} · ${sumarMinutos(cierre.hora, minutos)}` : undefined);
   const pasosReporte: PasoLinea[] = [
-    { titulo: "Ventas cerradas", detalle: `${fechaSorteo} · ${horaCierre}`, estado: "hecho" },
-    { titulo: "Lista enviada a Clover", detalle: `${fechaSorteo} · ${REPORTE_PREVIO.listaClover}`, estado: "hecho" },
-    { titulo: "Lista enviada al operador", detalle: `${fechaSorteo} · ${REPORTE_PREVIO.listaOperador}`, estado: "hecho" },
+    { titulo: "Ventas cerradas", detalle: cierre ? `${fechaCierre} · ${cierre.hora}` : undefined, estado: "hecho" },
+    { titulo: "Lista enviada a Clover", detalle: despuesDelCierre(REPORTE_PREVIO.minutosListaClover), estado: "hecho" },
+    { titulo: "Lista enviada al operador", detalle: despuesDelCierre(REPORTE_PREVIO.minutosListaOperador), estado: "hecho" },
     { titulo: `Sorteo de la ${nombreLoteria}`, detalle: `${fechaSorteo} · ${rifa.horaSorteo}`, estado: variante === "cerradas" ? "pendiente" : "hecho" },
     { titulo: "Resultado publicado en Clover", estado: cerradas ? "pendiente" : "hecho" },
   ];
@@ -128,7 +157,10 @@ export default function SorteoResultado() {
   ];
 
   const ayudaEntrega = verificado ? undefined : "Podrás coordinar la entrega cuando Clover verifique al ganador.";
-  const accion = (
+  // A-20: sin número ganador vendido no hay entrega que coordinar.
+  const accion = sinVenderGanador && !cerradas ? (
+    <Toast texto={toast.texto} />
+  ) : (
     <>
       <Toast texto={toast.texto} />
       {ayudaEntrega ? (
@@ -153,7 +185,7 @@ export default function SorteoResultado() {
     <Pantalla cabecera={cabecera} accion={accion} scrollProps={{ ref: scroll } as ScrollViewProps}>
       <EncabezadoCierre
         titulo={rifa.titulo}
-        chip={<ChipEstado texto={cerradas ? "Ventas cerradas" : "Sorteada"} />}
+        chip={<ChipEstado texto={cerradas ? "Ventas cerradas" : sinVenderGanador ? "Próximo a reprogramar" : "Sorteada"} />}
         linea={
           <Texto tono="secundario">
             {nombreLoteria} · <Texto mono tono="secundario">{fechaSorteo} · {rifa.horaSorteo}</Texto>
@@ -164,9 +196,7 @@ export default function SorteoResultado() {
       {cerradas ? (
         <>
           <Tarjeta>
-            <Texto nivel="pie">
-              Ventas cerradas el {fechaSorteo} a las {horaCierre}
-            </Texto>
+            <Texto nivel="pie">{cierre ? `Ventas cerradas el ${fechaCierre} a las ${cierre.hora}` : "Ventas cerradas"}</Texto>
             <View>
               <Texto nivel="h1" mono>
                 {formatearCantidad(vendidos)}
@@ -220,8 +250,8 @@ export default function SorteoResultado() {
           {sinVenderGanador ? (
             <Tarjeta>
               <Texto>
-                El número {partes.ganador} no se vendió. El premio se sortea de nuevo entre los {formatearCantidad(vendidos)} boletos vendidos con el sorteo de la {nombreLoteria} del{" "}
-                {formatearFecha(sumarDias(resultado.fecha, 7))}.
+                El número {partes.ganador} no se vendió. La rifa queda próxima a reprogramar: Clover le pide al operador una nueva fecha de sorteo para los{" "}
+                <Texto mono>{formatearCantidad(vendidos)}</Texto> boletos vendidos. Te avisamos en esta pantalla cuando la tengamos.
               </Texto>
             </Tarjeta>
           ) : (
@@ -248,6 +278,14 @@ export default function SorteoResultado() {
             <View style={{ gap: espacio[4] }} onLayout={(e) => bajar("verificacion")(e.nativeEvent.layout.y)}>
               <Texto nivel="h3">Verificación del ganador</Texto>
               <LineaTiempo pasos={pasosVerificacion} />
+              {plazoReclamo ? (
+                <View style={{ gap: espacio[2], alignItems: "flex-start" }}>
+                  <Texto nivel="pie" tono="secundario">
+                    El ganador tiene {plazoReclamo.texto} desde el sorteo para reclamar el premio.
+                  </Texto>
+                  <ChipOrigen origen={plazoReclamo.origen} />
+                </View>
+              ) : null}
               {verificado ? (
                 <Aviso tipo="exito" icono="verificado" texto={`Clover verificó la identidad del ganador el ${fechaVerificado}. Ya puedes coordinar la entrega.`} />
               ) : variante === "rechazada" ? (
@@ -264,7 +302,7 @@ export default function SorteoResultado() {
 
       <BloqueGris icono="sorteo" titulo="Cómo se elige al ganador">
         <Texto>{textoAyudaSorteo(tamano, rifa.loteria, fechaSorteo)}</Texto>
-        <Texto>Si el número ganador no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la {nombreLoteria}.</Texto>
+        <Texto>Si el número ganador no se vendió, la rifa queda «Próximo a reprogramar»: Clover le pide al operador una nueva fecha de sorteo para los boletos vendidos.</Texto>
       </BloqueGris>
 
       {!cerradas ? (

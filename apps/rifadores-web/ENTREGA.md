@@ -16,6 +16,19 @@ Nuevo en la interfaz `RepositorioRifadores` (lo implementan las dos fuentes del 
 
 Campos nuevos, todos opcionales: `Premio.fotosRef`/`videoRef`, `Poliza.documentoRef`, `Rifa.puedeDescartar`, `Verificacion.respuestaEstimada`/`puedeReintentar`, `ResultadoSorteo.ganadorEntrega`/`ventasCerradas`/`resultadoPublicado`/`lineaGanador`, `Liquidacion.cuentaDestino`/`textoDobleAprobacion`/`estadoTexto` y `linea[].actual`, `ResumenInicio.preguntasSinResponder`, `RifaPasada.cifras`/`boletosTexto`/`sorteoTexto`/`ganadorTexto` (`boletoGanador` vale −1 sin ganador vendido), `Documento.tipo`/`grupo`/`estado`/`detalle`/`vence`/`rifaId`, `Rifador.fotoRef`. Exportados nuevos: `validarArchivo` y `LIMITES_ARCHIVO`, con los mismos mensajes que `POST /archivos`.
 
+**Coljuegos 2025 (01/12/2026), también aditivo:**
+- **Campos opcionales nuevos en `ReglasRifa`:** `cierreVentas`, `diasRevisionEsperados`, `reservaMinutos`, `plazoReclamoPremio`, `plazoEntregaDias`, `plazoDeclaracionDiasHabiles`, `verificacion*` y `edadMinima`.
+- **Opcionales en los porcentajes:** `gastosAdministracion` y `timbre`.
+- **En la rifa y el borrador:** `Rifa.cierreVentas` y `BorradorRifa.cierreVentas`.
+- **En el simulador:** `Adelanto.gastosAdministracion`/`timbre` y `Escenario.cargosAjustados`/`devolucionCargos`.
+- **Propósitos nuevos:** `acta_entrega`, `foto_entrega` y `declaracion_jurada`.
+- **Nuevas funciones y constantes:** `textoArchivosPermitidos`, la opción `alSesionReemplazada` de `crearRepositorioApi` y `SESION_REEMPLAZADA`.
+
+**Cambia el comportamiento** (no la forma):
+- `validarArchivo` acepta **solo PDF** en evidencia, póliza, certificados, acta y declaración (A-13).
+- Ante `401 SESION_REEMPLAZADA`, la fuente API **ya no vuelve a entrar sola**: borra el token y llama a `alSesionReemplazada` (A-06). La app móvil debe pasar esa opción y mostrar el aviso.
+- `horasCierreAntesDelSorteo` y `horaCierreVentas` siguen pero quedan obsoletos: el cierre se lee de `cierreVentas`.
+
 Cambios de comportamiento de la fuente API:
 - Las fechas se leen tal como vienen (`-05:00`), sin convertir.
 - El correo y el celular del rifador salen de `GET /usuarios/yo`. Antes salían los del ejemplo para cualquier cuenta.
@@ -69,6 +82,98 @@ Recorridos reales, no solo pantallas: alta R1 → R2 (código; `000000` da error
    - Crear rifa (pantalla de enfoque) mantiene la franja en todos los anchos de escritorio, como en el diseño, con el mismo botón de menú.
    - Es un componente local (`src/locales/marcos.tsx`), no de `@clover/ui-web`: queda para que la sesión del sistema de diseño lo absorba.
    - Capturas de `/inicio` en `capturas/navegacion/`: `nav-768-cerrado.png`, `nav-768-abierto.png`, `nav-1024-cerrado.png`, `nav-1024-abierto.png`, `nav-1440-abierto.png`, `nav-1440-cerrado.png` y `nav-390-pestanas.png`.
+7. **El contenido ocupa el área al lado del menú (regla del 01/12/2026; el diseño se dibujó a 1440 con el menú abierto).** Antes, desde 1600 px el contenido se quedaba en 1104 px pegado a la izquierda (`.w-contenido > * { max-width: 1104px }` sin centrar), y varias pantallas tenían columnas de ancho fijo (Mis rifas en 8 de 12 columnas, Perfil 608 + 448, Videos, Preguntas, Automáticas, el alta). Con el menú contraído o en pantallas anchas quedaba una banda en blanco de 400 a 800 px. Ahora:
+   - **Margen lateral único**, en `src/estilos/app.css`: `max(32px, (ancho del área − 1600) / 2)`. Se aplica a la cabecera, el contenido, la franja de datos de la rifa y las vistas f6/f7.
+     - El contenido crece hasta 1600 px y, por encima, se centra con márgenes iguales.
+     - La cabecera queda alineada con el contenido.
+     - Crear rifa, el chat y el asistente, que tienen columnas a todo lo alto, no tienen margen hasta que el área pasa de 1600.
+   - **Tableros** (Inicio, Mis videos): columna principal flexible y lateral de 360 a 440 px. Desde unos 1464 px de contenido, Inicio pone ventas y cupo al lado de pendientes, en dos columnas, en lugar de estirar la tarjeta de la rifa.
+   - **Listados** (Mis rifas): las tarjetas usan todo el ancho, en una rejilla que pasa de 1 a 3 columnas.
+   - **Formularios con vista previa:**
+     - Perfil público: formulario hasta 720 px y la vista previa de 390 al lado, todo centrado.
+     - Nuevo video: reglas, formulario hasta 720 y vista previa.
+     - Respuestas automáticas: formulario hasta 760 y el registro ocupa el resto.
+     - Preguntas: lista flexible y panel de 400 a 520.
+   - **Formularios de un campo por fila:** ancho de lectura, centrados en su área. Por ejemplo el paso de crear rifa (hasta 760, centrado en su columna), «Datos bancarios» desde el menú y el estado de la verificación.
+   - **Alta:** las columnas de 364 + 364 se reparten el ancho; a 1280 se salían del área.
+   - **Capturas** en `capturas/anchos/`: `inicio-`, `rifas-` y `perfil-` × `1600`/`1920` × `abierto`/`contraido` (12).
+   - **Para la sesión del sistema de diseño:** el fallo no viene de `packages/ui-web`, porque la app no usa ninguno de sus contenedores. Viene de `src/estilos/web.css`, la copia de la hoja de las mesas, que trae `.w-mesa { width: 1440px }`, columnas en px (`.w7-r19 { 608px 448px }`, `.w4-zonas { 280px 448px }`, `.w5-*` con anchos fijos) y la regla de 1104 px. Lo resolví en `app.css` sin tocar `web.css`. Si el sistema publica una rejilla de página, conviene que traiga este margen lateral y el tope de 1600.
+8. **Insignia de rifador verificado (cambio de marca del 01/12/2026, aprobado por el usuario).** El escudo ya no marca al rifador verificado: ahora va `InsigniaVerificado` de `@clover/ui-web`, un sello ondulado en Verde Trébol con el chulo en tinta y colores fijos que no heredan el del texto. Es el primer componente de `ui-web` que usa la app.
+   - **Dónde quedó:**
+     - menú, junto al nombre (16, decorativa al lado de «Rifador verificado»);
+     - perfil público: la fila «Insignia de rifador verificado» (24) y la vista previa (16);
+     - historial y cuenta (16);
+     - sello de garantías del panel de la rifa (24) y su vista previa en R13 (20);
+     - pieza «historia» para compartir (16);
+     - canal: va sola junto al nombre, así que tiene nombre accesible «Rifador verificado»;
+     - R4 aprobada: la insignia (40) y la fila «Tu perfil muestra la insignia…» (20).
+   - **Sin cambios:** el escudo sigue donde significa otra cosa. Son los documentos y evidencias revisados (R10), «Póliza vigente» (R11), «Cumple la regla del 40 %», «Autorizada», la entrega validada y el ganador verificado (R15, R16). Los demás íconos del sello tampoco cambian.
+   - **Comprobado:**
+     - a 16 px se ven las ondas y el chulo, en verde con el chulo negro, igual sobre texto verde (menú) y negro (vista previa);
+     - pruebas nuevas: en el menú, insignia decorativa de 16, dos trazos con color propio y ningún escudo; en el canal, `role="img"` con nombre «Rifador verificado».
+   - **Capturas** en `capturas/insignia/`: `perfil-1440`, `panel-rifa-1440`, `r4-aprobada-1440`.
+   - **Pendiente para quien instale:** `@clover/ui-web` se resuelve por el enlace del espacio de trabajo y ya estaba en `transpilePackages`, pero no lo agregué a `dependencies` de la app para no dejar `package-lock.json` desalineado (no instalé nada). Conviene agregarlo con el próximo `npm install`. La regla `.cl-insignia-verificado` está copiada en `app.css` porque la app no carga la hoja de `ui-web`.
+
+## Coljuegos 2025 · cambios de la norma (bloque a, 01/12/2026)
+
+Especificación: `docs/coljuegos/PLAN.md`, bloque (a), en las líneas «Apps» que nombran a rif-web; también `RESUMEN.md`. Al hacerlo, la API del 8000 no respondía y el contrato aún no trae casi nada de este bloque. Por eso la web lee cada dato si llega y no lo inventa si no llega. El estado de cada cambio frente al backend está en `BRECHAS-api.md`, sección «Coljuegos 2025».
+
+| Cambio | Qué quedó |
+| --- | --- |
+| **A-01** Cierre un día hábil antes | R9, R12, R13, R14 y R15 ya no calculan ni dicen «3 horas». Leen el cierre de la rifa o del borrador (`cierreVentas`, de `sorteo.cierre_ventas_en`) y dicen la regla según `cierre_ventas_regla`. Con la API de hoy, que sigue en 3 horas, se lee lo que la API da. En la fuente de ejemplo la moto cierra el 14/01/2027 a las 23:00. Elegir la fecha en R9 ahora guarda el borrador, para traer su cierre |
+| **A-16** 30 días desde la solicitud | R9 dice «al menos N días después de radicar la solicitud de autorización» y que la fecha puede cambiar si la radicación se demora. El primer día del calendario suma los días de revisión esperados, cuando el parámetro exista |
+| **A-21** Gastos de administración y timbre | R8 (simulador y «Cómo se calcula») y R12 suman las líneas solo cuando `GET /parametros` las publica. Hoy no las publica y la pantalla queda igual. El simulador local sigue igual al de `POST /simulaciones`, y la prueba que los compara sigue pasando con los parámetros de hoy. R17 espera los campos de la liquidación |
+| **A-13** Solo PDF | Evidencias (R10), póliza propia (R11), acta y declaración (R16), certificado de Cámara (R2) y certificación bancaria (R5): selector `application/pdf`, «Solo PDF, hasta 10 MB.» antes de subir, y el mensaje de la API si se elige otro tipo |
+| **A-10** Estados de la norma | R14 y R15, ya cerradas las ventas, dicen Vendido, No vendido y Ganador (el ganador en verde). Se traduce en la pantalla mientras llega `estado_coljuegos`. «Boleto» no cambia |
+| **A-20** Ganador no vendido | R15 dice «Próximo a reprogramar»: el sorteo se reprograma con el operador y Clover avisa la nueva fecha. R9 y R12 explican lo mismo; antes decían «se sortea de nuevo la semana siguiente» |
+| **A-02, A-17, A-19** Premio y entrega | El plazo para reclamar sale de `plazoReclamoPremio`: 12 meses en el ejemplo, por la norma; la API de hoy da 30 días. El plazo de entrega sale de `plazoEntregaDias`. R16 dice «5 días hábiles después del acta para subir la declaración jurada en PDF» desde `plazoDeclaracionDiasHabiles`. **Pendiente del backend:** estados pendiente por reclamar, prescrito y entregado; código del ganador (A-18); cuenta regresiva de la declaración con festivos. Además, R16 aún no usa las rutas de entrega del módulo dinero |
+| **A-06** Sesión única | Con `401 SESION_REEMPLAZADA`, el diálogo «Abriste Clover en otro dispositivo», que no se cierra solo, lleva a «Ingresar de nuevo». La fuente API no vuelve a entrar sola, para no pelearse con el otro dispositivo. No se probó en vivo porque la API no respondía |
+| **A-14** Pausa general | No hecho: la API aún no publica `ventas_suspendidas` |
+| **A-11, A-26** Datos de la rifa y plan de premios | No hecho: sin las columnas en la API, pedir las fechas de venta y el lugar no se guardaría |
+| Plazos y porcentajes | Se quitaron de R2 a R16 los que son parámetros: edad mínima, verificación, videollamada, reserva, días mínimos, 40 %, cierre, reclamo, entrega y declaración. Siguen escritos a mano los que no tienen parámetro: certificado expedido hace menos de 30 días, revisión de la entrega en 5 días hábiles, vigencia de la póliza en 4 meses (una sola constante), video de 60 s, código que vence en 10 minutos y la línea legal «+18» de las piezas |
+
+Capturas en `capturas/coljuegos/`, con la fuente de ejemplo a 1440: `R9-sorteo`, `R10-evidencias`, `R14-panel`, `R15-sorteo`, `R16-entrega`.
+
+Comprobaciones (salida real, 01/12/2026):
+- **Paquete:** tipos y lint en 0 y 86 pruebas pasan. Hay una prueba nueva, `src/coljuegos.test.ts`, que cubre:
+  - A-21 con y sin parámetros (sin ellos, el adelanto sigue en $ 18.240.000);
+  - lectura de `/parametros`;
+  - cierre de ejemplo un día hábil antes, también después de un lunes festivo;
+  - solo PDF;
+  - `SESION_REEMPLAZADA` sin volver a entrar.
+- **App:** tipos y lint en 0 y 107 pruebas pasan: marco 10, sesión única 1, alta e inicio 21, crear rifa 33, vender y cerrar 30, perfil/videos 13, mensajes 9. Una de Inicio se pasó del tiempo con la compilación corriendo al lado; sola y en su grupo pasa.
+- **`next build` en modo API:** compila.
+- **Pruebas en vivo:** no se corrieron, porque la API del 8000 no respondía.
+
+## Transparencia del sorteo · TR1, TR2 y TR3 (diseño aprobado, 01/12/2026)
+
+Diseño: `diseno/sorteo/` (`ENTREGA.md`, mesas en `ver/`, HTML en `p/`); plan: `docs/coljuegos/PLAN-transparencia.md`. Las mesas del rifador se dibujaron a 390; en la web también van a escritorio con las reglas de anchos.
+
+**Decisiones del usuario aplicadas:**
+- El número aleatorio acompaña a la lotería. La lotería sigue para rifas de hasta 10.000 boletos, y las de 100.000 van solo con número aleatorio.
+- Rige la variante A: transmite Clover.
+- El sello usa un solo registro público por ahora.
+- El costo del sorteo con número aleatorio no está decidido: la fila está preparada y oculta, y solo se ve si `reglas.sorteoAleatorio.costo` trae un número.
+
+| Pantalla | Dónde | Qué quedó |
+| --- | --- | --- |
+| **TR1** Tipo de sorteo (amplía R9) | `/crear/sorteo`; variantes `?estado=aleatorio` (TR1b) y `?estado=aleatorio-no-disponible` (TR1c) | «¿Cómo se elige al ganador?» con lotería tradicional y número aleatorio en vivo, como grupo de radio, con lo que implica cada uno dicho en simple. Con 100.000 boletos la lotería está apagada y dice por qué. Con número aleatorio se eligen fecha y hora dentro de la ventana del parámetro, y se ve «Lo que implica»: transmisión en las redes de los parámetros, enlace único y nueva fecha si el número cae sin vender. Sin `sorteoAleatorio` (hoy con la API) la opción se ve apagada con «Pronto» y «Avisarme cuando esté». R12 dice «Número aleatorio en vivo · fecha · hora» |
+| **TR2** Día del sorteo (amplía R15) | `/rifas/RF-00231/sorteo` (rifa de ejemplo del diseño: Yamaha Tracer 9 GT 2027, 100.000 boletos); variantes `?estado=en-vivo`, `?estado=ganador` y `?estado=sin-vender` | Antes: «Hoy a las 20:00» y cuenta regresiva, «Todo listo» en cinco pasos, enlace con Copiar y Compartir, «Ver la transmisión» deshabilitado con su porqué. En vivo: audiencia por canal y paso a paso. Hay ganador: 31508 vendido y «Ir a la entrega del premio». Sin vender: 86203 «próximo a reprogramar» y la solicitud con fecha y hora editables, que llama a `pedirReprogramacion`. Nunca hay un botón para pedir otro número. Las rifas con lotería siguen con R15 igual. No se hizo TR2b |
+| **TR3** Sello de los boletos (amplía R14) | `/rifas/RF-00142/sello` (ruta nueva) con acceso desde R14 («Sello de tus boletos · 634 de 640 sellados»); variante `?estado=demorados` | Barra 634 de 640 con `progressbar`, cifras, «Compartir el verificador» (copia el enlace), «Descargar el reporte de sellos (CSV)» y la lista de demorados con «Intento 3 de 6 · El próximo a las 02:10» |
+
+- **Paquete** (aditivo, para la app móvil):
+  - Tipos `TipoSorteo`, `SorteoAleatorio`, `DiaSorteo` y `SelloBoletos`, y la función `tiposPermitidos`.
+  - Campos opcionales: `ReglasRifa.sorteoAleatorio`, `Rifa.tipoSorteo`, `BorradorRifa.tipoSorteo` y `BorradorRifa.horaSorteo`.
+  - Métodos `obtenerDiaSorteo`, `pedirReprogramacion`, `obtenerSello`, `reporteSellos` y `avisarSorteoAleatorio`.
+  - En `@clover/datos-rifadores/ejemplo`: `RIFA_TRACER`, `DIA_SORTEO_*`, `SELLO_MOTO` y `SELLO_MOTO_DEMORADOS`.
+  - Con la API, el módulo del backend aún no existe: el día del sorteo y el sello salen del ejemplo solo para el rifador sembrado. Se conectan cuando aparezcan en `docs/api/CAMBIOS.md`.
+- **Comparación con las mesas:** `capturas/transparencia/<mesa>-par.png`, con la captura a 390 al lado de la mesa, más `<mesa>-1440.png` (9 mesas). Diferencias a propósito:
+  - TR1b elige la fecha en el calendario de R9, no en un campo de texto;
+  - «la ganadora» dice «quien ganó», porque los datos no traen el género;
+  - no se dibujan los recuadros «Variante»;
+  - «Ver la transmisión» va deshabilitado hasta que empiece;
+  - en celular se agregó «Volver a la rifa».
+- **De paso:** crear rifa no tenía versión de celular. A 375 px la página se desbordaba hasta 589 px por el formulario de 640 a 696 px y las acciones de la cabecera. Ahora es fluida en los siete pasos (`app.css`, «Crear rifa en celular»).
 
 ## Componentes locales (no hay `@clover/ui-web` listo)
 
@@ -164,6 +269,7 @@ Lo que se rompió en el recorrido y quedó corregido (app y paquete): el registr
 | Lint de la app (`eslint .`) | 0 problemas (las carpetas de compilación `.next-*` quedan fuera) |
 | Pruebas de la app (Vitest + Testing Library, por flujo) | 97 de 97 pasan: alta e inicio 21, crear rifa 25, vender y cerrar 21, perfil/videos/asistente 13, mensajes 8, marco 9. Las nuevas cubren: categorías desde el repositorio, subidas con referencia y rechazos con el mensaje de la API, descartar con error, R15 con `ganadorEntrega`, R17 con cuenta de destino y paso actual, historial sin «N.º -1», documentos con estado, R19 con seguidores «—», plazo de R4 de la API y contadores «—» |
 | Navegación por anchos (`npm run prueba:navegacion`, con la app en 3102) | `/inicio`, `/crear/numeros` y `/rifas/RF-00142` a 360, 600, 768, 820, 1024, 1280 y 1440: «Navegación visible y utilizable en 21 combinaciones.» Falla si en algún ancho no hay al menos 4 enlaces visibles y sin nada encima, si el botón de menú no abre/cierra, si Escape no devuelve el foco, si no recuerda el menú contraído o si el contenido queda debajo de la barra de pestañas |
+| Anchos (`npm run prueba:anchos`, con la app en 3102) | 30 vistas de las 28 pantallas a 1280, 1440, 1600 y 1920, con el menú abierto y contraído (el alta, sin menú). Mide el contenido dentro del área al lado del menú y falla si queda una banda vacía a la derecha mayor que el margen izquierdo (contenido pegado a la izquierda) salvo que esté centrado, si el contenido pasa de 1600 px o si se sale del área. Primera pasada: **88 fallas**. Al cerrar: «El contenido ocupa su área en todas las combinaciones.» (220 de 220). Con el cambio, `prueba:navegacion` sigue en 21 de 21 y `prueba:cabeceras` en 100 de 100 |
 | Cabeceras y barras de acción (`npm run prueba:cabeceras`) | 25 pantallas a 768, 820, 1024 y 1280: «Sin problemas en 100 combinaciones.» (la primera pasada encontró 10 desbordes a lo ancho en las pantallas del flujo 6; la franja de cifras ahora baja de línea) |
 | Paquete `datos-rifadores`: tipos, lint y pruebas | 0 errores · 0 problemas · 75 pasan (12 más solo corren con la API en vivo) |
 | Paquete contra la API en vivo (`CLOVER_API_VIVA=http://127.0.0.1:8000`, `src/api`) | 42 de 42 pasan. Incluye las cuatro comparaciones del simulador y 8 de la segunda ronda: toda fecha `-05:00` y `charset=utf-8` en 12 rutas; categorías; ventas, recientes y enlace; ganador y línea del desembolso; historial, documentos y perfil público con contadores `null`; editar el perfil y rechazo de teléfonos; subir un PNG (y borrarlo), rechazo por tipo y por tamaño; crear y descartar un borrador |
@@ -185,7 +291,7 @@ Pruebas que piden el encargo: las cuentas del simulador en pantalla (R8 muestra 
 - **Datos que el repositorio no tiene** y que las pantallas toman del diseño o dejan sin mostrar: mapa al cierre (R15), lecturas por novedad y miembros del grupo (R24, R25), texto y hora de envío de un video (R21), foto y nombre en revisión del perfil (R19), «pasadas a ti» de las respuestas automáticas (R28), ids de reporte, relación caso–rifa (R18), horas de la escena (09:41 y las de R15–R17).
 - **Botones sin destino** (deshabilitados o sin archivo): «Ver perfil» del comprador, adjuntar en el chat, descargas de piezas, PDF y acta, «Cancelar envío» de un video, «Elegir entre tus seguidores».
 - **Cámara y notificaciones:** el flujo de permiso está hecho (pedido tras un clic y estado negado dibujado), pero el panel del navegador de esta sesión bloquea la cámara: solo se vio el estado negado.
-- **Anchos intermedios** (768–1279): sin mesa del diseño para comparar. Se revisan con `herramientas/cabeceras.mjs` (desbordes y cortes) y `herramientas/navegacion.mjs`; la composición del contenido a esos anchos no se comparó contra una referencia.
+- **Anchos intermedios y anchos** (768–1279 y desde 1600): sin mesa del diseño para comparar. Se revisan con `herramientas/cabeceras.mjs` (desbordes y cortes), `herramientas/navegacion.mjs` y `herramientas/anchos.mjs` (uso del área). La composición del contenido a esos anchos no se comparó contra una referencia. `anchos.mjs` no ve un formulario pegado a la izquierda dentro de una columna del medio si a la derecha hay otra columna (crear rifa); eso lo revisé en capturas.
 - **Hora de «Guardado» en crear rifa:** ahora usa el reloj real; la fecha sigue siendo la del ejemplo (30/11/2026).
 
 ## Decisiones propias

@@ -6,6 +6,9 @@ Contrato público (además de `numeros.py`):
                                                     lanza PagoNoAplicable si la reserva ya no aplica
     al_rechazar(db, pago) -> "numeros_liberados"   (no hace commit)
     conteos_de_rifas(db, rifas) -> {rifa_id: Conteos}  conteos con caché validada por huella (C1, C2)
+    validar_compra(db, rifa, usuario)               lo que la reserva con sesión exige antes de apartar números
+                                                    (rifa en venta y sin cierre, quién compra, sanción y bloqueo);
+                                                    lo usa la compra guiada del asistente (no escribe)
 Ambos quedan registrados en `pagos` al importar este módulo.
 
 Garantía de no doble venta: reservar es UN `UPDATE numeros_rifa ... WHERE estado = 'disponible'` dentro
@@ -33,10 +36,12 @@ from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Paginacion
 from app.core.seguridad import codigo_alfanumerico, comparar, huella, token_opaco
+from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import (
+    MAQUINA_BOLETO,
     MAQUINA_RESERVA,
     Boleto,
     EstadoBoleto,
@@ -89,6 +94,32 @@ TIPO_DOCUMENTO_CORTO = {"cc": "C.C.", "ce": "C.E.", "ppt": "PPT", "pasaporte": "
 
 
 # ---- Formatos -----------------------------------------------------------------------------------
+
+
+def anular_boleto(db: Session, boleto_id: uuid.UUID, motivo: str, actor: Any | None = None) -> Boleto:
+    """VIGENTE, GANADOR o NO_GANADOR → ANULADO (contracargo, devolución pagada, boleto sin pago). Idempotente.
+
+    El número sigue «vendido» (no se revende) y el boleto anulado no participa ni gana. No hace commit.
+    """
+    boleto = db.get(Boleto, boleto_id, with_for_update=True)
+    if boleto is None:
+        raise NoEncontrado("No encontramos ese boleto.", "BOLETO_NO_ENCONTRADO")
+    if boleto.estado == EstadoBoleto.ANULADO:
+        return boleto
+    desde = boleto.estado
+    MAQUINA_BOLETO.validar(desde, EstadoBoleto.ANULADO)
+    boleto.estado = EstadoBoleto.ANULADO
+    boleto.anulado_en = reloj.ahora()
+    auditoria.registrar(
+        db,
+        "boleto.anulado",
+        "boleto",
+        boleto.id,
+        actor,
+        {"desde": str(desde), "motivo": motivo, "numero": boleto.numero},
+    )
+    db.flush()
+    return boleto
 
 
 def _bog(dt: datetime | None) -> datetime | None:
@@ -252,6 +283,18 @@ def _validar_comprador(rifa: Rifa, usuario: Usuario) -> None:
         raise SinPermiso("Las cuentas del panel no pueden comprar boletos.")
     if rifa.rifador_id == usuario.id:
         raise ErrorClover("RIFADOR_NO_COMPRA", "No puedes comprar boletos de tu propia rifa.", 403)
+
+
+def validar_compra(db: Session, rifa: Rifa, usuario: Usuario) -> None:
+    """Contrato público: los controles que `reservar` aplica a quien compra con sesión, en el mismo orden. No escribe.
+
+    Rifa en venta y antes del cierre (A-01), cuentas del panel y el rifador de la rifa no compran, y una cuenta
+    suspendida (A15) o bloqueada (A9) tampoco. El registro del jugador (A-05) y la ubicación (A-08) los exige
+    `jugadores.servicio` al pagar y en las rutas. Pedido 6 del asistente (integración, 01/12/2026).
+    """
+    _validar_venta(rifa)
+    _validar_comprador(rifa, usuario)
+    acceso.exigir_sin_suspension(db, usuario)  # A15: suspendido no compra (expulsado ni siquiera tiene sesión)
 
 
 # ---- C4 · Números -------------------------------------------------------------------------------
@@ -817,9 +860,10 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
 def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario: Usuario | None) -> dict[str, Any]:
     params = catalogo.parametros(db)
     rifa = ciclo.obtener(db, codigo)
-    _validar_venta(rifa)
     if usuario is not None:
-        _validar_comprador(rifa, usuario)
+        validar_compra(db, rifa, usuario)
+    else:
+        _validar_venta(rifa)
 
     pedidos = list(pedidos or [])
     al_azar = int(al_azar or 0)
@@ -1143,6 +1187,7 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
     _validar_comprador(rifa, usuario)
+    acceso.exigir_sin_suspension(db, usuario)  # la reserva hecha sin sesión tampoco pasa a una cuenta suspendida
     if not _vigente(reserva):
         raise Conflicto("RESERVA_VENCIDA", "Tu reserva venció. Vuelve a elegir tus números.")
     reserva.usuario_id = usuario.id
@@ -1177,6 +1222,9 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
     _validar_comprador(rifa, usuario)
+    # Bloqueo de A9 y sanción de A15 (suspensión o expulsión): la sesión ya cierra lo grave; esto cubre otros caminos
+    # y la suspensión, que no cierra la sesión pero sí impide comprar.
+    acceso.exigir_sin_suspension(db, usuario)
     if not usuario.datos_completos:
         raise ErrorClover(
             "DATOS_INCOMPLETOS",
@@ -1184,6 +1232,9 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
             422,
             detalles={"pantalla": "C5", "paso": 3},
         )
+    from app.modulos.jugadores import servicio as jugadores
+
+    registrado = jugadores.exigir_para_comprar(db, usuario)  # Coljuegos 2025 §3.3.2.1
     if not _vigente(reserva):
         raise Conflicto("RESERVA_VENCIDA", "Tu reserva venció. Vuelve a elegir tus números.")
     _validar_venta(rifa)
@@ -1204,7 +1255,11 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
         pagador=usuario,
         rifa_id=rifa.id,
         reserva_id=reserva.id,
-        detalle={"numeros": sorted(reserva.numeros), "rifa": rifa.codigo},
+        detalle={
+            "numeros": sorted(reserva.numeros),
+            "rifa": rifa.codigo,
+            **({} if registrado else {"sin_registro_jugador": True}),
+        },
     )
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()

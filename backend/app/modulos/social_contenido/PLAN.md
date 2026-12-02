@@ -6,9 +6,8 @@ Fecha: 01/12/2026. Pantallas: C17, C18, C19, C20, C21, C22, C23 (compradores); R
 Este plan se escribió leyendo `docs/arquitectura.md`, `docs/ENTREGA-backend.md` (§11 y §12.7), `docs/api/`, el
 encargo de diseño, `diseno/comp/f1.md` (C17, C18), `diseno/comp/f3.md` (C19–C23), `diseno/rifa/f7.md` (R19–R21,
 R26), `diseno/panel/g3.md` (A13), los `apps/*/BRECHAS-api.md` y el marco que ya dejó la integradora en
-`app/core/modulos.py`, `app/core/eventos.py` y `app/core/proveedores.py`. `docs/backend-modulos.md` todavía no
-existe: lo que dependa de él (nombres de eventos del núcleo, prefijos, base de pruebas, migraciones) se ajusta
-cuando salga, sin cambiar lo de fondo.
+`app/core/modulos.py`, `app/core/eventos.py` y `app/core/proveedores.py`. Se ajustó a `docs/backend-modulos.md` cuando salió (ver
+«Ajustes tras la guía» al final).
 
 ## 0. Reglas de la capa social y dónde se cumplen (en el servidor)
 
@@ -23,11 +22,11 @@ cuando salga, sin cambiar lo de fondo.
 | Bloqueos | Un bloqueo en cualquier dirección: no se ve el perfil (404 «Este perfil ya no está disponible»), no se puede seguir (y se borran los seguimientos en las dos direcciones al bloquear), los videos del otro no salen en el feed, no puede preguntar en sus rifas, y `relaciones.puede_escribir` devuelve False. Quien bloqueó sí ve la cabecera mínima con «Desbloquear». No se le avisa a nadie. |
 | Textos de usuarios limpios | Descripción de video, preguntas, respuestas y alias: espacios normalizados, sin caracteres de control, con largo máximo; se rechazan teléfonos, correos y enlaces (misma detección que el perfil público del rifador, en un validador propio del módulo). |
 
-## 1. Modelo de datos (tablas propias, prefijo `social_`)
+## 1. Modelo de datos (tablas propias, prefijo `soc_`)
 
 Todas con `creado_en` en UTC; el negocio razona en America/Bogota (`reloj.ahora()`).
 
-1. **`social_perfiles`** — una fila por usuario que usa la capa social (se crea al primer uso).
+1. **`soc_perfiles`** — una fila por usuario que usa la capa social (se crea al primer uso).
    `usuario_id` (PK, FK usuarios) · `alias` (3–20, `[a-z0-9._]`, único sin distinguir mayúsculas) ·
    `foto_ref` (archivo `foto_perfil`) · `mostrar_foto`, `mostrar_intereses`, `mostrar_siguiendo`,
    `mostrar_premios` (bool, **false** por defecto) · `quien_escribe` (`todos|seguidos|nadie`; por defecto
@@ -35,11 +34,11 @@ Todas con `creado_en` en UTC; el negocio razona en America/Bogota (`reloj.ahora(
    `actualizado_en`.
    El alias inicial se deriva de `usuarios.alias` o del nombre («laura.r»), y si está ocupado se agrega un número.
    `usuarios.alias` (de acceso) no se toca: este es el alias de la capa social. Ver INTEGRAR.
-2. **`social_seguimientos`** — `seguidor_id`, `seguido_id` (PK compuesta), `creado_en`. CHECK seguidor ≠ seguido.
+2. **`soc_seguimientos`** — `seguidor_id`, `seguido_id` (PK compuesta), `creado_en`. CHECK seguidor ≠ seguido.
    Índice por `seguido_id`.
-3. **`social_bloqueos`** — `bloqueador_id`, `bloqueado_id` (PK compuesta), `creado_en`. CHECK distintos. Índice
+3. **`soc_bloqueos`** — `bloqueador_id`, `bloqueado_id` (PK compuesta), `creado_en`. CHECK distintos. Índice
    por `bloqueado_id`.
-4. **`social_videos`** — `id`, `codigo` (`VD-00001`, secuencia propia), `rifa_id`, `rifador_id`, `estado`,
+4. **`soc_videos`** — `id`, `codigo` (`VD-00001`, secuencia propia), `rifa_id`, `rifador_id`, `estado`,
    `texto` (≤150), `archivo_ref` (video subido por `POST /archivos`, propósito `video_premio`),
    `portada_ref` (imagen opcional, propósito `foto_premio`) o `portada_segundo`, `duracion_segundos`, `ancho`,
    `alto`, `fuente` (lo que devuelve el adaptador de video), `chequeos` (JSONB: lista de la revisión previa),
@@ -48,15 +47,15 @@ Todas con `creado_en` en UTC; el negocio razona en America/Bogota (`reloj.ahora(
    `motivo_aprobacion` (cuando se aprueba con un chequeo que no cumple), `publicado_en`, `retirado_en`,
    `retiro_origen` (`rifador|sistema|moderacion`), `retiro_motivo`. Índices: (`estado`, `publicado_en`),
    (`rifador_id`, `recibido_en`), (`rifa_id`, `estado`).
-5. **`social_vistas`** — `usuario_id`, `video_id` (PK compuesta: idempotente), `vista_en`, `segundos`.
-6. **`social_guardados`** — `usuario_id`, `video_id` (PK), `guardado_en`.
-7. **`social_compartidos`** — `id`, `video_id`, `usuario_id` (nullable), `compartido_en` (cuenta, no idempotente).
-8. **`social_descartes`** — «No me interesa»: `usuario_id`, `video_id` (PK), `creado_en`.
-9. **`social_territorios_rifa`** — `rifa_id` (PK), `alcance` (`nacional|departamental`), `departamentos`
+5. **`soc_vistas`** — `usuario_id`, `video_id` (PK compuesta: idempotente), `vista_en`, `segundos`.
+6. **`soc_guardados`** — `usuario_id`, `video_id` (PK), `guardado_en`.
+7. **`soc_compartidos`** — `id`, `video_id`, `usuario_id` (nullable), `compartido_en` (cuenta, no idempotente).
+8. **`soc_descartes`** — «No me interesa»: `usuario_id`, `video_id` (PK), `creado_en`.
+9. **`soc_territorios_rifa`** — `rifa_id` (PK), `alcance` (`nacional|departamental`), `departamentos`
    (códigos DANE de 2 cifras), `fuente`, `actualizado_por`, `actualizado_en`. **Sin fila = nacional** (supuesto:
    las rifas de Clover se autorizan por la capa de operador ante Coljuegos, que da alcance nacional; si una
    autorización es local, el panel o el operador la registran aquí).
-10. **`social_preguntas`** — `id`, `codigo` (`PR-00001`), `rifa_id`, `autor_id`, `texto` (10–280), `creada_en`,
+10. **`soc_preguntas`** — `id`, `codigo` (`PR-00001`), `rifa_id`, `autor_id`, `texto` (10–280), `creada_en`,
     `respuesta` (≤500), `respondida_por`, `respondida_en`, `respuesta_editada_en`, `respuesta_automatica` (bool),
     `oculta` (bool), `oculta_origen` (`rifador|moderacion`), `oculta_motivo`, `oculta_por`, `oculta_en`.
     Índices: (`rifa_id`, `creada_en`), (`rifa_id`, `respondida_en`).
@@ -88,7 +87,7 @@ el secreto de la app): no se puede fabricar.
 - `PUT /videos/{codigo}/guardado` · `DELETE /videos/{codigo}/guardado` — idempotentes.
 - `POST /videos/{codigo}/compartidos` — cuenta y devuelve el texto y el enlace de la ficha para la hoja del sistema.
 - `PUT /videos/{codigo}/no-me-interesa` — sale del feed de esa persona.
-- `GET /yo/guardados?cursor=` — videos guardados (solo los que siguen visibles).
+- `GET /cuenta/guardados?cursor=` — videos guardados (solo los que siguen visibles).
 
 **C18 Intereses** — los intereses ya viven en `usuarios.intereses` (módulo acceso) y se guardan con
 `PATCH /usuarios/yo`. No se duplican. Este módulo agrega:
@@ -112,10 +111,10 @@ el secreto de la app): no se puede fabricar.
   contacto (422 `PREGUNTA_CON_CONTACTO`); límite de 10 por hora por persona (429 `DEMASIADAS_PREGUNTAS`).
 
 **C21 Mi perfil**
-- `GET /yo/perfil-social` — alias, foto, ciudad (solo para mí), intereses, cifras (seguidos y seguidores),
+- `GET /cuenta/perfil-social` — alias, foto, ciudad (solo para mí), intereses, cifras (seguidos y seguidores),
   primeros 4 seguidos, premios ganados (de sus boletos ganadores) con si son visibles, y la privacidad.
-- `PATCH /yo/perfil-social` `{alias, foto_ref}` — alias 3–20 `[a-z0-9._]`, único (409 `ALIAS_OCUPADO`).
-- `GET /yo/perfil-social/vista-publica` — «Ver cómo te ven»: lo mismo que vería otro comprador (C22).
+- `PATCH /cuenta/perfil-social` `{alias, foto_ref}` — alias 3–20 `[a-z0-9._]`, único (409 `ALIAS_OCUPADO`).
+- `GET /cuenta/perfil-social/vista-publica` — «Ver cómo te ven»: lo mismo que vería otro comprador (C22).
 
 **C22 Perfil de otro comprador**
 - `GET /compradores/{alias}` — solo lo que esa persona decidió mostrar; `puede_escribirle` y el texto de por
@@ -128,9 +127,9 @@ el secreto de la app): no se puede fabricar.
   (seguidos: dueño, o cualquiera si `mostrar_siguiendo`; seguidores: solo el dueño ve la lista, los demás la cifra).
 
 **C23 Privacidad**
-- `GET /yo/privacidad` · `PUT /yo/privacidad` `{mostrar_foto, mostrar_intereses, mostrar_siguiendo,
+- `GET /cuenta/privacidad` · `PUT /cuenta/privacidad` `{mostrar_foto, mostrar_intereses, mostrar_siguiendo,
   mostrar_premios, quien_escribe}`.
-- `GET /yo/bloqueos?cursor=` · `PUT /bloqueos/{codigo_usuario}` · `DELETE /bloqueos/{codigo_usuario}` — el
+- `GET /cuenta/bloqueos?cursor=` · `PUT /bloqueos/{codigo_usuario}` · `DELETE /bloqueos/{codigo_usuario}` — el
   desbloqueo es inmediato (no espera «Guardar»).
 
 **R20 Subir video**
@@ -151,7 +150,7 @@ el secreto de la app): no se puede fabricar.
 **R26 Preguntas de sus rifas**
 - `GET /rifador/preguntas?estado=pendientes|respondidas&rifa=&cursor=` — con conteos de las dos pestañas.
 - `PUT /rifador/preguntas/{codigo}/respuesta` `{texto}` — publica o edita (≤500, sin contacto).
-- `POST /rifador/preguntas/{codigo}/ocultar` `{motivo}` — queda en la bitácora.
+- `POST /rifador/preguntas/{codigo}/ocultamiento` `{motivo}` — queda en la bitácora.
 
 **A13 Moderación de videos** (permisos `videos.ver` para leer, `videos.decidir` para decidir)
 - `GET /admin/videos?pestana=por_revisar|aprobados|rechazados|todos&riesgo=&chequeo=&rifador=&q=&cursor=` —
@@ -161,13 +160,13 @@ el secreto de la app): no se puede fabricar.
 - `POST /admin/videos/{codigo}/toma` · `DELETE /admin/videos/{codigo}/toma` — responsable («Otra persona lo
   revisa»: 409 si lo tiene otra persona hace menos de 30 min).
 - `POST /admin/videos/{codigo}/aprobacion` `{motivo_codigo?, motivo_detalle?}` — exige rifa en venta; con un
-  chequeo que no cumple, motivo obligatorio (lista `aprobar_video_con_hallazgo`).
-- `POST /admin/videos/{codigo}/deshacer-aprobacion` — dentro de 10 s, por quien aprobó.
+  chequeo que no cumple, motivo obligatorio (lista del núcleo `aprobar_con_falla`).
+- `POST /admin/videos/{codigo}/aprobacion/deshacer` — dentro de 10 s, por quien aprobó.
 - `POST /admin/videos/{codigo}/rechazo` `{motivos: [...], nota_rifador (≥20), nota_interna?}` (lista
   `rechazo_video`, los 10 motivos de A13).
 - `POST /admin/videos/{codigo}/retiro` `{motivo_codigo, motivo_detalle}` — retiro por moderación.
 - `PUT /admin/rifas/{codigo}/territorio` `{alcance, departamentos}` — `autorizaciones.tramitar`.
-- `POST /admin/preguntas/{codigo}/ocultar` · `/mostrar` — permiso nuevo `preguntas.moderar`.
+- `POST` · `DELETE /admin/preguntas/{codigo}/ocultamiento` — permiso `reportes.sancionar` (ya existe).
 
 ## 3. Permisos
 
@@ -175,8 +174,7 @@ el secreto de la app): no se puede fabricar.
   perfiles de rifador y preguntas públicas.
 - Rifadores: rol `rifador` y la rifa o el video deben ser suyos (si no, 404 como si no existiera).
 - Panel: `videos.ver` (lectura, incluye fiscalización en solo lectura), `videos.decidir`, `autorizaciones.tramitar`,
-  y el permiso nuevo `preguntas.moderar` (se declara en `Modulo.permisos` para operaciones, moderación,
-  cumplimiento, superadministrador y administrador).
+  y `reportes.sancionar` para moderar preguntas (sin permisos nuevos; ver «Ajustes tras la guía»).
 - Cada decisión del panel y cada cambio de estado deja evento en la bitácora (`auditoria.registrar`).
 
 ## 4. La regla del feed («Para ti»), en palabras
@@ -249,3 +247,17 @@ al cerrar ventas por evento, por trabajo y por lectura; territorio), privacidad 
 direcciones, orden del feed con datos conocidos (puntajes exactos), cursor sin repetir ni saltar, vistas
 idempotentes, preguntas (contacto, cierre, ocultas), A13 (orden por riesgo, rechazo con motivo, aprobar con
 hallazgo, deshacer, toma), permisos (403/404) y la interfaz `relaciones`.
+
+## Ajustes tras la guía (`docs/backend-modulos.md`, 01/12/2026)
+
+- Prefijo de tablas `soc_` (no `social_`). Rama de migraciones `social_contenido_0001`, colgada de `0007`.
+- Rutas del comprador bajo `/cuenta/…` (guardados, perfil social, privacidad, bloqueos) en lugar de `/yo/…`.
+- El cierre de ventas llega por el evento del núcleo `rifa.estado_cambiado` (`desde = en_venta`).
+- Archivos: propósitos propios `video_contenido` (MP4/MOV hasta 200 MB) y `portada_video` (JPG/PNG/WEBP hasta
+  10 MB), registrados con `archivos.tipos.registrar_proposito` en `al_iniciar`. Ya no hace falta pedir que se suba
+  el límite de `video_premio`.
+- Pesos del feed, plazos y límites como parámetros con fuente «supuesto» (`Modulo.parametros`).
+- Sin permisos nuevos (una prueba del núcleo compara exacto la matriz); preguntas se moderan con `reportes.sancionar`.
+- `rechazo_video` y `aprobar_con_falla` ya existen en el núcleo: se usan, no se redefinen. Nuevas: `retiro_video`,
+  `ocultar_pregunta`.
+- Trabajo `retirar_videos_sin_venta` por `Modulo.trabajos`; proveedor `relaciones` y objetivos de reporte en `al_iniciar`.

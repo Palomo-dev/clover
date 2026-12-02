@@ -38,6 +38,7 @@ import { Cargando, Esqueleto, Icono, Marco, Pagina, avisarAlLlegar } from '@/loc
 import { Modal } from './modal';
 import { Aviso, ErrorZona, navegarCompleto, useAvisoBreve, useRequiereSesion } from './piezas';
 import { ZonaCarga, errorDeArchivo } from './carga';
+import { FilaRegistro } from '@/locales/registro/fila';
 
 type Permiso = 'concedido' | 'sin_pedir' | 'negado';
 
@@ -229,6 +230,8 @@ function Contenido({ datos, alRecargar }: { datos: Datos; alRecargar: () => void
             </span>
             <Icono nombre="candado" tam={20} />
           </div>
+          {/* Registro del jugador (norma de Coljuegos §3.3.2.1): ver y actualizar en /perfil/registro. */}
+          <FilaRegistro />
         </div>
       </section>
 

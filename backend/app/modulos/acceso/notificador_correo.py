@@ -1,0 +1,373 @@
+"""Notificador por correo real (Resend, por su API HTTP). Archivo nuevo del piloto: no cambia `notificador.py`.
+
+Se elige con `CLOVER_NOTIFICADOR=correo` (el núcleo lo conecta: ver infra/PEDIDOS.md, pedido N2). Con
+`simulado` (o sin la variable) todo sigue igual que hoy: buzón simulado.
+
+Qué hace y qué no:
+- Canal `celular` (ingreso por SMS): error claro `INGRESO_SOLO_CORREO`. En el piloto no hay proveedor de SMS.
+- Canal `sms` (avisos de otros módulos a quien no tiene correo): no se envía; queda en el registro.
+- Canal `correo`: pregunta a la **política** registrada (la del módulo `piloto`: invitados, consentimiento, tope
+  diario y registro de envíos) si envía, omite o encola. Sin política y con el piloto cerrado
+  (`CLOVER_PILOTO_CERRADO=true`, por defecto) se niega a enviar códigos: falla cerrado, nunca abre el registro.
+- Los códigos de ingreso salen en la misma petición (con reintentos y espera). Si no salen, la persona ve un
+  error y puede pedir otro. Los demás avisos nunca tumban la operación que los causó: se encolan o se registran.
+- La llave de Resend solo se lee de `CLOVER_RESEND_API_KEY`; nunca va en mensajes de error ni en registros.
+- Sin dependencias nuevas: HTTP con la biblioteca estándar y un transporte inyectable (las pruebas usan dobles).
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import random
+import re
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any, Protocol
+
+import structlog
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.orm import Session
+
+from app.core.errores import ErrorClover
+
+log = structlog.get_logger("clover.correo")
+
+
+# ---- configuración (prefijo CLOVER_; no toca app/core/config.py) ----------------------------------------------
+
+
+class ConfigCorreo(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore")
+
+    notificador: str = "simulado"  # simulado | correo
+    resend_api_key: SecretStr = SecretStr("")
+    resend_url: str = "https://api.resend.com"
+    # «Clover <hola@tu-dominio>»: el dominio debe estar verificado en Resend (registros SPF y DKIM).
+    correo_remitente: str = ""
+    correo_responder_a: str = ""
+    correo_timeout_segundos: float = 10.0
+    correo_reintentos: int = 3  # intentos totales por código de ingreso, dentro de la petición
+    # Piloto cerrado: solo invitados. Sin la política del módulo `piloto` no sale ningún código.
+    piloto_cerrado: bool = True
+
+    @property
+    def usa_correo_real(self) -> bool:
+        return self.notificador == "correo"
+
+    def faltantes(self) -> list[str]:
+        """Variables que faltan para enviar correo real (nombres, nunca valores)."""
+        faltan = []
+        if not self.resend_api_key.get_secret_value():
+            faltan.append("CLOVER_RESEND_API_KEY")
+        if not re.search(r"<?[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>?", self.correo_remitente or ""):
+            faltan.append("CLOVER_CORREO_REMITENTE")
+        return faltan
+
+
+@lru_cache
+def config_correo() -> ConfigCorreo:
+    return ConfigCorreo()
+
+
+# ---- transporte HTTP mínimo (inyectable) ----------------------------------------------------------------------
+
+
+@dataclass
+class Respuesta:
+    estado: int
+    cuerpo: bytes = b""
+    cabeceras: dict[str, str] = field(default_factory=dict)
+
+
+Transporte = Callable[[str, str, dict[str, str], bytes, float], Respuesta]
+
+
+def transporte_urllib(metodo: str, url: str, cabeceras: dict[str, str], cuerpo: bytes, timeout: float) -> Respuesta:
+    """POST/GET con la biblioteca estándar. Los errores HTTP vuelven como Respuesta, no como excepción."""
+    if not url.startswith("https://"):
+        raise ValueError("solo https")
+    peticion = urllib.request.Request(url, data=cuerpo or None, headers=cabeceras, method=metodo)  # noqa: S310
+    try:
+        with urllib.request.urlopen(peticion, timeout=timeout) as r:  # noqa: S310 (solo https, validado arriba)
+            return Respuesta(r.status, r.read(), {k.lower(): v for k, v in r.headers.items()})
+    except urllib.error.HTTPError as e:
+        return Respuesta(e.code, e.read() or b"", {k.lower(): v for k, v in (e.headers or {}).items()})
+
+
+# ---- cliente de Resend -----------------------------------------------------------------------------------------
+
+
+class ErrorEnvio(Exception):
+    """Fallo al enviar. El mensaje nunca lleva la llave, cabeceras ni el cuerpo del correo."""
+
+    def __init__(self, motivo: str, estado: int | None = None, reintentable: bool = False) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
+        self.estado = estado
+        self.reintentable = reintentable
+
+
+def _limpiar(texto: str, secreto: str) -> str:
+    texto = texto.replace(secreto, "***") if secreto else texto
+    return re.sub(r"re_[A-Za-z0-9_]{8,}", "re_***", texto)[:200]
+
+
+class ClienteResend:
+    """POST {resend_url}/emails con reintentos y espera exponencial (429, 5xx y fallas de red)."""
+
+    def __init__(
+        self,
+        api_key: str,
+        url: str = "https://api.resend.com",
+        transporte: Transporte = transporte_urllib,
+        esperar: Callable[[float], None] = time.sleep,
+        timeout: float = 10.0,
+        intentos: int = 3,
+    ) -> None:
+        if not api_key:
+            raise ErrorEnvio("falta la llave de Resend (CLOVER_RESEND_API_KEY)")
+        self._llave = api_key
+        self._url = url.rstrip("/") + "/emails"
+        self._transporte = transporte
+        self._esperar = esperar
+        self._timeout = timeout
+        self.intentos = max(1, intentos)
+
+    def __repr__(self) -> str:  # nunca muestra la llave
+        return f"ClienteResend(url={self._url!r})"
+
+    def enviar(
+        self,
+        remitente: str,
+        para: str,
+        asunto: str,
+        texto: str,
+        html_: str,
+        idempotencia: str | None = None,
+        responder_a: str | None = None,
+        etiquetas: dict[str, str] | None = None,
+    ) -> tuple[str, int]:
+        """Devuelve (id del proveedor, intentos usados). Lanza ErrorEnvio si no sale."""
+        carga: dict[str, Any] = {"from": remitente, "to": [para], "subject": asunto, "text": texto, "html": html_}
+        if responder_a:
+            carga["reply_to"] = responder_a
+        if etiquetas:
+            carga["tags"] = [{"name": k, "value": v} for k, v in etiquetas.items()]
+        cuerpo = json.dumps(carga).encode("utf-8")
+        cabeceras = {
+            "Authorization": f"Bearer {self._llave}",
+            "Content-Type": "application/json",
+            "User-Agent": "clover-backend",
+        }
+        if idempotencia:
+            cabeceras["Idempotency-Key"] = idempotencia[:256]
+        ultimo: ErrorEnvio | None = None
+        for intento in range(1, self.intentos + 1):
+            r: Respuesta | None = None
+            try:
+                r = self._transporte("POST", self._url, cabeceras, cuerpo, self._timeout)
+            except Exception as exc:  # red, DNS, TLS, tiempo agotado
+                ultimo = ErrorEnvio(_limpiar(f"red: {type(exc).__name__}", self._llave), None, True)
+            else:
+                if 200 <= r.estado < 300:
+                    try:
+                        return str(json.loads(r.cuerpo or b"{}").get("id", "")), intento
+                    except ValueError:
+                        return "", intento
+                reintentable = r.estado == 429 or r.estado >= 500
+                ultimo = ErrorEnvio(f"resend respondió {r.estado}", r.estado, reintentable)
+                if not reintentable:
+                    break
+            if intento < self.intentos:
+                self._esperar(self._espera(intento, r))
+        assert ultimo is not None
+        raise ultimo
+
+    @staticmethod
+    def _espera(intento: int, r: Respuesta | None) -> float:
+        if r is not None and r.estado == 429:
+            try:
+                return min(float(r.cabeceras.get("retry-after", "1")), 5.0)
+            except ValueError:
+                return 1.0
+        return min(0.5 * 2 ** (intento - 1), 4.0) + random.uniform(0, 0.25)
+
+
+# ---- mensaje, clasificación y forma visual mínima ---------------------------------------------------------------
+
+CODIGO_INGRESO = "codigo_ingreso"
+AVISO = "aviso"
+
+_RE_CODIGO = re.compile(r"\b(?:c[oó]digo)\b.*\b\d{6}\b", re.IGNORECASE | re.DOTALL)
+
+
+def clasificar(asunto: str, cuerpo: str) -> str:
+    """`codigo_ingreso` si el mensaje lleva un código de un solo uso (ingreso a apps o al panel), si no `aviso`.
+
+    El núcleo todavía no dice el tipo al llamar (pedido N2 en infra/PEDIDOS.md); mientras tanto se reconoce por
+    la forma del texto, que el núcleo fija en acceso/servicio.py y acceso/panel.py.
+    """
+    return CODIGO_INGRESO if _RE_CODIGO.search(f"{asunto}\n{cuerpo}") else AVISO
+
+
+@dataclass
+class Mensaje:
+    canal: str
+    destino: str
+    asunto: str
+    cuerpo: str
+    tipo: str = AVISO
+    plantilla: str = "generico"
+    html: str | None = None
+    datos: dict[str, Any] = field(default_factory=dict)
+
+
+def envolver_html(asunto: str, texto: str, pie: str | None = None) -> str:
+    """Correo sobrio con la marca: sin imágenes remotas ni rastreadores; todo el texto escapado."""
+    parrafos = "".join(
+        f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>'
+        for p in texto.split("\n\n")
+        if p.strip()
+    )
+    pie = pie or "Clover · Rifas legales en Colombia. Este correo es automático; no lo respondas con datos personales."
+    return (
+        '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+        f'<meta name="viewport" content="width=device-width"><title>{html.escape(asunto)}</title></head>'
+        '<body style="margin:0;background:#f5f5f2;font-family:Helvetica,Arial,sans-serif;color:#1d1d1b">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+        '<table role="presentation" width="560" cellpadding="0" cellspacing="0" '
+        'style="max-width:560px;width:100%;background:#ffffff;margin:24px 0;border-radius:12px">'
+        '<tr><td style="padding:24px 28px 8px;font-size:20px;font-weight:700;color:#0f6b3a">Clover</td></tr>'
+        f'<tr><td style="padding:8px 28px 8px;font-size:15px">{parrafos}</td></tr>'
+        f'<tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b6b66">{html.escape(pie)}</td></tr>'
+        "</table></td></tr></table></body></html>"
+    )
+
+
+# ---- política (la registra el módulo `piloto`) ---------------------------------------------------------------
+
+
+@dataclass
+class Decision:
+    accion: str  # enviar | omitir | encolar
+    motivo: str = ""
+
+
+class Politica(Protocol):
+    def decidir(self, db: Session, mensaje: Mensaje) -> Decision:
+        """Puede lanzar ErrorClover (p. ej. tope diario alcanzado al pedir un código)."""
+
+    def preparar(self, db: Session, mensaje: Mensaje) -> Mensaje:
+        """Aplica la plantilla (asunto, texto y HTML)."""
+
+    def encolar(self, db: Session, mensaje: Mensaje) -> None: ...
+
+    def registrar(
+        self, db: Session, mensaje: Mensaje, estado: str, motivo: str = "", proveedor_id: str = "", intentos: int = 0
+    ) -> None: ...
+
+    def relleno(self) -> None:
+        """Espera parecida a un envío real cuando se omite un código (para que el tiempo no delate la lista)."""
+
+
+_politica: list[Politica] = []
+
+
+def registrar_politica(politica: Politica | None) -> None:
+    _politica.clear()
+    if politica is not None:
+        _politica.append(politica)
+
+
+def politica_actual() -> Politica | None:
+    return _politica[0] if _politica else None
+
+
+# ---- notificador -------------------------------------------------------------------------------------------------
+
+
+class NotificadorCorreo:
+    def __init__(self, cliente: ClienteResend, config: ConfigCorreo) -> None:
+        self.cliente = cliente
+        self.config = config
+
+    def enviar(self, db: Session, canal: str, destino: str, asunto: str, cuerpo: str) -> None:
+        if canal == "celular":
+            raise ErrorClover("INGRESO_SOLO_CORREO", "Por ahora el ingreso es solo con correo.", 422)
+        tipo = clasificar(asunto, cuerpo) if canal == "correo" else AVISO
+        mensaje = Mensaje(canal=canal, destino=(destino or "").strip().lower(), asunto=asunto, cuerpo=cuerpo, tipo=tipo)
+        politica = politica_actual()
+        if canal != "correo" or not mensaje.destino:
+            log.info("correo_omitido", motivo="sin_canal_de_correo", canal=canal)
+            if politica is not None:
+                politica.registrar(db, mensaje, "omitido", "sin_canal_de_correo")
+            return
+        if politica is None:
+            if self.config.piloto_cerrado and tipo == CODIGO_INGRESO:
+                log.error("correo_sin_politica_piloto")
+                raise ErrorClover(
+                    "PILOTO_NO_CONFIGURADO", "Todavía no podemos enviar códigos. Inténtalo más tarde.", 503
+                )
+            self._enviar_directo(db, mensaje, None)
+            return
+        decision = politica.decidir(db, mensaje)  # puede lanzar TOPE_DIARIO_CORREOS (igual para todos)
+        if decision.accion == "omitir":
+            politica.registrar(db, mensaje, "omitido", decision.motivo)
+            if tipo == CODIGO_INGRESO:
+                politica.relleno()
+            return
+        if decision.accion == "encolar":
+            politica.encolar(db, mensaje)
+            return
+        self._enviar_directo(db, politica.preparar(db, mensaje), politica)
+
+    def _enviar_directo(self, db: Session, mensaje: Mensaje, politica: Politica | None) -> None:
+        html_ = mensaje.html or envolver_html(mensaje.asunto, mensaje.cuerpo)
+        try:
+            proveedor_id, intentos = self.cliente.enviar(
+                self.config.correo_remitente,
+                mensaje.destino,
+                mensaje.asunto,
+                mensaje.cuerpo,
+                html_,
+                responder_a=self.config.correo_responder_a or None,
+                etiquetas={"tipo": mensaje.tipo},
+            )
+        except ErrorEnvio as e:
+            log.warning("correo_no_enviado", tipo=mensaje.tipo, motivo=e.motivo, estado=e.estado)
+            if politica is not None:
+                politica.registrar(db, mensaje, "fallido", e.motivo, intentos=self.cliente.intentos)
+            if mensaje.tipo == CODIGO_INGRESO:
+                raise ErrorClover(
+                    "CORREO_NO_ENVIADO", "No pudimos enviarte el código. Inténtalo de nuevo en un momento.", 503
+                ) from None
+            return
+        log.info("correo_enviado", tipo=mensaje.tipo, intentos=intentos)
+        if politica is not None:
+            politica.registrar(db, mensaje, "enviado", proveedor_id=proveedor_id, intentos=intentos)
+
+
+@lru_cache
+def _cliente() -> ClienteResend:
+    c = config_correo()
+    return ClienteResend(
+        c.resend_api_key.get_secret_value(),
+        c.resend_url,
+        timeout=c.correo_timeout_segundos,
+        intentos=c.correo_reintentos,
+    )
+
+
+def notificador_correo() -> NotificadorCorreo:
+    """Lo que el núcleo devuelve en `notificador()` cuando `CLOVER_NOTIFICADOR=correo` (pedido N2)."""
+    c = config_correo()
+    faltan = c.faltantes()
+    if faltan:
+        raise ErrorClover("NOTIFICADOR_NO_CONFIGURADO", "Todavía no podemos enviar correos. Inténtalo más tarde.", 503)
+    return NotificadorCorreo(_cliente(), c)

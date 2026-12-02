@@ -17,7 +17,7 @@ Reglas:
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -75,7 +75,13 @@ def estado_efectivo(db: Session, s: Sancion, ahora: datetime | None = None) -> s
 def _efecto_de(db: Session, s: Sancion, ahora: datetime) -> Efecto | None:
     if s.estado == EstadoSancion.POR_APROBAR:
         if s.tipo == TipoSancion.EXPULSION and _aprobacion_pendiente(db, s.aprobacion_id):
-            return Efecto(s, "suspension_preventiva", None)
+            # La suspensión preventiva tiene tope: si nadie da la segunda aprobación a tiempo, deja de regir
+            # (una sola persona no puede dejar a alguien sin escribir indefinidamente).
+            from app.modulos.social_mensajes import reglas
+
+            tope = s.creada_en + timedelta(hours=int(reglas.parametro(db, "expulsion_preventiva_horas")))
+            if ahora < tope:
+                return Efecto(s, "suspension_preventiva", tope)
         return None
     if s.estado != EstadoSancion.VIGENTE:
         return None
@@ -149,7 +155,11 @@ def error_por_efecto(ef: Efecto) -> ErrorClover:
         f"Tu cuenta está suspendida hasta el {_fecha(ef.hasta)}. Mientras tanto no puedes escribir, publicar ni "
         "entrar a grupos. Tus boletos siguen vigentes.",
         403,
-        detalles={"sancion": ef.sancion.codigo, "hasta": ef.hasta, "preventiva": False},
+        detalles={
+            "sancion": ef.sancion.codigo,
+            "hasta": ef.hasta.isoformat() if ef.hasta else None,
+            "preventiva": False,
+        },
     )
 
 

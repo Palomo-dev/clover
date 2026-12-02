@@ -12,7 +12,7 @@ Toda escritura valida la máquina MAQUINA_ENTREGA, deja bitácora y hace commit 
 """
 
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -27,7 +27,7 @@ from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.dinero_entrega import comun
+from app.modulos.dinero_entrega import comun, premio
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     IDENTIDAD_RESUELTA,
@@ -49,14 +49,16 @@ from app.modulos.sorteos.modelos import EstadoSorteo, Sorteo
 E = EstadoEntrega
 V = ResultadoVerificacion
 
-# Propósitos de archivo que acepta cada documento. Los «_entrega» los pide INTEGRAR.md; mientras no existan,
-# sirven los que ya hay.
+# Propósitos de archivo que acepta cada documento (los «_entrega» y «declaracion_jurada» los registra este módulo).
 PROPOSITOS_IDENTIDAD = {"identidad"}
-PROPOSITOS_ACTA = {"foto_entrega", "acta_entrega", "evidencia"}
-PROPOSITOS_DECLARACION = {"declaracion_jurada", "evidencia"}
+# A-13 (RQ-146): los documentos van solo en PDF. Fotos y firmas son imágenes (`foto_entrega`); la tarjeta de
+# propiedad es un documento (`acta_entrega`, solo PDF); la declaración jurada, `declaracion_jurada` (solo PDF).
+PROPOSITOS_FOTO_ACTA = {"foto_entrega"}
+PROPOSITOS_DOCUMENTO_ACTA = {"acta_entrega"}
+PROPOSITOS_DECLARACION = {"declaracion_jurada"}
 
 ESTADOS_CON_GANADOR = {EstadoRifa.SORTEADA, EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA}
-ESTADOS_FINALES = {E.CERRADA, E.ANULADA}
+ESTADOS_FINALES = {E.CERRADA, E.ANULADA, E.PRESCRITA}
 ENVIO = "Por cuenta del rifador, sin costo para ti"
 AVISO_ANTIFRAUDE = (
     "Reclamar tu premio no tiene costo. Nadie de Clover ni el rifador te va a pedir dinero para entregártelo."
@@ -138,8 +140,8 @@ def asegurar_entrega(db: Session, rifa: Rifa) -> Entrega | None:
     boleto = db.get(Boleto, sorteo.boleto_ganador_id)
     if boleto is None:
         return None
-    params = catalogo.parametros(db)
     confirmado = sorteo.confirmado_en
+    plazo = premio.plazo_reclamo(db, sorteo.fecha_sorteo)  # A-02: desde la fecha del sorteo
     entrega = Entrega(
         id=uuid.uuid4(),
         rifa_id=rifa.id,
@@ -149,14 +151,16 @@ def asegurar_entrega(db: Session, rifa: Rifa) -> Entrega | None:
         rifador_id=rifa.rifador_id,
         estado=E.IDENTIDAD_PENDIENTE,
         confirmado_en=confirmado,
-        plazo_reclamo=_fin_del_dia(confirmado + timedelta(days=params.plazo_reclamo_premio_dias)),
-        vence_en=_fin_del_dia(confirmado + timedelta(days=params.plazo_entrega_dias)),
+        plazo_reclamo=plazo,
+        # Mientras el ganador no reclame, la fecha límite es la del reclamo; al reclamar corre la del rifador.
+        vence_en=plazo,
         declaracion_estado=EstadoDeclaracion.PENDIENTE,
         propuestas=0,
     )
     db.add(entrega)
     db.flush()
     db.refresh(entrega)
+    codigo = premio.nuevo_codigo(entrega)  # A-18
     auditoria.registrar(
         db,
         "entrega.creada",
@@ -176,7 +180,16 @@ def asegurar_entrega(db: Session, rifa: Rifa) -> Entrega | None:
         f"¡Ganaste la rifa {rifa.codigo}!",
         f"Tu boleto ganó {rifa.nombre_premio}. Tienes hasta el {comun.fecha_txt(entrega.plazo_reclamo.date())} para "
         "reclamarlo en tres pasos: 1. Verifica tu identidad. 2. Coordina la entrega. 3. Firma la declaración jurada. "
+        f"Tu código de verificación es {codigo}: dáselo a quien te entregue el premio y a nadie más. "
         + AVISO_ANTIFRAUDE,
+    )
+    _avisar(
+        db,
+        entrega.rifador_id,
+        f"Tu rifa {rifa.codigo} tiene ganador",
+        f"El boleto N.º {_numero(db, rifa, boleto.numero)} ganó {rifa.nombre_premio}. El ganador tiene hasta el "
+        f"{comun.fecha_txt(entrega.plazo_reclamo.date())} para reclamarlo. Al entregar el premio, pídele su código de "
+        "verificación: sin él no se registra la entrega.",
     )
     return entrega
 
@@ -192,11 +205,6 @@ def _avisar(db: Session, usuario_id: uuid.UUID, asunto: str, cuerpo: str) -> Non
     if destino:
         with contextlib.suppress(ErrorClover):
             notificador().enviar(db, "correo" if u and u.correo else "sms", destino, asunto, cuerpo)
-
-
-def _fin_del_dia(instante: datetime) -> datetime:
-    dia = instante.astimezone(reloj.ZONA_NEGOCIO).date()
-    return datetime.combine(dia, time(23, 59), tzinfo=reloj.ZONA_NEGOCIO)
 
 
 def entrega_de_rifa(db: Session, codigo: str, bloquear: bool = False) -> Entrega | None:
@@ -245,10 +253,6 @@ def _no_pausada(entrega: Entrega) -> None:
         )
 
 
-def _vencida_para_ganador(entrega: Entrega, ahora: datetime) -> bool:
-    return entrega.estado not in IDENTIDAD_RESUELTA and ahora > entrega.plazo_reclamo
-
-
 # ---- C13 · Verificación del ganador -----------------------------------------------------------------
 
 
@@ -256,7 +260,7 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
     entrega = _de_ganador(db, usuario, boleto_id, bloquear=True)
     _no_pausada(entrega)
     ahora = reloj.ahora()
-    if _vencida_para_ganador(entrega, ahora):
+    if entrega.estado == E.PRESCRITA or premio.sin_reclamar_a_tiempo(entrega, ahora):
         raise Conflicto(
             "PLAZO_VENCIDO",
             f"El plazo para reclamar venció el {comun.fecha_txt(entrega.plazo_reclamo.date())}. "
@@ -289,6 +293,7 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
         )
         db.add(ver)
         entrega.identidad_modalidad = "en_persona"
+        entrega.vence_en = premio.plazo_entrega(db, ahora)
         _cambiar(db, entrega, E.POR_COORDINAR, usuario, {"verificacion": "en_persona"})
         db.commit()
         return reclamo(db, usuario, boleto_id)
@@ -358,6 +363,7 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
 def _aprobar_identidad(db: Session, entrega: Entrega, actor: Any, modalidad: str) -> None:
     entrega.identidad_verificada_en = reloj.ahora()
     entrega.identidad_modalidad = modalidad
+    entrega.vence_en = premio.plazo_entrega(db, entrega.identidad_verificada_en)
     _cambiar(db, entrega, E.POR_COORDINAR, actor, {"verificacion": modalidad})
     eventos.publicar(
         db, "entrega.ganador_verificado", {"rifa_codigo": _rifa(db, entrega).codigo, "entrega": entrega.codigo}
@@ -586,6 +592,9 @@ def registrar_acta(db: Session, rifador: Usuario, codigo: str, datos: dict[str, 
         faltan.append("La foto con el ganador necesita su autorización.")
     if entrega.identidad_modalidad == "en_persona" and not datos.get("cedula_vista_en_persona"):
         faltan.append("Confirma que viste la cédula original del ganador.")
+    pide_codigo = entrega.codigo_validado_en is None  # A-18: una vez validado, una corrección no lo vuelve a pedir
+    if pide_codigo and not (datos.get("codigo_verificacion") or "").strip():
+        faltan.append("Escribe el código de verificación que te da el ganador.")
     if faltan:
         raise ErrorClover(
             "ACTA_INCOMPLETA",
@@ -594,14 +603,15 @@ def registrar_acta(db: Session, rifador: Usuario, codigo: str, datos: dict[str, 
             422,
             detalles={"faltan": faltan},
         )
-    for clave in (
-        "foto_premio_ref",
-        "foto_con_ganador_ref",
-        "tarjeta_propiedad_ref",
-        "firma_entrega_ref",
-        "firma_recibe_ref",
-    ):
-        archivos.validar_referencia(db, datos.get(clave), rifador.id, PROPOSITOS_ACTA)
+    for clave in ("foto_premio_ref", "foto_con_ganador_ref", "firma_entrega_ref", "firma_recibe_ref"):
+        archivos.validar_referencia(db, datos.get(clave), rifador.id, PROPOSITOS_FOTO_ACTA)
+    archivos.validar_referencia(db, datos.get("tarjeta_propiedad_ref"), rifador.id, PROPOSITOS_DOCUMENTO_ACTA)
+    if pide_codigo:
+        try:
+            premio.exigir_codigo(db, entrega, datos.get("codigo_verificacion"))
+        except ErrorClover:
+            db.commit()  # el intento fallido queda contado
+            raise
     ahora = reloj.ahora()
     for anterior in db.scalars(select(Acta).where(Acta.entrega_id == entrega.id, Acta.vigente.is_(True))):
         anterior.vigente = False
@@ -635,10 +645,22 @@ def registrar_acta(db: Session, rifador: Usuario, codigo: str, datos: dict[str, 
     )
     db.add(acta)
     entrega.acta_registrada_en = ahora
+    nuevo_plazo = entrega.declaracion_vence_en is None
+    if nuevo_plazo:  # A-19: el plazo corre desde la (primera) entrega del premio; una corrección no lo mueve
+        entrega.declaracion_vence_en = premio.plazo_declaracion(db, acta.entregado_en)
     db.flush()
     db.refresh(acta)
     _cambiar(db, entrega, E.ACTA_POR_REVISAR, rifador, {"acta": acta.numero})
     eventos.publicar(db, "entrega.acta_registrada", {"rifa_codigo": rifa.codigo, "entrega": entrega.codigo})
+    if nuevo_plazo and entrega.declaracion_estado != EstadoDeclaracion.RECIBIDA:
+        _avisar(
+            db,
+            entrega.rifador_id,
+            f"Declaración jurada de la rifa {rifa.codigo}",
+            "Registraste la entrega del premio. Tienes hasta el "
+            f"{comun.fecha_txt(entrega.declaracion_vence_en)} para subir en PDF la declaración jurada del ganador. "
+            "Si no la presentas a tiempo, no podrás tramitar nuevas rifas.",
+        )
     db.commit()
     return vista_rifador(db, rifador, codigo)
 
@@ -674,6 +696,29 @@ def subir_declaracion_rifador(db: Session, rifador: Usuario, codigo: str, ref: s
     _subir_declaracion(db, entrega, rifador, ref)
     db.commit()
     return vista_rifador(db, rifador, codigo)
+
+
+def generar_codigo(db: Session, usuario: Usuario, boleto_id: uuid.UUID) -> dict[str, Any]:
+    """A-18 · C12: el ganador pide un código nuevo. Se muestra UNA vez (y va al correo); el anterior deja de servir."""
+    entrega = _de_ganador(db, usuario, boleto_id, bloquear=True)
+    if entrega.estado in ESTADOS_FINALES or premio.sin_reclamar_a_tiempo(entrega, reloj.ahora()):
+        raise Conflicto("CODIGO_NO_DISPONIBLE", "Este premio ya no necesita código: está entregado o prescrito.")
+    if entrega.codigo_validado_en is not None:
+        raise Conflicto("CODIGO_YA_USADO", "Ya entregaste tu código al recibir el premio.")
+    codigo = premio.nuevo_codigo(entrega)
+    rifa = _rifa(db, entrega)
+    auditoria.registrar(db, "entrega.codigo_generado", "entrega", entrega.codigo, usuario, {"rifa": rifa.codigo})
+    _avisar(
+        db,
+        usuario.id,
+        f"Tu nuevo código para reclamar el premio de {rifa.codigo}",
+        f"Tu código de verificación es {codigo}. El anterior ya no sirve. Dáselo solo a quien te entregue el premio.",
+    )
+    db.commit()
+    salida = reclamo(db, usuario, boleto_id)
+    salida["codigo"] = codigo
+    salida["mensaje"] = "Este es tu código nuevo. También te lo enviamos al correo; el anterior ya no sirve."
+    return salida
 
 
 def confirmar_recibido(db: Session, usuario: Usuario, boleto_id: uuid.UUID, confirmo: bool) -> dict[str, Any]:
@@ -883,6 +928,26 @@ class ImplementacionEntregas:
         entrega = _activa(db, rifa.id)
         return entrega.estado if entrega else None
 
+    def declaraciones_vencidas(self, db: Session, rifador_id: uuid.UUID) -> list[str]:
+        """A-19 (RQ-144): rifas del rifador con la declaración jurada vencida y sin presentar. Si la lista no está
+        vacía, el núcleo no le deja tramitar rifas nuevas (pedido en INTEGRAR.md)."""
+        return declaraciones_vencidas(db, rifador_id)
+
+
+def declaraciones_vencidas(db: Session, rifador_id: uuid.UUID) -> list[str]:
+    filas = db.scalars(
+        select(Rifa.codigo)
+        .join(Entrega, Entrega.rifa_id == Rifa.id)
+        .where(
+            Entrega.rifador_id == rifador_id,
+            Entrega.declaracion_vencida_en.is_not(None),
+            Entrega.declaracion_estado != EstadoDeclaracion.RECIBIDA,
+            Entrega.estado != E.ANULADA,
+        )
+        .order_by(Rifa.codigo)
+    )
+    return list(filas)
+
 
 # ---- Trabajos en segundo plano --------------------------------------------------------------------
 
@@ -908,33 +973,117 @@ def trabajo_crear_entregas(db: Session) -> int:
     return hechas
 
 
-def trabajo_vencer_entregas(db: Session) -> int:
-    ahora = reloj.ahora()
-    vencidas = 0
-    candidatas = db.scalars(
-        select(Entrega)
-        .where(
-            Entrega.estado.not_in([E.CERRADA, E.ANULADA]),
-            Entrega.vencida_en.is_(None),
-            Entrega.pausada_en.is_(None),
-            or_(Entrega.vence_en <= ahora, Entrega.plazo_reclamo <= ahora),
+def _recalcular_plazo(db: Session, entrega: Entrega) -> None:
+    """Aplica el plazo vigente de reclamo (A-02) a una entrega aún sin reclamar: si el parámetro cambió (de 30 días a
+    un año), las entregas abiertas toman el nuevo plazo, igual que el código de verificación."""
+    sorteo = db.get(Sorteo, entrega.sorteo_id)
+    if sorteo is None:
+        return
+    plazo = premio.plazo_reclamo(db, sorteo.fecha_sorteo)
+    if plazo != entrega.plazo_reclamo:
+        auditoria.registrar(
+            db,
+            "entrega.plazo_reclamo_actualizado",
+            "entrega",
+            entrega.codigo,
+            None,
+            {"antes": iso(entrega.plazo_reclamo), "despues": iso(plazo)},
         )
+        entrega.plazo_reclamo = plazo
+        if entrega.codigo_validado_en is None:
+            entrega.codigo_vence_en = plazo
+        if entrega.estado in premio.SIN_RECLAMO | {E.IDENTIDAD_EN_REVISION}:
+            entrega.vence_en = plazo
+
+
+def prescribir(db: Session, entrega: Entrega) -> None:
+    """A-17 (RQ-140): venció el plazo sin reclamo. El premio queda «prescrito»; no hace commit."""
+    rifa = _rifa(db, entrega)
+    entrega.prescrita_en = reloj.ahora()
+    _cambiar(db, entrega, E.PRESCRITA, None, {"plazo_reclamo": iso(entrega.plazo_reclamo)})
+    eventos.publicar(
+        db,
+        "entrega.prescrita",
+        {
+            "rifa_codigo": rifa.codigo,
+            "entrega": entrega.codigo,
+            "ganador_id": str(entrega.ganador_id),
+            "rifador_id": str(entrega.rifador_id),
+        },
+    )
+    fecha = comun.fecha_txt(entrega.plazo_reclamo.date())
+    _avisar(
+        db,
+        entrega.ganador_id,
+        f"Tu premio de la rifa {rifa.codigo} prescribió",
+        f"El plazo para reclamar {rifa.nombre_premio} venció el {fecha} y el premio quedó prescrito.",
+    )
+    _avisar(
+        db,
+        entrega.rifador_id,
+        f"El premio de la rifa {rifa.codigo} prescribió",
+        f"El ganador no lo reclamó antes del {fecha}. El premio quedó prescrito: Clover te indicará cómo seguir "
+        "según la ley.",
+    )
+
+
+def trabajo_vencer_entregas(db: Session) -> int:
+    """Plazos de la entrega. Idempotente; cuenta lo que cambió:
+    - sin reclamar y vencido el plazo de reclamo → prescrita (A-17);
+    - reclamada y vencido el plazo del rifador → marca «vencida» (A8);
+    - acta registrada sin declaración y vencido su plazo → marca «declaración vencida» (A-19)."""
+    ahora = reloj.ahora()
+    cambios = 0
+    abiertas = db.scalars(
+        select(Entrega)
+        .where(Entrega.estado.not_in([E.CERRADA, E.ANULADA, E.PRESCRITA]), Entrega.pausada_en.is_(None))
         .with_for_update(skip_locked=True)
     ).all()
-    for entrega in candidatas:
-        if entrega.vence_en > ahora and not _vencida_para_ganador(entrega, ahora):
+    for entrega in abiertas:
+        if entrega.estado in premio.SIN_RECLAMO | {E.IDENTIDAD_EN_REVISION}:
+            _recalcular_plazo(db, entrega)
+        rifa = _rifa(db, entrega)
+        if premio.sin_reclamar_a_tiempo(entrega, ahora):
+            prescribir(db, entrega)
+            cambios += 1
             continue
-        entrega.vencida_en = ahora
-        cual = "reclamo" if _vencida_para_ganador(entrega, ahora) else "entrega"
-        auditoria.registrar(
-            db, "entrega.vencida", "entrega", entrega.codigo, None, {"rifa": _rifa(db, entrega).codigo, "plazo": cual}
+        if entrega.estado in IDENTIDAD_RESUELTA and entrega.vencida_en is None and entrega.vence_en <= ahora:
+            entrega.vencida_en = ahora
+            auditoria.registrar(
+                db, "entrega.vencida", "entrega", entrega.codigo, None, {"rifa": rifa.codigo, "plazo": "entrega"}
+            )
+            eventos.publicar(
+                db, "entrega.vencida", {"rifa_codigo": rifa.codigo, "entrega": entrega.codigo, "plazo": "entrega"}
+            )
+            cambios += 1
+    con_plazo = db.scalars(
+        select(Entrega).where(
+            Entrega.declaracion_vence_en.is_not(None),
+            Entrega.declaracion_vence_en <= ahora,
+            Entrega.declaracion_vencida_en.is_(None),
+            Entrega.declaracion_estado != EstadoDeclaracion.RECIBIDA,
+            Entrega.estado != E.ANULADA,
         )
+    ).all()
+    for entrega in con_plazo:
+        rifa = _rifa(db, entrega)
+        entrega.declaracion_vencida_en = ahora
+        auditoria.registrar(db, "entrega.declaracion_vencida", "entrega", entrega.codigo, None, {"rifa": rifa.codigo})
         eventos.publicar(
-            db, "entrega.vencida", {"rifa_codigo": _rifa(db, entrega).codigo, "entrega": entrega.codigo, "plazo": cual}
+            db,
+            "entrega.declaracion_vencida",
+            {"rifa_codigo": rifa.codigo, "entrega": entrega.codigo, "rifador_id": str(entrega.rifador_id)},
         )
-        vencidas += 1
+        _avisar(
+            db,
+            entrega.rifador_id,
+            f"Venció el plazo de la declaración jurada de {rifa.codigo}",
+            "No recibimos la declaración jurada del ganador a tiempo. Mientras no la presentes, no puedes tramitar "
+            "nuevas rifas.",
+        )
+        cambios += 1
     db.commit()
-    return vencidas
+    return cambios
 
 
 def trabajo_purgar_identidad(db: Session) -> int:
@@ -945,8 +1094,7 @@ def trabajo_purgar_identidad(db: Session) -> int:
         select(VerificacionGanador)
         .join(Entrega, Entrega.id == VerificacionGanador.entrega_id)
         .where(
-            Entrega.cerrada_en.is_not(None),
-            Entrega.cerrada_en <= limite,
+            or_(Entrega.cerrada_en <= limite, Entrega.prescrita_en <= limite),
             VerificacionGanador.datos_purgados_en.is_(None),
         )
     ).all()
@@ -1042,7 +1190,9 @@ def _variante(entrega: Entrega, ahora: datetime) -> str:
         entrega.recibido_confirmado_en and entrega.declaracion_estado == EstadoDeclaracion.RECIBIDA
     ):
         return "completo"
-    if entrega.vencida_en is not None or _vencida_para_ganador(entrega, ahora):
+    # «vencido» es el del ganador: no reclamó a tiempo (prescrito). Si el atrasado es el rifador, el ganador no
+    # lo ve así.
+    if entrega.estado == E.PRESCRITA or premio.sin_reclamar_a_tiempo(entrega, ahora):
         return "vencido"
     return {
         E.IDENTIDAD_PENDIENTE: "inicial",
@@ -1087,6 +1237,7 @@ def reclamo(db: Session, usuario: Usuario, boleto_id: uuid.UUID) -> dict[str, An
         },
         "titular": {"nombre": boleto.titular_nombre, "documento_ultimos4": _ultimos4_titular(db, boleto)},
         "estado": entrega.estado,
+        "estado_premio": premio.estado_premio(entrega, acta),
         "variante": _variante(entrega, ahora),
         "plazo": iso(entrega.plazo_reclamo),
         "dias_restantes": max(dias, 0),
@@ -1116,6 +1267,10 @@ def reclamo(db: Session, usuario: Usuario, boleto_id: uuid.UUID) -> dict[str, An
             "estado": entrega.declaracion_estado,
             "subida_en": iso(entrega.declaracion_subida_en),
             "nota": entrega.declaracion_nota,
+        },
+        "codigo_verificacion": {
+            **premio.codigo_publico(db, entrega),
+            "ayuda": "Dáselo solo a quien te entregue el premio. Si no lo encuentras en tu correo, pide uno nuevo.",
         },
         "franjas": _franjas(db),
         "aviso": AVISO_ANTIFRAUDE,
@@ -1153,6 +1308,8 @@ def mis_premios(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
 
 def _paso_rifador(entrega: Entrega) -> tuple[str, str, str]:
     """(paso, subestado, estado visible de R16)."""
+    if entrega.estado == E.PRESCRITA:
+        return "coordinar", "prescrito", "Prescrito"
     if entrega.estado == E.CERRADA:
         return "validacion", "validada", "Validada"
     if entrega.estado == E.ACTA_POR_REVISAR:
@@ -1195,6 +1352,10 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
         "pausada": entrega.pausada_en is not None,
         "vence": iso(entrega.vence_en),
         "vencida": entrega.vencida_en is not None,
+        "estado_premio": premio.estado_premio(entrega, acta),
+        "plazo_reclamo": iso(entrega.plazo_reclamo),
+        "pide_codigo_verificacion": entrega.codigo_validado_en is None,
+        "codigo_validado_en": iso(entrega.codigo_validado_en),
         "ganador": {
             "nombre_completo": boleto.titular_nombre if verificado else None,
             "nombre_publico": boleto.titular_nombre_publico,
@@ -1218,6 +1379,11 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
             if entrega.declaracion_estado == EstadoDeclaracion.RECIBIDA
             else "Pendiente: la firma desde su app",
             "subida_en": iso(entrega.declaracion_subida_en),
+            "vence": iso(entrega.declaracion_vence_en),
+            "vencida": entrega.declaracion_vencida_en is not None,
+            "aviso": "Si la declaración jurada no se presenta a tiempo, no podrás tramitar nuevas rifas."
+            if entrega.declaracion_vence_en is not None and entrega.declaracion_estado != EstadoDeclaracion.RECIBIDA
+            else None,
         },
         "correccion": {
             "motivo_codigo": entrega.correccion_motivo_codigo,
@@ -1258,6 +1424,8 @@ def _acta_dict(acta: Acta | None) -> dict[str, Any] | None:
 def estado_panel(entrega: Entrega | None) -> str:
     if entrega is None:
         return "esperando_resultado"
+    if entrega.estado == E.PRESCRITA:
+        return "prescrito"
     if entrega.estado == E.CERRADA:
         return "cerrada"
     if entrega.vencida_en is not None:
@@ -1280,7 +1448,9 @@ TEXTO_ESTADO_PANEL = {
     "correccion_pedida": "Corrección pedida",
     "vencida": "Vencida",
     "cerrada": "Premio entregado",
+    "prescrito": "Prescrito",
 }
+FINALES_PANEL = {"cerrada", "prescrito"}
 
 
 def _rifa_breve(db: Session, rifa: Rifa) -> dict[str, Any]:
@@ -1319,6 +1489,15 @@ def _fila(db: Session, rifa: Rifa, entrega: Entrega | None) -> dict[str, Any]:
         "pausada": bool(entrega and entrega.pausada_en),
         "cerrada": iso(entrega.cerrada_en) if entrega else None,
         "desembolso": desembolsos.resumen_para_entrega(db, rifa) if entrega else None,
+        "estado_premio": premio.estado_premio(entrega, _acta_vigente(db, entrega)) if entrega else None,
+        "plazo_reclamo": iso(entrega.plazo_reclamo) if entrega else None,
+        "declaracion": {
+            "estado": entrega.declaracion_estado,
+            "vence": iso(entrega.declaracion_vence_en),
+            "vencida": entrega.declaracion_vencida_en is not None,
+        }
+        if entrega
+        else None,
     }
 
 
@@ -1330,6 +1509,7 @@ def listar_panel(
     q: str | None = None,
     loteria: str | None = None,
     rifador: str | None = None,
+    estado_premio: str | None = None,
 ) -> dict[str, Any]:
     trabajo_crear_entregas(db)
     entregas = {e.rifa_id: e for e in db.scalars(select(Entrega).where(Entrega.estado != E.ANULADA))}
@@ -1350,11 +1530,15 @@ def listar_panel(
     for rifa in db.scalars(rifas_q):
         entrega = entregas.get(rifa.id)
         estado = estado_panel(entrega)
-        if pestana == "pendientes" and estado == "cerrada":
+        if pestana == "pendientes" and estado in FINALES_PANEL:
             continue
-        if pestana == "cerradas" and estado != "cerrada":
+        if pestana == "cerradas" and estado not in FINALES_PANEL:
             continue
         if vencidas and estado != "vencida":
+            continue
+        if estado_premio and (
+            entrega is None or premio.estado_premio(entrega, _acta_vigente(db, entrega))["codigo"] != estado_premio
+        ):
             continue
         filas.append((rifa, entrega, estado))
     lejos = datetime.max.replace(tzinfo=reloj.ZONA_NEGOCIO)
@@ -1362,11 +1546,19 @@ def listar_panel(
     total = len(filas)
     pagina = [_fila(db, r, e) for r, e, _ in filas[pag.desde : pag.desde + pag.por_pagina]]
     todas = [estado_panel(e) for e in entregas.values()]
+    dias = catalogo.parametros(db).plazo_entrega_dias
     resumen = {
-        "pendientes": sum(1 for s in todas if s != "cerrada"),
+        "pendientes": sum(1 for s in todas if s not in FINALES_PANEL),
         "vencidas": sum(1 for s in todas if s == "vencida"),
-        "plazo_dias": catalogo.parametros(db).plazo_entrega_dias,
-        "plazo_texto": f"Plazo: {catalogo.parametros(db).plazo_entrega_dias} días desde la confirmación del sorteo",
+        "prescritas": sum(1 for s in todas if s == "prescrito"),
+        "declaraciones_vencidas": sum(
+            1
+            for e in entregas.values()
+            if e.declaracion_vencida_en is not None and e.declaracion_estado != EstadoDeclaracion.RECIBIDA
+        ),
+        "plazo_dias": dias,
+        "plazo_texto": f"Plazo: {dias} días desde que el ganador reclama; el ganador reclama hasta el plazo legal "
+        "contado desde el sorteo",
     }
     return {"resumen": resumen, "filas": pagina, "total": total}
 
@@ -1525,3 +1717,48 @@ def exigir_panel_escritura(db: Session, actor: Usuario, permiso: str) -> None:
         raise permisos.error_solo_lectura()
     if not permisos.puede(db, actor, permiso):
         raise SinPermiso()
+
+
+# ---- A-17 · Reporte «Premios por tiquete» (RQ-269) -------------------------------------------------------------
+
+
+def reporte_premios(db: Session, desde: date | None = None, hasta: date | None = None) -> list[dict[str, Any]]:
+    """Una fila por premio con ganador vendido, con su estado «Pagado / Por pagar / Prescrito» y fecha de pago.
+    Filtra por la fecha del sorteo (zona de Bogotá)."""
+    from app.modulos.sorteos.modelos import CapturaResultado
+
+    trabajo_crear_entregas(db)
+    filas = []
+    for entrega in db.scalars(select(Entrega).where(Entrega.estado != E.ANULADA)):
+        sorteo = db.get(Sorteo, entrega.sorteo_id)
+        if sorteo is None:
+            continue
+        dia = sorteo.fecha_sorteo.astimezone(reloj.ZONA_NEGOCIO).date()
+        if (desde and dia < desde) or (hasta and dia > hasta):
+            continue
+        rifa = _rifa(db, entrega)
+        boleto = db.get(Boleto, entrega.boleto_id)
+        captura = db.scalar(
+            select(CapturaResultado).where(CapturaResultado.sorteo_id == sorteo.id, CapturaResultado.fuente == 1)
+        )
+        estado = premio.estado_premio(entrega, _acta_vigente(db, entrega))
+        filas.append(
+            {
+                "rifa_codigo": rifa.codigo,
+                "intento": sorteo.intento,
+                "numero_sorteo": getattr(captura, "numero_sorteo_loteria", None),
+                "fecha_sorteo": iso(sorteo.fecha_sorteo),
+                "loteria": sorteo.loteria_codigo,
+                "codigo_hash_venta": getattr(boleto, "huella", None),
+                "fecha_venta": iso(boleto.emitido_en) if boleto else None,
+                "combinacion_ganadora": _numero(db, rifa, boleto.numero) if boleto else None,
+                "valor_premio": rifa.valor_premio,
+                "estado_premio": estado["reporte"],
+                "estado_premio_codigo": estado["codigo"],
+                "fecha_pago": estado["fecha_pago"],
+                "plazo_reclamo": iso(entrega.plazo_reclamo),
+            }
+        )
+    db.commit()
+    filas.sort(key=lambda f: (f["fecha_sorteo"] or "", f["rifa_codigo"]))
+    return filas

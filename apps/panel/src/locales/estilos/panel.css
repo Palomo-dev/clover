@@ -679,6 +679,20 @@ sup.px-g3-num{display:inline-grid;width:16px;height:16px;margin:0 0 0 2px;vertic
 .px-subpasos-g1 a.cl-chip{text-decoration:none}
 .px-filtros-g1--icono > summary{width:42px;padding:0;justify-content:center}
 .cl-acciones .px-responsable a.cl-btn--texto,.cl-acciones .px-acciones-fila .cl-btn--texto{text-decoration:underline;text-underline-offset:3px}
+/* operacion · Coljuegos (A-01, A-10, A-14, A-16, A-20, A-22) */
+.px-cumple,.px-no-cumple{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:17px;font-weight:600;color:var(--cl-texto)}
+.px-cumple .cl-icono,.px-no-cumple .cl-icono{width:16px;height:16px}
+.px-no-cumple .cl-icono{color:var(--cl-texto)}
+.px-numeros-g1{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--cl-espacio-2);list-style:none;margin:0;padding:0}
+.px-numeros-g1 li{display:flex;align-items:center;gap:var(--cl-espacio-2);padding:8px 12px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.px-numeros-g1 li > .cl-mono:last-child{margin-left:auto;font-weight:600}
+.px-numeros-g1__codigo{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--cl-superficie-2);font-size:12px;font-weight:600}
+.px-aviso-suspension{display:flex;align-items:center;gap:var(--cl-espacio-4);padding:var(--cl-espacio-4) var(--cl-espacio-5);margin-bottom:var(--cl-espacio-4);background:var(--cl-color-marca-tinta);color:#fff;border-radius:var(--cl-forma-esquina-m)}
+/* Sin rojo: la marca lo reserva para errores de formulario. Lo inconfundible es el bloque en tinta arriba de todo. */
+.px-aviso-suspension > div{flex:1}
+.px-aviso-suspension__titulo{font-size:20px;line-height:25px;font-weight:600}
+.px-aviso-suspension .cl-cuerpo{color:#fff}
+.px-aviso-suspension .cl-btn{flex:none;text-decoration:none;background:#fff;color:var(--cl-color-marca-tinta)}
 
 /* Código · dinero ------------------------------------------------------------- */
 /* dinero · A7 (Finanzas) */
@@ -744,6 +758,8 @@ sup.px-g3-num{display:inline-grid;width:16px;height:16px;margin:0 0 0 2px;vertic
 .px-a7-comisiones tfoot th:first-child{padding-left:var(--cl-espacio-6)}
 .px-a7-comisiones tfoot .cl-tabla__num{text-align:right}
 .px-a7-comisiones tfoot .cl-tabla__dato{font:600 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+/* Liquidación A-21: el texto del timbre sin monto va en sans, no en Mono */
+.px-g2-desglose dt small.px-a7-timbre{font-family:var(--cl-tipografia-familia-sans);letter-spacing:.01em}
 /* fin · dinero · A7 */
 /* dinero · A8 y A9 (Entregas, Reclamos y fraude) */
 .px-g2-pestanas a{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
@@ -772,6 +788,7 @@ sup.px-g3-num{display:inline-grid;width:16px;height:16px;margin:0 0 0 2px;vertic
 .px-g2-pagina .px-g2-fija .px-g2-nombre{max-width:none;white-space:normal}
 .px-g2-pagina .px-g2-fija .px-g2-sub-mono.px-una-linea{white-space:normal;overflow:visible}
 .px-g2-pagina .px-g2-fija .px-g2-sub-vence{white-space:normal}
+.px-g2-pagina .px-g2-sub-estado{display:block;margin-top:4px;white-space:normal}
 .px-g2-revision{border:0;margin:0;padding:0;min-width:0}
 .px-g2-formulario-barra{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
 .px-g2-formulario-barra .cl-campo{gap:4px}
@@ -816,7 +833,73 @@ sup.px-g3-num{display:inline-grid;width:16px;height:16px;margin:0 0 0 2px;vertic
 .px-g2-pagina .cl-tabla .px-fila-enlace{display:block;min-width:0}
 .px-g2-desplegable__panel .px-g2-aplicar{position:sticky;bottom:calc(-1 * var(--cl-espacio-4));box-shadow:0 0 0 8px var(--cl-fondo)}
 .px-g2-fija .px-fila-enlace .px-g2-nombre{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.px-g2-ventas.is-suspendidas{border-color:var(--cl-texto)}
+.px-g2-aviso-suspendidas.cl-aviso{border:2px solid var(--cl-texto);background:var(--cl-fondo)}
+.cl-tabla .px-g2-numeros-linea{white-space:normal}
+/* TA4 · transparencia del sorteo (diseno/sorteo: c2-datos, s-tabla-mini, s-video, s-vivo) */
+.px-g2-lineas{display:flex;flex-direction:column}
+.px-g2-lineas > div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-4);padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea)}
+.px-g2-lineas > div:last-child{border-bottom:0}
+.px-g2-lineas dt{flex:none;max-width:46%;color:var(--cl-texto-2)}
+.px-g2-lineas dd{min-width:0;text-align:right;overflow-wrap:anywhere}
+.px-g2-cifras{font-weight:500}
+.px-g2-tabla-mini{width:100%;border-collapse:collapse;font:400 12px/17px var(--cl-tipografia-familia-sans)}
+.px-g2-tabla-mini th,.px-g2-tabla-mini td{padding:8px;border-bottom:1px solid var(--cl-linea);vertical-align:top;text-align:left}
+.px-g2-tabla-mini th{font-weight:500;color:var(--cl-texto);text-transform:none;letter-spacing:normal;width:50%}
+.px-g2-video{position:relative;aspect-ratio:16/9;max-height:220px;background:var(--cl-accion);color:var(--cl-sobre-accion);border-radius:16px 0 16px 16px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.px-g2-video .cl-icono{color:var(--cl-sobre-accion)}
+.px-g2-video__arriba{position:absolute;top:var(--cl-espacio-3);left:var(--cl-espacio-3);right:var(--cl-espacio-3);display:flex;gap:var(--cl-espacio-2)}
+.px-g2-video__centro{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-2);text-align:center;padding:0 var(--cl-espacio-5)}
+.px-g2-video__meta{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;opacity:.78}
+.px-g2-vivo{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--cl-forma-esquina-s);font:600 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.04em;text-transform:uppercase}
+.px-g2-vivo::before{content:"";width:8px;height:8px;border-radius:50%}
+.px-g2-vivo--apagado{background:rgba(255,255,255,.16);color:var(--cl-sobre-accion)}
+.px-g2-vivo--apagado::before{border:1.5px solid var(--cl-sobre-accion)}
+.px-g2-chips-ta4{padding:0 var(--cl-espacio-6) var(--cl-espacio-3)}
+.px-g2-chips-ta4 a.cl-chip{text-decoration:none}
+.px-g2-buscar-ta4{padding:0 var(--cl-espacio-6) var(--cl-espacio-3)}
+.px-g2-ta4-equipo{flex:none;padding-top:var(--cl-espacio-5)}
+.px-g2-pagina .cl-detalle__cuerpo .cl-btn--bloque{width:100%}
+.cl-panel-area.px-g2-ta4{grid-template-columns:minmax(400px,1fr) minmax(360px,520px)}
+.cl-panel-area.px-g2-ta4.px-g2-ta4--ancho{grid-template-columns:minmax(400px,1fr) minmax(360px,560px)}
+.px-g2-chips-ta4 a.cl-chip.is-activo{color:var(--cl-sobre-accion)}
+.px-g2-ta4 .cl-panel-cabecera{flex-wrap:wrap;gap:var(--cl-espacio-3) var(--cl-espacio-4)}
+.px-g2-ta4 .cl-panel-cabecera > .cl-btn{flex:none}
 /* fin · dinero · A10 a A12 */
+/* dinero · TA3 (Sellado de boletos) */
+/* Copia de lo que TA3 usa de diseno/sorteo/s.css (s-estado, s-huella, s-paso-panel, s-tabla-mini) y de comp/x2.css (c2-datos) */
+.px-ta3 a.cl-btn{text-decoration:none}
+.px-ta3-titulo{gap:4px}
+.px-ta3-pestanas a{text-decoration:none}
+.px-ta3-pestanas a[aria-current="page"]{color:var(--cl-texto);border-bottom-color:var(--cl-texto)}
+.px-ta3-pestanas a[aria-current="page"] .cl-mono{color:var(--cl-texto)}
+.px-ta3-tabla td{height:58px}
+.px-ta3-tabla .px-fila-enlace{display:block}
+.px-ta3-tabla .cl-tabla__principal,.px-ta3-tabla .cl-tabla__sub,.px-ta3-estado{white-space:nowrap}
+.px-ta3-estado{display:inline-flex;align-items:center;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.px-ta3-estado--ok{color:var(--cl-texto-verde)}
+.px-ta3-estado--fallo{color:var(--cl-texto)}
+.px-ta3-pila{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.px-ta3-huella{padding:var(--cl-espacio-2) var(--cl-espacio-3);border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie);
+  font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;word-break:break-all}
+.px-ta3-pasos{display:flex;flex-direction:column;gap:var(--cl-espacio-4)}
+.px-ta3-paso{display:grid;grid-template-columns:32px 1fr;gap:var(--cl-espacio-3);align-items:start}
+.px-ta3-paso__marca{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:500 12px/17px var(--cl-tipografia-familia-mono);
+  border:1.5px solid var(--cl-color-neutro-500);color:var(--cl-texto-2)}
+.px-ta3-paso.is-hecho .px-ta3-paso__marca{background:var(--cl-accion);border-color:var(--cl-accion);color:var(--cl-sobre-accion)}
+.px-ta3-paso.is-actual .px-ta3-paso__marca{background:var(--cl-color-marca-verde-trebol);border-color:var(--cl-color-marca-verde-trebol);color:var(--cl-texto)}
+.px-ta3-datos{display:flex;flex-direction:column}
+.px-ta3-datos > div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-4);padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea)}
+.px-ta3-datos > div:last-child{border-bottom:0}
+.px-ta3-datos dt{flex:none;max-width:46%;color:var(--cl-texto-2)}
+.px-ta3-datos dd{min-width:0;text-align:right;overflow-wrap:anywhere}
+.px-ta3-tabla-mini{width:100%;border-collapse:collapse;font:400 12px/17px var(--cl-tipografia-familia-sans)}
+.px-ta3-tabla-mini th{text-align:left;font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2);letter-spacing:.04em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--cl-linea)}
+.px-ta3-tabla-mini td{padding:8px;border-bottom:1px solid var(--cl-linea);vertical-align:top}
+.px-ta3-tabla-mini td.px-ta3-num{font-family:var(--cl-tipografia-familia-mono);font-weight:500;text-align:right;white-space:nowrap}
+.px-ta3-vacio{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
+.px-ta3-cargando{flex:1;display:grid;place-items:center;color:var(--cl-texto-2)}
+/* fin · dinero · TA3 */
 
 /* Código · moderacion ---------------------------------------------------------- */
 /* A13–A16 en código: lo que el marcado fijo del diseño no necesitaba (enlaces en vez de botones, menús, formularios). */

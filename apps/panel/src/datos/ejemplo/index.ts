@@ -6,6 +6,7 @@ import type { Repositorio } from "../repositorio";
 import type { ClavePersona, Pendientes, Sesion } from "../tipos/comun";
 import { crearContexto, huellaDeEjemplo, type Contexto } from "./contexto";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO, DESTINO_CODIGO, EQUIPO, INTENTOS_MAXIMOS } from "./equipo";
+import { FESTIVOS_EJEMPLO } from "./parametros";
 import { RIFAS_COMUNES } from "./rifas";
 import { USUARIOS_COMUNES } from "./usuarios";
 import { BITACORA_OPERACION, RIFAS_OPERACION, USUARIOS_OPERACION, crearOperacion } from "./operacion";
@@ -83,6 +84,15 @@ export function crearRepositorioEjemplo(entorno: Sesion["entorno"]): Repositorio
       if (!p || contrasena !== CONTRASENA_ENSAYO) {
         fallosPorUsuario.set(clave, fallos + 1);
         const quedan = INTENTOS_MAXIMOS - fallos - 1;
+        // A-07: al bloquearse la cuenta, soporte abre una alerta en A9.
+        if (quedan <= 0 && p) {
+          ctx.enlaces.alertaIngresoBloqueado?.({
+            persona: p.clave,
+            canal: "panel",
+            motivo: `${INTENTOS_MAXIMOS} contraseñas fallidas seguidas`,
+            intentos: INTENTOS_MAXIMOS,
+          });
+        }
         return quedan <= 0
           ? { ok: false, error: "cuenta_bloqueada", mensaje: "Tu cuenta quedó bloqueada por seguridad." }
           : {
@@ -131,6 +141,14 @@ export function crearRepositorioEjemplo(entorno: Sesion["entorno"]): Repositorio
 
     async equipo() {
       return EQUIPO;
+    },
+
+    async parametros() {
+      return ctx.parametros;
+    },
+
+    async festivos() {
+      return FESTIVOS_EJEMPLO;
     },
 
     async pendientes() {

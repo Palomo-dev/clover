@@ -1,8 +1,8 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { espacio } from "@clover/tokens";
-import { Icono } from "../base/Icono";
+import { ETIQUETA_INSIGNIA } from "@clover/tokens/insignia";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
 import { familiaPara } from "../base/tipografia";
 
 export interface VerificadoProps {
@@ -14,18 +14,20 @@ export interface VerificadoProps {
   testID?: string;
 }
 
-/** Insignia de verificado (equivale a cl-verificado). La pone el sistema, nunca el usuario. */
+/**
+ * Insignia de rifador verificado con su texto (equivale a cl-verificado). La pone el sistema, nunca el usuario.
+ * Desde el 01/12/2026 usa el sello ondulado (InsigniaVerificado) en vez del escudo del manual.
+ */
 export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, testID }: VerificadoProps) {
-  const tema = useTema();
   return (
     <View
       testID={testID}
       accessible
       accessibilityRole="text"
-      accessibilityLabel={etiqueta || "Verificado"}
+      accessibilityLabel={etiqueta || ETIQUETA_INSIGNIA}
       style={[estilos.fila, style]}
     >
-      <Icono nombre="verificado" tamano={16} color={tema.textoVerde} />
+      <InsigniaVerificado tamano={16} decorativo />
       {etiqueta && !soloIcono ? (
         <Texto nivel="pie" tono="verde" style={estilos.texto}>
           {etiqueta}

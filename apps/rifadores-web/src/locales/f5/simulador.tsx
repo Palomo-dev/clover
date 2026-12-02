@@ -6,15 +6,20 @@
  * - fase «premio» (R7): solo la póliza; el resto en «—».
  * - fase «numeros» (R8 a R11): completo, o la variante «Incumple el 40 %».
  * - fase «resumen» (R12): sin «Pagas por adelantado», con el cálculo completo apilado.
+ * Gastos de administración e impuesto de timbre (Coljuegos 2025, A-21): solo aparecen si `simular()` los trae, es
+ * decir, si la API publica sus parámetros; sin ellos la pantalla queda igual.
  */
 import { useState, type ReactNode } from 'react';
 import {
   aplicarPorcentaje,
   formatearCantidad,
   formatearPesos,
+  formatearPorcentaje,
   simular,
   type BorradorRifa,
+  type Adelanto,
   type Escenario,
+  type Porcentajes,
   type ReglasRifa,
   type ResultadoSimulador,
 } from '@clover/datos-rifadores';
@@ -52,10 +57,56 @@ function Fila({ et, valor, base, total, signo, vacio }: { et: string; valor: num
   );
 }
 
+/** Las líneas de A-21 que trae el adelanto: gastos de administración y timbre (vacío si la API no los publica). */
+export function cargosDelAdelanto(adelanto: Adelanto): { gastos?: number; timbre?: number } {
+  return {
+    ...(adelanto.gastosAdministracion !== undefined ? { gastos: adelanto.gastosAdministracion } : {}),
+    ...(adelanto.timbre !== undefined ? { timbre: adelanto.timbre } : {}),
+  };
+}
+
+/** «gastos de administración y timbre», según las líneas que haya. */
+function nombreCargos(c: { gastos?: number; timbre?: number }): string {
+  if (c.gastos !== undefined && c.timbre !== undefined) return 'gastos de administración y timbre';
+  return c.gastos !== undefined ? 'gastos de administración' : 'impuesto de timbre';
+}
+
+/** Base de la línea de gastos de administración: «Regla legal · 1 % de los derechos». */
+export function BaseGastos({ p }: { p: NonNullable<Porcentajes['gastosAdministracion']> }) {
+  return (
+    <>
+      <ChipOrigen origen={p.origen} />
+      <Pct p={p} /> de los derechos
+    </>
+  );
+}
+
+/** Base de la línea del timbre: «1 % de los derechos, si superan $ X» (o que no aplica). */
+export function BaseTimbre({ p, valor }: { p: NonNullable<Porcentajes['timbre']>; valor: number | null }) {
+  return (
+    <>
+      <ChipOrigen origen={p.origen} />
+      {valor === 0 ? (
+        <>
+          No aplica: los derechos no superan <M>{formatearPesos(p.umbral)}</M>
+        </>
+      ) : (
+        <>
+          <Pct p={p} /> de los derechos, si superan <M>{formatearPesos(p.umbral)}</M>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Filas del cálculo completo de un escenario (panel «Cómo se calcula» y R12). */
 export function FilasCalculo({ e, r, b, reglas, envolver }: { e: Escenario; r: ResultadoSimulador; b: BorradorRifa; reglas: ReglasRifa; envolver?: boolean }) {
   const p = reglas.porcentajes;
-  const sinAjuste = e.devolucionDerechos === 0 && e.devolucionComision === 0;
+  const cargos = cargosDelAdelanto(r.adelanto);
+  const hayCargos = e.devolucionCargos !== undefined && (cargos.gastos !== undefined || cargos.timbre !== undefined);
+  const pagadoCargos = (cargos.gastos ?? 0) + (cargos.timbre ?? 0);
+  const ajustadoCargos = (e.cargosAjustados?.gastosAdministracion ?? 0) + (e.cargosAjustados?.timbre ?? 0);
+  const sinAjuste = e.devolucionDerechos === 0 && e.devolucionComision === 0 && (e.devolucionCargos ?? 0) === 0;
   return (
     <>
       <Fila
@@ -109,6 +160,21 @@ export function FilasCalculo({ e, r, b, reglas, envolver }: { e: Escenario; r: R
               </>
             }
           />
+          {hayCargos ? (
+            <Fila
+              et={`Te devolvemos ${nombreCargos(cargos)}`}
+              valor={e.devolucionCargos ?? 0}
+              signo
+              base={
+                <>
+                  Pagaste <M>{formatearPesos(pagadoCargos)}</M>;{' '}
+                  <span className={envolver ? undefined : 'w5-sin'}>
+                    sobre los derechos de lo vendido son <M>{formatearPesos(ajustadoCargos)}</M>
+                  </span>
+                </>
+              }
+            />
+          ) : null}
         </>
       )}
       <Fila et="Te desembolsamos" valor={e.desembolso} total />
@@ -185,6 +251,10 @@ export function Simulador({ borrador: b, reglas, fase, alCalculo }: PropsSimulad
   const polizaSola = propia ? 0 : valor > 0 ? aplicarPorcentaje(valor, p.poliza.valor) : null;
   const incumple = r ? !r.cumplePremioMinimo : false;
   const cuentas = r && !incumple ? r : null;
+  // A-21: las líneas salen solo si el adelanto las trae (o, sin cuentas aún, si el parámetro existe).
+  const cargos = cuentas ? cargosDelAdelanto(cuentas.adelanto) : null;
+  const verGastos = p.gastosAdministracion && (cargos ? cargos.gastos !== undefined : true) ? p.gastosAdministracion : null;
+  const verTimbre = p.timbre && (cargos ? cargos.timbre !== undefined : true) ? p.timbre : null;
 
   return (
     <aside className={`w-crear__sim w5-sim${fase === 'resumen' ? ' w5-sim--r12' : ''}`} aria-label="Simulador">
@@ -193,7 +263,7 @@ export function Simulador({ borrador: b, reglas, fase, alCalculo }: PropsSimulad
         <p>Las cuentas cambian al instante.</p>
       </div>
 
-      <section className="w5-tarjeta w5-tarjeta--12 w5-pila-2" aria-label="Regla del 40 %">
+      <section className="w5-tarjeta w5-tarjeta--12 w5-pila-2" aria-label={`Regla del ${formatearPorcentaje(p.premioMinimo.valor)}`}>
         <Fila
           et="Total emitido"
           valor={r ? r.totalEmitido : null}
@@ -287,6 +357,12 @@ export function Simulador({ borrador: b, reglas, fase, alCalculo }: PropsSimulad
                   </>
                 }
               />
+              {verGastos ? (
+                <Fila et="Gastos de administración" valor={cargos?.gastos ?? null} vacio={!cuentas} base={<BaseGastos p={verGastos} />} />
+              ) : null}
+              {verTimbre ? (
+                <Fila et="Impuesto de timbre" valor={cargos?.timbre ?? null} vacio={!cuentas} base={<BaseTimbre p={verTimbre} valor={cargos?.timbre ?? null} />} />
+              ) : null}
               {propia ? (
                 <Fila et="Póliza propia" valor={0} base="No la pagas en Clover" />
               ) : (
@@ -302,7 +378,9 @@ export function Simulador({ borrador: b, reglas, fase, alCalculo }: PropsSimulad
                   }
                 />
               )}
-              <p className="w5-negra__nota">Derechos y comisión se ajustan a lo que vendas al cerrar. La póliza no se devuelve.</p>
+              <p className="w5-negra__nota">
+                {verGastos || verTimbre ? `Derechos, comisión y ${nombreCargos({ ...(verGastos ? { gastos: 0 } : {}), ...(verTimbre ? { timbre: 0 } : {}) })}` : 'Derechos y comisión'} se ajustan a lo que vendas al cerrar. La póliza no se devuelve.
+              </p>
             </section>
           ) : null}
 

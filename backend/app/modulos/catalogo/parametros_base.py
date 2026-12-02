@@ -173,8 +173,8 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
         "clave": "edad_minima",
         "valor": 18,
         "unidad": "años",
-        "fuente": SUPUESTO,
-        "referencia": "Documento base: el decreto no regula edad mínima; la define el proyecto",
+        "fuente": LEY,
+        "referencia": "Requerimientos técnicos Coljuegos 2025, 3.3.2.1 (p. 33): no se registra a menores de 18 años",
         "descripcion": "Edad mínima para comprar y para rifar (declaración de mayoría de edad).",
     },
     {
@@ -215,6 +215,83 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
 from app.modulos.catalogo.listas_base import PARAMETROS_NUEVOS  # noqa: E402
 
 PARAMETROS_BASE.extend(PARAMETROS_NUEVOS)
+
+# Registro del jugador y compra por internet (Coljuegos, Requerimientos técnicos de rifas, abril de 2025, §3.3.2.1).
+_COLJUEGOS = "Requerimientos técnicos Coljuegos 2025, 3.3.2.1"
+PARAMETROS_BASE.extend(
+    [
+        {
+            "clave": "registro_jugador_antes_de_comprar",
+            "valor": True,
+            "unidad": "sí/no",
+            "fuente": LEY,
+            "referencia": f"{_COLJUEGOS} (p. 31): formulario de registro para acceder a la zona transaccional",
+            "descripcion": "El registro del jugador (identidad, contacto y municipio) se exige antes de comprar.",
+        },
+        {
+            "clave": "jugador_actualizacion_meses",
+            "valor": 12,
+            "unidad": "meses",
+            "fuente": LEY,
+            "referencia": f"{_COLJUEGOS} (p. 31): actualización de la información del jugador mínimo cada 12 meses",
+            "descripcion": "Cada cuánto debe la persona revisar y confirmar sus datos para seguir comprando.",
+        },
+        {
+            "clave": "sesion_unica",
+            "valor": True,
+            "unidad": "sí/no",
+            "fuente": LEY,
+            "referencia": f"{_COLJUEGOS} (p. 31): una sesión transaccional por usuario y en un solo dispositivo",
+            "descripcion": "Un ingreso nuevo de comprador cierra su sesión anterior (web o app).",
+        },
+        {
+            "clave": "ubicacion_compra_requerida",
+            "valor": True,
+            "unidad": "sí/no",
+            "fuente": LEY,
+            "referencia": f"{_COLJUEGOS} (pp. 31–33): ubicación de la compra (latitud y longitud) y código DANE",
+            "descripcion": "La compra lleva la ubicación del jugador. Se exige en producción; fuera queda la marca.",
+        },
+        {
+            "clave": "documento_imagen_retencion_minutos",
+            "valor": 30,
+            "unidad": "minutos",
+            "fuente": SUPUESTO,
+            "referencia": "Ley 1581 de 2012 (finalidad y necesidad); plazo definido por el proyecto",
+            "descripcion": "Las fotos del documento y lo leído se borran al confirmar o, a más tardar, a este plazo.",
+        },
+        {
+            "clave": "ubicacion_distancia_maxima_km",
+            "valor": 120,
+            "unidad": "km",
+            "fuente": SUPUESTO,
+            "referencia": "Aproximación por cabecera municipal mientras no se carguen los límites del MGN del DANE",
+            "descripcion": "Más lejos que esto de cualquier cabecera, la ubicación queda «fuera de cobertura».",
+        },
+    ]
+)
+
+# Piloto cerrado, decisión D1-a (infra/PEDIDOS.md): con la API en internet la pasarela simulada aprueba sola.
+PARAMETROS_BASE.extend(
+    [
+        {
+            "clave": "pasarela_simulada_aprobacion_segundos",
+            "valor": 5,
+            "unidad": "segundos",
+            "fuente": SUPUESTO,
+            "referencia": "Decisión D1-a del piloto cerrado (infra/PEDIDOS.md, N1)",
+            "descripcion": "Con la API en internet, segundos tras los que la pasarela simulada aprueba sola un pago.",
+        },
+        {
+            "clave": "pasarela_simulada_aprobacion_tipos",
+            "valor": ["compra_boletos", "pago_previo_rifa"],
+            "unidad": "lista",
+            "fuente": SUPUESTO,
+            "referencia": "Decisión D1-a del piloto cerrado (infra/PEDIDOS.md, N1)",
+            "descripcion": "Tipos de pago que la pasarela simulada aprueba sola con la API en internet.",
+        },
+    ]
+)
 
 # Catálogo de loterías (ley: «lotería tradicional»; días y horas: supuesto de las pantallas, por
 # confirmar con cada entidad). dia_semana: lunes=0 … domingo=6.

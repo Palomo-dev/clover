@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { ConducirSorteo } from "@/locales/operacion/ConducirSorteo";
+import type { MomentoSorteoAleatorio } from "@/datos/tipos/operacion";
+import type { IdRifa } from "@/datos/tipos/comun";
+import { Boleteria, BloqueReprogramacion, FilasVenta, NumerosRifa } from "@/locales/operacion/coljuegos";
 import type { CSSProperties } from "react";
 import { obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Loteria, Persona } from "@/datos/tipos/comun";
@@ -31,6 +35,11 @@ const ROL: Record<string, string> = {
 };
 const LOT_CORTA = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
 
+const MOMENTO_ALEATORIO: Record<MomentoSorteoAleatorio, string> = {
+  por_armar: "por armar", armado_1: "armado 1 de 2", armado: "armado", esperando: "esperando el número",
+  resultado: "resultado y acta", falla: "falla · sin respuesta", suspendido: "suspendido", detenido: "detenido",
+};
+
 function textoFalta(f: FaltaSorteo, ahora: string): string {
   switch (f.tipo) {
     case "confirmar":
@@ -45,6 +54,8 @@ function textoFalta(f: FaltaSorteo, ahora: string): string {
       return `Falta capturar la fuente ${f.faltan.join(" y la ")}`;
     case "correccion":
       return `Corrección: aprobación ${f.aprobacion} de 2`;
+    case "reprogramar":
+      return f.respuesta === "esperando" ? "Reprogramación: esperando al operador" : f.respuesta === "aprobada" ? "Reprogramación aprobada" : "Reprogramación negada";
     case "nada":
       return "Confirmado";
   }
@@ -436,6 +447,8 @@ function Boleto({ d }: { d: DetalleSorteo }) {
                 {g.comprador.alias} · {g.comprador.id}
               </span>
             </p>
+          ) : g.vendido === false ? (
+            <p className="cl-cuerpo">Este número no se vendió: no hay ganador.</p>
           ) : (
             <p className="cl-cuerpo">Comprador por consultar en Finanzas</p>
           )}
@@ -451,7 +464,11 @@ function Boleto({ d }: { d: DetalleSorteo }) {
             </p>
           )}
         </div>
-        {g.confirmado ? (
+        {g.vendido === false ? (
+          <span className="cl-etiqueta cl-etiqueta--pendiente" style={{ alignSelf: "start" }}>
+            {g.confirmado ? "Próximo a reprogramar" : "No vendido"}
+          </span>
+        ) : g.confirmado ? (
           <span className="cl-etiqueta cl-etiqueta--ganador" style={{ alignSelf: "start" }}>
             Ganador
           </span>
@@ -554,7 +571,28 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A6", "sorteos.ver");
   const repo = obtenerRepositorio();
+  const parametros = await repo.parametros();
   const ahora = sesion.ahora;
+  // TA1: una rifa con sorteo por número aleatorio se conduce en su propia vista (sin cola).
+  const idPedido = param(p, "id");
+  if (idPedido && /^RF-\d{5}$/.test(idPedido)) {
+    const aleatorio = await repo.detalleSorteoAleatorio(token, idPedido as IdRifa);
+    if (aleatorio) {
+      const equipoTA = await repo.equipo();
+      const accionTA = param(p, "accion");
+      return (
+        <ConducirSorteo
+          d={aleatorio}
+          ahora={ahora}
+          persona={sesion.persona}
+          ruta={`${RUTA}?id=${aleatorio.id}`}
+          roles={Object.fromEntries(equipoTA.map((x) => [x.clave, x.rol]))}
+          {...(accionTA ? { accion: accionTA } : {})}
+        />
+      );
+    }
+  }
+  const aleatorios = await repo.sorteosAleatorios(token);
   const pestana = (param(p, "pestana") ?? "pendientes") as PestanaSorteos;
   const mes = param(p, "mes") ?? ahora.slice(0, 7);
   const dia = param(p, "dia");
@@ -624,6 +662,25 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
           ]}
         />
         {cal && <Calendario cal={cal} p={p} {...(dia ? { dia } : {})} {...(delSorteoElegido ? { delSorteo: delSorteoElegido } : {})} />}
+        {pestana === "hoy" && !dia && aleatorios.length > 0 && (
+          <section className="px-ta-hoy" aria-labelledby="a6-aleatorio">
+            <h2 className="cl-cuerpo-fuerte" id="a6-aleatorio">
+              Con número aleatorio
+            </h2>
+            <ul>
+              {aleatorios.map((x) => (
+                <li key={x.id}>
+                  <Link href={`${RUTA}?id=${x.id}`}>
+                    {x.nombre} · <span className="cl-mono">{x.id}</span>
+                  </Link>
+                  <span className="cl-dato cl-texto-2">
+                    {hora(x.sorteo)} · {MOMENTO_ALEATORIO[x.momento]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {filas.length === 0 ? (
           <ColaVacia titulo={dia ? "Ese día no hay sorteos en la cola." : "No hay sorteos por atender."} />
         ) : (
@@ -650,7 +707,7 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
                       </span>
                     </td>
                     <td>
-                      <EtiquetaEstado estado={f.estado} />
+                      {f.falta.tipo === "reprogramar" ? <Etiq texto="Próximo a reprogramar" tono="pendiente" /> : <EtiquetaEstado estado={f.estado} />}
                       <span className="cl-tabla__sub px-nowrap">
                         <ConMono texto={textoFalta(f.falta, ahora)} />
                       </span>
@@ -676,7 +733,7 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
         <aside className="cl-detalle" aria-label={`Detalle del sorteo de la ${d.id}`}>
           <div className="cl-detalle__cabeza">
             <div className="px-etiquetas">
-              <EtiquetaEstado estado={d.estado} />
+              {d.reprogramacion ? <Etiq texto="Próximo a reprogramar" tono="pendiente" /> : <EtiquetaEstado estado={d.estado} />}
               {d.enCorreccion && <Etiq texto="Corrección 1 de 2" tono="pendiente" />}
             </div>
             <h2 className="cl-h3">{d.nombre}</h2>
@@ -727,6 +784,19 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
                 )}
                 <Comparador d={d} />
                 <Boleto d={d} />
+                {d.reprogramacion && d.ganador && <BloqueReprogramacion r={d.reprogramacion} numeroGanador={boleto(d.ganador.numero, d.boletos)} />}
+                {d.venta && (
+                  <section className="px-bloque" aria-labelledby="s-venta">
+                    <h3 className="cl-cuerpo-fuerte" id="s-venta">
+                      Venta
+                    </h3>
+                    <dl className="cl-datos">
+                      <FilasVenta venta={d.venta} parametros={parametros} />
+                    </dl>
+                  </section>
+                )}
+                <NumerosRifa {...(d.numeros ? { conteo: d.numeros } : {})} total={d.boletos} />
+                {d.boleteria && <Boleteria reporte={d.boleteria} href={`${RUTA}/${d.id}/boleteria`} />}
                 <Separacion d={d} equipo={equipo} />
                 <section className="px-bloque" aria-labelledby="s-tiempo">
                   <h3 className="cl-cuerpo-fuerte" id="s-tiempo">
@@ -856,7 +926,9 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
             textoBoton="Confirmar el resultado"
           >
             <p className="cl-cuerpo cl-texto-2">
-              {d.ganador
+              {d.ganador?.vendido === false
+                ? `El boleto N.º ${boleto(d.ganador.numero, d.boletos)} no se vendió: no hay ganador. La ${d.nombre} queda próxima a reprogramar y pedimos al operador una nueva fecha de sorteo. Avisamos a los compradores. Después, corregirlo pide doble aprobación y motivo.`
+                : d.ganador
                 ? `El boleto N.º ${boleto(d.ganador.numero, d.boletos)}${d.ganador.comprador ? ` de ${d.ganador.comprador.nombre ?? d.ganador.comprador.alias}` : ""} queda como ganador de la ${d.nombre}. Avisamos a quien ganó y a todos los compradores, y la entrega pasa a Entregas. Después, corregirlo pide doble aprobación y motivo.`
                 : "Confirma el resultado capturado en las dos fuentes."}
             </p>

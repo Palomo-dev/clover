@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.dinero import formato_pb, formato_pesos
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
@@ -342,7 +342,7 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
         "ancho_numero": ancho,
         "usa_serie": usa_serie,
         "cifras_ganadoras": params.tamanos_rifa.get(cantidad),
-        "preguntas": 0,  # la capa social (C20) llega en otra ronda
+        "preguntas": proveedores.obtener("preguntas").contar(db, rifa.id),  # C20 (social_contenido); sustituto 0
         "categoria_codigo": cat.codigo if cat else None,
         "grupo": cat.grupo if cat else None,
         "codigo": rifa.codigo,

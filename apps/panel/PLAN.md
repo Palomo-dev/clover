@@ -131,6 +131,9 @@ Ver `plan/g1.md` (A1–A6), `plan/g2.md` (A7–A12) y `plan/g3.md` (A13–A16): 
 | --- | --- | --- |
 | RF-00301 a RF-00313 | g1 | Rifas que faltaban para llenar las colas de A4 (por revisar y devueltas) y A5. RF-00306 es la de 100.000 boletos (tamaño «por validar») |
 | US-418021 a US-418560 | g1 | Perfiles de relleno de A3 (riesgo bajo, no vencen hoy) |
+| RF-00231 a RF-00234 | g1 | Sorteos con número aleatorio (transparencia TA1 y TA2), 100.000 boletos, aprobados por Daniel: RF-00231 por armar (20:00), RF-00232 resultado y acta (10:00), RF-00233 esperando el número (10:41), RF-00234 falla sin respuesta (10:20) |
+| RF-00154, RF-00155 | g2 | Sorteos con número aleatorio ya cumplidos (noviembre de 2026) para la vista de la autoridad (TA4): RF-00155 Honda CB 190R, ganó el 04471 vendido; RF-00154 Kia Picanto 2027, ganó el 86203 sin vender (reprogramar) |
+| RF-00314 | g1 | Parlante Bose, Lotería de Manizales 02/12/2026: ganó el 07, que no se vendió; ejemplo de «Próximo a reprogramar» (Coljuegos A-20) |
 | US-105001 a US-105999 | g2 | Usuarios nuevos de A7–A12, si hacen falta |
 | US-106001 a US-106999 | g3 | Usuarios nuevos de A13–A16, si hacen falta |
 

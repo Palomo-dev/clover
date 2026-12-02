@@ -196,7 +196,7 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
           </div>
           {rifador.verificado && (
             <div className="cw-f3-insignia-fila">
-              <Insignia tam={24} />
+              <Insignia tam={24} decorativo />
               <span className="cl-cuerpo">Rifador verificado por Clover</span>
               <button type="button" className="cl-btn cl-btn--texto" onClick={() => setQueRevisamos(true)}>
                 Qué revisamos

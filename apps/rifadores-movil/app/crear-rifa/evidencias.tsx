@@ -1,7 +1,10 @@
 /**
  * R10 · Evidencias. Factura (con lectura opcional del Asistente de Clover, simulada), serial
- * del premio y prueba de propiedad. Origen de cada archivo en hoja: cámara (con pantalla
- * previa y diálogo), galería (con pantalla previa) o archivo (expo-document-picker, sin permiso).
+ * del premio y prueba de propiedad. Coljuegos 2025 (A-13): factura y prueba de propiedad van solo
+ * en los tipos de `LIMITES_ARCHIVO.evidencia` (hoy, solo PDF): se elige el archivo directo con
+ * expo-document-picker, sin cámara ni galería, y se revisa con `validarArchivo`. La foto del chasis
+ * o del serial sigue siendo una foto (`foto_premio`): hoja con cámara (pantalla previa y diálogo),
+ * galería (pantalla previa) o archivo.
  * Modo corrección (`?modo=correccion&rifa=RF-…`), desde R13 «Corregir»: solo la factura observada.
  *
  * Variantes: leida, vacio, leyendo, no-pudo, ilegible, error-formato, error-tamano, otro-nombre,
@@ -12,7 +15,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { formatearFecha, formatearPesos, type Rifa } from "@clover/datos-rifadores";
+import { formatearFecha, formatearPesos, textoArchivosPermitidos, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
@@ -20,6 +23,7 @@ import { Boton, Campo, Cargando, Hoja, Icono, Separador, Texto } from "@/locales
 import { claro, color, esquina, espacio } from "@/tema";
 import { archivoLista, cambiarF5, nuevoIdArchivo, simularSubida, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
 import { CamaraDocumento } from "@/flujos/f5/CamaraDocumento";
+import { admiteImagenes, revisarArchivo, tiposSelector } from "@/flujos/f5/coljuegos";
 import {
   CargaArchivo,
   Encabezado,
@@ -40,6 +44,12 @@ type IdDoc = Exclude<IdCarga, "poliza">;
 type Errores = Partial<Record<"factura" | "vin" | "motor" | "chasis" | "propiedad", string>>;
 
 const NOMBRE_ACCESIBLE: Record<IdDoc, string> = { factura: "factura", chasis: "foto del chasis", propiedad: "prueba de propiedad" };
+/**
+ * Propósito de cada carga (A-13). Factura y prueba de propiedad son documentos: `evidencia` (solo PDF).
+ * Decisión: la foto del chasis o del serial sigue como imagen (las fotos no cambian con la norma); se revisa
+ * con los tipos de `foto_premio` hasta que la API publique un propósito propio para esa foto.
+ */
+const PROPOSITO: Record<IdDoc, PropositoArchivo> = { factura: "evidencia", chasis: "foto_premio", propiedad: "evidencia" };
 const sinPermisoDeGaleria = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version >= 33;
 
 export default function Evidencias() {
@@ -74,11 +84,16 @@ export default function Evidencias() {
     // En modo corrección no se toca el borrador: los archivos son los de la rifa enviada.
     if (v !== "correccion") ejemplo();
     const sub = (id: IdDoc, a: Partial<ArchivoLocal>) => cambiarF5((d) => ({ cargas: { ...d.cargas, [id]: { ...(d.cargas[id] ?? archivoLista("archivo.pdf", MB)), ...a } } }));
+    /** Archivo que no pasa la revisión previa, con el mensaje de `validarArchivo`. */
+    const rechazado = (id: IdDoc, nombre: string, bytes: number, tipo: string) => {
+      const r = revisarArchivo(PROPOSITO[id], { nombre, tipo, bytes });
+      return sub(id, { nombre, bytes, ...(r ? { estado: r.estado, mensaje: r.mensaje } : {}) });
+    };
     switch (v) {
       case "correccion":
         return cambiarF5({
           cargas: {
-            factura: { ...archivoLista("factura-moto.jpg", 3.1 * MB), estado: "ilegible" },
+            factura: { ...archivoLista("factura-moto.pdf", 3.1 * MB), estado: "ilegible" },
             chasis: archivoLista("chasis.jpg", 2.4 * MB),
             propiedad: archivoLista("certificado-inventario.pdf", 1.6 * MB),
           },
@@ -95,11 +110,12 @@ export default function Evidencias() {
         return cambiarF5({ lectura: "no-pudo", vin: "", motor: "" });
       case "ilegible":
         cambiarF5({ lectura: "ninguna" });
-        return sub("factura", { nombre: "factura-moto.jpg", bytes: 3.1 * MB, estado: "ilegible" });
+        return sub("factura", { nombre: "factura-moto.pdf", bytes: 3.1 * MB, estado: "ilegible" });
       case "error-formato":
-        return sub("factura", { nombre: "factura-moto.heic", bytes: 2 * MB, estado: "error-formato" });
+        // Una foto de la factura ya no sirve: los documentos van solo en PDF (A-13).
+        return rechazado("factura", "factura-moto.jpg", 2 * MB, "image/jpeg");
       case "error-tamano":
-        return sub("factura", { nombre: "factura-moto.jpg", bytes: 14.2 * MB, estado: "error-tamano" });
+        return rechazado("factura", "factura-moto.pdf", 14.2 * MB, "application/pdf");
       case "otro-nombre":
         cambiarF5({ lectura: "leida", vin: "", motor: "" });
         return setOtroNombre(true);
@@ -116,15 +132,19 @@ export default function Evidencias() {
           propiedad: "Sube la prueba de propiedad.",
         });
       case "hoja-documento":
+        // La hoja de origen solo queda para la foto del chasis: factura y prueba de propiedad van directo al archivo.
         cambiarF5({ cargas: {}, lectura: "ninguna" });
-        return setHoja("factura");
+        setDestino("chasis");
+        return setHoja("chasis");
       case "camara-previa":
         cambiarF5({ cargas: {}, lectura: "ninguna" });
+        setDestino("chasis");
         return setPrevia("camara");
       case "permiso-negado":
         cambiarF5({ cargas: {}, lectura: "ninguna" });
         setNegadoForzado(true);
-        return setHoja("factura");
+        setDestino("chasis");
+        return setHoja("chasis");
       default:
         // «leida»: la factura leída por el asistente y la prueba subiendo (mesa R10a).
         cambiarF5({ lectura: "leida" });
@@ -188,9 +208,9 @@ export default function Evidencias() {
       setOtroNombre(false);
       cambiarF5({ lectura: "ninguna" });
     }
-    const formatoOk = /\.(pdf|jpe?g|png)$/i.test(nombre) || /(pdf|jpe?g|png)/i.test(mime ?? "");
-    if (!formatoOk) return ponerCarga(id, { ...base, estado: "error-formato" });
-    if (bytes > LIMITES.documentoMB * MB) return ponerCarga(id, { ...base, estado: "error-tamano" });
+    // Revisión previa con los tipos y el tamaño del propósito (A-13); la API vuelve a revisar el contenido.
+    const revision = revisarArchivo(PROPOSITO[id], { nombre, tipo: mime, bytes });
+    if (revision) return ponerCarga(id, { ...base, estado: revision.estado, mensaje: revision.mensaje });
     ponerCarga(id, base);
     if (id === "factura" && correccion) setNuevaFactura(true);
     cancelar.current[id] = simularSubida((progreso, fin) =>
@@ -204,7 +224,7 @@ export default function Evidencias() {
 
   const elegirArchivo = async (id: IdDoc) => {
     setHoja(null);
-    const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"], copyToCacheDirectory: true });
+    const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector(PROPOSITO[id]), copyToCacheDirectory: true });
     if (r.canceled || !r.assets[0]) return;
     const a = r.assets[0];
     recibir(id, a.name, a.size ?? 0, a.uri, a.mimeType);
@@ -246,6 +266,8 @@ export default function Evidencias() {
   const agregar = (id: IdDoc) => {
     setDestino(id);
     setSinAcceso(null);
+    // Solo PDF: sin cámara ni galería, se abre el selector de archivos directo.
+    if (!admiteImagenes(PROPOSITO[id])) return void elegirArchivo(id);
     setHoja(id);
   };
 
@@ -303,7 +325,9 @@ export default function Evidencias() {
     </>
   );
 
-  const tarjetaCarga = (id: IdDoc, textoAgregar: string, ayuda: string, opciones: { bloqueada?: boolean; resaltada?: boolean } = {}) => {
+  const tarjetaCarga = (id: IdDoc, textoAgregar: string, opciones: { bloqueada?: boolean; resaltada?: boolean } = {}) => {
+    // Lo que se acepta se dice antes de subir, con el texto del paquete («Solo PDF, hasta 10 MB.»).
+    const ayuda = textoArchivosPermitidos(PROPOSITO[id]);
     const a = f5.cargas[id];
     return (
       <CargaArchivo
@@ -319,8 +343,8 @@ export default function Evidencias() {
         }}
         onVer={() => a?.uri && void Linking.openURL(a.uri).catch(() => undefined)}
         onCambiar={() => agregar(id)}
-        onReintentar={() => (a?.estado === "ilegible" ? tomarFoto() : agregar(id))}
-        textoReintentar={a?.estado === "ilegible" ? "Tomar otra foto" : "Elegir otro archivo"}
+        onReintentar={() => (a?.estado === "ilegible" && admiteImagenes(PROPOSITO[id]) ? tomarFoto() : agregar(id))}
+        textoReintentar={a?.estado === "ilegible" && admiteImagenes(PROPOSITO[id]) ? "Tomar otra foto" : "Elegir otro archivo"}
         error={errores[id] ?? null}
         {...opciones}
       />
@@ -349,7 +373,7 @@ export default function Evidencias() {
               Observación del <Texto nivel="cuerpoFuerte" mono>{formatearFecha(observacion?.fecha ?? "2026-11-12")}</Texto>
             </Texto>
             <Texto nivel="pie">
-              La foto de la factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original o una foto nítida, con las cuatro esquinas a la vista.
+              La factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original, completo y legible.
             </Texto>
           </View>
         </View>
@@ -370,9 +394,9 @@ export default function Evidencias() {
       <View onLayout={registrar("factura")} style={[{ gap: espacio[3] }, correccion && estilos.resaltada]}>
         <Texto nivel="h3">Factura de compra</Texto>
         <Texto nivel="pie" tono="secundario">
-          A nombre de {rifador?.nombre ?? "tu empresa"}, con NIT, fecha y valor a la vista. PDF, JPG o PNG de hasta <Texto nivel="pie" mono tono="secundario">10 MB</Texto>.
+          A nombre de {rifador?.nombre ?? "tu empresa"}, con NIT, fecha y valor a la vista. {textoArchivosPermitidos(PROPOSITO.factura)}
         </Texto>
-        {tarjetaCarga("factura", "Agregar factura", "PDF, JPG o PNG de hasta 10 MB.")}
+        {tarjetaCarga("factura", "Agregar factura en PDF")}
         {otroNombre ? (
           <ErrorCampo texto={`La factura está a nombre de otra persona o empresa. El premio debe estar facturado a nombre de ${rifador?.nombre ?? "tu empresa"}`} />
         ) : null}
@@ -432,19 +456,20 @@ export default function Evidencias() {
         ) : null}
         <View onLayout={registrar("chasis")} style={{ gap: espacio[2] }}>
           <Texto nivel="pie">{esMoto ? "Foto del número de chasis en la moto" : "Foto del número de serie en el premio"}</Texto>
-          {tarjetaCarga("chasis", esMoto ? "Agregar foto del chasis" : "Agregar foto del serial", "JPG o PNG de hasta 10 MB.", { bloqueada: correccion })}
+          {tarjetaCarga("chasis", esMoto ? "Agregar foto del chasis" : "Agregar foto del serial", { bloqueada: correccion })}
         </View>
       </View>
 
       <View onLayout={registrar("propiedad")} style={{ gap: espacio[3] }}>
         <Texto nivel="h3">Prueba de propiedad</Texto>
         <Texto nivel="pie" tono="secundario">
-          Un documento que muestre que {esMoto ? "la moto es nueva" : "el premio es nuevo"} y está en tu poder: certificado del distribuidor o certificado de inventario firmado por tu contador.
+          Un documento que muestre que {esMoto ? "la moto es nueva" : "el premio es nuevo"} y está en tu poder: certificado del distribuidor o certificado de inventario firmado por tu contador.{" "}
+          {textoArchivosPermitidos(PROPOSITO.propiedad)}
         </Texto>
-        {tarjetaCarga("propiedad", "Agregar prueba de propiedad", "PDF, JPG o PNG de hasta 10 MB.", { bloqueada: correccion })}
+        {tarjetaCarga("propiedad", "Agregar prueba de propiedad en PDF", { bloqueada: correccion })}
       </View>
 
-      <Hoja visible={hoja !== null} onCerrar={() => setHoja(null)} titulo="Agregar documento">
+      <Hoja visible={hoja !== null} onCerrar={() => setHoja(null)} titulo={esMoto ? "Agregar foto del chasis" : "Agregar foto del serial"}>
         {sinAcceso ? (
           <View style={{ gap: espacio[3] }} accessibilityLiveRegion="polite">
             <Texto>
@@ -470,11 +495,11 @@ export default function Evidencias() {
       <PantallaPermiso
         visible={previa !== null}
         icono={previa === "camara" ? "camara" : "imagen"}
-        titulo={previa === "camara" ? "Toma fotos de tus documentos" : "Elige las fotos del premio"}
+        titulo={previa === "camara" ? "Toma la foto del serial" : "Elige la foto del serial"}
         texto={
           previa === "camara"
-            ? "Clover necesita tu cámara para fotografiar la factura, el serial y la prueba de propiedad. Las fotos solo se usan para revisar tu rifa."
-            : "Clover necesita acceso a tus fotos para subir las fotos de tus documentos. Solo subimos lo que elijas."
+            ? `Clover necesita tu cámara para fotografiar el número ${esMoto ? "de chasis de la moto" : "de serie del premio"}. La foto solo se usa para revisar tu rifa.`
+            : `Clover necesita acceso a tus fotos para subir la foto del número ${esMoto ? "de chasis" : "de serie"}. Solo subimos lo que elijas.`
         }
         onContinuar={() => void continuarPermiso()}
         onAhoraNo={() => setPrevia(null)}
@@ -484,7 +509,7 @@ export default function Evidencias() {
 
       <CamaraDocumento
         visible={camara}
-        guia={destino === "factura" ? undefined : destino === "chasis" ? "Encuadra el número de chasis completo y sin reflejos." : "Pon el documento sobre una superficie plana y encuádralo completo."}
+        guia={esMoto ? "Encuadra el número de chasis completo y sin reflejos." : "Encuadra el número de serie completo y sin reflejos."}
         onCancelar={() => setCamara(false)}
         onUsar={(f) => {
           setCamara(false);

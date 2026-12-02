@@ -31,6 +31,7 @@ from app.core import proveedores, reloj
 from app.core.dinero import formato_pb, formato_pesos, porcentaje
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
+from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.aprobaciones.servicio import registrar_accion
@@ -860,6 +861,7 @@ def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas
 
 def crear_borrador(db: Session, rifador: Usuario) -> Rifa:
     """R7 · Una rifa nueva en borrador. Se puede preparar sin verificación (R4)."""
+    acceso.exigir_sin_suspension(db, rifador)  # A15: suspendido no crea rifas
     if requisitos.perfil(db, rifador.id) is None:
         raise Conflicto("SIN_PERFIL_RIFADOR", "Crea tu cuenta de rifador antes de crear una rifa.")
     ahora = reloj.ahora()
@@ -1292,6 +1294,7 @@ def iniciar_pago_previo(
     db: Session, rifa: Rifa, medio: str, confirma_veracidad: bool, acepta_reglamento: bool, actor: Usuario
 ) -> tuple[Pago, reglas.PagoPrevio]:
     """R12 «Pagar y enviar a revisión»: valida todo y crea el cobro en la pasarela."""
+    acceso.exigir_sin_suspension(db, actor)  # A15: suspendido no envía rifas
     if rifa.estado != E.BORRADOR:
         if rifa.derechos_pagados is not None:
             raise Conflicto("PAGO_PREVIO_YA_HECHO", "Esta rifa ya está pagada. No tienes que pagar de nuevo.")
@@ -1418,6 +1421,7 @@ pagos.registrar_manejador(TipoPago.PAGO_PREVIO_RIFA, _al_aprobar_pago_previo, _a
 def reenviar(db: Session, rifa: Rifa, actor: Usuario) -> Rifa:
     """Con observaciones → en revisión, sin pagar de nuevo."""
     MAQUINA_RIFA.validar(rifa.estado, E.EN_REVISION)
+    acceso.exigir_sin_suspension(db, actor)  # A15: suspendido no envía rifas
     if rifa.estado != E.DEVUELTA:
         raise Conflicto("NO_HAY_OBSERVACIONES", "Esta rifa no tiene observaciones por corregir.")
     params = params_rifa(db, rifa)
@@ -1435,6 +1439,7 @@ def reenviar(db: Session, rifa: Rifa, actor: Usuario) -> Rifa:
 def publicar(db: Session, rifa: Rifa, actor: Usuario) -> Rifa:
     """R13 «Publicar rifa»: autorizada → en venta. Crea la tabla de números."""
     MAQUINA_RIFA.validar(rifa.estado, E.EN_VENTA)
+    acceso.exigir_sin_suspension(db, actor)  # A15: suspendido no publica rifas
     ahora = reloj.ahora()
     if rifa.cierre_ventas_en is None or rifa.cierre_ventas_en <= ahora:
         raise Conflicto("CIERRE_VENTAS_PASADO", "Ya pasó el cierre de ventas de esta rifa. No se puede publicar.")

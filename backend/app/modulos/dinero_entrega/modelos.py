@@ -44,15 +44,30 @@ class EstadoEntrega(StrEnum):
     CORRECCION_PEDIDA = "correccion_pedida"
     CERRADA = "cerrada"
     ANULADA = "anulada"
+    # A-17 (RQ-140): venció el plazo para reclamar (un año desde el sorteo) sin que el ganador reclamara.
+    PRESCRITA = "prescrita"
 
 
 _E = EstadoEntrega
 MAQUINA_ENTREGA = MaquinaEstados[EstadoEntrega](
     "la entrega",
     {
-        _E.IDENTIDAD_PENDIENTE: [_E.IDENTIDAD_EN_REVISION, _E.POR_COORDINAR, _E.IDENTIDAD_RECHAZADA, _E.ANULADA],
+        _E.IDENTIDAD_PENDIENTE: [
+            _E.IDENTIDAD_EN_REVISION,
+            _E.POR_COORDINAR,
+            _E.IDENTIDAD_RECHAZADA,
+            _E.ANULADA,
+            _E.PRESCRITA,
+        ],
+        # En revisión el ganador ya reclamó: la demora es de Clover y no prescribe.
         _E.IDENTIDAD_EN_REVISION: [_E.POR_COORDINAR, _E.IDENTIDAD_RECHAZADA, _E.ANULADA],
-        _E.IDENTIDAD_RECHAZADA: [_E.IDENTIDAD_EN_REVISION, _E.POR_COORDINAR, _E.IDENTIDAD_RECHAZADA, _E.ANULADA],
+        _E.IDENTIDAD_RECHAZADA: [
+            _E.IDENTIDAD_EN_REVISION,
+            _E.POR_COORDINAR,
+            _E.IDENTIDAD_RECHAZADA,
+            _E.ANULADA,
+            _E.PRESCRITA,
+        ],
         _E.POR_COORDINAR: [_E.PROPUESTA_RIFADOR, _E.ANULADA],
         _E.PROPUESTA_RIFADOR: [_E.PROPUESTA_RIFADOR, _E.PROPUESTA_GANADOR, _E.AGENDADA, _E.ANULADA],
         _E.PROPUESTA_GANADOR: [_E.PROPUESTA_RIFADOR, _E.AGENDADA, _E.ANULADA],
@@ -61,6 +76,7 @@ MAQUINA_ENTREGA = MaquinaEstados[EstadoEntrega](
         _E.CORRECCION_PEDIDA: [_E.ACTA_POR_REVISAR, _E.ANULADA],
         _E.CERRADA: [],
         _E.ANULADA: [],
+        _E.PRESCRITA: [],
     },
 )
 
@@ -149,6 +165,16 @@ class Entrega(Base):
     revision: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     incumplimiento: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     anulada_motivo: Mapped[str | None] = mapped_column(Text)
+    prescrita_en: Mapped[datetime | None]
+    # A-18 (RQ-138, RQ-143): código único para reclamar. Solo su huella HMAC; vence con el plazo de reclamo.
+    codigo_huella: Mapped[str | None] = mapped_column(String(64), info=SENSIBLE)
+    codigo_generado_en: Mapped[datetime | None]
+    codigo_vence_en: Mapped[datetime | None]
+    codigo_validado_en: Mapped[datetime | None]
+    codigo_intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    # A-19 (RQ-144, RQ-145): plazo para presentar la declaración jurada desde la entrega del premio.
+    declaracion_vence_en: Mapped[datetime | None]
+    declaracion_vencida_en: Mapped[datetime | None]
     creada_en: Mapped[datetime] = creado_en()
     actualizada_en: Mapped[datetime] = creado_en()
 

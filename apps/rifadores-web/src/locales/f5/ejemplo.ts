@@ -101,9 +101,15 @@ export function localesDesdeBorrador(b: BorradorRifa): DatosLocales {
   return l;
 }
 
-/** Vigencia mínima de la póliza: cuatro meses después del sorteo (supuesto de rifa/f5.md). */
+/**
+ * Meses de vigencia mínima de la póliza después del sorteo (supuesto de rifa/f5.md). La API aún no lo publica como
+ * parámetro: cuando lo haga, se lee de las reglas. Es el único lugar donde está el número.
+ */
+export const MESES_VIGENCIA_POLIZA = 4;
+
+/** Vigencia mínima de la póliza: `MESES_VIGENCIA_POLIZA` meses después del sorteo. */
 export function vigenciaMinima(fechaSorteo: string): string {
-  return sumarMeses(fechaSorteo, 4);
+  return sumarMeses(fechaSorteo, MESES_VIGENCIA_POLIZA);
 }
 
 /** El borrador lleno de las mesas, a partir de la rifa de la moto del repositorio. */
@@ -117,9 +123,11 @@ export function borradorEjemplo(rifa: Rifa, reglas: ReglasRifa): { borrador: Bor
     precio: rifa.precio,
     loteria: rifa.loteria,
     fechaSorteo: rifa.fechaSorteo,
+    // El cierre de ventas lo da la rifa del repositorio (A-01); la app no lo calcula.
+    ...(rifa.cierreVentas ? { cierreVentas: rifa.cierreVentas } : {}),
     evidencias: [
       { id: 'factura', nombre: 'Factura de compra', archivo: 'factura-moto.pdf', estado: 'Cargada' },
-      { id: 'serial', nombre: 'Serial del premio', archivo: 'chasis.jpg', estado: 'Cargada' },
+      { id: 'serial', nombre: 'Serial del premio', archivo: 'chasis.pdf', estado: 'Cargada' },
       { id: 'propiedad', nombre: 'Prueba de propiedad', archivo: 'certificado-inventario.pdf', estado: 'Pendiente' },
     ],
     poliza: { modo: 'aliada', valorAsegurado: valor, costo: aplicarPorcentaje(valor, reglas.porcentajes.poliza.valor), vigente: true },
@@ -130,7 +138,7 @@ export function borradorEjemplo(rifa: Rifa, reglas: ReglasRifa): { borrador: Bor
     video: { nombre: 'video-premio.mp4', bytes: megas(38.5), duracion: '0:42' },
     evidencias: {
       factura: { nombre: 'factura-moto.pdf', bytes: megas(1.2) },
-      serial: { nombre: 'chasis.jpg', bytes: megas(2.4) },
+      serial: { nombre: 'chasis.pdf', bytes: megas(2.4) },
       propiedad: { nombre: 'certificado-inventario.pdf', bytes: megas(3.1), progreso: 62 },
     },
     polizaPropia: {

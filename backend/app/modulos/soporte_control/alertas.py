@@ -54,6 +54,11 @@ ORIGEN_TEXTO = {
 }
 
 
+def huella_de(regla: str, sujetos: list[str], rifa_id: uuid.UUID | None) -> str:
+    """Huella con la que una regla reconoce su propia alerta (regla + sujetos + rifa)."""
+    return _huella(regla, sujetos, rifa_id)
+
+
 def _huella(regla: str, sujetos: list[str], rifa_id: uuid.UUID | None) -> str:
     return huella(f"{regla}|{','.join(sorted(sujetos))}|{rifa_id or ''}")
 
@@ -261,7 +266,9 @@ def bloquear(
     }
     auditoria.registrar(db, "cuenta.bloqueada", "usuario", usuario.codigo, actor, datos)
     if alerta is not None:
-        comun.evento(db, f"Bloqueó la cuenta {usuario.alias or usuario.codigo}", motivo.texto, actor, alerta_id=alerta.id)
+        comun.evento(
+            db, f"Bloqueó la cuenta {usuario.alias or usuario.codigo}", motivo.texto, actor, alerta_id=alerta.id
+        )
     eventos.publicar(
         db,
         "cuenta.bloqueada",

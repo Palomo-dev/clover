@@ -16,6 +16,7 @@ from app.core.seguridad import codigo_alfanumerico, huella, token_opaco
 from app.modulos.acceso.modelos import Rol, Sesion, Usuario, UsuarioRol
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoNumero
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.jugadores.modelos import DatosJugador
 from app.modulos.rifadores.modelos import CuentaBancaria, EstadoVerificacion, PerfilRifador, TipoPersona
 from app.modulos.rifas import reglas
 from app.modulos.rifas.modelos import EstadoRifa, ModoPoliza, Rifa
@@ -63,8 +64,42 @@ def crear_usuario(
         u.datos_autorizados_en = ahora
     u.roles = [UsuarioRol(rol=r) for r in roles]
     db.add(u)
+    db.flush()
+    if datos_completos and Rol.COMPRADOR in roles:
+        registrar_jugador(db, u)
     db.commit()
     return u, sesion_para(db, u)
+
+
+def registrar_jugador(db: Session, u: Usuario, **cambios: Any) -> DatosJugador:
+    """Registro de jugador completo (Coljuegos §3.3.2.1) con los datos de la cuenta; Medellín por omisión."""
+    from app.modulos.jugadores.modelos import DatosJugador
+
+    partes_n = (u.nombres or "Laura").split(" ", 1)
+    partes_a = (u.apellidos or "Restrepo").split(" ", 1)
+    datos = {
+        "tipo_documento": u.tipo_documento or "cc",
+        "numero_documento": u.numero_documento or f"10000{_n():05d}",
+        "primer_nombre": partes_n[0].upper(),
+        "segundo_nombre": partes_n[1].upper() if len(partes_n) > 1 else None,
+        "primer_apellido": partes_a[0].upper(),
+        "segundo_apellido": partes_a[1].upper() if len(partes_a) > 1 else None,
+        "genero": "femenino",
+        "fecha_nacimiento": date(1994, 5, 17),
+        "nacimiento_municipio": "05001",
+        "expedicion_fecha": date(2012, 6, 1),
+        "expedicion_municipio": "05001",
+        "correo": u.correo or f"jugador{_n()}@ejemplo.com",
+        "celular": f"+57300{_n():07d}",
+        "municipio": "05001",
+        "origenes": {},
+        "confirmado_en": reloj.ahora(),
+        **cambios,
+    }
+    d = DatosJugador(usuario_id=u.id, **datos)
+    db.add(d)
+    db.flush()
+    return d
 
 
 def crear_admin(db: Session, nombres: str = "Andrea", apellidos: str = "Gómez") -> tuple[Usuario, str]:

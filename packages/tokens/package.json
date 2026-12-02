@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./iconos": "./src/iconos.ts",
     "./logos": "./src/logos.ts",
+    "./insignia": "./src/insignia.ts",
     "./css/tokens.css": "./css/tokens.css",
     "./css/fuentes.css": "./css/fuentes.css",
     "./fuentes/*": "./fuentes/*",

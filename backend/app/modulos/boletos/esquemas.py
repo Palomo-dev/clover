@@ -14,11 +14,23 @@ from app.core.paginacion import Pagina
 # ---- Peticiones ---------------------------------------------------------------------------------
 
 
+class UbicacionCompra(BaseModel):
+    """Dónde está la persona al comprar (Coljuegos 2025 §3.3.2.1). La da el dispositivo (GPS o red)."""
+
+    latitud: float = Field(ge=-90, le=90, examples=[6.2476])
+    longitud: float = Field(ge=-180, le=180, examples=[-75.5658])
+    precision_m: int | None = Field(default=None, ge=0, le=1_000_000, description="Radio de precisión en metros")
+    capturada_en: datetime | None = Field(default=None, description="Hora del dispositivo al tomarla, con zona")
+
+
 class SolicitudReserva(BaseModel):
     """C4 «Reservar»: números elegidos y/o cuántos más al azar."""
 
     numeros: list[int] = Field(default_factory=list, examples=[[427]])
     al_azar: int = Field(default=0, ge=0, examples=[0])
+    ubicacion: UbicacionCompra | None = Field(
+        default=None, description="Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación»"
+    )
 
     @model_validator(mode="after")
     def _algo_que_reservar(self) -> "SolicitudReserva":
@@ -31,6 +43,9 @@ class SolicitudPago(BaseModel):
     """C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar»."""
 
     medio: str = Field(examples=["pse"])
+    ubicacion: UbicacionCompra | None = Field(
+        default=None, description="Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación»"
+    )
 
 
 # ---- Piezas comunes -----------------------------------------------------------------------------

@@ -51,6 +51,7 @@ LIMITES_POR_PROPOSITO: dict[str, LimiteArchivo] = {
     P.CERTIFICADO_CAMARA: _DOCUMENTOS,
     P.CERTIFICACION_BANCARIA: _DOCUMENTOS,
     P.EVIDENCIA_RESULTADO: _DOCUMENTOS,
+    P.DOCUMENTO_REGISTRO: LimiteArchivo(frozenset({JPG, PNG, WEBP}), 10 * MB, sensible=True),
     P.IDENTIDAD: _IDENTIDAD,
 }
 
@@ -64,14 +65,22 @@ def registrar_proposito(nombre: str, limite: LimiteArchivo) -> None:
     """Para módulos de extensión (en `al_iniciar`). Idempotente. Ej.: registrar_proposito("video_contenido", VIDEO).
 
     Usa `LimiteArchivo(tipos, tamano_maximo, sensible)` para límites propios. No cambia los del núcleo.
+    Un propósito ya registrado (del núcleo o de otro módulo) no se redefine con un límite DISTINTO: `ValueError`
+    (antes ganaba el último en registrarse y el límite cambiaba sin aviso). Registrarlo otra vez igual no hace nada;
+    quien necesite otro límite registra un propósito con otro nombre.
     """
     import re
 
     if not re.fullmatch(r"[a-z][a-z0-9_]{2,31}", nombre):
         raise ValueError(f"Propósito inválido: {nombre}")
     actual = LIMITES_POR_PROPOSITO.get(nombre)
-    if actual is not None and nombre in _NUCLEO and actual != limite:
-        raise ValueError(f"«{nombre}» es un propósito del núcleo: no se redefine")
+    if actual is not None and actual != limite:
+        if nombre in _NUCLEO:
+            raise ValueError(f"«{nombre}» es un propósito del núcleo: no se redefine")
+        raise ValueError(
+            f"«{nombre}» ya está registrado con otro límite ({actual.tamano_maximo // MB} MB, "
+            f"{', '.join(actual.nombres_tipos)}): no se redefine. Úsalo tal cual o registra otro propósito."
+        )
     LIMITES_POR_PROPOSITO[nombre] = limite
     if nombre not in NOMBRES_PROPOSITOS:
         NOMBRES_PROPOSITOS.append(nombre)

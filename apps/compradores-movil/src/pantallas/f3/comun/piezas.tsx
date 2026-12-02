@@ -8,6 +8,7 @@ import { type ReactNode } from "react";
 import { Image, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { Boton, Etiqueta, Hoja, Icono, Logo, Texto, useTema, type NombreIcono } from "@/locales";
 import { color, esquina, espacio, fuente, margen } from "@/tema";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 /* ---------- Avatar ---------- */
 
@@ -61,10 +62,9 @@ export function AvatarAsistente({ tamano = 48 }: { tamano?: number }) {
   );
 }
 
-/** Insignia de verificado (en Tinta, no en verde). */
+/** Insignia de rifador verificado: el sello ondulado de `@clover/ui-movil` (reemplaza al escudo, 01/12/2026). */
 export function Insignia({ tamano = 20, etiqueta = "Rifador verificado por Clover" }: { tamano?: 16 | 20; etiqueta?: string }) {
-  const tema = useTema();
-  return <Icono nombre="verificado" tamano={tamano} color={tema.texto} etiqueta={etiqueta} />;
+  return <InsigniaVerificado tamano={tamano} etiqueta={etiqueta} />;
 }
 
 /* ---------- Pestañas de sección ---------- */

@@ -10,6 +10,7 @@ export const metadata = { title: "Ingreso" };
 /**
  * A1 · Ingreso. Estados por URL (para comparar con el diseño):
  * /ingreso · /ingreso?paso=codigo&usuario=agomez · /ingreso?paso=bloqueada&usuario=agomez · /ingreso?motivo=inactividad
+ * · /ingreso?motivo=reemplazada (Coljuegos A-06: la persona abrió el panel en otro dispositivo)
  */
 export default async function PaginaIngreso({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
@@ -24,6 +25,7 @@ export default async function PaginaIngreso({ searchParams }: { searchParams: Pr
       vista={vista}
       {...(usuario ? { usuarioInicial: usuario } : {})}
       inactividad={param(p, "motivo") === "inactividad"}
+      reemplazada={param(p, "motivo") === "reemplazada"}
       ahora={fechaHora(new Date().toISOString())}
       // Con la API el código del segundo paso llega al correo (en ensayo, al buzón simulado)
       // y la sesión se cierra a los 15 minutos sin actividad.

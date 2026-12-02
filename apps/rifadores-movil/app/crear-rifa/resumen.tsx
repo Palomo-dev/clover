@@ -2,10 +2,14 @@
  * R12 · Resumen y pagos. Revisa la rifa (con «Editar» por bloque), desglose de lo que se paga
  * ahora (porcentajes de las reglas con su origen), medio de pago, casillas y pago en la hoja de
  * la pasarela SIMULADA: la app nunca ve datos de banco ni de tarjeta. Al aprobarse, llama a
- * `repo.pagarYEnviar` y muestra «Tu rifa está en revisión».
+ * `repo.pagarYEnviar` y muestra «Tu rifa está en revisión». El cierre de ventas es el que da la API
+ * para la fecha elegida (A-01) y el desglose suma gastos de administración y timbre si las reglas los traen (A-21).
+ *
+ * TR1: el bloque «Sorteo» dice cómo se elige al ganador. Con número aleatorio muestra fecha, hora y «Número aleatorio
+ * en vivo» (sin lotería) y valida el día y la hora con las mismas reglas que R9.
  *
  * Variantes: listo, hoja-pago, pasarela, pagando, enviado, pendiente, rechazado, sin-cupo,
- * fecha-invalida, poliza-propia, sin-marcar.
+ * fecha-invalida, poliza-propia, sin-marcar, aleatorio.
  */
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
@@ -16,6 +20,7 @@ import {
   buscarTamano,
   capitalizar,
   cifrasEnPalabras,
+  cifrasGanadoras,
   esFechaSorteoValida,
   formatearBoleto,
   formatearCantidad,
@@ -23,7 +28,6 @@ import {
   formatearFechaConDia,
   formatearPesos,
   formatearPorcentaje,
-  horaCierreVentas,
   loteria as datosLoteria,
   mesEnPalabras,
   type Rifa,
@@ -47,8 +51,10 @@ import {
   Verificado,
   useAvisoBreve,
 } from "@/flujos/f5/componentes";
+import { diasAntesDelSorteo, textoCierreVentas, useCierreBorrador } from "@/flujos/f5/coljuegos";
 import { filasPagoR12 } from "@/flujos/f5/cuentas";
-import { COMPROBANTE, MEDIOS_PAGO, MESES_VIGENCIA_POLIZA, horaLocal, siguienteSorteo, sumarMeses, type MedioPago } from "@/flujos/f5/datos";
+import { COMPROBANTE, MEDIOS_PAGO, MESES_VIGENCIA_POLIZA, horaLocal, sumarMeses, type MedioPago } from "@/flujos/f5/datos";
+import { diaHoraValidos } from "@/flujos/f5/tipo-sorteo";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
 
 type Fase = "resumen" | "pasarela" | "pagando" | "enviado";
@@ -57,7 +63,8 @@ type Resultado = null | "pendiente" | "rechazado";
 export default function Resumen() {
   const { variante } = useParametrosF5();
   const repo = useRepositorio();
-  const { borrador, reglas, hoy, guardar } = useBorrador();
+  const { borrador, reglas, hoy, guardar, guardando } = useBorrador();
+  const cierreVentas = useCierreBorrador(borrador, guardando);
   const f5 = useDatosF5();
   const inicio = useCarga((r) => r.obtenerInicio(), []);
   const cuenta = useCarga((r) => r.obtenerRifador(), []);
@@ -113,6 +120,9 @@ export default function Resumen() {
       case "sin-marcar":
         setLector(true);
         return setErroresCasillas(true);
+      case "aleatorio":
+        ejemplo({ tipoSorteo: "aleatorio", loteria: undefined, fechaSorteo: "2027-02-05", horaSorteo: "20:00" });
+        return marcar();
       default:
         return marcar();
     }
@@ -150,8 +160,24 @@ export default function Resumen() {
   const tamano = buscarTamano(boletos, reglas.tamanos);
   const lot = borrador.loteria ? datosLoteria(borrador.loteria) : null;
   const fecha = borrador.fechaSorteo;
-  const fechaValida = Boolean(fecha && borrador.loteria && esFechaSorteoValida(fecha, borrador.loteria, hoy, reglas.diasMinimosSorteo)) && !fechaInvalidaForzada;
-  const cierre = lot ? horaCierreVentas(lot.hora, reglas.horasCierreAntesDelSorteo) : "";
+  // A-16: los días mínimos se cuentan desde la solicitud de autorización; se suma la revisión esperada, como en R9.
+  const diasSorteo = diasAntesDelSorteo(reglas);
+  const aleatorio = borrador.tipoSorteo === "aleatorio";
+  const limitesAleatorio = {
+    hoy,
+    dias: diasSorteo,
+    minimos: reglas.diasMinimosSorteo,
+    desde: reglas.sorteoAleatorio?.horaDesde,
+    hasta: reglas.sorteoAleatorio?.horaHasta,
+  };
+  const fechaValida =
+    (aleatorio
+      ? diaHoraValidos(borrador, limitesAleatorio)
+      : Boolean(fecha && borrador.loteria && esFechaSorteoValida(fecha, borrador.loteria, hoy, diasSorteo))) && !fechaInvalidaForzada;
+  // A-01: el cierre lo da la API para la fecha elegida; la app no lo calcula.
+  const cierre = aleatorio
+    ? textoCierreVentas(reglas, { cierre: borrador.cierreVentas ?? null, fechaSorteo: fecha, horaSorteo: borrador.horaSorteo })
+    : textoCierreVentas(reglas, { cierre: cierreVentas, fechaSorteo: fecha, horaSorteo: lot?.hora });
   const evidenciasListas = borrador.evidencias.filter((e) => e.estado !== "Pendiente").length;
   const mes = mesEnPalabras(hoy);
   const cupo = inicio.datos?.cupo;
@@ -280,22 +306,47 @@ export default function Resumen() {
         </Bloque>
         <Separador />
         <Bloque titulo="Sorteo" onEditar={() => editar("sorteo")} conError={!fechaValida}>
-          <Dato etiqueta="Lotería" valor={lot?.nombre ?? "—"} texto />
-          <Dato etiqueta="Fecha" valor={fecha && lot ? `${capitalizar(formatearFechaConDia(fecha))} · ${lot.hora}` : "—"} vertical />
-          <Dato etiqueta="Cierre de ventas" valor={fecha ? `${formatearFecha(fecha)} · ${cierre}` : "—"} />
-          {tamano ? <Dato etiqueta="Ganador" valor={ganadorCorto(tamano)} texto vertical /> : null}
+          {aleatorio ? (
+            <>
+              <Dato etiqueta="Cómo se elige" valor="Número aleatorio en vivo" texto />
+              <Dato
+                etiqueta="Fecha"
+                valor={fecha && borrador.horaSorteo ? `${capitalizar(formatearFechaConDia(fecha))} · ${borrador.horaSorteo}` : "—"}
+                vertical
+              />
+            </>
+          ) : (
+            <>
+              <Dato etiqueta="Lotería" valor={lot?.nombre ?? "—"} texto />
+              <Dato etiqueta="Fecha" valor={fecha && lot ? `${capitalizar(formatearFechaConDia(fecha))} · ${lot.hora}` : "—"} vertical />
+            </>
+          )}
+          <Dato etiqueta="Cierre de ventas" valor={fecha ? (cierre.valor ?? "—") : "—"} />
+          <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center", flexWrap: "wrap" }}>
+            {cierre.origen ? <ChipOrigenF5 origen={cierre.origen} /> : null}
+            <Texto nivel="pie" tono="secundario" style={{ flexShrink: 1 }}>
+              {cierre.detalle}
+            </Texto>
+          </View>
+          {tamano ? (
+            <Dato
+              etiqueta="Ganador"
+              valor={aleatorio ? `Últimas ${cifrasEnPalabras(cifrasGanadoras(tamano))} cifras del número al azar` : ganadorCorto(tamano)}
+              texto
+              vertical
+            />
+          ) : null}
           {fecha ? (
-            <View style={{ gap: espacio[1] }}>
-              <ChipOrigenF5 origen="supuesto" />
-              <Texto nivel="pie" tono="secundario">
-                Si el boleto ganador no se vendió, se sortea de nuevo entre los vendidos el{" "}
-                <Texto nivel="pie" mono tono="secundario">{formatearFecha(siguienteSorteo(fecha))}</Texto>.
-              </Texto>
-            </View>
+            // A-20 y TR1: si el número cae en un boleto sin vender ya no «se sortea de nuevo» solo.
+            <Texto nivel="pie" tono="secundario">
+              {aleatorio
+                ? "Si cae en un boleto sin vender, pides una nueva fecha a la autoridad y se sortea otra vez, en vivo."
+                : "Si el número ganador cae en un boleto sin vender, no hay ganador en ese intento y se pide a la autoridad una nueva fecha. Clover te guía."}
+            </Texto>
           ) : null}
           {!fechaValida ? (
             <View style={{ gap: espacio[2] }}>
-              <ErrorCampo texto={`La fecha del sorteo ya está a ${reglas.diasMinimosSorteo} días o menos. Elige otra.`} />
+              <ErrorCampo texto={`La fecha del sorteo ya está a ${diasSorteo} días o menos. Los días se cuentan desde la solicitud de autorización. Elige otra.`} />
               <Enlace texto="Elegir otra fecha" onPress={() => editar("sorteo")} />
             </View>
           ) : null}
@@ -329,7 +380,7 @@ export default function Resumen() {
         <FilaDesglose fila={{ concepto: "Total", valor: pago.total, total: true }} valorGrande />
         <View style={{ gap: espacio[2] }}>
           <Texto nivel="pie" tono="secundario">
-            Al cerrar las ventas, ajustamos derechos y comisión a lo que vendas y te devolvemos la diferencia. La póliza no se devuelve.
+            {pago.notaAjuste}
           </Texto>
           <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center", flexWrap: "wrap" }}>
             <Texto nivel="pie" tono="secundario">

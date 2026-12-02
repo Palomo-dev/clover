@@ -4,10 +4,20 @@
  * C6 · Resumen y pago (diseno/cweb/f1/C6-1440*.html y C6-390.html).
  * Revisión: `?demo=ensayo` muestra la banda y el aviso de ensayo; `?pasarela=1` abre la pasarela;
  * `?medio=tarjeta` elige ese medio.
+ * Antes de pagar: si el registro de la norma (§3.3.2.1) no está completo o toca confirmarlo (cada 12 meses),
+ * manda a «Completa tu registro». Con permiso de ubicación, la manda con el pago (RQ-109).
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MEDIOS_PAGO, pesos, type MedioPago } from '@clover/datos-compradores';
+import {
+  ErrorDatos,
+  MEDIOS_PAGO,
+  mediosPagoNorma,
+  pesos,
+  type MedioPago,
+  type MedioPagoNorma,
+  type ParametrosCompra,
+} from '@clover/datos-compradores';
 import { Dialogo, Icono } from '@/locales';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { ensayo, useRepositorio, useSesion } from '@/datos/proveedor';
@@ -16,23 +26,36 @@ import { CabezaResumen, FilasResumen, MarcoCompraF1, ResponsableBloque, Temporiz
 import { CLAVES, memoria, useGuardado } from '@/locales/f1/memoria';
 import { Pasarela, type ResultadoPasarela } from '@/locales/f1/pasarela';
 import { useCompra } from '@/locales/f1/usarCompra';
+import { pedirUbicacion, permisoUbicacion, ubicacionParaCompra, type PermisoUbicacion } from '@/locales/registro/ubicacion';
+import { useParametros } from '@/datos/parametros';
+import { AvisoVentasEnPausa, pausaDeError, pausaDeVentas } from '@/locales/ventas-pausa';
 
-const MEDIOS: { id: MedioPago; descripcion: string }[] = [
-  { id: 'pse', descripcion: 'Débito desde tu cuenta bancaria' },
-  { id: 'tarjeta', descripcion: 'Pagas con los datos de tu tarjeta' },
-  { id: 'nequi', descripcion: 'Apruebas el pago en la app de Nequi' },
-  { id: 'daviplata', descripcion: 'Apruebas el pago en la app de Daviplata' },
-];
+const DESCRIPCION_MEDIO: Record<MedioPago, string> = {
+  pse: 'Débito desde tu cuenta bancaria',
+  tarjeta: 'Pagas con los datos de tu tarjeta',
+  nequi: 'Apruebas el pago en la app de Nequi',
+  daviplata: 'Apruebas el pago en la app de Daviplata',
+};
 
-function FilasMedio({ medio, alElegir, nombre }: { medio: MedioPago | null; alElegir: (m: MedioPago) => void; nombre: string }) {
+/**
+ * Medios habilitados, en el orden de los parámetros (A-12), con su código de la norma (BC, CR, IN) cuando la fuente
+ * lo da: no se le muestra a la persona; va en `data-codigo-coljuegos` y en la memoria del pago. Mientras cargan los
+ * parámetros (o si fallan), los cuatro de siempre.
+ */
+function mediosDe(p: ParametrosCompra | null): MedioPagoNorma[] {
+  const lista = p?.mediosPago.filter((m) => m.codigo in MEDIOS_PAGO);
+  return lista && lista.length > 0 ? lista : mediosPagoNorma(undefined, false);
+}
+
+function FilasMedio({ medios, medio, alElegir, nombre }: { medios: MedioPagoNorma[]; medio: MedioPago | null; alElegir: (m: MedioPago) => void; nombre: string }) {
   return (
     <div className="cw-f1-medios" role="radiogroup" aria-label="Medio de pago">
-      {MEDIOS.map((m) => (
-        <label key={m.id} className={`cw-f1-medio${medio === m.id ? ' is-elegido' : ''}`}>
-          <input className="cw-f1-radio" type="radio" name={nombre} checked={medio === m.id} onChange={() => alElegir(m.id)} />
+      {medios.map((m) => (
+        <label key={m.codigo} className={`cw-f1-medio${medio === m.codigo ? ' is-elegido' : ''}`} data-codigo-coljuegos={m.codigoColjuegos}>
+          <input className="cw-f1-radio" type="radio" name={nombre} checked={medio === m.codigo} onChange={() => alElegir(m.codigo)} />
           <span>
-            <b>{MEDIOS_PAGO[m.id]}</b>
-            <small>{m.descripcion}</small>
+            <b>{MEDIOS_PAGO[m.codigo]}</b>
+            <small>{DESCRIPCION_MEDIO[m.codigo]}</small>
           </span>
         </label>
       ))}
@@ -47,6 +70,11 @@ export default function PaginaPago() {
   const repo = useRepositorio();
   const { comprador, cargando: cargandoSesion } = useSesion();
   const compra = useCompra();
+  const parametros = useParametros();
+  const medios = mediosDe(parametros);
+  // Ventas en pausa (A-14): la de la rifa o la global; o la que respondió la API al pagar.
+  const [pausaAlPagar, setPausaAlPagar] = useState<ReturnType<typeof pausaDeError>>(null);
+  const pausa = (compra.estado === 'listo' ? pausaDeVentas(compra.rifa, null, parametros) : null) ?? pausaAlPagar;
   const [medioUsuario, setMedio] = useState<MedioPago | null>(null);
   const [hoja, setHoja] = useState(false);
   const [pasarela, setPasarela] = useState(params.get('pasarela') === '1');
@@ -58,6 +86,18 @@ export default function PaginaPago() {
   const medioGuardado = useGuardado<MedioPago>('local', CLAVES.medio);
   const historial = useConsulta(async (r) => (comprador ? (await r.boletos()).length : 0), [comprador]);
   const verEnsayo = ensayo || demo === 'ensayo';
+  // Registro del jugador: se consulta con sesión; si falta o toca confirmarlo, va al paso de registro.
+  const registro = useConsulta(async (r) => (comprador ? r.estadoRegistro() : null), [comprador?.id], {
+    activa: !cargandoSesion && Boolean(comprador),
+  });
+  const [permiso, setPermiso] = useState<PermisoUbicacion | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    void permisoUbicacion().then((p) => vigente && setPermiso(p));
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   const reserva = compra.estado === 'listo' ? compra.reserva : null;
   const irAVencida = useCallback(() => {
@@ -67,11 +107,13 @@ export default function PaginaPago() {
 
   // Medio: el elegido aquí, el de la URL, el último usado o, si ya compró antes, PSE.
   const medioPedido = params.get('medio') as MedioPago | null;
+  const habilitado = (m: MedioPago | null) => (m && medios.some((x) => x.codigo === m) ? m : null);
   const medio: MedioPago | null =
-    medioUsuario ??
-    (medioPedido && medioPedido in MEDIOS_PAGO ? medioPedido : null) ??
-    medioGuardado ??
-    (historial.estado === 'listo' && historial.datos > 0 ? 'pse' : null);
+    habilitado(medioUsuario) ??
+    habilitado(medioPedido && medioPedido in MEDIOS_PAGO ? medioPedido : null) ??
+    habilitado(medioGuardado) ??
+    (historial.estado === 'listo' && historial.datos > 0 ? habilitado('pse') : null);
+  const codigoColjuegos = medios.find((m) => m.codigo === medio)?.codigoColjuegos;
 
   const reservandoNueva = useRef(false);
   // Sin sesión, al ingreso. Con `nueva`, se reserva al entrar y la dirección pasa a ser la de la reserva.
@@ -84,8 +126,8 @@ export default function PaginaPago() {
     }
     if (!compra.reserva && !reservandoNueva.current) {
       reservandoNueva.current = true;
-      repo
-        .reservar(compra.rifa.id, compra.numeros)
+      ubicacionParaCompra()
+        .then(({ ubicacion }) => repo.reservar(compra.rifa.id, compra.numeros, ubicacion ? { ubicacion } : undefined))
         .then((r) => {
           memoria.guardarCompra(r.id, { rifaId: compra.rifa.id, numeros: r.numeros, origen: compra.origen });
           const resto = new URLSearchParams(params.toString());
@@ -102,10 +144,15 @@ export default function PaginaPago() {
     if (compra.estado === 'error' && compra.codigo === 'reserva_vencida') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
   }, [compra, router]);
 
+  useEffect(() => {
+    if (registro.estado !== 'listo' || !registro.datos || compra.estado !== 'listo' || !compra.reserva) return;
+    if (!registro.datos.completo || registro.datos.requiereConfirmacion) router.replace(`/compra/${compra.reserva.id}/registro`);
+  }, [registro, compra, router]);
+
   const cerrarAviso = useCallback(() => {
     setAvisoCerrado(true);
     memoria.borrarAviso();
-  }, []);
+  }, [setAvisoCerrado]);
 
   const elegir = (m: MedioPago) => {
     setMedio(m);
@@ -118,12 +165,15 @@ export default function PaginaPago() {
     setPasarela(false);
     setProcesando(true);
     try {
-      // «Simular pago rechazado» (ensayo): la pasarela simulada rechaza este pago.
-      const pago = await repo.pagar(reserva.id, medio, r === 'rechazar' ? { simularRechazo: true } : undefined);
+      // «Simular pago rechazado» (ensayo): la pasarela simulada rechaza este pago. Con permiso, va la ubicación.
+      const { ubicacion } = await ubicacionParaCompra();
+      const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) };
+      const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);
       if (pago.estado === 'aprobado') {
         memoria.guardarPago(reserva.id, {
           boletos: pago.boletos.map((b) => b.id),
           medio,
+          ...(codigoColjuegos ? { codigoColjuegos } : {}),
           fecha: new Date().toISOString(),
           referencia: pago.referencia,
         });
@@ -134,11 +184,41 @@ export default function PaginaPago() {
         await repo.liberarReserva(reserva.id).catch(() => undefined);
         router.replace(`/compra/${reserva.id}/fallido?motivo=pago`);
       } else router.replace(`/compra/${reserva.id}/fallido?motivo=vencida`);
-    } catch {
+    } catch (e) {
       setProcesando(false);
+      if (e instanceof ErrorDatos && (e.codigo === 'registro_incompleto' || e.codigo === 'registro_por_actualizar')) {
+        return router.replace(`/compra/${reserva.id}/registro`);
+      }
+      const enPausa = pausaDeError(e);
+      if (enPausa) return setPausaAlPagar(enPausa);
       setErrorPasarela(true);
     }
   };
+
+  // Ubicación al comprar (RQ-109). Negada: en ensayo se sigue, con un aviso corto.
+  // [pendiente de comp/] «Usar mi ubicación».
+  const avisoUbicacion =
+    permiso === 'negado' ? (
+      <Aviso className="cw-f1-m16">Sin tu ubicación, en producción no podrías comprar. En este ensayo puedes seguir.</Aviso>
+    ) : permiso === 'preguntar' ? (
+      <Aviso
+        className="cw-f1-m16"
+        accion={
+          <button
+            type="button"
+            className="cl-btn cl-btn--texto cw-f1-btn-corto"
+            onClick={async () => {
+              const { ubicacion, negado } = await pedirUbicacion();
+              setPermiso(ubicacion ? 'concedido' : negado ? 'negado' : 'preguntar');
+            }}
+          >
+            Usar mi ubicación
+          </button>
+        }
+      >
+        La norma pide saber desde qué municipio compras.
+      </Aviso>
+    ) : null;
 
   const total = compra.estado === 'listo' ? compra.rifa.precioBoleto * compra.numeros.length : 0;
   const pagar = (
@@ -153,6 +233,7 @@ export default function PaginaPago() {
           No pudimos abrir la pasarela de pagos. Inténtalo de nuevo.
         </Aviso>
       )}
+      {pausa && <AvisoVentasEnPausa pausa={pausa} id="c6-pausa" sinCobro={Boolean(reserva)} className="cw-f1-m16" />}
       <p className="cl-pie cl-texto-2 cw-f1-m16">
         Al pagar aceptas el{' '}
         <a className="cl-enlace" href="/perfil/cuenta#terminos" target="_blank" rel="noreferrer">
@@ -161,12 +242,12 @@ export default function PaginaPago() {
         de esta rifa.
       </p>
       <button
-        className={`cl-btn cl-btn--bloque cw-f1-m8 cw-f1-btn-52${medio ? ' cl-btn--compra' : ''}`}
+        className={`cl-btn cl-btn--bloque cw-f1-m8 cw-f1-btn-52${medio && !pausa ? ' cl-btn--compra' : ''}`}
         type="button"
-        aria-disabled={!medio || !reserva}
-        aria-describedby={!medio ? 'c6-sin-medio' : undefined}
+        aria-disabled={!medio || !reserva || Boolean(pausa)}
+        aria-describedby={pausa ? 'c6-pausa' : !medio ? 'c6-sin-medio' : undefined}
         onClick={() => {
-          if (!reserva) return;
+          if (!reserva || pausa) return;
           if (!medio) return setHoja(true);
           setErrorPasarela(false);
           setPasarela(true);
@@ -185,7 +266,7 @@ export default function PaginaPago() {
           <>
             <span>
               <b>{MEDIOS_PAGO[medio]}</b>
-              <small>{MEDIOS.find((m) => m.id === medio)?.descripcion}</small>
+              <small>{DESCRIPCION_MEDIO[medio]}</small>
             </span>
             <span className="cl-btn cl-btn--texto cw-f1-btn-corto">Cambiar</span>
           </>
@@ -229,9 +310,10 @@ export default function PaginaPago() {
                 {verEnsayo && (
                   <Aviso className="cw-f1-m24">Estás en ensayo. Usa los datos de prueba de la pasarela: no se cobra nada.</Aviso>
                 )}
+                {avisoUbicacion}
                 <h2 className="cl-h3 cw-f1-m24">Medio de pago</h2>
                 <div className="cw-f1-m16 cw-solo-escritorio">
-                  <FilasMedio medio={medio} alElegir={elegir} nombre="medio" />
+                  <FilasMedio medios={medios} medio={medio} alElegir={elegir} nombre="medio" />
                 </div>
                 <div className="cw-f1-m16 cw-f1-solo-movil">{medioMovil}</div>
                 <p className="cw-f1-nota cw-f1-m16">
@@ -281,7 +363,7 @@ export default function PaginaPago() {
         />
       )}
       <Dialogo abierto={hoja} alCerrar={() => setHoja(false)} titulo="Elige cómo pagar">
-        <FilasMedio medio={medio} alElegir={elegir} nombre="medio-hoja" />
+        <FilasMedio medios={medios} medio={medio} alElegir={elegir} nombre="medio-hoja" />
       </Dialogo>
       <AvisoFlotante
         texto={aviso}

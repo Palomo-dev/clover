@@ -10,10 +10,11 @@ export default function PaginaComprobante() {
   const { rifa: id, comprobante } = useParams<{ rifa: string; comprobante: string }>();
   const tipo: TipoGarantia = ORDEN_GARANTIAS.includes(comprobante as TipoGarantia) ? (comprobante as TipoGarantia) : 'rifador';
   const consulta = useConsulta(async (r) => {
-    const [ficha, comprobantes] = await Promise.all([r.rifa(id), r.comprobantes(id)]);
-    return { ...ficha, comprobantes };
+    // Los porcentajes de la norma (derechos, premio mínimo) salen de los parámetros; si fallan, sin la cifra.
+    const [ficha, comprobantes, parametros] = await Promise.all([r.rifa(id), r.comprobantes(id), r.parametros().catch(() => null)]);
+    return { ...ficha, comprobantes, parametros };
   }, [id]);
-  const ficha = consulta.estado === 'listo' ? fichaGarantia(tipo, consulta.datos.rifa, consulta.datos.rifador) : null;
+  const ficha = consulta.estado === 'listo' ? fichaGarantia(tipo, consulta.datos.rifa, consulta.datos.rifador, consulta.datos.parametros) : null;
 
   return (
     <Marco activa="rifas" pie celular={{ titulo: ficha?.titulo ?? 'Garantías', atras: `/rifas/${id}/garantias` }}>

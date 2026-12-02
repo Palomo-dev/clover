@@ -5,18 +5,21 @@
  *
  * (`--experimental-eventsource` le da a Node 22 el `EventSource` global para la suscripción en vivo.)
  * Dirección: `CLOVER_API_URL` (por defecto http://127.0.0.1:8000). La base de datos es compartida:
- * - la cuenta sembrada de Laura solo se LEE (ingreso con código de ensayo, sus boletos y su cuenta);
+ * - la cuenta sembrada de Laura solo se LEE, y solo con `CLOVER_API_CON_LAURA=1`: con la sesión única (A-06), ingresar
+ *   como Laura cierra su sesión en los otros dispositivos (p. ej. el iPhone de ensayo);
  * - la reserva se hace sin sesión y se cancela enseguida;
- * - la cuenta C16 es una cuenta nueva de esta prueba, que se elimina al final (no tiene boletos).
+ * - las cuentas C16 y del registro del jugador son cuentas nuevas de esta prueba, que se eliminan al final (sin boletos).
  * Nunca paga, ni reinicia ni siembra datos.
  */
 import { describe, expect, it } from 'vitest';
 import { crearRepositorioEjemplo } from '../ejemplo/repositorio';
 import { ErrorDatos } from '../repositorio';
-import type { ConteosRifa } from '../tipos';
+import type { ConteosRifa, DatosJugador } from '../tipos';
+import { datosDesdeLectura } from '../logica/registro';
 import { crearRepositorioApi } from './index';
 
 const EN_VIVO = process.env.CLOVER_API_EN_VIVO === '1';
+const CON_LAURA = process.env.CLOVER_API_CON_LAURA === '1';
 const BASE = (process.env.CLOVER_API_URL ?? 'http://127.0.0.1:8000').replace(/\/+$/, '');
 const CORREO = process.env.CLOVER_API_CORREO ?? 'laura@ejemplo.com';
 const MOTO = 'RF-00142';
@@ -141,7 +144,8 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
       informe(`verificador ${codigo}: ${otro.valido ? `válido · ${otro.boleto.estado}` : otro.motivo}`);
     }
 
-    // C5 · acceso de Laura con código de ensayo: SOLO LECTURA
+    // C5 · acceso de Laura con código de ensayo: SOLO LECTURA (y solo si se pide: la sesión única cerraría la suya)
+    if (CON_LAURA) {
     const enviado = await repo.enviarCodigo(CORREO);
     const { existe } = await repo.verificarCodigo(CORREO, await codigoDelBuzon(CORREO));
     try {
@@ -181,6 +185,9 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
     } finally {
       await repo.cerrarSesion();
       informe(`sesión de Laura cerrada: ${(await repo.sesion()) === null}`);
+    }
+    } else {
+      informe('Laura: omitida (CLOVER_API_CON_LAURA=1 para leer su cuenta; la sesión única cerraría su sesión en otros dispositivos)');
     }
 
     // C4 · una reserva SIN sesión que se cancela enseguida (nunca se paga)
@@ -310,4 +317,104 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
       }
     }
   }, 120_000);
+  it('norma: registro del jugador con una cuenta nueva, ubicación en una reserva cancelada, premios, parámetros y sesión única', async () => {
+    const avisos: string[] = [];
+    const repo = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo(), alPerderSesion: (m) => avisos.push(m) });
+    const marca = Date.now().toString(36);
+    const correo = `prueba.norma.${marca}@ejemplo.com`;
+    await repo.enviarCodigo(correo);
+    await repo.verificarCodigo(correo, await codigoDelBuzon(correo));
+    let otro: ReturnType<typeof crearRepositorioApi> | null = null;
+    try {
+      // Parámetros (A-01, A-02, A-03): lo que la app muestra sin escribirlo a mano.
+      const p = await repo.parametros();
+      informe(
+        `parámetros: reserva ${p.textos.reserva} · reclamo ${p.textos.plazoReclamo} · cierre ${p.textos.cierreVentas} · edad ${p.edadMinima} · ` +
+          `confirmar cada ${p.textos.actualizacionJugador} · sesión única ${p.sesionUnica} · ubicación ${p.ubicacionRequerida} · ` +
+          `medios ${p.mediosPago.map((m) => `${m.codigo}${m.codigoColjuegos ? `=${m.codigoColjuegos}` : ''}`).join(', ')} · ` +
+          `suspendidas ${p.ventasSuspendidas ? JSON.stringify(p.ventasSuspendidas) : 'no'}`,
+      );
+      expect(p.reservaMinutos).toBe(10);
+
+      // Registro: estado inicial
+      const inicial = await repo.estadoRegistro();
+      informe(`registro inicial: completo ${inicial.completo} · puede comprar ${inicial.puedeComprar} · faltan ${inicial.faltan?.join(', ')}`);
+      expect(inicial.completo).toBe(false);
+
+      // Lectura del documento (lector simulado de ensayo) con una foto de prueba (PNG de 1×1)
+      const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+      const lectura = await repo.leerDocumento({ frente: new Blob([png], { type: 'image/png' }) });
+      informe(
+        `lectura ${lectura.lecturaId} (foto ${lectura.referencia}, se borra ${lectura.seBorraEn}): ` +
+          `${lectura.tipoIdentificacion.valor} ${lectura.numeroIdentificacion.valor} · ${lectura.primerNombre.valor} ${lectura.primerApellido.valor} · ` +
+          `nacimiento ${lectura.fechaNacimiento.valor} en ${lectura.lugarNacimiento.valor?.texto} (${Math.round(lectura.lugarNacimiento.confianza * 100)} %, ${lectura.lugarNacimiento.fuente}) · ` +
+          `expedición ${lectura.fechaExpedicion.valor} (${Math.round(lectura.fechaExpedicion.confianza * 100)} %, ${lectura.fechaExpedicion.fuente})`,
+      );
+      expect(lectura.lecturaId).toBeTruthy();
+
+      // Municipio desde la ubicación (Medellín) y buscador
+      const propuesto = await repo.municipioPorUbicacion({ latitud: 6.2518, longitud: -75.5636 });
+      const fuera = await repo.municipioPorUbicacion({ latitud: 40.4168, longitud: -3.7038 });
+      const cucuta = await repo.buscarMunicipios('cucuta');
+      const deptos = (await repo.departamentos?.()) ?? [];
+      informe(
+        `municipio propuesto: ${propuesto?.nombre}, ${propuesto?.departamento} (${propuesto?.codigoDane}, aproximado ${propuesto?.aproximado}) · ` +
+          `Madrid: ${fuera} · «cucuta»: ${cucuta.map((m) => `${m.nombre} (${m.codigoDane})`).join(', ')} · departamentos: ${deptos.length}`,
+      );
+      expect(propuesto?.codigoDane).toBe('05001');
+      expect(fuera).toBeNull();
+
+      // Guardar con lo leído; el documento es uno al azar (el del lector simulado puede estar en otra cuenta de prueba)
+      const borrador = datosDesdeLectura(lectura, { correo, celular: '310 555 0000', autorizaDatos: true });
+      const documento = String(1_000_000_000 + Math.floor(Math.random() * 8_999_999_999)).slice(0, 10);
+      const datos = { ...borrador, numeroIdentificacion: documento, municipio: propuesto ?? borrador.municipio } as DatosJugador;
+      if (!datos.lugarExpedicion) datos.lugarExpedicion = datos.lugarNacimiento;
+      const guardado = await repo.guardarDatosJugador(datos).catch((e: unknown) => {
+        informe(`no se guardó: ${e instanceof ErrorDatos ? `${e.codigo} ${e.message} ${JSON.stringify(e.detalle)}` : String(e)}`);
+        throw e;
+      });
+      informe(
+        `registro guardado: completo ${guardado.completo} · puede comprar ${guardado.puedeComprar} · vence ${guardado.vence} · ` +
+          `${guardado.datos?.primerNombre} ${guardado.datos?.primerApellido} · doc …${guardado.datos?.numeroIdentificacion} · ` +
+          `orígenes ${Object.entries(guardado.origenes ?? {}).map(([k, o]) => `${k}=${o.origen}${o.fuente ? `/${o.fuente}` : ''}`).join(', ')}`,
+      );
+      expect(guardado).toMatchObject({ completo: true, puedeComprar: true });
+      const confirmado = await repo.confirmarDatosVigentes();
+      informe(`confirmación: ${confirmado.confirmadoEn} → vence ${confirmado.vence} (${confirmado.diasParaActualizar} días)`);
+
+      // Reserva CON sesión y con ubicación (A-08), cancelada enseguida
+      const [numero] = await repo.alAzar(MOTO, 1);
+      if (!numero) throw new Error('No hay números disponibles en la moto');
+      const reserva = await repo.reservar(MOTO, [numero], {
+        ubicacion: { latitud: 6.2518, longitud: -75.5636, precision: 25, capturadaEn: new Date().toISOString() },
+      });
+      await repo.liberarReserva(reserva.id);
+      informe(`reserva con ubicación: ${reserva.id} · ${reserva.numeros.join(', ')} · cancelada`);
+
+      // Premios (lectura)
+      const premios = await repo.premios();
+      informe(`premios de la cuenta nueva: ${premios.length}`);
+      expect(premios).toEqual([]);
+
+      // Sesión única (A-06): un segundo ingreso con la misma cuenta deja sin servir el primer token
+      otro = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo() });
+      await otro.enviarCodigo(correo);
+      await otro.verificarCodigo(correo, await codigoDelBuzon(correo));
+      const reemplazo = await repo.estadoRegistro().catch((e: unknown) => e);
+      informe(
+        `sesión única: primer token → ${reemplazo instanceof ErrorDatos ? `${reemplazo.codigo} «${reemplazo.message}»` : 'sigue sirviendo'} · ` +
+          `avisos ${JSON.stringify(avisos)} · sesión del primero: ${(await repo.sesion()) === null ? 'cerrada' : 'abierta'} · ` +
+          `el segundo ve su registro: ${(await otro.estadoRegistro()).completo}`,
+      );
+      expect(reemplazo).toBeInstanceOf(ErrorDatos);
+      expect((reemplazo as ErrorDatos).codigo).toBe('sesion_reemplazada');
+      expect(avisos).toEqual(['reemplazada']);
+    } finally {
+      const quien = otro ?? repo;
+      await quien.eliminarCuenta().then(
+        () => informe('cuenta de prueba eliminada'),
+        (e: unknown) => informe(`no se pudo eliminar la cuenta de prueba: ${String(e)}`),
+      );
+    }
+  }, 180_000);
 });

@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { esquina, espacio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 import { CajaIcono } from "../base/CajaIcono";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
@@ -33,7 +34,7 @@ export interface GarantiasProps {
 }
 
 const ICONOS: Record<ClaveGarantia, NombreIcono> = {
-  rifador: "verificado",
+  rifador: "check-circulo", // la fila del rifador usa siempre InsigniaVerificado
   premio: "premio",
   autorizacion: "autorizacion",
   poliza: "poliza",
@@ -57,7 +58,13 @@ export function Garantias({ items, titulo = "Garantías", style, testID }: Garan
         const pendiente = g.estado === "pendiente";
         const contenido = (
           <>
-            <CajaIcono icono={g.icono ?? ICONOS[g.clave as ClaveGarantia] ?? "verificado"} />
+            {g.clave === "rifador" ? (
+              <View style={[estilos.cajaInsignia, esquina.s, { backgroundColor: tema.superficie2 }]}>
+                <InsigniaVerificado tamano={24} decorativo />
+              </View>
+            ) : (
+              <CajaIcono icono={g.icono ?? ICONOS[g.clave as ClaveGarantia] ?? "check-circulo"} />
+            )}
             <View style={{ flex: 1, minWidth: 0 }}>
               <Texto nivel="cuerpo-fuerte">{g.titulo}</Texto>
               <Texto nivel="pie" mono tono="secundario" style={{ flexShrink: 1, marginTop: 2 }}>
@@ -96,6 +103,7 @@ export function Garantias({ items, titulo = "Garantías", style, testID }: Garan
 
 const estilos = StyleSheet.create({
   caja: { borderWidth: 1, overflow: "hidden" },
+  cajaInsignia: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   cabeza: {
     flexDirection: "row",
     alignItems: "center",

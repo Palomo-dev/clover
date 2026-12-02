@@ -1,10 +1,14 @@
 /**
  * Adaptador de video (C17, C2, C19). Sin servicio real: si el video trae una `fuente` local
- * reproduce con `expo-video`; si no, muestra el marcador sobrio (fondo neutro 800 con nota en mono).
+ * reproduce con `expo-video`; si no, muestra el marcador sobrio (fondo neutro 800 con nota en mono)
+ * con un temporizador de la duración del video. Las dos formas se comportan igual: avanzan, cambian
+ * de velocidad, informan su avance (`onProgreso`, 0 a 1) y avisan al terminar (`onTerminar`).
+ * Al terminar vuelven a empezar; quien lo usa decide si pasa al siguiente.
  * Para conectar un servicio real basta con resolver `fuente` a una URL y pasarla aquí.
  */
+import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icono } from "../locales/Icono";
 import { Texto } from "../locales/Texto";
@@ -16,15 +20,44 @@ export interface PropsVideoRifa {
   activo: boolean;
   pausado?: boolean;
   silenciado?: boolean;
+  /** 1 o 2 (mantener presionado un costado). */
+  velocidad?: number;
+  /** Duración en segundos (la usa el marcador; el video real trae la suya). */
+  duracion?: number;
+  onProgreso?: (fraccion: number) => void;
+  onTerminar?: () => void;
   /** Texto del marcador (p. ej. «Video del premio · 0:42»). */
   nota?: string;
   etiqueta: string;
 }
 
-function Reproductor({ fuente, activo, pausado, silenciado, etiqueta }: PropsVideoRifa & { fuente: string }) {
+/** Guarda las funciones más recientes sin volver a crear efectos. */
+function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar">) {
+  const ref = useRef(p);
+  useEffect(() => {
+    ref.current = p;
+  });
+  return ref;
+}
+
+const PASO_MS = 250;
+
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, etiqueta }: PropsVideoRifa & { fuente: string }) {
+  const llamadas = useUltimas({ onProgreso, onTerminar });
   const jugador = useVideoPlayer(fuente, (j) => {
-    j.loop = true;
+    j.loop = false;
     j.muted = Boolean(silenciado);
+    j.timeUpdateEventInterval = PASO_MS / 1000;
+  });
+  useEventListener(jugador, "timeUpdate", ({ currentTime }) => {
+    if (jugador.duration > 0) llamadas.current.onProgreso?.(Math.min(1, currentTime / jugador.duration));
+  });
+  useEventListener(jugador, "playToEnd", () => {
+    llamadas.current.onTerminar?.();
+    // expo-video se controla mutando el reproductor; es la API documentada del módulo.
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.currentTime = 0;
+    jugador.play();
   });
   useEffect(() => {
     // expo-video se controla mutando el reproductor; es la API documentada del módulo.
@@ -32,31 +65,60 @@ function Reproductor({ fuente, activo, pausado, silenciado, etiqueta }: PropsVid
     jugador.muted = Boolean(silenciado);
   }, [jugador, silenciado]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.playbackRate = velocidad;
+  }, [jugador, velocidad]);
+  useEffect(() => {
     if (activo && !pausado) jugador.play();
     else jugador.pause();
   }, [jugador, activo, pausado]);
-  return (
-    <VideoView
-      player={jugador}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      nativeControls={false}
-      accessibilityLabel={etiqueta}
-    />
-  );
+  useEffect(() => {
+    if (activo) return;
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.currentTime = 0;
+    llamadas.current.onProgreso?.(0);
+  }, [jugador, activo, llamadas]);
+  return <VideoView player={jugador} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} accessibilityLabel={etiqueta} />;
 }
 
-/** Video a pantalla completa (o el marcador si no hay muestra local). */
-export function VideoRifa(props: PropsVideoRifa) {
-  if (props.fuente) return <Reproductor {...props} fuente={props.fuente} />;
+/** Marcador sin video: el tiempo corre con un temporizador de la duración del video. */
+function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, onTerminar, nota, etiqueta }: PropsVideoRifa) {
+  const llamadas = useUltimas({ onProgreso, onTerminar });
+  const avance = useRef(0);
+  useEffect(() => {
+    if (activo) return;
+    avance.current = 0;
+    llamadas.current.onProgreso?.(0);
+  }, [activo, llamadas]);
+  useEffect(() => {
+    if (!activo || pausado) return;
+    const paso = (PASO_MS * velocidad) / (Math.max(1, duracion) * 1000);
+    const t = setInterval(() => {
+      avance.current += paso;
+      if (avance.current >= 1) {
+        avance.current = 0;
+        llamadas.current.onProgreso?.(1);
+        llamadas.current.onTerminar?.();
+        return;
+      }
+      llamadas.current.onProgreso?.(avance.current);
+    }, PASO_MS);
+    return () => clearInterval(t);
+  }, [activo, pausado, velocidad, duracion, llamadas]);
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: color.neutro[800], alignItems: "center", justifyContent: "center" }]} accessible accessibilityRole="image" accessibilityLabel={props.etiqueta}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: color.neutro[800], alignItems: "center", justifyContent: "center" }]} accessible accessibilityRole="image" accessibilityLabel={etiqueta}>
       <Icono nombre="video" tamano={48} color={color.neutro[500]} />
-      {props.nota ? (
+      {nota ? (
         <Texto nivel="datoPie" style={{ color: color.neutro[400], marginTop: 8 }}>
-          {props.nota}
+          {nota}
         </Texto>
       ) : null}
     </View>
   );
+}
+
+/** Video a pantalla completa (o el marcador con temporizador si no hay muestra local). */
+export function VideoRifa(props: PropsVideoRifa) {
+  if (props.fuente) return <Reproductor {...props} fuente={props.fuente} />;
+  return <Marcador {...props} />;
 }

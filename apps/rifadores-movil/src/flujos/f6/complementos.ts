@@ -13,7 +13,7 @@ export const ESCENA = {
   hoy: "2026-11-30T09:41:00-05:00",
   /** R14 · Sin ventas aún: primer día en venta. */
   sinVentas: "2026-11-21T09:41:00-05:00",
-  /** R15 (a) · Ventas cerradas, esperando el sorteo. */
+  /** R15 (a) · Ventas cerradas (el cierre lo da la rifa: día hábil anterior), esperando el sorteo del mismo día. */
   cierre: "2027-01-15T20:12:00-05:00",
   /** R16 · día de la propuesta, confirmación y entrega. */
   propuesta: "2027-01-18",
@@ -45,11 +45,14 @@ export const COMPRADORES: Record<string, CompradorPanel[]> = {
   ],
 };
 
-/** Reporte previo al sorteo (R15). */
+/**
+ * Reporte previo al sorteo (R15). Las listas salen unos minutos después del cierre de ventas (en el diseño, 5 y
+ * 12 minutos); la hora de cierre la da la rifa (A-01), no se escribe aquí.
+ */
 export const REPORTE_PREVIO = {
   codigo: "RP-0000-2027",
-  listaClover: "20:05",
-  listaOperador: "20:12",
+  minutosListaClover: 5,
+  minutosListaOperador: 12,
 };
 
 /** Publicación del resultado y aviso al ganador (R15). */
@@ -80,9 +83,12 @@ export const ENTREGA_DISENO = {
   horaDeclaracionLaura: "10:35",
   horaDeclaracionPropia: "10:38",
   horaRegistro: "10:40",
-  /** Plazo para entregar después del sorteo (supuesto). */
+  /**
+   * @deprecated Plazo de entrega escrito a mano. R16 ya lo lee de `reglas.plazoEntregaDias`; solo lo usa todavía
+   * R18 (`app/cuenta/historial.tsx`, fuera de esta tanda). Quitarlo cuando R18 lea las reglas.
+   */
   diasPlazo: 30,
-  /** Días hábiles que tarda Clover en revisar el acta (supuesto). */
+  /** Días hábiles que tarda Clover en revisar el acta (supuesto del diseño; el paquete aún no trae este plazo). */
   diasRevision: 5,
 };
 

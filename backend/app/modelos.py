@@ -10,6 +10,7 @@ from app.modulos.archivos import modelos as archivos  # noqa: F401
 from app.modulos.auditoria import modelos as auditoria  # noqa: F401
 from app.modulos.boletos import modelos as boletos  # noqa: F401
 from app.modulos.catalogo import modelos as catalogo  # noqa: F401
+from app.modulos.jugadores import modelos as jugadores  # noqa: F401
 from app.modulos.operador import modelos as operador  # noqa: F401
 from app.modulos.pagos import modelos as pagos  # noqa: F401
 from app.modulos.rifadores import modelos as rifadores  # noqa: F401

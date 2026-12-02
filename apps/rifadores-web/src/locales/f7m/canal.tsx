@@ -29,6 +29,7 @@ import { AvisoBreve, ConCifras, ContextoVacio, MenuOpciones, TarjetaRifaFija, in
 import { esEnvio } from './compositor';
 import { HiloCargando, VolverBandeja, useAlFinal } from './conversacion';
 import { DialogoAntesDespues, DialogoConfirmar } from './dialogos';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 const MAXIMO = 500;
 
@@ -384,7 +385,7 @@ function TarjetaNovedad({ rifador, cuando, texto, foto, ancha, children }: { rif
             {inicialesNombre(rifador.nombre)}
           </span>
           {rifador.nombre}
-          {rifador.verificado ? <Icono nombre="verificado" tamano={16} etiqueta="Rifador verificado" /> : null}
+          {rifador.verificado ? <InsigniaVerificado tamano={16} /> : null}
         </span>
         <span className="w7-mono-pie">{cuando}</span>
       </div>

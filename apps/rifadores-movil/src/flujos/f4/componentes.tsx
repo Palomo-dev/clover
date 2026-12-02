@@ -135,6 +135,8 @@ export function CajaIcono({
 export interface ItemIcono {
   icono: NombreIcono;
   texto: ReactNode;
+  /** Reemplaza al ícono (p. ej. la insignia de rifador verificado). */
+  nodo?: ReactNode;
 }
 
 /** Lista simple con ícono de 20 o 24 px y texto 16/24. */
@@ -144,7 +146,7 @@ export function ListaIconos({ items, tamano = 24 }: { items: ItemIcono[]; tamano
       {items.map((it, i) => (
         <View key={i} style={estilos.itemIcono}>
           <View style={{ paddingTop: tamano === 20 ? 2 : 0 }}>
-            <Icono nombre={it.icono} tamano={tamano} />
+            {it.nodo ?? <Icono nombre={it.icono} tamano={tamano} />}
           </View>
           <View style={{ flex: 1 }}>{typeof it.texto === "string" ? <Texto>{it.texto}</Texto> : it.texto}</View>
         </View>

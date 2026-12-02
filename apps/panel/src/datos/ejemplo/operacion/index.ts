@@ -13,9 +13,10 @@ import { BITACORA_REVISION, asignarRevision, bitacoraRelleno, crearRevision, pen
 import { BITACORA_AUTORIZACIONES, asignarTramite, crearAutorizaciones, pendientesAutorizaciones, tramitesSemilla } from "./autorizaciones";
 import { BITACORA_SORTEOS, SORTEOS_SEMILLA, crearSorteos, pendientesSorteos } from "./sorteos";
 import { ALERTAS_SEMILLA, crearTablero } from "./tablero";
+import { ALEATORIOS_SEMILLA, APROBACIONES_ALEATORIO, BITACORA_ALEATORIO, RIFAS_ALEATORIO, TRANSMISIONES_SEMILLA, crearAleatorio } from "./aleatorio";
 import { P, conPermiso, ev, exito, falla, nombre, type Semilla } from "./utiles";
 
-export const RIFAS_OPERACION: Rifa[] = RIFAS_G1;
+export const RIFAS_OPERACION: Rifa[] = [...RIFAS_G1, ...RIFAS_ALEATORIO];
 export const USUARIOS_OPERACION: Usuario[] = USUARIOS_PERFILES;
 
 const RIFAS_MAPA = new Map<IdRifa, Rifa>(RIFAS_G1.map((r) => [r.id, r]));
@@ -28,9 +29,10 @@ const BITACORA: Semilla[] = [
   ...BITACORA_PERFILES,
   ...BITACORA_REVISION,
   ...bitacoraRelleno(revisionesSemilla(RIFAS_MAPA), RIFAS_MAPA),
-  ...APROBACIONES_G1.map(([rifa, a]) => ev(a.cuando, P(a.quien), "Aprobó la rifa", { pantalla: "A4", rifa })),
+  ...[...APROBACIONES_G1, ...APROBACIONES_ALEATORIO].map(([rifa, a]) => ev(a.cuando, P(a.quien), "Aprobó la rifa", { pantalla: "A4", rifa })),
   ...BITACORA_AUTORIZACIONES,
   ...BITACORA_SORTEOS,
+  ...BITACORA_ALEATORIO,
 ];
 export const BITACORA_OPERACION: RegistroSemilla[] = BITACORA;
 
@@ -41,8 +43,10 @@ const PERMISO_ASIGNAR: Record<"A3" | "A4" | "A5", Permiso> = {
 };
 
 export function crearOperacion(ctx: Contexto): { repo: RepositorioOperacion; pendientes(): Partial<Pendientes> } {
-  const aprobaciones = new Map(APROBACIONES_G1.map(([id, a]) => [id, { ...a }]));
+  const aprobaciones = new Map([...APROBACIONES_G1, ...APROBACIONES_ALEATORIO].map(([id, a]) => [id, { ...a }]));
   const est: EstadoOperacion = {
+    aleatorios: new Map(structuredClone(ALEATORIOS_SEMILLA).map((a) => [a.id, a])),
+    transmisiones: new Map(structuredClone(TRANSMISIONES_SEMILLA).map((t) => [t.id, t])),
     perfiles: new Map(structuredClone(PERFILES_SEMILLA).map((p) => [p.id, p])),
     revisiones: new Map(revisionesSemilla(ctx.rifas).map((r) => [r.id, structuredClone(r)])),
     tramites: new Map(structuredClone(tramitesSemilla(ctx.rifas, aprobaciones)).map((t) => [t.id, t])),
@@ -58,6 +62,7 @@ export function crearOperacion(ctx: Contexto): { repo: RepositorioOperacion; pen
     ...crearRevision(ctx, est),
     ...crearAutorizaciones(ctx, est),
     ...crearSorteos(ctx, est),
+    ...crearAleatorio(ctx, est),
 
     async pasarAOtraPersona(token, ref, a) {
       const s = ctx.exigir(token, PERMISO_ASIGNAR[ref.pantalla]);

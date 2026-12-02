@@ -7,6 +7,12 @@
  * Con la API, las horas (cierre de ventas, publicación), el nombre completo y la ciudad del ganador, el estado
  * de su identidad y la línea del ganador salen de `ResultadoSorteo`; las horas y la cédula de la escena
  * (`datos-locales.ts`) solo se usan con la fuente de ejemplo.
+ * Coljuegos 2025: la hora del cierre se lee (`resultado.ventasCerradas` o `rifa.cierreVentas`, A-01); el mapa al
+ * cierre dice Vendido, No vendido y Ganador (A-10); si el ganador no se vendió, «Próximo a reprogramar» (A-20); y el
+ * plazo para reclamar y el de entrega salen de `reglas.plazoReclamoPremio` y `reglas.plazoEntregaDias` (A-02).
+ * Transparencia (diseno/sorteo, TR2): si la rifa es con número aleatorio (`rifa.tipoSorteo === 'aleatorio'`), la pantalla
+ * es el día del sorteo (`dia-sorteo.tsx`) según `obtenerDiaSorteo`; `?estado=en-vivo`, `?estado=ganador` y
+ * `?estado=sin-vender` muestran los datos de ejemplo de cada mesa. Con lotería, R15 sigue igual.
  */
 import Link from 'next/link';
 import { useEffect, useState, type CSSProperties } from 'react';
@@ -19,26 +25,32 @@ import {
   formatearFecha,
   formatearHora,
   formatearPesos,
-  horaCierreVentas,
   loteria,
   numeroBoleto,
+  sumarDias,
   tamanoDe,
   type BloqueNumeros,
   type Conversacion,
+  type DiaSorteo,
   type EstadoNumero,
   type ReglasRifa,
   type ResultadoSorteo,
   type Rifa,
   type TamanoRifa,
 } from '@clover/datos-rifadores';
+import { DIA_SORTEO_EN_VIVO, DIA_SORTEO_GANADOR, DIA_SORTEO_SIN_VENDER } from '@clover/datos-rifadores/ejemplo';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Cargando, ErrorCarga } from '@/locales/estados';
 import { Icono } from '@/locales/icono';
 import { MarcoEscritorio } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { ComoSeElige, EtiquetaContorno, FranjaLegal, migasRifa, Paso, rutaConversacion, TituloConEtiqueta, useRifaId } from './comunes';
+import { ComoSeElige, EtiquetaContorno, FranjaLegal, migasRifa, Paso, razonCierre, rutaConversacion, textoPlazoReclamo, TituloConEtiqueta, useRifaId } from './comunes';
 import { REPORTE_SORTEO, RESULTADO_ESCENA } from './datos-locales';
-import { bloqueDe, rangoBloque, rangoEnTexto, TAMANO_TRAMO, tramoDe } from './mapa';
+import { DiaDelSorteo } from './dia-sorteo';
+import { bloqueDe, CLASE_ESTADO, estadoNorma, rangoBloque, rangoEnTexto, TAMANO_TRAMO, tramoDe } from './mapa';
+
+/** A-20: etiqueta del resultado cuando el número ganador no se vendió. */
+const PROXIMO_A_REPROGRAMAR = 'Próximo a reprogramar';
 
 interface DatosSorteo {
   rifa: Rifa;
@@ -49,12 +61,22 @@ interface DatosSorteo {
   conversaciones: Conversacion[];
 }
 
+/** TR2: variantes por URL para revisar contra las mesas (datos de ejemplo de cada estado). */
+const DIA_POR_VARIANTE: Record<string, DiaSorteo> = { 'en-vivo': DIA_SORTEO_EN_VIVO, ganador: DIA_SORTEO_GANADOR, 'sin-vender': DIA_SORTEO_SIN_VENDER };
+
+type CargaSorteo = ({ tipo: 'loteria' } & DatosSorteo) | { tipo: 'aleatorio'; rifa: Rifa; dia: DiaSorteo | null };
+
 export function SorteoResultado() {
   const id = useRifaId();
   const variante = useVariante();
-  const datos = useDatos<DatosSorteo>(async (r) => {
-    const [rifa, resultado, reglas, bloques, conversaciones] = await Promise.all([r.obtenerRifa(id), r.obtenerResultado(id), r.obtenerReglas(), r.obtenerBloques(id), r.listarConversaciones()]);
-    return { rifa, resultado, reglas, tamano: tamanoDe(rifa.boletos, reglas.tamanos), bloques, conversaciones };
+  const datos = useDatos<CargaSorteo>(async (r) => {
+    // Lo de la lotería se pide a la vez que la rifa; si la rifa es con número aleatorio, no se usa.
+    const resto = Promise.all([r.obtenerResultado(id), r.obtenerReglas(), r.obtenerBloques(id), r.listarConversaciones()]);
+    resto.catch(() => undefined);
+    const rifa = await r.obtenerRifa(id);
+    if (rifa.tipoSorteo === 'aleatorio') return { tipo: 'aleatorio', rifa, dia: await r.obtenerDiaSorteo(id) };
+    const [resultado, reglas, bloques, conversaciones] = await resto;
+    return { tipo: 'loteria', rifa, resultado, reglas, tamano: tamanoDe(rifa.boletos, reglas.tamanos), bloques, conversaciones };
   }, [id]);
 
   if (variante === 'error' || datos.estado === 'error') {
@@ -71,13 +93,18 @@ export function SorteoResultado() {
       </MarcoEscritorio>
     );
   }
+  if (datos.datos.tipo === 'aleatorio') {
+    const { rifa, dia } = datos.datos;
+    return <DiaDelSorteo key={variante} rifa={rifa} dia={DIA_POR_VARIANTE[variante] ?? dia} />;
+  }
   const d = datos.datos;
   const cerradas = variante === 'cerradas' || !d.resultado;
+  const etiqueta = cerradas ? 'Ventas cerradas' : d.resultado?.vendido === false ? PROXIMO_A_REPROGRAMAR : 'Sorteada';
   return (
     <MarcoEscritorio
       activo="rifas"
       migas={migasRifa(d.rifa)}
-      titulo={<TituloConEtiqueta titulo="Sorteo y resultado" etiqueta={<EtiquetaContorno>{cerradas ? 'Ventas cerradas' : 'Sorteada'}</EtiquetaContorno>} />}
+      titulo={<TituloConEtiqueta titulo="Sorteo y resultado" etiqueta={<EtiquetaContorno>{etiqueta}</EtiquetaContorno>} />}
       sinContenido
     >
       <FranjaLegal rifa={d.rifa} />
@@ -118,12 +145,12 @@ function VentasCerradas({ d }: { d: DatosSorteo }) {
   // Horas del reporte y su código: marcadores de la escena, solo con la fuente de ejemplo.
   const escena = useRepositorio().origen === 'ejemplo';
   const vendidos = resultado?.vendidosAlCierre ?? rifa.vendidos;
-  const sinVender = rifa.boletos - vendidos;
+  const noVendidos = rifa.boletos - vendidos;
   const porcentaje = Math.round((vendidos * 100) / rifa.boletos);
-  // Hora real del cierre si la API la da; si no, la que dicta la regla (horas antes del sorteo).
-  const cerradasEn = resultado?.ventasCerradas;
-  const fecha = formatearFecha(cerradasEn || resultado?.cierreVentas || rifa.fechaSorteo);
-  const cierre = cerradasEn ? formatearHora(cerradasEn) : horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
+  // A-01: el instante real del cierre si el resultado lo trae; si no, el que da la rifa. La app no lo calcula.
+  const cerradasEn = resultado?.ventasCerradas || rifa.cierreVentas || resultado?.cierreVentas || undefined;
+  const fechaCierre = cerradasEn ? fechaYHora(cerradasEn) : undefined;
+  const razon = razonCierre(reglas);
   const publicado = resultado?.resultadoPublicado;
   const lot = loteria(rifa.loteria).nombre;
   return (
@@ -134,9 +161,9 @@ function VentasCerradas({ d }: { d: DatosSorteo }) {
           Es la lista de los <span className="w6-dato">{formatearCantidad(vendidos)}</span> boletos vendidos. Se envía antes del sorteo para que nadie pueda cambiarla después.
         </p>
         <ol className="cl-pasos w6-tiempo">
-          <Paso estado="hecho" n={1} titulo="Ventas cerradas" fecha={`${fecha} · ${cierre}`} />
-          <Paso estado="hecho" n={2} titulo="Lista enviada a Clover" fecha={escena ? `${fecha} · ${REPORTE_SORTEO.enviadaAClover}` : undefined} />
-          <Paso estado="hecho" n={3} titulo="Lista enviada al operador" fecha={escena ? `${fecha} · ${REPORTE_SORTEO.enviadaAlOperador}` : undefined} />
+          <Paso estado="hecho" n={1} titulo="Ventas cerradas" fecha={fechaCierre} />
+          <Paso estado="hecho" n={2} titulo="Lista enviada a Clover" fecha={escena && cerradasEn ? `${formatearFecha(cerradasEn)} · ${REPORTE_SORTEO.enviadaAClover}` : undefined} />
+          <Paso estado="hecho" n={3} titulo="Lista enviada al operador" fecha={escena && cerradasEn ? `${formatearFecha(cerradasEn)} · ${REPORTE_SORTEO.enviadaAlOperador}` : undefined} />
           <Paso estado={publicado ? 'hecho' : 'pendiente'} n={4} titulo={`Sorteo de la ${lot}`} fecha={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`} />
           <Paso estado={publicado ? 'hecho' : 'pendiente'} n={5} titulo="Resultado publicado en Clover" fecha={publicado ? fechaYHora(publicado) : undefined} />
         </ol>
@@ -158,7 +185,14 @@ function VentasCerradas({ d }: { d: DatosSorteo }) {
       <div className="w-c5 w-pila-4">
         <section className="w6-tarjeta w-pila-2" aria-label="Cierre de ventas">
           <p className="w6-pie">
-            Ventas cerradas el <span className="w6-mono">{fecha}</span> a las <span className="w6-mono">{cierre}</span>
+            {cerradasEn ? (
+              <>
+                Ventas cerradas el <span className="w6-mono">{formatearFecha(cerradasEn)}</span> a las <span className="w6-mono">{formatearHora(cerradasEn)}</span>
+                {razon ? `, ${razon}` : ''}
+              </>
+            ) : (
+              <>Ventas cerradas{razon ? `, ${razon}` : ''}</>
+            )}
           </p>
           <div className="w6-fila w6-fila--base" style={{ gap: 12 }}>
             <span className="w6-ventas__grande">{formatearCantidad(vendidos)}</span>
@@ -178,12 +212,12 @@ function VentasCerradas({ d }: { d: DatosSorteo }) {
               <span>{formatearPesos(vendidos * rifa.precio)}</span>
             </div>
             <div className="w6-datos__fila">
-              <span>Sin vender</span>
-              <span>{formatearCantidad(sinVender)} boletos</span>
+              <span>No vendidos</span>
+              <span>{formatearCantidad(noVendidos)} boletos</span>
             </div>
           </div>
           <p className="w6-pie">
-            Los <span className="w6-mono">{formatearCantidad(sinVender)}</span> boletos sin vender no participan en el sorteo.
+            Los <span className="w6-mono">{formatearCantidad(noVendidos)}</span> boletos no vendidos no participan en el sorteo.
           </p>
         </section>
         <section className="w6-tarjeta" aria-label="Cuenta regresiva al sorteo">
@@ -224,7 +258,7 @@ function Resultado({ d, resultado }: { d: DatosSorteo; resultado: ResultadoSorte
   // Horas de la escena y cédula del ganador: solo con los datos de ejemplo. La API no las trae (BRECHAS-api.md).
   const escena = useRepositorio().origen === 'ejemplo';
   const conHora = (f: string, h: string) => (escena ? `${f} · ${h}` : f);
-  const { rifa, tamano, conversaciones } = d;
+  const { rifa, tamano, conversaciones, reglas } = d;
   const premio = { numero: resultado.numeroPremioMayor, ...(resultado.seriePremioMayor ? { serie: resultado.seriePremioMayor } : {}) };
   const ganador = boletoGanador(premio, tamano);
   const lot = loteria(rifa.loteria).nombre;
@@ -241,6 +275,10 @@ function Resultado({ d, resultado }: { d: DatosSorteo; resultado: ResultadoSorte
   const fechaVerificada = ge?.identidadVerificada || g?.verificado || '';
   const avisado = ge ? Boolean(ge.notificado) : true;
   const confirmado = resultado.resultadoPublicado ? fechaYHora(resultado.resultadoPublicado) : conHora(fecha, RESULTADO_ESCENA.confirmado);
+  // A-02: plazos que dan las reglas, nunca escritos a mano.
+  const plazoReclamo = textoPlazoReclamo(reglas);
+  const diasEntrega = reglas.plazoEntregaDias;
+  const limiteEntrega = diasEntrega !== undefined ? sumarDias(rifa.fechaSorteo, diasEntrega) : undefined;
   return (
     <div className="w-reticula">
       <div className="w-c7 w-pila-5">
@@ -326,15 +364,27 @@ function Resultado({ d, resultado }: { d: DatosSorteo; resultado: ResultadoSorte
             </section>
             <p>
               El boleto <span className="w6-dato">{formatearBoleto(ganador, tamano.cifras)}</span> ganó la {rifa.titulo}.{avisado ? ' Clover ya le avisó al ganador.' : ''}
+              {plazoReclamo ? (
+                <>
+                  {' '}Tiene <span className="w6-dato">{plazoReclamo}</span> para reclamarlo.
+                </>
+              ) : null}
             </p>
           </div>
-        ) : (
-          <section className="w6-tarjeta" aria-label="Número ganador sin vender">
+        ) : !resultado.vendido ? (
+          <section className="w6-tarjeta w-pila-3" aria-label="Número ganador no vendido">
+            <span className="cl-etiqueta cl-etiqueta--pendiente r6-etiqueta-sola">
+              <Icono nombre="reloj" tamano={16} />
+              {PROXIMO_A_REPROGRAMAR}
+            </span>
             <p>
-              El número {numeroBoleto(ganador, cifrasGanadoras(tamano))} no se vendió. El premio se sortea de nuevo entre los {formatearCantidad(resultado.vendidosAlCierre)} boletos vendidos con el siguiente sorteo de la {lot}.
+              El número ganador <span className="w6-dato">{numeroBoleto(ganador, cifrasGanadoras(tamano))}</span> no se vendió. El sorteo se reprograma con el operador y Clover te avisa la nueva fecha.
+            </p>
+            <p className="w6-pie">
+              Los <span className="w6-mono">{formatearCantidad(resultado.vendidosAlCierre)}</span> boletos vendidos siguen en la rifa.
             </p>
           </section>
-        )}
+        ) : null}
 
         {g ? (
           <section className="w6-tarjeta" aria-label="Verificación del ganador">
@@ -385,6 +435,11 @@ function Resultado({ d, resultado }: { d: DatosSorteo; resultado: ResultadoSorte
         ) : null}
 
         <div className="w-pila-2">
+          {g && limiteEntrega && diasEntrega !== undefined ? (
+            <p className="w6-pie">
+              Debes entregar el premio antes del <span className="w6-mono">{formatearFecha(limiteEntrega)}</span>, <span className="w6-mono">{formatearCantidad(diasEntrega)}</span> {diasEntrega === 1 ? 'día' : 'días'} después del sorteo.
+            </p>
+          ) : null}
           {g && verificada ? (
             <Link className="cl-btn cl-btn--bloque" href={`/rifas/${rifa.id}/entrega`}>
               Coordinar la entrega
@@ -429,6 +484,8 @@ function MapaCierre({ d, ganador, numeroGanador }: { d: DatosSorteo; ganador: nu
 
   const lista = estados && estados.desde === desde ? estados.lista : [];
   const vendidos = lista.filter((e: EstadoNumero) => e === 'Vendido').length;
+  // A-10: al cierre, lo disponible y lo reservado es «No vendido»; el boleto ganador vendido, «Ganador».
+  const cierre = { cerrada: true, ganador };
   const tramo = { desde, hasta };
   return (
     <section className="w6-tarjeta" aria-label="Mapa al cierre">
@@ -436,7 +493,7 @@ function MapaCierre({ d, ganador, numeroGanador }: { d: DatosSorteo; ganador: nu
         <div>
           <h2 className="w6-h3">Números {rangoEnTexto(tramo, tamano.cifras)}</h2>
           <p className="w6-pie w6-mono" style={{ marginTop: 2 }}>
-            {lista.length ? `${formatearCantidad(vendidos)} vendidos · ${formatearCantidad(lista.length - vendidos)} sin vender` : ' '}
+            {lista.length ? `${formatearCantidad(vendidos)} vendidos · ${formatearCantidad(lista.length - vendidos)} no vendidos` : ' '}
           </p>
         </div>
         <label className="w6-fila" style={{ gap: 8 }}>
@@ -457,11 +514,11 @@ function MapaCierre({ d, ganador, numeroGanador }: { d: DatosSorteo; ganador: nu
         {Array.from({ length: hasta - desde + 1 }, (_, i) => {
           const n = desde + i;
           const e = lista[i];
-          const esGanador = n === ganador;
-          const clase = !e ? 'r6-celda--cargando' : esGanador ? 'g' : e === 'Vendido' ? 'v' : 'n';
+          const norma = e ? estadoNorma(e, n, cierre) : undefined;
+          const clase = norma ? CLASE_ESTADO[norma] : 'r6-celda--cargando';
           const texto = numeroBoleto(n, tamano.cifras);
           return (
-            <span key={n} className={`w6-celda ${clase}`} aria-label={`Número ${texto}, ${esGanador ? 'ganador' : e === 'Vendido' ? 'vendido' : 'sin vender'}`}>
+            <span key={n} className={`w6-celda ${clase}`} aria-label={norma ? `Número ${texto}, ${norma.toLowerCase()}` : `Número ${texto}`}>
               {texto}
             </span>
           );
@@ -474,12 +531,14 @@ function MapaCierre({ d, ganador, numeroGanador }: { d: DatosSorteo; ganador: nu
         </li>
         <li>
           <span className="w6-muestra" />
-          Sin vender
+          No vendido
         </li>
-        <li>
-          <span className="w6-muestra w6-muestra--g" />
-          Ganador
-        </li>
+        {ganador !== null ? (
+          <li>
+            <span className="w6-muestra w6-muestra--g" />
+            Ganador
+          </li>
+        ) : null}
       </ul>
     </section>
   );

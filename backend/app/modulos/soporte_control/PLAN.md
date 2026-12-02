@@ -235,7 +235,7 @@ registro en la bitácora, PDF válido.
 
 - Tablas con prefijo `sop_`; migración en la rama `soporte_control` (`soporte_control_0001`, cuelga de `0007`).
 - Todo se declara en `registro.py`: rutas, parámetros (plazos y umbrales de las reglas, con fuente «supuesto»),
-  motivos (`otro` en las listas de A9 y A11 que no lo tienen), trabajos (`evaluar_fraude`,
+  motivos (dos listas propias `sop_`; la opción `otro` de las listas del núcleo se pide en INTEGRAR.md), trabajos (`evaluar_fraude`,
   `aplicar_cambios_programados`) y `al_iniciar` (acciones de doble aprobación y eventos).
 - Rutas del comprador bajo `/cuenta/reclamos`, del rifador bajo `/rifador/soporte`, del panel bajo `/admin/…` y
   de la autoridad bajo `/fiscalizacion/…`.

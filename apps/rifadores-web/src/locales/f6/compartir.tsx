@@ -9,6 +9,7 @@ import { useState, type CSSProperties } from 'react';
 import { cifrasEnPalabras, formatearCantidad, formatearFecha, formatearPesos, loteria, textoAyudaSorteo, type Rifa, type Rifador, type TamanoRifa } from '@clover/datos-rifadores';
 import { PanelDerecho } from '@/locales/dialogo';
 import { Icono } from '@/locales/icono';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 export type Pieza = 'historia' | 'publicacion' | 'mensaje';
 
@@ -141,7 +142,7 @@ function Pieza({ rifa, rifador, tamano, formato }: { rifa: Rifa; rifador: Rifado
         {lot} · {comoGana(rifa, tamano)}
       </p>
       <span className="w6-historia__sello">
-        <Icono nombre="verificado" tamano={16} />
+        {rifador.verificado ? <InsigniaVerificado tamano={16} decorativo /> : <Icono nombre="autorizacion" tamano={16} />}
         {rifador.verificado ? 'Rifador verificado · ' : ''}Autorizada · {rifa.autorizacion}
       </span>
       <p className="w6-historia__texto" style={{ color: '#000' }}>

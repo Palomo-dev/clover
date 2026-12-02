@@ -140,7 +140,18 @@ export function ProveedorAsistente({ children }: { children: ReactNode }) {
       try {
         const actual = ref.current;
         const b = await repo.guardarBorrador({ ...actual, paso: Math.max(actual.paso, paso ?? actual.paso) });
-        poner(b);
+        // Si cambió algo mientras se guardaba (p. ej. otra fecha en R9), no se pisa: se toman el id y la hora del
+        // guardado, y el cierre de ventas (A-01) solo si sigue siendo para la misma fecha y lotería (o la misma hora
+        // del sorteo con número aleatorio, TR1).
+        const ahora = ref.current;
+        if (ahora === actual) poner(b);
+        else {
+          const { cierreVentas: _viejo, ...local } = ahora;
+          void _viejo;
+          const mismo = ahora.fechaSorteo === b.fechaSorteo && ahora.loteria === b.loteria && ahora.tipoSorteo === b.tipoSorteo && ahora.horaSorteo === b.horaSorteo;
+          const cierre = mismo ? b.cierreVentas : undefined;
+          poner({ ...local, id: b.id, actualizado: b.actualizado, ...(cierre ? { cierreVentas: cierre } : {}) });
+        }
         setGuardadoA(formatearHora(b.actualizado));
         setSinConexion(false);
         setEjemplo(false);

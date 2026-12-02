@@ -10,6 +10,10 @@ import type {
   ArchivoExportado, Bloqueo, ListaMotivosDinero, OrigenBitacora, ResultadoVisible, RifaBreve, TipoAccionBitacora, UsuarioBreve,
 } from "../../tipos/dinero";
 import { cifrasDe } from "../../../reglas/tamano";
+import { sumarDiasHabiles as sumarHabilesComun } from "../../../reglas/dias-habiles";
+import { FESTIVOS_EJEMPLO } from "../parametros";
+import type { CargosDerechos, CodigoEventoUsuario, EstadoNumero } from "../../tipos/dinero";
+import type { Parametro, Parametros, Rifa } from "../../tipos/comun";
 import { MOTIVOS_DINERO, OTRO_MOTIVO } from "../../tipos/dinero";
 import { TEXTO_ERROR_MOTIVO, validarMotivo } from "../../../reglas/motivo";
 import { huellaDeEjemplo, type Contexto } from "../contexto";
@@ -83,8 +87,6 @@ export function coincide(texto: string, busqueda?: string): boolean {
 // ───────────────────────────── Fechas (hora de Bogotá) ─────────────────────────────
 
 const MS_DIA = 86_400_000;
-/** Festivos que tocan la historia (08/12/2026 es festivo, g2 §0.5). */
-const FESTIVOS = new Set(["2026-12-08", "2026-12-25", "2027-01-01", "2027-01-11"]);
 
 /** "2026-12-04T10:42:00-05:00" → "2026-12-04" (fecha en Bogotá). */
 export function fechaDe(iso: FechaHora): Fecha {
@@ -99,16 +101,115 @@ export function sumarDias(f: Fecha, dias: number): Fecha {
   return new Date(desdeFecha(f).getTime() + dias * MS_DIA).toISOString().slice(0, 10);
 }
 
-/** Plazo de pago: N días hábiles desde la solicitud (sin sábados, domingos ni festivos). */
+/**
+ * N días hábiles desde una fecha, con los festivos de `repo.festivos()` (los de ejemplo
+ * son `FESTIVOS_EJEMPLO`) y la regla común de `reglas/dias-habiles.ts`.
+ */
 export function sumarDiasHabiles(f: Fecha, dias: number): Fecha {
-  let actual = f;
-  let quedan = dias;
-  while (quedan > 0) {
-    actual = sumarDias(actual, 1);
-    const dia = desdeFecha(actual).getUTCDay();
-    if (dia !== 0 && dia !== 6 && !FESTIVOS.has(actual)) quedan -= 1;
+  return sumarHabilesComun(f, dias, FESTIVOS_EJEMPLO);
+}
+
+/** Suma meses conservando el día («2026-11-29» + 12 → «2027-11-29»). */
+export function sumarMeses(f: Fecha, meses: number): Fecha {
+  const [a = 2026, m = 1, d = 1] = f.split("-").map(Number);
+  const total = a * 12 + (m - 1) + meses;
+  const anio = Math.floor(total / 12), mes = (total % 12) + 1;
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+
+// ───────────────────────────── Parámetros (Coljuegos) ─────────────────────────────
+
+/** Valor numérico de un parámetro vigente; `undefined` si no existe (nunca se inventa). */
+export function numeroParametro(p: Parametros, clave: string): number | undefined {
+  const v = p[clave]?.valor;
+  return typeof v === "number" ? v : undefined;
+}
+
+export function parametro(p: Parametros, clave: string): Parametro | undefined {
+  return p[clave];
+}
+
+/**
+ * A-21: gastos de administración y timbre sobre los derechos, con los porcentajes de los
+ * parámetros (en puntos básicos). El timbre aplica si los derechos superan
+ * `timbre_umbral_uvt` × `uvt_valor`; sin `uvt_valor` queda «pendiente_uvt».
+ */
+export function cargosDerechos(p: Parametros, derechos: number): CargosDerechos {
+  const gastosPb = numeroParametro(p, "gastos_administracion_pb") ?? 0;
+  const timbrePb = numeroParametro(p, "timbre_pb") ?? 0;
+  const umbralUvt = numeroParametro(p, "timbre_umbral_uvt") ?? 0;
+  const uvt = numeroParametro(p, "uvt_valor");
+  const gastos = Math.round((derechos * gastosPb) / 10_000);
+  const c: CargosDerechos = {
+    gastosAdministracion: { pb: gastosPb, valor: gastos },
+    timbre: { pb: timbrePb, umbralUvt, estado: "pendiente_uvt" },
+    total: derechos + gastos,
+  };
+  const tg = p.gastos_administracion_pb?.texto;
+  if (tg) c.gastosAdministracion.texto = tg;
+  const tt = p.timbre_pb?.texto;
+  if (tt) c.timbre.texto = tt;
+  if (uvt !== undefined) {
+    const umbral = umbralUvt * uvt;
+    c.timbre.uvt = uvt;
+    c.timbre.umbral = umbral;
+    if (derechos > umbral) {
+      const valor = Math.round((derechos * timbrePb) / 10_000);
+      c.timbre.estado = "aplica";
+      c.timbre.valor = valor;
+      c.total += valor;
+    } else c.timbre.estado = "no_aplica";
   }
-  return actual;
+  return c;
+}
+
+/** A-10: cuántos números de la rifa hay en cada estado de la norma. */
+export function numerosDe(r: Rifa, reservados = 0): Record<EstadoNumero, number> {
+  const n: Record<EstadoNumero, number> = { autorizado: 0, disponible: 0, reservado: 0, vendido: 0, no_vendido: 0, ganador: 0 };
+  switch (r.estado) {
+    case "autorizada":
+      n.autorizado = r.boletos;
+      break;
+    case "en_venta":
+      n.vendido = r.vendidos;
+      n.reservado = reservados;
+      n.disponible = Math.max(0, r.boletos - r.vendidos - reservados);
+      break;
+    case "ventas_cerradas":
+    case "sorteo_por_confirmar":
+    case "suspendida":
+      n.vendido = r.vendidos;
+      n.no_vendido = r.boletos - r.vendidos;
+      break;
+    case "sorteada":
+    case "premio_entregado":
+    case "liquidada": {
+      const gano = r.resultado?.ganadorId ? 1 : 0;
+      n.ganador = gano;
+      n.vendido = r.vendidos - gano;
+      n.no_vendido = r.boletos - r.vendidos;
+      break;
+    }
+    default:
+      break;
+  }
+  return n;
+}
+
+/** A-25: código de evento por usuario de una acción de la bitácora (o nada si no aplica). */
+export function eventoDeAccion(accion: string): CodigoEventoUsuario | undefined {
+  const a = accion.toLowerCase();
+  if (a.startsWith("ingres")) return "ingreso";
+  if (a.startsWith("salió") || a.includes("cerró la sesión")) return "cierre";
+  if (a.includes("bloque") && a.includes("cuenta")) return "bloqueo";
+  if (a.includes("ingreso bloqueado")) return "bloqueo";
+  if (a.includes("actualizó sus datos") || a.includes("cambió sus datos")) return "cambio_datos";
+  if (a.includes("reserv") || a.includes("venció una reserva")) return "reserva";
+  if (a.includes("anul") || a.includes("contracargo")) return "anulacion";
+  if (a.includes("compró") || a.includes("pagó dos veces") || a.includes("pago sin boleto") || a.includes("pago rechazado")) return "compra";
+  if (a.includes("ganador") || a.includes("ganadora") || a.includes("premio") || a.includes("entrega")) return "premio";
+  return undefined;
 }
 
 export function sumarHoras(iso: FechaHora, horas: number): FechaHora {

@@ -74,6 +74,13 @@ export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy:
           actual.current = conId;
           setBorrador((b) => (b ? { ...b, id: guardado.id } : conId));
         }
+        // Coljuegos (A-01): la API devuelve el cierre de ventas para la fecha y lotería elegidas; la app no lo calcula.
+        const mismoSorteo = (b: BorradorRifa) => b.fechaSorteo === guardado.fechaSorteo && b.loteria === guardado.loteria;
+        if (actual.current && mismoSorteo(actual.current) && actual.current.cierreVentas !== guardado.cierreVentas) {
+          const cierre = guardado.cierreVentas;
+          actual.current = { ...actual.current, cierreVentas: cierre };
+          setBorrador((b) => (b && mismoSorteo(b) ? { ...b, cierreVentas: cierre } : b));
+        }
         setErrorGuardado(null);
       } catch (e) {
         // No se lanza: un rechazo de la API no debe tumbar la pantalla. Se avisa y se reintenta al siguiente cambio.

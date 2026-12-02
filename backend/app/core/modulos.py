@@ -30,6 +30,7 @@ MODULOS_NUCLEO = {
     "auditoria",
     "boletos",
     "catalogo",
+    "jugadores",
     "operador",
     "pagos",
     "rifadores",
@@ -59,6 +60,7 @@ PLAZAS: dict[str, Plaza] = {
     "social_contenido": Plaza("soc_", 8013),
     "social_mensajes": Plaza("msj_", 8014),
     "asistente": Plaza("asi_", 8015),
+    "piloto": Plaza("pil_", 8016),
 }
 
 

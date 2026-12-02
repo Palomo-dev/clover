@@ -2,6 +2,7 @@ export { ProveedorClover, useFuentesClover, fuentesClover, type ProveedorCloverP
 export { Negativo, ProveedorTema, useTema, useNombreTema, type NegativoProps } from "./tema";
 export { Icono, type IconoProps, type TamanoIcono } from "./Icono";
 export { Logo, type LogoProps } from "./Logo";
+export { InsigniaVerificado, type InsigniaVerificadoProps } from "./InsigniaVerificado";
 export { Texto, type TextoProps, type TonoTexto } from "./Texto";
 export { estiloTexto, estiloDato, familiaPara, type NivelTexto } from "./tipografia";
 export { CajaIcono, type CajaIconoProps } from "./CajaIcono";

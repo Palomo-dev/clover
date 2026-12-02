@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const BASE = process.argv[2] ?? 'http://localhost:3102';
 const RUTAS = [
   '/inicio', '/rifas', '/crear/premio', '/crear/numeros', '/crear/sorteo', '/crear/evidencias', '/crear/poliza', '/crear/resumen',
-  '/rifas/RF-00142/revision', '/rifas/RF-00142', '/rifas/RF-00142/sorteo', '/rifas/RF-00142/entrega', '/rifas/RF-00142/liquidacion',
+  '/rifas/RF-00142/revision', '/rifas/RF-00142', '/rifas/RF-00142/sorteo', '/rifas/RF-00142/sello', '/rifas/RF-00231/sorteo', '/rifas/RF-00142/entrega', '/rifas/RF-00142/liquidacion',
   '/historial', '/perfil', '/videos', '/videos/nuevo', '/mensajes', '/mensajes/CV-laura', '/mensajes/CV-canal', '/mensajes/grupos',
   '/preguntas', '/asistente', '/respuestas-automaticas', '/cuenta/banco',
 ];

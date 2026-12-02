@@ -43,10 +43,12 @@ MAQUINA_RIFA = MaquinaEstados[EstadoRifa](
         E.APROBADA: [E.RADICADA, E.DEVUELTA],
         E.RADICADA: [E.AUTORIZADA, E.RECHAZADA, E.DEVUELTA],
         E.AUTORIZADA: [E.EN_VENTA],
-        E.EN_VENTA: [E.VENTAS_CERRADAS],
-        E.VENTAS_CERRADAS: [E.SORTEADA, E.GANADOR_NO_VENDIDO],
+        # P3: una rifa en venta, cerrada o con ganador no vendido se puede cancelar con devolución a compradores
+        # (la devolución la abre dinero_entrega al oír «rifa.estado_cambiado»).
+        E.EN_VENTA: [E.VENTAS_CERRADAS, E.CANCELADA],
+        E.VENTAS_CERRADAS: [E.SORTEADA, E.GANADOR_NO_VENDIDO, E.CANCELADA],
         # Regla configurable «se sortea de nuevo»: puede volver a salir un número no vendido.
-        E.GANADOR_NO_VENDIDO: [E.SORTEADA, E.GANADOR_NO_VENDIDO],
+        E.GANADOR_NO_VENDIDO: [E.SORTEADA, E.GANADOR_NO_VENDIDO, E.CANCELADA],
         # Corrección del resultado con doble aprobación (A6): puede resultar que el número no se vendió.
         E.SORTEADA: [E.PREMIO_ENTREGADO, E.GANADOR_NO_VENDIDO],
         E.PREMIO_ENTREGADO: [E.LIQUIDADA],

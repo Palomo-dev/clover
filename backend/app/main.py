@@ -14,10 +14,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import modelos  # noqa: F401  (registra todas las tablas)
 from app.core import modulos as modulos_extension
-from app.core.config import obtener_settings
+from app.core.config import Entorno, obtener_settings
 from app.core.db import nueva_sesion
-from app.core.errores import RESPUESTAS_ERROR, JSONResponse, cuerpo_error, instalar_manejadores
+from app.core.errores import RESPUESTAS_ERROR, JSONResponse, instalar_manejadores
 from app.core.registros import MiddlewarePeticion, configurar_registros
+from app.core.seguridad_http import (
+    RUTA_BUZON,
+    CabecerasSeguridad,
+    GuardaEnsayo,
+    LimiteCuerpo,
+    es_ensayo,
+    quitar_del_openapi,
+)
 from app.modulos.acceso import rutas as acceso
 from app.modulos.acceso import rutas_cuenta as acceso_cuenta
 from app.modulos.aprobaciones import rutas as aprobaciones
@@ -27,8 +35,11 @@ from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.boletos import rutas as boletos
 from app.modulos.catalogo import rutas as catalogo
 from app.modulos.catalogo import servicio as catalogo_servicio
+from app.modulos.jugadores import rutas as jugadores
+from app.modulos.jugadores import servicio as jugadores_servicio
 from app.modulos.operador import rutas as operador
 from app.modulos.pagos import rutas as pagos
+from app.modulos.pagos import servicio as pagos_servicio
 from app.modulos.rifadores import rutas as rifadores
 from app.modulos.rifas import rutas as rifas
 from app.modulos.sorteos import rutas as sorteos
@@ -71,12 +82,24 @@ def crear_app() -> FastAPI:
         description=DESCRIPCION,
         lifespan=_vida,
         default_response_class=JSONResponse,
-        docs_url="/docs",
-        openapi_url="/openapi.json",
+        # Con la API en internet (piloto) el contrato completo no queda público.
+        docs_url=None if s.ensayo_en_internet else "/docs",
+        openapi_url=None if s.ensayo_en_internet else "/openapi.json",
     )
     instalar_manejadores(app)
     registrar_trabajo("liberar_reservas_vencidas", boletos_numeros.trabajo_liberar_reservas)
     registrar_trabajo("cerrar_ventas_vencidas", sorteos_servicio.cerrar_ventas_vencidas)
+    registrar_trabajo("aprobar_pagos_simulados", pagos_servicio.trabajo_aprobar_simulados)
+    registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)
+    # Orden: el último que se agrega es el de afuera. Afuera CORS y registro; adentro las barreras.
+    if not s.permite_herramientas_de_ensayo:
+        app.add_middleware(GuardaEnsayo, modo="cerrado")
+        quitar_del_openapi(app, es_ensayo)
+    elif s.ensayo_en_internet:
+        app.add_middleware(GuardaEnsayo, modo="panel")
+        quitar_del_openapi(app, lambda r: r == RUTA_BUZON)
+    app.add_middleware(LimiteCuerpo)
+    app.add_middleware(CabecerasSeguridad, hsts=s.entorno != Entorno.LOCAL)
     app.add_middleware(MiddlewarePeticion)
     app.add_middleware(
         CORSMiddleware,
@@ -99,39 +122,11 @@ def crear_app() -> FastAPI:
         auditoria,
         aprobaciones,
         archivos,
+        jugadores,
     ):
         app.include_router(modulo.router, responses=RESPUESTAS_ERROR)
     _cargar_extensiones(app)
-    if not s.permite_herramientas_de_ensayo:
-        _cerrar_herramientas_de_ensayo(app)
     return app
-
-
-PREFIJO_ENSAYO = "/ensayo"
-
-
-def _cerrar_herramientas_de_ensayo(app: FastAPI) -> None:
-    """En producción `/ensayo/*` no existe: 404 antes de autenticar y fuera del OpenAPI.
-
-    Cada ruta de ensayo ya se niega sola; esto es la segunda barrera, para cuando la API escucha en la red.
-    """
-
-    @app.middleware("http")
-    async def _sin_ensayo(request, call_next):  # type: ignore[no-untyped-def]
-        ruta = request.url.path
-        if ruta == PREFIJO_ENSAYO or ruta.startswith(PREFIJO_ENSAYO + "/"):
-            return JSONResponse(status_code=404, content=cuerpo_error("NO_ENCONTRADO", "No encontramos lo que buscas."))
-        return await call_next(request)
-
-    original = app.openapi
-
-    def _openapi():  # type: ignore[no-untyped-def]
-        esquema = original()
-        for ruta in [r for r in esquema.get("paths", {}) if r.startswith(PREFIJO_ENSAYO)]:
-            esquema["paths"].pop(ruta)
-        return esquema
-
-    app.openapi = _openapi  # type: ignore[method-assign]
 
 
 def _cargar_extensiones(app: FastAPI) -> None:
@@ -141,7 +136,7 @@ def _cargar_extensiones(app: FastAPI) -> None:
         for router in m.routers:
             app.include_router(router, responses=RESPUESTAS_ERROR)
         for nombre, funcion in m.trabajos.items():
-            registrar_trabajo(f"{m.nombre}.{nombre}", funcion)
+            registrar_trabajo(nombre if nombre.startswith(f"{m.nombre}.") else f"{m.nombre}.{nombre}", funcion)
         if m.al_iniciar is not None:
             m.al_iniciar()
 

@@ -45,6 +45,7 @@ describe("filtros de la bitácora (A10)", () => {
     expect(f.activos).toBe(true);
     expect(textosFiltroBitacora(f.filtro)).toEqual({
       rifa: "Rifa: RF-00144", usuario: "Usuario: dcardenas", tipos: "Tipo de acción: Desembolso", origenes: "Origen: 2",
+      codigo: "Código de usuario: Todos", eventos: "Evento: Todos",
     });
     expect(parametrosFiltroBitacora(f.filtro)).toEqual([["rifa", "RF-00144"], ["quien", "dcardenas"], ["tipo", "desembolso"], ["origen", "persona"], ["origen", "regla"]]);
   });

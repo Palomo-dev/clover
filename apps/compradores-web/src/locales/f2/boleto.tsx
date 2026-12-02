@@ -4,6 +4,7 @@
  * Boleto digital (pág. 23 del manual): cuerpo negro con la cuadrícula 2 × 2 y talón con número, QR y código.
  * Vertical en la vista previa de C9 y en celular; horizontal en C10 (escritorio).
  */
+import type { ReactNode } from 'react';
 import { fecha, hora, pesos, type Boleto, type Rifa } from '@clover/datos-compradores';
 import { Firma, Icono, TEXTO_RESPONSABLE } from '@/locales';
 import { ensayo } from '@/datos/proveedor';
@@ -15,12 +16,15 @@ export function BoletoGrande({
   rifa,
   horizontal,
   alAmpliarQr,
+  talon,
 }: {
   boleto: Pick<Boleto, 'numero' | 'titular' | 'valor' | 'codigo' | 'codigoCorto' | 'estado'>;
   rifa: Pick<Rifa, 'nombre' | 'fechaSorteo' | 'loteria'>;
   horizontal?: boolean;
   /** Clic en el QR: lo amplía en un diálogo (C10). */
   alAmpliarQr?: () => void;
+  /** Línea extra al pie del talón: el estado del sello público (TC1). */
+  talon?: ReactNode;
 }) {
   const qr = <Qr etiqueta={`Código QR del boleto ${boleto.numero}`} />;
   return (
@@ -80,6 +84,7 @@ export function BoletoGrande({
         </span>
         {/* El talón lleva el código corto; en ensayo, con «ENSAYO-» delante (comp/f1, banda de ensayo). */}
         <span className="cl-boleto__codigo">{codigoVisible(boleto.codigoCorto ?? boleto.codigo, ensayo)}</span>
+        {talon}
       </div>
     </article>
   );

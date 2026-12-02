@@ -24,13 +24,13 @@ import {
   ZonaCarga,
   type OrigenArchivo,
 } from "@/flujos/f4/componentes";
+import { errorArchivo as errorDelArchivo, soloPdf, textoPermitidos, tiposSelector } from "@/flujos/f4/archivos";
 import { cambiarAlta, type ArchivoCargado } from "@/flujos/f4/estado";
 import { BANCOS, EXPEDICION } from "@/flujos/f4/historia";
 import { reiniciarPila } from "@/flujos/f4/navegar";
 import { conPunto, usePerfilAlta } from "@/flujos/f4/perfil";
 import { formatearCuenta, soloDigitos, validarCuentaAlta, type CampoCuenta, type FormularioCuenta } from "@/flujos/f4/validar";
 
-const MAX_BYTES = 10 * 1024 * 1024;
 type ErrorCertificacion = "titular" | "numero" | "vencida" | "ilegible" | "archivo";
 
 const VACIO: FormularioCuenta = { banco: "", tipo: "", numero: "", confirmacion: "", certificacion: false };
@@ -110,13 +110,16 @@ export default function DatosBancarios() {
     setTimeout(() => setArchivo(a), 0);
   };
 
+  // Coljuegos (A-13): si la certificación solo admite PDF, se va directo al selector de archivos (sin fotos ni cámara).
+  const abrirCarga = () => (soloPdf("certificacion_bancaria") ? void elegirOrigen("archivo") : setHojaOrigen(true));
+
   const elegirOrigen = async (o: OrigenArchivo) => {
     setHojaOrigen(false);
     if (o === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"], copyToCacheDirectory: true });
+      const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("certificacion_bancaria"), copyToCacheDirectory: true });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      if (!/\.(pdf|jpe?g|png)$/i.test(a.name) || (a.size ?? 0) > MAX_BYTES) return setErrorCert("archivo");
+      if (errorDelArchivo("certificacion_bancaria", a)) return setErrorCert("archivo");
       return ponerArchivo({ nombre: a.name, expedido: EXPEDICION.certificacionBancaria, uri: a.uri });
     }
     if (o === "fotos") {
@@ -187,8 +190,10 @@ export default function DatosBancarios() {
         Esta certificación es del <Cifra>{EXPEDICION.vencida}</Cifra>. Necesitamos una de los últimos <Cifra>30</Cifra> días.
       </>
     ),
-    ilegible: "No pudimos leer la certificación. Sube un PDF o una foto más nítida.",
-    archivo: "Sube un PDF, JPG o PNG de máximo 10 MB.",
+    ilegible: soloPdf("certificacion_bancaria")
+      ? "No pudimos leer la certificación. Sube un PDF más legible."
+      : "No pudimos leer la certificación. Sube un PDF o una foto más nítida.",
+    archivo: `Sube otro archivo. ${textoPermitidos("certificacion_bancaria")}`,
   };
 
   return (
@@ -327,14 +332,14 @@ export default function DatosBancarios() {
             <ArchivoFila
               nombre={archivo.nombre}
               detalle={`Expedida ${archivo.expedido}`}
-              onCambiar={() => setHojaOrigen(true)}
+              onCambiar={abrirCarga}
               error={errorCert !== null}
             />
           ) : (
             <ZonaCarga
               titulo="Sube la certificación"
-              detalle="PDF, JPG o PNG"
-              onPress={() => setHojaOrigen(true)}
+              detalle={textoPermitidos("certificacion_bancaria")}
+              onPress={abrirCarga}
               error={Boolean(errores.certificacion) || errorCert === "archivo"}
             />
           )}
@@ -361,7 +366,7 @@ export default function DatosBancarios() {
                   ? "La certificación dice que el titular es otra persona. Solo desembolsamos a cuentas a tu nombre."
                   : `La certificación dice que el titular es ${perfil.persona}. Por seguridad, solo desembolsamos a cuentas del titular verificado. Sube la certificación de una cuenta de la empresa.`}
               </Texto>
-              <Boton texto="Subir otra certificación" variante="secundario" onPress={() => setHojaOrigen(true)} style={{ alignSelf: "flex-start" }} />
+              <Boton texto="Subir otra certificación" variante="secundario" onPress={abrirCarga} style={{ alignSelf: "flex-start" }} />
             </View>
           </View>
         ) : null}

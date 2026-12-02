@@ -8,8 +8,9 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useId, useState } from 'react';
-import { fecha, fechaHora, partesColombia, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, fechaHora, partesColombia, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
+import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import {
@@ -18,6 +19,8 @@ import {
   ColumnaProceso,
   ErrorZona,
   EsqueletoProceso,
+  SinPremio,
+  esSinPremio,
   Modal,
   Verificado,
   ZonaCarga,
@@ -31,7 +34,6 @@ import {
   useRequiereSesion,
 } from '@/locales/f2';
 
-const FRANJAS = ['Entre 09:00 y 12:00', 'Entre 12:00 y 15:00', 'Entre 15:00 y 18:00'];
 const ERRORES_ARCHIVO = {
   peso: 'El archivo pesa más de 10 MB. Sube uno más liviano.',
   formato: 'Ese formato no sirve. Sube un PDF, JPG o PNG.',
@@ -43,8 +45,10 @@ export default function PaginaEntrega() {
   const { boleto: id } = useParams<{ boleto: string }>();
   const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
     async (repo) => {
-      const [actual, reclamo] = await Promise.all([repo.boleto(id), repo.reclamo(id)]);
-      return { actual, reclamo };
+      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
+      const actual = await repo.boleto(id);
+      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
+      return { actual, reclamo: await repo.reclamo(id) };
     },
     [id, conSesion],
   );
@@ -56,7 +60,11 @@ export default function PaginaEntrega() {
         ) : (
           <>
             <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Entrega del premio' }]} />
-            {consulta.estado === 'error' ? (
+            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
+              <div className="cw-f2-zona-error">
+                <SinPremio boletoId={id} />
+              </div>
+            ) : consulta.estado === 'error' ? (
               <div className="cw-f2-zona-error">
                 <ErrorZona titulo="No pudimos cargar la entrega" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
               </div>
@@ -121,7 +129,8 @@ function Entrega({ actual, reclamoInicial }: { actual: BoletoConRifa; reclamoIni
       await new Promise((r) => window.setTimeout(r, 200));
     }
     try {
-      const nuevo = await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size });
+      // El archivo real (File): la API lo sube con el propósito `declaracion_jurada`; el ejemplo toma nombre y tamaño.
+      const nuevo = await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size, contenido: f });
       setReclamo(nuevo);
       setArchivo({ nombre: f.name, tamano: f.size, fecha: new Date() });
     } catch {
@@ -560,6 +569,8 @@ function ProponerFecha({
   alEnviar: (fechaIso: string, franja: string, comentario: string) => Promise<void>;
 }) {
   const ahora = useAhora();
+  // Franjas de entrega de los parámetros (`entrega_franjas`), no escritas a mano.
+  const franjas = useParametros()?.franjasEntrega ?? [];
   const [dia, setDia] = useState('');
   const [franja, setFranja] = useState('');
   const [comentario, setComentario] = useState('');
@@ -610,7 +621,8 @@ function ProponerFecha({
       <fieldset className="cl-campo cw-f2-sin-borde">
         <legend className="cl-campo__etiqueta">Franja</legend>
         <div className="cl-chips cw-f2-chips-envuelven" role="radiogroup" aria-label="Franja">
-          {FRANJAS.map((f) => (
+          {franjas.length === 0 && <span className="cl-esqueleto" style={{ width: 160, height: 32 }} aria-label="Cargando las franjas" />}
+          {franjas.map((f) => (
             <button key={f} className={`cl-chip${franja === f ? ' is-activo' : ''}`} type="button" role="radio" aria-checked={franja === f} onClick={() => setFranja(f)}>
               {f}
             </button>

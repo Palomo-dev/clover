@@ -25,6 +25,7 @@ class PropositoArchivo(StrEnum):
     IDENTIDAD = "identidad"  # R3 y C13: cédula y selfie (sensible)
     FOTO_PERFIL = "foto_perfil"  # R19, C21
     EVIDENCIA_RESULTADO = "evidencia_resultado"  # A6: captura del resultado oficial
+    DOCUMENTO_REGISTRO = "documento_registro"  # registro del jugador: fotos del documento (sensible, se borran)
 
 
 class Archivo(Base):

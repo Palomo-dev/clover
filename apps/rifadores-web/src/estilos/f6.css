@@ -127,3 +127,84 @@
   .w6-franja.r6-franja { height: auto; min-height: 40px; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; white-space: normal; }
   .w6-franja.r6-franja > * { white-space: nowrap; }
 }
+
+/* R15 · etiqueta «Próximo a reprogramar» sola en su tarjeta (A-20). */
+.r6-etiqueta-sola { align-self: flex-start; }
+
+/* ================================================================ Transparencia del sorteo (diseno/sorteo)
+ * TR2 · Día del sorteo con número aleatorio (/rifas/[id]/sorteo) y TR3 · Sello de los boletos (/rifas/[id]/sello).
+ * Escritorio: tablero con una columna principal flexible y una lateral de 360 a 440 (anchos vigentes de app.css);
+ * el formulario de reprogramación (TR2e) y los estados vacíos van con ancho de lectura y centrados.
+ * Celular (< 768): una sola columna como las mesas de 390, con la acción principal fija abajo.
+ */
+.r6-tr { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 440px); gap: var(--cl-espacio-5); align-items: start; }
+.r6-tr__principal, .r6-tr__lateral { display: flex; flex-direction: column; gap: var(--cl-espacio-5); min-width: 0; }
+.r6-tr__lateral { position: sticky; top: 0; }
+.r6-tr--lectura { display: flex; flex-direction: column; align-items: stretch; gap: var(--cl-espacio-5); max-width: 720px; margin-inline: auto; }
+.r6-tr__principal, .r6-tr__tarjeta, .r6-tr--lectura { border: 1px solid var(--cl-linea); border-radius: var(--cl-forma-esquina-m); background: var(--cl-fondo); padding: var(--cl-espacio-5); }
+.r6-tr--lectura > .w6-tarjeta { border: 0; padding: 0; }
+.r6-tr__accion { display: flex; flex-direction: column; gap: var(--cl-espacio-2); }
+.r6-tr__ayuda { text-align: center; }
+.r6-tr-atras { margin-bottom: var(--cl-espacio-3); }
+@media (max-width: 1023px) {
+  .r6-tr { grid-template-columns: minmax(0, 1fr); }
+  .r6-tr__lateral { position: static; }
+}
+@media (max-width: 767px) {
+  .r6-tr, .r6-tr__principal, .r6-tr__lateral, .r6-tr--lectura { display: flex; flex-direction: column; align-items: stretch; gap: var(--cl-espacio-6); }
+  .r6-tr__principal, .r6-tr__tarjeta, .r6-tr--lectura { border: 0; border-radius: 0; padding: 0; }
+  /* La acción principal queda fija abajo, sobre la barra de pestañas (rx-barra-accion de las mesas). */
+  .r6-tr__accion { position: fixed; left: 0; right: 0; bottom: var(--r-tabbar, 0px); z-index: 60; padding: 12px 16px; background: var(--cl-fondo); border-top: 1px solid var(--cl-linea); }
+  .r6-tr-contenido:has(.r6-tr__accion) { padding-bottom: 152px; }
+}
+
+.r6-seccion { display: flex; flex-direction: column; gap: var(--cl-espacio-3); }
+.r6-meta { font: 500 12px/17px var(--cl-tipografia-familia-mono); letter-spacing: .02em; color: var(--cl-texto-2); }
+.r6-meta b { font-weight: 500; color: var(--cl-texto); }
+.r6-huella { font: 500 12px/17px var(--cl-tipografia-familia-mono); letter-spacing: .02em; word-break: break-all; padding: var(--cl-espacio-3); border: 1px solid var(--cl-linea); border-radius: var(--cl-forma-esquina-s); background: var(--cl-fondo); }
+.r6-botones { display: flex; flex-wrap: wrap; gap: var(--cl-espacio-3); }
+.r6-descarga { align-self: flex-start; margin-left: -12px; }
+
+/* Datos en filas (c2-datos de las mesas): nombre a la izquierda en gris y valor a la derecha. */
+.r6-datos { display: flex; flex-direction: column; margin: 0; }
+.r6-datos > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cl-espacio-4); padding: var(--cl-espacio-3) 0; border-bottom: 1px solid var(--cl-linea); }
+.r6-datos > div:last-child { border-bottom: 0; }
+.r6-datos dt { flex: none; max-width: 46%; color: var(--cl-texto-2); }
+.r6-datos dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+
+/* Resultado (TR2d, TR2e): número grande sobre fondo gris */
+.r6-gris { background: var(--cl-superficie); border-radius: var(--cl-forma-esquina-m); padding: var(--cl-espacio-4); }
+.r6-resultado { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.r6-resultado .cl-rotulo { margin: 0; }
+.r6-numero-grande { font: 500 64px/64px var(--cl-tipografia-familia-mono); letter-spacing: -.02em; }
+.r6-numero-medio { font: 500 40px/43px var(--cl-tipografia-familia-mono); letter-spacing: -.01em; color: #fff; }
+.r6-azar { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Cuadro de la transmisión (TR2c): negro con «En vivo» en texto y la audiencia */
+.r6-video { position: relative; min-height: 200px; aspect-ratio: 16 / 9; max-height: 420px; background: #000; color: #fff; border-radius: var(--cl-forma-esquina-m); overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.r6-video .cl-icono { color: #fff; }
+.r6-video__arriba { position: absolute; top: var(--cl-espacio-3); left: var(--cl-espacio-3); right: var(--cl-espacio-3); display: flex; justify-content: space-between; align-items: center; gap: var(--cl-espacio-2); }
+.r6-video__centro { display: flex; flex-direction: column; align-items: center; gap: var(--cl-espacio-2); text-align: center; padding: 0 var(--cl-espacio-5); }
+.r6-video__rotulo { font: 500 12px/17px var(--cl-tipografia-familia-mono); letter-spacing: .06em; text-transform: uppercase; color: rgba(255, 255, 255, .78); }
+.r6-video__franja { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px var(--cl-espacio-3); background: rgba(0, 0, 0, .72); font: 500 12px/17px var(--cl-tipografia-familia-sans); color: #fff; display: flex; justify-content: space-between; gap: var(--cl-espacio-2); white-space: nowrap; }
+.r6-vivo { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--cl-forma-esquina-s); background: #fff; color: #000; font: 500 12px/17px var(--cl-tipografia-familia-mono); letter-spacing: .06em; text-transform: uppercase; }
+.r6-vivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #000; }
+.r6-conectados { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/17px var(--cl-tipografia-familia-mono); color: #fff; }
+@media (max-width: 767px) { .r6-video { aspect-ratio: auto; min-height: 200px; } }
+
+/* Recuadro «Por confirmar» (TR2e, DUDAS D-22): borde discontinuo como en la mesa */
+.r6-por-confirmar { display: flex; gap: var(--cl-espacio-2); align-items: flex-start; padding: var(--cl-espacio-2) var(--cl-espacio-3); border: 1px dashed var(--cl-color-neutro-400); border-radius: var(--cl-forma-esquina-s); font-size: 12px; line-height: 17px; }
+.r6-por-confirmar b { font-family: var(--cl-tipografia-familia-mono); font-weight: 500; white-space: nowrap; }
+
+/* Demorados (TR3b) */
+.r6-lista { list-style: none; margin: 0; padding: 0; }
+.r6-numero-boleto { flex: none; display: grid; place-items: center; width: 64px; height: 48px; border: 1px solid var(--cl-linea-control); border-radius: 12px 0 12px 12px; font: 500 16px/20px var(--cl-tipografia-familia-mono); letter-spacing: .02em; }
+
+/* Acceso al sello desde R14 */
+.w6-garantia.r6-acceso-sello { grid-template-columns: 40px 1fr 20px; border-top: 1px solid var(--cl-linea); border-bottom: 0; text-decoration: none; color: inherit; }
+.r6-acceso-sello:hover p { text-decoration: underline; }
+.r6-acceso-sello small.w6-mono { white-space: normal; }
+.r6-acceso-sello__flecha { color: var(--cl-texto-2); }
+.w6-m-fila.r6-acceso-sello { justify-content: flex-start; }
+.r6-acceso-sello__dato { margin-left: auto; color: var(--cl-texto-2); font-size: 12px; font-weight: 500; text-align: right; }
+.w6-m-fila.r6-acceso-sello .w6-empuje { margin-left: 0; }

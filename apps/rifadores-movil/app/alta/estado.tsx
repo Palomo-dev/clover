@@ -19,6 +19,7 @@ import { cambiarAlta, useAlta, type IdPaso } from "@/flujos/f4/estado";
 import { LINEA_VERIFICACION as L, MOTIVOS, type IdMotivo } from "@/flujos/f4/historia";
 import { reiniciarPila } from "@/flujos/f4/navegar";
 import { conPunto, usePerfilAlta } from "@/flujos/f4/perfil";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 type Variante = "aprobada" | "revision" | "videollamada" | "rechazada";
 
@@ -146,7 +147,7 @@ export default function EstadoVerificacion() {
   if (variante === "aprobada") {
     contenido = (
       <>
-        <Cabeza icono="verificado" verde chip={<Etiqueta texto="Aprobada" tipo="exito" icono="check" />} />
+        <Cabeza icono="verificado" insignia chip={<Etiqueta texto="Aprobada" tipo="exito" icono="check" />} />
         <Titulo
           titulo="Identidad verificada"
           cuerpo={
@@ -167,7 +168,7 @@ export default function EstadoVerificacion() {
           <ListaIconos
             items={[
               { icono: "banco", texto: "Registra la cuenta donde te enviamos el dinero." },
-              { icono: "verificado", texto: "Tu perfil muestra la insignia de rifador verificado. La pone Clover; no se edita." },
+              { icono: "verificado", nodo: <InsigniaVerificado tamano={24} decorativo />, texto: "Tu perfil muestra la insignia de rifador verificado. La pone Clover; no se edita." },
             ]}
           />
         </View>
@@ -320,12 +321,17 @@ export default function EstadoVerificacion() {
   );
 }
 
-function Cabeza({ icono, verde, chip }: { icono: NombreIcono; verde?: boolean; chip: ReactNode }) {
+function Cabeza({ icono, verde, insignia, chip }: { icono: NombreIcono; verde?: boolean; insignia?: boolean; chip: ReactNode }) {
   return (
     <View style={estilos.cabeza}>
-      <View style={[estilos.icono, { backgroundColor: verde ? color.verdeTrebol : claro.superficie2 }]}>
-        <Icono nombre={icono} tamano={32} color={color.tinta} />
-      </View>
+      {insignia ? (
+        // Rifador verificado: la insignia ya es verde con el chulo en tinta; va sin caja.
+        <InsigniaVerificado tamano={40} decorativo />
+      ) : (
+        <View style={[estilos.icono, { backgroundColor: verde ? color.verdeTrebol : claro.superficie2 }]}>
+          <Icono nombre={icono} tamano={32} color={color.tinta} />
+        </View>
+      )}
       <View>{chip}</View>
     </View>
   );

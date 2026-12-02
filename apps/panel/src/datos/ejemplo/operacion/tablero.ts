@@ -21,7 +21,7 @@ const T = (f: string, h: string) => `${f}T${h}:00-05:00`;
 export const ALERTAS_SEMILLA: Alerta[] = [
   {
     id: "AL-0105", cuando: T("2026-12-04", "10:31"), origen: "A6", rifa: "RF-00163", estado: "abierta",
-    texto: "Hoy cierran ventas a las 20:00 en la RF-00163 Televisor Samsung Neo QLED 65\". El reporte previo vence a las 22:00.",
+    texto: "Hoy juega la RF-00163 Televisor Samsung Neo QLED 65\": las ventas cerraron ayer a las 23:00. El reporte previo vence a las 22:00.",
     enlace: { texto: "Abrir en Sorteos", ruta: "/sorteos?id=RF-00163" },
   },
   {

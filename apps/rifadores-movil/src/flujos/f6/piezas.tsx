@@ -7,6 +7,7 @@ import { formatearCantidad, formatearFecha, formatearPesos } from "@clover/datos
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icono, Logo, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 export type TipoPieza = "historia" | "publicacion" | "mensaje";
 
@@ -57,7 +58,7 @@ function Datos({ d }: { d: DatosPieza }) {
 function Sello({ d }: { d: DatosPieza }) {
   return (
     <View style={estilos.sello}>
-      <Icono nombre="verificado" tamano={16} />
+      <InsigniaVerificado tamano={16} decorativo />
       <Texto nivel="pie" style={{ flexShrink: 1 }}>
         Rifador verificado{d.autorizacion ? ` · Autorización ${d.autorizacion}` : ""}
       </Texto>

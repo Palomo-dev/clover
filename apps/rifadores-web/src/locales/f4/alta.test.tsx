@@ -171,7 +171,7 @@ describe('R5 · Datos bancarios', () => {
     const subir = vi.spyOn(repo, 'subirArchivo');
     const entrada = (await screen.findByLabelText('Certificación bancaria', { selector: 'input' })) as HTMLInputElement;
     fireEvent.change(entrada, { target: { files: [new File(['hola'], 'notas.txt', { type: 'text/plain' })] } });
-    expect(await screen.findByText('Este archivo no es JPG, PDF o PNG. Sube un archivo JPG, PDF o PNG.')).toBeTruthy();
+    expect(await screen.findByText('Este archivo no es PDF. Sube un archivo PDF.')).toBeTruthy();
     expect(subir).not.toHaveBeenCalled();
   });
 

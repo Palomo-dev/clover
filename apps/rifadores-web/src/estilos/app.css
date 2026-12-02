@@ -201,3 +201,21 @@ body { background: var(--cl-fondo); }
 @media (min-width: 1280px) {
   .w-mesa .w-crear__form:not(.w5-form-ancho) > :where(*) { max-width: 760px; margin-inline: auto; }
 }
+
+/* Insignia de rifador verificado (InsigniaVerificado de @clover/ui-web, 01/12/2026). Colores fijos en el
+ * SVG: no hereda el color del texto. Regla copiada de ui-web/estilos/codigo.css (la app no carga esa hoja). */
+.cl-insignia-verificado { flex: none; display: inline-block; vertical-align: middle; }
+.r4-caja-insignia { display: inline-grid; place-items: center; width: 56px; height: 56px; }
+
+/* Crear rifa en celular (< 768): el formulario y sus rejillas de ancho fijo de la mesa de 1440 se vuelven fluidos,
+ * y las acciones de la cabecera bajan de línea en lugar de salirse (la página se desbordaba hasta 589 px a 375). */
+@media (max-width: 767px) {
+  .w-mesa--enfoque .w-cabecera__acciones { flex-wrap: wrap; max-width: 100%; row-gap: 8px; }
+  .w-crear__form .w5-form, .w-crear__form .w5-form--696 { width: 100%; max-width: 100%; }
+  .w-crear__form .w5-fila-campos--416, .w-crear__form .w5-fila-campos--308, .w-crear__form .w5-opciones,
+  .w-crear__form .w5-docs, .w-crear__form .w5-cal, .w-crear__form .w5-dos, .w-crear__form .w5-dl { grid-template-columns: minmax(0, 1fr); }
+  .w-crear__form .w5-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .w-crear__form .w5-dias { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .w-crear .w5-fila, .w-crear .w-empuje { flex-wrap: wrap; }
+  .w-crear__form * { min-width: 0; }
+}

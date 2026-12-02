@@ -79,6 +79,8 @@ export async function abrirNavegador({ base = "http://localhost:8101", salida, p
   const texto = () => evaluar("document.body ? document.body.innerText : ''");
 
   const api = {
+    /** Cliente del protocolo, para eventos que no cubren los ayudantes (p. ej. mantener presionado). */
+    cdp: c,
     errores,
     evaluar,
     texto,

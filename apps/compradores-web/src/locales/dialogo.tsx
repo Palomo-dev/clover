@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useHidratado } from '@/datos/proveedor';
+import { useHidratado } from '@/datos/hidratado';
 import { Icono } from './basicos';
 
 const ENFOCABLES =

@@ -133,7 +133,8 @@ class Video(Base):
         check_enum("estado", EstadoVideo),
         check_enum("riesgo", Riesgo),
         CheckConstraint(
-            "retiro_origen IS NULL OR retiro_origen IN ('rifador', 'sistema', 'moderacion')", name="retiro_origen_valido"
+            "retiro_origen IS NULL OR retiro_origen IN ('rifador', 'sistema', 'moderacion')",
+            name="retiro_origen_valido",
         ),
         CheckConstraint("duracion_segundos > 0 AND ancho > 0 AND alto > 0", name="medidas_positivas"),
         Index("ix_soc_videos_estado_publicado", "estado", "publicado_en"),

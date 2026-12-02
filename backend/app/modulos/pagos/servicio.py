@@ -21,8 +21,10 @@ import json
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
@@ -38,6 +40,7 @@ from app.modulos.pagos.modelos import (
     MovimientoContable,
     NotificacionPasarela,
     Pago,
+    TipoPago,
 )
 
 PASARELA_SIMULADA = "simulada"
@@ -288,6 +291,65 @@ def aviso_simulado(pago: Pago, resultado: str, evento_id: str | None = None) -> 
     return cuerpo, firmar(cuerpo, obtener_settings().pasarela_secreto)
 
 
+# ---- Aprobación automática (piloto, decisión D1-a) ----------------------------------------------------------
+
+
+def aprueba_sola() -> bool:
+    """Con la API en internet (y fuera de producción), la pasarela simulada aprueba sola: nadie fuera del panel decide
+    el resultado de un pago. En local y en ensayo de este equipo se conserva la pasarela manual (los tres finales)."""
+    s = obtener_settings()
+    return s.permite_herramientas_de_ensayo and s.ensayo_en_internet
+
+
+def _config_automatica(db: Session) -> tuple[int, set[str]]:
+    from app.modulos.catalogo import servicio as catalogo
+
+    segundos = int(catalogo.parametro(db, "pasarela_simulada_aprobacion_segundos", 5))
+    tipos = set(catalogo.parametro(db, "pasarela_simulada_aprobacion_tipos", [t.value for t in TipoPago]))
+    return segundos, tipos
+
+
+def aprobar_si_toca(db: Session, pago: Pago) -> bool:
+    """Aprueba un pago simulado pendiente si ya pasó el tiempo. Idempotente: el aviso lleva un id fijo por pago."""
+    if not aprueba_sola() or pago.estado != EstadoPago.PENDIENTE or pago.pasarela != PASARELA_SIMULADA:
+        return False
+    segundos, tipos = _config_automatica(db)
+    # Segundos reales con la hora de la base (la misma que puso `creado_en`), no la del reloj de ensayo.
+    if pago.tipo not in tipos or db.scalar(select(func.now())) < pago.creado_en + timedelta(seconds=segundos):
+        return False
+    cuerpo, firma = aviso_simulado(pago, "aprobado", f"AUTO-{pago.referencia}")
+    procesar_notificacion(db, cuerpo, firma)
+    return True
+
+
+def trabajo_aprobar_simulados(db: Session) -> int:
+    """Trabajo en segundo plano: aprueba los pagos simulados pendientes (solo con la API en internet)."""
+    if not aprueba_sola():
+        return 0
+    segundos, tipos = _config_automatica(db)
+    limite = db.scalar(select(func.now())) - timedelta(seconds=segundos)
+    referencias = db.scalars(
+        select(Pago.referencia)
+        .where(
+            Pago.estado == EstadoPago.PENDIENTE,
+            Pago.pasarela == PASARELA_SIMULADA,
+            Pago.tipo.in_(tipos),
+            Pago.creado_en <= limite,
+        )
+        .order_by(Pago.creado_en)
+        .limit(50)
+    ).all()
+    hechos = 0
+    for referencia in referencias:
+        try:
+            if aprobar_si_toca(db, obtener_pago(db, referencia)):
+                hechos += 1
+        except Exception:
+            db.rollback()
+            structlog.get_logger("clover.pagos").exception("aprobacion_automatica_fallida", referencia=referencia)
+    return hechos
+
+
 def simular_resultado(db: Session, referencia: str, resultado: str) -> dict[str, Any]:
     if not obtener_settings().permite_herramientas_de_ensayo:
         raise ErrorClover("SOLO_EN_ENSAYO", "La pasarela simulada solo existe en local y ensayo.", 403)
@@ -307,6 +369,17 @@ def marcar_por_devolver(db: Session, pago: Pago, monto: int, motivo: str, actor:
     _cambiar_estado(pago, EstadoPago.POR_DEVOLVER, motivo)
     pago.detalle = {**(pago.detalle or {}), "monto_por_devolver": monto}
     auditoria.registrar(db, "pago.por_devolver", "pago", pago.referencia, actor, {"monto": monto, "motivo": motivo})
+
+
+def marcar_devuelto(db: Session, pago: Pago, actor: Any | None = None, motivo: str | None = None) -> None:
+    """Un pago POR_DEVOLVER queda DEVUELTO cuando la devolución ya se pagó. No hace commit ni asienta.
+
+    El asiento del pago de la devolución lo hace quien la pagó (módulo `dinero_entrega`).
+    """
+    monto = int((pago.detalle or {}).get("monto_por_devolver") or pago.monto)
+    _cambiar_estado(pago, EstadoPago.DEVUELTO, motivo)
+    pago.detalle = {**(pago.detalle or {}), "monto_devuelto": monto}
+    auditoria.registrar(db, "pago.devuelto", "pago", pago.referencia, actor, {"monto": monto, "motivo": motivo})
 
 
 def anular_devolucion(db: Session, pago: Pago, motivo: str, actor: Any | None = None) -> int:

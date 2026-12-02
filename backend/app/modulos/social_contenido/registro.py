@@ -3,19 +3,104 @@
 Alcance: C17, C18, R20, R21, A13, C19, C21–C23, C20 y R26.
 
 Todo lo que el módulo aporta se declara aquí; nadie edita main.py, app/modelos.py ni el arnés de pruebas.
-Reglas: docs/backend-modulos.md. Pedidos a la integradora: INTEGRAR.md.
+Reglas: docs/backend-modulos.md. Pedidos a la integradora: INTEGRAR.md. Plan: PLAN.md. Entrega: ENTREGA.md.
 """
 
 from app.core.modulos import Modulo
+from app.modulos.social_contenido import rutas_panel, rutas_publicas, rutas_rifador
+from app.modulos.social_contenido.comun import PARAMETROS
+from app.modulos.social_contenido.motivos import MOTIVOS
 
 
 def _al_iniciar() -> None:
-    """Suscripciones a eventos, proveedores, propósitos de archivo, acciones de doble aprobación. Idempotente."""
+    """Suscripciones, proveedores (`relaciones`, `preguntas`), objetivos de reporte y propósitos. Idempotente."""
+    from app.core import eventos, proveedores
+    from app.modulos.archivos import tipos
+    from app.modulos.social_contenido import adaptador_video, objetivos, preguntas, relaciones, videos
+
+    tipos.registrar_proposito(adaptador_video.PROPOSITO_VIDEO, adaptador_video.LIMITE_VIDEO)
+    tipos.registrar_proposito(adaptador_video.PROPOSITO_PORTADA, adaptador_video.LIMITE_PORTADA)
+    proveedores.registrar("relaciones", relaciones.RelacionesClover())
+    proveedores.registrar("preguntas", preguntas.PreguntasClover())  # interfaz agregada al integrar (pedidos 2 y 4)
+    proveedores.registrar_objetivo_reporte("video", objetivos.ObjetivoVideo())
+    proveedores.registrar_objetivo_reporte("pregunta", objetivos.ObjetivoPregunta())
+    proveedores.registrar_objetivo_reporte("perfil", objetivos.ObjetivoPerfil())
+    eventos.suscribir("rifa.estado_cambiado", videos.al_cambiar_estado_rifa)
+
+
+def _trabajo_retirar(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import videos
+
+    return videos.retirar_videos_sin_venta(db)
+
+
+def _semilla_ensayo(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import semilla
+
+    return semilla.ensayo(db)
 
 
 MODULO = Modulo(
     nombre="social_contenido",
-    descripcion="Social: contenido",
-    routers=[],
+    descripcion="Social: contenido (videos, Descubrir, perfiles, seguidores, privacidad, bloqueos y preguntas)",
+    routers=[rutas_publicas.router, rutas_rifador.router, rutas_panel.router],
+    motivos=MOTIVOS,
+    parametros=PARAMETROS,
+    sembrar_ensayo=_semilla_ensayo,
+    trabajos={"retirar_videos_sin_venta": _trabajo_retirar},
     al_iniciar=_al_iniciar,
+    plan_contrato=[
+        ("C17", "GET", "/descubrir", "Feed de videos «Para ti» o «Siguiendo», por cursor"),
+        ("C17", "GET", "/videos/{codigo}", "Un video público"),
+        ("C17", "GET", "/videos/{codigo}/contenido", "Archivo del video (Range)"),
+        ("C17", "GET", "/videos/{codigo}/portada", "Portada del video"),
+        ("C17", "POST", "/videos/{codigo}/vistas", "Vista idempotente"),
+        ("C17", "PUT", "/videos/{codigo}/guardado", "Guardar"),
+        ("C17", "DELETE", "/videos/{codigo}/guardado", "Quitar de guardados"),
+        ("C17", "POST", "/videos/{codigo}/compartidos", "Compartir"),
+        ("C17", "PUT", "/videos/{codigo}/no-me-interesa", "No me interesa"),
+        ("C17", "GET", "/cuenta/guardados", "Mis guardados"),
+        ("C18", "GET", "/descubrir/intereses", "Opciones de intereses (se guardan con PATCH /usuarios/yo)"),
+        ("C19", "GET", "/rifadores/{codigo}/perfil", "Perfil del rifador"),
+        ("C19", "GET", "/rifadores/{codigo}/rifas", "Rifas activas o pasadas"),
+        ("C19", "GET", "/rifadores/{codigo}/videos", "Videos del rifador"),
+        ("C19", "GET", "/rifadores/{codigo}/entregas", "Premios entregados"),
+        ("C19", "PUT", "/seguimientos/{codigo}", "Seguir"),
+        ("C19", "DELETE", "/seguimientos/{codigo}", "Dejar de seguir"),
+        ("C20", "GET", "/rifas/{codigo}/preguntas", "Preguntas públicas"),
+        ("C20", "POST", "/rifas/{codigo}/preguntas", "Preguntar"),
+        ("C21", "GET", "/cuenta/perfil-social", "Mi perfil"),
+        ("C21", "PATCH", "/cuenta/perfil-social", "Editar alias y foto"),
+        ("C21", "GET", "/cuenta/perfil-social/vista-publica", "Ver cómo te ven"),
+        ("C21", "GET", "/usuarios/{codigo}/seguidores", "Seguidores (solo el dueño)"),
+        ("C21", "GET", "/usuarios/{codigo}/seguidos", "Seguidos (si lo muestra)"),
+        ("C21", "GET", "/perfiles/{codigo}/foto", "Foto de perfil"),
+        ("C22", "GET", "/compradores/{alias}", "Perfil de otro comprador"),
+        ("C23", "GET", "/cuenta/privacidad", "Mi privacidad"),
+        ("C23", "PUT", "/cuenta/privacidad", "Guardar privacidad"),
+        ("C23", "GET", "/cuenta/bloqueos", "Bloqueados"),
+        ("C23", "PUT", "/bloqueos/{codigo}", "Bloquear"),
+        ("C23", "DELETE", "/bloqueos/{codigo}", "Desbloquear"),
+        ("R20", "GET", "/rifador/videos/reglas", "Reglas, límites y rifas en venta"),
+        ("R20", "POST", "/rifador/videos/revision-previa", "Revisión previa automática"),
+        ("R20", "POST", "/rifador/videos", "Enviar a revisión"),
+        ("R21", "GET", "/rifador/videos", "Mis videos"),
+        ("R21", "GET", "/rifador/videos/{codigo}", "Detalle de mi video"),
+        ("R21", "POST", "/rifador/videos/{codigo}/retiro", "Retirar o cancelar envío"),
+        ("R26", "GET", "/rifador/preguntas", "Preguntas de mis rifas"),
+        ("R26", "PUT", "/rifador/preguntas/{codigo}/respuesta", "Responder o editar"),
+        ("R26", "POST", "/rifador/preguntas/{codigo}/ocultamiento", "Ocultar una pregunta"),
+        ("A13", "GET", "/admin/videos", "Cola de moderación"),
+        ("A13", "GET", "/admin/videos/{codigo}", "Detalle"),
+        ("A13", "POST", "/admin/videos/{codigo}/toma", "Tomar"),
+        ("A13", "DELETE", "/admin/videos/{codigo}/toma", "Soltar"),
+        ("A13", "POST", "/admin/videos/{codigo}/aprobacion", "Aprobar y publicar"),
+        ("A13", "POST", "/admin/videos/{codigo}/aprobacion/deshacer", "Deshacer la aprobación"),
+        ("A13", "POST", "/admin/videos/{codigo}/rechazo", "Rechazar con motivo"),
+        ("A13", "POST", "/admin/videos/{codigo}/retiro", "Retirar por moderación"),
+        ("A13", "GET", "/admin/rifas/{codigo}/territorio", "Territorio autorizado"),
+        ("A13", "PUT", "/admin/rifas/{codigo}/territorio", "Registrar territorio"),
+        ("A14", "POST", "/admin/preguntas/{codigo}/ocultamiento", "Ocultar pregunta"),
+        ("A14", "DELETE", "/admin/preguntas/{codigo}/ocultamiento", "Mostrar pregunta"),
+    ],
 )

@@ -67,25 +67,92 @@ LISTA_RECHAZAR_EXPULSION = "rechazar_expulsion"
 _REF = "Supuesto de producto (social_mensajes, PLAN.md §7)"
 
 PARAMETROS: list[dict[str, Any]] = [
-    {"clave": "mensajes_por_minuto", "valor": 20, "unidad": "mensajes", "descripcion": "Mensajes por minuto por persona"},
+    {
+        "clave": "mensajes_por_minuto",
+        "valor": 20,
+        "unidad": "mensajes",
+        "descripcion": "Mensajes por minuto por persona",
+    },
     {"clave": "mensajes_por_dia", "valor": 1000, "unidad": "mensajes", "descripcion": "Mensajes por día por persona"},
     {"clave": "mensaje_largo_maximo", "valor": 2000, "unidad": "caracteres", "descripcion": "Largo de un mensaje"},
-    {"clave": "novedad_largo_maximo", "valor": 500, "unidad": "caracteres", "descripcion": "Largo de una novedad (R24)"},
+    {
+        "clave": "novedad_largo_maximo",
+        "valor": 500,
+        "unidad": "caracteres",
+        "descripcion": "Largo de una novedad (R24)",
+    },
     {"clave": "mensaje_adjuntos_maximo", "valor": 4, "unidad": "fotos", "descripcion": "Fotos por mensaje"},
-    {"clave": "grupos_creados_maximo", "valor": 5, "unidad": "grupos", "descripcion": "Grupos que crea una persona (R25)"},
+    {
+        "clave": "grupos_creados_maximo",
+        "valor": 5,
+        "unidad": "grupos",
+        "descripcion": "Grupos que crea una persona (R25)",
+    },
     {"clave": "grupo_miembros_maximo", "valor": 5000, "unidad": "miembros", "descripcion": "Miembros de un grupo"},
     {"clave": "invitaciones_por_dia", "valor": 100, "unidad": "invitaciones", "descripcion": "Invitaciones por día"},
     {"clave": "reportes_por_dia", "valor": 20, "unidad": "reportes", "descripcion": "Reportes por día por persona"},
-    {"clave": "reporte_evidencias_maximo", "valor": 3, "unidad": "capturas", "descripcion": "Capturas por reporte (C29)"},
-    {"clave": "reporte_contexto_mensajes", "valor": 10, "unidad": "mensajes", "descripcion": "Mensajes anteriores que se copian con un reporte"},
+    {
+        "clave": "reporte_evidencias_maximo",
+        "valor": 3,
+        "unidad": "capturas",
+        "descripcion": "Capturas por reporte (C29)",
+    },
+    {
+        "clave": "reporte_contexto_mensajes",
+        "valor": 10,
+        "unidad": "mensajes",
+        "descripcion": "Mensajes anteriores que se copian con un reporte",
+    },
     {"clave": "reporte_horas_riesgo_alto", "valor": 24, "unidad": "horas", "descripcion": "Plazo de A14, riesgo alto"},
-    {"clave": "reporte_horas_riesgo_medio", "valor": 48, "unidad": "horas", "descripcion": "Plazo de A14, riesgo medio"},
+    {
+        "clave": "reporte_horas_riesgo_medio",
+        "valor": 48,
+        "unidad": "horas",
+        "descripcion": "Plazo de A14, riesgo medio",
+    },
     {"clave": "reporte_horas_riesgo_bajo", "valor": 72, "unidad": "horas", "descripcion": "Plazo de A14, riesgo bajo"},
-    {"clave": "reportantes_para_riesgo_alto", "valor": 3, "unidad": "personas", "descripcion": "Personas distintas que suben un caso a riesgo alto"},
-    {"clave": "suspension_dias_opciones", "valor": [7, 30, 90], "unidad": "días", "descripcion": "Duraciones de una suspensión (A14)"},
-    {"clave": "apelacion_dias_para_apelar", "valor": 15, "unidad": "días", "descripcion": "Plazo para apelar una sanción"},
-    {"clave": "apelacion_horas_respuesta", "valor": 72, "unidad": "horas", "descripcion": "Plazo para responder una apelación (A15)"},
-    {"clave": "advertencia_dias_historial", "valor": 180, "unidad": "días", "descripcion": "Una advertencia cuenta como antecedente"},
+    {
+        "clave": "reportantes_para_riesgo_alto",
+        "valor": 3,
+        "unidad": "personas",
+        "descripcion": "Personas distintas que suben un caso a riesgo alto",
+    },
+    {
+        "clave": "suspension_dias_opciones",
+        "valor": [7, 30, 90],
+        "unidad": "días",
+        "descripcion": "Duraciones de una suspensión (A14)",
+    },
+    {
+        "clave": "expulsion_preventiva_horas",
+        "valor": 72,
+        "unidad": "horas",
+        "descripcion": "Tope de la suspensión preventiva mientras falta la segunda aprobación de una expulsión",
+    },
+    {
+        "clave": "novedades_por_dia",
+        "valor": 10,
+        "unidad": "novedades",
+        "descripcion": "Novedades que un rifador publica por día en el canal de una rifa",
+    },
+    {
+        "clave": "apelacion_dias_para_apelar",
+        "valor": 15,
+        "unidad": "días",
+        "descripcion": "Plazo para apelar una sanción",
+    },
+    {
+        "clave": "apelacion_horas_respuesta",
+        "valor": 72,
+        "unidad": "horas",
+        "descripcion": "Plazo para responder una apelación (A15)",
+    },
+    {
+        "clave": "advertencia_dias_historial",
+        "valor": 180,
+        "unidad": "días",
+        "descripcion": "Una advertencia cuenta como antecedente",
+    },
 ]
 for _p in PARAMETROS:
     _p.setdefault("fuente", "supuesto")
@@ -105,11 +172,15 @@ REGLAS_GRUPO = "Reglas del grupo: nada de ventas por fuera de Clover, teléfonos
 AVISO_CANAL = "Canal de solo lectura."
 
 AVISOS_FILTRO: dict[str, str] = {
-    "telefono": "Ocultamos un número de teléfono. En Clover los pagos y los datos de contacto no se comparten por chat.",
+    "telefono": (
+        "Ocultamos un número de teléfono. En Clover los pagos y los datos de contacto no se comparten por chat."
+    ),
     "correo": "Ocultamos un correo. En Clover los pagos y los datos de contacto no se comparten por chat.",
     "enlace_pago": "Ocultamos un enlace de pago. Los boletos solo se pagan dentro de Clover.",
     "dato_pago": "Ocultamos un dato de pago. Los boletos solo se pagan dentro de Clover.",
-    "contacto": "Ocultamos un enlace de contacto. Las conversaciones se quedan en Clover para que todo quede protegido.",
+    "contacto": (
+        "Ocultamos un enlace de contacto. Las conversaciones se quedan en Clover para que todo quede protegido."
+    ),
 }
 AVISOS_REMITENTE: dict[str, str] = {
     "telefono": "No enviamos el teléfono. En Clover no se comparten datos de contacto ni de pago por el chat.",
@@ -121,8 +192,12 @@ AVISOS_REMITENTE: dict[str, str] = {
 AVISOS_REVISION: dict[str, str] = {
     "telefono": "Parece un número de teléfono. Lo ocultaremos al enviar.",
     "correo": "Parece un correo. Lo ocultaremos al enviar.",
-    "enlace_pago": "Tu mensaje tiene un enlace de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover.",
-    "dato_pago": "Tu mensaje tiene un dato de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover.",
+    "enlace_pago": (
+        "Tu mensaje tiene un enlace de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover."
+    ),
+    "dato_pago": (
+        "Tu mensaje tiene un dato de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover."
+    ),
     "contacto": "Tu mensaje tiene un enlace de contacto. Si lo envías, lo ocultamos.",
 }
 ETIQUETA_AUTOMATICA = "Respuesta automática · Inteligencia artificial"

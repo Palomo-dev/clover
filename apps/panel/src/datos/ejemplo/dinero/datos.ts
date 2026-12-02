@@ -7,7 +7,7 @@
  * aquí solo se nombran por id. Los rifadores son los del registro común (US-1012xx).
  */
 import type { ClavePersona, Fecha, FechaHora, IdMovimiento, IdRifa, IdUsuario, ResultadoSorteo, Rifa, Usuario } from "../../tipos/comun";
-import type { CuentaDestino } from "../../tipos/dinero";
+import type { CuentaDestino, DatosComprador, GeneroDocumento } from "../../tipos/dinero";
 import { numeroGanador } from "../../../reglas/tamano";
 
 const AUT = "Res. 0000 de 2026";
@@ -161,3 +161,58 @@ export const RIFAS_FISCALIZACION: IdRifa[] = [
   "RF-00142", "RF-00151", "RF-00139", "RF-00143", "RF-00144", "RF-00147", "RF-00145", "RF-00148",
   "RF-00153", "RF-00152", "RF-00150", "RF-00149", "RF-00146",
 ];
+
+// ───────────────────────────── A-05 · Registro del jugador ─────────────────────────────
+
+const DEPARTAMENTO: Record<string, string> = {
+  Bogotá: "Bogotá D. C.", Tunja: "Boyacá", Duitama: "Boyacá", Sogamoso: "Boyacá", Paipa: "Boyacá", Chiquinquirá: "Boyacá",
+  "Villa de Leyva": "Boyacá", Cali: "Valle del Cauca", Medellín: "Antioquia", Envigado: "Antioquia", Bello: "Antioquia",
+  Itagüí: "Antioquia", Rionegro: "Antioquia", Bucaramanga: "Santander", Pereira: "Risaralda", Manizales: "Caldas",
+  Armenia: "Quindío", Soacha: "Cundinamarca", Barranquilla: "Atlántico", Ibagué: "Tolima", Neiva: "Huila", Cúcuta: "Norte de Santander",
+};
+
+/**
+ * Registro de los compradores que el panel muestra (A9, A12, A8). El documento solo con
+ * sus 4 últimos dígitos (nunca se guarda completo en los datos de ejemplo) y la dirección
+ * solo como «registrada». Lugares por nombre mientras llega el catálogo DIVIPOLA.
+ */
+const BASE: [IdUsuario, string, string | undefined, string, string | undefined, GeneroDocumento, string, string, string, string][] = [
+  // id, primer nombre, segundo nombre, primer apellido, segundo apellido, género, nacimiento, 4 dígitos, expedición, ciudad
+  ["US-100214", "Laura", undefined, "Restrepo", "Gil", "femenino", "1994-06-18", "1187", "2012-07-02", "Cali"],
+  ["US-100318", "Paola", "Andrea", "Vargas", "Ospina", "femenino", "1990-02-11", "5530", "2008-03-14", "Pereira"],
+  ["US-100552", "Juan", "Carlos", "Pineda", "Arango", "masculino", "1988-09-23", "7702", "2006-10-30", "Medellín"],
+  ["US-100631", "Diana", "Marcela", "Salazar", undefined, "femenino", "1997-12-05", "3049", "2016-01-18", "Bogotá"],
+  ["US-100745", "Andrés", "Felipe", "Muñoz", "Cardona", "masculino", "1985-04-30", "9216", "2003-05-12", "Manizales"],
+  ["US-100877", "Karen", "Lorena", "Hoyos", "Patiño", "femenino", "1992-08-14", "4821", "2010-09-01", "Bucaramanga"],
+  ["US-104512", "Karen", "Lorena", "Hoyos", "Patiño", "femenino", "1992-08-14", "4821", "2010-09-01", "Bucaramanga"],
+]
+
+function registro(f: (typeof BASE)[number]): DatosComprador {
+  const [, primerNombre, segundoNombre, primerApellido, segundoApellido, genero, nacimiento, cuatro, expedicion, ciudad] = f;
+  const d: DatosComprador = {
+    primerNombre, primerApellido, genero, fechaNacimiento: nacimiento, lugarNacimiento: ciudad, tipoDocumento: "cc",
+    documento: `•••• ${cuatro}`, fechaExpedicion: expedicion, lugarExpedicion: ciudad, municipio: ciudad,
+    direccionRegistrada: true, datosActualizados: "2026-11-20T10:00:00-05:00",
+  };
+  const dep = DEPARTAMENTO[ciudad];
+  if (dep) d.departamento = dep;
+  if (segundoNombre) d.segundoNombre = segundoNombre;
+  if (segundoApellido) d.segundoApellido = segundoApellido;
+  return d;
+}
+
+export const DATOS_COMPRADORES: Partial<Record<IdUsuario, DatosComprador>> = Object.fromEntries([
+  ...BASE.map((f) => [f[0], registro(f)] as const),
+  ...USUARIOS_DINERO.map((u, i) => {
+    const [nombre = "Comprador", ...resto] = (u.nombre ?? "Comprador Clover").split(" ");
+    const apellido = resto.at(-1) ?? "Clover";
+    const segundo = resto.length > 1 ? resto[0] : undefined;
+    const genero: GeneroDocumento = /a$/.test(nombre) || ["Isabella", "Luisa", "Juliana", "Ximena", "Angie", "Lina"].includes(nombre) ? "femenino" : "masculino";
+    const anio = 1975 + ((i * 7) % 28);
+    const fila: (typeof BASE)[number] = [
+      u.id, nombre, segundo, apellido, undefined, genero, `${anio}-${String(1 + (i % 12)).padStart(2, "0")}-${String(3 + (i % 25)).padStart(2, "0")}`,
+      String(1000 + ((i * 7919) % 9000)), `${anio + 18}-${String(1 + ((i + 5) % 12)).padStart(2, "0")}-15`, u.ciudad ?? "Bogotá",
+    ];
+    return [u.id, registro(fila)] as const;
+  }),
+]);

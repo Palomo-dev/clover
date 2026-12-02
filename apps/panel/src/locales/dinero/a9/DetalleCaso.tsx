@@ -18,6 +18,7 @@ import { PERMISOS_POR_ROL, tienePermiso } from "@/reglas/permisos";
 import { DialogoDinero } from "../DialogoDinero";
 import { nombrePersona } from "../piezas";
 import { ConMono, ETIQUETA_RIESGO, EtiquetaG2, fechaDia, HistorialG2, Seccion, SugerenciaG2 } from "../a8/piezas";
+import { DatosJugador, IngresoBloqueado } from "../a8/coljuegos";
 import { DecisionAlerta } from "./DecisionAlerta";
 import { DecisionBloqueo } from "./DecisionBloqueo";
 import { ResolucionSoporte } from "./ResolucionSoporte";
@@ -209,6 +210,23 @@ function Conversacion({ d }: { d: DetalleCasoBloqueo }) {
   );
 }
 
+/** A-05: «Datos del jugador» por cada participante que traiga su registro. */
+function Jugadores({ d }: { d: TDetalle }) {
+  const con = d.participantes.filter((p) => p.datos);
+  if (con.length === 0) return null;
+  return (
+    <>
+      {con.map((p) =>
+        p.datos ? (
+          <Seccion key={p.usuario.id} titulo={con.length > 1 || d.tipo !== "soporte" ? `Datos del jugador · ${p.usuario.alias}` : "Datos del jugador"}>
+            <DatosJugador datos={p.datos} />
+          </Seccion>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 function Cierre({ d, equipo }: { d: TDetalle; equipo: Persona[] }) {
   if (!d.cierre) return null;
   const c = d.cierre;
@@ -317,7 +335,12 @@ export function DetalleCaso({
   if (d.rifa) nombres[d.rifa.rifadorId] = d.rifa.rifador;
   const historial = <HistorialG2 eventos={d.historial} equipo={equipo} nombres={nombres} hrefBitacora={`/bitacora?q=${d.id}`} />;
   const sugerencia = d.sugerencia ? <SugerenciaG2 sugerencia={d.sugerencia} /> : null;
-  const cierre = <Cierre d={d} equipo={equipo} />;
+  const cierre = (
+    <>
+      <Jugadores d={d} />
+      <Cierre d={d} equipo={equipo} />
+    </>
+  );
 
   let antes: ReactNode;
   let despues: ReactNode;
@@ -392,8 +415,9 @@ export function DetalleCaso({
     const puedeLevantar = tienePermiso(sesion, "reclamos.bloquear");
     antes = (
       <>
-        {sugerencia}
-        <Cuentas d={a} {...(puedeLevantar ? { hrefLevantar: (u: string) => con("levantar-cuenta", { usuario: u }) } : {})} />
+        {a.ingreso && <IngresoBloqueado ingreso={a.ingreso} />}
+        {a.clase !== "ingreso_bloqueado" && sugerencia}
+        {a.cuentas.length > 0 && <Cuentas d={a} {...(puedeLevantar ? { hrefLevantar: (u: string) => con("levantar-cuenta", { usuario: u }) } : {})} />}
         <Relacionados datos={a.relacionados} />
       </>
     );

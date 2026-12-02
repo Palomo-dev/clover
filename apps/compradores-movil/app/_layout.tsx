@@ -32,7 +32,7 @@ export default function Raiz() {
             <View style={{ flex: 1, backgroundColor: color.papel }}>
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.papel } }}>
                 <Stack.Screen name="(pestanas)" />
-                <Stack.Screen name="intereses" options={{ presentation: "fullScreenModal", gestureEnabled: false }} />
+                <Stack.Screen name="intereses" options={{ animation: "fade", gestureEnabled: false }} />
                 <Stack.Screen name="ingreso" options={{ presentation: "modal" }} />
                 <Stack.Screen name="grupo/nuevo" options={{ presentation: "modal" }} />
                 <Stack.Screen name="reportar" options={{ presentation: "modal" }} />

@@ -2,7 +2,8 @@
  * R8 · Números y precio. Simulador en vivo con `simular()` del paquete y los porcentajes de
  * `repo.obtenerReglas()` (cada uno con su chip «Regla legal» o «Supuesto»). La cantidad de
  * boletos sale del catálogo de tamaños (`reglas.tamanos`); los «por validar» solo en ensayo.
- * Si no cumple el premio mínimo, «Siguiente» queda deshabilitado.
+ * Si no cumple el premio mínimo, «Siguiente» queda deshabilitado. Gastos de administración e
+ * impuesto de timbre (Coljuegos 2025, A-21) solo aparecen si las reglas traen su porcentaje.
  *
  * Variantes: normal, teclado, calculando, incumple, incumple-cantidad, hoja-calculo, vacio,
  * cero, poliza-propia.

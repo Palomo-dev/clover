@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
 import { Cargando } from "@/locales";
+import { AvisoSesion } from "@/navegacion/AvisoSesion";
 import { HojaCrear } from "@/navegacion/HojaCrear";
 import { color, nombreFuente } from "@/tema";
 import geist from "@clover/tokens/fuentes/Geist-VariableFont_wght.ttf";
@@ -44,6 +45,7 @@ export default function Raiz() {
             <View style={{ flex: 1, backgroundColor: color.papel }}>
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.papel } }} />
               <HojaCrear />
+              <AvisoSesion />
             </View>
           )}
         </ProveedorApp>

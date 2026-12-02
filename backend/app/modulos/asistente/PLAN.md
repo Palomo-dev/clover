@@ -95,7 +95,7 @@ copia al compositor; nunca se envían solos.
 públicos de la rifa y la configuración del rifador.
 
 **Panel (A16, A4, A13)** · `requiere_permiso("asistente.ver", lectura=True)` para leer;
-`asistente.corregir` para corregir, escalar y cerrar; permiso nuevo `asistente.limites` para cambiar límites
+`asistente.corregir` para corregir, escalar, cerrar y cambiar límites (al construir descarté un permiso propio `asistente.limites`: ver INTEGRAR.md)
 (operaciones y superadministrador; se suma a la matriz por `Modulo.permisos`). Riesgo: `rifas.ver` (A4) y
 `videos.ver` (A13), en lectura.
 

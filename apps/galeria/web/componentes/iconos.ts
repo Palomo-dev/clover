@@ -6,7 +6,7 @@ export const iconosGaleria: readonly { nombre: string; uso: string; oficial: boo
   { nombre: "premio", uso: "Premio, marcador de foto", oficial: true },
   { nombre: "fecha", uso: "Fecha del sorteo", oficial: true },
   { nombre: "ganador", uso: "Ganador, resultado", oficial: true },
-  { nombre: "verificado", uso: "Rifador y premio verificados, garantías", oficial: true },
+  { nombre: "verificado", uso: "Garantías y premio verificado (el rifador verificado usa InsigniaVerificado)", oficial: true },
   { nombre: "compartir", uso: "Compartir", oficial: true },
   { nombre: "descubrir", uso: "Pestaña Descubrir (videos)", oficial: false },
   { nombre: "rifas", uso: "Pestaña Rifas (catálogo)", oficial: false },

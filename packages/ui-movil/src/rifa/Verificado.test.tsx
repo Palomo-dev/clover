@@ -10,9 +10,9 @@ describe("Verificado", () => {
     expect(estilo(screen.getByText("Verificado")).color).toBe(color.textoVerde);
   });
 
-  it("solo ícono conserva el nombre accesible", async () => {
+  it("solo la insignia se anuncia como «Rifador verificado»", async () => {
     await render(<Verificado etiqueta="" />);
-    expect(screen.getByLabelText("Verificado")).toBeTruthy();
+    expect(screen.getByLabelText("Rifador verificado")).toBeTruthy();
     expect(screen.queryByText("Verificado")).toBeNull();
   });
 });

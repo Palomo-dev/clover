@@ -2,6 +2,7 @@ import type { ElementType, HTMLAttributes, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 
 export interface ElementoListaProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   titulo: string;
@@ -9,6 +10,8 @@ export interface ElementoListaProps extends Omit<HTMLAttributes<HTMLElement>, "t
   detalle?: string;
   /** Dato en mono a la derecha: «$ 160.000». */
   dato?: string;
+  /** Insignia de rifador verificado junto al título (lista de mensajes, rifadores). */
+  verificado?: boolean;
   /** Ícono de 24 a la izquierda. */
   icono?: NombreIcono;
   /** Lo de la derecha. Por defecto, en filas que navegan, la flecha «adelante». */
@@ -24,6 +27,7 @@ export function ElementoLista({
   titulo,
   detalle,
   dato,
+  verificado,
   icono,
   final,
   href,
@@ -38,6 +42,7 @@ export function ElementoLista({
       {icono && <Icono nombre={icono} />}
       <span className="cl-lista__texto">
         {titulo}
+        {verificado && <InsigniaVerificado tamano={16} />}
         {detalle && (
           <>
             {" "}

@@ -7,7 +7,7 @@
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { validarCedula, validarCelular, validarCodigo, validarCorreo, validarNit, type Rifador, type TipoPersona } from '@clover/datos-rifadores';
+import { textoArchivosPermitidos, validarCedula, validarCelular, validarCodigo, validarCorreo, validarNit, type Rifador, type TipoPersona } from '@clover/datos-rifadores';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Cargando, ErrorCarga } from '@/locales/estados';
 import { Icono } from '@/locales/icono';
@@ -46,7 +46,7 @@ const NOMBRE_CAMPO: Record<Campo, string> = {
   nombre: 'Nombre completo',
   cedula: 'Número de cédula',
   certificado: 'Certificado de existencia y representación legal',
-  mayor: 'Soy mayor de 18 años',
+  mayor: 'Soy mayor de edad',
   terminos: 'Términos y condiciones para rifadores',
   datos: 'Política de tratamiento de datos',
 };
@@ -112,7 +112,7 @@ export function validarRegistro(f: Formulario): Errores {
       if (m) e.cedula = m;
     }
   }
-  if (!f.mayor) e.mayor = 'Confirma que eres mayor de 18 años para seguir.';
+  if (!f.mayor) e.mayor = 'Confirma que eres mayor de edad para seguir.';
   if (!f.terminos) e.terminos = 'Acepta los términos para seguir.';
   if (!f.datos) e.datos = 'Autoriza el tratamiento de datos para seguir.';
   return e;
@@ -229,6 +229,9 @@ function CampoTexto({
 function FormularioRegistro({ inicial, conErrores }: { inicial: Formulario; conErrores: boolean }) {
   const repo = useRepositorio();
   const router = useRouter();
+  // Edad mínima de `GET /parametros` (ley: 18), no escrita a mano.
+  const reglas = useDatos((r) => r.obtenerReglas(), []);
+  const edadMinima = reglas.estado === 'listo' ? reglas.datos.edadMinima : undefined;
   const [f, setF] = useState<Formulario>(inicial);
   const [errores, setErrores] = useState<Errores>(() => (conErrores ? validarRegistro(inicial) : {}));
   const [resumen, setResumen] = useState(conErrores);
@@ -452,7 +455,7 @@ function FormularioRegistro({ inicial, conErrores }: { inicial: Formulario; conE
               Certificado de existencia y representación legal
             </span>
             <span className="cl-campo__ayuda" id="r2-certificado-ayuda">
-              De la Cámara de Comercio, expedido hace menos de <span className="w4-n">30</span> días. PDF de máximo <span className="w4-n">10 MB</span>.
+              De la Cámara de Comercio, expedido hace menos de <span className="w4-n">30</span> días. {textoArchivosPermitidos('certificado_camara')}
             </span>
             <input
               id="r2-certificado"
@@ -513,7 +516,14 @@ function FormularioRegistro({ inicial, conErrores }: { inicial: Formulario; conE
           'mayor',
           'r2-mayor',
           <>
-            Soy mayor de <span className="w4-n">18</span> años{juridica ? ' y puedo actuar en nombre de esta empresa.' : '.'}
+            {edadMinima !== undefined ? (
+              <>
+                Soy mayor de <span className="w4-n">{edadMinima}</span> años
+              </>
+            ) : (
+              'Soy mayor de edad'
+            )}
+            {juridica ? ' y puedo actuar en nombre de esta empresa.' : '.'}
           </>,
         )}
         {casilla(

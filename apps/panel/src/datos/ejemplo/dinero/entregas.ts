@@ -3,22 +3,39 @@
  * rifa a «Premio entregado» y deja el desembolso listo para pedirse en A7 (los
  * pagos al rifador solo salen con la entrega cerrada).
  */
-import type { IdRifa } from "../../tipos/comun";
+import type { Fecha, IdRifa, Sesion } from "../../tipos/comun";
 import type {
-  Bloqueo, CodigoRevisionEntrega, DetalleEntrega, EstadoEntrega, FilaEntrega, FiltroEntregas, RepositorioDinero,
+  Bloqueo, CodigoGanador, CodigoRevisionEntrega, DetalleEntrega, EstadoEntrega, EstadoPremio, FilaEntrega, FiltroEntregas,
+  PlazoDeclaracion, RepositorioDinero,
 } from "../../tipos/dinero";
+import { huellaDeEjemplo } from "../contexto";
 import { textoMotivo } from "../../tipos/dinero";
 import { boleto } from "../../../locales/formato";
 import type { Contexto } from "../contexto";
-import { INFO_RIFAS } from "./datos";
+import { DATOS_COMPRADORES, INFO_RIFAS } from "./datos";
 import type { EntregaInterna, EstadoDinero } from "./estado";
 import { sincronizarResultados } from "./estado";
 import { liberarPorEntrega, liquidacion } from "./finanzas";
 import { nuevoCaso, type crearReclamos } from "./reclamos";
 import {
   bloqueoPorSesion, coincide, exigirMotivo, exito, falla, fechaDe, historialDe, ms, NO_ENCONTRADO, paginar, persona, registrar,
-  resultadoDe, rifaBreve, sumarDias, usuarioBreve,
+  numeroParametro, resultadoDe, rifaBreve, sumarDias, sumarDiasHabiles, sumarMeses, usuarioBreve,
 } from "./util";
+
+const ALFABETO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/** A-18: código de 8 caracteres «7K2M-Q9TD», determinista en los datos de ejemplo (en la API se guarda como huella). */
+export function codigoGanadorDe(rifa: IdRifa, confirmado: string): string {
+  const h = huellaDeEjemplo(`codigo-ganador|${rifa}|${confirmado}`);
+  let c = "";
+  for (let i = 0; i < 8; i++) c += ALFABETO[parseInt(h.slice(i * 2, i * 2 + 2), 16) % ALFABETO.length] ?? "X";
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
+
+/** A-19: vencimiento de la declaración jurada: N días hábiles (con festivos) desde el día del acta. */
+export function venceDeclaracion(acta: string, dias: number): Fecha {
+  return sumarDiasHabiles(fechaDe(acta), dias);
+}
 
 type Metodos = Pick<RepositorioDinero,
   "colaEntregas" | "detalleEntrega" | "cerrarEntrega" | "pedirCorreccion" | "abrirCasoIncumplimiento" | "escribirAlRifador">;
@@ -37,9 +54,81 @@ function estadoVisible(ctx: Contexto, e: EntregaInterna): EstadoEntrega {
 export function crearEntregas(ctx: Contexto, est: EstadoDinero, reclamos: ReturnType<typeof crearReclamos>): Metodos {
   const reg = (n: Parameters<typeof registrar>[2]) => registrar(ctx, est.extras, n);
 
+  const hoy = () => fechaDe(ctx.ahora());
+
+  /** A-17: estado del premio y fecha de prescripción (`plazo_reclamo_premio_meses`). */
+  function premio(e: EntregaInterna): { estado?: EstadoPremio; prescribe?: Fecha } {
+    const res = ctx.rifas.get(e.rifa)?.resultado;
+    const meses = numeroParametro(ctx.parametros, "plazo_reclamo_premio_meses");
+    if (!res || e.estado === "esperando_resultado" || meses === undefined) return {};
+    const prescribe = sumarMeses(fechaDe(res.confirmado), meses);
+    if (e.estado === "cerrada") return { estado: "entregado", prescribe };
+    return { estado: hoy() > prescribe ? "prescrito" : "pendiente_por_reclamar", prescribe };
+  }
+
+  /** A-19: plazo de la declaración jurada desde el acta (`declaracion_jurada_dias_habiles`). */
+  function plazo(e: EntregaInterna): PlazoDeclaracion | undefined {
+    const acta = e.documentos.find((d) => d.tipo === "acta")?.subido;
+    const dias = numeroParametro(ctx.parametros, "declaracion_jurada_dias_habiles");
+    if (!acta || dias === undefined) return undefined;
+    const vence = venceDeclaracion(acta, dias);
+    const subida = e.documentos.find((d) => d.tipo === "declaracion")?.subido;
+    const vencida = !subida && hoy() > vence;
+    const p: PlazoDeclaracion = { dias, desde: acta, vence, vencida, rifaMarcada: vencida };
+    const texto = ctx.parametros.declaracion_jurada_dias_habiles?.texto;
+    if (texto) p.textoPlazo = texto;
+    if (subida) p.subida = subida;
+    return p;
+  }
+
+  /** A-18: el código se ve completo solo con `entregas.cerrar` (y nunca la autoridad). */
+  function codigo(e: EntregaInterna, s: Sesion): CodigoGanador | undefined {
+    const res = ctx.rifas.get(e.rifa)?.resultado;
+    const p = premio(e);
+    if (!res || !p.prescribe) return undefined;
+    const valor = codigoGanadorDe(e.rifa, res.confirmado);
+    const completo = s.persona.rol !== "fiscalizacion" && s.permisos.includes("entregas.cerrar");
+    const c: CodigoGanador = {
+      visible: completo ? valor : `••••-${valor.slice(5)}`, completo, generado: res.confirmado,
+      vigenteHasta: p.prescribe, vencido: hoy() > p.prescribe,
+    };
+    const acta = e.documentos.find((d) => d.tipo === "acta")?.subido;
+    if (acta) c.usado = acta;
+    return c;
+  }
+
+  /** Deja una vez en la bitácora el premio prescrito (evento `entrega.prescrita`) y la declaración vencida. */
+  function avisar(): void {
+    for (const e of est.entregas.values()) {
+      const p = premio(e);
+      if (p.estado === "prescrito" && !e.avisos?.prescrito) {
+        const r = reg({
+          actor: { tipo: "sistema" }, accion: "Prescribió un premio", pantalla: "A8", rifa: e.rifa, usuario: ctx.rifas.get(e.rifa)?.resultado?.ganadorId,
+          detalle: `entrega.prescrita · venció el ${p.prescribe ?? ""} sin reclamarse`,
+          extra: { area: "Entregas", tipo: "entrega", objetos: [`entrega:${e.rifa}`], historial: { "*": "Prescribió el premio" } },
+        });
+        e.avisos = { ...e.avisos, prescrito: r.cuando };
+      }
+      const d = plazo(e);
+      if (d?.vencida && !e.avisos?.declaracion) {
+        const r = reg({
+          actor: { tipo: "sistema" }, accion: "Venció el plazo de la declaración jurada", pantalla: "A8", rifa: e.rifa,
+          usuario: ctx.rifas.get(e.rifa)?.rifadorId,
+          detalle: `Venció el ${d.vence}; la rifa queda marcada para el rifador`,
+          extra: { area: "Entregas", tipo: "entrega", objetos: [`entrega:${e.rifa}`], historial: { "*": "Venció el plazo de la declaración jurada" } },
+        });
+        e.avisos = { ...e.avisos, declaracion: r.cuando };
+      }
+    }
+  }
+
   function fila(e: EntregaInterna): FilaEntrega {
     const res = resultadoDe(ctx, e.rifa);
     const f: FilaEntrega = { rifa: rifaBreve(ctx, e.rifa), estado: estadoVisible(ctx, e), pausada: e.pausada };
+    const p = premio(e);
+    if (p.estado) f.estadoPremio = p.estado;
+    if (p.prescribe) f.prescribe = p.prescribe;
+    if (plazo(e)?.vencida) f.declaracionVencida = true;
     if (res && e.estado !== "esperando_resultado") {
       if (res.ganadorId) f.ganador = usuarioBreve(ctx, res.ganadorId);
       f.boleto = res.boleto;
@@ -59,6 +148,7 @@ export function crearEntregas(ctx: Contexto, est: EstadoDinero, reclamos: Return
       const s = ctx.exigir(token, "entregas.ver", false);
       if (!s.ok) return s;
       sincronizarResultados(ctx, est);
+      avisar();
       const pestana = f.pestana ?? "pendientes";
       const todas = [...est.entregas.values()];
       const filas = todas
@@ -88,6 +178,7 @@ export function crearEntregas(ctx: Contexto, est: EstadoDinero, reclamos: Return
       const s = ctx.exigir(token, "entregas.ver", false);
       if (!s.ok) return s;
       sincronizarResultados(ctx, est);
+      avisar();
       const e = buscar(rifa);
       const r = ctx.rifas.get(rifa);
       if (!e || !r) return NO_ENCONTRADO("la entrega");
@@ -119,7 +210,13 @@ export function crearEntregas(ctx: Contexto, est: EstadoDinero, reclamos: Return
       if (i?.premio?.serial) det.premio.serial = { ...i.premio.serial };
       if (res?.ganadorId && e.verificado && e.estado !== "esperando_resultado") {
         det.ganadorDatos = { usuario: usuarioBreve(ctx, res.ganadorId), verificado: { ...e.verificado }, documentoCoincide: true, mayorDeEdad: true };
+        const datos = DATOS_COMPRADORES[res.ganadorId];
+        if (datos) det.ganadorDatos.datos = { ...datos };
       }
+      const cod = codigo(e, s.sesion);
+      if (cod) det.codigo = cod;
+      const pl = plazo(e);
+      if (pl) det.plazoDeclaracion = pl;
       if (res && e.estado !== "esperando_resultado") {
         const { boleto: _b, ganadorId: _g, ...visible } = res;
         void _b; void _g;

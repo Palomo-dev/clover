@@ -678,3 +678,21 @@ Accesibilidad: cada fila es un solo botón de 56 px como mínimo con su nombre c
 - **Perforación del boleto, franjas de la banda de ensayo y velo del video** en SVG: React Native no tiene bordes discontinuos de un solo lado parejos ni degradados CSS.
 - **Foco visible** solo en la web (react-native-web da `focused`); en iOS y Android el foco lo dibuja el sistema.
 - **Pruebas**: `jest.setup.js` activa «reducir movimiento» por defecto para que los bucles de `Animated` no dejen a `act()` esperando; la prueba de `Cargando` lo apaga para comprobar el giro.
+
+## InsigniaVerificado
+
+Insignia de rifador verificado (01/12/2026, reemplaza al escudo del manual): sello ondulado en Verde Trébol con el chulo en tinta, colores fijos. Equivale a la insignia dentro de `cl-verificado`.
+
+| Prop | Tipo | Por defecto | Para qué |
+| --- | --- | --- | --- |
+| `tamano` | `16 \| 18 \| 20 \| 24 \| 40` | `16` | 16 junto a un nombre (variante afinada), 18–24 en listas y cabeceras, 40 en el perfil |
+| `etiqueta` | `string` | `"Rifador verificado"` | nombre accesible cuando va sola |
+| `decorativo` | `boolean` | `false` | ocúltala a lectores cuando el texto de al lado ya lo dice |
+
+```tsx
+<InsigniaVerificado tamano={16} />
+<Verificado etiqueta="Rifador verificado" />
+<ElementoLista titulo="Motos del Valle S.A.S." detalle="Hola" verificado onPress={abrir} />
+```
+
+Accesibilidad: sola es una imagen con nombre «Rifador verificado»; decorativa, se oculta. No hereda el color del texto ni del tema.

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import type { EstadoBoleto, Garantias } from '@clover/datos-compradores';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { Icono } from '@/locales';
 import { useSesion } from '@/datos/proveedor';
 import { TEXTO_ESTADO, cuentaDelSorteo, type Cuenta } from './formato';
@@ -58,7 +59,7 @@ export function BoletoCompacto({ numero, ganador, gris, href }: { numero: string
 export function Verificado() {
   return (
     <span className="cl-verificado">
-      <Icono nombre="verificado" />
+      <InsigniaVerificado tamano={16} decorativo />
       Verificado
     </span>
   );
@@ -142,6 +143,32 @@ export function ErrorZona({ titulo, texto, alReintentar }: { titulo: string; tex
         <button type="button" className="cl-btn" onClick={alReintentar}>
           Intentar de nuevo
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** El error de C12–C14 es que este boleto no tiene premio (la API responde 404 en `/premios/{boleto}`). */
+export function esSinPremio(error: unknown): boolean {
+  return (error as { codigo?: unknown } | null)?.codigo === 'no_encontrado';
+}
+
+/** C12–C14 sin premio: estado vacío, sin «Intentar de nuevo» (no es una falla). [pendiente de comp/] */
+export function SinPremio({ boletoId }: { boletoId: string }) {
+  return (
+    <div className="cl-estado" role="status">
+      <span className="cl-icono-caja">
+        <Icono nombre="boleto" />
+      </span>
+      <h2 className="cl-estado__titulo">Este boleto no tiene un premio por reclamar</h2>
+      <p className="cl-estado__texto">Cuando un boleto tuyo gane, aquí verás los pasos para reclamar el premio.</p>
+      <div className="cl-grupo-botones">
+        <Link className="cl-btn cl-btn--secundario" href={`/boletos/${boletoId}`}>
+          Ver el boleto
+        </Link>
+        <Link className="cl-btn cl-btn--texto" href="/boletos">
+          Mis boletos
+        </Link>
       </div>
     </div>
   );
@@ -244,11 +271,13 @@ export function CamaraNegada() {
 export function useMedia(consulta: string): boolean {
   return useSyncExternalStore(
     (avisar) => {
+      if (!window.matchMedia) return () => undefined;
       const m = window.matchMedia(consulta);
       m.addEventListener('change', avisar);
       return () => m.removeEventListener('change', avisar);
     },
-    () => window.matchMedia(consulta).matches,
+    // Sin matchMedia (jsdom en las pruebas) se toma el celular.
+    () => (window.matchMedia ? window.matchMedia(consulta).matches : false),
     () => false,
   );
 }

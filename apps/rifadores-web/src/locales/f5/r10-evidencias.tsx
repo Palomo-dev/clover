@@ -8,7 +8,7 @@
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { formatearFecha, formatearPesos, LIMITES_ARCHIVO, type Evidencia, type Rifa } from '@clover/datos-rifadores';
+import { formatearFecha, formatearPesos, textoArchivosPermitidos, type Evidencia, type Rifa } from '@clover/datos-rifadores';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Cargando, ErrorCarga } from '@/locales/estados';
 import { Icono } from '@/locales/icono';
@@ -23,8 +23,10 @@ import { SimuladorConCalculo } from './simulador';
 
 type IdEv = Evidencia['id'];
 
-/** Tamaño máximo de una evidencia, el mismo de `POST /archivos`. */
-const MAXIMO_EVIDENCIA_MB = LIMITES_ARCHIVO.evidencia.mb;
+/** Lo que se acepta antes de subir, el mismo límite de `POST /archivos` (A-13: solo PDF): «Solo PDF, hasta 10 MB.» */
+const PERMITIDOS = textoArchivosPermitidos('evidencia');
+/** El selector solo ofrece PDF (A-13). */
+const ACEPTA = 'application/pdf,.pdf';
 
 const ICONO: Record<IdEv, string> = { factura: 'factura', serial: 'documento', propiedad: 'documento' };
 const ayuda = (titular?: string): Record<IdEv, string> => ({
@@ -32,7 +34,7 @@ const ayuda = (titular?: string): Record<IdEv, string> => ({
   serial: 'Están en la factura y grabados en la moto.',
   propiedad: 'Un documento que muestre que la moto es nueva y está en tu poder: certificado del distribuidor o certificado de inventario firmado por tu contador.',
 });
-const FALTA: Record<IdEv, string> = { factura: 'Sube la factura de compra.', serial: 'Sube la foto del número de chasis.', propiedad: 'Sube la prueba de propiedad.' };
+const FALTA: Record<IdEv, string> = { factura: 'Sube la factura de compra.', serial: 'Sube el PDF con el número de chasis.', propiedad: 'Sube la prueba de propiedad.' };
 const NOMBRE: Record<IdEv, string> = Object.fromEntries(EVIDENCIAS_BASE.map((e) => [e.id, e.nombre])) as Record<IdEv, string>;
 
 /** Mesa «Error de tamaño»: la prueba de propiedad de 14,2 MB. */
@@ -77,14 +79,12 @@ function Soltar({ error, otro, alElegir }: { error?: string | undefined; otro?: 
         <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ref.current?.click()}>
           {otro ? 'Elegir otro archivo' : 'Elegir archivo'}
         </button>
-        <p className="w5-pie">
-          PDF, JPG o PNG hasta <M>{MAXIMO_EVIDENCIA_MB}</M>&nbsp;MB
-        </p>
+        <p className="w5-pie">{monoNumeros(PERMITIDOS)}</p>
         <input
           ref={ref}
           className="cl-oculto"
           type="file"
-          accept="application/pdf,image/jpeg,image/png"
+          accept={ACEPTA}
           aria-label="Elegir archivo"
           {...(error ? { 'aria-invalid': true, 'aria-describedby': 'r10-error' } : {})}
           onChange={(e) => {
@@ -308,12 +308,7 @@ function R10Asistente({ variante }: { variante: string }) {
           <div className="w5-pila-3">
             <p className="w5-pie w5-gris">
               {AYUDA[elegido]}
-              {elegido === 'factura' ? (
-                <>
-                  {' '}
-                  PDF, JPG o PNG de hasta <M>{MAXIMO_EVIDENCIA_MB}</M> MB.
-                </>
-              ) : null}
+              {elegido === 'factura' ? <> {monoNumeros(PERMITIDOS)}</> : null}
             </p>
             {elegido === 'serial' ? (
               <div className="w5-fila-campos" style={{ gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -394,8 +389,7 @@ function R10Asistente({ variante }: { variante: string }) {
                 {elegido === 'factura' && lista(x) ? (
                   <>
                     <div className="w5-pdf w5-pdf--160" role="img" aria-label={`Vista previa de ${x.nombre}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {x.url && /\.(jpe?g|png)$/i.test(x.nombre) ? <img src={x.url} alt="" style={{ maxHeight: 150 }} /> : <Hoja />}
+                      <Hoja />
                     </div>
                     <section className="w5-lectura" aria-label="Lectura del asistente">
                       <div className="w5-fila" style={{ flexWrap: 'wrap' }}>
@@ -508,7 +502,7 @@ function CambiarArchivo({ alElegir }: { alElegir: (f: File) => void }) {
         ref={ref}
         className="cl-oculto"
         type="file"
-        accept="application/pdf,image/jpeg,image/png"
+        accept={ACEPTA}
         aria-label="Cambiar archivo"
         tabIndex={-1}
         onChange={(e) => {
@@ -589,7 +583,7 @@ function ModoCorreccion() {
                     <p className="w5-h4">
                       Observación del <M>{obs ? formatearFecha(obs.fecha) : ''}</M>
                     </p>
-                    <p>La foto de la factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original o una foto nítida, con las cuatro esquinas a la vista.</p>
+                    <p>La factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original, completo y legible.</p>
                   </div>
                 </div>
                 <div className="w5-docs w5-docs--452">
@@ -642,7 +636,7 @@ function ModoCorreccion() {
                     <div className="w5-pila-1">
                       <h2 className="w5-h3">{NOMBRE[observada]}</h2>
                       <p className="w5-pie w5-gris">
-                        {AYUDA[observada]} PDF, JPG o PNG de hasta <M>{MAXIMO_EVIDENCIA_MB}</M>&nbsp;MB.
+                        {AYUDA[observada]} {monoNumeros(PERMITIDOS)}
                       </p>
                     </div>
                     {archivo ? (

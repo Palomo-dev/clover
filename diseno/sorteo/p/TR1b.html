@@ -1,0 +1,42 @@
+<!-- TR1b · Crear rifa · Tipo de sorteo: número aleatorio en vivo | 390x1580 -->
+<section class="cl-mesa-movil" data-app="rifa" style="height:1580px;display:flex;flex-direction:column" aria-label="TR1 Crear rifa, tipo de sorteo, número aleatorio">
+  <!--ESTADO-->
+  <header class="cl-cabecera r5-cabecera"><button class="cl-btn-icono" aria-label="Paso anterior"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-atras"/></svg></button><span class="r5-cabecera__titulo">Crear rifa</span><button class="cl-btn cl-btn--texto">Guardar y salir</button></header>
+  <div class="r5-progreso"><div class="cl-pasos-barra"><div class="cl-pasos-barra__segmentos" aria-hidden="true"><span class="is-hecho"></span><span class="is-hecho"></span><span class="is-actual"></span><span></span><span></span><span></span></div><div class="cl-pasos-barra__texto"><span>Paso 3 de 6 · Sorteo</span><span>Guardado 11:02</span></div></div></div>
+  <main class="cl-contenido r5-sin-barra" style="flex:1">
+    <div class="cl-pila cl-pila--5">
+      <div class="cl-pila" style="gap:8px"><h1 class="cl-h2">¿Cómo se elige al ganador?</h1><p class="cl-cuerpo cl-texto-2">Tu rifa tiene <span class="cl-dato">100.000</span> boletos: solo se puede con número aleatorio.</p></div>
+
+      <button class="s-opcion is-apagada" aria-pressed="false" disabled>
+        <span class="s-opcion__cabeza"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-sorteo"/></svg></span><span class="cl-cuerpo-fuerte">Con una lotería tradicional</span><span class="s-radio" aria-hidden="true"></span></span>
+        <span class="cl-pie cl-texto-2">No disponible para 100.000 boletos: el premio mayor tiene 4 cifras.</span>
+      </button>
+
+      <button class="s-opcion" aria-pressed="true">
+        <span class="s-opcion__cabeza"><span class="cl-icono-caja"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-azar"/></svg></span><span class="cl-cuerpo-fuerte">Con número aleatorio en vivo</span><span class="s-radio" aria-hidden="true"></span></span>
+        <span class="cl-cuerpo">Clover pide un número al azar que cualquiera puede comprobar, a la hora autorizada, y lo transmite en vivo.</span>
+      </button>
+
+      <section class="c2-seccion">
+        <h2 class="cl-h3">Día y hora del sorteo</h2>
+        <div class="cl-fila" style="gap:12px">
+          <label class="cl-campo" style="flex:1"><span class="cl-campo__etiqueta">Fecha</span><span class="cl-entrada cl-entrada--mono"><input value="05/02/2027"></span></label>
+          <label class="cl-campo" style="width:120px"><span class="cl-campo__etiqueta">Hora</span><span class="cl-entrada cl-entrada--mono"><input value="20:00"></span></label>
+        </div>
+        <p class="cl-pie cl-texto-2">Entre las 08:00 y las 22:00, a más de 30 días. Las ventas cierran el 04/02/2027 · 20:00.</p>
+      </section>
+
+      <section class="c2-seccion">
+        <h2 class="cl-h3">Lo que implica</h2>
+        <ol class="cl-pasos">
+          <li class="cl-paso is-pendiente"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#s-i-en-vivo"/></svg></span><div><p class="cl-paso__titulo">Transmisión en vivo, obligatoria</p><p class="cl-paso__texto">El sorteo debe verse en vivo en la fecha y hora de la autorización, en Clover y en al menos dos redes al mismo tiempo.</p></div></li>
+          <li class="cl-paso is-pendiente"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-enlace"/></svg></span><div><p class="cl-paso__titulo">Un enlace único para tu sorteo</p><p class="cl-paso__texto">Lo recibes cuando aprueben la rifa, para compartirlo.</p></div></li>
+          <li class="cl-paso is-pendiente"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-finanzas"/></svg></span><div><p class="cl-paso__titulo">Costo del sorteo</p><p class="cl-paso__texto">[por cotizar] · se suma a los pagos previos del resumen.</p></div></li>
+          <li class="cl-paso is-pendiente"><span class="cl-paso__marca"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-fecha"/></svg></span><div><p class="cl-paso__titulo">Si cae en un boleto sin vender</p><p class="cl-paso__texto">Pides una nueva fecha a la autoridad y se sortea otra vez, en vivo.</p></div></li>
+        </ol>
+      </section>
+    </div>
+  </main>
+  <div class="rx-barra-accion"><button class="cl-btn cl-btn--bloque">Siguiente</button></div>
+  <div class="rx-indicador"></div>
+</section>

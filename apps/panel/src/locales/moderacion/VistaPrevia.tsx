@@ -5,6 +5,7 @@
  * controles. Reproducir mueve la posición entre las marcas para revisar cada una.
  */
 import { useState } from "react";
+import { Verificado } from "@clover/ui-web";
 import { Icono } from "../Icono";
 import { mmss } from "./textos";
 
@@ -43,7 +44,7 @@ export function VistaPrevia({
           <>
             <div className="px-g3-vista__arriba">
               {rifador}
-              {verificado && <Icono nombre="verificado" />}
+              {verificado && <Verificado soloIcono etiqueta="Rifador verificado" />}
             </div>
             <div className="px-g3-vista__info">
               <p className="cl-h3">{rifa}</p>

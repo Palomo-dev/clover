@@ -1,11 +1,13 @@
 import { crearRepositorioEjemplo, tamanoDe, explicarGanador, REGLAS } from "@clover/datos-rifadores";
 import { ENLACES, ESCENA } from "@/flujos/f6/complementos";
 import {
+  cierreDeVentas,
   desglosarLiquidacion,
   faltantesActa,
   formatearCuenta,
   leerNumeroBuscado,
   mensajeCompartir,
+  mimeDe,
   nivelesMapa,
   nombreParcial,
   partirPremioMayor,
@@ -13,7 +15,10 @@ import {
   resumenFaltantes,
   rutaDeRifa,
   segundosEntre,
+  textoCierre,
   textoCuentan,
+  textoDiasHabiles,
+  textoPlazoReclamo,
   validarPropuesta,
 } from "@/flujos/f6/logica";
 import { RECORRIDO_F6 } from "@/flujos/f6/recorrido";
@@ -31,10 +36,45 @@ describe("flujo 6 · lógica", () => {
     expect(rutaDeRifa("RF-1", "Liquidada")).toBe("/rifa/RF-1/liquidacion");
   });
 
-  it("cuenta hacia el cierre de ventas y el sorteo como en las mesas", () => {
-    expect(formatearCuenta(segundosEntre(ESCENA.hoy, "2027-01-15T20:00:00-05:00"))).toBe("46 días 10:19:00");
-    expect(formatearCuenta(segundosEntre(ESCENA.sinVentas, "2027-01-15T20:00:00-05:00"))).toBe("55 días 10:19:00");
+  it("cuenta hacia el cierre de ventas (el que da la rifa) y el sorteo", async () => {
+    const repo = crearRepositorioEjemplo();
+    const [rifa, reglas] = await Promise.all([repo.obtenerRifa("RF-00142"), repo.obtenerReglas()]);
+    const cierre = cierreDeVentas(rifa, reglas);
+    expect(cierre?.instante).toBe("2027-01-14T23:00:00-05:00");
+    expect(formatearCuenta(segundosEntre(ESCENA.hoy, cierre!.instante))).toBe("45 días 13:19:00");
+    expect(formatearCuenta(segundosEntre(ESCENA.sinVentas, cierre!.instante))).toBe("54 días 13:19:00");
     expect(formatearCuenta(segundosEntre(ESCENA.cierre, "2027-01-15T23:00:00-05:00"))).toBe("02:48:00");
+  });
+
+  it("A-01 · el cierre se lee de la rifa; solo la regla vieja calcula por horas", () => {
+    const rifa = { fechaSorteo: "2027-01-15", horaSorteo: "23:00", cierreVentas: "2027-01-14T23:00:00-05:00" };
+    const nueva = { ...REGLAS, cierreVentas: { regla: "dia_habil_anterior" as const, origen: "ley" as const } };
+    const c = cierreDeVentas(rifa, nueva)!;
+    expect(textoCierre(c)).toBe("Las ventas cierran el día hábil anterior al sorteo: el 14/01/2027 a las 23:00. Después ya no se puede comprar.");
+    expect(textoCierre(c)).not.toMatch(/horas antes/);
+    // Sin fecha de la API y con la regla nueva, la app no la inventa.
+    expect(cierreDeVentas({ ...rifa, cierreVentas: undefined }, nueva)).toBeNull();
+    // Del resultado, si la rifa no la trae.
+    expect(cierreDeVentas({ ...rifa, cierreVentas: undefined }, nueva, { cierreVentas: "2027-01-14T23:00:00-05:00" })?.fecha).toBe("2027-01-14");
+    // API vieja: «horas_antes» sí calcula con las horas de las reglas.
+    const vieja = { ...REGLAS, cierreVentas: { regla: "horas_antes" as const, origen: "supuesto" as const }, horasCierreAntesDelSorteo: 3 };
+    const v = cierreDeVentas({ ...rifa, cierreVentas: undefined }, vieja)!;
+    expect(v.instante).toBe("2027-01-15T20:00:00-05:00");
+    expect(textoCierre(v)).toBe("Las ventas cierran el 15/01/2027 a las 20:00, tres horas antes del sorteo. Después ya no se puede comprar.");
+  });
+
+  it("A-02 y A-19 · plazos leídos de las reglas", () => {
+    expect(textoPlazoReclamo(REGLAS.plazoReclamoPremio)).toEqual({ texto: "12 meses", origen: "ley" });
+    expect(textoPlazoReclamo({ dias: 365, origen: "ley" })?.texto).toBe("365 días");
+    expect(textoPlazoReclamo(undefined)).toBeNull();
+    expect(textoDiasHabiles(REGLAS.plazoDeclaracionDiasHabiles)).toBe("5 días hábiles");
+    expect(textoDiasHabiles(undefined)).toBeNull();
+  });
+
+  it("A-13 · el selector pide los tipos de LIMITES_ARCHIVO", () => {
+    expect(mimeDe("declaracion_jurada")).toEqual(["application/pdf"]);
+    expect(mimeDe("acta_entrega")).toEqual(["application/pdf"]);
+    expect(mimeDe("foto_entrega")).toEqual(["image/jpeg", "image/png", "image/webp"]);
   });
 
   it("parte el mapa en niveles de bloques según el tamaño de la rifa", () => {
@@ -82,6 +122,33 @@ describe("flujo 6 · lógica", () => {
     expect(d.resultado.map((f) => f.valor)).toEqual(["$ 71.672.000", "− $ 18.240.000", "$ 53.432.000", "− $ 32.000.000", "$ 21.432.000"]);
     expect(d.resultado[1]!.formula).toBe("Derechos $ 11.200.000 + comisión $ 6.400.000 + póliza $ 640.000");
     expect(d.poliza.porcentaje).toBe("2 %");
+    expect(d.grupos).toHaveLength(3);
+  });
+
+  it("A-21 · con gastos de administración y timbre, el desglose suma esas líneas", async () => {
+    const repo = crearRepositorioEjemplo();
+    const [rifa, l] = await Promise.all([repo.obtenerRifa("RF-00142"), repo.obtenerLiquidacion("RF-00142")]);
+    const p = { ...REGLAS.porcentajes, gastosAdministracion: { valor: 1, origen: "ley" as const }, timbre: { valor: 1, origen: "ley" as const, umbral: 6000 * 49_799 } };
+    // Lo que daría la API: adelanto + 1 % de $ 11.200.000 y la devolución de los gastos (112.000 − 100.800).
+    const conGastos = { ...l!, adelanto: l!.adelanto + 112_000, desembolso: l!.desembolso + 11_200 };
+    const d = desglosarLiquidacion(conGastos, rifa, p);
+    expect(d.cuadra).toBe(true);
+    expect(d.grupos.map((g) => [g.titulo, g.origen])).toEqual([
+      ["Ventas", undefined],
+      ["Derechos de explotación", "ley"],
+      ["Comisión de Clover", "supuesto"],
+      ["Gastos de administración", "ley"],
+      ["Impuesto de timbre", "ley"],
+    ]);
+    expect(d.grupos[3]!.filas.map((f) => [f.formula, f.valor])).toEqual([
+      ["1 % de $ 11.200.000 de derechos", "$ 112.000"],
+      ["1 % de $ 10.080.000 de derechos", "$ 100.800"],
+      [undefined, "+ $ 11.200"],
+    ]);
+    expect(d.grupos[4]!.filas[0]!.formula).toBe("No aplica: los derechos no pasan de $ 298.794.000");
+    expect(d.total.formula).toBe("$ 72.000.000 − $ 2.088.000 + $ 1.120.000 + $ 640.000 + $ 11.200");
+    expect(d.total.valor).toBe("$ 71.683.200");
+    expect(d.resultado[1]!.formula).toBe("Derechos $ 11.200.000 + comisión $ 6.400.000 + gastos de administración $ 112.000 + póliza $ 640.000");
   });
 
   it("valida la propuesta de entrega con los textos del diseño", () => {

@@ -2,6 +2,7 @@
  * R11 · Póliza. Cotización con la aseguradora aliada (simulada; la prima sale de
  * `reglas.porcentajes.poliza`) o póliza propia con su PDF, aseguradora, número, valor asegurado
  * y vigencia (calendario de marca en hoja). Valida cobertura y vigencia contra el premio y el sorteo.
+ * El archivo va solo en los tipos de `LIMITES_ARCHIVO.poliza` (A-13: solo PDF), dicho antes de subir.
  *
  * Variantes: cotizacion, elegida, cotizando, sin-elegir, error-cotizar, propia, propia-error.
  */
@@ -9,7 +10,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, formatearPorcentaje, type FechaISO } from "@clover/datos-rifadores";
+import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, formatearPorcentaje, textoArchivosPermitidos, type FechaISO } from "@clover/datos-rifadores";
 import { useBorrador } from "@/estado/borrador";
 import { Boton, Campo, Cargando, Hoja, Icono, Tarjeta, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
@@ -29,7 +30,8 @@ import {
   Verificado,
   useIrAError,
 } from "@/flujos/f5/componentes";
-import { LIMITES, MB, MESES_VIGENCIA_POLIZA, sumarMeses } from "@/flujos/f5/datos";
+import { revisarArchivo, tiposSelector } from "@/flujos/f5/coljuegos";
+import { MESES_VIGENCIA_POLIZA, sumarMeses } from "@/flujos/f5/datos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
 
 type Opcion = "aliada" | "propia";
@@ -160,13 +162,14 @@ export default function PolizaR11() {
   };
 
   const subirPdf = async () => {
-    const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf"], copyToCacheDirectory: true });
+    // A-13: solo los tipos de `LIMITES_ARCHIVO.poliza` (hoy, PDF), revisados con `validarArchivo`.
+    const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("poliza"), copyToCacheDirectory: true });
     if (r.canceled || !r.assets[0]) return;
     const a = r.assets[0];
     const base: ArchivoLocal = { id: nuevoIdArchivo(), nombre: a.name, bytes: a.size ?? 0, uri: a.uri, estado: "subiendo", progreso: 0 };
     setErrores((e) => ({ ...e, pdf: undefined }));
-    if (!/\.pdf$/i.test(a.name) && !/pdf/i.test(a.mimeType ?? "")) return cambiarF5((d) => ({ cargas: { ...d.cargas, poliza: { ...base, estado: "error-formato" } } }));
-    if (base.bytes > LIMITES.documentoMB * MB) return cambiarF5((d) => ({ cargas: { ...d.cargas, poliza: { ...base, estado: "error-tamano" } } }));
+    const revision = revisarArchivo("poliza", { nombre: a.name, tipo: a.mimeType, bytes: base.bytes });
+    if (revision) return cambiarF5((d) => ({ cargas: { ...d.cargas, poliza: { ...base, estado: revision.estado, mensaje: revision.mensaje } } }));
     cambiarF5((d) => ({ cargas: { ...d.cargas, poliza: base } }));
     simularSubida((progreso, fin) =>
       cambiarF5((d) => (d.cargas.poliza?.id === base.id ? { cargas: { ...d.cargas, poliza: { ...base, progreso, estado: fin ? "lista" : "subiendo" } } } : {})),
@@ -309,7 +312,7 @@ export default function PolizaR11() {
             <CargaArchivo
               archivo={pdf}
               textoAgregar="Agregar póliza en PDF"
-              ayuda="PDF de hasta 10 MB."
+              ayuda={textoArchivosPermitidos("poliza")}
               nombreAccesible="póliza"
               onAgregar={() => void subirPdf()}
               onCambiar={() => void subirPdf()}
@@ -320,7 +323,7 @@ export default function PolizaR11() {
             />
             {pdf?.estado === "lista" ? (
               <Texto nivel="pie" tono="secundario">
-                PDF de hasta <Texto nivel="pie" mono tono="secundario">10 MB</Texto>.
+                {textoArchivosPermitidos("poliza")}
               </Texto>
             ) : null}
           </View>

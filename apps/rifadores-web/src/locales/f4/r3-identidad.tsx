@@ -152,6 +152,9 @@ function CamaraTachada() {
 const ESCENARIOS = ['aprobada', 'revision_manual', 'rechazada'] as const;
 
 function Identidad({ rifador, inicial }: { rifador: Rifador; inicial: Estado }) {
+  // Plazo de la verificación por videollamada: de `GET /parametros`, no escrito a mano.
+  const reglas = useDatos((r) => r.obtenerReglas(), []);
+  const diasVideollamada = reglas.estado === 'listo' ? reglas.datos.verificacionVideollamadaDiasHabiles : undefined;
   const repo = useRepositorio();
   const pedido = useSearchParams().get('verificacion');
   const escenarioEnsayo = ESCENARIOS.find((x) => x === pedido);
@@ -773,7 +776,7 @@ function Identidad({ rifador, inicial }: { rifador: Rifador; inicial: Estado }) 
       {videollamada ? (
         <Dialogo etiqueta="Verifícate sin la selfie" alCerrar={() => setVideollamada(false)} className="w4-dialogo">
           <h2 className="cl-h3">Verifícate sin la selfie</h2>
-          <p className="cl-cuerpo">Una persona del equipo de Clover revisa tu cédula contigo en una videollamada de 10 minutos. Te escribimos para agendarla. Tarda hasta 3 días hábiles.</p>
+          <p className="cl-cuerpo">Una persona del equipo de Clover revisa tu cédula contigo en una videollamada de 10 minutos. Te escribimos para agendarla.{diasVideollamada !== undefined ? ` Tarda hasta ${diasVideollamada} días hábiles.` : ''}</p>
           <div className="w-dialogo__botones">
             <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setVideollamada(false)}>
               Volver

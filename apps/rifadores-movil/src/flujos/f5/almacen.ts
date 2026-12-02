@@ -19,6 +19,8 @@ export interface ArchivoLocal {
   progreso: number;
   /** Duración en segundos (video). */
   duracion?: number;
+  /** Mensaje de la revisión previa (`validarArchivo`) cuando el archivo no sirve. */
+  mensaje?: string;
 }
 
 export type IdCarga = "factura" | "chasis" | "propiedad" | "poliza";

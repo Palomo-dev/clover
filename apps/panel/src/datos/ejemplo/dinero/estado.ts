@@ -8,7 +8,7 @@ import type {
   Rol, Sugerencia,
 } from "../../tipos/comun";
 import type {
-  Ajuste, CambioConfiguracion, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DocumentoEntrega,
+  Ajuste, CambioConfiguracion, ClaseAlerta, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DocumentoEntrega,
   EstadoCaso, EstadoContracargo, EstadoDerechos, EstadoDesembolso, EstadoDevolucion, EstadoEntrega, FilaMatrizPermisos,
   LoteriaConfigurada, MensajeChat, OrigenCaso, PasoSeguimiento, ResolucionSoporte, RevisionEntrega, TamanoConfigurado,
   TipoCaso, TipoPartida,
@@ -124,6 +124,8 @@ export interface EntregaInterna {
   seguimiento: PasoSeguimiento[];
   reclamo?: { id: IdCaso; usuario: IdUsuario; asunto: string };
   correccion?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
+  /** Avisos que ya quedaron en la bitácora (A-17 premio prescrito, A-19 declaración vencida). */
+  avisos?: { prescrito?: FechaHora; declaracion?: FechaHora };
 }
 
 export interface CasoInterno {
@@ -144,6 +146,9 @@ export interface CasoInterno {
   // soporte
   mensaje?: { texto: string; cuando: FechaHora };
   hallazgos?: DatoEtiquetado[];
+  /** A-07: clase de la alerta y datos del ingreso bloqueado. */
+  clase?: ClaseAlerta;
+  ingreso?: { canal: "app" | "panel"; motivo: string; intentos?: number; cuando: FechaHora };
   boleto?: { rifa: IdRifa; numero: number; libre: boolean; alternativas: number[] };
   pago?: { movimiento: IdMovimiento; valor: number; aprobado: FechaHora };
   resolucionSugerida?: ResolucionSoporte;
@@ -771,7 +776,22 @@ function casos(): CasoInterno[] {
       },
     },
   );
-  return [...casosSoporte, ...alertas, ...bloqueos, ...cerrados];
+  // A-07: una alerta de ingreso bloqueado ya revisada (la crea soporte al bloquear un ingreso).
+  const i = cerrados.findIndex((c) => c.id === "CS-0414");
+  if (i >= 0) {
+    cerrados[i] = {
+      id: "CS-0414", tipo: "alerta", clase: "ingreso_bloqueado", asunto: "Ingreso bloqueado", estado: "cerrado", origen: "sistema",
+      riesgo: "medio", participantes: [{ usuario: "US-104871" }], recibido: h("2026-12-02T23:47"), vence: h("2026-12-05T23:47"),
+      responsable: "agomez", canal: "app",
+      ingreso: { canal: "app", motivo: "Códigos de ingreso fallidos", intentos: 3, cuando: h("2026-12-02T23:47") },
+      cuentas: [{ usuario: "US-104871", documento: "•••• 3307", creada: "2026-11-30", boletos: 0, contracargos: 0 }],
+      cierre: {
+        quien: "agomez", cuando: h("2026-12-03T08:15"), resultado: "Alerta descartada",
+        motivo: { codigo: "falso_positivo_compra", detalle: "El usuario pidió un código nuevo y entró con el segundo paso." },
+      },
+    };
+  }
+  return [...casosSoporte, ...alertas.map((a) => ({ ...a, clase: "fraude" as const })), ...bloqueos, ...cerrados];
 }
 
 // ───────────────────────────── A11 ─────────────────────────────

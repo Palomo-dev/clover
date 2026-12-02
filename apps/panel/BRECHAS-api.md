@@ -1,8 +1,8 @@
 # Panel · brechas con la API
 
-Contrato: `docs/api/openapi.json` de la **segunda ronda** (ESTADO.md del 01/12/2026 12:08: 128 de 128 listos · 226 esquemas). Tipos en `src/datos/api/contrato.ts` (`npm run api:tipos`). Implementación en `src/datos/api/` (`cliente.ts`, `mapeo.ts`, `index.ts`); se elige con `CLOVER_DATOS=api` y `CLOVER_API_URL` (por omisión `http://127.0.0.1:8000`). Errores: `docs/api/ERRORES.md`; el panel traduce el `codigo` a `CodigoError` y muestra el `mensaje` tal cual.
+Contrato: `docs/api/openapi.json` de la **tercera ronda** (01/12/2026: módulo «dinero y entrega», registro del jugador, piloto cerrado · 268 esquemas, 199 operaciones). Las rutas de A7, A8 y A6 «no vendido» no tienen `response_model`: el panel lee su forma de `backend/app/modulos/dinero_entrega` (`src/datos/api/dinero.ts`, campo por campo y sin romper si falta uno). Tipos en `src/datos/api/contrato.ts` (`npm run api:tipos`). Implementación en `src/datos/api/` (`cliente.ts`, `mapeo.ts`, `index.ts`, `dinero.ts`); se elige con `CLOVER_DATOS=api` y `CLOVER_API_URL` (por omisión `http://127.0.0.1:8000`). Errores: `docs/api/ERRORES.md`; el panel traduce el `codigo` a `CodigoError` y muestra el `mensaje` tal cual.
 
-Convención: ~~tachado~~ = lo pedía la primera ronda y **quedó resuelto en la segunda ronda**. Lo que no está tachado sigue faltando.
+Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (se dice en cuál). Lo que no está tachado sigue faltando. Los pedidos nuevos de la tercera ronda, con ruta y campo exactos, están en **§6**.
 
 ## Resumen
 
@@ -17,16 +17,21 @@ Convención: ~~tachado~~ = lo pedía la primera ronda y **quedó resuelto en la 
 | A4 | Cola sin N+1 (filtros `q`, `loteria`, `riesgo`, `orden`), expediente, aprobar, devolver (`motivos[]`), rechazar (`motivo_codigo`), reapertura con doble aprobación | `GET /admin/rifas` · `GET /admin/rifas/{codigo}` · `POST …/decision` · `POST …/reapertura`, `…/aprobacion`, `…/rechazo` · `GET /admin/aprobaciones` |
 | A5 | Cola por paso, detalle, radicar (con cuerpo; en ensayo `esperar_respuesta`), registrar la respuesta del operador, respuesta simulada, desistir | `GET /admin/tramites` · `POST …/radicacion` · `POST …/respuesta-operador` · `POST /ensayo/operador/{codigo}/respuesta` · `POST …/desistimiento` |
 | A6 | Cola, calendario, detalle (anteriores, nueva captura, comprador, vendidos), capturas con número, serie, número y fecha del sorteo de la lotería, pedir nueva captura, confirmar, corrección con doble aprobación, cierre de ventas y reporte previo | `GET /admin/sorteos`, `…/calendario`, `…/{id}` · `POST …/capturas`, `…/pedidos-captura`, `…/confirmacion`, `…/correccion`, `…/correccion/aprobacion`, `…/correccion/rechazo` · `GET /admin/aprobaciones/{id}` · `POST /admin/rifas/{codigo}/cierre-ventas`, `…/reporte-previo` |
-| A7 | Liquidación en el detalle del desembolso, con cuenta de destino, doble aprobación y línea del desembolso | `GET`/`POST /admin/rifas/{codigo}/liquidacion` |
+| Común | Parámetros con fuente, texto y referencia (sin inventar los que faltan, §6.1); festivos de este año y el siguiente | `GET /parametros` · `GET /calendario/festivos?anio=` |
+| A1 | Sesión reemplazada: `401 SESION_REEMPLAZADA` → `motivoCierre() = "reemplazada"` | (cualquier ruta con sesión) |
+| A6 | Ganador no vendido: fila «Reprogramar» (en «Pendientes» si espera decisión, en «Próximos» si ya hay nuevo intento), detalle con `reprogramacion` (nueva fecha, lotería, decisión); el ganador no vendido sale con `vendido: false`; `503 MODULO_NO_DISPONIBLE` = «todavía no disponible» (el detalle sigue sin la reprogramación) | `GET /admin/rifas/{codigo}/ganador-no-vendido` · `POST …/resolucion` (extra `resolverGanadorNoVendido` del repositorio «api»: la interfaz común no tiene la operación, §4) |
+| A7 | Encabezado (pendientes, partidas, desembolsos por aprobar, corte, conteos por pestaña y segmento); **desembolsos** (cola por segmento y umbral, detalle con liquidación, cuenta, chequeos, quién pidió; pedir, aprobar, retener, liberar; la segunda aprobación sobre el umbral va por `/admin/aprobaciones`); **conciliación** (cola, detalle con partidas; anular boleto, explicar, pedir devolución desde la partida, conciliar); **devoluciones** (cola, detalle; aprobar —la segunda por `/admin/aprobaciones`—, retener); **contracargos** (cola, detalle, responder con evidencias, aceptar) | `GET /admin/finanzas/resumen` · `/admin/finanzas/desembolsos…` (`/solicitud`, `/aprobacion`, `POST`/`DELETE /retencion`) · `/admin/finanzas/conciliacion…` (`/partidas/{id}/anulacion`, `/explicacion`, `/devolucion`, `/cierre`) · `/admin/finanzas/devoluciones…` · `/admin/finanzas/contracargos…` (`/respuesta`, `/aceptacion`) · `POST /admin/aprobaciones/{id}/aprobacion` |
+| A8 | Cola por pestaña con conteos, vencidas y búsqueda; estado del premio y plazo de reclamo; detalle (ganador, resultado, premio, documentos, lista de revisión, seguimiento, historial); cerrar (devuelve lo que quedó sin marcar), pedir corrección, abrir caso por incumplimiento | `GET /admin/entregas`, `…/{codigo}` · `POST …/cierre`, `…/correccion`, `…/incumplimiento` |
 | A10 · A12 | Bitácora paginada y filtrada en el servidor, detalle por id, exportación CSV (deja registro), integridad | `GET /admin/bitacora/eventos`, `…/eventos/{id}` · `POST /admin/bitacora/exportaciones` · `GET /admin/bitacora/integridad` |
-| A11 | Tamaños, porcentajes y límites (todos los de A11, también plazo de entrega y umbral), categorías, matriz de permisos, equipo; **cambiar un parámetro con doble aprobación** (proponer, aprobar, rechazar) | `GET /tamanos-rifa` · `GET /parametros` · `GET /admin/permisos` · `GET /admin/equipo` · `/admin/aprobaciones` (`configuracion.cambiar_parametro`) |
+| A11 | Tamaños, porcentajes y límites (todos los de A11, también plazo de entrega y umbral), categorías, matriz de permisos, equipo; **cambiar un parámetro con doble aprobación** (proponer, aprobar, rechazar); interruptor de ventas leído de `ventas_suspendidas` si existe (hoy no existe: ventas activas y «Suspender» bloqueado, §6.1) | `GET /tamanos-rifa` · `GET /parametros` · `GET /admin/permisos` · `GET /admin/equipo` · `/admin/aprobaciones` (`configuracion.cambiar_parametro`) |
 | Todas | Banda de ensayo y hora del servidor | `GET /entorno` |
 
-**Sigue con datos de ejemplo** (misma sesión: el token de la API se registra en el ejemplo): A2 (todo menos las cifras de A3–A6), A3 «ver documento completo» y «pasar a otra persona», A6 «pedir confirmación», A7 (todo menos la liquidación), A8, A9, A11 (loterías, tamaños, categorías, matriz y roles: se leen de la API pero no se cambian), A12 (todo menos la pestaña Bitácora), A13–A16.
+**Sigue con datos de ejemplo** (misma sesión: el token de la API se registra en el ejemplo): A2 (todo menos las cifras de A3–A6), A3 «ver documento completo» y «pasar a otra persona», A6 «pedir confirmación», A7 pestañas «Derechos» y «Comisiones», descargar el corte y exportar partidas, A8 «escribir al rifador», A9, A11 (loterías, tamaños, categorías, matriz y roles: se leen de la API pero no se cambian), A12 (todo menos la pestaña Bitácora), A13–A16.
 
 **Prioridad de la tercera ronda del backend**
 
-1. **A7–A9 (dinero):** desembolsos con doble aprobación sobre $ 20.000.000, conciliación, devoluciones, contracargos, entregas y reclamos. Hoy solo existe la liquidación.
+1. ~~**A7–A8 (dinero):** desembolsos con doble aprobación, conciliación, devoluciones, contracargos y entregas.~~ Llegó en la tercera ronda y está conectado. **Bloqueante:** en la API de `:8000` falta la migración `dinero_entrega_0002` (§6.0). Siguen faltando A9 y las pestañas «Derechos» y «Comisiones».
+1. **Parámetros de la norma Coljuegos** que todavía no están en `GET /parametros` (§6.1).
 2. **A12 fiscalización** (resumen, tablas, ficha, comprobantes, exportación con marca de agua).
 3. **A2:** tablero (sorteos del día, alertas y su descarte) y `riesgo_alto` en `GET /admin/pendientes`.
 4. **Responsable y asignación** en las colas (A3–A5, A9, A13–A16) y **sugerencias del asistente**.
@@ -41,13 +46,13 @@ Convención: ~~tachado~~ = lo pedía la primera ronda y **quedó resuelto en la 
 
 1. ~~**Roles.** La API tenía solo `administrador` y `fiscalizador`.~~ Resuelto en la segunda ronda: roles finos, `usuario.permisos`, `usuario.solo_lectura`, `usuario_panel`; cada `/admin/*` pide su permiso (`403 SIN_PERMISO` con `detalles.permiso`; `403 SOLO_LECTURA` al fiscalizador). El panel usa esos permisos y deja de validar el rol por su cuenta en lo que va a la API.
 2. ~~**Equipo.** Santiago Mejía y Daniel Cárdenas no estaban sembrados; faltaba `GET /admin/equipo`.~~ Resuelto en la segunda ronda.
-3. ~~**Motivo estructurado** y `GET /admin/motivos`.~~ Resuelto en la segunda ronda: `motivo_codigo` + `motivo_detalle` con mínimo en el servidor y 40 listas. **Comprobado en vivo:** 21 listas del panel son iguales a las del servidor (códigos y textos); `rechazo_perfil` suma en el servidor los 5 códigos viejos (no estorba). **Falta:** las 19 listas de dinero (`aprobar_desembolso`, `retener_desembolso`, `liberar_desembolso`, `devolucion`, `anular_boleto`, `partida_explicada`, `pedir_saldo_derechos`, `aceptar_contracargo`, `pedir_correccion`, `caso_incumplimiento`, `bloquear_cuenta`, `abrir_caso`, `retener_devolucion`, `levantar_bloqueo_cuenta`, `descartar_alerta`, `cerrar_sin_accion`, `levantar_bloqueo_chat`, `configuracion`) no traen la opción `otro` que el panel ofrece en todas. Manda el servidor: con «Otro motivo» responde `MOTIVO_DESCONOCIDO` y el panel muestra ese mensaje. Pido agregar `otro` a esas listas (o quitarlo del panel).
-4. ~~**Doble aprobación** genérica.~~ Resuelto en la segunda ronda (`/admin/aprobaciones`, `MISMA_PERSONA`, `SEPARACION_DE_FUNCIONES`, `APROBACION_PENDIENTE`): el panel la usa en A4, A6 y A11. **Falta** registrar las acciones de A7 (desembolso mayor, devoluciones) y A15 (expulsión y su levantamiento).
+3. ~~**Motivo estructurado** y `GET /admin/motivos`.~~ Resuelto en la segunda ronda: `motivo_codigo` + `motivo_detalle` con mínimo en el servidor y 40 listas. **Comprobado en vivo:** 21 listas del panel son iguales a las del servidor (códigos y textos); `rechazo_perfil` suma en el servidor los 5 códigos viejos (no estorba). ~~**Falta:** las 19 listas de dinero~~ Resuelto en la tercera ronda (CAMBIOS 01/12: las listas de dinero traen `otro`). Lista anterior, para referencia: (`aprobar_desembolso`, `retener_desembolso`, `liberar_desembolso`, `devolucion`, `anular_boleto`, `partida_explicada`, `pedir_saldo_derechos`, `aceptar_contracargo`, `pedir_correccion`, `caso_incumplimiento`, `bloquear_cuenta`, `abrir_caso`, `retener_devolucion`, `levantar_bloqueo_cuenta`, `descartar_alerta`, `cerrar_sin_accion`, `levantar_bloqueo_chat`, `configuracion`) no traen la opción `otro` que el panel ofrece en todas. Manda el servidor: con «Otro motivo» responde `MOTIVO_DESCONOCIDO` y el panel muestra ese mensaje. Pido agregar `otro` a esas listas (o quitarlo del panel).
+4. ~~**Doble aprobación** genérica.~~ Resuelto en la segunda ronda (`/admin/aprobaciones`, `MISMA_PERSONA`, `SEPARACION_DE_FUNCIONES`, `APROBACION_PENDIENTE`): el panel la usa en A4, A6 y A11. ~~**Falta** registrar las acciones de A7.~~ Resuelto en la tercera ronda (`desembolso.aprobar_mayor` y la de devoluciones; el panel las usa). **Falta** A15 (expulsión y su levantamiento).
 5. ~~**Consultas que escriben en la bitácora** / `GET /admin/pendientes`.~~ Resuelto en la segunda ronda (`/admin/pendientes` y `/admin/bitacora/eventos` no auditan las consultas del equipo). **Falta:** `GET /admin/verificaciones` sigue dejando `panel.verificaciones_consultadas` en cada consulta (el panel ya hace una sola por pantalla), y `riesgo_alto` por cola en `/admin/pendientes`.
 6. ~~**Filtros y orden en el servidor.**~~ Resuelto en la segunda ronda para A4 (`q`, `loteria`, `riesgo`, `orden`), A5 (`paso`, `modo`, `loteria`, `q`) y A10. **Falta:** `GET /admin/rifas` acepta un solo `estado` («Aprobadas» de A4 son nueve estados: el panel trae la lista y agrupa); `GET /admin/verificaciones` sin `q` ni `riesgo`; `responsable` en todas.
 7. **Responsable y «revisando ahora».** Sigue sin existir (`responsable` llega siempre `null`). Pido `POST /admin/colas/{pantalla}/{id}/asignacion` `{ a: clave }`, `POST`/`DELETE …/toma`, y `responsable: { clave, nombre } | null`, `revisando: { clave, desde } | null` en las filas.
 8. **Sugerencias del asistente.** Ninguna respuesta trae `sugerencia` (`{ accion, motivo, confianza: 0–100, senales: string[], modelo, cuando }`). ~~Riesgo derivado en el panel.~~ Resuelto en la segunda ronda: `riesgo` llega en A3 y A4.
-9. ~~**Días hábiles y festivos.**~~ Resuelto en la segunda ronda (`GET /calendario/festivos` y los `vence` que calcula la API en A3, A4 y A5).
+9. ~~**Días hábiles y festivos.**~~ Resuelto en la segunda ronda (`GET /calendario/festivos` y los `vence` que calcula la API en A3, A4 y A5). Desde la tercera ronda el panel los lee con `festivos()`.
 10. ~~**Ids legibles en la bitácora.**~~ Resuelto en la segunda ronda (`codigo` «BT-…», `actor { nombre, clave, roles }`, `rifa_codigo`). **Falta:** el nombre de la rifa en el evento (la tabla de A10 muestra el código dos veces).
 11. ~~**Fechas en UTC.**~~ Resuelto en la segunda ronda (todo con `-05:00`).
 
@@ -100,12 +105,14 @@ Convención: ~~tachado~~ = lo pedía la primera ronda y **quedó resuelto en la 
 
 ### A7 · Finanzas
 
-- ~~Cuenta de destino, doble aprobación del desembolso y línea del desembolso en la liquidación.~~ Resuelto en la segunda ronda (`cuenta_destino`, `doble_aprobacion`, `linea_desembolso`).
-- **Falta:** `GET /admin/finanzas?pestana=&segmento=&q=&loteria=&rifador=&umbral=&periodo=&pagina=`; desembolsos (`pedir`, aprobaciones con doble aprobación sobre el umbral, `retencion`), conciliación (partidas, anular boleto, explicar, cerrar, CSV), derechos (saldo, verificación), devoluciones (doble aprobación siempre), contracargos (respuesta, aceptación), corte de la pasarela; en la liquidación, recaudo de la pasarela, si está conciliada y los contracargos; `verificada` de la cuenta de destino; un listado de liquidaciones.
+- ~~Cuenta de destino, doble aprobación del desembolso y línea del desembolso en la liquidación.~~ Resuelto en la segunda ronda.
+- ~~Desembolsos, conciliación, devoluciones, contracargos, encabezado y doble aprobación sobre el umbral.~~ Resuelto en la tercera ronda y conectado (§ Resumen). Estados nuevos que el panel ya muestra: desembolso «En transferencia» y «Devuelto por el banco»; devolución «En pago», «Falló el pago» y «Anulada»; contracargo «Ganado» y «Perdido».
+- **Falta** (detalle en §6.3): pestañas «Derechos» y «Comisiones»; descargar el corte de la pasarela y exportar partidas (CSV); recaudo de la pasarela por rifa en el desembolso; `cargos` (gastos de administración y timbre, A-21) en la liquidación; si el banco verificó el pago del contracargo; pedir una devolución por usuario y número de boleto (hoy pide UUID de boletos: el panel solo la pide desde una partida); `GET /admin/finanzas/desembolsos?segmento=retenidos` responde 500 en `:8000` (§6.0).
 
 ### A8 · Entregas
 
-- **Falta todo:** `GET /admin/entregas?pestana=&vencidas=&q=&pagina=`; `GET /admin/entregas/{codigo}` (ganador, resultado, premio, documentos, lista de revisión, seguimiento, reclamo, desembolso); `POST …/cierre` `{ revision: string[] }` → `{ fila, sin_marcar }`; `…/correccion`, `…/incumplimiento`, `…/mensajes`.
+- ~~Cola, detalle, cerrar, pedir corrección, incumplimiento.~~ Resuelto en la tercera ronda y conectado, **pero** en `:8000` toda la familia `/admin/entregas*` responde `500` (§6.0); probado solo con `fetch` simulado.
+- **Falta** (detalle en §6.4): `codigo` de entrega del ganador (A-18) en el detalle; el plazo de la declaración juramentada (A-19) en el detalle (la clave `declaracion` se reutiliza para el texto del acta y se pierde la del resumen); datos del registro del jugador (A-05); «escribir al rifador» (`…/mensajes`).
 
 ### A9 · Reclamos y fraude
 
@@ -178,6 +185,75 @@ Contra `http://127.0.0.1:8000` (no se arrancó, reinició ni sembró nada; no hi
 8. **Ids de A11:** los cambios de la API se llaman `DA-…`; el tipo `IdCambioConfiguracion` es `` `CF-${string}` ``. Va forzado; sugiero aceptar `DA-…`.
 9. **A6 · confirmación con ganador no vendido:** al confirmar RF-00244 y RF-00243 la API abrió el segundo sorteo (intento 2); el panel muestra el intento nuevo en «Próximos». Si la pantalla debe mostrar también el intento 1 ya confirmado, hace falta decidir cómo (hoy se ve solo el último).
 
+10. **Estado «Cancelada» (tercera ronda).** La API ya tiene `rifa_estado = "cancelada"` (ganador no vendido con «devolver a los compradores»). `EstadoRifa` del panel no lo tiene y agregarlo exige `ESTADO_RIFA` en `src/locales/operacion/piezas.tsx` y `src/locales/dinero/control/piezas.tsx`, que no son míos: hoy `mapeo.estadoRifa` lo muestra como «Suspendida». Pido sumar `cancelada` («Cancelada», tono alerta) al tipo y a esas dos tablas; luego cambio el mapeo en una línea.
+11. **Toqué `src/datos/tipos/dinero.ts` (imprescindible):** sumé los estados que la API ya devuelve y sus etiquetas: desembolso `en_transferencia` («En transferencia») y `devuelto_banco` («Devuelto por el banco»); devolución `en_pago`, `fallida` («Falló el pago») y `anulada`; contracargo `ganado` y `perdido`; entrega `prescrito`. Sin ellos `ETIQUETA_*[estado]` daba `undefined` y la pantalla se rompía. No cambié nada más del tipo.
+12. **Operación que falta en la interfaz:** decidir el ganador no vendido (A6). Está como extra `resolverGanadorNoVendido(token, id, opcion, nota?)` del repositorio «api»; si la pantalla va a tener el botón, conviene subirla a `RepositorioOperacion` (el ejemplo respondería con la regla).
+13. **Boleto «anulado» y pago «devuelto»:** ningún tipo del panel tiene estado de boleto ni de pago, así que no hay dónde se vean mal. En la bitácora (A10) ya salen con texto («Anuló un boleto», «Devolvió un pago» y las demás acciones del módulo).
+
 ## 5. Historial (primera ronda y recorrido del 01/12/2026 08:05)
 
 Del recorrido en el navegador de la mañana quedan abiertos: ~~bitácora sin código de rifa~~ (resuelto en la segunda ronda), ~~cada consulta del panel escribe en la bitácora~~ (resuelto salvo `/admin/verificaciones`), ~~no queda nada que decidir en la base de ensayo~~ (resuelto en la segunda ronda: casos sembrados con `--pendientes`), filtro de un solo estado en `GET /admin/rifas` (§0.6), evidencias sin datos en las rifas de las webs (A4), fechas del perfil en A3 y sorteos solo después del cierre (A6).
+
+## 6. Tercera ronda (01/12/2026): lo que falta, como pedido a la integradora
+
+### 6.0 Bloqueante en `:8000`
+
+- `GET /admin/entregas`, `GET /admin/entregas/{codigo}`, `GET /admin/entregas/reporte-premios` y `GET /admin/finanzas/desembolsos?segmento=retenidos` → **500**. `backend/api-8000.err.log`: `psycopg.errors.UndefinedColumn: column de_entregas.prescrita_en does not exist`. Falta aplicar la migración `dinero_entrega_0002` en la base de `:8000` (yo no corro migraciones). El panel muestra el `mensaje` del 500 («Algo salió mal de nuestro lado…») sin romperse.
+
+### 6.1 Parámetros de la norma (`GET /parametros`)
+
+El panel muestra lo que dice la API y no inventa valores. Comprobado en vivo (46 claves): **no existen** todavía:
+
+| Pedido | Clave que falta | Hoy en la API |
+| --- | --- | --- |
+| A-01 cierre de ventas | `cierre_ventas_regla` (p. ej. `"dia_habil_anterior"`) y `cierre_ventas_hora` (`"HH:MM"`) | solo `cierre_ventas_horas_antes = 3` (supuesto) |
+| A-02 plazo para reclamar el premio | `plazo_reclamo_premio_meses` | `plazo_reclamo_premio_dias = 30` (supuesto) |
+| A-14 interruptor general de ventas | `ventas_suspendidas` (bool) + `POST /admin/ventas/suspension` y `DELETE /admin/ventas/suspension` `{motivo_codigo, motivo_detalle}` con doble aprobación | no existe; A11 muestra ventas activas y «Suspender»/«Reanudar» bloqueados |
+| A-19 declaración juramentada | `declaracion_jurada_dias_habiles` | no existe |
+| A-21 gastos y timbre | `gastos_administracion_pb`, `timbre_pb`, `timbre_umbral_uvt`, `uvt_valor` | no existen |
+
+### 6.2 A6 · ganador no vendido
+
+- `GET /admin/rifas/{codigo}/ganador-no-vendido`: sumar `resolucion.quien { clave, nombre }` y `resolucion.cuando` también cuando la decide la **regla** automática (hoy `reprogramacion.solicitada.quien` queda vacío) y `nuevo_intento.creado_en`.
+- Trámite `solicitar_reprogramacion` ante el operador (A5): no tiene ruta; el panel no muestra la respuesta del operador.
+- `rifa_estado = "cancelada"`: el panel no tiene ese estado en `EstadoRifa` y hoy lo muestra como «Suspendida» (pedido a la sesión, §4).
+
+### 6.3 A7
+
+- `GET /admin/finanzas/derechos?pagina=` y `GET /admin/finanzas/comisiones?pagina=` (filas con `rifa`, `porcentaje`, `pagado`, `causado`, `saldo`, `estado`, `acciones`): las dos pestañas salen del ejemplo.
+- `GET /admin/finanzas/cortes/{fecha}.csv` (descargar el corte) y `GET /admin/finanzas/conciliacion/{codigo}/partidas.csv`.
+- Desembolso: `liquidacion.recaudo_pasarela` (hoy se usa `vendido`) y `liquidacion.cargos: [{ codigo: "gastos_administracion"|"timbre", porcentaje, base, valor }]` (A-21).
+- Contracargo: `pago.verificado_banco: bool` y `pago.verificado_en` (hoy «sin verificación»).
+- `POST /admin/finanzas/devoluciones` acepta `boletos: [uuid]`; pedir que acepte también `{ usuario: "US-…", boletos: [número] }` (el panel tiene usuario y número, no UUID). Mientras tanto, «Pedir devolución» solo funciona desde una partida de conciliación.
+- Resumen: `corte` llega `null` en ensayo (el panel muestra «—»); los conteos de `pestanas.conciliacion` dan 0 con 15 rifas en la lista.
+
+### 6.4 A8
+
+- Detalle `GET /admin/entregas/{codigo}`: `codigo_entrega { valor, generado_en, usado_en }` (A-18); `plazo_declaracion { vence, vencida, dias_habiles }` (A-19) en una clave distinta de `declaracion`, que hoy trae el texto del acta y pisa la del resumen.
+- A-05 registro del jugador: `GET /admin/usuarios/{codigo}/registro-jugador` → `{ tipo_documento, documento_ultimos4, nombres, apellidos, nacimiento, municipio, confirmado_en }` (auditada). Hoy solo existe `GET /cuenta/jugador` para la propia persona, así que `ganador.datos` va vacío.
+- `POST /admin/entregas/{codigo}/mensajes` `{ a: "rifador", texto }` («Escribir al rifador»; hoy bloqueado con razón «estado»).
+
+### 6.5 Otras que siguen sin ruta
+
+- A-07 alerta de ingreso bloqueado: `GET /admin/alertas?tipo=ingreso_bloqueado` (o en `/admin/pendientes`).
+- A-10 estados Coljuegos de los números: `GET /admin/rifas/{codigo}/numeros` → `{ conteo: { disponible, reservado, vendido, anulado }, ... }` (hoy `DetalleSorteo.numeros` sale solo con «Vendida», «No vendida» y «Disponible» del reporte o de `vendidos`/`emitidos`; sin «Autorizada», «Reservada» ni «Ganadora»). En A6 `venta` (A-01/A-15) y `boleteria` (A-22, la API da conteos pero no la lista de números) quedan vacíos.
+- A-15 inicio de venta: `fecha_inicio_venta` y `acto_autorizacion` en `GET /admin/rifas/{codigo}` (calendario de venta de G1).
+- A-22 reportes de boletería: `GET /admin/rifas/{codigo}/reportes-ventas` (lista) y `GET …/reportes-ventas/{id}.pdf`.
+- A-25 eventos por usuario: filtro `usuario=US-…` en `GET /admin/bitacora/eventos`.
+
+### 6.6 Llegó después del encargo (no conectado en esta ronda)
+
+CAMBIOS.md tiene una entrada más nueva, «Módulo soporte_control» (A9 casos y bloqueos, A10 bitácora en PDF, A11 escritura con `POST /admin/configuracion/cambios`, A12 fiscalización completa, `otro` en 6 listas más). No la conecté: no estaba en el encargo y `:8000` todavía no la sirve (no aparecen los parámetros `sop_*`).
+
+## 7. Pruebas de la tercera ronda
+
+**Con `fetch` simulado** (`src/datos/api/dinero.test.ts`, 17 pruebas): parámetros y festivos; `SESION_REEMPLAZADA`; A8 cola, detalle, cerrar con `sin_marcar`, corrección, incumplimiento y el 500; A7 cola y «Derechos» del ejemplo, detalle del desembolso por `MV-…`, aprobar 1 (módulo) y 2 (`/admin/aprobaciones`, con `MISMA_PERSONA`), retener y liberar (`DELETE` con el motivo en la consulta), conciliación (detalle, explicar, conciliar), devoluciones (segunda aprobación; pedir sin partida → bloqueado), contracargos; A6 reprogramación, conteo de números, 503 y `resolverGanadorNoVendido` (con `YA_RESUELTO` y 503); A11 sin `ventas_suspendidas`.
+
+**En vivo, solo lecturas** (`herramientas/dinero.vivo.ts`, dcardenas, 4 de 4; solo escribió el ingreso y la salida):
+
+- `parametros()`: 46 claves; faltan las 9 de §6.1. `festivos()`: 36 fechas (2026 y 2027).
+- A7: conciliación con 15 rifas (RF-00142: «con diferencia», diferencia 0, sin partidas); desembolsos «por aprobar», devoluciones y contracargos vacíos; segmento «retenidos» → 500 (§6.0); «Derechos» del ejemplo.
+- A8: 500 en las tres pestañas (§6.0).
+- A6: RF-00243 y RF-00244 salen con «Reprogramar» en «Próximos», segundo intento el 05/12 (Boyacá) y el 04/12 (Medellín).
+- No hice ninguna acción en vivo: las de A7 necesitan un desembolso por aprobar o una partida abierta (no hay en la base), y A8 está caído.
+

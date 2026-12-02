@@ -21,6 +21,7 @@ export {
   operacionesEjemplo,
   OPERACIONES_API,
   ErrorApi,
+  SESION_REEMPLAZADA,
 } from './repositorio-api';
 export type { OpcionesApi } from './repositorio-api';
 export type * as Contrato from './contrato';

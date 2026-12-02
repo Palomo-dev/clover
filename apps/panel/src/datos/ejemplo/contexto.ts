@@ -6,11 +6,12 @@
  * en desarrollo. Se reinicia al reiniciar el servidor.
  */
 import type {
-  ClavePersona, FechaHora, IdRifa, IdUsuario, Pendientes, Permiso, Resultado, Rifa, Sesion, Usuario,
+  ClavePersona, FechaHora, IdRifa, IdUsuario, Parametros, Pendientes, Permiso, Resultado, Rifa, Sesion, Usuario,
 } from "../tipos/comun";
 import type { RegistroBitacora } from "../repositorio";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
 import { persona } from "./equipo";
+import { PARAMETROS_EJEMPLO } from "./parametros";
 
 /** Instante de la historia (COMUN §1). El reloj de ejemplo avanza un minuto por acción. */
 export const AHORA_HISTORIA: FechaHora = "2026-12-04T10:42:00-05:00";
@@ -21,6 +22,11 @@ export interface Contexto {
   usuarios: Map<IdUsuario, Usuario>;
   bitacora: RegistroBitacora[];
   sesiones: Map<string, ClavePersona>;
+  /**
+   * Parámetros vivos (copia de PARAMETROS_EJEMPLO). Los cambia A11 (por ejemplo el
+   * interruptor general de ventas, A-14) y los leen todas las pantallas con `repo.parametros()`.
+   */
+  parametros: Parametros;
   /** Número del último registro de la bitácora (BT-0048213 → 48213). */
   ultimoId: number;
   /**
@@ -35,6 +41,17 @@ export interface Contexto {
       rifa?: IdRifa;
       detalle?: string;
       quien: ClavePersona;
+    }) => `CS-${string}`;
+    /**
+     * A-07: alerta de «Ingreso bloqueado» en A9. La conecta «dinero» (reclamos) y la llama
+     * el ingreso al bloquear una cuenta por intentos fallidos.
+     */
+    alertaIngresoBloqueado?: (d: {
+      usuario?: IdUsuario;
+      persona?: ClavePersona;
+      canal: "app" | "panel";
+      motivo: string;
+      intentos?: number;
     }) => `CS-${string}`;
   };
   entorno: Sesion["entorno"];
@@ -76,6 +93,7 @@ export function crearContexto(entorno: Sesion["entorno"]): Contexto {
     usuarios: new Map(),
     bitacora: [],
     sesiones: new Map(),
+    parametros: structuredClone(PARAMETROS_EJEMPLO),
     ultimoId: 48_000,
     enlaces: {},
     entorno,

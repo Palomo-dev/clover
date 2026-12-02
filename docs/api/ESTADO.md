@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**128 de 128 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**374 de 374 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -136,6 +136,252 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | Notificaciones | `POST` | `/usuarios/yo/dispositivos` | Registrar el token push | listo |
 | Notificaciones | `DELETE` | `/usuarios/yo/dispositivos/{token}` | Quitar el token push | listo |
 | C16 | `DELETE` | `/usuarios/yo` | Eliminar la cuenta | listo |
+| C5 | `GET` | `/municipios` | Buscar municipios DIVIPOLA (DANE) | listo |
+| C5 | `GET` | `/municipios/departamentos` | Departamentos DIVIPOLA | listo |
+| C5 | `GET` | `/municipios/ubicacion` | Municipio de una latitud y longitud | listo |
+| C5 | `GET` | `/municipios/{codigo}` | Un municipio por código DANE | listo |
+| C5 | `GET` | `/cuenta/jugador` | Mi registro de jugador | listo |
+| C5 | `PUT` | `/cuenta/jugador` | Guardar y confirmar mis datos de jugador | listo |
+| C5 | `POST` | `/cuenta/jugador/lecturas` | Leer el documento (escaneo) | listo |
+| C5 | `POST` | `/cuenta/jugador/confirmacion` | Confirmar que mis datos siguen iguales (12 meses) | listo |
+| C12 | `GET` | `/premios` | Mis premios por reclamar o entregados (C12) | listo |
+| C12 | `GET` | `/premios/{boleto_id}` | Premio con sus tres pasos, plazo y entrega (C12–C14) | listo |
+| C13 | `POST` | `/premios/{boleto_id}/verificacion` | Enviar la verificación de identidad del ganador (C13) | listo |
+| C14 | `POST` | `/premios/{boleto_id}/entrega/aceptacion` | Aceptar la propuesta de entrega del rifador (C14) | listo |
+| C14 | `POST` | `/premios/{boleto_id}/entrega/contrapropuesta` | Proponer otra fecha y franja (C14) | listo |
+| C12 | `POST` | `/premios/{boleto_id}/codigo` | Generar un código de verificación nuevo; se muestra una sola vez (C12, A-18) | listo |
+| C14 | `PUT` | `/premios/{boleto_id}/declaracion` | Subir la declaración jurada firmada (C14) | listo |
+| C14 | `POST` | `/premios/{boleto_id}/recibido` | Confirmar que recibió el premio (C14, irreversible) | listo |
+| R16 | `GET` | `/rifador/rifas/{codigo}/entrega` | Entrega del premio (R16) | listo |
+| R16 | `POST` | `/rifador/rifas/{codigo}/entrega/propuesta` | Proponer fecha, hora y lugar (R16) | listo |
+| R16 | `POST` | `/rifador/rifas/{codigo}/entrega/aceptacion` | Aceptar la contrapropuesta del ganador (R16) | listo |
+| R16 | `POST` | `/rifador/rifas/{codigo}/entrega/acta` | Registrar la entrega con el acta (R16) | listo |
+| R16 | `PUT` | `/rifador/rifas/{codigo}/entrega/declaracion-ganador` | Subir la declaración del ganador firmada en papel (R16) | listo |
+| R17 | `GET` | `/rifador/rifas/{codigo}/desembolso` | Desembolso: línea, estado y comprobante (R17) | listo |
+| A8 | `GET` | `/admin/entregas` | Cola de entregas (A8) | listo |
+| A8 | `GET` | `/admin/entregas/reporte-premios` | Reporte «Premios por tiquete»: Pagado, Por pagar o Prescrito (A8, RQ-269) | listo |
+| A8 | `GET` | `/admin/entregas/{codigo}` | Detalle de la entrega de una rifa (A8) | listo |
+| A8 | `POST` | `/admin/entregas/{codigo}/cierre` | Cerrar la entrega (A8) | listo |
+| A8 | `POST` | `/admin/entregas/{codigo}/correccion` | Pedir corrección del acta (A8) | listo |
+| A8 | `POST` | `/admin/entregas/{codigo}/incumplimiento` | Abrir caso de incumplimiento (A8) | listo |
+| A8 | `POST` | `/admin/entregas/{codigo}/pausa` | Pausar la entrega por fraude o corrección (A8) | listo |
+| A8 | `POST` | `/admin/entregas/{codigo}/reanudacion` | Reanudar la entrega (A8) | listo |
+| C13 | `POST` | `/admin/entregas/{codigo}/verificacion/decision` | Decidir la revisión manual del ganador (C13) | listo |
+| A6 | `GET` | `/admin/rifas/{codigo}/ganador-no-vendido` | Estado de la regla «ganador no vendido» (A6) | listo |
+| A6 | `POST` | `/admin/rifas/{codigo}/ganador-no-vendido/resolucion` | Decidir qué pasa si el ganador no se vendió (A6) | listo |
+| A7 | `GET` | `/admin/finanzas/resumen` | Encabezado de finanzas: pendientes, corte y conteos (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/desembolsos` | Desembolsos por segmento (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/desembolsos/{codigo}` | Detalle del desembolso de una rifa (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/desembolsos/{codigo}/solicitud` | Pedir el desembolso (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/desembolsos/{codigo}/aprobacion` | Aprobar el desembolso: 1 de 1, 1 de 2 o 2 de 2 (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/desembolsos/{codigo}/retencion` | Retener el desembolso (A7) | listo |
+| A7 | `DELETE` | `/admin/finanzas/desembolsos/{codigo}/retencion` | Liberar el desembolso (A7, «Deshacer») | listo |
+| A7 | `POST` | `/admin/finanzas/cortes` | Leer el corte de la pasarela (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/conciliacion` | Conciliación por rifa (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/conciliacion/{codigo}` | Conciliación de una rifa con sus partidas (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}` | Resolver una partida: explicacion, devolucion, anulacion o caso (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/conciliacion/{codigo}/cierre` | Conciliar la rifa (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/devoluciones` | Devoluciones (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/devoluciones` | Pedir una devolución (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/devoluciones/{codigo}` | Detalle de una devolución (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/devoluciones/{codigo}/aprobacion` | Aprobar la devolución: 1 de 2 o 2 de 2 (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/devoluciones/{codigo}/retencion` | Retener una devolución (A7) | listo |
+| A7 | `DELETE` | `/admin/finanzas/devoluciones/{codigo}/retencion` | Liberar una devolución (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/devoluciones/{codigo}/reintento` | Reintentar una devolución que falló (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/contracargos` | Contracargos (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/contracargos/{codigo}` | Detalle de un contracargo (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/contracargos/{codigo}/respuesta` | Responder con evidencia (A7) | listo |
+| A7 | `POST` | `/admin/finanzas/contracargos/{codigo}/aceptacion` | Aceptar el contracargo y anular el boleto (A7) | listo |
+| A7 | `GET` | `/admin/finanzas/libro` | Saldos del libro y si cuadra (A7, A12) | listo |
+| Avisos | `POST` | `/dinero/avisos/banco` | Aviso firmado del banco: resultado de una transferencia (idempotente) | listo |
+| Avisos | `POST` | `/dinero/avisos/pasarela` | Aviso firmado de la pasarela: devoluciones y contracargos (idempotente) | listo |
+| Ensayo | `POST` | `/ensayo/banco/{codigo}/resultado` | Banco simulado: resultado de la transferencia de un desembolso | listo |
+| Ensayo | `POST` | `/ensayo/pasarela/devoluciones/{codigo}/resultado` | Pasarela simulada: resultado de cada pago de una devolución | listo |
+| Ensayo | `POST` | `/ensayo/pasarela/contracargos` | Pasarela simulada: llega un contracargo | listo |
+| Ensayo | `POST` | `/ensayo/pasarela/contracargos/{codigo}/resultado` | Pasarela simulada: el banco decide el contracargo | listo |
+| Ensayo | `POST` | `/ensayo/pasarela/corte` | Pasarela simulada: arma el corte del día (con cobros duplicados si se piden) | listo |
+| Piloto | `GET` | `/piloto/consentimiento` | Texto vigente de la autorización (borrador) | listo |
+| Piloto | `POST` | `/piloto/consentimientos` | Aceptar la autorización antes de pedir el código | listo |
+| Piloto | `GET` | `/cuenta/consentimientos` | Mis autorizaciones | listo |
+| Piloto | `POST` | `/cuenta/consentimientos/retiro` | Retirar mi autorización | listo |
+| A11 | `GET` | `/admin/piloto/invitados` | Invitados del piloto | listo |
+| A11 | `POST` | `/admin/piloto/invitados` | Invitar | listo |
+| A11 | `POST` | `/admin/piloto/invitados/retiro` | Retirar del piloto | listo |
+| A11 | `GET` | `/admin/piloto/envios` | Correos de hoy frente al tope | listo |
+| A11 | `POST` | `/admin/piloto/consentimientos/consulta` | Autorizaciones de un correo | listo |
+| C16 | `GET` | `/cuenta/reclamos/tipos` | Tipos de reclamo y plazo | listo |
+| C16 | `POST` | `/cuenta/reclamos` | Abrir un reclamo | listo |
+| C16 | `GET` | `/cuenta/reclamos` | Mis reclamos | listo |
+| C16 | `GET` | `/cuenta/reclamos/{numero}` | Detalle con respuestas | listo |
+| C16 | `POST` | `/cuenta/reclamos/{numero}/mensajes` | Agregar información | listo |
+| C16 | `POST` | `/cuenta/reclamos/{numero}/cierre` | Cerrar mi reclamo | listo |
+| R18 | `GET` | `/rifador/soporte/tipos` | Tipos de caso y plazo | listo |
+| R18 | `POST` | `/rifador/soporte` | Escribir a soporte | listo |
+| R18 | `GET` | `/rifador/soporte` | Mis casos de soporte | listo |
+| R18 | `GET` | `/rifador/soporte/{numero}` | Detalle con respuestas | listo |
+| R18 | `POST` | `/rifador/soporte/{numero}/mensajes` | Agregar información | listo |
+| R18 | `POST` | `/rifador/soporte/{numero}/cierre` | Cerrar mi caso | listo |
+| A9 | `GET` | `/admin/casos/resumen` | Conteos de la pantalla | listo |
+| A9 | `GET` | `/admin/casos` | Cola por pestaña | listo |
+| A9 | `GET` | `/admin/casos/{codigo}` | Detalle de un caso o una alerta | listo |
+| A9 | `POST` | `/admin/casos` | Abrir un caso desde el panel | listo |
+| A9 | `POST` | `/admin/casos/{codigo}/asignacion` | Tomar o reasignar | listo |
+| A9 | `POST` | `/admin/casos/{codigo}/mensajes` | Responder o nota interna | listo |
+| A9 | `POST` | `/admin/casos/{codigo}/escalamiento` | Escalar con motivo | listo |
+| A9 | `POST` | `/admin/casos/{codigo}/resolucion` | Resolver o cerrar sin acción | listo |
+| A9 | `POST` | `/admin/casos/{codigo}/decision` | Decidir una alerta | listo |
+| A9 | `POST` | `/admin/fraude/evaluaciones` | Correr las reglas de fraude | listo |
+| A9 | `GET` | `/admin/bloqueos` | Cuentas bloqueadas | listo |
+| A9 | `POST` | `/admin/usuarios/{codigo}/bloqueo` | Bloquear una cuenta | listo |
+| A9 | `POST` | `/admin/usuarios/{codigo}/bloqueo/levantamiento` | Levantar un bloqueo | listo |
+| A11 | `GET` | `/admin/configuracion` | Toda la configuración | listo |
+| A11 | `POST` | `/admin/configuracion/cambios` | Pedir un cambio (doble aprobación) | listo |
+| A11 | `GET` | `/admin/configuracion/historial` | Historial de cambios | listo |
+| A12 | `GET` | `/fiscalizacion/resumen` | Encabezado | listo |
+| A12 | `GET` | `/fiscalizacion/rifas` | Pestaña Rifas | listo |
+| A12 | `GET` | `/fiscalizacion/ventas` | Pestaña Ventas | listo |
+| A12 | `GET` | `/fiscalizacion/resultados` | Pestaña Resultados | listo |
+| A12 | `GET` | `/fiscalizacion/derechos` | Pestaña Derechos | listo |
+| A12 | `GET` | `/fiscalizacion/rifas/{codigo}` | Ficha de una rifa | listo |
+| A12 | `GET` | `/fiscalizacion/rifas/{codigo}/acta.pdf` | Acta del resultado | listo |
+| A12 | `POST` | `/fiscalizacion/exportaciones` | Exportar un reporte (PDF o CSV) | listo |
+| A12 | `GET` | `/fiscalizacion/exportaciones` | Exportaciones hechas | listo |
+| C17 | `GET` | `/descubrir` | Feed de videos «Para ti» o «Siguiendo», por cursor | listo |
+| C17 | `GET` | `/videos/{codigo}` | Un video público | listo |
+| C17 | `GET` | `/videos/{codigo}/contenido` | Archivo del video (Range) | listo |
+| C17 | `GET` | `/videos/{codigo}/portada` | Portada del video | listo |
+| C17 | `POST` | `/videos/{codigo}/vistas` | Vista idempotente | listo |
+| C17 | `PUT` | `/videos/{codigo}/guardado` | Guardar | listo |
+| C17 | `DELETE` | `/videos/{codigo}/guardado` | Quitar de guardados | listo |
+| C17 | `POST` | `/videos/{codigo}/compartidos` | Compartir | listo |
+| C17 | `PUT` | `/videos/{codigo}/no-me-interesa` | No me interesa | listo |
+| C17 | `GET` | `/cuenta/guardados` | Mis guardados | listo |
+| C18 | `GET` | `/descubrir/intereses` | Opciones de intereses (se guardan con PATCH /usuarios/yo) | listo |
+| C19 | `GET` | `/rifadores/{codigo}/perfil` | Perfil del rifador | listo |
+| C19 | `GET` | `/rifadores/{codigo}/rifas` | Rifas activas o pasadas | listo |
+| C19 | `GET` | `/rifadores/{codigo}/videos` | Videos del rifador | listo |
+| C19 | `GET` | `/rifadores/{codigo}/entregas` | Premios entregados | listo |
+| C19 | `PUT` | `/seguimientos/{codigo}` | Seguir | listo |
+| C19 | `DELETE` | `/seguimientos/{codigo}` | Dejar de seguir | listo |
+| C20 | `GET` | `/rifas/{codigo}/preguntas` | Preguntas públicas | listo |
+| C20 | `POST` | `/rifas/{codigo}/preguntas` | Preguntar | listo |
+| C21 | `GET` | `/cuenta/perfil-social` | Mi perfil | listo |
+| C21 | `PATCH` | `/cuenta/perfil-social` | Editar alias y foto | listo |
+| C21 | `GET` | `/cuenta/perfil-social/vista-publica` | Ver cómo te ven | listo |
+| C21 | `GET` | `/usuarios/{codigo}/seguidores` | Seguidores (solo el dueño) | listo |
+| C21 | `GET` | `/usuarios/{codigo}/seguidos` | Seguidos (si lo muestra) | listo |
+| C21 | `GET` | `/perfiles/{codigo}/foto` | Foto de perfil | listo |
+| C22 | `GET` | `/compradores/{alias}` | Perfil de otro comprador | listo |
+| C23 | `GET` | `/cuenta/privacidad` | Mi privacidad | listo |
+| C23 | `PUT` | `/cuenta/privacidad` | Guardar privacidad | listo |
+| C23 | `GET` | `/cuenta/bloqueos` | Bloqueados | listo |
+| C23 | `PUT` | `/bloqueos/{codigo}` | Bloquear | listo |
+| C23 | `DELETE` | `/bloqueos/{codigo}` | Desbloquear | listo |
+| R20 | `GET` | `/rifador/videos/reglas` | Reglas, límites y rifas en venta | listo |
+| R20 | `POST` | `/rifador/videos/revision-previa` | Revisión previa automática | listo |
+| R20 | `POST` | `/rifador/videos` | Enviar a revisión | listo |
+| R21 | `GET` | `/rifador/videos` | Mis videos | listo |
+| R21 | `GET` | `/rifador/videos/{codigo}` | Detalle de mi video | listo |
+| R21 | `POST` | `/rifador/videos/{codigo}/retiro` | Retirar o cancelar envío | listo |
+| R26 | `GET` | `/rifador/preguntas` | Preguntas de mis rifas | listo |
+| R26 | `PUT` | `/rifador/preguntas/{codigo}/respuesta` | Responder o editar | listo |
+| R26 | `POST` | `/rifador/preguntas/{codigo}/ocultamiento` | Ocultar una pregunta | listo |
+| A13 | `GET` | `/admin/videos` | Cola de moderación | listo |
+| A13 | `GET` | `/admin/videos/{codigo}` | Detalle | listo |
+| A13 | `POST` | `/admin/videos/{codigo}/toma` | Tomar | listo |
+| A13 | `DELETE` | `/admin/videos/{codigo}/toma` | Soltar | listo |
+| A13 | `POST` | `/admin/videos/{codigo}/aprobacion` | Aprobar y publicar | listo |
+| A13 | `POST` | `/admin/videos/{codigo}/aprobacion/deshacer` | Deshacer la aprobación | listo |
+| A13 | `POST` | `/admin/videos/{codigo}/rechazo` | Rechazar con motivo | listo |
+| A13 | `POST` | `/admin/videos/{codigo}/retiro` | Retirar por moderación | listo |
+| A13 | `GET` | `/admin/rifas/{codigo}/territorio` | Territorio autorizado | listo |
+| A13 | `PUT` | `/admin/rifas/{codigo}/territorio` | Registrar territorio | listo |
+| A14 | `POST` | `/admin/preguntas/{codigo}/ocultamiento` | Ocultar pregunta | listo |
+| A14 | `DELETE` | `/admin/preguntas/{codigo}/ocultamiento` | Mostrar pregunta | listo |
+| C24 | `GET` | `/mensajes/bandeja` | Bandeja con filtros, búsqueda y no leídos | listo |
+| C24 | `GET` | `/mensajes/contador` | No leídos para la barra de pestañas | listo |
+| C25 | `POST` | `/conversaciones` | Abrir un chat uno a uno (con la rifa a la vista) | listo |
+| C25 | `GET` | `/conversaciones/{ident}` | Encabezado, tarjeta de la rifa y si puedes escribir | listo |
+| C25 | `GET` | `/conversaciones/{ident}/mensajes` | Mensajes con cursor | listo |
+| C25 | `POST` | `/conversaciones/{ident}/mensajes` | Enviar (filtro de contacto y pago) | listo |
+| C25 | `POST` | `/mensajes/revision` | Aviso antes de enviar | listo |
+| C25 | `POST` | `/conversaciones/{ident}/lectura` | Leído | listo |
+| C24 | `PATCH` | `/conversaciones/{ident}/ajustes` | Silenciar, archivar, no leída | listo |
+| C25 | `GET` | `/mensajes/novedades` | Respaldo por consulta del tiempo real | listo |
+| C25 | `GET` | `/mensajes/eventos` | Tiempo real por SSE | listo |
+| C25 | `WS` | `/mensajes/tiempo-real` | Tiempo real por WebSocket | listo |
+| C25 | `GET` | `/mensajes/adjuntos/{referencia}` | Foto de un mensaje | listo |
+| R25 | `GET` | `/grupos` | Mis grupos | listo |
+| C27 | `POST` | `/grupos` | Crear un grupo | listo |
+| C26 | `GET` | `/grupos/{ident}` | Detalle del grupo | listo |
+| C26 | `PATCH` | `/grupos/{ident}` | Editar el grupo | listo |
+| C26 | `GET` | `/grupos/{ident}/miembros` | Miembros | listo |
+| C26 | `GET` | `/grupos/{ident}/rifas` | Rifas compartidas | listo |
+| C26 | `POST` | `/grupos/{ident}/rifas` | Compartir una rifa | listo |
+| C26 | `POST` | `/grupos/{ident}/invitaciones` | Invitar | listo |
+| C26 | `GET` | `/grupos/invitaciones` | Mis invitaciones | listo |
+| C26 | `GET` | `/grupos/enlace/{codigo}` | Vista previa del enlace | listo |
+| C26 | `POST` | `/grupos/{ident}/union` | Entrar al grupo | listo |
+| C26 | `POST` | `/grupos/{ident}/invitacion/rechazo` | Rechazar la invitación | listo |
+| C27 | `POST` | `/grupos/{ident}/enlace` | Otro enlace | listo |
+| C26 | `DELETE` | `/grupos/{ident}/miembros/{miembro}` | Quitar del grupo | listo |
+| C26 | `PATCH` | `/grupos/{ident}/miembros/{miembro}` | Nombrar administrador | listo |
+| C26 | `POST` | `/grupos/{ident}/salida` | Salir del grupo | listo |
+| C28 | `GET` | `/rifas/{codigo}/canal` | Canal de la rifa | listo |
+| R24 | `POST` | `/rifador/rifas/{codigo}/canal/novedades` | Publicar una novedad | listo |
+| R24 | `DELETE` | `/rifador/rifas/{codigo}/canal/novedades/{mensaje_id}` | Borrar una novedad | listo |
+| C29 | `GET` | `/reportes/motivos` | Motivos para reportar | listo |
+| C29 | `GET` | `/reportes/estado` | Ya reportado | listo |
+| C29 | `POST` | `/reportes` | Reportar | listo |
+| C16 | `GET` | `/cuenta/sanciones` | Mis sanciones | listo |
+| C16 | `POST` | `/cuenta/sanciones/{codigo}/apelacion` | Apelar | listo |
+| A14 | `GET` | `/admin/reportes` | Cola de reportes | listo |
+| A14 | `GET` | `/admin/reportes/{codigo}` | Detalle del reporte | listo |
+| A14 | `GET` | `/admin/reportes/{codigo}/conversacion` | Conversación completa | listo |
+| A14 | `POST` | `/admin/reportes/{codigo}/toma` | Tomar | listo |
+| A14 | `DELETE` | `/admin/reportes/{codigo}/toma` | Soltar | listo |
+| A14 | `POST` | `/admin/reportes/{codigo}/sancion` | Sancionar | listo |
+| A14 | `POST` | `/admin/reportes/{codigo}/descarte` | Descartar | listo |
+| A14 | `POST` | `/admin/reportes/{codigo}/reclamo` | Pasar a Reclamos y fraude | listo |
+| A15 | `GET` | `/admin/sanciones` | Cola de sanciones | listo |
+| A15 | `GET` | `/admin/sanciones/{codigo}` | Detalle de sanción o apelación | listo |
+| A15 | `POST` | `/admin/sanciones/{codigo}/levantamiento` | Levantar | listo |
+| A15 | `POST` | `/admin/sanciones/{codigo}/segunda-aprobacion` | Segunda aprobación | listo |
+| A15 | `POST` | `/admin/sanciones/{codigo}/rechazo` | Rechazar la expulsión pedida | listo |
+| A15 | `POST` | `/admin/apelaciones/{codigo}/confirmacion` | Confirmar la sanción apelada | listo |
+| A15 | `POST` | `/admin/apelaciones/{codigo}/levantamiento` | Levantar la sanción apelada | listo |
+| A15 | `POST` | `/admin/apelaciones/{codigo}/cambio` | Cambiar la sanción apelada | listo |
+| C30 | `GET` | `/asistente/presentacion` | Presentación fija y chips de inicio | listo |
+| C30 | `POST` | `/asistente/conversaciones` | Conversación nueva | listo |
+| C30 | `GET` | `/asistente/conversaciones` | Tus conversaciones | listo |
+| C30 | `GET` | `/asistente/conversaciones/{conversacion_id}` | Hilo | listo |
+| R27 | `DELETE` | `/asistente/conversaciones/{conversacion_id}` | Borrar conversación | listo |
+| C30 | `POST` | `/asistente/conversaciones/{conversacion_id}/mensajes` | Preguntar (JSON o SSE) | listo |
+| C30 | `POST` | `/asistente/mensajes/{mensaje_id}/reporte` | Reportar una respuesta | listo |
+| C30 | `POST` | `/asistente/mensajes/{mensaje_id}/valoracion` | Me sirvió / no me sirvió | listo |
+| C30 | `POST` | `/asistente/pausa` | Sí, por hoy no | listo |
+| C31 | `GET` | `/asistente/acciones/{accion_id}` | Estado de una propuesta | listo |
+| C31 | `POST` | `/asistente/acciones/{accion_id}/confirmacion` | Sí, reservar / Sí, cambiar | listo |
+| C31 | `POST` | `/asistente/acciones/{accion_id}/cancelacion` | Cambiar número / Cancelar | listo |
+| R27 | `POST` | `/asistente/acciones/{accion_id}/deshacer` | Deshacer la descripción | listo |
+| R23 | `POST` | `/asistente/sugerencias-respuesta` | Respuestas sugeridas | listo |
+| R28 | `POST` | `/asistente/respuestas-automaticas/reporte` | Reportar una respuesta automática | listo |
+| R28 | `GET` | `/rifador/respuestas-automaticas` | Rifas en venta con automáticas | listo |
+| R28 | `GET` | `/rifador/rifas/{codigo}/respuestas-automaticas` | Configuración por rifa | listo |
+| R28 | `PUT` | `/rifador/rifas/{codigo}/respuestas-automaticas` | Guardar configuración | listo |
+| R28 | `GET` | `/rifador/rifas/{codigo}/respuestas-automaticas/registro` | Registro de lo respondido | listo |
+| Ensayo | `POST` | `/ensayo/asistente/mensaje-comprador` | Sustituto de la mensajería | listo |
+| A16 | `GET` | `/admin/asistente/casos` | Cola | listo |
+| A16 | `GET` | `/admin/asistente/casos/{codigo}` | Detalle | listo |
+| A16 | `POST` | `/admin/asistente/casos/{codigo}/toma` | Tomar | listo |
+| A16 | `POST` | `/admin/asistente/casos/{codigo}/correccion` | Guardar corrección | listo |
+| A16 | `POST` | `/admin/asistente/casos/{codigo}/escalamiento` | Escalar | listo |
+| A16 | `POST` | `/admin/asistente/casos/{codigo}/cierre` | Sin cambios | listo |
+| A16 | `GET` | `/admin/asistente/consumo` | Consumo por usuario | listo |
+| A16 | `PUT` | `/admin/asistente/consumo/{usuario_id}/limite` | Cambiar límite | listo |
+| A4 | `GET` | `/admin/asistente/riesgo/rifas` | Señal de riesgo (lote) | listo |
+| A4 | `GET` | `/admin/asistente/riesgo/rifas/{codigo}` | Señal de riesgo de una rifa | listo |
+| A13 | `POST` | `/admin/asistente/riesgo/contenido` | Revisión previa de un video | listo |
 
 ## Convenciones del contrato
 

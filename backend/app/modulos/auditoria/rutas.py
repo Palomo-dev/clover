@@ -149,9 +149,14 @@ class PedidoExportacion(BaseModel):
 
 @router.post(
     "/exportaciones",
-    summary="Exportar la bitácora en CSV; deja el registro «bitacora.exportada» (A10, A12)",
+    summary="Exportar la bitácora en CSV (o PDF si soporte_control está activo); deja «bitacora.exportada» (A10, A12)",
     response_class=Response,
-    responses={200: {"content": {"text/csv": {}}, "description": "Archivo CSV (UTF-8)"}},
+    responses={
+        200: {
+            "content": {"text/csv": {}, "application/pdf": {}},
+            "description": "Archivo CSV (UTF-8) o PDF con marca de agua y huella",
+        }
+    },
 )
 def exportar(
     cuerpo: PedidoExportacion,
@@ -159,6 +164,14 @@ def exportar(
     db: Session = Depends(obtener_db),
 ) -> Response:
     f = consultas.Filtros(desde=cuerpo.desde, hasta=cuerpo.hasta, **cuerpo.filtros.model_dump())
+    extra = consultas.formato_extra(cuerpo.formato)
+    if extra is not None:
+        datos, filas = extra.generar(db, f, actor)
+        return Response(
+            content=datos,
+            media_type=extra.tipo_contenido,
+            headers={"Content-Disposition": f'attachment; filename="{extra.nombre_archivo}"', "X-Filas": str(filas)},
+        )
     contenido, filas = consultas.exportar_csv(db, f, actor, cuerpo.formato)
     return Response(
         content=contenido.encode("utf-8"),

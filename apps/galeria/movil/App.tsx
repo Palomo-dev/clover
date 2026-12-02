@@ -9,6 +9,7 @@ import { Botones, Formularios, Tipografia } from "./pantallas/Basicos";
 import { Avisos, Conversacion, Estados, Perfiles } from "./pantallas/Conversacion";
 import { Navegacion } from "./pantallas/Navegacion";
 import { Boletos, GarantiasYEtiquetas, Numeros, Tarjetas, Videos } from "./pantallas/Rifas";
+import { Insignia } from "./pantallas/Insignia";
 
 const SECCIONES: { clave: string; nombre: string; vista: () => ReactNode }[] = [
   { clave: "tipografia", nombre: "Tipografía", vista: Tipografia },
@@ -17,6 +18,7 @@ const SECCIONES: { clave: string; nombre: string; vista: () => ReactNode }[] = [
   { clave: "navegacion", nombre: "Navegación", vista: Navegacion },
   { clave: "tarjetas", nombre: "Tarjetas", vista: Tarjetas },
   { clave: "garantias", nombre: "Garantías", vista: GarantiasYEtiquetas },
+  { clave: "insignia", nombre: "Insignia", vista: Insignia },
   { clave: "numeros", nombre: "Números", vista: Numeros },
   { clave: "boleto", nombre: "Boleto", vista: Boletos },
   { clave: "video", nombre: "Video", vista: Videos },

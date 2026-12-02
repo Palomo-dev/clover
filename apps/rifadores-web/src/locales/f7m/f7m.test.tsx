@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AVISOS_CHAT, crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { Bandeja } from './bandeja';
+import { ChatCanal } from './canal';
 import { ChatComprador } from './conversacion';
 import { PantallaGrupos } from './grupos';
 import { PantallaPreguntas } from './preguntas';
@@ -52,6 +53,18 @@ describe('R22 · bandeja', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Canales' }));
     expect(screen.queryByText('laura.r')).toBeNull();
     expect(screen.getByText('Moto Yamaha MT-03 2027 · Canal')).toBeTruthy();
+  });
+});
+
+describe('R25 · canal: insignia de rifador verificado', () => {
+  it('sola junto al nombre: el sello con nombre accesible «Rifador verificado»', async () => {
+    const repo = crearRepositorioEjemplo();
+    const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-canal');
+    if (!conv) throw new Error('Falta CV-canal en los datos de ejemplo');
+    conRepo(<ChatCanal conv={conv} alCambiar={() => undefined} />, repo);
+    const insignias = await screen.findAllByRole('img', { name: 'Rifador verificado' });
+    expect(insignias.length).toBeGreaterThan(0);
+    expect(insignias.every((i) => i.classList.contains('cl-insignia-verificado'))).toBe(true);
   });
 });
 

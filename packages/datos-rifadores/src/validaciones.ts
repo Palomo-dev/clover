@@ -140,17 +140,31 @@ export function ocultarContactos(texto: string): TextoFiltrado {
 
 // ---------------------------------------------------------------- Archivos
 
-/** Tipos y tamaño máximo por propósito, los mismos que valida `POST /archivos` (por los bytes). */
+/**
+ * Tipos y tamaño máximo por propósito. Coljuegos 2025 (A-13, RQ-146): los documentos van **solo en PDF**
+ * (evidencias, póliza, certificados, acta y declaración jurada); fotos e identidad siguen como imagen.
+ * La API revisa otra vez por los bytes.
+ */
 export const LIMITES_ARCHIVO: Record<PropositoArchivo, { tipos: readonly string[]; mb: number }> = {
   foto_premio: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
   foto_perfil: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  foto_entrega: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
   video_premio: { tipos: ['MOV', 'MP4'], mb: 100 },
-  evidencia: { tipos: ['JPG', 'PDF', 'PNG'], mb: 10 },
-  poliza: { tipos: ['JPG', 'PDF', 'PNG'], mb: 10 },
-  certificado_camara: { tipos: ['JPG', 'PDF', 'PNG'], mb: 10 },
-  certificacion_bancaria: { tipos: ['JPG', 'PDF', 'PNG'], mb: 10 },
+  evidencia: { tipos: ['PDF'], mb: 10 },
+  poliza: { tipos: ['PDF'], mb: 10 },
+  certificado_camara: { tipos: ['PDF'], mb: 10 },
+  certificacion_bancaria: { tipos: ['PDF'], mb: 10 },
+  acta_entrega: { tipos: ['PDF'], mb: 10 },
+  declaracion_jurada: { tipos: ['PDF'], mb: 10 },
   identidad: { tipos: ['JPG', 'PNG'], mb: 10 },
 };
+
+/** «Solo PDF, hasta 10 MB.» / «JPG, PNG o WEBP, hasta 10 MB.»: lo que se dice antes de subir. */
+export function textoArchivosPermitidos(proposito: PropositoArchivo): string {
+  const l = LIMITES_ARCHIVO[proposito];
+  const tipos = l.tipos.length === 1 ? `Solo ${l.tipos[0] ?? ''}` : enumerar([...l.tipos]);
+  return `${tipos}, hasta ${l.mb} MB.`;
+}
 
 const EXTENSION: Record<string, string> = {
   jpg: 'JPG', jpeg: 'JPG', png: 'PNG', webp: 'WEBP', pdf: 'PDF', mp4: 'MP4', mov: 'MOV',

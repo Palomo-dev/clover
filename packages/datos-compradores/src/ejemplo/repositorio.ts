@@ -11,18 +11,32 @@ import {
   type ElementoDescubrir,
   type FiltroPreguntas,
   type FiltroRifas,
+  type OpcionesLectura,
   type OpcionesPago,
+  type OpcionesReserva,
+  type OpcionesVerificacion,
   type RangoNumeros,
   type TamanoRifa,
   type RepositorioCompradores,
 } from '../repositorio';
 import type {
+  ArchivoSubido,
   Boleto,
+  Departamento,
+  FuenteLectura,
+  EstadoColjuegos,
+  EstadoRegistro,
+  ImagenDocumento,
+  ParametrosCompra,
   Categoria,
   Comprador,
   ConteosRifa,
   Conversacion,
   DatosCuenta,
+  DatosJugador,
+  Genero,
+  LecturaDocumento,
+  Ubicacion,
   EstadoNumero,
   EventoLinea,
   FechaISO,
@@ -49,6 +63,20 @@ import type {
 import { cantidad, fecha, miles, numeroBoleto, partesColombia } from '../logica/formato';
 import { AVISO_TARJETA, filtrarMensaje, pareceEnlace, pareceTarjeta, pareceTelefono } from '../logica/chat';
 import { MAXIMO_NUMEROS, venceReserva, ventasAbiertas } from '../logica/reserva';
+import { hashBoleto } from '../logica/hash';
+import { conTextos, parametrosNorma } from '../logica/parametros';
+import { documentoQueVence,
+  edadEn,
+  estadoRegistroDe,
+  filtrarMunicipios,
+  hayErrores,
+  lugarDe,
+  municipioMasCercano,
+  soloMunicipio,
+  validarDatosJugador,
+} from '../logica/registro';
+import { municipioPorCodigo, municipios as municipiosEjemplo } from './municipios';
+import { crearTransparenciaEjemplo, type OpcionesTransparenciaEjemplo } from './transparencia';
 import {
   formatoCelular,
   limpiarCelular,
@@ -99,6 +127,101 @@ export interface OpcionesEjemplo {
   sesionIniciada?: boolean;
   /** Para mostrar C8: la pasarela simulada rechaza todos los pagos. */
   pagoRechazado?: boolean;
+  /**
+   * Registro del jugador (§3.3.2.1). Por defecto Laura ya lo hizo y lo confirmó el 30/11/2026.
+   * - `registroPendiente`: Laura todavía no tiene el registro (como una cuenta nueva).
+   * - `registroVencido`: lo confirmó el 20/11/2025: `requiereConfirmacion` es true (pantalla corta de confirmación).
+   */
+  registroPendiente?: boolean;
+  registroVencido?: boolean;
+  /** Resultado del lector simulado cuando `leerDocumento` no trae `simular`. Por defecto, `completa`. */
+  lecturaDocumento?: NonNullable<OpcionesLectura['simular']>;
+  /**
+   * `pagar` falla con `registro_incompleto` si no hay registro y con `registro_por_actualizar` si la confirmación
+   * venció (en la API lo exige el backend).
+   */
+  exigirRegistro?: boolean;
+  /**
+   * Sesión única (A-06): la próxima llamada con sesión falla una vez con `sesion_reemplazada` («abriste Clover en
+   * otro dispositivo»), la sesión se cierra y se llama `alPerderSesion('reemplazada')`.
+   */
+  sesionReemplazada?: boolean;
+  /** Como en la API: se llama cuando la sesión se pierde (`sesionReemplazada`). */
+  alPerderSesion?: (motivo: 'reemplazada' | 'vencida') => void;
+  /**
+   * Interruptor de ventas (A-14): `true` o `{ motivo }` suspende todas las rifas; con `rifas`, solo esas.
+   * Reservar y pagar fallan con `ventas_suspendidas`.
+   */
+  ventasSuspendidas?: boolean | { motivo?: string; rifas?: Id[] };
+  /** Cambia parámetros de la norma (`parametros()`), p. ej. `{ reservaMinutos: 15 }`. */
+  parametros?: Partial<Omit<ParametrosCompra, 'textos'>>;
+  /**
+   * Transparencia del sorteo (TC1–TC5): fuerza el estado del sello, el resultado del verificador o el escenario del
+   * sorteo con número aleatorio, y el guion del sorteo en vivo. Ver `OpcionesTransparenciaEjemplo`.
+   */
+  transparencia?: OpcionesTransparenciaEjemplo;
+}
+
+const MENSAJE_SESION_REEMPLAZADA =
+  'Abriste Clover en otro dispositivo y cerramos esta sesión. Ingresa de nuevo para seguir aquí.';
+const MENSAJE_VENTAS_SUSPENDIDAS = 'Las ventas están suspendidas por ahora. Tus boletos comprados siguen vigentes.';
+
+/** Datos de la norma de Laura (su cédula termina en 4821, como en `comprador.documentoTerminaEn`). */
+function datosLaura(): DatosJugador {
+  const medellin = municipioPorCodigo('05001');
+  if (!medellin) throw new Error('Falta Medellín en la lista de municipios.');
+  return {
+    tipoIdentificacion: 'CC',
+    numeroIdentificacion: '1036654821',
+    primerNombre: 'Laura',
+    segundoNombre: 'Marcela',
+    primerApellido: 'Restrepo',
+    segundoApellido: 'Gómez',
+    genero: 'femenino',
+    fechaNacimiento: '1994-03-17',
+    lugarNacimiento: lugarDe(medellin),
+    fechaExpedicion: '2012-03-27',
+    lugarExpedicion: lugarDe(medellin),
+    correo: 'laura@ejemplo.com',
+    celular: '300 000 0000',
+    municipio: soloMunicipio(medellin),
+    direccion: 'Calle 00 # 00-00, apto. 000',
+    autorizaDatos: true,
+  };
+}
+
+/** Confirmación de los datos de Laura: el 30/11/2026, antes de su primera compra; vencida, el 20/11/2025. */
+const CONFIRMADO_LAURA = '2026-11-30T10:05:00-05:00';
+const CONFIRMADO_VENCIDO = '2025-11-20T10:05:00-05:00';
+
+const MENSAJE_ILEGIBLE =
+  'No pudimos leer tu cédula. Toma la foto con buena luz, sin reflejos y con la cédula completa dentro del marco.';
+
+/** Campos de `DatosJugador` que pide la norma (los que faltan en un registro sin hacer). */
+const CAMPOS_OBLIGATORIOS: readonly (keyof DatosJugador)[] = [
+  'tipoIdentificacion',
+  'numeroIdentificacion',
+  'primerNombre',
+  'primerApellido',
+  'genero',
+  'fechaNacimiento',
+  'lugarNacimiento',
+  'fechaExpedicion',
+  'lugarExpedicion',
+  'correo',
+  'celular',
+  'municipio',
+];
+
+/** Nombre y tamaño de lo que la app pase como declaración (referencia, URI, Blob o `{nombre, tamano}`). */
+function archivoSubido(archivo: string | ArchivoSubido | ImagenDocumento): ArchivoSubido {
+  if (typeof archivo === 'string') return { nombre: archivo.split(/[\\/]/).pop() ?? archivo, tamano: 0 };
+  if (typeof Blob !== 'undefined' && archivo instanceof Blob) {
+    return { nombre: (archivo as Blob & { name?: string }).name ?? 'declaracion-jurada.pdf', tamano: archivo.size };
+  }
+  if ('uri' in archivo) return { nombre: archivo.nombre ?? archivo.uri.split(/[\\/]/).pop() ?? archivo.uri, tamano: 0 };
+  const a = archivo as ArchivoSubido;
+  return { nombre: a.nombre, tamano: a.tamano, ...(a.referencia ? { referencia: a.referencia } : {}) };
 }
 
 /** Código que acepta la verificación simulada (C5). */
@@ -111,6 +234,9 @@ interface ReservaInterna extends Reserva {
   estado: EstadoReserva;
   /** Si ya es de la cuenta. Una reserva hecha sin sesión queda sin dueño hasta `asociarReserva`. */
   conDueno: boolean;
+  /** Ubicación al reservar y al pagar (RQ-109). En ejemplo no se exige. */
+  ubicacion?: Ubicacion;
+  ubicacionPago?: Ubicacion;
 }
 
 /** Tramos de `FiltroRifas.tamano`, por cantidad de boletos (extremos incluidos). */
@@ -214,14 +340,31 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   const pagoRechazado = opciones.pagoRechazado ?? false;
 
   // Estado en memoria, clonado para que cada instancia sea independiente.
+  const suspension = opciones.ventasSuspendidas;
+  const rifasIniciales = clonar(rifasEjemplo).map((r) => {
+    const suspendida =
+      suspension === true || (typeof suspension === 'object' && (!suspension.rifas || suspension.rifas.includes(r.id)));
+    if (suspendida) {
+      const motivo = typeof suspension === 'object' ? suspension.motivo : undefined;
+      r.ventasSuspendidas = motivo ? { motivo } : {};
+    }
+    return r;
+  });
+  /** Hash del boleto (A-09): determinista, con los datos del boleto y del sorteo. */
+  const conHash = (b: Boleto): Boleto => {
+    const rifa = rifasIniciales.find((r) => r.id === b.rifaId);
+    return { ...b, hashBoleto: hashBoleto(b, rifa ? { loteria: rifa.loteria, fechaSorteo: rifa.fechaSorteo, autorizacion: rifa.garantias.autorizacion } : undefined) };
+  };
+  let reemplazoPendiente = opciones.sesionReemplazada ?? false;
+
   const e = {
     sesion: opciones.sesionIniciada ?? true,
     comprador: clonar(compradorEjemplo) as Comprador,
-    rifas: clonar(rifasEjemplo),
+    rifas: rifasIniciales,
     rifadores: clonar(rifadoresEjemplo),
     rifasPasadas: clonar(rifasPasadasEjemplo),
     videos: clonar(videosEjemplo),
-    boletos: clonar(boletosEjemplo),
+    boletos: clonar(boletosEjemplo).map(conHash),
     reclamos: clonar(reclamosEjemplo),
     preguntas: clonar(preguntasEjemplo),
     perfiles: clonar(perfilesEjemplo),
@@ -240,6 +383,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     siguienteReclamo: 47,
     /** Cambio de correo o celular esperando el código (C16). */
     contactoPendiente: null as { canal: 'correo' | 'celular'; destino: string } | null,
+    /** Registro del jugador (§3.3.2.1) y su última confirmación. */
+    jugador: (opciones.registroPendiente ? undefined : datosLaura()) as DatosJugador | undefined,
+    confirmadoEn: (opciones.registroPendiente
+      ? undefined
+      : opciones.registroVencido
+        ? CONFIRMADO_VENCIDO
+        : CONFIRMADO_LAURA) as FechaISO | undefined,
+    lecturas: 0,
   };
 
   /** Versión de la disponibilidad de cada rifa: cambia con cada reserva, pago o liberación. */
@@ -255,8 +406,41 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
   const siguienteId = (prefijo: string) => `${prefijo}-${++e.contador}`;
 
+  /** Sesión única simulada: si toca, cierra la sesión y avisa (una sola vez). */
+  function reemplazarSiToca(): boolean {
+    if (!reemplazoPendiente || !e.sesion) return false;
+    reemplazoPendiente = false;
+    e.sesion = false;
+    try {
+      opciones.alPerderSesion?.('reemplazada');
+    } catch {
+      // El aviso no cambia el error.
+    }
+    return true;
+  }
+
   function exigirSesion(): void {
+    if (reemplazarSiToca()) throw new ErrorDatos('sesion_reemplazada', MENSAJE_SESION_REEMPLAZADA);
     if (!e.sesion) throw new ErrorDatos('sin_sesion', 'Inicia sesión para continuar.');
+  }
+
+  function exigirVentasActivas(rifa: Rifa, numeros: string[]): void {
+    if (rifa.ventasSuspendidas) {
+      throw new ErrorDatos('ventas_suspendidas', MENSAJE_VENTAS_SUSPENDIDAS, {
+        numeros,
+        ...(rifa.ventasSuspendidas.motivo ? { motivo: rifa.ventasSuspendidas.motivo } : {}),
+      });
+    }
+  }
+
+  /** Estado de la norma de un número (A-10): D, R, V; al cierre, N; el ganador, G. */
+  function normaDe(rifa: Rifa, numero: string, estado: EstadoNumero): EstadoColjuegos | undefined {
+    if (rifa.resultado?.numeroGanador === numero) return 'G';
+    if (estado === 'vendido') return 'V';
+    if (estado === 'tuyo') return e.boletos.some((b) => b.rifaId === rifa.id && b.numero === numero) ? 'V' : 'R';
+    const cerrada = rifa.estado !== 'en_venta' || !ventasAbiertas(rifa.cierreVentas, ahora());
+    if (cerrada) return 'N';
+    return estado === 'reservado' ? 'R' : 'D';
   }
 
   function buscarRifa(id: Id): Rifa {
@@ -324,9 +508,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   function conteosDe(rifa: Rifa): ConteosRifa {
     const disponibles = Math.max(0, rifa.cantidadBoletos - rifa.vendidos - rifa.reservados);
     return {
+      ...(rifa.ventasSuspendidas ? { ventasSuspendidas: clonar(rifa.ventasSuspendidas) } : {}),
       rifaId: rifa.id,
       estado: rifa.estado,
-      ventasAbiertas: rifa.estado === 'en_venta' && ventasAbiertas(rifa.cierreVentas, ahora()),
+      ventasAbiertas: rifa.estado === 'en_venta' && !rifa.ventasSuspendidas && ventasAbiertas(rifa.cierreVentas, ahora()),
       emitidos: rifa.cantidadBoletos,
       disponibles,
       reservados: rifa.reservados,
@@ -500,8 +685,84 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   }
 
   function sinReserva(r: ReservaInterna): Reserva {
-    const { estado: _estado, conDueno: _conDueno, ...reserva } = r;
+    const { estado: _estado, conDueno: _conDueno, ubicacion: _u, ubicacionPago: _up, ...reserva } = r;
     return clonar(reserva);
+  }
+
+  // --- Registro del jugador ----------------------------------------------------
+
+  /** Estado del registro, con lo mismo que trae la API: qué falta, si puede comprar y cuántos días quedan. */
+  const estadoRegistro = (): EstadoRegistro => {
+    const base = clonar(estadoRegistroDe(e.jugador, e.confirmadoEn, ahora()));
+    const estado: EstadoRegistro = {
+      ...base,
+      faltan: e.jugador ? [] : [...CAMPOS_OBLIGATORIOS],
+      puedeComprar: base.completo && !base.requiereConfirmacion,
+      correoCuenta: e.comprador.correo,
+    };
+    if (base.vence) estado.diasParaActualizar = Math.max(0, Math.floor((Date.parse(base.vence) - ahora().getTime()) / 86_400_000));
+    return estado;
+  };
+
+  /** Lo que «dice la cédula»: los datos guardados o, si no hay, una persona de ejemplo con el nombre de la cuenta. */
+  function personaDeLaCedula(): DatosJugador {
+    if (e.jugador) return clonar(e.jugador);
+    const [primerNombre = 'Andrea', ...otrosNombres] = e.comprador.nombre.trim().split(/\s+/);
+    const [primerApellido = 'Gómez', ...otrosApellidos] = e.comprador.apellido.trim().split(/\s+/);
+    const bogota = municipioPorCodigo('11001');
+    if (!bogota) throw new Error('Falta Bogotá en la lista de municipios.');
+    const terminacion = e.comprador.documentoTerminaEn.replace(/\D/g, '').padStart(4, '0').slice(-4);
+    const genero: Genero = /a$/i.test(primerNombre) ? 'femenino' : 'masculino';
+    return {
+      tipoIdentificacion: 'CC',
+      numeroIdentificacion: `101978${terminacion}`,
+      primerNombre,
+      ...(otrosNombres.length ? { segundoNombre: otrosNombres.join(' ') } : {}),
+      primerApellido,
+      ...(otrosApellidos.length ? { segundoApellido: otrosApellidos.join(' ') } : {}),
+      genero,
+      fechaNacimiento: '1990-06-12',
+      lugarNacimiento: lugarDe(bogota),
+      fechaExpedicion: '2008-06-20',
+      lugarExpedicion: lugarDe(bogota),
+      correo: e.comprador.correo,
+      celular: e.comprador.celular,
+      municipio: soloMunicipio(bogota),
+      autorizaDatos: false,
+    };
+  }
+
+  /** Lector simulado: `completa` lee todo con confianza alta; `parcial` deja tres campos por revisar. */
+  function lecturaSimulada(p: DatosJugador, modo: 'completa' | 'parcial'): LecturaDocumento {
+    const alto = <T>(valor: T | undefined, confianza: number) => ({
+      valor: valor ?? null,
+      confianza,
+      fuente: (valor === undefined ? 'no_leido' : confianza >= 0.97 ? 'codigo_barras' : 'texto_impreso') as FuenteLectura,
+    });
+    const lectura: LecturaDocumento = {
+      tipoIdentificacion: alto(p.tipoIdentificacion, 0.99),
+      numeroIdentificacion: alto(p.numeroIdentificacion, 0.98),
+      primerNombre: alto(p.primerNombre, 0.97),
+      segundoNombre: alto(p.segundoNombre, 0.95),
+      primerApellido: alto(p.primerApellido, 0.97),
+      segundoApellido: alto(p.segundoApellido, 0.95),
+      genero: alto(p.genero, 0.96),
+      fechaNacimiento: alto(p.fechaNacimiento, 0.96),
+      lugarNacimiento: alto(p.lugarNacimiento, 0.91),
+      fechaExpedicion: alto(p.fechaExpedicion, 0.94),
+      lugarExpedicion: alto(p.lugarExpedicion, 0.9),
+      vencimientoDocumento: alto(documentoQueVence(p.tipoIdentificacion) ? p.vencimientoDocumento : undefined, 0.99),
+      referencia: `ARC-${(9000 + ++e.lecturas).toString().padStart(7, '0')}`,
+      lecturaId: `lectura-${e.lecturas}`,
+      seBorraEn: isoColombia(new Date(ahora().getTime() + 30 * 60_000)),
+    };
+    if (modo === 'parcial') {
+      // Reflejo sobre el reverso: no se lee el lugar de expedición y la fecha queda dudosa.
+      lectura.lugarExpedicion = { valor: null, confianza: 0.2, fuente: 'no_leido' };
+      lectura.fechaExpedicion = { valor: p.fechaExpedicion, confianza: 0.62, fuente: 'texto_impreso' };
+      lectura.segundoApellido = { valor: p.segundoApellido ?? null, confianza: 0.48, fuente: 'texto_impreso' };
+    }
+    return lectura;
   }
 
   // --- Línea de tiempo ---------------------------------------------------------
@@ -589,13 +850,28 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
   // -------------------------------------------------------------------------
 
+  /** Transparencia del sorteo (TC1–TC5): sello, verificador con prueba, sorteo con número aleatorio y en vivo. */
+  const { comprobacionPorCodigo, ...transparencia } = crearTransparenciaEjemplo({
+    ahora,
+    pausa,
+    haySesion: () => e.sesion,
+    exigirSesion,
+    boletos: () => e.boletos,
+    rifa: (id) => e.rifas.find((r) => r.id === id),
+    rifador: (id) => e.rifadores.find((r) => r.id === id),
+    comprador: () => e.comprador,
+    opciones: opciones.transparencia ?? {},
+  });
+
   const repo: RepositorioCompradores = {
     modo: 'ejemplo',
+    ...transparencia,
 
     // Sesión y cuenta ---------------------------------------------------------
 
     async sesion() {
       await pausa();
+      reemplazarSiToca();
       return e.sesion ? clonar(e.comprador) : null;
     },
 
@@ -603,7 +879,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
       const error = validarContacto(contacto);
       if (error) throw new ErrorDatos('desconocido', error);
-      return { enviadoA: tipoContacto(contacto) === 'celular' ? formatoCelular(contacto) : contacto.trim() };
+      // Como la API de ensayo: el código sirve 10 minutos y se puede pedir otro al minuto.
+      const t = ahora().getTime();
+      return {
+        enviadoA: tipoContacto(contacto) === 'celular' ? formatoCelular(contacto) : contacto.trim(),
+        expiraEn: new Date(t + 10 * 60 * 1000).toISOString(),
+        reenviarDesde: new Date(t + 60 * 1000).toISOString(),
+      };
     },
 
     async verificarCodigo(contacto, codigo) {
@@ -639,6 +921,9 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         ...(tipo === 'correo' ? { correo: datos.contacto.trim() } : {}),
         ...(tipo === 'celular' ? { celular: formatoCelular(datos.contacto) } : {}),
       };
+      // Cuenta nueva: todavía no tiene el registro del jugador (§3.3.2.1).
+      e.jugador = undefined;
+      e.confirmadoEn = undefined;
       e.sesion = true;
       return clonar(e.comprador);
     },
@@ -972,7 +1257,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       }
       const estado = lectorDe(rifa);
       const celdas: Numero[] = [];
-      for (let i = r.desde; i <= r.hasta; i++) celdas.push({ numero: numeroBoleto(i, rifa.cifras), estado: estado(i) });
+      for (let i = r.desde; i <= r.hasta; i++) {
+        const numero = numeroBoleto(i, rifa.cifras);
+        const celda: Numero = { numero, estado: estado(i) };
+        const norma = normaDe(rifa, numero, celda.estado);
+        if (norma) celda.estadoColjuegos = norma;
+        celdas.push(celda);
+      }
       return celdas;
     },
 
@@ -987,7 +1278,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           { numero },
         );
       }
-      return { numero: numeroBoleto(indice, rifa.cifras), estado: lectorDe(rifa)(indice) };
+      const celda: Numero = { numero: numeroBoleto(indice, rifa.cifras), estado: lectorDe(rifa)(indice) };
+      const norma = normaDe(rifa, celda.numero, celda.estado);
+      if (norma) celda.estadoColjuegos = norma;
+      return celda;
     },
 
     async alAzar(rifaId, cantidadPedida, excluir = []) {
@@ -1031,10 +1325,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       };
     },
 
-    async reservar(rifaId, numeros) {
+    async reservar(rifaId, numeros, opcionesReserva: OpcionesReserva = {}) {
       await pausa();
       const rifa = buscarRifa(rifaId);
       const pedidos = [...new Set(numeros.map((n) => numeroBoleto(n, rifa.cifras)))].sort();
+      exigirVentasActivas(rifa, pedidos);
       if (rifa.estado !== 'en_venta' || !ventasAbiertas(rifa.cierreVentas, ahora())) {
         throw new ErrorDatos('no_disponible', 'Las ventas de esta rifa están cerradas.', { numeros: pedidos });
       }
@@ -1069,6 +1364,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         total: rifa.precioBoleto * pedidos.length,
         estado: 'activa',
         conDueno: e.sesion,
+        ...(opcionesReserva.ubicacion ? { ubicacion: clonar(opcionesReserva.ubicacion) } : {}),
       };
       e.reservas.set(reserva.id, reserva);
       rifa.reservados += pedidos.length;
@@ -1117,8 +1413,23 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (!r) throw new ErrorDatos('no_encontrado', 'No encontramos esa reserva.');
       if (r.estado === 'vencida') return { estado: 'reserva_vencida' };
       if (r.estado !== 'activa') throw new ErrorDatos('no_encontrado', 'Esta reserva ya no está activa.');
+      if (opciones.exigirRegistro && !e.jugador) {
+        throw new ErrorDatos('registro_incompleto', 'Antes de tu primera compra completa tu registro.', {
+          faltan: [...CAMPOS_OBLIGATORIOS],
+          pantalla: 'registro_jugador',
+        });
+      }
+      if (opciones.exigirRegistro && estadoRegistro().requiereConfirmacion) {
+        throw new ErrorDatos(
+          'registro_por_actualizar',
+          'Han pasado 12 meses desde que confirmaste tus datos. Revísalos para seguir comprando.',
+          { pantalla: 'registro_jugador' },
+        );
+      }
+      exigirVentasActivas(buscarRifa(r.rifaId), r.numeros);
       // Como en la API: pagar una reserva hecha sin sesión la deja a nombre de quien paga.
       r.conDueno = true;
+      if (opcionesPago.ubicacion) r.ubicacionPago = clonar(opcionesPago.ubicacion);
       const rifa = buscarRifa(r.rifaId);
       if (pagoRechazado || opcionesPago.simularRechazo) {
         // C8: la pasarela rechazó el pago; no hubo cobro y los números quedan libres.
@@ -1130,7 +1441,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
       const compradoEn = isoColombia(ahora());
       const nuevos: Boleto[] = r.numeros.map((numero) => {
-        const boleto: Boleto = {
+        const boleto: Boleto = conHash({
           id: `b-${rifa.id}-${numero}`,
           rifaId: rifa.id,
           numero,
@@ -1139,7 +1450,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           valor: rifa.precioBoleto,
           codigo: codigoBoleto(rifa.id, numero),
           estado: 'en_venta',
-        };
+        });
         e.boletos.unshift(boleto);
         return boleto;
       });
@@ -1177,20 +1488,46 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(rifa.resultado);
     },
 
+    async premios() {
+      await pausa();
+      exigirSesion();
+      return clonar(e.reclamos);
+    },
+
     async reclamo(boletoId) {
       await pausa();
       exigirSesion();
       return clonar(buscarReclamo(boletoId));
     },
 
-    async enviarVerificacion(boletoId, archivos) {
+    async enviarVerificacion(boletoId, archivos, opcionesVerificacion: OpcionesVerificacion = {}) {
       await pausa();
       exigirSesion();
       const r = buscarReclamo(boletoId);
+      if (opcionesVerificacion.biometriaAutorizada === false) {
+        // Sin autorización biométrica: se verifica en persona el día de la entrega.
+        r.modalidadIdentidad = 'en_persona';
+        r.pasos.identidad = 'hecho';
+        r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
+        return clonar(r);
+      }
       if (archivos.cedula.length < 2 || !archivos.selfie) {
         throw new ErrorDatos('desconocido', 'Faltan fotos: la cédula por ambas caras y la selfie.');
       }
-      r.pasos.identidad = 'en_revision';
+      const escenario = opcionesVerificacion.simular ?? 'en_revision';
+      if (escenario === 'rechazada' || escenario === 'no_coincide') {
+        const intento = (r.rechazo?.intento ?? 0) + 1;
+        r.pasos.identidad = 'rechazado';
+        r.rechazo = {
+          motivo: escenario === 'rechazada' ? 'La foto del respaldo de la cédula salió borrosa.' : 'La cédula no coincide con el titular del boleto.',
+          ...(escenario === 'rechazada' ? { fotoARepetir: 'cedula_reverso' } : {}),
+          intento,
+          contactoPersona: intento >= 2,
+        };
+        return clonar(r);
+      }
+      delete r.rechazo;
+      r.pasos.identidad = escenario === 'aprobada' ? 'hecho' : 'en_revision';
       r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
       return clonar(r);
     },
@@ -1234,8 +1571,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const r = buscarReclamo(boletoId);
       if (!r.entrega?.acordada) throw new ErrorDatos('no_disponible', 'Disponible cuando acuerden la entrega');
       r.entrega.declaracionSubida = true;
-      r.declaracion =
-        typeof archivo === 'string' ? { nombre: archivo.split(/[\\/]/).pop() ?? archivo, tamano: 0 } : { ...archivo };
+      r.declaracion = archivoSubido(archivo);
       r.pasos.declaracion = 'en_revision';
       return clonar(r);
     },
@@ -1277,6 +1613,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           codigo: encontrado.codigo,
           estado: boleto ? boleto.estado : 'anulado',
           compradoEn: encontrado.compradoEn,
+          ...(boleto ? { estadoColjuegos: boleto.estado === 'ganador' ? ('G' as const) : ('V' as const) } : {}),
         },
         rifa: {
           id: rifa.id,
@@ -1296,6 +1633,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         historial: lineaDe(rifa),
       };
       if (!boleto && anulado) verificacion.anulacion = { fecha: anulado.anuladoEn, motivo: anulado.motivo };
+      if (boleto?.hashBoleto) {
+        // Se recalcula con los datos guardados: coincide si nadie tocó el boleto.
+        verificacion.hash = boleto.hashBoleto;
+        verificacion.hashCoincide = conHash({ ...boleto, hashBoleto: '' }).hashBoleto === boleto.hashBoleto;
+      }
+      // TC2b: el sello público con su prueba (solo boletos vendidos; un anulado no tiene sello).
+      const sello = boleto ? comprobacionPorCodigo(boleto.codigo) : null;
+      if (sello) verificacion.sello = sello;
       return clonar(verificacion);
     },
 
@@ -1537,6 +1882,92 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (respuesta.confirmacion?.accion === 'reservar') respuesta = resolverReserva(respuesta, texto);
       else if (respuesta.boletos) respuesta = boletosActuales(respuesta);
       return respuesta;
+    },
+
+    // Registro del jugador (§3.3.2.1) -------------------------------------------
+
+    async estadoRegistro() {
+      await pausa();
+      exigirSesion();
+      return estadoRegistro();
+    },
+
+    async leerDocumento(imagenes, opcionesLectura = {}) {
+      await pausa();
+      // Sin `exigirSesion`: leer no guarda nada, y una cuenta nueva de C5 todavía no tiene sesión en el ejemplo
+      // (la crea `registrar` con los datos leídos). En la API la sesión ya existe desde el código de C5.
+      if (!imagenes?.frente) throw new ErrorDatos('documento_ilegible', 'Falta la foto del frente de tu cédula.');
+      const modo = opcionesLectura.simular ?? opciones.lecturaDocumento ?? 'completa';
+      if (modo === 'ilegible') throw new ErrorDatos('documento_ilegible', MENSAJE_ILEGIBLE);
+      return lecturaSimulada(personaDeLaCedula(), modo);
+    },
+
+    async departamentos(): Promise<Departamento[]> {
+      await pausa();
+      const porCodigo = new Map<string, Departamento>();
+      for (const m of municipiosEjemplo) {
+        const codigo = m.codigoDane.slice(0, 2);
+        const d = porCodigo.get(codigo) ?? { codigo, nombre: m.departamento, municipios: 0 };
+        d.municipios += 1;
+        porCodigo.set(codigo, d);
+      }
+      return [...porCodigo.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    },
+
+    async parametros() {
+      await pausa();
+      const { textos: _textos, ...norma } = parametrosNorma();
+      const global = suspension === true || (typeof suspension === 'object' && !suspension.rifas);
+      const motivo = typeof suspension === 'object' ? suspension.motivo : undefined;
+      return conTextos({
+        ...norma,
+        ...clonar(opciones.parametros ?? {}),
+        ...(global ? { ventasSuspendidas: motivo ? { motivo } : {} } : {}),
+      });
+    },
+
+    async municipioPorUbicacion(ubicacion) {
+      await pausa();
+      const m = municipioMasCercano(municipiosEjemplo, ubicacion);
+      // Como en la API: la cabecera más cercana es una aproximación que la persona confirma.
+      return m ? { ...soloMunicipio(m), aproximado: true } : null;
+    },
+
+    async buscarMunicipios(texto, opcionesMunicipios = {}) {
+      await pausa();
+      const depto = opcionesMunicipios.departamento;
+      const lista = depto ? municipiosEjemplo.filter((m) => m.codigoDane.startsWith(depto)) : municipiosEjemplo;
+      if (depto && !texto.trim()) return lista.map(soloMunicipio).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      return filtrarMunicipios(lista, texto);
+    },
+
+    async guardarDatosJugador(datos) {
+      await pausa();
+      exigirSesion();
+      const hoy = ahora();
+      const errores = validarDatosJugador(datos, hoy);
+      if (edadEn(datos.fechaNacimiento, hoy) < 18) {
+        throw new ErrorDatos('menor_de_edad', 'Para comprar en Clover debes tener 18 años cumplidos.', { campos: errores });
+      }
+      if (hayErrores(errores)) throw new ErrorDatos('desconocido', 'Revisa los datos marcados.', { campos: errores });
+      const limpio = clonar(datos);
+      limpio.numeroIdentificacion = limpio.numeroIdentificacion.replace(/[\s.]/g, '').toUpperCase();
+      limpio.celular = formatoCelular(limpio.celular);
+      limpio.correo = limpio.correo.trim();
+      if (limpio.tipoIdentificacion !== 'CE') delete limpio.vencimientoDocumento;
+      e.jugador = limpio;
+      e.confirmadoEn = isoColombia(hoy);
+      e.comprador.documentoTerminaEn = limpio.numeroIdentificacion.slice(-4);
+      e.comprador.mayorDeEdad = true;
+      return estadoRegistro();
+    },
+
+    async confirmarDatosVigentes() {
+      await pausa();
+      exigirSesion();
+      if (!e.jugador) throw new ErrorDatos('registro_incompleto', 'Primero completa tu registro.');
+      e.confirmadoEn = isoColombia(ahora());
+      return estadoRegistro();
     },
   };
 

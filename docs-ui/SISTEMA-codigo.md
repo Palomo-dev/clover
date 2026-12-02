@@ -110,7 +110,8 @@ Además: en móvil, `ProveedorClover`, `useTema()`, `useFuentesClover()`, `useRe
 | `BarraPestanas` | `cl-tabbar` | listo | listo | `conjunto="compradores" \| "rifadores"` |
 | `TarjetaRifa` | `cl-rifa`, `cl-rifa--destacada` | listo | listo | |
 | `Etiqueta` | `cl-etiqueta--*` | listo | listo | activa, ganador, exito, pendiente, neutra, alerta, dato |
-| `Verificado` | `cl-verificado` | listo | listo | |
+| `InsigniaVerificado` | nuevo (reemplaza al escudo en `cl-verificado`) | listo | listo | `<InsigniaVerificado tamano={16} />`; tamaños 16, 18, 20, 24 y 40; «Rifador verificado» sola, `decorativo` junto al texto |
+| `Verificado` | `cl-verificado` | listo | listo | insignia + «Verificado» / «Rifador verificado»; `soloIcono` junto a un nombre |
 | `SelloGarantias`, `Garantias` | `cl-sello`, `cl-garantias` | listo | listo | compacto y completo |
 | `BandaEnsayo` | `cl-banda-ensayo` | listo | listo | «Ninguna compra es real» |
 | `LineaResponsable` | `cl-responsable` | listo | listo | «Juega con responsabilidad · +18 · Aplican condiciones» |
@@ -134,6 +135,19 @@ Además: en móvil, `ProveedorClover`, `useTema()`, `useFuentesClover()`, `useRe
 | `MarcoCamara` | nuevo | listo | listo | escáner de QR y foto de documento |
 | `MapaNumeros` | nuevo | listo | listo | mapa mini de números vendidos |
 | `Pasarela` | nuevo | listo | listo | resumen y medio de pago dentro del chat |
+
+## Cambio de marca: insignia de rifador verificado (01/12/2026)
+
+**Este ícono reemplaza al oficial del manual por decisión del usuario del 01/12/2026** (eligió la opción B, «el sello»). El manual de marca y `diseno/` no se tocaron: hay que actualizarlos después.
+
+- Antes: el escudo con chulo (`verificado`, uno de los 8 oficiales), en línea y del color del texto.
+- Ahora: `InsigniaVerificado`, un sello de borde ondulado (ocho ondas, un solo trazo) en Verde Trébol con el chulo en tinta. Es el **único ícono relleno y a dos colores fijos** del sistema: no hereda `currentColor` y se ve igual sobre papel, gris y negativo. Nunca chulo blanco sobre verde (tinta sobre verde: 8,07:1).
+- Dibujo en `@clover/tokens/insignia` (`insigniaVerificado`, `insigniaVerificado16`, `svgInsignia()`); geometría en `packages/tokens/herramientas/sello.py`. A 16 px usa una variante afinada (ondas más hondas, chulo de 2,6) para que se vean ondas y no un círculo.
+- Tamaños: 16 junto a un nombre, 18–24 en listas, cabeceras y garantías, 40 en el perfil.
+- Accesibilidad: sola dice «Rifador verificado»; `decorativo` cuando el texto al lado ya lo dice.
+- Dónde aparece ya: `Verificado` (tarjeta de rifa, ficha, perfil, video), la fila con clave `"rifador"` de `Garantias`, y las props nuevas `verificado` de `Cabecera` (chat) y de `ElementoLista` (lista de mensajes). Para la fila «Insignia de rifador verificado» del perfil público, usa `<InsigniaVerificado tamano={24} decorativo />` junto al texto.
+- Sin cambios: «Premio verificado», «Póliza vigente», «Derechos pagados» y «Autorización» conservan sus íconos de línea; el `SelloGarantias` compacto y el código de verificación del boleto también.
+- El ícono `verificado` (escudo) sigue en el sprite por si el manual lo usa en otro sentido, pero ya no marca al rifador verificado.
 
 ## Decisiones
 

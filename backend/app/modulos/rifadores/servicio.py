@@ -37,6 +37,7 @@ from app.core.config import obtener_settings
 from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Pagina, Paginacion
+from app.core.proveedores import obtener as obtener_interfaz
 from app.core.seguridad import codigo_alfanumerico
 from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Rol, Usuario
@@ -1115,9 +1116,9 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
         ),
         "tareas": tareas,
         "tareas_total": len(tareas),
-        # Contadores de R6/R22. null = el módulo de mensajes o de preguntas aún no existe.
+        # Contadores de R6/R22. null = el módulo de mensajes o de preguntas aún no existe (proveedor sustituto).
         "mensajes_sin_leer": None,
-        "preguntas_sin_responder": None,
+        "preguntas_sin_responder": obtener_interfaz("preguntas").pendientes_rifador(db, perfil.usuario_id),
     }
 
 

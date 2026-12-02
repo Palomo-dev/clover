@@ -10,8 +10,9 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
-import { fecha, hora, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, hora, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
+import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import {
@@ -19,6 +20,8 @@ import {
   ColumnaProceso,
   ErrorZona,
   EsqueletoProceso,
+  SinPremio,
+  esSinPremio,
   Modal,
   Qr,
   VisorCamara,
@@ -43,8 +46,10 @@ export default function PaginaIdentidad() {
   const { boleto: id } = useParams<{ boleto: string }>();
   const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
     async (repo) => {
-      const [actual, reclamo] = await Promise.all([repo.boleto(id), repo.reclamo(id)]);
-      return { actual, reclamo };
+      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
+      const actual = await repo.boleto(id);
+      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
+      return { actual, reclamo: await repo.reclamo(id) };
     },
     [id, conSesion],
   );
@@ -56,7 +61,11 @@ export default function PaginaIdentidad() {
         ) : (
           <>
             <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Verifica tu identidad' }]} />
-            {consulta.estado === 'error' ? (
+            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
+              <div className="cw-f2-zona-error">
+                <SinPremio boletoId={id} />
+              </div>
+            ) : consulta.estado === 'error' ? (
               <div className="cw-f2-zona-error">
                 <ErrorZona titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
               </div>
@@ -106,6 +115,8 @@ function Identidad({
   const [vence, setVence] = useState(() => (demoCel === 'vencido' ? 0 : 600));
   const [smsEnviado, setSmsEnviado] = useState(false);
   const { mostrar, aviso } = useAvisoBreve();
+  // Cuánto se guardan las fotos (`identidad_ganador_retencion_meses`), de los parámetros.
+  const retencion = useParametros()?.textos.retencionIdentidad;
 
   // El QR de un solo uso vence en 10 minutos.
   useEffect(() => {
@@ -443,7 +454,9 @@ function Identidad({
             </Link>
           </div>
           <div className="cw-f2-fila" style={{ marginTop: 16, gap: 4 }}>
-            <p className="cw-f2-ayuda">Guardamos tus fotos cifradas y las borramos 6 meses después de entregado el premio.</p>
+            <p className="cw-f2-ayuda">
+              Guardamos tus fotos cifradas y las borramos {retencion ? `${retencion} después de entregado el premio` : 'después de entregado el premio'}.
+            </p>
             <button className="cl-btn cl-btn--texto cw-f2-boton-ayuda" type="button" onClick={() => setPersona(true)}>
               Prefiero verificarme en persona
             </button>

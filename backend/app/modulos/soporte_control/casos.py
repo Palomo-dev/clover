@@ -81,7 +81,11 @@ ESTADO_LEGIBLE = {
     EstadoCaso.CERRADO_SIN_ACCION: "Cerrado",
     EstadoCaso.RETIRADO: "Cerrado por ti",
 }
-AREA_LEGIBLE = {AreaCaso.OPERACIONES: "Operaciones", AreaCaso.FINANZAS: "Finanzas", AreaCaso.CUMPLIMIENTO: "Cumplimiento"}
+AREA_LEGIBLE = {
+    AreaCaso.OPERACIONES: "Operaciones",
+    AreaCaso.FINANZAS: "Finanzas",
+    AreaCaso.CUMPLIMIENTO: "Cumplimiento",
+}
 CANAL = {PerfilCaso.COMPRADOR: "app_compradores", PerfilCaso.RIFADOR: "app_rifadores", PerfilCaso.PANEL: "panel"}
 
 
@@ -621,9 +625,7 @@ def resolver(
         _exigir_abierto(caso)
         respuesta_limpia = (respuesta or "").strip()
         if resultado == ResultadoCaso.ACCION_TOMADA:
-            respuesta_limpia = _validar_texto(
-                respuesta, RESPUESTA_MIN, MENSAJE_MAX, "respuesta", "RESPUESTA_REQUERIDA"
-            )
+            respuesta_limpia = _validar_texto(respuesta, RESPUESTA_MIN, MENSAJE_MAX, "respuesta", "RESPUESTA_REQUERIDA")
             _cambiar(caso, EstadoCaso.RESUELTO)
         elif resultado == ResultadoCaso.SIN_ACCION:
             motivo = motivos.validar(db, "cerrar_sin_accion", motivo_codigo, motivo_detalle)

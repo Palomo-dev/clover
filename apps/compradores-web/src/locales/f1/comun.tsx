@@ -20,6 +20,7 @@ import {
   type Rifa,
   type Rifador,
 } from '@clover/datos-compradores';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { Icono } from '@/locales';
 
 /** Boletos que quedan libres: total menos vendidos y reservados. */
@@ -42,7 +43,7 @@ export function NombreVerificado({ rifador, className }: { rifador: Rifador; cla
   return (
     <span className={className ?? 'cw-f1-nombre-verif'}>
       {rifador.nombre}
-      {rifador.verificado && <Icono nombre="verificado" etiqueta="Verificado" />}
+      {rifador.verificado && <InsigniaVerificado tamano={16} />}
     </span>
   );
 }
@@ -52,7 +53,7 @@ export function RifadorPie({ rifador, className }: { rifador: Pick<Rifador, 'nom
   return (
     <span className={['cw-f1-rifador-pie', className ?? ''].filter(Boolean).join(' ')}>
       {rifador.nombre}
-      {rifador.verificado && <Icono nombre="verificado" etiqueta="Verificado" />}
+      {rifador.verificado && <InsigniaVerificado tamano={16} />}
     </span>
   );
 }

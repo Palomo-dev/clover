@@ -1,6 +1,7 @@
 /**
  * Recorrido de pantallas del flujo 5 · Crear rifa (R7 a R13): cada estado de las mesas con su
- * ruta y `?variante=`. Lo usa la pantalla «Recorrido de pantallas».
+ * ruta y `?variante=`. Lo usa la pantalla «Recorrido de pantallas». TR1a…c son las mesas de
+ * `diseno/sorteo/p/TR1*.html` (tipo de sorteo, amplía R9); «TR1+» son estados sin mesa propia.
  */
 export const RECORRIDO_F5: { codigo: string; nombre: string; ruta: string }[] = [
   { codigo: "R7", nombre: "Premio · lleno (ejemplo)", ruta: "/crear-rifa/premio?variante=lleno" },
@@ -33,6 +34,11 @@ export const RECORRIDO_F5: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R9", nombre: "Sorteo · toque en fecha apagada", ruta: "/crear-rifa/sorteo?variante=toque-apagada" },
   { codigo: "R9", nombre: "Sorteo · error sin fecha", ruta: "/crear-rifa/sorteo?variante=error" },
   { codigo: "R9", nombre: "Sorteo · cargando fechas", ruta: "/crear-rifa/sorteo?variante=cargando" },
+  { codigo: "TR1a", nombre: "Tipo de sorteo · lotería tradicional (los dos disponibles)", ruta: "/crear-rifa/sorteo?variante=tipo-loteria" },
+  { codigo: "TR1b", nombre: "Tipo de sorteo · número aleatorio en vivo (100.000 boletos)", ruta: "/crear-rifa/sorteo?variante=tipo-aleatorio" },
+  { codigo: "TR1+", nombre: "Tipo de sorteo · número aleatorio elegido con 1.000 boletos", ruta: "/crear-rifa/sorteo?variante=tipo-aleatorio-mil" },
+  { codigo: "TR1c", nombre: "Tipo de sorteo · número aleatorio todavía no disponible", ruta: "/crear-rifa/sorteo?variante=aleatorio-no-disponible" },
+  { codigo: "TR1+", nombre: "Tipo de sorteo · 100.000 boletos sin número aleatorio disponible", ruta: "/crear-rifa/sorteo?variante=aleatorio-no-disponible-grande" },
   { codigo: "R10", nombre: "Evidencias · factura leída, prueba subiendo 62 %", ruta: "/crear-rifa/evidencias?variante=leida" },
   { codigo: "R10", nombre: "Evidencias · vacío", ruta: "/crear-rifa/evidencias?variante=vacio" },
   { codigo: "R10", nombre: "Evidencias · leyendo la factura", ruta: "/crear-rifa/evidencias?variante=leyendo" },
@@ -65,6 +71,7 @@ export const RECORRIDO_F5: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R12", nombre: "Resumen · fecha de sorteo ya no válida", ruta: "/crear-rifa/resumen?variante=fecha-invalida" },
   { codigo: "R12", nombre: "Resumen · con póliza propia", ruta: "/crear-rifa/resumen?variante=poliza-propia" },
   { codigo: "R12", nombre: "Resumen · casilla sin marcar (lector de pantalla)", ruta: "/crear-rifa/resumen?variante=sin-marcar" },
+  { codigo: "TR1+", nombre: "Resumen · sorteo con número aleatorio", ruta: "/crear-rifa/resumen?variante=aleatorio" },
   { codigo: "R13", nombre: "Revisión · en revisión", ruta: "/rifa/RF-00142/revision?variante=en-revision" },
   { codigo: "R13", nombre: "Revisión · con observaciones", ruta: "/rifa/RF-00142/revision?variante=observaciones" },
   { codigo: "R13", nombre: "Revisión · corregida, en revisión otra vez", ruta: "/rifa/RF-00142/revision?variante=corregida" },

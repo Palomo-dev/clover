@@ -43,6 +43,8 @@ TABLAS_CATALOGO = {
     "motivos",
     "categorias_premio",
     "festivos",
+    "municipios",
+    "municipios_limites",
 }
 
 

@@ -239,7 +239,7 @@ def test_listado_y_motivos(cliente, db, equipo):
     ).items()
 
     motivos = cliente.get("/admin/motivos", params={"lista": "configuracion"}, headers=equipo["op"]).json()
-    assert next(m["codigo"] for m in motivos) == "norma_autoridad" and len(motivos) == 6
+    assert next(m["codigo"] for m in motivos) == "norma_autoridad" and len(motivos) == 7  # con «otro»
     assert all(m["minimo_detalle"] == 10 and m["lista"] == "configuracion" for m in motivos)
     perfil = cliente.get("/admin/motivos", params={"lista": "rechazo_perfil"}, headers=equipo["op"]).json()
     assert all(m["minimo_detalle"] == 20 for m in perfil)

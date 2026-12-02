@@ -14,7 +14,7 @@ import type {
   AccionOfrecida, AccionPerfil, AccionRevision, AccionSorteo, AccionTramite, Archivo, BoletoGanador, CapturaFuente,
   ChequeoRegla, CodigoRegla, CorreccionResultado, DetallePerfil, DetalleRevision, DetalleSorteo, DetalleTramite, DocumentoTramite,
   EstadoPerfil, EstadoRevision, EventoDetalle, FaltaSorteo, FilaComparacion, FilaPerfil, FilaRevision, FilaSorteo,
-  FilaTramite, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano,
+  FilaTramite, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
 } from "../tipos/operacion";
 import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
 import type { CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
@@ -49,7 +49,10 @@ export function masHoras(iso: string, horas: number): FechaHora {
   return aBogota(new Date(new Date(iso).getTime() + horas * HORA).toISOString());
 }
 
-/** Suma días hábiles (lunes a viernes). Los festivos de Colombia no están en la API (ver BRECHAS-api.md). */
+/**
+ * Suma días hábiles (lunes a viernes), sin festivos. Es solo el respaldo cuando una respuesta no trae
+ * `vence`: la API ya calcula sus plazos con `GET /calendario/festivos`, y el panel usa `reglas/dias-habiles.ts`.
+ */
 export function masDiasHabiles(iso: string, dias: number): FechaHora {
   let t = new Date(iso).getTime();
   let n = 0;
@@ -99,8 +102,6 @@ export function estadoRifa(api: string): EstadoRifa {
   switch (api) {
     case "ganador_no_vendido":
       return "ventas_cerradas"; // se sortea de nuevo (intento 2)
-    case "cancelada":
-      return "suspendida";
     default:
       return api as EstadoRifa;
   }
@@ -678,6 +679,8 @@ export function boletosPorCifras(cifras: number): number {
 }
 
 export function faltaSorteo(s: C.SorteoResumen, ahora: string): FaltaSorteo {
+  // A-20: el número ganador no se vendió. Con la regla automática la API programa otro intento.
+  if (s.rifa_estado === "ganador_no_vendido") return { tipo: "reprogramar", respuesta: s.estado === "programado" && s.intento > 1 ? "aprobada" : "esperando" };
   if (s.estado === "confirmado") return { tipo: "nada" };
   if (new Date(ahora) < new Date(s.fecha_sorteo)) return { tipo: "sorteo", a: aBogota(s.fecha_sorteo) };
   if (s.fuentes_capturadas < 2) {
@@ -899,6 +902,7 @@ export function detalleSorteo(
         : null;
   const resultado = premio && s.numero_ganador ? { premio, cifras: s.cifras, numero: s.numero_ganador } : null;
   const bg = s.boleto_ganador;
+  const noVendido = s.resultado === "ganador_no_vendido" || s.rifa_estado === "ganador_no_vendido";
   const ganador: BoletoGanador | null = bg
     ? {
         numero: bg.numero,
@@ -907,7 +911,9 @@ export function detalleSorteo(
         valor: bg.valor ?? undefined,
         confirmado: s.estado === "confirmado",
       }
-    : null;
+    : noVendido && s.numero_ganador
+      ? { numero: s.numero_ganador, confirmado: s.estado === "confirmado", vendido: false }
+      : null;
   const cierre = aBogota(d.sorteo.cierre_ventas_en) ?? masHoras(s.fecha_sorteo, -3);
   const pasos: PasoLineaTiempo[] = [
     { titulo: "Cierre de ventas", estado: s.reporte ? "hecho" : "actual", detalle: fhTexto(cierre) },
@@ -1087,6 +1093,42 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "rifador.perfil_publico_actualizado": "Actualizó su perfil público",
   "semilla.equipo_panel": "Cargó el equipo del panel (ensayo)",
   "semilla.pendientes": "Cargó casos pendientes (ensayo)",
+  // Módulo «dinero y entrega» (A6 no vendido, A7, A8).
+  "boleto.anulado": "Anuló un boleto",
+  "pago.devuelto": "Devolvió un pago",
+  "pago.estado_cambiado": "Cambió el estado de un pago",
+  "rifa.estado_cambiado": "Cambió el estado de la rifa",
+  "rifa.ganador_no_vendido_resuelto": "Resolvió el ganador no vendido",
+  "conciliacion.conciliada": "Concilió la rifa",
+  "conciliacion.corte_leido": "Leyó el corte de la pasarela",
+  "conciliacion.partida_abierta": "Abrió una partida en la conciliación",
+  "contracargo.recibido": "Llegó un contracargo",
+  "desembolso.creado": "Se creó el desembolso",
+  "desembolso.ajustado": "Ajustó el desembolso",
+  "desembolso.aprobar_mayor": "Aprobó un desembolso sobre el umbral",
+  "desembolso.segunda_aprobacion_pedida": "Pidió la segunda aprobación del desembolso",
+  "desembolso.retenido": "Retuvo el desembolso",
+  "desembolso.liberado": "Liberó el desembolso",
+  "devolucion.pedida": "Pidió una devolución",
+  "devolucion.aprobar": "Aprobó una devolución",
+  "devolucion.retenida": "Retuvo una devolución",
+  "devolucion.liberada": "Liberó una devolución",
+  "entrega.creada": "Se abrió la entrega del premio",
+  "entrega.ganador_verificado": "Verificó la identidad del ganador",
+  "entrega.codigo_generado": "Generó el código de entrega",
+  "entrega.agendada": "Agendó la entrega",
+  "entrega.acta_registrada": "Registró el acta de entrega",
+  "entrega.declaracion_recibida": "Recibió la declaración juramentada",
+  "entrega.declaracion_vencida": "Venció el plazo de la declaración juramentada",
+  "entrega.recibido_confirmado": "El ganador confirmó que recibió el premio",
+  "entrega.cerrada": "Cerró la entrega",
+  "entrega.vencida": "Venció el plazo de la entrega",
+  "entrega.prescrita": "El premio prescribió",
+  "entrega.plazo_reclamo_actualizado": "Actualizó el plazo para reclamar el premio",
+  "entrega.pausada": "Pausó la entrega",
+  "entrega.reanudada": "Reanudó la entrega",
+  "entrega.incumplimiento": "Abrió un caso por incumplimiento de la entrega",
+  "entrega.identidad_purgada": "Borró los datos de identidad del ganador (retención cumplida)",
 };
 
 /** Un código que no está en la lista se muestra legible: «rifa.ventas_cerradas» → «Rifa: ventas cerradas». */
@@ -1328,4 +1370,39 @@ export function actorDeEventoPanel(e: C.EventoPanel | C.EventoDetalle): Actor {
 export function numeroBitacora(id: string): number | null {
   const n = Number(id.replace(/\D/g, ""));
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// ───────────────────────────── A-20 · ganador no vendido ─────────────────────────────
+
+/**
+ * A-10 con lo que la API ya da: vendidos y no vendidos del reporte (o, antes del reporte, vendidos y
+ * disponibles de hoy). La API todavía no da el estado de cada número (BRECHAS-api.md §6.5).
+ */
+export function conteoNumeros(s: C.SorteoDetalle): ConteoNumeros | undefined {
+  if (s.reporte) return { vendido: s.reporte.vendidos, no_vendido: s.reporte.no_vendidos };
+  if (typeof s.vendidos === "number" && typeof s.emitidos === "number") return { vendido: s.vendidos, disponible: Math.max(0, s.emitidos - s.vendidos) };
+  return undefined;
+}
+
+/**
+ * `GET /admin/rifas/{codigo}/ganador-no-vendido` → `Reprogramacion` (A6 «Próximo a reprogramar»).
+ * Con la regla automática (`sortear_de_nuevo`) la API programa otro intento: es la respuesta «aprobada».
+ */
+export function reprogramacionDe(nv: Record<string, unknown> | null, s: C.SorteoDetalle, loteria: Loteria): Reprogramacion | undefined {
+  if (!nv) return undefined;
+  const resolucion = (nv.resolucion ?? null) as { opcion?: string; origen?: string; cuando?: string } | null;
+  const nuevo = (nv.nuevo_intento ?? null) as { intento?: number; fecha?: string } | null;
+  if (!resolucion && !nuevo && nv.sin_resolver !== true) return undefined;
+  const cuando = aBogota(resolucion?.cuando ?? s.confirmado_en) ?? "";
+  return {
+    // La decisión la toma la regla o una persona del panel; la API no dice quién (BRECHAS-api.md, A6).
+    solicitada: { quien: "" as ClavePersona, cuando },
+    nuevaFecha: aBogota(nuevo?.fecha) ?? "",
+    loteria,
+    respuesta: nuevo
+      ? { tipo: "aprobada", cuando, detalle: `Intento ${nuevo.intento ?? 2}${resolucion?.origen === "regla" ? " · regla automática" : ""}` }
+      : resolucion?.opcion === "devolver_a_compradores"
+        ? { tipo: "negada", cuando, detalle: "Se devuelve el dinero a los compradores: la rifa queda cancelada." }
+        : undefined,
+  };
 }

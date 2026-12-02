@@ -103,7 +103,16 @@ export interface OpcionesApi {
   correoEnsayo?: string;
   /** fetch inyectable para pruebas. */
   fetch?: typeof fetch;
+  /**
+   * Coljuegos 2025 (A-06, sesión única): la API cerró esta sesión porque la persona entró en otro dispositivo
+   * (`401 SESION_REEMPLAZADA`). El repositorio borra el token, no vuelve a entrar solo y avisa con el mensaje
+   * de la API; la app muestra «Abriste Clover en otro dispositivo» y lleva a ingresar.
+   */
+  alSesionReemplazada?: (mensaje: string) => void;
 }
+
+/** Código de la API cuando otra sesión de la misma persona reemplazó a esta (A-06). */
+export const SESION_REEMPLAZADA = 'SESION_REEMPLAZADA';
 
 /** Error de la API con su código estable (`{"error": {"codigo", "mensaje"}}`). */
 export class ErrorApi extends ErrorRepositorio {
@@ -276,6 +285,68 @@ function numero(lista: ParametroApi[], clave: string, respaldo: number): number 
   return p && typeof p.valor === 'number' ? (p.unidad === 'pb' ? p.valor / 100 : p.valor) : respaldo;
 }
 
+/** Número opcional: `undefined` si la API no publica el parámetro (así no se escribe ningún plazo a mano). */
+function numeroSi(lista: ParametroApi[], clave: string): number | undefined {
+  const p = lista.find((x) => x.clave === clave);
+  return p && typeof p.valor === 'number' ? (p.unidad === 'pb' ? p.valor / 100 : p.valor) : undefined;
+}
+
+const origenDe = (lista: ParametroApi[], clave: string): 'ley' | 'supuesto' => (lista.find((x) => x.clave === clave)?.fuente === 'ley' ? 'ley' : 'supuesto');
+
+/** `uvt_valor` puede venir como número o por año (`{"2026": 49799}`): se toma el del año más reciente. */
+function valorUvt(lista: ParametroApi[]): number | undefined {
+  const v = lista.find((x) => x.clave === 'uvt_valor')?.valor;
+  if (typeof v === 'number') return v;
+  if (v && typeof v === 'object') {
+    const anios = Object.entries(v as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number').sort((a, b) => b[0].localeCompare(a[0]));
+    return anios[0]?.[1];
+  }
+  return undefined;
+}
+
+/**
+ * Reglas de Coljuegos 2025 (bloque a de `docs/coljuegos/PLAN.md`) que llegan por `GET /parametros`. Lo que la API
+ * aún no publica queda sin definir: la app no lo inventa.
+ */
+function reglasColjuegos(lista: ParametroApi[]): Partial<ReglasRifa> {
+  const r: Partial<ReglasRifa> = {};
+  const regla = lista.find((x) => x.clave === 'cierre_ventas_regla')?.valor;
+  if (typeof regla === 'string') r.cierreVentas = { regla: regla === 'dia_habil_anterior' ? 'dia_habil_anterior' : 'horas_antes', origen: origenDe(lista, 'cierre_ventas_regla') };
+  else if (lista.some((x) => x.clave === 'cierre_ventas_horas_antes')) r.cierreVentas = { regla: 'horas_antes', origen: origenDe(lista, 'cierre_ventas_horas_antes') };
+  const meses = numeroSi(lista, 'plazo_reclamo_premio_meses');
+  const dias = numeroSi(lista, 'plazo_reclamo_premio_dias');
+  if (meses !== undefined) r.plazoReclamoPremio = { meses, origen: origenDe(lista, 'plazo_reclamo_premio_meses') };
+  else if (dias !== undefined) r.plazoReclamoPremio = { dias, origen: origenDe(lista, 'plazo_reclamo_premio_dias') };
+  const opcionales: [keyof ReglasRifa, string][] = [
+    ['reservaMinutos', 'reserva_minutos'],
+    ['plazoEntregaDias', 'plazo_entrega_dias'],
+    ['verificacionDiasHabiles', 'verificacion_dias_habiles'],
+    ['verificacionVideollamadaDiasHabiles', 'verificacion_videollamada_dias_habiles'],
+    ['edadMinima', 'edad_minima'],
+  ];
+  for (const [campo, clave] of opcionales) {
+    const v = numeroSi(lista, clave);
+    if (v !== undefined) (r as Record<string, unknown>)[campo] = v;
+  }
+  const hora = lista.find((x) => x.clave === 'verificacion_hora_limite')?.valor;
+  if (typeof hora === 'string') r.verificacionHoraLimite = hora;
+  return r;
+}
+
+/** A-21: gastos de administración y timbre, solo si la API los publica (el timbre necesita también el umbral y la UVT). */
+function cargosColjuegos(lista: ParametroApi[]): Partial<ReglasRifa['porcentajes']> {
+  const r: Partial<ReglasRifa['porcentajes']> = {};
+  const gastos = numeroSi(lista, 'gastos_administracion_pb');
+  if (gastos !== undefined) r.gastosAdministracion = { valor: gastos, origen: origenDe(lista, 'gastos_administracion_pb') };
+  const timbre = numeroSi(lista, 'timbre_pb');
+  const umbralUvt = numeroSi(lista, 'timbre_umbral_uvt');
+  const uvt = valorUvt(lista);
+  if (timbre !== undefined && umbralUvt !== undefined && uvt !== undefined) {
+    r.timbre = { valor: timbre, origen: origenDe(lista, 'timbre_pb'), umbral: Math.round(umbralUvt * uvt) };
+  }
+  return r;
+}
+
 /**
  * Catálogo de tamaños desde los parámetros: `tamanos_rifa` como lista de `TamanoSalida` (contrato
  * actual), `catalogo_tamanos`, o el formato anterior `{"1000": 3}` (todos «habilitado»).
@@ -315,6 +386,7 @@ export function reglasDesdeParametros(respuesta: ParametroApi[] | C.ParametrosSa
       poliza: porcentaje(lista, 'poliza_prima_pb', base.porcentajes.poliza),
       pasarela: porcentaje(lista, 'pasarela_pb', base.porcentajes.pasarela),
       premioMinimo: porcentaje(lista, 'premio_minimo_pb', base.porcentajes.premioMinimo),
+      ...cargosColjuegos(lista),
     },
     tamanos,
     diasMinimosSorteo: numero(lista, 'dias_minimos_sorteo', base.diasMinimosSorteo),
@@ -322,6 +394,7 @@ export function reglasDesdeParametros(respuesta: ParametroApi[] | C.ParametrosSa
     umbralDobleAprobacion: numero(lista, 'umbral_doble_aprobacion', base.umbralDobleAprobacion),
     horasCierreAntesDelSorteo: numero(lista, 'cierre_ventas_horas_antes', base.horasCierreAntesDelSorteo),
     escenarioParcial: numero(lista, 'simulador_escenario_parcial_pb', base.escenarioParcial),
+    ...reglasColjuegos(lista),
   };
 }
 
@@ -370,6 +443,7 @@ export function rifaDesdeDetalle(d: C.RifaDetalle, conteo: { vendidos: number; r
     enlace: d.enlace ?? '',
     puedeDescartar: d.puede_descartar ?? false,
   };
+  if (d.sorteo.cierre_ventas_en) rifa.cierreVentas = enBogota(d.sorteo.cierre_ventas_en).instante;
   if (d.numero_autorizacion) rifa.autorizacion = d.numero_autorizacion;
   if (d.enviada_en) rifa.enviada = enBogota(d.enviada_en).fecha;
   if (d.pago_previo?.comprobante_derechos) rifa.comprobanteDerechos = d.pago_previo.comprobante_derechos;
@@ -413,6 +487,7 @@ export function borradorDesdeDetalle(d: C.RifaDetalle): BorradorRifa {
   if (d.numeros.precio) b.precio = d.numeros.precio;
   if (d.sorteo.loteria?.codigo) b.loteria = d.sorteo.loteria.codigo as IdLoteria;
   if (d.sorteo.fecha_sorteo) b.fechaSorteo = enBogota(d.sorteo.fecha_sorteo).fecha;
+  if (d.sorteo.cierre_ventas_en) b.cierreVentas = enBogota(d.sorteo.cierre_ventas_en).instante;
   if (d.poliza.modo === 'aliada' || d.poliza.modo === 'propia') {
     b.poliza = {
       modo: d.poliza.modo,
@@ -803,7 +878,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
    * (si cada una pidiera su código, cada código nuevo invalidaría el anterior).
    */
   let entrando: Promise<boolean> | null = null;
+  /** La sesión la reemplazó otro dispositivo: no se vuelve a entrar sola (se pelearían las dos). */
+  let reemplazada = false;
   function entrarEnsayo(): Promise<boolean> {
+    if (reemplazada) return Promise.resolve(false);
     entrando ??= intentarEntrar().finally(() => {
       entrando = null;
     });
@@ -833,6 +911,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       return await pedir<T>(ruta, init);
     } catch (e) {
       if (!(e instanceof ErrorRepositorio && e.codigo === 'no-autorizado')) throw e;
+      if (e.codigoApi === SESION_REEMPLAZADA) {
+        if (!reemplazada) {
+          reemplazada = true;
+          guardar(null);
+          opciones.alSesionReemplazada?.(e.message);
+        }
+        throw e;
+      }
       // Otra llamada ya renovó la sesión mientras esta iba en camino: basta con reintentar.
       const actual = leerToken();
       if (actual && actual !== usado) return pedir<T>(ruta, init);
@@ -927,6 +1013,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     listarPreguntas: soloSemilla(ejemplo.listarPreguntas, []),
     listarRegistroAutomatico: soloSemilla(ejemplo.listarRegistroAutomatico, []),
     listarCasosSoporte: soloSemilla(ejemplo.listarCasosSoporte, []),
+    // Transparencia del sorteo (TR2, TR3): el módulo del backend aún no existe; el ejemplo solo para el rifador sembrado.
+    obtenerDiaSorteo: soloSemilla(ejemplo.obtenerDiaSorteo, null),
+    obtenerSello: soloSemilla(ejemplo.obtenerSello, null),
+    reporteSellos: soloSemilla(ejemplo.reporteSellos, 'numero,huella,estado,registro,fecha\n'),
 
     // ---- Sesión y reglas
     obtenerSesion: async () => {
@@ -968,6 +1058,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
           json: { canal: pendiente.canal, destino: pendiente.destino, codigo, app: 'rifadores' },
         });
         guardar(s.token);
+        reemplazada = false;
       } catch (e) {
         if (e instanceof ErrorApi && e.codigo === 'invalido') return { valido: false };
         throw e;

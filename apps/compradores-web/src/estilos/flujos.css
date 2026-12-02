@@ -2,3 +2,15 @@
 @import './f1.css';
 @import './f2.css';
 @import './f3.css';
+
+/* Norma de Coljuegos: ventas en pausa (A-14) y huella del boleto (A-09). */
+.cw-pausa__texto{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cw-huella{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cw-huella__fila{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.cw-huella__codigo{font:500 14px/20px var(--cl-tipografia-familia-mono);color:var(--cl-texto);overflow-wrap:anywhere}
+.cw-huella__completa{font:500 12px/18px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2);overflow-wrap:anywhere;user-select:all}
+.cw-huella__coincide{display:flex;align-items:center;gap:8px;color:var(--cl-texto)}
+.cw-huella .cl-btn--texto{padding-left:0;padding-right:0}
+.cw-f2-huella-c10{margin-top:24px}
+.cw-f1-huella-c7{align-self:stretch}
+.cw-f2-resultado .cw-huella{padding-top:4px}

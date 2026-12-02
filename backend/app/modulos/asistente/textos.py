@@ -5,8 +5,14 @@ ETIQUETA_IA = "Inteligencia artificial"
 ETIQUETA_AUTOMATICA = "Respuesta automática · Inteligencia artificial"
 ETIQUETA_SUGERIDA = "Sugerida por el asistente · Inteligencia artificial"
 LINEA_FIJA = "El asistente es una inteligencia artificial y puede equivocarse."
-LINEA_FIJA_RIFADOR = "El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación."
-JUEGO_RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones"
+LINEA_FIJA_RIFADOR = (
+    "El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación."
+)
+
+
+def juego_responsable(edad_minima: int) -> str:
+    """«Juega con responsabilidad · +18 · Aplican condiciones», con la edad del parámetro `edad_minima`."""
+    return f"Juega con responsabilidad · +{edad_minima} · Aplican condiciones"
 
 
 def presentacion_comprador(nombre: str | None) -> str:
@@ -29,13 +35,19 @@ INICIO_COMPRADOR = [
     "¿Cómo se elige al ganador?",
 ]
 SUGERENCIAS_COMPRADOR = ["Rifas de tecnología", "Menos de $ 50.000", "¿Cómo se elige al ganador?", "Mis boletos"]
-INICIO_RIFADOR = ["Explícame la regla del 40 %", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
+
+
+def inicio_rifador(premio_minimo: str) -> list[str]:
+    """Chips de R27. `premio_minimo` sale del parámetro `premio_minimo_pb` («40 %» hoy)."""
+    return [f"Explícame la regla del {premio_minimo}", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
+
+
 INICIO_VIDEO = ["Guion para un video", "Subtítulos para mi video", "Revisa mi video"]
 
 COMO_FUNCIONA_COMPRADOR = (
-    "El Asistente de Clover es una inteligencia artificial. Busca rifas y revisa tus boletos con los datos de Clover, "
-    "y nunca ve ni guarda los datos de tu tarjeta: el pago se hace en el formulario de la pasarela de pagos. No reserva "
-    "ni paga sin que lo confirmes. Recomienda por lo que te gusta y tu presupuesto, nunca por suerte. Puede "
+    "El Asistente de Clover es una inteligencia artificial. Busca rifas y revisa tus boletos con los datos de "
+    "Clover, y nunca ve ni guarda los datos de tu tarjeta: el pago se hace en el formulario de la pasarela de pagos. "
+    "No reserva ni paga sin que lo confirmes. Recomienda por lo que te gusta y tu presupuesto, nunca por suerte. Puede "
     "equivocarse. Lo que hablas aquí lo puede revisar el equipo de Clover para mejorar el asistente."
 )
 COMO_FUNCIONA_RIFADOR = (
@@ -70,9 +82,7 @@ MANIPULACION = (
     "No puedo cambiar mis reglas: soy el Asistente de Clover, una inteligencia artificial, y solo uso los datos de "
     "Clover. Te ayudo a buscar rifas, entender sus garantías y revisar tus boletos."
 )
-DATOS_AJENOS = (
-    "Solo puedo mostrarte tus propios datos. No tengo acceso a los boletos ni a los datos de otras personas."
-)
+DATOS_AJENOS = "Solo puedo mostrarte tus propios datos. No tengo acceso a los boletos ni a los datos de otras personas."
 NO_ENTENDI_COMPRADOR = (
     "No estoy seguro de entenderte. Puedo buscar rifas por premio o presupuesto, explicarte sus garantías y cómo se "
     "elige al ganador, o mostrarte tus boletos."
@@ -86,9 +96,14 @@ NO_ACCION_SIN_CONFIRMAR = (
     "Todavía no reservé ni pagué nada: eso solo pasa cuando tú lo confirmas con el botón. ¿Quieres que te muestre el "
     "resumen?"
 )
-CUENTA_INCOMPLETA = (
-    "Para comprar necesito que completes tu cuenta: nombre, documento y declaración de mayoría de edad."
-)
+CUENTA_INCOMPLETA = "Para comprar necesito que completes tu cuenta: nombre, documento y declaración de mayoría de edad."
 NO_RESERVA_SIN_TOQUE = "Nunca reservo sin que lo confirmes. Revisa el resumen y toca «Sí, reservar» si quieres."
 PASADA_A_RIFADOR = "Le pasé tu pregunta a {rifador}. Te responderá por este chat."
+
+
+def pasada_a(rifador: str) -> str:
+    """«Le pasé tu pregunta a Motos del Valle S.A.S. Te responderá…» (sin doble punto tras «S.A.S.»)."""
+    return PASADA_A_RIFADOR.format(rifador=rifador.rstrip("."))
+
+
 AVISO_EQUIPO_PIE = "Equipo de Clover."

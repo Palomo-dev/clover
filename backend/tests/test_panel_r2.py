@@ -315,5 +315,9 @@ def test_exportar_la_bitacora_deja_registro(cliente, db):
     # La autoridad también exporta (fiscalizacion.exportar).
     _, t_fiscal = crear_fiscalizador(db)
     assert cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fiscal), json={}).status_code == 200
+    # PDF: lo aporta soporte_control (integrado); otro formato sigue sin existir.
     r = cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fin), json={"formato": "pdf"})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    r = cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fin), json={"formato": "xlsx"})
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "FORMATO_NO_DISPONIBLE"

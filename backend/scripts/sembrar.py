@@ -533,12 +533,18 @@ def reiniciar() -> None:
         sembrar_todo(db)
 
 
+def _imprimir(texto: str) -> None:
+    """Imprime sin caerse por la codificación de la consola (cp1252 en Windows): lo que no cabe sale como «?»."""
+    codificacion = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(texto.encode(codificacion, errors="replace").decode(codificacion, errors="replace"))
+
+
 def sembrar_extensiones(db: Session) -> None:
     """Datos de ejemplo de los módulos de extensión activos (cada uno idempotente y aditivo)."""
     for m in modulos.activos():
         if m.sembrar_ensayo is not None:
             for linea in m.sembrar_ensayo(db) or []:
-                print(f"[{m.nombre}] {linea}")
+                _imprimir(f"[{m.nombre}] {linea}")
             db.commit()
 
 

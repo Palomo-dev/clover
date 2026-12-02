@@ -1,5 +1,6 @@
 import { SeccionColor, SeccionForma, SeccionIconos, SeccionLogos, SeccionTipografia } from "../componentes/SeccionesFundamentos";
 import { SeccionBoleto, SeccionBotones, SeccionNumeros, SeccionProgreso, SeccionRifa, SeccionSello } from "../componentes/SeccionesRifa";
+import { SeccionInsignia } from "../componentes/SeccionInsignia";
 import { SeccionFormularios, SeccionNavegacion, SeccionPasos } from "../componentes/SeccionesFormularios";
 import {
   SeccionAvisos,
@@ -22,6 +23,7 @@ export default function Inicio() {
       <SeccionBotones />
       <SeccionRifa />
       <SeccionSello />
+      <SeccionInsignia />
       <SeccionNumeros />
       <SeccionBoleto />
       <SeccionProgreso />

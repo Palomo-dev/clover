@@ -94,12 +94,14 @@ def test_sin_biometria_se_verifica_en_persona(cliente, db):
     assert a.proponer(cliente, esc).status_code == 200
     cliente.post(f"/premios/{boleto}/entrega/aceptacion", headers=esc.laura.h, json={})
     a.ir_a(reloj.ahora() + timedelta(days=2))
-    r = cliente.post(f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.ACTA)
+    r = cliente.post(
+        f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.con_codigo(cliente, esc)
+    )
     assert r.status_code == 422 and "cédula original" in " ".join(r.json()["error"]["detalles"]["faltan"])
     r = cliente.post(
         f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta",
         headers=esc.rifador.h,
-        json={**a.ACTA, "cedula_vista_en_persona": True},
+        json=a.con_codigo(cliente, esc, cedula_vista_en_persona=True),
     )
     assert r.status_code == 200, r.text
 
@@ -145,7 +147,8 @@ def test_acta_incompleta_lista_lo_que_falta(cliente, db):
     assert "Agrega la tarjeta de propiedad o el trámite de matrícula." in faltan  # el premio es una moto
     assert "Falta la firma de quien entrega." in faltan and "Falta la firma de quien recibe." in faltan
     assert "Marca la casilla de la declaración jurada." in faltan
-    assert r.json()["error"]["mensaje"] == "Te faltan 5 datos para registrar la entrega."
+    assert "Escribe el código de verificación que te da el ganador." in faltan  # A-18
+    assert r.json()["error"]["mensaje"] == "Te faltan 6 datos para registrar la entrega."
 
 
 def test_correccion_del_acta_y_cierre_sin_declaracion(cliente, db):
@@ -156,7 +159,9 @@ def test_correccion_del_acta_y_cierre_sin_declaracion(cliente, db):
     a.proponer(cliente, esc, dias=0)
     cliente.post(f"/premios/{boleto}/entrega/aceptacion", headers=esc.laura.h, json={})
     assert (
-        cliente.post(f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.ACTA).status_code
+        cliente.post(
+            f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.con_codigo(cliente, esc)
+        ).status_code
         == 200
     )
     cola = cliente.get("/admin/entregas", headers=esc.eq.andrea.h).json()
@@ -182,6 +187,7 @@ def test_correccion_del_acta_y_cierre_sin_declaracion(cliente, db):
     vista = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/entrega", headers=esc.rifador.h).json()
     assert vista["subestado"] == "con_observaciones" and vista["puede_registrar_acta"] is True
     assert vista["correccion"]["motivo"] == "La foto no muestra el premio o su serial"
+    # La segunda acta (corrección) no vuelve a pedir el código: ya se validó al entregar.
     assert (
         cliente.post(f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.ACTA).status_code
         == 200
@@ -191,14 +197,14 @@ def test_correccion_del_acta_y_cierre_sin_declaracion(cliente, db):
 
 
 def test_plazo_vencido_y_caso_de_incumplimiento(cliente, db):
+    """El plazo del rifador (`plazo_entrega_dias`) corre desde que el ganador reclama; vencido, A8 la marca."""
     esc, boleto = _listo(cliente, db)
+    assert a.verificar(cliente, esc, boleto).status_code == 200
     a.ir_a(reloj.ahora() + timedelta(days=31))
     assert entregas.trabajo_vencer_entregas(db) == 1
     assert entregas.trabajo_vencer_entregas(db) == 0  # idempotente
     p = cliente.get(f"/premios/{boleto}", headers=esc.laura.h).json()
-    assert p["variante"] == "vencido"
-    r = a.verificar(cliente, esc, boleto)
-    assert r.status_code == 409 and r.json()["error"]["codigo"] == "PLAZO_VENCIDO"
+    assert p["variante"] != "vencido" and p["estado_premio"]["codigo"] == "pendiente_por_reclamar"
     cola = cliente.get("/admin/entregas?vencidas=true", headers=esc.eq.andrea.h).json()
     assert cola["total"] == 1 and cola["items"][0]["estado"] == "vencida" and cola["resumen"]["vencidas"] == 1
     r = cliente.post(

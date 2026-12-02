@@ -15,11 +15,12 @@ import {
   CabezaFicha, CuerpoFicha, FiltrosFiscal, TablaDerechos, TablaResultados, TablaRifas, TablaVentas, textoResumenFiscal,
 } from "@/locales/dinero/control/fiscal";
 import {
-  aIso, filtrosBitacora, filtrosFiscal, parametrosFiltroBitacora, parametrosFiltroFiscal, PESTANAS_FISCAL, POR_PAGINA,
+  aIso, esPestanaTransparencia, filtrosBitacora, filtrosFiscal, parametrosFiltroBitacora, parametrosFiltroFiscal, PESTANAS_FISCAL, POR_PAGINA,
   TEXTO_PESTANA_FISCAL, uno, urlLista, type PestanaFiscal,
 } from "@/locales/dinero/control/filtros";
 import { PaginacionG2, SinResultados } from "@/locales/dinero/control/piezas";
 import { VisorComprobante } from "@/locales/dinero/control/VisorComprobante";
+import { BandaSoloLectura, PestanasEquipo, Transparencia } from "@/locales/dinero/control/transparencia";
 
 export const metadata = { title: "Fiscalización" };
 
@@ -51,10 +52,34 @@ function exigir<T>(r: Resultado<T>): T {
  */
 export default async function Fiscalizacion({ params, searchParams }: { params: Promise<{ pestana: string }>; searchParams: Promise<Parametros> }) {
   const { pestana: crudo } = await params;
-  if (!(PESTANAS_FISCAL as readonly string[]).includes(crudo)) notFound();
-  const pestana = crudo as PestanaFiscal;
+  if (!(PESTANAS_FISCAL as readonly string[]).includes(crudo) && !esPestanaTransparencia(crudo)) notFound();
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A12");
+  // TA4 · transparencia del sorteo: sorteos y pruebas, boletos sellados y transmisiones.
+  if (esPestanaTransparencia(crudo)) {
+    const exporta = tienePermiso(sesion, "fiscalizacion.exportar");
+    return (
+      <Transparencia
+        pestana={crudo}
+        p={p}
+        token={token}
+        equipo={await obtenerRepositorio().equipo()}
+        puedeExportar={exporta}
+        hoy={aIso(sesion.ahora.slice(0, 10)) ?? "2026-12-04"}
+        {...(sesion.persona.rol === "fiscalizacion"
+          ? {}
+          : {
+              antes: (
+                <div className="px-g2-ta4-equipo">
+                  <BandaSoloLectura exporta={exporta} />
+                  <PestanasEquipo actual={crudo} />
+                </div>
+              ),
+            })}
+      />
+    );
+  }
+  const pestana = crudo as PestanaFiscal;
   const repo = obtenerRepositorio();
   const ruta = `/fiscalizacion/${pestana}`;
   const autoridad = sesion.persona.rol === "fiscalizacion";
@@ -158,6 +183,9 @@ export default async function Fiscalizacion({ params, searchParams }: { params: 
     { valor: "derechos", texto: "Derechos" },
     { valor: "bitacora", texto: "Bitácora" },
     { valor: "ficha", texto: "Ficha completa de una rifa", ...(rifaElegida ? {} : { bloqueo: "Elige una rifa en la tabla." }) },
+    { valor: "sorteos", texto: "Sorteos y pruebas" },
+    { valor: "sellos", texto: "Boletos sellados (§15.2.11)" },
+    { valor: "transmisiones", texto: "Transmisiones" },
   ];
 
   const paginacion = (
@@ -190,15 +218,7 @@ export default async function Fiscalizacion({ params, searchParams }: { params: 
             : "Puedes consultar, filtrar y ver comprobantes. Nada de lo que hagas aquí cambia datos. Tus consultas quedan en la bitácora."}
         </span>
       </p>
-      {!autoridad && (
-        <nav className="cl-pestanas px-g2-pestanas px-g2-pestanas-fiscal" aria-label="Pestañas de fiscalización">
-          {PESTANAS_FISCAL.map((x) => (
-            <Link key={x} href={`/fiscalizacion/${x}`} aria-current={x === pestana ? "page" : undefined}>
-              {TEXTO_PESTANA_FISCAL[x]}
-            </Link>
-          ))}
-        </nav>
-      )}
+      {!autoridad && <PestanasEquipo actual={pestana} />}
 
       {pestana === "rifas" ? (
         <div className="cl-panel-area">

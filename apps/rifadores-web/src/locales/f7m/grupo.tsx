@@ -13,6 +13,7 @@ import { Icono } from '@/locales/icono';
 import { AvisoBreve, ContextoVacio, MenuOpciones } from './comun';
 import { Compositor } from './compositor';
 import { Burbujas, HiloCargando, VolverBandeja, useAlFinal, useEnvio } from './conversacion';
+import { textoMayores, useReglas } from '@/locales/reglas';
 
 /** Enlace de invitación: el repositorio no lo da; es el marcador de la mesa. */
 export const ENLACE_GRUPO = 'clover.co/g/000000';
@@ -39,6 +40,7 @@ interface DatosGrupo {
 
 /** `conv` cuando se llega desde la bandeja; `grupo` cuando se llega desde Grupos (R25). */
 export function ChatGrupo({ conv, grupo, alCambiar }: { conv?: Conversacion; grupo?: Grupo; alCambiar: () => void }) {
+  const reglas = useReglas();
   const idHilo = conv?.id ?? grupo?.id ?? '';
   const nombre = grupo?.nombre ?? conv?.titulo ?? '';
   const datos = useDatos<DatosGrupo>(
@@ -89,7 +91,7 @@ export function ChatGrupo({ conv, grupo, alCambiar }: { conv?: Conversacion; gru
         <div className="w7-mensajes r7m-hilo" aria-label="Mensajes del grupo" ref={ref} tabIndex={0}>
           <p className="cl-chat__bloqueo">
             <Icono nombre="candado" tamano={20} />
-            <span>Solo mayores de 18 años. Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago.</span>
+            <span>{textoMayores(reglas)} Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago.</span>
           </p>
           <Burbujas mensajes={hilo} hoy={d.hoy} reintentar={reintentar} conAutor />
         </div>

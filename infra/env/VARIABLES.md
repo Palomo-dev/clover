@@ -1,0 +1,101 @@
+# Variables de entorno por servicio
+
+**Secreta** = va solo en el gestor de variables del proveedor (Railway o Vercel → *Variables*, marcada como
+sensible), nunca en el repositorio, en un chat ni en una captura. Las demás no son secretas pero igual se
+configuran allá. Plantillas sin valores: `infra/env/*.env.example`.
+
+Generar un secreto: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotación» al final).
+
+## Backend (Railway, servicio `clover-api`)
+
+| Variable | Secreta | Valor en el piloto | Para qué |
+| --- | --- | --- | --- |
+| `CLOVER_ENTORNO` | no | `ensayo` | Piloto sin dinero real: banda visible, pasarela, identidad y operador simulados |
+| `CLOVER_MODULOS` | no | `piloto` | Carga el módulo del piloto (la imagen ya lo trae por defecto) |
+| `CLOVER_EN_INTERNET` | no | `true` | Al arrancar exige la configuración segura (si falta algo, no arranca y dice qué) |
+| `CLOVER_MODO_OPERADOR` | no | `simulado` | Ninguna rifa se radica de verdad |
+| `CLOVER_DATABASE_URL` | **sí** | referencia al PostgreSQL de Railway con esquema `postgresql+psycopg://` | Base principal |
+| `CLOVER_SECRETO_APP` | **sí** | 48+ caracteres aleatorios | Firma de las huellas de códigos de un solo uso y de los destinos en el registro de envíos |
+| `CLOVER_PASARELA_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos de la pasarela simulada |
+| `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
+| `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Resend (con `simulado` los códigos van al buzón: prohibido en internet) |
+| `CLOVER_RESEND_API_KEY` | **sí** | llave de Resend con permiso *Sending access* solo para el dominio | Enviar correos |
+| `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Resend) |
+| `CLOVER_CORREO_RESPONDER_A` | no | vacío o `soporte@DOMINIO` | A dónde llegan las respuestas |
+| `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
+| `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
+| `CLOVER_ALMACEN` | no | `s3` | Archivos fuera del disco del contenedor |
+| `CLOVER_S3_ENDPOINT` | no | `https://<cuenta>.r2.cloudflarestorage.com` (R2) · `https://s3.<región>.amazonaws.com` (AWS) · `https://<proyecto>.supabase.co/storage/v1/s3` | Servicio S3 |
+| `CLOVER_S3_REGION` | no | `auto` (R2) o la región | Firma V4 |
+| `CLOVER_S3_BUCKET` | no | `clover-piloto` | Balde **privado** (sin acceso público) |
+| `CLOVER_S3_ACCESS_KEY_ID` | **sí** | llave con permiso solo sobre ese balde | |
+| `CLOVER_S3_SECRET_ACCESS_KEY` | **sí** | | |
+| `CLOVER_S3_PREFIJO` | no | `piloto/` | Carpeta dentro del balde |
+| `CLOVER_S3_ESTILO_RUTA` | no | `true` | `endpoint/balde/llave` (R2, Supabase). En AWS puede ser `false` |
+| `CLOVER_S3_URL_SEGUNDOS` | no | `300` | Vida de un enlace de descarga firmado (máximo 900) |
+| `CLOVER_ALMACEN_CARPETA` | no | `/tmp/clover-almacen` | Solo mientras el núcleo no aplique el pedido N3 (se pierde en cada despliegue) |
+| `CLOVER_URL_PUBLICA` | no | `https://DOMINIO` | Enlaces en correos y para compartir rifas |
+| `CLOVER_URL_VERIFICADOR` | no | `https://DOMINIO/verificar` | Enlace de verificación de boletos |
+| `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
+| `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
+| `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos) |
+| `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
+| `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
+| `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
+| `CLOVER_MIGRAR_AL_ARRANCAR` | no | `false` en Railway (migra el paso previo) | |
+| `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS` | no | `30` | Trabajos periódicos (reservas vencidas, cola de correos…) |
+| `PORT` | no | la pone Railway | Puerto donde escucha uvicorn |
+
+Fijas por código (no se configuran): sesión de 720 h, códigos de 10 min, 3 intentos, reenvío a los 60 s. Los
+parámetros del negocio (tope diario de correos, reserva para códigos, intentos de avisos) están en la tabla
+`parametros` con su fuente y se cambian desde el panel (A11) o por migración.
+
+## PostgreSQL (Railway, servicio `Postgres`)
+
+Railway crea `PGUSER`, `PGPASSWORD` (**secreta**), `PGHOST`, `PGPORT`, `PGDATABASE` y `DATABASE_URL`. El backend
+solo usa `CLOVER_DATABASE_URL` armada con esas referencias. **Sin dominio público** para la base (TCP proxy
+apagado); si hace falta entrar desde afuera para una copia, se prende un rato y se apaga.
+
+## Web de compradores (Vercel, `clover-compradores`)
+
+| Variable | Secreta | Valor | Para qué |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_CLOVER_DATOS` | no | `api` | Sin esto muestra datos de ejemplo |
+| `NEXT_PUBLIC_CLOVER_API_URL` | no | `https://api.DOMINIO` | API pública |
+| `NEXT_PUBLIC_CLOVER_ENSAYO` | no | `1` | Banda de ensayo |
+
+## Web de rifadores (Vercel, `clover-rifadores`)
+
+| Variable | Secreta | Valor | Para qué |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_CLOVER_DATOS` | no | `api` | |
+| `NEXT_PUBLIC_CLOVER_ENSAYO` | no | `1` | |
+| `NEXT_PUBLIC_CLOVER_API` | no | `/api-clover` | La web llama a su propio dominio |
+| `CLOVER_API_INTERNA` | no | `https://api.DOMINIO` | Destino del proxy `/api-clover` (se lee al compilar) |
+| `NEXT_PUBLIC_CLOVER_CORREO_ENSAYO` | — | **no definir** | Entra solo con una cuenta de ejemplo (pedido W3) |
+
+## Panel (Vercel, `clover-panel`)
+
+| Variable | Secreta | Valor | Para qué |
+| --- | --- | --- | --- |
+| `CLOVER_DATOS` | no | `api` | |
+| `CLOVER_API_URL` | no | `https://api.DOMINIO` | Solo en el servidor de Next |
+| `CLOVER_ENTORNO` | no | `ensayo` | |
+
+Recomendado: proteger el panel con *Vercel Authentication* o *Password Protection* además del ingreso propio
+(mientras sea ensayo, al panel se entra con código al correo, sin contraseña).
+
+## Apps móviles (EAS)
+
+Solo variables públicas (quedan dentro de la app): `EXPO_PUBLIC_CLOVER_API_URL=https://api.DOMINIO`,
+`EXPO_PUBLIC_CLOVER_ENSAYO=1`. Ver `infra/movil/LEEME.md`.
+
+## Rotación
+
+1. Resend: crear llave nueva → cambiar `CLOVER_RESEND_API_KEY` → desplegar → borrar la vieja en Resend.
+2. S3: igual, con el par de llaves.
+3. `CLOVER_SECRETO_APP`: al cambiarlo, los códigos pendientes dejan de servir (vencen en 10 min de todos modos) y
+   las huellas viejas del registro de envíos ya no se pueden comparar. Las sesiones NO dependen de él.
+4. `CLOVER_PASARELA_SECRETO` / `CLOVER_BANCO_SECRETO`: los avisos simulados en vuelo fallan la firma; se repiten.
+5. Base: *Regenerate password* en Railway → la referencia `${{Postgres.PGPASSWORD}}` se actualiza sola → redesplegar.

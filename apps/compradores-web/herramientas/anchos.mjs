@@ -29,8 +29,11 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Token de Laura en la API de ensayo, o null si la API no está o no se puede entrar. */
 async function tokenLaura() {
+  // CLOVER_TOKEN o CLOVER_CORREO_PRUEBA: una cuenta propia (…@ejemplo.test). Entrar como Laura cierra su sesión en
+  // sus otros dispositivos (sesión única): evítalo cuando ella esté usando la app.
+  if (process.env.CLOVER_TOKEN) return process.env.CLOVER_TOKEN;
   try {
-    const correo = 'laura@ejemplo.com';
+    const correo = process.env.CLOVER_CORREO_PRUEBA ?? 'laura@ejemplo.com';
     const ok = await fetch(`${API}/salud`, { signal: AbortSignal.timeout(3000) });
     if (!ok.ok) return null;
     const pedir = await fetch(`${API}/acceso/codigos`, {
@@ -122,6 +125,10 @@ try {
     { ruta: '/rifas', compra: true },
     { ruta: rifa, compra: true },
     { ruta: `${rifa}/numeros`, compra: true },
+    // Transparencia del sorteo (TC2, TC4, TC5)
+    { ruta: '/verificar', compra: false },
+    { ruta: '/rifas/yamaha-tracer-9gt/sorteo', compra: false },
+    { ruta: '/sorteos/RF-00231', compra: false },
   ];
 
   const token = await tokenLaura();

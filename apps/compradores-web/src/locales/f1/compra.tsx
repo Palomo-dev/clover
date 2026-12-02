@@ -265,7 +265,7 @@ export function FilasResumen({ rifa, numeros, className }: { rifa: Rifa; numeros
 
 /** «El boleto queda a nombre de Laura Restrepo · C.C. terminada en 4821.» */
 export function TitularBoleto({ comprador, className }: { comprador: Comprador | null; className?: string }) {
-  if (!comprador) return null;
+  if (!comprador?.nombre.trim()) return null;
   return (
     <p className={['cl-pie cl-texto-2', className ?? ''].filter(Boolean).join(' ')}>
       El boleto queda a nombre de {comprador.nombre} {comprador.apellido} · C.C. terminada en {comprador.documentoTerminaEn}.

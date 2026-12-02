@@ -656,8 +656,11 @@ async function hasta(condicion: () => boolean, ms = 1000): Promise<void> {
 // ---- Pruebas --------------------------------------------------------------------------------
 
 describe('contrato generado', () => {
-  it('trae las 128 rutas en «listo», con las nuevas de la segunda ronda', () => {
-    expect(Object.keys(OPERACIONES)).toHaveLength(128);
+  it('trae las 290 rutas en «listo», con las nuevas de la segunda ronda', () => {
+    // 128 de la segunda ronda + 54 del módulo «dinero y entrega» + registro del jugador, municipios y piloto
+    // (199) + los módulos integrados después el 01/12/2026, como «social_mensajes» (CAMBIOS.md): 290.
+    // El módulo «transparencia» (TC1–TC5) todavía no está en el contrato.
+    expect(Object.keys(OPERACIONES)).toHaveLength(290);
     expect(RUTAS_PENDIENTES).toHaveLength(0);
     for (const ruta of [
       'GET /categorias/catalogo',
@@ -1063,7 +1066,11 @@ describe('acceso con código', () => {
       { guardarToken: (t) => guardados.push(t) },
     );
     expect(await repo.sesion()).toBeNull();
-    expect(await repo.enviarCodigo('laura@ejemplo.com')).toEqual({ enviadoA: 'laura@ejemplo.com' });
+    expect(await repo.enviarCodigo('laura@ejemplo.com')).toEqual({
+      enviadoA: 'laura@ejemplo.com',
+      expiraEn: '2026-12-01T12:31:02-05:00',
+      reenviarDesde: '2026-12-01T12:22:02-05:00',
+    });
     await expect(repo.verificarCodigo('laura@ejemplo.com', '111111')).rejects.toMatchObject({ codigo: 'codigo_invalido' });
     expect(await repo.verificarCodigo('laura@ejemplo.com', '675 252')).toEqual({ existe: true });
     expect(guardados).toEqual([TOKEN]);
@@ -1515,8 +1522,8 @@ describe('errores', () => {
 describe('respaldo', () => {
   it('delega lo que el contrato no ofrece y lo dice en faltantes', async () => {
     const { repo, llamadas } = repoCon({}, { respaldo: crearRepositorioEjemplo() });
-    expect(repo.faltantes).toEqual(expect.arrayContaining(['descubrir', 'preguntas', 'conversaciones', 'preguntarAsistente', 'reclamo']));
-    for (const m of ['rifas', 'numeros', 'alAzar', 'buscarNumero', 'conteos']) expect(repo.faltantes).not.toContain(m);
+    expect(repo.faltantes).toEqual(expect.arrayContaining(['descubrir', 'preguntas', 'conversaciones', 'preguntarAsistente']));
+    for (const m of ['rifas', 'numeros', 'alAzar', 'buscarNumero', 'conteos', 'reclamo', 'leerDocumento']) expect(repo.faltantes).not.toContain(m);
     expect((await repo.descubrir()).length).toBeGreaterThan(0);
     expect((await repo.conversaciones()).length).toBeGreaterThan(0);
     // Las rifas y rifadores que nombra lo delegado (ids del respaldo, no «RF-…» ni «US-…») se leen en el respaldo.

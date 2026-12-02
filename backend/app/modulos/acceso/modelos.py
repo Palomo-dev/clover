@@ -190,6 +190,7 @@ class Sesion(Base):
     creada_en: Mapped[datetime] = creado_en()
     expira_en: Mapped[datetime] = mapped_column(nullable=False)
     revocada_en: Mapped[datetime | None]
+    revocada_motivo: Mapped[str | None] = mapped_column(String(24))  # «reemplazada» (sesión única), «salida»…
     tipo: Mapped[str] = mapped_column(String(16), nullable=False, default=TipoSesion.APP, server_default="app")
     ultima_actividad: Mapped[datetime | None]  # para el cierre por inactividad del panel
 

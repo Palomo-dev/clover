@@ -99,7 +99,7 @@ export function TarjetaAdelanto({ c, calculando }: { c: CuentasR8; calculando?: 
         )}
       </View>
       <Texto nivel="pie" style={{ color: color.neutro[300] }}>
-        Derechos y comisión se ajustan a lo que vendas al cerrar. La póliza no se devuelve.
+        {c.notaAjuste}
       </Texto>
     </Tarjeta>
   );

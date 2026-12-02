@@ -13,6 +13,13 @@ export function lineaRifa(f: FilaEntrega): string {
   return `${f.rifa.id} · ${f.ganador.alias} · N.º ${boleto(f.boleto, f.rifa.boletos)}`;
 }
 
+/** Línea 2 de «Estado» (Coljuegos): la declaración vencida (A-19) o el premio prescrito (A-17). Lo demás no la lleva. */
+export function lineaEstado(f: FilaEntrega): string | undefined {
+  if (f.declaracionVencida) return "Declaración vencida";
+  if (f.estadoPremio === "prescrito") return "Premio prescrito";
+  return undefined;
+}
+
 /** Línea 2 de «Vence»: pausa, cita agendada, alerta abierta, «Se fija al confirmar» o el rifador. */
 function lineaVence(f: FilaEntrega): { texto: string; mono: boolean } {
   if (f.estado === "cerrada" && f.cerrada) return { texto: `Cerrada ${fecha(f.cerrada)}`, mono: true };
@@ -52,6 +59,7 @@ export function ColaEntregas({ filas, elegida, ruta, parametros }: { filas: Fila
                 </td>
                 <td>
                   <EtiquetaG2 etiqueta={ETIQUETA_ENTREGA[f.estado]} />
+                  {lineaEstado(f) && <span className="cl-tabla__sub px-g2-sub-estado">{lineaEstado(f)}</span>}
                 </td>
                 <td className="cl-tabla__num">
                   <span className="cl-tabla__dato">{f.vence ? fechaDia(f.vence) : "—"}</span>

@@ -2,6 +2,7 @@ import type { ElementType, HTMLAttributes, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 import { Etiqueta } from "./Etiqueta";
 
 export interface ItemGarantia {
@@ -9,7 +10,7 @@ export interface ItemGarantia {
   titulo: string;
   /** Detalle en mono: «Res. 0000 de 2026», «$ 32.000.000 · hasta 15/02/2027». */
   detalle: string;
-  /** Ícono de la garantía: verificado, premio, autorizacion, poliza, derechos-pagados. */
+  /** Ícono de la garantía: premio, autorizacion, poliza, derechos-pagados. La fila con clave «rifador» usa siempre la insignia de rifador verificado. */
   icono: NombreIcono;
   /** «listo» (por defecto) o «pendiente» (solo del lado del rifador y del panel). */
   estado?: "listo" | "pendiente";
@@ -55,7 +56,7 @@ export function Garantias({
         const contenido: ReactNode = (
           <>
             <span className="cl-icono-caja">
-              <Icono nombre={item.icono} />
+              {item.clave === "rifador" ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre={item.icono} />}
             </span>
             <div>
               <p className="cl-garantias__titulo">{item.titulo}</p>

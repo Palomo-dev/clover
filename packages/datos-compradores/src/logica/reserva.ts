@@ -5,7 +5,10 @@
 import type { FechaISO, Pesos, ReglaSorteo } from '../tipos';
 import { cifrasEntero, numeroBoleto } from './formato';
 
-/** La reserva dura 10 minutos. */
+/**
+ * La reserva dura 10 minutos (norma, A-03). Es el valor por defecto: la duración vigente la dicen
+ * `repositorio.parametros().reservaMinutos` y el vencimiento de cada reserva.
+ */
 export const DURACION_RESERVA_MS = 10 * 60 * 1000;
 
 /** Máximo de números por compra (supuesto sobrio). */
@@ -141,9 +144,31 @@ export function alAzar(disponibles: string[], n: number, azar: () => number = Ma
   return elegidos.sort();
 }
 
-/** Las ventas cierran a las 18:00 del día del sorteo (acuerdo de compradores). */
+/**
+ * Las ventas cierran a las 18:00 del día del sorteo (acuerdo viejo de compradores).
+ * @deprecated La norma (A-01) cierra un día hábil antes del sorteo: `cierreVentasNorma`. La fecha real de cada
+ * rifa es `Rifa.cierreVentas`, que calcula el backend.
+ */
 export function cierreVentas(fechaSorteo: FechaISO): FechaISO {
   return `${fechaSorteo.slice(0, 10)}T18:00:00-05:00`;
+}
+
+/** Día anterior hábil (sin sábados, domingos ni los `festivos` AAAA-MM-DD) a una fecha AAAA-MM-DD. */
+export function diaHabilAnterior(dia: string, festivos: readonly string[] = []): string {
+  const d = new Date(`${dia.slice(0, 10)}T12:00:00Z`);
+  do {
+    d.setUTCDate(d.getUTCDate() - 1);
+  } while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || festivos.includes(d.toISOString().slice(0, 10)));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Cierre de ventas de la norma (A-01): el día hábil anterior al del sorteo, a `hora` (por defecto, la hora del
+ * sorteo). Solo para el ejemplo y para explicar la regla: la fecha real la calcula el backend con los festivos.
+ */
+export function cierreVentasNorma(fechaSorteo: FechaISO, opciones: { hora?: string; festivos?: readonly string[] } = {}): FechaISO {
+  const hora = opciones.hora ?? (/T(\d{2}:\d{2})/.exec(fechaSorteo)?.[1] ?? '18:00');
+  return `${diaHabilAnterior(fechaSorteo.slice(0, 10), opciones.festivos)}T${hora}:00-05:00`;
 }
 
 export function ventasAbiertas(cierre: FechaISO, ahora: Date): boolean {

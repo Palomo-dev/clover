@@ -32,8 +32,37 @@
 .cw-f1-video-zona{position:absolute;left:calc(50% - 460px);top:24px;bottom:24px;display:flex;align-items:flex-end;gap:16px}
 .cw-f1-video-zona .cw-f1-video{position:relative;left:auto;top:auto;height:100%;width:auto;aspect-ratio:439/780;flex:none}
 .cw-f1-video-zona .cw-f1-acciones{position:static;flex:none;padding-bottom:0}
-.cw-f1-video__medio{width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer}
+.cw-f1-video{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.cw-f1-video__medio{width:100%;height:100%}
 .cw-f1-video__medio .cw-f1-reproducir{pointer-events:none}
+/* Reproducción: lo que se oculta a los 4 s (info, mandos, acciones, degradado) y lo que nunca (franja legal, avance) */
+.cw-f1-ocultable{transition:opacity .3s ease}
+.cw-f1-video-zona.is-info-oculta .cw-f1-ocultable{opacity:0;pointer-events:none}
+.cw-f1-video__pie{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column}
+.cw-f1-video__pie .cw-f1-video__info{position:static;width:auto;margin:0 16px 12px}
+.cw-f1-video__pie .cw-f1-video__avance{position:relative;left:auto;right:auto;bottom:auto;flex:none}
+.cw-f1-video__legal{margin:0;padding:4px 16px;background:rgba(0,0,0,.6);font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-color-marca-papel)}
+.cw-f1-video__legal > span{white-space:nowrap}
+.cw-f1-video__mandos{display:flex;gap:8px;margin-bottom:12px}
+.cw-f1-mando{display:inline-grid;place-items:center;min-width:40px;height:40px;padding:0;border:1px solid rgba(255,255,255,.4);border-radius:20px;background:rgba(0,0,0,.4);color:var(--cl-color-marca-papel);font:600 14px/20px var(--cl-tipografia-familia-sans);cursor:pointer}
+.cw-f1-mando .cl-icono{width:20px;height:20px}
+.cw-f1-mando--velocidad{padding:0 12px}
+.cw-f1-mando--velocidad[aria-pressed="true"]{background:var(--cl-color-marca-papel);border-color:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta)}
+.cw-f1-pastilla-velocidad{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(0,0,0,.6);color:var(--cl-color-marca-papel);font:600 14px/20px var(--cl-tipografia-familia-sans);pointer-events:none}
+/* Región aria-live: fuera de la vista, pero dentro del ancho del contenido (no cuenta como banda en las pruebas de anchos) */
+.cw-f1-anuncio{left:50%;top:0}
+/* Panel: el detalle se pliega y queda la versión compacta (precio + «Elegir números» + juego responsable) */
+.cw-f1-plegable{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s ease,opacity .3s ease}
+.cw-f1-panel.is-compacto .cw-f1-plegable{grid-template-rows:0fr;opacity:0}
+.cw-f1-plegable__dentro{display:flex;flex-direction:column;align-items:stretch;min-height:0;overflow:clip;overflow-clip-margin:8px}
+.cw-f1-plegable__dentro > .cl-etiqueta,.cw-f1-plegable__dentro > .cl-sello{align-self:flex-start}
+.cw-f1-plegable__dentro--centro{align-items:center}
+.cw-f1-panel__compra{display:flex;align-items:center;gap:16px;margin-top:24px}
+.cw-f1-panel__compra > .cl-btn{flex:1;min-width:0}
+.cw-f1-panel__precio{display:none;flex-direction:column;margin:0;white-space:nowrap}
+.cw-f1-panel.is-compacto .cw-f1-panel__compra{margin-top:0}
+.cw-f1-panel.is-compacto .cw-f1-panel__precio{display:flex}
+@media (prefers-reduced-motion:reduce){.cw-f1-ocultable,.cw-f1-plegable{transition:none}}
 .cw-f1-video__velo-arriba,.cw-f1-video__velo-abajo,.cw-f1-video__avance{pointer-events:none}
 .cw-f1-video__info{width:calc(100% - 32px)}
 .cw-f1-video__avance span{transition:width .25s linear}
@@ -312,7 +341,8 @@
 }
 @media (max-width:767px){
   .cw-f1-escenario{height:auto;min-height:0;overflow:visible;padding:16px;display:flex;flex-direction:column;gap:16px}
-  .cw-f1-video-zona{position:relative;left:auto;top:auto;bottom:auto;height:min(72dvh,620px);justify-content:center}
+  /* Con la información oculta, el panel contraído («Elegir números») cabe sobre la barra de pestañas en el primer pliegue */
+  .cw-f1-video-zona{position:relative;left:auto;top:auto;bottom:auto;height:min(72dvh,620px,calc(100dvh - 264px));min-height:360px;justify-content:center}
   .cw-f1-video-zona .cw-f1-video{height:100%;max-width:calc(100% - 80px)}
   .cw-f1-panel{position:relative;left:auto;right:auto;top:auto;width:auto;max-height:none}
   .cw-f1-estado-video{position:relative;left:auto;top:auto;transform:none;width:auto;padding:48px 0}
@@ -341,3 +371,58 @@
   .cw-f1-barra__boton{width:160px}
   .cw-f1-barra-fija .cw-f1-precio__linea > span{white-space:nowrap}
 }
+
+/* ---- Registro del jugador (norma de Coljuegos §3.3.2.1) ------------------ */
+.cw-reg-h1:focus,.cw-reg-h2:focus,.cw-reg-titulo:focus,.cw-reg-menor h1:focus,.cw-reg-negada h2:focus{outline:none}
+.cw-reg-opcion{height:auto;min-height:72px;padding:12px 16px}
+.cw-reg-opcion .cl-icono-caja{flex:none}
+.cw-reg-opcion > .cl-icono:last-child{color:var(--cl-texto-2)}
+.cw-reg-opcion:focus-within,.cw-reg-subir:focus-within{outline:2px solid var(--cl-foco);outline-offset:2px}
+.cw-reg-simular{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:24px 0 0;align-self:flex-start}
+.cw-reg-simular__opcion{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.cw-reg-acciones{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cw-reg-acciones .cl-btn .cl-icono,.cw-reg-subir .cl-icono{width:20px;height:20px}
+.cw-reg-subir{cursor:pointer}
+.cw-reg-alinear{align-self:flex-start}
+.cw-reg-listo,.cw-reg-ubicando{display:flex;align-items:center;gap:8px}
+.cw-reg-ubicando[hidden]{display:none}
+.cw-reg-listo .cl-icono{color:var(--cl-texto-verde)}
+.cw-reg-leyendo{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.cw-reg-leyendo .cl-giro{width:48px;height:48px}
+.cw-reg-negada{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.cw-reg-negada .cl-icono-caja{background:var(--cl-superficie)}
+.cw-reg-grupo{min-width:0;margin:32px 0 0;padding:24px 0 0;border:0;border-top:1px solid var(--cl-linea)}
+.cw-reg-grupo > legend{float:left;width:100%;padding:0;margin-bottom:16px}
+.cw-reg-grupo > legend + *{clear:both}
+.cw-reg-fila{margin-top:16px}
+.cw-f1-dos.cw-reg-fila{align-items:start}
+.cw-reg-fecha{min-width:0;margin:0;padding:0;border:0}
+.cw-reg-fecha > legend{padding:0;margin-bottom:6px}
+.cw-reg-fecha__partes{display:grid;grid-template-columns:64px minmax(0,1fr) 84px;gap:8px}
+.cw-reg-fecha__partes .cl-entrada{padding:0 12px}
+.cw-reg-lugar{gap:0}
+.cw-reg-casilla-chica{min-height:40px;padding-block:8px}
+.cw-reg-casilla-chica .cl-casilla__texto{font-size:14px;line-height:20px}
+.cw-reg-ancla{position:relative}
+.cw-menu.cw-reg-opciones{left:0;right:0;top:calc(100% + 4px);width:auto;max-height:288px;overflow:auto;margin:0;list-style:none;z-index:40}
+.cw-reg-opciones li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:44px;padding:10px 12px;border-radius:var(--cl-forma-radio-s);cursor:pointer}
+.cw-reg-opciones li small{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);text-align:right}
+.cw-reg-opciones li:hover,.cw-reg-opciones li[aria-selected="true"]{background:var(--cl-superficie)}
+.cw-reg-propuesto{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.cw-reg-propuesto p{flex:1;min-width:200px}
+.cw-reg-dane{margin-left:8px;font-size:12px}
+.cw-reg-final{margin-top:32px}
+.cw-reg-final > .cl-pie{margin-bottom:8px}
+.cw-reg-boton{align-self:flex-start;min-width:240px}
+.cw-reg-resumen__grupo + .cw-reg-resumen__grupo{margin-top:24px;padding-top:24px;border-top:1px solid var(--cl-linea)}
+@media (max-width:767px){
+  .cw-reg-final{margin-top:24px}
+  .cw-reg-boton{width:100%}
+  .cw-reg-final .cw-reg-acciones{flex-direction:column;align-items:stretch}
+  .cw-reg-grupo{margin-top:24px;padding-top:16px}
+  .cw-reg-pagina .cw-f1-temporizador-movil{margin-bottom:16px}
+}
+/* Norma de Coljuegos (A-10): número no vendido al cierre de ventas; el ganador usa .is-ganador del sistema. */
+.cl-numero.is-no-vendido{border-style:dotted;border-color:var(--cl-color-neutro-400);background:var(--cl-fondo);color:var(--cl-texto-2);cursor:not-allowed}
+.cw-f1-cuadricula .cl-numero.is-ganador,.cw-f1-cuadricula-movil .cl-numero.is-ganador{font-weight:600}
+.cw-f1-leyenda--norma{flex-wrap:wrap;height:auto;row-gap:8px}

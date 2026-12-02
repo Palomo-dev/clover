@@ -13,9 +13,10 @@ import {
   CONVENIO_ALIADO, DIAS_DE_RESPUESTA, DIAS_PARA_RADICAR, MODO_POR_LOTERIA, MOTIVOS_DESISTIR, MOTIVOS_NEGACION,
   MOTIVOS_OBSERVACIONES,
 } from "../../tipos/operacion";
-import { fechaHora, hora, pesos } from "../../../locales/formato";
+import { fecha, fechaHora, hora, pesos } from "../../../locales/formato";
 import type { Contexto } from "../contexto";
 import type { EstadoOperacion, Revision, Tramite } from "./estado";
+import { actoDeSemilla, calendarioVenta, diasMinimos, plazoMinimo } from "./coljuegos";
 import {
   ASISTENTE, P, SISTEMA, alas, coincide, diasHabilesEntre, ev, exito, falla, fechaDe, historial, ms, nombre, paginar,
   porcentajeDe, revisarMotivo, sumarDiasHabiles, textoOpcion, type Semilla,
@@ -259,6 +260,32 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
 
   const faltante = (t: Tramite) => t.documentos.find((d) => !d.listo);
 
+  /** A-15: el acto es el cargue de la autorización registrada (o el de la semilla si ya venía autorizada). */
+  function ventaDe(t: Tramite, rifa: Rifa) {
+    const acto = t.registro?.respuesta.tipo === "autorizada"
+      ? t.registro.cuando
+      : rifa.estado === "autorizada" || rifa.estado === "en_venta" ? actoDeSemilla(t.aprobacion.cuando) : undefined;
+    return calendarioVenta(rifa, acto);
+  }
+
+  /** A-15: una rifa autorizada pasa sola a «en venta» al llegar su fecha de inicio. */
+  function iniciarVentaSiToca(t: Tramite, rifa: Rifa) {
+    const v = ventaDe(t, rifa);
+    const ahora = ctx.ahora();
+    if (rifa.estado !== "autorizada" || !v.inicio || ms(ahora) < ms(v.inicio) || ms(ahora) >= ms(v.cierre)) return v;
+    rifa.estado = "en_venta";
+    ctx.registrar({ actor: SISTEMA, accion: "La venta empezó sola en su fecha", pantalla: "A5", rifa: rifa.id, detalle: `Inicio ${fechaHora(v.inicio)} · cierre ${fechaHora(v.cierre)}`, cuando: v.inicio });
+    return v;
+  }
+
+  /** A-16: se cuenta desde la radicación (o desde hoy, si aún no se radica). */
+  function plazoDe(t: Tramite, rifa: Rifa) {
+    return plazoMinimo(t.radicado?.fecha ?? ctx.ahora(), rifa.sorteo, diasMinimos(ctx.parametros), "radicacion");
+  }
+
+  const textoPlazo = (pl: ReturnType<typeof plazoDe>, rifa: Rifa) =>
+    `No puedes radicar: el sorteo del ${fecha(rifa.sorteo)} queda a ${pl.dias} días de la radicación y el mínimo es ${pl.minimo}. El rifador debe elegir otra fecha.`;
+
   return {
     async colaAutorizaciones(token, filtro) {
       const pestana = filtro.pestana ?? "pendientes";
@@ -293,6 +320,8 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
       const x = buscar(id);
       if (!s.ok || !x) return null;
       const { t, rifa } = x;
+      const venta = iniciarVentaSiToca(t, rifa);
+      const plazo = plazoDe(t, rifa);
       const fila = filaTramite(ctx, t, rifa);
       const total = rifa.boletos * rifa.precio;
       const ante = anteDe(fila.modo);
@@ -311,6 +340,8 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
         pasos: pasos(t, fila),
         ...(t.sugerencia && POR_REGISTRAR.includes(t.paso) ? { sugerencia: t.sugerencia } : {}),
         ...(t.registro ? { registro: t.registro } : {}),
+        venta,
+        plazoMinimo: plazo,
         historial: historial(ctx, { rifa: id }),
         acciones: [],
       };
@@ -321,7 +352,9 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
         a.push(
           f
             ? { accion: "radicar", bloqueo: { razon: "faltan_documentos", texto: `Falta ${NOMBRE_DOC[f.codigo].toLowerCase()}. Pídesela al rifador desde Revisión de rifas.` } }
-            : { accion: "radicar" },
+            : !plazo.cumple
+              ? { accion: "radicar", bloqueo: { razon: "plazo_minimo_sorteo", texto: textoPlazo(plazo, rifa) } }
+              : { accion: "radicar" },
           { accion: "desistir" }, { accion: "asignar" },
         );
       } else if (ESPERANDO.includes(t.paso) || POR_REGISTRAR.includes(t.paso)) {
@@ -340,6 +373,8 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
       if (t.paso !== "por_radicar") return falla("estado_invalido", "Este trámite ya se radicó.");
       const f = faltante(t);
       if (f) return falla("estado_invalido", `Falta ${NOMBRE_DOC[f.codigo].toLowerCase()}. Pídesela al rifador desde Revisión de rifas.`);
+      const pl = plazoDe(t, rifa);
+      if (!pl.cumple) return falla("estado_invalido", textoPlazo(pl, rifa));
       const quien = s.sesion.persona.clave;
       const ahora = ctx.ahora();
       const modo = modoDe(ctx, rifa);
@@ -393,8 +428,15 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
         rifa.autorizacion = respuesta.numero.trim();
         t.registro = { quien, cuando, respuesta };
         ctx.registrar({ actor: P(quien), accion: `Registró la autorización ${rifa.autorizacion}`, pantalla: "A5", rifa: id, ...(respuesta.nota ? { detalle: respuesta.nota } : {}) });
+        const v = iniciarVentaSiToca(t, rifa);
         const vista = fila(t, rifa);
-        return exito(vista, "Autorización registrada. Queda en la bitácora.");
+        const inicio = v.inicio ? fechaHora(v.inicio) : "";
+        return exito(
+          vista,
+          (rifa as Rifa).estado === "en_venta"
+            ? "Autorización registrada. La venta empezó sola. Queda en la bitácora."
+            : `Autorización registrada. La venta empieza sola el ${inicio}. Queda en la bitácora.`,
+        );
       }
       if (respuesta.tipo === "con_observaciones") {
         const e = revisarMotivo(respuesta.motivo, MOTIVOS_OBSERVACIONES);

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConMono, EtiquetaRiesgo, PieCola, Vence } from "./piezas";
 import { DialogoRechazarPerfil } from "./perfiles";
 import { DialogoDevolver } from "./revision";
+import { AvisoVentasSuspendidas, NumerosRifa } from "./coljuegos";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 
@@ -92,5 +93,40 @@ describe("A4 · devolver una rifa", () => {
     expect(screen.getByText("Texto propuesto por el asistente: revísalo antes de enviar")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Ver los otros/ }));
     expect(screen.getAllByRole("checkbox")).toHaveLength(10);
+  });
+});
+
+describe("Coljuegos A-14 · aviso de ventas suspendidas en el tablero", () => {
+  const base = { clave: "ventas_suspendidas", fuente: "ley" as const };
+  it("no se ve con las ventas activas", () => {
+    const { container } = render(<AvisoVentasSuspendidas parametros={{ ventas_suspendidas: { ...base, valor: false } }} />);
+    expect(container.textContent).toBe("");
+  });
+  it("dice quién, cuándo y por qué, y lleva a Configuración", () => {
+    render(
+      <AvisoVentasSuspendidas
+        parametros={{
+          ventas_suspendidas: {
+            ...base,
+            valor: true,
+            cambio: { quien: "dcardenas", cuando: "2026-12-04T10:30:00-05:00", motivo: { codigo: "orden_autoridad", detalle: "Coljuegos pidió suspender las ventas." } },
+          },
+        }}
+      />,
+    );
+    const aviso = screen.getByRole("alert");
+    expect(aviso.textContent).toContain("Ventas suspendidas en toda la plataforma");
+    expect(aviso.textContent).toContain("Daniel Cárdenas");
+    expect(aviso.textContent).toContain("04/12/2026 10:30");
+    expect(aviso.textContent).toContain("Coljuegos pidió suspender las ventas.");
+    expect(screen.getByRole("link", { name: "Ver en Configuración" }).getAttribute("href")).toBe("/configuracion");
+  });
+});
+
+describe("Coljuegos A-10 · estados de los números", () => {
+  it("usa el vocabulario de la norma con su código", () => {
+    render(<NumerosRifa conteo={{ vendido: 87, no_vendido: 12, ganador: 1 }} total={100} />);
+    const lista = screen.getByRole("list", { name: "Números por estado" });
+    expect(lista.textContent).toBe("VVendida87NNo vendida12GGanadora1");
   });
 });

@@ -4,24 +4,26 @@
  * Proveedor de datos: un solo repositorio por pestaña del navegador y la sesión del comprador.
  * Las pantallas solo leen por `useRepositorio`, `useConsulta` y `useSesion`.
  *
+ * Sesión única (norma de Coljuegos, plan A-06): si la API (o el repositorio de ejemplo) avisa que la sesión se
+ * perdió, o cualquier llamada falla con `sesion_reemplazada`, la sesión se refresca y `AvisoSesionPerdida` dice
+ * «Abriste Clover en otro dispositivo» y lleva a `/ingresar?volver=<ruta actual>`. Lo que la persona tenía a
+ * medias (la reserva, la selección de C4, el borrador del registro y lo escrito en un chat) vive en
+ * `sessionStorage` y sigue ahí al volver.
+ *
  * Variables de entorno:
  * - NEXT_PUBLIC_CLOVER_DATOS = ejemplo | api (por defecto, ejemplo)
  * - NEXT_PUBLIC_CLOVER_API_URL = URL base de la API (solo con api)
  * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 para la banda de ensayo
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Comprador, RepositorioCompradores } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
+import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
+import { useHidratado } from './hidratado';
+import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPerdidaActual } from './sesion-perdida';
+
+export { useHidratado } from './hidratado';
 
 const CLAVE_SESION = 'clover-compradores-sesion';
 const CLAVE_TOKEN = 'clover-compradores-token';
@@ -33,13 +35,15 @@ function sesionGuardada(): boolean {
   return window.localStorage.getItem(CLAVE_SESION) !== 'no';
 }
 
-/** Repositorio único de la pestaña (el de ejemplo vive en memoria). */
-export function obtenerRepositorio(): RepositorioCompradores {
-  if (repositorio) return repositorio;
+/** La sesión se perdió (sesión única o vencida): se anota para el aviso. */
+const alPerderSesion = (motivo: 'reemplazada' | 'vencida') => avisarSesionPerdida(motivo);
+
+/** Repositorio según el entorno (el de ejemplo vive en memoria). */
+function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
   if (modo === 'api') {
-    // Lo que el contrato aún no ofrece (lo social, el premio, Descubrir) sale del repositorio de ejemplo.
-    repositorio = crearRepositorioApi({
+    // Lo que el contrato aún no ofrece (lo social, Descubrir) sale del repositorio de ejemplo.
+    return crearRepositorioApi({
       baseUrl: process.env.NEXT_PUBLIC_CLOVER_API_URL ?? 'http://127.0.0.1:8000',
       token: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(CLAVE_TOKEN)),
       guardarToken: (t) => {
@@ -47,12 +51,25 @@ export function obtenerRepositorio(): RepositorioCompradores {
         if (t) window.localStorage.setItem(CLAVE_TOKEN, t);
         else window.localStorage.removeItem(CLAVE_TOKEN);
       },
+      alPerderSesion,
       respaldo: crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada() }),
     });
-  } else {
-    repositorio = crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada() });
   }
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), alPerderSesion });
+}
+
+/** Repositorio único de la pestaña, envuelto para notar `sesion_reemplazada` en cualquier llamada. */
+export function obtenerRepositorio(): RepositorioCompradores {
+  if (!repositorio) repositorio = conAvisoDeSesion(crearSegunEntorno());
   return repositorio;
+}
+
+/**
+ * Solo para pruebas: usa este repositorio (envuelto igual que el real). `null` vuelve al del entorno.
+ * Al crear un repositorio de ejemplo para la prueba, pásale `alPerderSesion: avisarSesionPerdida`.
+ */
+export function ponerRepositorio(repo: RepositorioCompradores | null): void {
+  repositorio = repo ? conAvisoDeSesion(repo) : null;
 }
 
 export const ensayo = process.env.NEXT_PUBLIC_CLOVER_ENSAYO === '1';
@@ -97,6 +114,21 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Sesión perdida: la de este dispositivo ya no sirve. Se quita la persona de la cabecera y de las pantallas.
+  useEffect(
+    () =>
+      alCambiarSesionPerdida(() => {
+        if (!sesionPerdidaActual()) return;
+        try {
+          window.localStorage.setItem(CLAVE_SESION, 'no');
+        } catch {
+          /* almacenamiento bloqueado */
+        }
+        setComprador(null);
+      }),
+    [],
+  );
+
   const salir = useCallback(async () => {
     await obtenerRepositorio().cerrarSesion();
     window.localStorage.setItem(CLAVE_SESION, 'no');
@@ -112,14 +144,12 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     () => ({ comprador, cargando, refrescar, salir, marcarIngreso }),
     [comprador, cargando, refrescar, salir, marcarIngreso],
   );
-  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
-}
-
-const nada = () => () => {};
-
-/** true solo en el cliente, después de hidratar el componente que lo pide. */
-export function useHidratado(): boolean {
-  return useSyncExternalStore(nada, () => true, () => false);
+  return (
+    <Contexto.Provider value={valor}>
+      {children}
+      <AvisoSesionPerdida />
+    </Contexto.Provider>
+  );
 }
 
 /**

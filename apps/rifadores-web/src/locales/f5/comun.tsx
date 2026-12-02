@@ -5,7 +5,19 @@
  * según el origen del porcentaje, y formatos que el paquete no trae (megas, meses).
  */
 import type { ReactNode } from 'react';
-import { formatearPorcentaje, nombreMes, validarArchivo, type OrigenPorcentaje, type Porcentaje, type PropositoArchivo } from '@clover/datos-rifadores';
+import {
+  formatearFecha,
+  formatearHora,
+  formatearPorcentaje,
+  nombreMes,
+  validarArchivo,
+  type InstanteISO,
+  type OrigenParametro,
+  type OrigenPorcentaje,
+  type Porcentaje,
+  type PropositoArchivo,
+  type ReglasRifa,
+} from '@clover/datos-rifadores';
 
 /** Número en Geist Mono dentro de un texto. */
 export function M({ children }: { children: ReactNode }) {
@@ -71,6 +83,27 @@ export function conMono(texto: string): ReactNode {
 /** Pone en Mono los números sueltos de un texto («El archivo pesa 14,2 MB…»). */
 export function monoNumeros(texto: string): ReactNode {
   return texto.split(/(\d+(?:,\d+)?)/g).map((p, i) => (i % 2 === 1 ? <M key={i}>{p}</M> : p));
+}
+
+// ---------------------------------------------------------------- Cierre de ventas (Coljuegos 2025, A-01)
+
+/** «04/02/2027 · 23:00»: el cierre de ventas tal como lo da la rifa o el borrador. La app no lo calcula. */
+export function textoCierre(instante: InstanteISO | undefined): string | null {
+  return instante ? `${formatearFecha(instante)} · ${formatearHora(instante)}` : null;
+}
+
+/**
+ * La regla del cierre en palabras, para cuando aún no hay fecha de cierre (sin fecha elegida o sin dato de la API).
+ * Sin `cierreVentas` en las reglas (API anterior), vale la regla de las horas.
+ */
+export function reglaCierre(reglas: ReglasRifa): { texto: string; origen: OrigenParametro } {
+  const c = reglas.cierreVentas ?? { regla: 'horas_antes' as const, origen: 'supuesto' as const };
+  // `horasCierreAntesDelSorteo` (obsoleto) solo vale con la regla anterior, mientras la API la publique.
+  const horas = reglas.horasCierreAntesDelSorteo;
+  return {
+    texto: c.regla === 'dia_habil_anterior' ? 'Las ventas cierran el día hábil anterior al sorteo.' : `Las ventas cierran ${horas} horas antes del sorteo.`,
+    origen: c.origen,
+  };
 }
 
 // ---------------------------------------------------------------- Archivos

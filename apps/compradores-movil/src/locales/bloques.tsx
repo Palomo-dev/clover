@@ -12,6 +12,7 @@ import { Logo } from "./Logo";
 import { QR_MARCADOR } from "./qr-datos";
 import { ProveedorTema, Texto, useTema } from "./Texto";
 import { negativo } from "../tema";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 /* ---------- Tarjeta y foto ---------- */
 
@@ -124,12 +125,11 @@ export function SelloGarantias({ cumplidas, total = 5, onPress, transparente }: 
   );
 }
 
-/** «Verificado» en Verde Texto con su ícono (sin fondo verde). */
+/** «Verificado» en Verde Texto con la insignia de rifador verificado (sello ondulado, 01/12/2026). */
 export function Verificado({ texto = "Verificado" }: { texto?: string }) {
-  const tema = useTema();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={texto}>
-      <Icono nombre="verificado" tamano={16} color={tema.textoVerde} />
+      <InsigniaVerificado tamano={16} decorativo />
       <Texto nivel="pieFuerte" tono="verde" style={{ fontFamily: fuente.seminegrita, fontWeight: "600" }}>
         {texto}
       </Texto>

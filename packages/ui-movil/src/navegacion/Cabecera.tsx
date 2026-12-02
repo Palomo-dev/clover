@@ -5,6 +5,7 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import type { NombreLogo } from "@clover/tokens/logos";
 import { BotonIcono } from "../base/BotonIcono";
 import { Logo } from "../base/Logo";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 import { Texto } from "../base/Texto";
 import { useNombreTema, useTema } from "../base/tema";
 
@@ -16,6 +17,8 @@ export interface CabeceraProps {
   titulo?: string;
   /** Añadido móvil: línea en mono bajo el título (cl-cabecera__titulo small). */
   subtitulo?: string;
+  /** Insignia de rifador verificado junto al título (cabecera del chat con un rifador). */
+  verificado?: boolean;
   /** Añadido móvil: rótulo sobre el título grande («Boletos»). */
   rotulo?: string;
   alVolver?: () => void;
@@ -42,6 +45,7 @@ export function Cabecera({
   variante = "titulo",
   titulo,
   subtitulo,
+  verificado,
   rotulo,
   alVolver,
   iconoVolver = "atras",
@@ -79,9 +83,12 @@ export function Cabecera({
       {inicio}
       {variante === "titulo" && titulo ? (
         <View style={[estilos.titulo, inicio ? { paddingLeft: espacio[2] } : !alVolver ? { paddingLeft: espacio[3] } : null]}>
-          <Texto nivel="cuerpo-fuerte" numberOfLines={1} accessibilityRole="header">
-            {titulo}
-          </Texto>
+          <View style={estilos.tituloFila}>
+            <Texto nivel="cuerpo-fuerte" numberOfLines={1} accessibilityRole="header" style={estilos.tituloTexto}>
+              {titulo}
+            </Texto>
+            {verificado ? <InsigniaVerificado tamano={16} decorativo={/verificad/i.test(subtitulo ?? "")} /> : null}
+          </View>
           {subtitulo ? (
             <Texto nivel="pie" mono tono="secundario" numberOfLines={1}>
               {subtitulo}
@@ -126,6 +133,8 @@ const estilos = StyleSheet.create({
   // Firma horizontal: 112 px de ancho (el SVG trae su margen de protección).
   logo: { marginLeft: espacio[2] },
   titulo: { flex: 1, minWidth: 0 },
+  tituloFila: { flexDirection: "row", alignItems: "center", gap: espacio[1], minWidth: 0 },
+  tituloTexto: { flexShrink: 1 },
   acciones: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
   grande: {
     gap: espacio[1],

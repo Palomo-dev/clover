@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 226 esquemas · 128 operaciones (128 «listo») · 0 rutas pendientes
+ * 292 esquemas · 290 operaciones (290 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -50,6 +50,37 @@ export interface AccionesSalida {
   puede_publicar: boolean;
 }
 
+export interface Aceptacion {
+  /** Solo la ve el rifador, para esta entrega. */
+  direccion?: string | null;
+}
+
+export interface AceptarConsentimiento {
+  correo: string;
+  version: string;
+  canal: 'web_compradores' | 'web_rifadores' | 'movil_compradores' | 'movil_rifadores' | 'panel';
+}
+
+export interface ActaEntrada {
+  /** Código único que el ganador le da al rifador al recibir el premio (A-18) */
+  codigo_verificacion?: string | null;
+  /** ISO con zona; por omisión, ahora. */
+  entregado_en?: string | null;
+  lugar?: string | null;
+  serial?: string | null;
+  foto_premio_ref?: string | null;
+  foto_con_ganador_ref?: string | null;
+  tarjeta_propiedad_ref?: string | null;
+  autoriza_fotos?: boolean;
+  autoriza_publicar?: boolean;
+  firma_entrega_ref?: string | null;
+  firma_entrega_en?: string | null;
+  firma_recibe_ref?: string | null;
+  firma_recibe_en?: string | null;
+  declaracion_rifador_aceptada?: boolean;
+  cedula_vista_en_persona?: boolean;
+}
+
 export interface ActorEvento {
   id: string;
   codigo: string | null;
@@ -69,6 +100,15 @@ export interface AprobacionCorreccion {
   nota?: string | null;
   /** Si llega en false, no se aprueba. */
   reviso_evidencias?: boolean | null;
+}
+
+export interface AprobacionDinero {
+  /** «Revisé el desglose y la cuenta de destino.» (desembolsos) */
+  revisado?: boolean;
+  /** Obligatorio sobre el umbral (lista aprobar_desembolso) */
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  nota?: string | null;
 }
 
 /** Doble aprobación (`DobleAprobacion` del panel). `puedes_*` y `razon` son para quien consulta. */
@@ -111,6 +151,11 @@ export interface ArchivoSalida {
   url_contenido: string;
 }
 
+export interface Asignacion {
+  /** Código US-… o usuario del panel; vacío = tomarlo tú. */
+  responsable?: string | null;
+}
+
 export interface AvisoInicio {
   codigo: string;
   texto: string;
@@ -131,6 +176,16 @@ export interface Bloque {
   reservados: number;
   vendidos: number;
   texto: string;
+}
+
+export interface BloqueoCuenta {
+  /** Lista «bloquear_cuenta» (o «levantar_bloqueo_cuenta» al levantar) */
+  motivo_codigo: string;
+  motivo_detalle?: string;
+  /** Código CS-… de la alerta que origina el bloqueo. */
+  alerta?: string | null;
+  /** Código CS-… del caso que origina el bloqueo. */
+  caso?: string | null;
 }
 
 export interface BoletoCompacto {
@@ -171,6 +226,20 @@ export interface BusquedaNumero {
   bloque_desde: number;
 }
 
+export interface CambioConfiguracion {
+  /** parametro | loteria | tamano | categoria | permiso | rol_persona. */
+  seccion: string;
+  /** Clave del parámetro, código de lotería o categoría, cantidad, rol o código US-…. */
+  objeto: string;
+  /** parametro {valor} · loteria {habilitada?, dia_semana?, hora_sorteo?, nombre?} · tamano {estado} · categoria {estado?, nombre?, grupo?, grupo_nombre?} · permiso {permiso, dar} · rol_persona {rol}. */
+  cambio: Record<string, unknown>;
+  /** Si es futura, el cambio rige desde ese día. Fecha ISO (AAAA-MM-DD). */
+  vigente_desde?: string | null;
+  /** Lista «configuracion»; parámetros de ley: «norma_autoridad» */
+  motivo_codigo: string;
+  motivo_detalle?: string;
+}
+
 /** PATCH: solo cambia lo que llega. `alias` o `ciudad` en null los borran. */
 export interface CambiosCuenta {
   alias?: string | null;
@@ -178,6 +247,13 @@ export interface CambiosCuenta {
   apellidos?: string | null;
   ciudad?: string | null;
   intereses?: string[] | null;
+}
+
+export interface CampoLeidoSalida {
+  campo: string;
+  valor: string | null;
+  confianza: number;
+  fuente: 'codigo_barras' | 'zona_lectura_mecanica' | 'texto_impreso' | 'no_leido';
 }
 
 /** Captura reemplazada (por una nueva captura o por una corrección), tomada de la bitácora. */
@@ -215,6 +291,18 @@ export interface CapturaSalida {
   nueva_captura?: NuevaCapturaPedida | null;
 }
 
+export interface CasoPanelNuevo {
+  tipo?: string;
+  asunto?: string | null;
+  descripcion: string;
+  usuario_codigo?: string | null;
+  rifa_codigo?: string | null;
+  referencia?: string | null;
+  /** Lista «abrir_caso» */
+  motivo_codigo: string;
+  motivo_detalle?: string;
+}
+
 export interface CatalogoCategorias {
   categorias: CategoriaSalida[];
   grupos: GrupoSalida[];
@@ -246,6 +334,13 @@ export interface CategoriaSalida {
   disponible_para_crear: boolean;
   fuente: string;
   referencia: string;
+}
+
+export interface Cierre {
+  /** «Revisé el acta, la declaración juramentada y la foto.» */
+  revisado: boolean;
+  /** Casillas de la lista de revisión. */
+  revision?: Record<string, boolean>;
 }
 
 export interface CierreRifador {
@@ -309,6 +404,29 @@ export interface ConfirmacionContacto {
   codigo: string;
 }
 
+export interface Consentimiento {
+  version: string;
+  titulo: string;
+  texto: string;
+  /** true mientras el texto sea el borrador provisional. */
+  pendiente_de_abogado: boolean;
+}
+
+export interface ConsentimientoDeCuenta {
+  version: string;
+  canal: string;
+  /** Fecha y hora ISO 8601. */
+  aceptado_en: string;
+  /** Fecha y hora ISO 8601. */
+  retirado_en: string | null;
+  vigente: boolean;
+}
+
+export interface ConsentimientoRegistrado {
+  registrado: boolean;
+  version: string;
+}
+
 export interface Conteos {
   emitidos: number;
   disponibles: number;
@@ -344,6 +462,21 @@ export interface ConteosSalida {
   porcentaje_vendido: number;
 }
 
+export interface ContracargoSimulado {
+  pago_referencia: string;
+  monto?: number | null;
+  numero?: number | null;
+  motivo?: string;
+  referencia_contracargo?: string | null;
+}
+
+export interface Contrapropuesta {
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha: string;
+  franja: string;
+  comentario?: string | null;
+}
+
 /** Último pedido de corrección del sorteo (doble aprobación «sorteo.corregir»). */
 export interface CorreccionResumen {
   id: string;
@@ -354,6 +487,17 @@ export interface CorreccionResumen {
   pedida_en: string;
   motivo_codigo: string;
   motivo_detalle: string;
+}
+
+export interface CorreoPedido {
+  correo: string;
+}
+
+export interface CorteSimulado {
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha?: string | null;
+  /** Referencias de pago que la pasarela cobró dos veces. */
+  duplicados?: string[];
 }
 
 export interface CuentaBancariaRespuesta {
@@ -422,6 +566,102 @@ export interface CuentaSalida {
   creado_en: string | null;
 }
 
+export interface CuerpoAprobar {
+  /** Lista aprobar_con_falla (si un chequeo no cumple) */
+  motivo_codigo?: string | null;
+  /** «Explica por qué» */
+  motivo_detalle?: string | null;
+}
+
+export interface CuerpoMedidas {
+  /** Rifa propia en venta (RF-…) */
+  rifa_codigo: string;
+  /** 1 a 150 caracteres, sin teléfonos ni enlaces. */
+  texto: string;
+  /** 15 a 60 segundos. */
+  duracion_segundos: number;
+  /** Ancho en píxeles (vertical 9:16) */
+  ancho: number;
+  /** Alto en píxeles. */
+  alto: number;
+}
+
+export interface CuerpoMotivo {
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
+export interface CuerpoOcultar {
+  /** Por qué la ocultas (queda registrado) */
+  motivo?: string | null;
+}
+
+export interface CuerpoPerfil {
+  /** 3 a 20 caracteres: letras, números, punto o guion bajo; único. */
+  alias?: string | null;
+  /** Referencia ARC-… de POST /archivos (propósito foto_perfil); vacío quita. */
+  foto_ref?: string | null;
+}
+
+export interface CuerpoPregunta {
+  /** 10 a 280 caracteres, sin teléfonos, correos ni enlaces. */
+  texto: string;
+}
+
+export interface CuerpoPrivacidad {
+  mostrar_foto?: boolean | null;
+  mostrar_intereses?: boolean | null;
+  mostrar_siguiendo?: boolean | null;
+  mostrar_premios?: boolean | null;
+  quien_escribe?: ('todos' | 'seguidos' | 'nadie') | null;
+}
+
+export interface CuerpoRechazo {
+  /** Uno o más códigos de la lista rechazo_video. */
+  motivos: string[];
+  /** La ve el rifador tal cual (mínimo 20 caracteres) */
+  nota_rifador: string;
+  /** Solo el equipo. */
+  nota_interna?: string | null;
+}
+
+export interface CuerpoRespuesta {
+  /** 1 a 500 caracteres, sin teléfonos ni enlaces. */
+  texto: string;
+}
+
+export interface CuerpoTerritorio {
+  alcance: 'nacional' | 'departamental';
+  /** Códigos DANE de 2 cifras. */
+  departamentos?: string[];
+  /** De dónde sale (resolución, operador…) */
+  fuente?: string | null;
+}
+
+export interface CuerpoVideo {
+  /** Rifa propia en venta (RF-…) */
+  rifa_codigo: string;
+  /** 1 a 150 caracteres, sin teléfonos ni enlaces. */
+  texto: string;
+  /** 15 a 60 segundos. */
+  duracion_segundos: number;
+  /** Ancho en píxeles (vertical 9:16) */
+  ancho: number;
+  /** Alto en píxeles. */
+  alto: number;
+  /** Referencia ARC-… de POST /archivos con propósito video_contenido. */
+  archivo_ref: string;
+  /** ARC-… con propósito portada_video (opcional) */
+  portada_ref?: string | null;
+  /** Segundo del video elegido como portada (opcional) */
+  portada_segundo?: number | null;
+}
+
+export interface CuerpoVista {
+  /** Segundos vistos (se guarda el mayor) */
+  segundos?: number;
+}
+
 export interface CupoInicio {
   mes: string;
   usadas: number;
@@ -463,6 +703,82 @@ export interface DatosComprador {
   autoriza_datos: boolean;
 }
 
+/** Lo que la persona confirma. Todo lo que no venga se conserva como estaba. */
+export interface DatosJugadorEntrada {
+  tipo_documento?: ('cc' | 'ce' | 'ppt' | 'pasaporte') | null;
+  numero_documento?: string | null;
+  primer_nombre?: string | null;
+  segundo_nombre?: string | null;
+  primer_apellido?: string | null;
+  segundo_apellido?: string | null;
+  genero?: ('femenino' | 'masculino' | 'otro') | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha_nacimiento?: string | null;
+  /** Código DANE. */
+  nacimiento_municipio?: string | null;
+  /** Solo si nació fuera de Colombia. */
+  nacimiento_pais?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  expedicion_fecha?: string | null;
+  expedicion_municipio?: string | null;
+  expedicion_pais?: string | null;
+  /** Cédula de extranjería y PPT. Fecha ISO (AAAA-MM-DD). */
+  vencimiento_documento?: string | null;
+  /** Por omisión, el de la cuenta. */
+  correo?: string | null;
+  celular?: string | null;
+  /** Donde vive (código DANE) */
+  municipio?: string | null;
+  /** La de POST /cuenta/jugador/lecturas, si escaneó. */
+  lectura_id?: string | null;
+  /** Campos que Clover propuso y la persona aceptó (p. ej. «municipio») */
+  confirmados?: string[];
+}
+
+export interface DatosJugadorSalida {
+  tipo_documento?: string | null;
+  /** Solo los últimos 4 dígitos. */
+  numero_documento?: string | null;
+  primer_nombre?: string | null;
+  segundo_nombre?: string | null;
+  primer_apellido?: string | null;
+  segundo_apellido?: string | null;
+  genero?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha_nacimiento?: string | null;
+  nacimiento_municipio?: string | null;
+  nacimiento_municipio_nombre?: string | null;
+  nacimiento_pais?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  expedicion_fecha?: string | null;
+  expedicion_municipio?: string | null;
+  expedicion_municipio_nombre?: string | null;
+  expedicion_pais?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  vencimiento_documento?: string | null;
+  correo?: string | null;
+  celular?: string | null;
+  municipio?: string | null;
+  municipio_nombre?: string | null;
+}
+
+export interface Decision {
+  /** Fraude: descartar | bloquear | escalar. Chat: mantener_bloqueo | levantar_bloqueo | escalar. */
+  decision: string;
+  /** Cuentas a bloquear (códigos US-…); solo de la alerta. */
+  usuarios?: string[];
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  /** Al escalar: cumplimiento | finanzas | operaciones. */
+  area?: string | null;
+  pausar_entrega_rifa?: string | null;
+  mensaje_al_usuario?: string | null;
+  /** Código US-… de quien recibe el mensaje. */
+  mensaje_para?: string | null;
+  proponer_advertencia?: boolean;
+  nota?: string | null;
+}
+
 /**
  * A4 · Aprobar, devolver o rechazar. El motivo es obligatorio al devolver o rechazar.
  *
@@ -487,30 +803,15 @@ export interface DecisionRespuesta {
   verificacion: VerificacionPanel;
 }
 
-/**
- * A3 · Aprobar o rechazar.
- *
- * - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
- *   `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
- *   5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
- * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
- *   queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
- * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
- *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
- */
-export interface DecisionVerificacion {
-  decision: 'aprobar' | 'rechazar';
-  motivo_codigo?: string | null;
-  /** Primera ronda: nota del panel. */
-  motivo?: string | null;
-  /** Nota interna: el rifador no la ve. */
-  motivo_detalle?: string | null;
-  /** Por defecto true. */
-  permitir_nuevo_intento?: boolean | null;
-  /** Al aprobar: por qué apruebas. */
-  nota?: string | null;
-  /** Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona» */
-  confirma_revision?: boolean | null;
+export interface Declaracion {
+  /** Referencia ARC-… de la declaración firmada (PDF, JPG o PNG) */
+  archivo_ref: string;
+}
+
+export interface DepartamentoSalida {
+  codigo: string;
+  nombre: string;
+  municipios: number;
 }
 
 /** A5 · Desistir del trámite (lista `desistir`): la rifa vuelve a «devuelta». */
@@ -632,9 +933,30 @@ export interface DocumentosRespuesta {
   total: number;
 }
 
+export interface EnvioVerificacion {
+  /** Referencia ARC-… (propósito «identidad») */
+  cedula_frente_ref?: string | null;
+  cedula_reverso_ref?: string | null;
+  selfie_ref?: string | null;
+  /** Sin autorización: verificación en persona el día de la entrega. */
+  biometria_autorizada: boolean;
+  /** Solo ensayo: respuesta del proveedor simulado. */
+  escenario?: ('aprobada' | 'en_revision' | 'rechazada' | 'no_coincide') | null;
+  /** Solo ensayo: motivo del rechazo simulado. */
+  motivo_codigo?: string | null;
+}
+
 /** Formato único de error. `codigo` es estable; ver docs/api/ERRORES.md. */
 export interface ErrorRespuesta {
   error: DetalleError;
+}
+
+export interface Escalamiento {
+  /** finanzas | cumplimiento | operaciones. */
+  area: string;
+  /** Lista «sop_escalar_caso» */
+  motivo_codigo: string;
+  motivo_detalle?: string;
 }
 
 export interface EscenarioSalida {
@@ -827,7 +1149,7 @@ export interface FichaSalida {
   usa_serie?: boolean;
   /** Cifras del resultado que cuentan para ganar. */
   cifras_ganadoras?: number | null;
-  /** Preguntas de la rifa (C20; la capa social llega después) */
+  /** Preguntas visibles de la rifa (C20; 0 sin la capa social) */
   preguntas?: number;
   categoria_codigo?: string | null;
   grupo?: string | null;
@@ -887,6 +1209,11 @@ export interface FiltrosExportacion {
   quien?: string | null;
   accion?: string | null;
   q?: string | null;
+}
+
+export interface FotosDocumento {
+  /** Referencias ARC-… de POST /archivos con proposito=documento_registro (frente y, si hay, reverso) */
+  archivos: string[];
 }
 
 export interface FuentePublica {
@@ -1031,6 +1358,8 @@ export interface InfoEntorno {
   hora_servidor: string;
   reloj_desplazado: boolean;
   version: string;
+  /** false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular. */
+  ingreso_celular?: boolean;
 }
 
 export interface IngresoPanel {
@@ -1068,6 +1397,32 @@ export interface InsigniaPublica {
   /** «Activa» o «Inactiva» */
   etiqueta: string;
   explicacion: string;
+}
+
+export interface Invitado {
+  correo: string;
+  nota: string | null;
+  /** Fecha y hora ISO 8601. */
+  invitado_en: string;
+  /** Fecha y hora ISO 8601. */
+  retirado_en: string | null;
+  tiene_cuenta: boolean;
+  consentimiento_vigente: boolean;
+}
+
+export interface LecturaCorte {
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha?: string | null;
+}
+
+export interface LecturaSalida {
+  /** Mándalo como lectura_id al guardar: así quedan marcados los datos leídos. */
+  id: string;
+  lector: string;
+  campos: CampoLeidoSalida[];
+  /** Las fotos y lo leído se borran a esta hora o al confirmar. Fecha y hora ISO 8601. */
+  se_borra_en: string;
+  nota: string;
 }
 
 export interface LiquidacionSalida {
@@ -1115,6 +1470,11 @@ export interface MedioPago {
   descripcion: string;
 }
 
+export interface MensajeApp {
+  texto: string;
+  adjuntos?: string[];
+}
+
 export interface MensajeBuzon {
   canal: string;
   destino: string;
@@ -1122,6 +1482,14 @@ export interface MensajeBuzon {
   cuerpo: string;
   /** Fecha y hora ISO 8601. */
   creado_en: string;
+}
+
+export interface MensajePanel {
+  texto: string;
+  /** Nota del equipo: el usuario no la ve. */
+  interno?: boolean;
+  /** Deja el caso «esperando al usuario» */
+  esperar_usuario?: boolean;
 }
 
 /** Paginación uniforme (un item por rifa, ya ordenados por sección) más el resumen de C9. */
@@ -1135,6 +1503,11 @@ export interface MisBoletos {
   filtro: string;
   vacio: boolean;
   mensaje_filtro: string | null;
+}
+
+export interface Motivo {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
 }
 
 export interface MotivoAprobacion {
@@ -1160,11 +1533,29 @@ export interface MotivoSalida {
   detalle_opcional: boolean;
 }
 
+export interface MunicipioSalida {
+  /** Código DIVIPOLA del DANE (5 dígitos) */
+  codigo: string;
+  nombre: string;
+  departamento_codigo: string;
+  departamento: string;
+  /** Municipio, Área no municipalizada o Isla. */
+  tipo: string;
+  /** Cabecera municipal. */
+  latitud: number;
+  longitud: number;
+}
+
 export interface NuevaCapturaPedida {
   /** Fecha y hora ISO 8601. */
   pedida_en: string;
   pedida_por: PersonaPanel | null;
   nota: string | null;
+}
+
+export interface NuevoInvitado {
+  correo: string;
+  nota?: string | null;
 }
 
 export interface NumeroConEstado {
@@ -1244,6 +1635,12 @@ export interface NumerosSalida {
   regla_40: Regla40Salida | null;
 }
 
+export interface OrigenCampo {
+  origen: 'documento' | 'confirmado' | 'manual';
+  /** codigo_barras | zona_lectura_mecanica | texto_impreso | cuenta | propuesta. */
+  fuente: string | null;
+}
+
 export interface Pagina_AprobacionSalida_ {
   items: AprobacionSalida[];
   total: number;
@@ -1270,6 +1667,14 @@ export interface Pagina_FilaTramite_ {
 
 export interface Pagina_HistorialFila_ {
   items: HistorialFila[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_MunicipioSalida_ {
+  items: MunicipioSalida[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -1310,6 +1715,14 @@ export interface Pagina_VentaReciente_ {
 
 export interface Pagina_VerificacionPanel_ {
   items: VerificacionPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_dict_str__Any__ {
+  items: Record<string, unknown>[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -1439,6 +1852,10 @@ export interface PasoSegunda {
   nota?: string | null;
 }
 
+export interface Pausa {
+  motivo: string;
+}
+
 export interface PedidoAprobacion {
   accion: string;
   objeto_id: string;
@@ -1454,13 +1871,14 @@ export interface PedidoCorreccion {
   fuentes: SolicitudCaptura[];
 }
 
-export interface PedidoExportacion {
-  formato?: string;
-  /** Fecha y hora ISO 8601. */
-  desde?: string | null;
-  /** Fecha y hora ISO 8601. */
-  hasta?: string | null;
-  filtros?: FiltrosExportacion;
+export interface PedidoDevolucion {
+  tipo: 'boleto' | 'compradores_rifa' | 'pago_sin_boleto' | 'pago_previo_rifador';
+  rifa_codigo?: string | null;
+  boletos?: string[];
+  pago_referencia?: string | null;
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+  caso?: string | null;
 }
 
 /** A6 · Pedir que una fuente se capture de nuevo. La captura marcada no cuenta para confirmar. */
@@ -1649,6 +2067,17 @@ export interface Progreso {
   texto: string;
 }
 
+export interface Propuesta {
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha: string;
+  franja?: string | null;
+  hora?: string | null;
+  lugar: string;
+  quien_entrega: string;
+  telefono: string;
+  comentario?: string | null;
+}
+
 export interface QueCorregir {
   titulo: string;
   texto: string;
@@ -1692,6 +2121,42 @@ export interface RechazoSalida {
   motivo_codigo: string | null;
   motivo_texto: string | null;
   motivo_detalle: string | null;
+}
+
+export interface Recibido {
+  /** «Recibí el premio nuevo, en su empaque y en buen estado.» */
+  confirmo: boolean;
+}
+
+export interface ReclamoNuevo {
+  /** Código de la lista de GET …/tipos (pago, boleto, sorteo, entrega, cuenta, otro…) */
+  tipo: string;
+  /** Qué pasó: de 20 a 1.000 caracteres. */
+  descripcion: string;
+  rifa_codigo?: string | null;
+  /** Pago, boleto o reserva relacionados. */
+  referencia?: string | null;
+  /** Opcional; si falta se toma de la descripción. */
+  asunto?: string | null;
+  /** Hasta 3 referencias ARC-… (propósito adjunto_reclamo) */
+  adjuntos?: string[];
+}
+
+export interface RegistroJugador {
+  /** Todos los datos obligatorios están. */
+  registrado: boolean;
+  datos: DatosJugadorSalida | null;
+  /** Por campo: de dónde salió el valor. */
+  origenes: Record<string, OrigenCampo>;
+  faltan: string[];
+  /** Última confirmación de la persona. Fecha y hora ISO 8601. */
+  confirmado_en: string | null;
+  /** Hasta cuándo vale (jugador_actualizacion_meses) Fecha y hora ISO 8601. */
+  vence_actualizacion: string | null;
+  requiere_actualizacion: boolean;
+  dias_para_actualizar: number | null;
+  correo_cuenta: string | null;
+  puede_comprar: boolean;
 }
 
 export interface Regla {
@@ -1769,6 +2234,30 @@ export interface ReservaCreada {
   creada_en?: string | null;
 }
 
+export interface Resolucion {
+  /** accion_tomada | sin_accion. */
+  resultado: string;
+  /** Respuesta para el usuario (obligatoria con acción) */
+  respuesta?: string | null;
+  accion?: string | null;
+  /** Lista «cerrar_sin_accion» (si es sin acción) */
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
+export interface ResolucionContracargo {
+  resultado: 'ganado' | 'perdido';
+}
+
+export interface ResolucionNoVendido {
+  opcion: 'sortear_de_nuevo' | 'devolver_a_compradores';
+  nota?: string | null;
+}
+
+export interface RespuestaContracargo {
+  evidencias: string[];
+}
+
 export interface RespuestaEstimada {
   etiqueta: string;
   /** Fecha y hora ISO 8601. */
@@ -1803,6 +2292,12 @@ export interface RespuestaSimuladaEntrada {
   registrar?: boolean;
 }
 
+export interface ResultadoBanco {
+  resultado?: 'pagada' | 'devuelta';
+  motivo?: string | null;
+  evento_id?: string | null;
+}
+
 /** C7 (pagada), C8 (pago fallido o reserva vencida) o «Estamos confirmando tu pago». */
 export interface ResultadoCompra {
   tipo: 'boletos_emitidos' | 'confirmando_pago' | 'reserva_activa' | 'pago_fallido' | 'reserva_vencida' | 'reserva_cancelada';
@@ -1820,6 +2315,11 @@ export interface ResultadoCompra {
   cobro_texto?: string | null;
   reclamo?: string | null;
   accion?: string | null;
+}
+
+export interface ResultadoDevolucion {
+  resultado?: 'hecha' | 'fallida';
+  motivo?: string | null;
 }
 
 export interface ResultadoNotificacion {
@@ -1896,6 +2396,17 @@ export interface ResumenCompra {
   boton: string;
 }
 
+export interface ResumenEnvios {
+  /** Fecha ISO (AAAA-MM-DD). */
+  dia: string;
+  tope_diario: number;
+  enviados_hoy: number;
+  omitidos_hoy: number;
+  fallidos_hoy: number;
+  pendientes: number;
+  notificador: string;
+}
+
 export interface ResumenRifa {
   codigo: string;
   nombre: string | null;
@@ -1936,6 +2447,11 @@ export interface ResumenSalida {
   puede_pagar: boolean;
   motivo_no_puede: string | null;
   aviso_pago: string | null;
+}
+
+export interface Retiro {
+  retirados: number;
+  mensaje: string;
 }
 
 /** Todo lo de una rifa para su rifador: pasos R7 a R12 y estado de la revisión (R13). */
@@ -2228,6 +2744,8 @@ export interface SolicitudIngreso {
 /** C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar». */
 export interface SolicitudPago {
   medio: string;
+  /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
+  ubicacion?: UbicacionCompra | null;
 }
 
 /** R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto. */
@@ -2257,6 +2775,8 @@ export interface SolicitudRegistro {
 export interface SolicitudReserva {
   numeros?: number[];
   al_azar?: number;
+  /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
+  ubicacion?: UbicacionCompra | null;
 }
 
 /**
@@ -2511,6 +3031,27 @@ export interface TramiteSalida {
   respondido_en: string | null;
 }
 
+/** Dónde está la persona al comprar (Coljuegos 2025 §3.3.2.1). La da el dispositivo (GPS o red). */
+export interface UbicacionCompra {
+  latitud: number;
+  longitud: number;
+  /** Radio de precisión en metros. */
+  precision_m?: number | null;
+  /** Hora del dispositivo al tomarla, con zona. Fecha y hora ISO 8601. */
+  capturada_en?: string | null;
+}
+
+export interface UbicacionSalida {
+  municipio: MunicipioSalida | null;
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura. */
+  metodo: string;
+  /** null = no se puede asegurar con el método aproximado. */
+  en_colombia: boolean | null;
+  /** Distancia a la cabecera (método aproximado) */
+  distancia_km: number | null;
+  aproximado: boolean;
+}
+
 /** Lo que el propio usuario ve de sí mismo. El documento sale enmascarado, nunca completo. */
 export interface UsuarioPublico {
   id: string;
@@ -2675,6 +3216,15 @@ export interface VerificacionPanel {
   permitir_nuevo_intento?: boolean | null;
 }
 
+export interface app__modulos__auditoria__rutas__PedidoExportacion {
+  formato?: string;
+  /** Fecha y hora ISO 8601. */
+  desde?: string | null;
+  /** Fecha y hora ISO 8601. */
+  hasta?: string | null;
+  filtros?: FiltrosExportacion;
+}
+
 export interface app__modulos__catalogo__rutas__LoteriaSalida {
   codigo: string;
   nombre: string;
@@ -2685,11 +3235,61 @@ export interface app__modulos__catalogo__rutas__LoteriaSalida {
   primera_fecha_posible: string;
 }
 
+export interface app__modulos__dinero_entrega__rutas__DecisionVerificacion {
+  decision: 'aprobar' | 'rechazar';
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  nota?: string | null;
+}
+
+/**
+ * A3 · Aprobar o rechazar.
+ *
+ * - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
+ *   `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
+ *   5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
+ * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
+ *   queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
+ * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
+ *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ */
+export interface app__modulos__rifadores__esquemas__DecisionVerificacion {
+  decision: 'aprobar' | 'rechazar';
+  motivo_codigo?: string | null;
+  /** Primera ronda: nota del panel. */
+  motivo?: string | null;
+  /** Nota interna: el rifador no la ve. */
+  motivo_detalle?: string | null;
+  /** Por defecto true. */
+  permitir_nuevo_intento?: boolean | null;
+  /** Al aprobar: por qué apruebas. */
+  nota?: string | null;
+  /** Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona» */
+  confirma_revision?: boolean | null;
+}
+
 export interface app__modulos__rifas__esquemas__LoteriaSalida {
   codigo: string;
   nombre: string;
   /** «Juega los viernes · 23:00» */
   juega: string;
+}
+
+export interface app__modulos__soporte_control__esquemas__PedidoExportacion {
+  /** rifas | ventas | resultados | derechos | bitacora | ficha. */
+  reporte: string;
+  /** pdf | csv. */
+  formato?: string;
+  /** Fecha ISO (AAAA-MM-DD). */
+  desde?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  hasta?: string | null;
+  loteria?: string | null;
+  estado?: string | null;
+  rifador?: string | null;
+  q?: string | null;
+  /** Para la ficha completa de una rifa. */
+  rifa_codigo?: string | null;
 }
 
 // ---- Operaciones ----
@@ -3164,7 +3764,7 @@ export interface Operaciones {
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: DecisionVerificacion;
+    cuerpo: app__modulos__rifadores__esquemas__DecisionVerificacion;
     salida: DecisionRespuesta;
   };
   /** Mis rifas (paginado) · Mis rifas · listo */
@@ -4117,14 +4717,14 @@ export interface Operaciones {
     cuerpo: never;
     salida: EventoDetalle;
   };
-  /** Exportar la bitácora en CSV; deja el registro «bitacora.exportada» (A10, A12) · A10 · A12 · listo */
+  /** Exportar la bitácora en CSV (o PDF si soporte_control está activo); deja «bitacora.exportada» (A10, A12) · A10 · A12 · listo */
   'POST /admin/bitacora/exportaciones': {
     ruta: never;
     consulta: never;
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: PedidoExportacion;
+    cuerpo: app__modulos__auditoria__rutas__PedidoExportacion;
     salida: null;
   };
   /** Motivos estructurados de cada lista del panel (COMUN §8.2: A3, A4, A6, A7, A11…) · Panel · listo */
@@ -4274,6 +4874,2085 @@ export interface Operaciones {
     cuerpo: never;
     salida: null;
   };
+  /** Buscar municipios (DANE) · C5 · listo */
+  'GET /municipios': {
+    ruta: never;
+    consulta: {
+      /** Nombre o parte (sin importar tildes) o código. */
+      q?: string | null;
+      /** Código DANE del departamento. */
+      departamento?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: Pagina_MunicipioSalida_;
+  };
+  /** Departamentos (DANE) · C5 · listo */
+  'GET /municipios/departamentos': {
+    ruta: never;
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: DepartamentoSalida[];
+  };
+  /** Municipio y departamento de una latitud y longitud (sin servicios externos) · C5 · listo */
+  'GET /municipios/ubicacion': {
+    ruta: never;
+    consulta: {
+      latitud: number;
+      longitud: number;
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: UbicacionSalida;
+  };
+  /** Un municipio por código · C5 · listo */
+  'GET /municipios/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: MunicipioSalida;
+  };
+  /** Mi registro de jugador · C5 · listo */
+  'GET /cuenta/jugador': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: RegistroJugador;
+  };
+  /** Guardar y confirmar mis datos · C5 · listo */
+  'PUT /cuenta/jugador': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: DatosJugadorEntrada;
+    salida: RegistroJugador;
+  };
+  /** Leer el documento: devuelve los campos con su confianza y fuente (no guarda nada como dato) · C5 · listo */
+  'POST /cuenta/jugador/lecturas': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: FotosDocumento;
+    salida: LecturaSalida;
+  };
+  /** «Mis datos siguen iguales»: renueva la confirmación de los 12 meses · C5 · listo */
+  'POST /cuenta/jugador/confirmacion': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: RegistroJugador;
+  };
+  /** Mis premios por reclamar o entregados (C12) · C12 · listo */
+  'GET /premios': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>[];
+  };
+  /** Premio con sus tres pasos, plazo y entrega (C12–C14) · C12 · listo */
+  'GET /premios/{boleto_id}': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Enviar la verificación de identidad del ganador (C13) · C13 · listo */
+  'POST /premios/{boleto_id}/verificacion': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: EnvioVerificacion;
+    salida: Record<string, unknown>;
+  };
+  /** Aceptar la propuesta de entrega del rifador (C14) · C14 · listo */
+  'POST /premios/{boleto_id}/entrega/aceptacion': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Aceptacion;
+    salida: Record<string, unknown>;
+  };
+  /** Proponer otra fecha y franja (C14) · C14 · listo */
+  'POST /premios/{boleto_id}/entrega/contrapropuesta': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Contrapropuesta;
+    salida: Record<string, unknown>;
+  };
+  /** Generar un código de verificación nuevo; se muestra una sola vez (C12, A-18) · C12 · listo */
+  'POST /premios/{boleto_id}/codigo': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Subir la declaración jurada firmada (C14) · C14 · listo */
+  'PUT /premios/{boleto_id}/declaracion': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Declaracion;
+    salida: Record<string, unknown>;
+  };
+  /** Confirmar que recibió el premio (C14, irreversible) · C14 · listo */
+  'POST /premios/{boleto_id}/recibido': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Recibido;
+    salida: Record<string, unknown>;
+  };
+  /** Entrega del premio (R16) · R16 · listo */
+  'GET /rifador/rifas/{codigo}/entrega': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Proponer fecha, hora y lugar (R16) · R16 · listo */
+  'POST /rifador/rifas/{codigo}/entrega/propuesta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Propuesta;
+    salida: Record<string, unknown>;
+  };
+  /** Aceptar la contrapropuesta del ganador (R16) · R16 · listo */
+  'POST /rifador/rifas/{codigo}/entrega/aceptacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Registrar la entrega con el acta (R16) · R16 · listo */
+  'POST /rifador/rifas/{codigo}/entrega/acta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ActaEntrada;
+    salida: Record<string, unknown>;
+  };
+  /** Subir la declaración del ganador firmada en papel (R16) · R16 · listo */
+  'PUT /rifador/rifas/{codigo}/entrega/declaracion-ganador': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Declaracion;
+    salida: Record<string, unknown>;
+  };
+  /** Desembolso: línea, estado y comprobante (R17) · R17 · listo */
+  'GET /rifador/rifas/{codigo}/desembolso': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Cola de entregas (A8) · A8 · listo */
+  'GET /admin/entregas': {
+    ruta: never;
+    consulta: {
+      pestana?: 'pendientes' | 'cerradas' | 'todas';
+      vencidas?: boolean;
+      q?: string | null;
+      loteria?: string | null;
+      rifador?: string | null;
+      estado_premio?: ('pendiente_por_reclamar' | 'prescrito' | 'entregado') | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Reporte «Premios por tiquete»: Pagado, Por pagar o Prescrito (A8, RQ-269) · A8 · listo */
+  'GET /admin/entregas/reporte-premios': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de la entrega de una rifa (A8) · A8 · listo */
+  'GET /admin/entregas/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Cerrar la entrega (A8) · A8 · listo */
+  'POST /admin/entregas/{codigo}/cierre': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Cierre;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir corrección del acta (A8) · A8 · listo */
+  'POST /admin/entregas/{codigo}/correccion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Abrir caso de incumplimiento (A8) · A8 · listo */
+  'POST /admin/entregas/{codigo}/incumplimiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Pausar la entrega por fraude o corrección (A8) · A8 · listo */
+  'POST /admin/entregas/{codigo}/pausa': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Pausa;
+    salida: Record<string, unknown>;
+  };
+  /** Reanudar la entrega (A8) · A8 · listo */
+  'POST /admin/entregas/{codigo}/reanudacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Pausa;
+    salida: Record<string, unknown>;
+  };
+  /** Decidir la revisión manual del ganador (C13) · C13 · listo */
+  'POST /admin/entregas/{codigo}/verificacion/decision': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: app__modulos__dinero_entrega__rutas__DecisionVerificacion;
+    salida: Record<string, unknown>;
+  };
+  /** Estado de la regla «ganador no vendido» (A6) · A6 · listo */
+  'GET /admin/rifas/{codigo}/ganador-no-vendido': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Decidir qué pasa si el ganador no se vendió (A6) · A6 · listo */
+  'POST /admin/rifas/{codigo}/ganador-no-vendido/resolucion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ResolucionNoVendido;
+    salida: Record<string, unknown>;
+  };
+  /** Encabezado de finanzas: pendientes, corte y conteos (A7) · A7 · listo */
+  'GET /admin/finanzas/resumen': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Desembolsos por segmento (A7) · A7 · listo */
+  'GET /admin/finanzas/desembolsos': {
+    ruta: never;
+    consulta: {
+      segmento?: 'abiertos' | 'por_aprobar' | 'retenidos' | 'pagados';
+      mas_del_umbral?: boolean;
+      loteria?: string | null;
+      rifador?: string | null;
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle del desembolso de una rifa (A7) · A7 · listo */
+  'GET /admin/finanzas/desembolsos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir el desembolso (A7) · A7 · listo */
+  'POST /admin/finanzas/desembolsos/{codigo}/solicitud': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Aprobar el desembolso: 1 de 1, 1 de 2 o 2 de 2 (A7) · A7 · listo */
+  'POST /admin/finanzas/desembolsos/{codigo}/aprobacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: AprobacionDinero;
+    salida: Record<string, unknown>;
+  };
+  /** Retener el desembolso (A7) · A7 · listo */
+  'POST /admin/finanzas/desembolsos/{codigo}/retencion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Liberar el desembolso (A7, «Deshacer») · A7 · listo */
+  'DELETE /admin/finanzas/desembolsos/{codigo}/retencion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      motivo_codigo: string;
+      motivo_detalle?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Leer el corte de la pasarela (A7) · A7 · listo */
+  'POST /admin/finanzas/cortes': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LecturaCorte;
+    salida: Record<string, unknown>;
+  };
+  /** Conciliación por rifa (A7) · A7 · listo */
+  'GET /admin/finanzas/conciliacion': {
+    ruta: never;
+    consulta: {
+      estado?: ('con_diferencia' | 'conciliado') | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Conciliación de una rifa con sus partidas (A7) · A7 · listo */
+  'GET /admin/finanzas/conciliacion/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Resolver una partida: explicacion, devolucion, anulacion o caso (A7) · A7 · listo */
+  'POST /admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}': {
+    ruta: {
+      codigo: string;
+      partida: string;
+      accion: 'explicacion' | 'devolucion' | 'anulacion' | 'caso';
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Conciliar la rifa (A7) · A7 · listo */
+  'POST /admin/finanzas/conciliacion/{codigo}/cierre': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Devoluciones (A7) · A7 · listo */
+  'GET /admin/finanzas/devoluciones': {
+    ruta: never;
+    consulta: {
+      /** abiertas | todas | por_aprobar | aprobacion_1 | en_pago | devuelta | fallida | anulada | retenida. */
+      estado?: string | null;
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir una devolución (A7) · A7 · listo */
+  'POST /admin/finanzas/devoluciones': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PedidoDevolucion;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de una devolución (A7) · A7 · listo */
+  'GET /admin/finanzas/devoluciones/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Aprobar la devolución: 1 de 2 o 2 de 2 (A7) · A7 · listo */
+  'POST /admin/finanzas/devoluciones/{codigo}/aprobacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: AprobacionDinero;
+    salida: Record<string, unknown>;
+  };
+  /** Retener una devolución (A7) · A7 · listo */
+  'POST /admin/finanzas/devoluciones/{codigo}/retencion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Liberar una devolución (A7) · A7 · listo */
+  'DELETE /admin/finanzas/devoluciones/{codigo}/retencion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Reintentar una devolución que falló (A7) · A7 · listo */
+  'POST /admin/finanzas/devoluciones/{codigo}/reintento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Contracargos (A7) · A7 · listo */
+  'GET /admin/finanzas/contracargos': {
+    ruta: never;
+    consulta: {
+      /** abiertos | todos | por_responder | respondido | aceptado | ganado | perdido. */
+      estado?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de un contracargo (A7) · A7 · listo */
+  'GET /admin/finanzas/contracargos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Responder con evidencia (A7) · A7 · listo */
+  'POST /admin/finanzas/contracargos/{codigo}/respuesta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: RespuestaContracargo;
+    salida: Record<string, unknown>;
+  };
+  /** Aceptar el contracargo y anular el boleto (A7) · A7 · listo */
+  'POST /admin/finanzas/contracargos/{codigo}/aceptacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Saldos del libro y si cuadra (A7, A12) · A7 · listo */
+  'GET /admin/finanzas/libro': {
+    ruta: never;
+    consulta: {
+      rifa?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Aviso firmado del banco: resultado de una transferencia (idempotente) · Avisos · listo */
+  'POST /dinero/avisos/banco': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      'x-firma'?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Aviso firmado de la pasarela: devoluciones y contracargos (idempotente) · Avisos · listo */
+  'POST /dinero/avisos/pasarela': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      'x-firma'?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Banco simulado: resultado de la transferencia de un desembolso · Ensayo · listo */
+  'POST /ensayo/banco/{codigo}/resultado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ResultadoBanco;
+    salida: Record<string, unknown>;
+  };
+  /** Pasarela simulada: resultado de cada pago de una devolución · Ensayo · listo */
+  'POST /ensayo/pasarela/devoluciones/{codigo}/resultado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ResultadoDevolucion;
+    salida: Record<string, unknown>;
+  };
+  /** Pasarela simulada: llega un contracargo · Ensayo · listo */
+  'POST /ensayo/pasarela/contracargos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ContracargoSimulado;
+    salida: Record<string, unknown>;
+  };
+  /** Pasarela simulada: el banco decide el contracargo · Ensayo · listo */
+  'POST /ensayo/pasarela/contracargos/{codigo}/resultado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ResolucionContracargo;
+    salida: Record<string, unknown>;
+  };
+  /** Pasarela simulada: arma el corte del día (con cobros duplicados si se piden) · Ensayo · listo */
+  'POST /ensayo/pasarela/corte': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CorteSimulado;
+    salida: Record<string, unknown>;
+  };
+  /** Texto vigente de la autorización de datos (borrador pendiente de abogado) · Piloto · listo */
+  'GET /piloto/consentimiento': {
+    ruta: never;
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: Consentimiento;
+  };
+  /** Aceptar la autorización antes de pedir el código (misma respuesta para cualquier correo) · Piloto · listo */
+  'POST /piloto/consentimientos': {
+    ruta: never;
+    consulta: never;
+    encabezados: never;
+    cuerpo: AceptarConsentimiento;
+    salida: ConsentimientoRegistrado;
+  };
+  /** Qué autorizaciones de datos diste, cuándo y por qué canal · Piloto · listo */
+  'GET /cuenta/consentimientos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ConsentimientoDeCuenta[];
+  };
+  /** Retirar la autorización: no recibes más correos y se cierran tus sesiones · Piloto · listo */
+  'POST /cuenta/consentimientos/retiro': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Retiro;
+  };
+  /** Lista de invitados del piloto cerrado · A11 · listo */
+  'GET /admin/piloto/invitados': {
+    ruta: never;
+    consulta: {
+      /** true: incluye a quienes se retiró. */
+      retirados?: boolean;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Invitado[];
+  };
+  /** Invitar un correo al piloto (queda en la bitácora) · A11 · listo */
+  'POST /admin/piloto/invitados': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: NuevoInvitado;
+    salida: Invitado;
+  };
+  /** Retirar a alguien del piloto: sin códigos ni avisos, y se cierran sus sesiones · A11 · listo */
+  'POST /admin/piloto/invitados/retiro': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CorreoPedido;
+    salida: Invitado;
+  };
+  /** Correos de hoy frente al tope diario (sin destinos ni contenidos) · A11 · listo */
+  'GET /admin/piloto/envios': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ResumenEnvios;
+  };
+  /** Autorizaciones de datos de un correo (para atender una consulta del titular) · A11 · listo */
+  'POST /admin/piloto/consentimientos/consulta': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CorreoPedido;
+    salida: ConsentimientoDeCuenta[];
+  };
+  /** Tipos de reclamo y plazo de respuesta (C16) · C16 · listo */
+  'GET /cuenta/reclamos/tipos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Mis reclamos (C16) · C16 · listo */
+  'GET /cuenta/reclamos': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Abrir un reclamo (C16) · C16 · listo */
+  'POST /cuenta/reclamos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ReclamoNuevo;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de un reclamo con sus respuestas (C16) · C16 · listo */
+  'GET /cuenta/reclamos/{numero}': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Agregar información a un reclamo (C16) · C16 · listo */
+  'POST /cuenta/reclamos/{numero}/mensajes': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MensajeApp;
+    salida: Record<string, unknown>;
+  };
+  /** Cerrar mi reclamo (C16) · C16 · listo */
+  'POST /cuenta/reclamos/{numero}/cierre': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Tipos de caso de soporte y plazo de respuesta (R18) · R18 · listo */
+  'GET /rifador/soporte/tipos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Mis caso de soportes (R18) · R18 · listo */
+  'GET /rifador/soporte': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Abrir un caso de soporte (R18) · R18 · listo */
+  'POST /rifador/soporte': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ReclamoNuevo;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de un caso de soporte con sus respuestas (R18) · R18 · listo */
+  'GET /rifador/soporte/{numero}': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Agregar información a un caso de soporte (R18) · R18 · listo */
+  'POST /rifador/soporte/{numero}/mensajes': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MensajeApp;
+    salida: Record<string, unknown>;
+  };
+  /** Cerrar mi caso de soporte (R18) · R18 · listo */
+  'POST /rifador/soporte/{numero}/cierre': {
+    ruta: {
+      numero: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Conteos de A9: casos, alertas, bloqueos en chats y asignados a mí · A9 · listo */
+  'GET /admin/casos/resumen': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Cola de A9 por pestaña (soporte, alertas, chats) · A9 · listo */
+  'GET /admin/casos': {
+    ruta: never;
+    consulta: {
+      pestana?: string;
+      segmento?: string;
+      mios?: boolean;
+      rifa?: string | null;
+      responsable?: string | null;
+      /** Caso, usuario o rifa. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Abrir un caso desde el panel (motivo de la lista abrir_caso) · A9 · listo */
+  'POST /admin/casos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CasoPanelNuevo;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de un caso o una alerta (A9) · A9 · listo */
+  'GET /admin/casos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Tomar o reasignar un caso o una alerta (A9) · A9 · listo */
+  'POST /admin/casos/{codigo}/asignacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Asignacion;
+    salida: Record<string, unknown>;
+  };
+  /** Responder al usuario o dejar una nota interna (A9) · A9 · listo */
+  'POST /admin/casos/{codigo}/mensajes': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MensajePanel;
+    salida: Record<string, unknown>;
+  };
+  /** Escalar un caso o una alerta a otra área, con motivo (A9) · A9 · listo */
+  'POST /admin/casos/{codigo}/escalamiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Escalamiento;
+    salida: Record<string, unknown>;
+  };
+  /** Resolver un caso de soporte o cerrarlo sin acción (A9) · A9 · listo */
+  'POST /admin/casos/{codigo}/resolucion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Resolucion;
+    salida: Record<string, unknown>;
+  };
+  /** Decidir una alerta: descartar, bloquear cuentas o escalar; en chats, mantener o levantar el bloqueo (A9) · A9 · listo */
+  'POST /admin/casos/{codigo}/decision': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Decision;
+    salida: Record<string, unknown>;
+  };
+  /** Correr las reglas de fraude ahora (solo abren alertas; no bloquean) · A9 · listo */
+  'POST /admin/fraude/evaluaciones': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Cuentas bloqueadas (A9) · A9 · listo */
+  'GET /admin/bloqueos': {
+    ruta: never;
+    consulta: {
+      estado?: string;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Bloquear una cuenta, con motivo (A9) · A9 · listo */
+  'POST /admin/usuarios/{codigo}/bloqueo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: BloqueoCuenta;
+    salida: Record<string, unknown>;
+  };
+  /** Levantar el bloqueo de una cuenta, con motivo (A9) · A9 · listo */
+  'POST /admin/usuarios/{codigo}/bloqueo/levantamiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: BloqueoCuenta;
+    salida: Record<string, unknown>;
+  };
+  /** Todo A11: loterías, porcentajes y límites, tamaños, categorías, matriz y equipo · A11 · listo */
+  'GET /admin/configuracion': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir un cambio de configuración: queda pendiente de la segunda aprobación de otra persona (A11) · A11 · listo */
+  'POST /admin/configuracion/cambios': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CambioConfiguracion;
+    salida: Record<string, unknown>;
+  };
+  /** Quién cambió qué en A11 · A11 · listo */
+  'GET /admin/configuracion/historial': {
+    ruta: never;
+    consulta: {
+      seccion?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Encabezado de A12: datos al, rifas autorizadas, ventas y derechos pagados · A12 · listo */
+  'GET /fiscalizacion/resumen': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Rifas radicadas, con autorización, lotería, sorteo, boletos, valor y estado (A12) · A12 · listo */
+  'GET /fiscalizacion/rifas': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      loteria?: string | null;
+      estado?: string | null;
+      /** Código US-… o parte del nombre. */
+      rifador?: string | null;
+      /** Id, rifa o número de autorización. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Ventas por rifa: vendidos, recaudado, pasarela y diferencia, con totales de la página (A12) · A12 · listo */
+  'GET /fiscalizacion/ventas': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      loteria?: string | null;
+      estado?: string | null;
+      /** Código US-… o parte del nombre. */
+      rifador?: string | null;
+      /** Id, rifa o número de autorización. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Resultados: premio mayor, cifras, boleto ganador y fuentes (A12) · A12 · listo */
+  'GET /fiscalizacion/resultados': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      loteria?: string | null;
+      estado?: string | null;
+      /** Código US-… o parte del nombre. */
+      rifador?: string | null;
+      /** Id, rifa o número de autorización. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Derechos de explotación: total emitido, derechos, pago y comprobante, con totales (A12) · A12 · listo */
+  'GET /fiscalizacion/derechos': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      loteria?: string | null;
+      estado?: string | null;
+      /** Código US-… o parte del nombre. */
+      rifador?: string | null;
+      /** Id, rifa o número de autorización. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Ficha completa de una rifa: datos legales, ventas, resultado, derechos (A12) · A12 · listo */
+  'GET /fiscalizacion/rifas/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Acta del resultado en PDF (A12 · ver comprobante); deja «Consultó» en la bitácora · A12 · listo */
+  'GET /fiscalizacion/rifas/{codigo}/acta.pdf': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Exportaciones hechas: quién, cuándo, qué y su huella (A12) · A12 · listo */
+  'GET /fiscalizacion/exportaciones': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Exportar un reporte (rifas, ventas, resultados, derechos, bitácora o ficha) en PDF o CSV (A12, A10) · A12 · listo */
+  'POST /fiscalizacion/exportaciones': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: app__modulos__soporte_control__esquemas__PedidoExportacion;
+    salida: null;
+  };
+  /** Feed de videos «Para ti» o «Siguiendo» (C17), por cursor · C17 · listo */
+  'GET /descubrir': {
+    ruta: never;
+    consulta: {
+      pestana?: 'para_ti' | 'siguiendo';
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Opciones de intereses y las elegidas (C18; se guardan con PATCH /usuarios/yo) · C18 · listo */
+  'GET /descubrir/intereses': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Un video público (C17) · C17 · listo */
+  'GET /videos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Archivo del video (admite Range). Público si el video es visible; el dueño y el panel siempre · C17 · listo */
+  'GET /videos/{codigo}/contenido': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      Range?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Portada del video · C17 · listo */
+  'GET /videos/{codigo}/portada': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Registrar que vi el video (idempotente) · C17 · listo */
+  'POST /videos/{codigo}/vistas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoVista | null;
+    salida: Record<string, unknown>;
+  };
+  /** Guardar el video (idempotente) · C17 · listo */
+  'PUT /videos/{codigo}/guardado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar de guardados (idempotente) · C17 · listo */
+  'DELETE /videos/{codigo}/guardado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Contar un compartido y obtener el texto y el enlace · C17 · listo */
+  'POST /videos/{codigo}/compartidos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** «No me interesa»: sale de mi feed (idempotente) · C17 · listo */
+  'PUT /videos/{codigo}/no-me-interesa': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Mis videos guardados (por cursor) · C17 · listo */
+  'GET /cuenta/guardados': {
+    ruta: never;
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Perfil del rifador (C19): R19 + seguidores, insignia y estado · C19 · listo */
+  'GET /rifadores/{codigo}/perfil': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Rifas activas o pasadas del rifador (C19), por cursor · C19 · listo */
+  'GET /rifadores/{codigo}/rifas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      tipo?: 'activas' | 'pasadas';
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Videos publicados del rifador (C19), por cursor · C19 · listo */
+  'GET /rifadores/{codigo}/videos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Premios entregados con evidencia (C19), por cursor · C19 · listo */
+  'GET /rifadores/{codigo}/entregas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Mi perfil (C21) · C21 · listo */
+  'GET /cuenta/perfil-social': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Editar alias y foto (C21). La ciudad va por PATCH /usuarios/yo · C21 · listo */
+  'PATCH /cuenta/perfil-social': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPerfil;
+    salida: Record<string, unknown>;
+  };
+  /** «Ver cómo te ven» (C21 → C22) · C21 · listo */
+  'GET /cuenta/perfil-social/vista-publica': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Perfil de otro comprador: solo lo que decidió mostrar (C22) · C22 · listo */
+  'GET /compradores/{alias}': {
+    ruta: {
+      alias: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Foto de perfil (si es visible) · C21 · listo */
+  'GET /perfiles/{codigo}/foto': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Mi privacidad (C23) · C23 · listo */
+  'GET /cuenta/privacidad': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Guardar mi privacidad (C23) · C23 · listo */
+  'PUT /cuenta/privacidad': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPrivacidad;
+    salida: Record<string, unknown>;
+  };
+  /** Personas que bloqueé (C23), por cursor · C23 · listo */
+  'GET /cuenta/bloqueos': {
+    ruta: never;
+    consulta: {
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Bloquear a alguien (idempotente; corta los seguimientos; no se le avisa) · C23 · listo */
+  'PUT /bloqueos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Desbloquear (inmediato, idempotente) · C23 · listo */
+  'DELETE /bloqueos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Seguir a un rifador o a un comprador (idempotente) · C19 · listo */
+  'PUT /seguimientos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Dejar de seguir (idempotente) · C19 · listo */
+  'DELETE /seguimientos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Quién me sigue (solo el dueño ve la lista), por cursor · C21 · listo */
+  'GET /usuarios/{codigo}/seguidores': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** A quién sigue (si lo muestra), por cursor · C21 · listo */
+  'GET /usuarios/{codigo}/seguidos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Preguntas públicas de la rifa (C20), por cursor · C20 · listo */
+  'GET /rifas/{codigo}/preguntas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      filtro?: 'recientes' | 'respondidas' | 'sin_responder';
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Preguntar en una rifa en venta (C20) · C20 · listo */
+  'POST /rifas/{codigo}/preguntas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPregunta;
+    salida: Record<string, unknown>;
+  };
+  /** Reglas de contenido, límites y mis rifas en venta (R20) · R20 · listo */
+  'GET /rifador/videos/reglas': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Revisión previa automática, sin guardar (R20) · R20 · listo */
+  'POST /rifador/videos/revision-previa': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoMedidas;
+    salida: Record<string, unknown>;
+  };
+  /** Mis videos con estado, motivo y cifras (R21), por cursor · R21 · listo */
+  'GET /rifador/videos': {
+    ruta: never;
+    consulta: {
+      estado?: ('en_revision' | 'publicado' | 'rechazado' | 'retirado') | null;
+      /** Código de una de mis rifas. */
+      rifa?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Enviar un video a revisión (R20) · R20 · listo */
+  'POST /rifador/videos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoVideo;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de mi video (R21) · R21 · listo */
+  'GET /rifador/videos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Retirar mi video o cancelar el envío (R21) · R21 · listo */
+  'POST /rifador/videos/{codigo}/retiro': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Preguntas de mis rifas: pendientes o respondidas (R26), por cursor · R26 · listo */
+  'GET /rifador/preguntas': {
+    ruta: never;
+    consulta: {
+      estado?: 'pendientes' | 'respondidas';
+      /** Código de una de mis rifas. */
+      rifa?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Publicar o editar mi respuesta (R26) · R26 · listo */
+  'PUT /rifador/preguntas/{codigo}/respuesta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoRespuesta;
+    salida: Record<string, unknown>;
+  };
+  /** Ocultar una pregunta de mi rifa (R26; queda registrado) · R26 · listo */
+  'POST /rifador/preguntas/{codigo}/ocultamiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoOcultar | null;
+    salida: Record<string, unknown>;
+  };
+  /** Cola de moderación de videos (A13): riesgo alto primero, por cursor · A13 · listo */
+  'GET /admin/videos': {
+    ruta: never;
+    consulta: {
+      pestana?: 'por_revisar' | 'aprobados' | 'rechazados' | 'todos';
+      riesgo?: ('alto' | 'medio' | 'bajo') | null;
+      /** autorizacion | rifa_en_venta | sin_promesas | sin_escasez_falsa | fecha_y_precio. */
+      chequeo?: string | null;
+      /** Código del rifador (US-…) */
+      rifador?: string | null;
+      /** Buscar video, rifa o rifador. */
+      q?: string | null;
+      /** Cursor opaco que devolvió la página anterior. */
+      cursor?: string | null;
+      /** Elementos por página (máximo 50) */
+      limite?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Detalle de un video para moderar (A13) · A13 · listo */
+  'GET /admin/videos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Tomar el video para revisarlo (A13) · A13 · listo */
+  'POST /admin/videos/{codigo}/toma': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Soltar el video (A13) · A13 · listo */
+  'DELETE /admin/videos/{codigo}/toma': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Aprobar y publicar (A13) · A13 · listo */
+  'POST /admin/videos/{codigo}/aprobacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoAprobar | null;
+    salida: Record<string, unknown>;
+  };
+  /** Deshacer la aprobación (A13, 10 segundos) · A13 · listo */
+  'POST /admin/videos/{codigo}/aprobacion/deshacer': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Rechazar con motivo y nota para el rifador (A13) · A13 · listo */
+  'POST /admin/videos/{codigo}/rechazo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoRechazo;
+    salida: Record<string, unknown>;
+  };
+  /** Retirar un video publicado por moderación · A13 · listo */
+  'POST /admin/videos/{codigo}/retiro': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoMotivo;
+    salida: Record<string, unknown>;
+  };
+  /** Territorio autorizado de una rifa · A13 · listo */
+  'GET /admin/rifas/{codigo}/territorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Registrar el territorio autorizado de una rifa · A13 · listo */
+  'PUT /admin/rifas/{codigo}/territorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoTerritorio;
+    salida: Record<string, unknown>;
+  };
+  /** Ocultar una pregunta por moderación · A14 · listo */
+  'POST /admin/preguntas/{codigo}/ocultamiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoMotivo;
+    salida: Record<string, unknown>;
+  };
+  /** Volver a mostrar una pregunta · A14 · listo */
+  'DELETE /admin/preguntas/{codigo}/ocultamiento': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
 }
 
 export type ClaveOperacion = keyof Operaciones;
@@ -4419,6 +7098,168 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /archivos/{referencia}': { metodo: 'GET', ruta: '/archivos/{referencia}', operacion: 'ver_archivos__referencia__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /archivos/{referencia}': { metodo: 'DELETE', ruta: '/archivos/{referencia}', operacion: 'borrar_archivos__referencia__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'GET /archivos/{referencia}/contenido': { metodo: 'GET', ruta: '/archivos/{referencia}/contenido', operacion: 'contenido_archivos__referencia__contenido_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios': { metodo: 'GET', ruta: '/municipios', operacion: 'buscar_municipios_municipios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios/departamentos': { metodo: 'GET', ruta: '/municipios/departamentos', operacion: 'listar_departamentos_municipios_departamentos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios/ubicacion': { metodo: 'GET', ruta: '/municipios/ubicacion', operacion: 'ubicar_municipios_ubicacion_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios/{codigo}': { metodo: 'GET', ruta: '/municipios/{codigo}', operacion: 'municipio_municipios__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/jugador': { metodo: 'GET', ruta: '/cuenta/jugador', operacion: 'ver_cuenta_jugador_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /cuenta/jugador': { metodo: 'PUT', ruta: '/cuenta/jugador', operacion: 'guardar_cuenta_jugador_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /cuenta/jugador/lecturas': { metodo: 'POST', ruta: '/cuenta/jugador/lecturas', operacion: 'leer_cuenta_jugador_lecturas_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /cuenta/jugador/confirmacion': { metodo: 'POST', ruta: '/cuenta/jugador/confirmacion', operacion: 'confirmar_cuenta_jugador_confirmacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /premios': { metodo: 'GET', ruta: '/premios', operacion: 'mis_premios_premios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /premios/{boleto_id}': { metodo: 'GET', ruta: '/premios/{boleto_id}', operacion: 'premio_premios__boleto_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /premios/{boleto_id}/verificacion': { metodo: 'POST', ruta: '/premios/{boleto_id}/verificacion', operacion: 'verificar_premios__boleto_id__verificacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /premios/{boleto_id}/entrega/aceptacion': { metodo: 'POST', ruta: '/premios/{boleto_id}/entrega/aceptacion', operacion: 'aceptar_propuesta_premios__boleto_id__entrega_aceptacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /premios/{boleto_id}/entrega/contrapropuesta': { metodo: 'POST', ruta: '/premios/{boleto_id}/entrega/contrapropuesta', operacion: 'contraproponer_premios__boleto_id__entrega_contrapropuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /premios/{boleto_id}/codigo': { metodo: 'POST', ruta: '/premios/{boleto_id}/codigo', operacion: 'codigo_nuevo_premios__boleto_id__codigo_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /premios/{boleto_id}/declaracion': { metodo: 'PUT', ruta: '/premios/{boleto_id}/declaracion', operacion: 'declaracion_premios__boleto_id__declaracion_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /premios/{boleto_id}/recibido': { metodo: 'POST', ruta: '/premios/{boleto_id}/recibido', operacion: 'recibido_premios__boleto_id__recibido_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/rifas/{codigo}/entrega': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/entrega', operacion: 'entrega_rifador_rifador_rifas__codigo__entrega_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/rifas/{codigo}/entrega/propuesta': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/entrega/propuesta', operacion: 'proponer_rifador_rifas__codigo__entrega_propuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/entrega/aceptacion': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/entrega/aceptacion', operacion: 'aceptar_contrapropuesta_rifador_rifas__codigo__entrega_aceptacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/rifas/{codigo}/entrega/acta': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/entrega/acta', operacion: 'acta_rifador_rifas__codigo__entrega_acta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'PUT /rifador/rifas/{codigo}/entrega/declaracion-ganador': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/entrega/declaracion-ganador', operacion: 'declaracion_ganador_rifador_rifas__codigo__entrega_declaracion_ganador_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/rifas/{codigo}/desembolso': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/desembolso', operacion: 'desembolso_rifador_rifador_rifas__codigo__desembolso_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/entregas': { metodo: 'GET', ruta: '/admin/entregas', operacion: 'listar_entregas_admin_entregas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/entregas/reporte-premios': { metodo: 'GET', ruta: '/admin/entregas/reporte-premios', operacion: 'reporte_premios_admin_entregas_reporte_premios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/entregas/{codigo}': { metodo: 'GET', ruta: '/admin/entregas/{codigo}', operacion: 'detalle_entrega_admin_entregas__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/entregas/{codigo}/cierre': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/cierre', operacion: 'cerrar_entrega_admin_entregas__codigo__cierre_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/entregas/{codigo}/correccion': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/correccion', operacion: 'corregir_entrega_admin_entregas__codigo__correccion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/entregas/{codigo}/incumplimiento': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/incumplimiento', operacion: 'incumplimiento_admin_entregas__codigo__incumplimiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/entregas/{codigo}/pausa': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/pausa', operacion: 'pausar_admin_entregas__codigo__pausa_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/entregas/{codigo}/reanudacion': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/reanudacion', operacion: 'reanudar_admin_entregas__codigo__reanudacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/entregas/{codigo}/verificacion/decision': { metodo: 'POST', ruta: '/admin/entregas/{codigo}/verificacion/decision', operacion: 'decidir_verificacion_admin_entregas__codigo__verificacion_decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/rifas/{codigo}/ganador-no-vendido': { metodo: 'GET', ruta: '/admin/rifas/{codigo}/ganador-no-vendido', operacion: 'ver_no_vendido_admin_rifas__codigo__ganador_no_vendido_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/rifas/{codigo}/ganador-no-vendido/resolucion': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/ganador-no-vendido/resolucion', operacion: 'resolver_no_vendido_admin_rifas__codigo__ganador_no_vendido_resolucion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/resumen': { metodo: 'GET', ruta: '/admin/finanzas/resumen', operacion: 'resumen_admin_finanzas_resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/desembolsos': { metodo: 'GET', ruta: '/admin/finanzas/desembolsos', operacion: 'listar_desembolsos_admin_finanzas_desembolsos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/desembolsos/{codigo}': { metodo: 'GET', ruta: '/admin/finanzas/desembolsos/{codigo}', operacion: 'detalle_desembolso_admin_finanzas_desembolsos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/desembolsos/{codigo}/solicitud': { metodo: 'POST', ruta: '/admin/finanzas/desembolsos/{codigo}/solicitud', operacion: 'pedir_desembolso_admin_finanzas_desembolsos__codigo__solicitud_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/desembolsos/{codigo}/aprobacion': { metodo: 'POST', ruta: '/admin/finanzas/desembolsos/{codigo}/aprobacion', operacion: 'aprobar_desembolso_admin_finanzas_desembolsos__codigo__aprobacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/desembolsos/{codigo}/retencion': { metodo: 'POST', ruta: '/admin/finanzas/desembolsos/{codigo}/retencion', operacion: 'retener_desembolso_admin_finanzas_desembolsos__codigo__retencion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /admin/finanzas/desembolsos/{codigo}/retencion': { metodo: 'DELETE', ruta: '/admin/finanzas/desembolsos/{codigo}/retencion', operacion: 'liberar_desembolso_admin_finanzas_desembolsos__codigo__retencion_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/cortes': { metodo: 'POST', ruta: '/admin/finanzas/cortes', operacion: 'leer_corte_admin_finanzas_cortes_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/conciliacion': { metodo: 'GET', ruta: '/admin/finanzas/conciliacion', operacion: 'listar_conciliacion_admin_finanzas_conciliacion_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/conciliacion/{codigo}': { metodo: 'GET', ruta: '/admin/finanzas/conciliacion/{codigo}', operacion: 'detalle_conciliacion_admin_finanzas_conciliacion__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}': { metodo: 'POST', ruta: '/admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}', operacion: 'accion_partida_admin_finanzas_conciliacion__codigo__partidas__partida___accion__post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/conciliacion/{codigo}/cierre': { metodo: 'POST', ruta: '/admin/finanzas/conciliacion/{codigo}/cierre', operacion: 'conciliar_admin_finanzas_conciliacion__codigo__cierre_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/devoluciones': { metodo: 'GET', ruta: '/admin/finanzas/devoluciones', operacion: 'listar_devoluciones_admin_finanzas_devoluciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/devoluciones': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones', operacion: 'pedir_devolucion_admin_finanzas_devoluciones_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /admin/finanzas/devoluciones/{codigo}': { metodo: 'GET', ruta: '/admin/finanzas/devoluciones/{codigo}', operacion: 'detalle_devolucion_admin_finanzas_devoluciones__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/devoluciones/{codigo}/aprobacion': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones/{codigo}/aprobacion', operacion: 'aprobar_devolucion_admin_finanzas_devoluciones__codigo__aprobacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/devoluciones/{codigo}/retencion': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones/{codigo}/retencion', operacion: 'retener_devolucion_admin_finanzas_devoluciones__codigo__retencion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /admin/finanzas/devoluciones/{codigo}/retencion': { metodo: 'DELETE', ruta: '/admin/finanzas/devoluciones/{codigo}/retencion', operacion: 'liberar_devolucion_admin_finanzas_devoluciones__codigo__retencion_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/devoluciones/{codigo}/reintento': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones/{codigo}/reintento', operacion: 'reintentar_devolucion_admin_finanzas_devoluciones__codigo__reintento_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/contracargos': { metodo: 'GET', ruta: '/admin/finanzas/contracargos', operacion: 'listar_contracargos_admin_finanzas_contracargos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/contracargos/{codigo}': { metodo: 'GET', ruta: '/admin/finanzas/contracargos/{codigo}', operacion: 'detalle_contracargo_admin_finanzas_contracargos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/contracargos/{codigo}/respuesta': { metodo: 'POST', ruta: '/admin/finanzas/contracargos/{codigo}/respuesta', operacion: 'responder_contracargo_admin_finanzas_contracargos__codigo__respuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/contracargos/{codigo}/aceptacion': { metodo: 'POST', ruta: '/admin/finanzas/contracargos/{codigo}/aceptacion', operacion: 'aceptar_contracargo_admin_finanzas_contracargos__codigo__aceptacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/libro': { metodo: 'GET', ruta: '/admin/finanzas/libro', operacion: 'ver_libro_admin_finanzas_libro_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /dinero/avisos/banco': { metodo: 'POST', ruta: '/dinero/avisos/banco', operacion: 'aviso_banco_dinero_avisos_banco_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /dinero/avisos/pasarela': { metodo: 'POST', ruta: '/dinero/avisos/pasarela', operacion: 'aviso_pasarela_dinero_avisos_pasarela_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /ensayo/banco/{codigo}/resultado': { metodo: 'POST', ruta: '/ensayo/banco/{codigo}/resultado', operacion: 'banco_simulado_ensayo_banco__codigo__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /ensayo/pasarela/devoluciones/{codigo}/resultado': { metodo: 'POST', ruta: '/ensayo/pasarela/devoluciones/{codigo}/resultado', operacion: 'devolucion_simulada_ensayo_pasarela_devoluciones__codigo__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /ensayo/pasarela/contracargos': { metodo: 'POST', ruta: '/ensayo/pasarela/contracargos', operacion: 'contracargo_simulado_ensayo_pasarela_contracargos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /ensayo/pasarela/contracargos/{codigo}/resultado': { metodo: 'POST', ruta: '/ensayo/pasarela/contracargos/{codigo}/resultado', operacion: 'contracargo_resuelto_ensayo_pasarela_contracargos__codigo__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /ensayo/pasarela/corte': { metodo: 'POST', ruta: '/ensayo/pasarela/corte', operacion: 'corte_simulado_ensayo_pasarela_corte_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /piloto/consentimiento': { metodo: 'GET', ruta: '/piloto/consentimiento', operacion: 'ver_consentimiento_piloto_consentimiento_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /piloto/consentimientos': { metodo: 'POST', ruta: '/piloto/consentimientos', operacion: 'aceptar_consentimiento_piloto_consentimientos_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'GET /cuenta/consentimientos': { metodo: 'GET', ruta: '/cuenta/consentimientos', operacion: 'mis_consentimientos_cuenta_consentimientos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/consentimientos/retiro': { metodo: 'POST', ruta: '/cuenta/consentimientos/retiro', operacion: 'retirar_mi_consentimiento_cuenta_consentimientos_retiro_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/piloto/invitados': { metodo: 'GET', ruta: '/admin/piloto/invitados', operacion: 'listar_invitados_admin_piloto_invitados_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/piloto/invitados': { metodo: 'POST', ruta: '/admin/piloto/invitados', operacion: 'invitar_admin_piloto_invitados_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/piloto/invitados/retiro': { metodo: 'POST', ruta: '/admin/piloto/invitados/retiro', operacion: 'retirar_admin_piloto_invitados_retiro_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/piloto/envios': { metodo: 'GET', ruta: '/admin/piloto/envios', operacion: 'resumen_envios_admin_piloto_envios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/piloto/consentimientos/consulta': { metodo: 'POST', ruta: '/admin/piloto/consentimientos/consulta', operacion: 'consentimientos_de_admin_piloto_consentimientos_consulta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /cuenta/reclamos/tipos': { metodo: 'GET', ruta: '/cuenta/reclamos/tipos', operacion: 'tipos_cuenta_reclamos_tipos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/reclamos': { metodo: 'GET', ruta: '/cuenta/reclamos', operacion: 'listar_cuenta_reclamos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/reclamos': { metodo: 'POST', ruta: '/cuenta/reclamos', operacion: 'abrir_cuenta_reclamos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /cuenta/reclamos/{numero}': { metodo: 'GET', ruta: '/cuenta/reclamos/{numero}', operacion: 'detalle_cuenta_reclamos__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/reclamos/{numero}/mensajes': { metodo: 'POST', ruta: '/cuenta/reclamos/{numero}/mensajes', operacion: 'mensaje_cuenta_reclamos__numero__mensajes_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /cuenta/reclamos/{numero}/cierre': { metodo: 'POST', ruta: '/cuenta/reclamos/{numero}/cierre', operacion: 'cierre_cuenta_reclamos__numero__cierre_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/soporte/tipos': { metodo: 'GET', ruta: '/rifador/soporte/tipos', operacion: 'tipos_rifador_soporte_tipos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/soporte': { metodo: 'GET', ruta: '/rifador/soporte', operacion: 'listar_rifador_soporte_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/soporte': { metodo: 'POST', ruta: '/rifador/soporte', operacion: 'abrir_rifador_soporte_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /rifador/soporte/{numero}': { metodo: 'GET', ruta: '/rifador/soporte/{numero}', operacion: 'detalle_rifador_soporte__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/soporte/{numero}/mensajes': { metodo: 'POST', ruta: '/rifador/soporte/{numero}/mensajes', operacion: 'mensaje_rifador_soporte__numero__mensajes_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /rifador/soporte/{numero}/cierre': { metodo: 'POST', ruta: '/rifador/soporte/{numero}/cierre', operacion: 'cierre_rifador_soporte__numero__cierre_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/casos/resumen': { metodo: 'GET', ruta: '/admin/casos/resumen', operacion: 'resumen_admin_casos_resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/casos': { metodo: 'GET', ruta: '/admin/casos', operacion: 'listar_admin_casos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/casos': { metodo: 'POST', ruta: '/admin/casos', operacion: 'abrir_admin_casos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /admin/casos/{codigo}': { metodo: 'GET', ruta: '/admin/casos/{codigo}', operacion: 'detalle_admin_casos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/casos/{codigo}/asignacion': { metodo: 'POST', ruta: '/admin/casos/{codigo}/asignacion', operacion: 'asignar_admin_casos__codigo__asignacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/casos/{codigo}/mensajes': { metodo: 'POST', ruta: '/admin/casos/{codigo}/mensajes', operacion: 'responder_admin_casos__codigo__mensajes_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/casos/{codigo}/escalamiento': { metodo: 'POST', ruta: '/admin/casos/{codigo}/escalamiento', operacion: 'escalar_admin_casos__codigo__escalamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/casos/{codigo}/resolucion': { metodo: 'POST', ruta: '/admin/casos/{codigo}/resolucion', operacion: 'resolver_admin_casos__codigo__resolucion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/casos/{codigo}/decision': { metodo: 'POST', ruta: '/admin/casos/{codigo}/decision', operacion: 'decidir_admin_casos__codigo__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/fraude/evaluaciones': { metodo: 'POST', ruta: '/admin/fraude/evaluaciones', operacion: 'evaluar_admin_fraude_evaluaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/bloqueos': { metodo: 'GET', ruta: '/admin/bloqueos', operacion: 'bloqueos_admin_bloqueos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/usuarios/{codigo}/bloqueo': { metodo: 'POST', ruta: '/admin/usuarios/{codigo}/bloqueo', operacion: 'bloquear_admin_usuarios__codigo__bloqueo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/usuarios/{codigo}/bloqueo/levantamiento': { metodo: 'POST', ruta: '/admin/usuarios/{codigo}/bloqueo/levantamiento', operacion: 'levantar_admin_usuarios__codigo__bloqueo_levantamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/configuracion': { metodo: 'GET', ruta: '/admin/configuracion', operacion: 'ver_configuracion_admin_configuracion_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/configuracion/cambios': { metodo: 'POST', ruta: '/admin/configuracion/cambios', operacion: 'pedir_cambio_admin_configuracion_cambios_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /admin/configuracion/historial': { metodo: 'GET', ruta: '/admin/configuracion/historial', operacion: 'historial_admin_configuracion_historial_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/resumen': { metodo: 'GET', ruta: '/fiscalizacion/resumen', operacion: 'resumen_fiscalizacion_resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/rifas': { metodo: 'GET', ruta: '/fiscalizacion/rifas', operacion: 'listar_fiscalizacion_rifas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/ventas': { metodo: 'GET', ruta: '/fiscalizacion/ventas', operacion: 'listar_fiscalizacion_ventas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/resultados': { metodo: 'GET', ruta: '/fiscalizacion/resultados', operacion: 'listar_fiscalizacion_resultados_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/derechos': { metodo: 'GET', ruta: '/fiscalizacion/derechos', operacion: 'listar_fiscalizacion_derechos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/rifas/{codigo}': { metodo: 'GET', ruta: '/fiscalizacion/rifas/{codigo}', operacion: 'ficha_fiscalizacion_rifas__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/rifas/{codigo}/acta.pdf': { metodo: 'GET', ruta: '/fiscalizacion/rifas/{codigo}/acta.pdf', operacion: 'acta_fiscalizacion_rifas__codigo__acta_pdf_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /fiscalizacion/exportaciones': { metodo: 'GET', ruta: '/fiscalizacion/exportaciones', operacion: 'exportaciones_fiscalizacion_exportaciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /fiscalizacion/exportaciones': { metodo: 'POST', ruta: '/fiscalizacion/exportaciones', operacion: 'exportacion_fiscalizacion_exportaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /descubrir': { metodo: 'GET', ruta: '/descubrir', operacion: 'feed_descubrir_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /descubrir/intereses': { metodo: 'GET', ruta: '/descubrir/intereses', operacion: 'intereses_descubrir_intereses_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /videos/{codigo}': { metodo: 'GET', ruta: '/videos/{codigo}', operacion: 'video_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /videos/{codigo}/contenido': { metodo: 'GET', ruta: '/videos/{codigo}/contenido', operacion: 'contenido_videos__codigo__contenido_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /videos/{codigo}/portada': { metodo: 'GET', ruta: '/videos/{codigo}/portada', operacion: 'portada_videos__codigo__portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /videos/{codigo}/vistas': { metodo: 'POST', ruta: '/videos/{codigo}/vistas', operacion: 'vista_videos__codigo__vistas_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /videos/{codigo}/guardado': { metodo: 'PUT', ruta: '/videos/{codigo}/guardado', operacion: 'guardar_videos__codigo__guardado_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /videos/{codigo}/guardado': { metodo: 'DELETE', ruta: '/videos/{codigo}/guardado', operacion: 'quitar_guardado_videos__codigo__guardado_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /videos/{codigo}/compartidos': { metodo: 'POST', ruta: '/videos/{codigo}/compartidos', operacion: 'compartir_videos__codigo__compartidos_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /videos/{codigo}/no-me-interesa': { metodo: 'PUT', ruta: '/videos/{codigo}/no-me-interesa', operacion: 'no_me_interesa_videos__codigo__no_me_interesa_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/guardados': { metodo: 'GET', ruta: '/cuenta/guardados', operacion: 'guardados_cuenta_guardados_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifadores/{codigo}/perfil': { metodo: 'GET', ruta: '/rifadores/{codigo}/perfil', operacion: 'perfil_rifador_rifadores__codigo__perfil_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifadores/{codigo}/rifas': { metodo: 'GET', ruta: '/rifadores/{codigo}/rifas', operacion: 'rifas_rifador_rifadores__codigo__rifas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifadores/{codigo}/videos': { metodo: 'GET', ruta: '/rifadores/{codigo}/videos', operacion: 'videos_rifador_rifadores__codigo__videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifadores/{codigo}/entregas': { metodo: 'GET', ruta: '/rifadores/{codigo}/entregas', operacion: 'entregas_rifador_rifadores__codigo__entregas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/perfil-social': { metodo: 'GET', ruta: '/cuenta/perfil-social', operacion: 'mi_perfil_cuenta_perfil_social_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PATCH /cuenta/perfil-social': { metodo: 'PATCH', ruta: '/cuenta/perfil-social', operacion: 'editar_perfil_cuenta_perfil_social_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /cuenta/perfil-social/vista-publica': { metodo: 'GET', ruta: '/cuenta/perfil-social/vista-publica', operacion: 'vista_publica_cuenta_perfil_social_vista_publica_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /compradores/{alias}': { metodo: 'GET', ruta: '/compradores/{alias}', operacion: 'perfil_comprador_compradores__alias__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /perfiles/{codigo}/foto': { metodo: 'GET', ruta: '/perfiles/{codigo}/foto', operacion: 'foto_perfiles__codigo__foto_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/privacidad': { metodo: 'GET', ruta: '/cuenta/privacidad', operacion: 'ver_privacidad_cuenta_privacidad_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /cuenta/privacidad': { metodo: 'PUT', ruta: '/cuenta/privacidad', operacion: 'guardar_privacidad_cuenta_privacidad_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /cuenta/bloqueos': { metodo: 'GET', ruta: '/cuenta/bloqueos', operacion: 'mis_bloqueos_cuenta_bloqueos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /bloqueos/{codigo}': { metodo: 'PUT', ruta: '/bloqueos/{codigo}', operacion: 'bloquear_bloqueos__codigo__put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /bloqueos/{codigo}': { metodo: 'DELETE', ruta: '/bloqueos/{codigo}', operacion: 'desbloquear_bloqueos__codigo__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /seguimientos/{codigo}': { metodo: 'PUT', ruta: '/seguimientos/{codigo}', operacion: 'seguir_seguimientos__codigo__put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /seguimientos/{codigo}': { metodo: 'DELETE', ruta: '/seguimientos/{codigo}', operacion: 'dejar_de_seguir_seguimientos__codigo__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /usuarios/{codigo}/seguidores': { metodo: 'GET', ruta: '/usuarios/{codigo}/seguidores', operacion: 'seguidores_usuarios__codigo__seguidores_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /usuarios/{codigo}/seguidos': { metodo: 'GET', ruta: '/usuarios/{codigo}/seguidos', operacion: 'seguidos_usuarios__codigo__seguidos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/preguntas': { metodo: 'GET', ruta: '/rifas/{codigo}/preguntas', operacion: 'listar_preguntas_rifas__codigo__preguntas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/preguntas': { metodo: 'POST', ruta: '/rifas/{codigo}/preguntas', operacion: 'preguntar_rifas__codigo__preguntas_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /rifador/videos/reglas': { metodo: 'GET', ruta: '/rifador/videos/reglas', operacion: 'reglas_rifador_videos_reglas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/videos/revision-previa': { metodo: 'POST', ruta: '/rifador/videos/revision-previa', operacion: 'revision_previa_rifador_videos_revision_previa_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/videos': { metodo: 'GET', ruta: '/rifador/videos', operacion: 'mis_videos_rifador_videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/videos': { metodo: 'POST', ruta: '/rifador/videos', operacion: 'subir_rifador_videos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /rifador/videos/{codigo}': { metodo: 'GET', ruta: '/rifador/videos/{codigo}', operacion: 'detalle_rifador_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/videos/{codigo}/retiro': { metodo: 'POST', ruta: '/rifador/videos/{codigo}/retiro', operacion: 'retirar_rifador_videos__codigo__retiro_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/preguntas': { metodo: 'GET', ruta: '/rifador/preguntas', operacion: 'mis_preguntas_rifador_preguntas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/preguntas/{codigo}/respuesta': { metodo: 'PUT', ruta: '/rifador/preguntas/{codigo}/respuesta', operacion: 'responder_rifador_preguntas__codigo__respuesta_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/preguntas/{codigo}/ocultamiento': { metodo: 'POST', ruta: '/rifador/preguntas/{codigo}/ocultamiento', operacion: 'ocultar_rifador_preguntas__codigo__ocultamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/videos': { metodo: 'GET', ruta: '/admin/videos', operacion: 'cola_admin_videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/videos/{codigo}': { metodo: 'GET', ruta: '/admin/videos/{codigo}', operacion: 'detalle_admin_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/videos/{codigo}/toma': { metodo: 'POST', ruta: '/admin/videos/{codigo}/toma', operacion: 'tomar_admin_videos__codigo__toma_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /admin/videos/{codigo}/toma': { metodo: 'DELETE', ruta: '/admin/videos/{codigo}/toma', operacion: 'soltar_admin_videos__codigo__toma_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/videos/{codigo}/aprobacion': { metodo: 'POST', ruta: '/admin/videos/{codigo}/aprobacion', operacion: 'aprobar_admin_videos__codigo__aprobacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/videos/{codigo}/aprobacion/deshacer': { metodo: 'POST', ruta: '/admin/videos/{codigo}/aprobacion/deshacer', operacion: 'deshacer_admin_videos__codigo__aprobacion_deshacer_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/videos/{codigo}/rechazo': { metodo: 'POST', ruta: '/admin/videos/{codigo}/rechazo', operacion: 'rechazar_admin_videos__codigo__rechazo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/videos/{codigo}/retiro': { metodo: 'POST', ruta: '/admin/videos/{codigo}/retiro', operacion: 'retirar_admin_videos__codigo__retiro_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/rifas/{codigo}/territorio': { metodo: 'GET', ruta: '/admin/rifas/{codigo}/territorio', operacion: 'ver_territorio_admin_rifas__codigo__territorio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /admin/rifas/{codigo}/territorio': { metodo: 'PUT', ruta: '/admin/rifas/{codigo}/territorio', operacion: 'fijar_territorio_admin_rifas__codigo__territorio_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/preguntas/{codigo}/ocultamiento': { metodo: 'POST', ruta: '/admin/preguntas/{codigo}/ocultamiento', operacion: 'ocultar_pregunta_admin_preguntas__codigo__ocultamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /admin/preguntas/{codigo}/ocultamiento': { metodo: 'DELETE', ruta: '/admin/preguntas/{codigo}/ocultamiento', operacion: 'mostrar_pregunta_admin_preguntas__codigo__ocultamiento_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
 };
 
 /** Rutas que ESTADO.md anuncia como pendientes y que todavía no están en el contrato. */

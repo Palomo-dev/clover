@@ -55,11 +55,12 @@ def _al_iniciar() -> None:
     eventos.suscribir("pago.estado_cambiado", devoluciones.al_cambiar_estado_pago)
     proveedores.registrar("entregas", entregas.ImplementacionEntregas())
 
-    documentos = frozenset({tipos.PDF, tipos.JPG, tipos.PNG})
+    # A-13 (RQ-146): los documentos de la entrega van SOLO en PDF; fotos y firmas son imágenes.
+    solo_pdf = frozenset({tipos.PDF})
     fotos = frozenset({tipos.JPG, tipos.PNG, tipos.WEBP})
-    tipos.registrar_proposito("acta_entrega", tipos.LimiteArchivo(documentos, 10 * tipos.MB))
-    tipos.registrar_proposito("declaracion_jurada", tipos.LimiteArchivo(documentos, 10 * tipos.MB, sensible=True))
-    tipos.registrar_proposito("foto_entrega", tipos.LimiteArchivo(fotos | {tipos.PDF}, 10 * tipos.MB))
+    tipos.registrar_proposito("acta_entrega", tipos.LimiteArchivo(solo_pdf, 10 * tipos.MB))
+    tipos.registrar_proposito("declaracion_jurada", tipos.LimiteArchivo(solo_pdf, 10 * tipos.MB, sensible=True))
+    tipos.registrar_proposito("foto_entrega", tipos.LimiteArchivo(fotos, 10 * tipos.MB))
 
     aprobaciones.registrar_accion(
         desembolsos.ACCION_MAYOR,

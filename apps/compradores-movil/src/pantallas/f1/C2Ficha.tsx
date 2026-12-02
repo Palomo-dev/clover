@@ -46,6 +46,7 @@ import {
 import { color, esquina, espacio, fuente, margen } from "@/tema";
 import { alfa, BarraVentas, compartirRifa, disponiblesDe, duracion, ejemploSorteo, IconoEnContenedor, IndicadorVivo } from "./comun/piezas";
 import { volverAtras } from "@/navegacion/volver";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const ALTO_GALERIA = 292;
 const NIT_MARCADOR = "NIT 000.000.000-0";
@@ -312,13 +313,12 @@ function TextoMono20({ children }: { children: string }) {
 }
 
 function FilaRifador({ rifador, onPress }: { rifador: Rifador; onPress: () => void }) {
-  const tema = useTema();
   return (
     <Pressable onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={`${rifador.nombre}${rifador.verificado ? ", verificado" : ""}. Ver perfil`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}>
       <Texto nivel="pie" tono="2">
         {rifador.nombre}
       </Texto>
-      {rifador.verificado ? <Icono nombre="verificado" tamano={16} color={tema.texto} /> : null}
+      {rifador.verificado ? <InsigniaVerificado tamano={16} /> : null}
     </Pressable>
   );
 }
@@ -443,7 +443,7 @@ function SelloCompleto({ rifa, rifador }: { rifa: Rifa; rifador: Rifador }) {
           accessibilityLabel={`${f.titulo}${f.detalle ? `. ${f.detalle}` : ""}. ${f.ok ? "Cumple" : "Pendiente"}`}
           style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], padding: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: tema.linea }}
         >
-          <IconoEnContenedor icono={f.icono} />
+          <IconoEnContenedor icono={f.icono} insignia={f.titulo === "Rifador verificado"} />
           <View style={{ flex: 1, gap: 2 }}>
             <Texto nivel="cuerpoFuerte">{f.titulo}</Texto>
             {f.detalle ? (
@@ -473,7 +473,7 @@ function TarjetaRifador({ rifador, siguiendo, onSeguir }: { rifador: Rifador; si
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Texto nivel="cuerpoFuerte">{rifador.nombre}</Texto>
-            {rifador.verificado ? <Icono nombre="verificado" tamano={16} etiqueta="Verificado" /> : null}
+            {rifador.verificado ? <InsigniaVerificado tamano={16} /> : null}
           </View>
           <Texto nivel="pie" tono="2">{`${rifador.ciudad} · En Clover desde ${rifador.enCloverDesde}`}</Texto>
         </View>

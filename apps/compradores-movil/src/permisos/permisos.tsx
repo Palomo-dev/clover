@@ -4,10 +4,14 @@
  * «Abrir ajustes del teléfono». Si el sistema ya no deja preguntar (dos negativas en Android), se
  * pasa directo al estado negado.
  */
+import { type Ubicacion } from "@clover/datos-compradores";
 import { Camera } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
-import * as Notifications from "expo-notifications";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+/* Solo el tipo: el módulo se carga al usarlo (ver moduloNotificaciones). */
+import type * as ModNotificaciones from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import { TEXTOS } from "../config";
@@ -16,7 +20,26 @@ import { Icono, type NombreIcono } from "../locales/Icono";
 import { Texto, useTema } from "../locales/Texto";
 import { esquina, espacio, margen } from "../tema";
 
-export type TipoPermiso = "camara" | "fotos" | "guardarFotos" | "notificaciones";
+type ModuloNotificaciones = typeof ModNotificaciones;
+
+/** En Expo Go, expo-notifications no está completo (sin push) y avisa al importarse: se carga solo al usarlo. */
+const EN_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+let notificaciones: ModuloNotificaciones | null | undefined;
+function moduloNotificaciones(): ModuloNotificaciones | null {
+  if (notificaciones !== undefined) return notificaciones;
+  /* En web no hay notificaciones del sistema: ni se carga el módulo (evita su aviso en consola). */
+  if (Platform.OS === "web") return (notificaciones = null);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    notificaciones = require("expo-notifications") as ModuloNotificaciones;
+  } catch {
+    notificaciones = null;
+  }
+  return notificaciones;
+}
+const SIN_NOTIFICACIONES: RespuestaPermiso = { granted: false, canAskAgain: false, status: "denied" };
+
+export type TipoPermiso = "camara" | "fotos" | "guardarFotos" | "notificaciones" | "ubicacion";
 export type EstadoPermisoApp = "desconocido" | "sin_preguntar" | "concedido" | "negado" | "bloqueado";
 
 interface RespuestaPermiso {
@@ -29,14 +52,16 @@ const consultar: Record<TipoPermiso, () => Promise<RespuestaPermiso>> = {
   camara: () => Camera.getCameraPermissionsAsync(),
   fotos: () => ImagePicker.getMediaLibraryPermissionsAsync(),
   guardarFotos: () => MediaLibrary.getPermissionsAsync(true, ["photo"]),
-  notificaciones: () => Notifications.getPermissionsAsync(),
+  ubicacion: () => Location.getForegroundPermissionsAsync(),
+  notificaciones: async () => (await moduloNotificaciones()?.getPermissionsAsync()) ?? SIN_NOTIFICACIONES,
 };
 
 const pedir: Record<TipoPermiso, () => Promise<RespuestaPermiso>> = {
   camara: () => Camera.requestCameraPermissionsAsync(),
   fotos: () => ImagePicker.requestMediaLibraryPermissionsAsync(),
   guardarFotos: () => MediaLibrary.requestPermissionsAsync(true, ["photo"]),
-  notificaciones: () => Notifications.requestPermissionsAsync(),
+  ubicacion: () => Location.requestForegroundPermissionsAsync(),
+  notificaciones: async () => (await moduloNotificaciones()?.requestPermissionsAsync()) ?? SIN_NOTIFICACIONES,
 };
 
 function aEstado(r: RespuestaPermiso): EstadoPermisoApp {
@@ -87,7 +112,9 @@ export function abrirAjustesTelefono() {
 
 /* ---------- Permiso previo ---------- */
 
-const PREVIO: Record<"camara" | "fotos" | "notificaciones", { icono: NombreIcono; titulo: string; texto: string; boton: string }> = {
+type FormaPermiso = "camara" | "fotos" | "notificaciones" | "ubicacion";
+
+const PREVIO: Record<FormaPermiso, { icono: NombreIcono; titulo: string; texto: string; boton: string }> = {
   camara: {
     icono: "camara",
     titulo: "Necesitamos tu cámara",
@@ -106,10 +133,16 @@ const PREVIO: Record<"camara" | "fotos" | "notificaciones", { icono: NombreIcono
     texto: "Te avisamos cuando se juegue el sorteo, si ganas y cuando el rifador te escriba.",
     boton: "Activar notificaciones",
   },
+  ubicacion: {
+    icono: "ubicacion",
+    titulo: "Desde dónde compras",
+    texto: "La norma pide saber desde qué municipio compras. Usamos tu ubicación solo al comprar y al completar tu registro.",
+    boton: "Permitir ubicación",
+  },
 };
 
 export interface PropsPermisoPrevio {
-  forma: "camara" | "fotos" | "notificaciones";
+  forma: FormaPermiso;
   /** Textos propios de la pantalla (los de la especificación); si no, los genéricos. */
   titulo?: string;
   texto?: string;
@@ -146,10 +179,11 @@ export function PermisoPrevio({ forma, titulo, texto, puntos, boton, ahoraNo = "
   );
 }
 
-const NEGADO: Record<"camara" | "fotos" | "notificaciones", { titulo: string; texto: string }> = {
+const NEGADO: Record<FormaPermiso, { titulo: string; texto: string }> = {
   camara: { titulo: "La cámara está desactivada", texto: "Para seguir, permite el acceso a la cámara en los ajustes del teléfono." },
   fotos: { titulo: "No tenemos acceso a tus fotos", texto: "Para elegir una foto, permite el acceso a tus fotos en los ajustes del teléfono." },
   notificaciones: { titulo: "Las notificaciones están desactivadas", texto: "Actívalas en los ajustes del teléfono para saber del sorteo." },
+  ubicacion: { titulo: "La ubicación está desactivada", texto: "Puedes elegir tu municipio a mano, o permitir la ubicación en los ajustes del teléfono." },
 };
 
 /** Estado de permiso negado con «Abrir ajustes del teléfono» y una salida alternativa. */
@@ -159,7 +193,7 @@ export function PermisoNegado({
   texto,
   alternativa,
 }: {
-  forma: "camara" | "fotos" | "notificaciones";
+  forma: FormaPermiso;
   titulo?: string;
   texto?: string;
   alternativa?: { texto: string; onPress: () => void };
@@ -167,7 +201,7 @@ export function PermisoNegado({
   const n = NEGADO[forma];
   return (
     <View style={{ gap: espacio[4], paddingHorizontal: margen, paddingVertical: espacio[5] }} accessibilityLiveRegion="polite">
-      <CajaPermiso icono={forma === "camara" ? "camara" : forma === "fotos" ? "imagen" : "notificaciones"} tachado />
+      <CajaPermiso icono={forma === "camara" ? "camara" : forma === "fotos" ? "imagen" : forma === "ubicacion" ? "ubicacion" : "notificaciones"} tachado />
       <Texto nivel="h2">{titulo ?? n.titulo}</Texto>
       <Texto tono="2">{texto ?? n.texto}</Texto>
       <View style={{ gap: espacio[2], marginTop: espacio[2] }}>
@@ -194,17 +228,50 @@ function CajaPermiso({ icono, tachado }: { icono: NombreIcono; tachado?: boolean
 
 /** Configura cómo se muestran las notificaciones locales con la app abierta. Sin servidor de push. */
 export function configurarNotificaciones() {
-  if (Platform.OS === "web") return;
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
-  });
+  /* En web no aplica y en Expo Go para Android expo-notifications no está completo: no se toca. */
+  if (Platform.OS === "web" || (EN_EXPO_GO && Platform.OS === "android")) return;
+  try {
+    moduloNotificaciones()?.setNotificationHandler({
+      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    });
+  } catch {
+    /* Si el módulo no está disponible, la app sigue sin avisos locales. */
+  }
 }
 
-/** Aviso local de ejemplo (p. ej. «El sorteo es hoy a las 23:00»). */
+/** Aviso local de ejemplo (p. ej. «El sorteo es hoy a las 23:00»). Si no se puede, no pasa nada. */
 export async function avisoLocal(titulo: string, cuerpo: string, segundos = 5) {
   if (Platform.OS === "web") return;
-  await Notifications.scheduleNotificationAsync({
-    content: { title: titulo, body: cuerpo },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: segundos },
-  });
+  const n = moduloNotificaciones();
+  if (!n) return;
+  try {
+    await n.scheduleNotificationAsync({
+      content: { title: titulo, body: cuerpo },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: segundos },
+    });
+  } catch {
+    /* Expo Go o permiso negado: el aviso no se programa. */
+  }
+}
+
+/* ---------- Ubicación al comprar (norma, A-08) ---------- */
+
+/**
+ * Ubicación actual si ya hay permiso (no lo pide: para eso, `usePermiso("ubicacion")` y su Permiso previo).
+ * Nunca falla ni bloquea: sin permiso, sin señal o en web sin geolocalización devuelve null y la compra sigue.
+ */
+export async function obtenerUbicacion(): Promise<Ubicacion | null> {
+  try {
+    const permiso = await Location.getForegroundPermissionsAsync();
+    if (!permiso.granted) return null;
+    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return {
+      latitud: p.coords.latitude,
+      longitud: p.coords.longitude,
+      precision: p.coords.accuracy ?? undefined,
+      capturadaEn: new Date(p.timestamp).toISOString(),
+    };
+  } catch {
+    return null;
+  }
 }

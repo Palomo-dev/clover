@@ -55,6 +55,7 @@ export default function C3Garantias() {
                     <FilaGarantia
                       key={tipo}
                       titulo={g.titulo}
+                      insignia={tipo === "rifador"}
                       descripcion={g.descripcion}
                       dato={g.dato}
                       onVer={comprobante ? () => router.push(`/rifa/${id}/garantias/${comprobante.id}`) : undefined}
@@ -80,11 +81,11 @@ export default function C3Garantias() {
 }
 
 /** Fila de garantía (nuevo): tarjeta con ícono, título, descripción, dato del comprobante y enlace. */
-function FilaGarantia({ titulo, descripcion, dato, onVer }: { titulo: string; descripcion: string; dato: string; onVer?: () => void }) {
+function FilaGarantia({ titulo, descripcion, dato, onVer, insignia }: { titulo: string; descripcion: string; dato: string; onVer?: () => void; insignia?: boolean }) {
   const tema = useTema();
   return (
     <View style={{ flexDirection: "row", gap: espacio[3], padding: espacio[4], borderWidth: 1, borderColor: tema.linea, ...esquina.m }}>
-      <IconoEnContenedor icono="verificado" />
+      <IconoEnContenedor icono="verificado" insignia={insignia} />
       <View style={{ flex: 1, gap: espacio[1], alignItems: "flex-start" }}>
         <Texto nivel="cuerpoFuerte" accessibilityRole="header">
           {titulo}

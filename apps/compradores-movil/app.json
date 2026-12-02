@@ -7,39 +7,92 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "bundleIdentifier": "co.clover.compradores",
       "supportsTablet": false,
-      "associatedDomains": ["applinks:clover.co"],
+      "associatedDomains": [
+        "applinks:clover.co"
+      ],
       "infoPlist": {
         "NSCameraUsageDescription": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.",
         "NSPhotoLibraryUsageDescription": "Clover usa tus fotos para tu foto de perfil, la declaración del premio y la evidencia de un reporte.",
-        "NSPhotoLibraryAddUsageDescription": "Clover guarda la imagen de tu boleto en tus fotos."
+        "NSPhotoLibraryAddUsageDescription": "Clover guarda la imagen de tu boleto en tus fotos.",
+        "NSLocationWhenInUseUsageDescription": "La norma de rifas pide saber desde qué municipio compras. Clover usa tu ubicación solo al comprar y al completar tu registro."
       }
     },
     "android": {
       "package": "co.clover.compradores",
-      "permissions": ["CAMERA", "POST_NOTIFICATIONS"],
-      "blockedPermissions": ["RECORD_AUDIO"],
+      "permissions": [
+        "CAMERA",
+        "POST_NOTIFICATIONS",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "RECORD_AUDIO"
+      ],
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "clover.co", "pathPrefix": "/v" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "clover.co",
+              "pathPrefix": "/v"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
-    "web": { "bundler": "metro", "output": "single" },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
-      ["expo-camera", { "cameraPermission": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.", "recordAudioAndroid": false }],
-      ["expo-image-picker", { "photosPermission": "Clover usa tus fotos para tu foto de perfil, la declaración del premio y la evidencia de un reporte." }],
-      ["expo-media-library", { "savePhotosPermission": "Clover guarda la imagen de tu boleto en tus fotos.", "granularPermissions": ["photo"] }],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Clover usa tus fotos para tu foto de perfil, la declaración del premio y la evidencia de un reporte."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Clover guarda la imagen de tu boleto en tus fotos.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
       "expo-notifications",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "La norma de rifas pide saber desde qué municipio compras. Clover usa tu ubicación solo al comprar y al completar tu registro."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

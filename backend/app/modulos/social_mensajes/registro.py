@@ -7,15 +7,97 @@ Reglas: docs/backend-modulos.md. Pedidos a la integradora: INTEGRAR.md.
 """
 
 from app.core.modulos import Modulo
+from app.modulos.social_mensajes import reglas, rutas, rutas_panel
+
+# Fotos de chat, del grupo y capturas de un reporte: JPG, PNG o WEBP de hasta 10 MB (como las del núcleo).
+PROPOSITOS = ("adjunto_mensaje", "foto_grupo", "evidencia_reporte")
 
 
 def _al_iniciar() -> None:
     """Suscripciones a eventos, proveedores, propósitos de archivo, acciones de doble aprobación. Idempotente."""
+    from app.core import eventos, proveedores
+    from app.modulos.archivos import tipos
+    from app.modulos.social_mensajes import canal, decisiones, reportes, sanciones, servicio
+
+    fotos = tipos.LimiteArchivo(frozenset({tipos.JPG, tipos.PNG, tipos.WEBP}), 10 * tipos.MB)
+    for proposito in PROPOSITOS:
+        tipos.registrar_proposito(proposito, fotos)
+    proveedores.registrar("sanciones", sanciones.ProveedorSanciones())
+    proveedores.registrar("mensajeria", servicio.ProveedorMensajeria())
+    for tipo in ("mensaje", "conversacion", "grupo", "canal"):
+        proveedores.registrar_objetivo_reporte(tipo, reportes.ObjetivoConversacion(tipo))
+    decisiones.registrar_acciones()
+    eventos.suscribir("rifa.estado_cambiado", canal.al_cambiar_estado_rifa)
+    eventos.suscribir("sorteo.confirmado", canal.al_confirmar_sorteo)
+
+
+def _sembrar_ensayo(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_mensajes import semilla
+
+    return semilla.ensayo(db)
 
 
 MODULO = Modulo(
     nombre="social_mensajes",
-    descripcion="Social: mensajes",
-    routers=[],
+    descripcion="Social: mensajes, grupos, canal de la rifa, reportes y sanciones",
+    routers=[rutas.router, rutas.router_grupos, rutas.router_reportes, rutas_panel.router],
+    motivos=reglas.MOTIVOS,
+    parametros=reglas.PARAMETROS,
+    sembrar_ensayo=_sembrar_ensayo,
     al_iniciar=_al_iniciar,
+    plan_contrato=[
+        ("C24", "GET", "/mensajes/bandeja", "Bandeja con filtros, búsqueda y no leídos"),
+        ("C24", "GET", "/mensajes/contador", "No leídos para la barra de pestañas"),
+        ("C25", "POST", "/conversaciones", "Abrir un chat uno a uno (con la rifa a la vista)"),
+        ("C25", "GET", "/conversaciones/{ident}", "Encabezado, tarjeta de la rifa y si puedes escribir"),
+        ("C25", "GET", "/conversaciones/{ident}/mensajes", "Mensajes con cursor"),
+        ("C25", "POST", "/conversaciones/{ident}/mensajes", "Enviar (filtro de contacto y pago)"),
+        ("C25", "POST", "/mensajes/revision", "Aviso antes de enviar"),
+        ("C25", "POST", "/conversaciones/{ident}/lectura", "Leído"),
+        ("C24", "PATCH", "/conversaciones/{ident}/ajustes", "Silenciar, archivar, no leída"),
+        ("C25", "GET", "/mensajes/novedades", "Respaldo por consulta del tiempo real"),
+        ("C25", "GET", "/mensajes/eventos", "Tiempo real por SSE"),
+        ("C25", "WS", "/mensajes/tiempo-real", "Tiempo real por WebSocket"),
+        ("C25", "GET", "/mensajes/adjuntos/{referencia}", "Foto de un mensaje"),
+        ("R25", "GET", "/grupos", "Mis grupos"),
+        ("C27", "POST", "/grupos", "Crear un grupo"),
+        ("C26", "GET", "/grupos/{ident}", "Detalle del grupo"),
+        ("C26", "PATCH", "/grupos/{ident}", "Editar el grupo"),
+        ("C26", "GET", "/grupos/{ident}/miembros", "Miembros"),
+        ("C26", "GET", "/grupos/{ident}/rifas", "Rifas compartidas"),
+        ("C26", "POST", "/grupos/{ident}/rifas", "Compartir una rifa"),
+        ("C26", "POST", "/grupos/{ident}/invitaciones", "Invitar"),
+        ("C26", "GET", "/grupos/invitaciones", "Mis invitaciones"),
+        ("C26", "GET", "/grupos/enlace/{codigo}", "Vista previa del enlace"),
+        ("C26", "POST", "/grupos/{ident}/union", "Entrar al grupo"),
+        ("C26", "POST", "/grupos/{ident}/invitacion/rechazo", "Rechazar la invitación"),
+        ("C27", "POST", "/grupos/{ident}/enlace", "Otro enlace"),
+        ("C26", "DELETE", "/grupos/{ident}/miembros/{miembro}", "Quitar del grupo"),
+        ("C26", "PATCH", "/grupos/{ident}/miembros/{miembro}", "Nombrar administrador"),
+        ("C26", "POST", "/grupos/{ident}/salida", "Salir del grupo"),
+        ("C28", "GET", "/rifas/{codigo}/canal", "Canal de la rifa"),
+        ("R24", "POST", "/rifador/rifas/{codigo}/canal/novedades", "Publicar una novedad"),
+        ("R24", "DELETE", "/rifador/rifas/{codigo}/canal/novedades/{mensaje_id}", "Borrar una novedad"),
+        ("C29", "GET", "/reportes/motivos", "Motivos para reportar"),
+        ("C29", "GET", "/reportes/estado", "Ya reportado"),
+        ("C29", "POST", "/reportes", "Reportar"),
+        ("C16", "GET", "/cuenta/sanciones", "Mis sanciones"),
+        ("C16", "POST", "/cuenta/sanciones/{codigo}/apelacion", "Apelar"),
+        ("A14", "GET", "/admin/reportes", "Cola de reportes"),
+        ("A14", "GET", "/admin/reportes/{codigo}", "Detalle del reporte"),
+        ("A14", "GET", "/admin/reportes/{codigo}/conversacion", "Conversación completa"),
+        ("A14", "POST", "/admin/reportes/{codigo}/toma", "Tomar"),
+        ("A14", "DELETE", "/admin/reportes/{codigo}/toma", "Soltar"),
+        ("A14", "POST", "/admin/reportes/{codigo}/sancion", "Sancionar"),
+        ("A14", "POST", "/admin/reportes/{codigo}/descarte", "Descartar"),
+        ("A14", "POST", "/admin/reportes/{codigo}/reclamo", "Pasar a Reclamos y fraude"),
+        ("A15", "GET", "/admin/sanciones", "Cola de sanciones"),
+        ("A15", "GET", "/admin/sanciones/{codigo}", "Detalle de sanción o apelación"),
+        ("A15", "POST", "/admin/sanciones/{codigo}/levantamiento", "Levantar"),
+        ("A15", "POST", "/admin/sanciones/{codigo}/segunda-aprobacion", "Segunda aprobación"),
+        ("A15", "POST", "/admin/sanciones/{codigo}/rechazo", "Rechazar la expulsión pedida"),
+        ("A15", "POST", "/admin/apelaciones/{codigo}/confirmacion", "Confirmar la sanción apelada"),
+        ("A15", "POST", "/admin/apelaciones/{codigo}/levantamiento", "Levantar la sanción apelada"),
+        ("A15", "POST", "/admin/apelaciones/{codigo}/cambio", "Cambiar la sanción apelada"),
+    ],
 )

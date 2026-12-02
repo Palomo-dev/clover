@@ -171,6 +171,19 @@ ACTA = {
 }
 
 
+def codigo(cliente, esc: Escenario) -> str:
+    """A-18: el ganador pide un código nuevo (se muestra una sola vez) para dárselo al rifador."""
+    boleto = boleto_ganador(cliente, esc)
+    r = cliente.post(f"/premios/{boleto}/codigo", headers=esc.laura.h)
+    assert r.status_code == 200, r.text
+    return r.json()["codigo"]
+
+
+def con_codigo(cliente, esc: Escenario, **extra: Any) -> dict[str, Any]:
+    """El acta de ejemplo con el código de verificación del ganador."""
+    return {**ACTA, "codigo_verificacion": codigo(cliente, esc), **extra}
+
+
 def hasta_acta(cliente, db, esc: Escenario) -> str:
     """Ganador verificado, entrega agendada para pasado mañana, declaración subida y acta registrada ese día."""
     boleto = boleto_ganador(cliente, esc)
@@ -187,7 +200,9 @@ def hasta_acta(cliente, db, esc: Escenario) -> str:
         == 200
     )
     ir_a(reloj.ahora() + timedelta(days=2))
-    r = cliente.post(f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=ACTA)
+    r = cliente.post(
+        f"/rifador/rifas/{esc.rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=con_codigo(cliente, esc)
+    )
     assert r.status_code == 200, r.text
     return boleto
 

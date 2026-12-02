@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { fecha, pesos, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, pesos, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { Marco, Migas, Pagina } from '@/locales';
 import {
@@ -14,6 +14,8 @@ import {
   ColumnaProceso,
   ErrorZona,
   EsqueletoProceso,
+  SinPremio,
+  esSinPremio,
   Verificado,
   diasHasta,
   reclamoDemo,
@@ -27,8 +29,10 @@ export default function PaginaPremio() {
   const { boleto: id } = useParams<{ boleto: string }>();
   const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
     async (repo) => {
-      const [actual, reclamo] = await Promise.all([repo.boleto(id), repo.reclamo(id)]);
-      return { actual, reclamo };
+      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
+      const actual = await repo.boleto(id);
+      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
+      return { actual, reclamo: await repo.reclamo(id) };
     },
     [id, conSesion],
   );
@@ -40,7 +44,11 @@ export default function PaginaPremio() {
         ) : (
           <>
             <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Tu premio' }]} />
-            {consulta.estado === 'error' ? (
+            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
+              <div className="cw-f2-zona-error">
+                <SinPremio boletoId={id} />
+              </div>
+            ) : consulta.estado === 'error' ? (
               <div className="cw-f2-zona-error">
                 <ErrorZona titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
               </div>

@@ -54,3 +54,27 @@ Acceso (`/acceso/codigos`, `/acceso/sesiones`, `/usuarios/yo`), catálogo (`/par
 - Asistente: no hay factura leída, lista de pendientes, guion ni subtítulos como llamadas (todo guionizado en la app, siempre marcado «Inteligencia artificial»).
 - Respuestas automáticas: el registro no trae alias, tema ni «Pasada a ti»; no existe «cuándo contesta» (al instante / 10 minutos); el tema «ganador» no está en `TemaAutomatico`.
 - Notificaciones: no hay preferencias de notificaciones en el repositorio (la pantalla las guarda en memoria).
+
+## Norma de Coljuegos (bloque (a) de `docs/coljuegos/PLAN.md`) · lo que falta en el paquete o la API (01/12/2026)
+
+La app ya usa lo que `@clover/datos-rifadores` trae (A-01, A-02, A-06, A-13, A-16, A-19, A-21; ver `ENTREGA.md`). Para lo demás falta el dato; la app no lo dibuja con datos inventados:
+
+1. **A-10 · estados de los números:** `EstadoNumero` solo tiene Disponible, Reservado y Vendido. Falta `estado_coljuegos` (A, D, R, V, N, G) en `GET /rifas/{codigo}/numeros` (bloques) y en el rango, y su tipo en el paquete. La app tiene listo el texto de cada estado (`TEXTO_ESTADO_NUMERO` en `src/flujos/f6/`).
+2. **A-14 · ventas en pausa:** falta `ventas_suspendidas` (global) y `ventas_suspendidas_en` + motivo por rifa en `Rifa`, y el estado visible «Ventas en pausa».
+3. **A-17 · estados del premio:** `Entrega.estado` no trae `pendiente_por_reclamar`, `prescrito` ni `entregado` (listo `TEXTO_ESTADO_PREMIO`, sin uso).
+4. **A-18 · código del ganador:** falta el campo en `Entrega` y cómo lo valida `registrarEntrega` (o `POST /rifador/rifas/{codigo}/entrega/acta`).
+5. **A-19 · fecha límite de la declaración:** falta `declaracion_vence_en`; hoy la app solo dice «N días hábiles» porque no cuenta festivos.
+6. **A-20 · ganador no vendido:** `EstadoRifa` no tiene «Próximo a reprogramar» ni «Cancelada», y `ResultadoSorteo` no trae la nueva fecha ni la respuesta de `solicitar_reprogramacion`.
+7. **A-21 · liquidación:** `Liquidacion` no trae los montos de gastos de administración ni de timbre; la app los calcula con `cargosSobreDerechos` hasta que la API los publique. Falta también cómo se ajustan al cierre y si se devuelven cuando la rifa no se autoriza (el paquete los marca como supuesto).
+8. **A-11 y A-26 · datos de la rifa:** lugar del sorteo, fechas de inicio y fin de venta, acto administrativo y plan de premios no están en `Rifa` ni en `BorradorRifa`; R8, R9 y R12 no los piden todavía.
+9. **Foto del chasis o serial:** no hay propósito de archivo propio; si la API la sube como `evidencia` (solo PDF), la rechazaría. Falta confirmar el propósito.
+10. **Datos de ejemplo desalineados:** en `packages/datos-rifadores/src/ejemplo/datos.ts`, `RESULTADO_MOTO.cierreVentas` y `RESULTADO_GRANDE` siguen en la regla de 3 horas (`2027-01-15T20:00`), mientras la rifa trae `2027-01-14T23:00`. La app usa primero el de la rifa.
+11. **Plazo de revisión del acta** («hasta 5 días hábiles», supuesto del diseño) sigue escrito en la app porque no hay parámetro.
+
+## Transparencia del sorteo (TR1–TR3) · lo que falta (01/12/2026)
+
+1. **Cierre con número aleatorio:** `guardarBorrador` de ejemplo no calcula `cierreVentas` sin lotería (debería usar `horaSorteo`). En la API, el guardado del borrador no envía `tipoSorteo` ni `horaSorteo` (solo `loteria` y `fecha`).
+2. **Enviar la rifa:** `pagarYEnviar` de ejemplo ignora `tipoSorteo` y `horaSorteo` y crea la rifa con lotería de Medellín a las 23:00.
+3. **Datos de ejemplo:** `listarRifas` no trae RF-00231 (la de número aleatorio) y `obtenerSello` solo responde para RF-00142; para revisar se usan `?variante=`.
+4. **API:** el repositorio de API no mapea `tipo_sorteo`, el día del sorteo, la reprogramación, el sello ni `avisarSorteoAleatorio` (hoy responden con los datos de ejemplo del paquete).
+5. **Costo del sorteo aleatorio:** cuando `sorteoAleatorio.costo` exista, falta decidir si se suma a los pagos previos de R12; hoy solo se mostraría como «$ X por sorteo».

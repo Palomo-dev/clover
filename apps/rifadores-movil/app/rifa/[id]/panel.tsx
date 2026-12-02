@@ -1,19 +1,21 @@
 /**
  * R14 · Panel de la rifa: ventas en vivo (arrastrar para actualizar y cada 30 segundos), cuenta
- * regresiva al cierre, sello de garantías, mapa de números por bloques, compradores, enlace y
+ * regresiva al cierre (la fecha de cierre la da la rifa: Coljuegos 2025, A-01), sello de garantías, mapa de números por bloques, compradores, enlace y
  * piezas para compartir.
  * Variantes (`?variante=`): en-vivo · cargando · sin-ventas · error · copiado · bloque ·
  * cerradas · solo-lectura. `?seccion=garantias|mapa|compradores|compartir` baja hasta esa parte.
+ *
+ * Transparencia del sorteo (`diseno/sorteo/`): la tarjeta «Sello de tus boletos» («N de M sellados») lleva a TR3
+ * (`/rifa/[id]/sello`) cuando el repositorio tiene el sello de la rifa; en las rifas con número aleatorio, la tarjeta
+ * «Día del sorteo» lleva a TR2 (`/rifa/[id]/sorteo`) y la lotería se cambia por «Número aleatorio en vivo».
  */
 import {
   calcularAdelanto,
-  cifrasEnPalabras,
   formatearBoleto,
   formatearCantidad,
   formatearFecha,
   formatearHora,
   formatearPesos,
-  horaCierreVentas,
   loteria,
   tamanoDe,
   type BloqueNumeros,
@@ -23,13 +25,27 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Share, StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
 import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, BotonIcono, ErrorCarga, Fila, Hoja, Icono, Lista, Pantalla, Progreso, Segmentado, Tarjeta, Texto, Campo } from "@/locales";
-import { claro, color, espacio } from "@/tema";
+import { Aviso, Boton, BotonIcono, ErrorCarga, Fila, Hoja, Icono, Lista, Pantalla, Progreso, Segmentado, Tarjeta, Texto, Campo, type NombreIcono } from "@/locales";
+import { claro, color, esquina, espacio } from "@/tema";
 import { COMPRADORES, ENLACES, ESCENA, type CompradorPanel } from "@/flujos/f6/complementos";
 import { CajaIcono, ChipEstado, Esqueleto, FilaDato, Hueso, HuesosFilas, Marcador, Toast, useCuentaRegresiva, useToast } from "@/flujos/f6/componentes";
-import { elegirVariante, formatearCuenta, instante, mensajeCompartir, porcentajeVendido, reglaCorta } from "@/flujos/f6/logica";
+import {
+  cierreDeVentas,
+  elegirVariante,
+  formatearCuenta,
+  fraseCierre,
+  mensajeCompartir,
+  porcentajeVendido,
+  reglaCorta,
+  reglaCortaAleatorio,
+  textoCierre,
+  type CierreVentas,
+} from "@/flujos/f6/logica";
+import { IconoSorteo, type NombreIconoSorteo } from "@/flujos/f6/iconos-sorteo";
 import { MapaNumeros } from "@/flujos/f6/mapa";
+import { textoDemorados, textoSellados } from "@/flujos/f6/sello";
 import { Miniatura, PIEZAS, type DatosPieza, type TipoPieza } from "@/flujos/f6/piezas";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const VARIANTES = ["en-vivo", "cargando", "sin-ventas", "error", "copiado", "bloque", "cerradas", "solo-lectura"] as const;
 type Variante = (typeof VARIANTES)[number];
@@ -43,15 +59,17 @@ export default function PanelRifa() {
 
   const datos = useCarga(
     async (repo) => {
-      const [rifa, rifador, reglas, ventas, bloques, resultado] = await Promise.all([
+      const [rifa, rifador, reglas, ventas, bloques, resultado, sello] = await Promise.all([
         repo.obtenerRifa(id),
         repo.obtenerRifador(),
         repo.obtenerReglas(),
         repo.obtenerVentas(id),
         repo.obtenerBloques(id),
         repo.obtenerResultado(id),
+        // TR3: sin sello (o si la API aún no lo tiene) la tarjeta no se muestra.
+        repo.obtenerSello(id).catch(() => null),
       ]);
-      return { rifa, rifador, reglas, ventas, bloques, resultado };
+      return { rifa, rifador, reglas, ventas, bloques, resultado, sello };
     },
     [id],
   );
@@ -122,7 +140,8 @@ export default function PanelRifa() {
     );
   }
 
-  const { rifa, rifador, reglas, ventas, resultado } = datos.datos;
+  const { rifa, rifador, reglas, ventas, resultado, sello } = datos.datos;
+  const aleatorio = rifa.tipoSorteo === "aleatorio";
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
   const cifras = tamano.cifras;
   const sinVentas = variante === "sin-ventas";
@@ -130,9 +149,10 @@ export default function PanelRifa() {
   const conError = variante === "error";
   const escena = sinVentas ? ESCENA.sinVentas : ESCENA.hoy;
   const horaEscena = formatearHora(escena);
-  const nombreLoteria = loteria(rifa.loteria).nombre;
-  const horaCierre = horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
-  const cierreISO = instante(rifa.fechaSorteo, horaCierre);
+  const nombreLoteria = aleatorio ? NOMBRE_ALEATORIO : loteria(rifa.loteria).nombre;
+  // A-01: la fecha de cierre la da la rifa; solo con la regla vieja («horas_antes») se calcula.
+  const cierre = cierreDeVentas(rifa, reglas, resultado);
+  const cuandoCierre = cierre ? `el ${formatearFecha(cierre.fecha)} a las ${cierre.hora}` : undefined;
   const enlace = ENLACES[rifa.id] ?? rifa.enlace;
 
   const vendidos = sinVentas ? 0 : cerrado ? (resultado?.vendidosAlCierre ?? ventas.vendidos) : ventas.vendidos;
@@ -159,6 +179,7 @@ export default function PanelRifa() {
     fechaSorteo: rifa.fechaSorteo,
     horaSorteo: rifa.horaSorteo,
     loteria: nombreLoteria,
+    ...(aleatorio ? { tipoSorteo: "aleatorio" as const } : {}),
     autorizacion: rifa.autorizacion,
     enlace,
   });
@@ -170,7 +191,7 @@ export default function PanelRifa() {
     fechaSorteo: rifa.fechaSorteo,
     horaSorteo: rifa.horaSorteo,
     loteria: nombreLoteria,
-    reglaCorta: reglaCorta(tamano),
+    reglaCorta: aleatorio ? reglaCortaAleatorio(tamano) : reglaCorta(tamano),
     autorizacion: rifa.autorizacion,
     rifador: rifador.nombre,
     enlace,
@@ -241,7 +262,7 @@ export default function PanelRifa() {
       {/* Ventas */}
       <Tarjeta>
         <View style={estilos.cabeza}>
-          <Texto nivel="pie">{cerrado ? `Ventas cerradas el ${formatearFecha(rifa.fechaSorteo)} a las ${horaCierre}` : "Ventas en vivo"}</Texto>
+          <Texto nivel="pie">{cerrado ? (cuandoCierre ? `Ventas cerradas ${cuandoCierre}` : "Ventas cerradas") : "Ventas en vivo"}</Texto>
           {!cerrado ? (
             <Texto nivel="pie" mono tono="secundario" accessibilityLiveRegion="polite">
               {datos.actualizando ? "Actualizando…" : `Actualizado ${horaEscena}`}
@@ -278,7 +299,9 @@ export default function PanelRifa() {
         </View>
         {!cerrado ? (
           <Texto nivel="pie" tono="secundario">
-            Un número reservado vuelve a estar disponible si no se paga en 10 minutos.
+            {reglas.reservaMinutos
+              ? `Un número reservado vuelve a estar disponible si no se paga en ${reglas.reservaMinutos} minutos.`
+              : "Un número reservado vuelve a estar disponible si no se paga a tiempo."}
           </Texto>
         ) : null}
       </Tarjeta>
@@ -287,11 +310,28 @@ export default function PanelRifa() {
       {variante === "cerradas" ? (
         <Aviso
           icono="reloj"
-          texto={`Las ventas se cerraron el ${formatearFecha(rifa.fechaSorteo)} a las ${horaCierre}. Vendiste ${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} boletos.`}
-          accion={<Boton texto="Ver el sorteo" onPress={() => router.push(`/rifa/${rifa.id}/sorteo?variante=cerradas`)} style={{ alignSelf: "flex-start", marginTop: espacio[2] }} />}
+          texto={`${cuandoCierre ? `Las ventas se cerraron ${cuandoCierre}.` : "Las ventas se cerraron."} Vendiste ${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} boletos.`}
+          accion={
+            <Boton
+              texto="Ver el sorteo"
+              onPress={() => router.push(aleatorio ? `/rifa/${rifa.id}/sorteo` : `/rifa/${rifa.id}/sorteo?variante=cerradas`)}
+              style={{ alignSelf: "flex-start", marginTop: espacio[2] }}
+            />
+          }
         />
-      ) : !cerrado ? (
-        <CuentaCierre desde={escena} hasta={cierreISO} fecha={formatearFecha(rifa.fechaSorteo)} hora={horaCierre} horas={reglas.horasCierreAntesDelSorteo} />
+      ) : !cerrado && cierre ? (
+        <CuentaCierre desde={escena} cierre={cierre} />
+      ) : null}
+
+      {/* TR2 · Día del sorteo con número aleatorio */}
+      {aleatorio && variante !== "solo-lectura" ? (
+        <TarjetaEntrada
+          icono="en-vivo"
+          titulo="Día del sorteo"
+          detalle={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`}
+          texto="Número aleatorio en vivo. Clover conduce y transmite el sorteo; tú compartes el enlace."
+          onPress={() => router.push(`/rifa/${rifa.id}/sorteo`)}
+        />
       ) : null}
 
       {/* Garantías */}
@@ -299,19 +339,30 @@ export default function PanelRifa() {
         <View onLayout={(e) => bajar("garantias")(e.nativeEvent.layout.y)}>
           <Garantias
             filas={[
-              { nombre: "Rifador verificado", detalle: `${rifador.nombre}${rifador.nit ? ` · NIT ${rifador.nit}` : ""}`, ok: rifador.verificado },
-              { nombre: "Premio verificado", detalle: "Factura y serial revisados por Clover", ok: rifa.evidencias.every((e) => e.estado === "Aprobada") },
+              { nombre: "Rifador verificado", icono: "insignia", detalle: `${rifador.nombre}${rifador.nit ? ` · NIT ${rifador.nit}` : ""}`, ok: rifador.verificado },
+              { nombre: "Premio verificado", icono: "premio", detalle: "Factura y serial revisados por Clover", ok: rifa.evidencias.every((e) => e.estado === "Aprobada") },
               ...(rifa.autorizacion
-                ? [{ nombre: `Autorización ${rifa.autorizacion}`, detalle: autorizada ? `Autorizada el ${formatearFecha(autorizada.fecha)}` : "Autorizada", ok: true }]
+                ? [{ nombre: `Autorización ${rifa.autorizacion}`, icono: "autorizacion" as const, detalle: autorizada ? `Autorizada el ${formatearFecha(autorizada.fecha)}` : "Autorizada", ok: true }]
                 : []),
               ...(rifa.poliza
-                ? [{ nombre: "Póliza vigente", detalle: `${rifa.poliza.numero ?? "Póliza"} · ${rifa.poliza.modo === "aliada" ? "Aseguradora aliada" : "Póliza propia"}`, ok: rifa.poliza.vigente }]
+                ? [{ nombre: "Póliza vigente", icono: "poliza" as const, detalle: `${rifa.poliza.numero ?? "Póliza"} · ${rifa.poliza.modo === "aliada" ? "Aseguradora aliada" : "Póliza propia"}`, ok: rifa.poliza.vigente }]
                 : []),
-              { nombre: "Derechos pagados", detalle: `${formatearPesos(adelanto.derechos)}${rifa.comprobanteDerechos ? ` · ${rifa.comprobanteDerechos}` : ""}`, ok: Boolean(rifa.comprobanteDerechos) },
+              { nombre: "Derechos pagados", icono: "derechos-pagados", detalle: `${formatearPesos(adelanto.derechos)}${rifa.comprobanteDerechos ? ` · ${rifa.comprobanteDerechos}` : ""}`, ok: Boolean(rifa.comprobanteDerechos) },
             ]}
             onDescargar={(n) => toast.mostrar(`Descargamos: ${n}`)}
           />
         </View>
+      ) : null}
+
+      {/* TR3 · Sello de los boletos */}
+      {sello && !sinVentas ? (
+        <TarjetaEntrada
+          icono="huella"
+          titulo="Sello de tus boletos"
+          detalle={textoSellados(sello)}
+          texto={sello.demorados > 0 ? `${textoDemorados(sello.demorados)}. Clover los reintenta solo.` : "Cada boleto vendido queda con un sello público."}
+          onPress={() => router.push(`/rifa/${rifa.id}/sello`)}
+        />
       ) : null}
 
       {/* Mapa de números */}
@@ -373,18 +424,51 @@ export default function PanelRifa() {
   );
 }
 
+// ---------------------------------------------------------------- Entradas a TR2 y TR3
+
+const NOMBRE_ALEATORIO = "Número aleatorio en vivo";
+
+function TarjetaEntrada({ icono, titulo, detalle, texto, onPress }: { icono: NombreIconoSorteo; titulo: string; detalle: string; texto: string; onPress: () => void }) {
+  return (
+    <Tarjeta onPress={onPress} etiqueta={`${titulo}: ${detalle}. ${texto}`}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+        <View style={estilos.cajaSorteo}>
+          <IconoSorteo nombre={icono} tamano={20} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Texto nivel="cuerpoFuerte">{titulo}</Texto>
+          <Texto nivel="dato">{detalle}</Texto>
+          <Texto nivel="pie" tono="secundario">
+            {texto}
+          </Texto>
+        </View>
+        <Icono nombre="adelante" tamano={20} />
+      </View>
+    </Tarjeta>
+  );
+}
+
 // ---------------------------------------------------------------- Cuenta regresiva
 
-function CuentaCierre({ desde, hasta, fecha, hora, horas }: { desde: string; hasta: string; fecha: string; hora: string; horas: number }) {
-  const s = useCuentaRegresiva(desde, hasta);
+function CuentaCierre({ desde, cierre }: { desde: string; cierre: CierreVentas }) {
+  const s = useCuentaRegresiva(desde, cierre.instante);
+  const frase = fraseCierre(cierre);
   return (
     <Tarjeta>
       <Texto nivel="pie">Cierre de ventas en</Texto>
       <Texto nivel="h2" mono accessibilityLabel={`Cierre de ventas en ${formatearCuenta(s)}`}>
         {formatearCuenta(s)}
       </Texto>
-      <Texto nivel="pie" tono="secundario">
-        Las ventas cierran el <Texto nivel="pie" mono tono="secundario">{fecha}</Texto> a las <Texto nivel="pie" mono tono="secundario">{hora}</Texto>, {cifrasEnPalabras(horas)} horas antes del sorteo. Después ya no se puede comprar.
+      <Texto nivel="pie" tono="secundario" accessibilityLabel={textoCierre(cierre)}>
+        {frase.antes}
+        <Texto nivel="pie" mono tono="secundario">
+          {formatearFecha(cierre.fecha)}
+        </Texto>{" "}
+        a las{" "}
+        <Texto nivel="pie" mono tono="secundario">
+          {cierre.hora}
+        </Texto>
+        {frase.despues}
       </Texto>
     </Tarjeta>
   );
@@ -394,6 +478,8 @@ function CuentaCierre({ desde, hasta, fecha, hora, horas }: { desde: string; has
 
 interface FilaGarantia {
   nombre: string;
+  /** Ícono de línea de la garantía; la del rifador lleva la insignia de verificado. */
+  icono: NombreIcono | "insignia";
   detalle: string;
   ok: boolean;
 }
@@ -410,7 +496,13 @@ function Garantias({ filas, onDescargar }: { filas: FilaGarantia[]; onDescargar:
         </View>
         {filas.map((f) => (
           <View key={f.nombre} style={estilos.garantia} accessible accessibilityLabel={`${f.nombre}: ${f.detalle}. ${f.ok ? "Verificado" : "Pendiente"}`}>
-            <CajaIcono icono="verificado" />
+            {f.icono === "insignia" ? (
+              <View style={estilos.cajaInsignia}>
+                <InsigniaVerificado tamano={24} decorativo />
+              </View>
+            ) : (
+              <CajaIcono icono={f.icono} />
+            )}
             <View style={{ flex: 1, gap: 2 }}>
               <Texto nivel="cuerpoFuerte">{f.nombre}</Texto>
               <Texto nivel="pie" mono tono="secundario">
@@ -531,6 +623,8 @@ function Compradores({ compradores, total, onCopiar }: { compradores: CompradorP
 }
 
 const estilos = StyleSheet.create({
+  cajaInsignia: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  cajaSorteo: { ...esquina.s, width: 40, height: 40, backgroundColor: claro.superficie, alignItems: "center", justifyContent: "center" },
   encabezado: { flexDirection: "row", gap: espacio[3], alignItems: "flex-start" },
   linea: { flexDirection: "row", alignItems: "center", gap: 6 },
   cabeza: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: espacio[3] },

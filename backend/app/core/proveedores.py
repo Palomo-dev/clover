@@ -7,12 +7,15 @@ Mientras el dueño no esté integrado (o no esté activo en tu sesión), `obtene
 comporta de forma neutra y conservadora. Cada interfaz dice su dueño. Detalle en docs/backend-modulos.md §7.
 """
 
+import logging
 import uuid
 from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
 
 from app.core.errores import ErrorClover
+
+_log = logging.getLogger("clover.proveedores")
 
 # ---- relaciones · dueño: social_contenido (bloqueos, privacidad, seguidores) ---------------------------------
 
@@ -29,9 +32,15 @@ class Relaciones(Protocol):
     def usuario_suspendido(self, db: Session, usuario: uuid.UUID) -> bool:
         """Sanción vigente que impide escribir o publicar (la decide social_mensajes vía «sanciones»)."""
 
+    def bloquear(self, db: Session, de: uuid.UUID, a: uuid.UUID) -> bool:
+        """`de` bloquea a `a` (C23; lo usa «Bloquear también» de C29). Corta los seguimientos entre los dos y publica
+        `usuario.bloqueado`. Sin commit. True si queda bloqueado (también si ya lo estaba); False si no se puede
+        (a sí mismo, una cuenta del panel, un usuario que no existe)."""
+
 
 class RelacionesSustituto:
-    """Nadie está bloqueado, todos pueden escribir, nadie sigue a nadie, nadie está suspendido."""
+    """Nadie está bloqueado, todos pueden escribir, nadie sigue a nadie, nadie está suspendido; bloquear no hace
+    nada (y lo dice en el registro y con False)."""
 
     def esta_bloqueado(self, db: Session, entre: uuid.UUID, y: uuid.UUID) -> bool:
         return False
@@ -45,13 +54,19 @@ class RelacionesSustituto:
     def usuario_suspendido(self, db: Session, usuario: uuid.UUID) -> bool:
         return False
 
+    def bloquear(self, db: Session, de: uuid.UUID, a: uuid.UUID) -> bool:
+        _log.warning("relaciones.bloquear sin social_contenido activo: no se bloqueó a nadie (sustituto).")
+        return False
+
 
 # ---- sanciones · dueño: social_mensajes (A15) ---------------------------------------------------------------
 
 
 class Sanciones(Protocol):
     def vigente(self, db: Session, usuario: uuid.UUID) -> dict[str, Any] | None:
-        """{tipo: advertencia|suspension|expulsion, hasta, motivo} o None."""
+        """{tipo: advertencia|suspension|expulsion, hasta, motivo, codigo, preventiva} o None. La expulsión pedida y
+        aún sin segunda aprobación sale como `suspension` con `preventiva: True`. El núcleo la consulta en
+        `acceso.servicio` (expulsión: no entra; suspensión: no compra, no crea ni publica)."""
 
 
 class SancionesSustituto:
@@ -118,6 +133,49 @@ class EntregasSustituto:
         return None
 
 
+# ---- bloqueos_cuenta · dueño: soporte_control (A9: bloqueo de una cuenta decidido por una persona) ----------
+
+
+class BloqueosCuenta(Protocol):
+    def cuenta_bloqueada(self, db: Session, usuario_id: uuid.UUID) -> bool:
+        """True si la cuenta tiene un bloqueo vigente. El núcleo lo consulta al ingresar y en cada sesión
+        (`acceso.servicio`): una cuenta bloqueada no entra ni usa una sesión ya abierta."""
+
+
+class BloqueosCuentaSustituto:
+    """Nadie está bloqueado."""
+
+    def cuenta_bloqueada(self, db: Session, usuario_id: uuid.UUID) -> bool:
+        return False
+
+
+# ---- preguntas · dueño: social_contenido (C20/R26: conteos para C2, R6 y R22; respuesta automática del asistente) --
+
+
+class Preguntas(Protocol):
+    def contar(self, db: Session, rifa_id: uuid.UUID) -> int:
+        """Preguntas visibles de una rifa (ficha C2)."""
+
+    def pendientes_rifador(self, db: Session, rifador_id: uuid.UUID) -> int | None:
+        """Preguntas sin responder de las rifas del rifador (R6, R22). None = la capa de preguntas no existe."""
+
+    def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
+        """Para el asistente (R28): respuesta marcada «Respuesta automática». No hace commit."""
+
+
+class PreguntasSustituto:
+    """Sin capa de preguntas: 0 en la ficha, null en los contadores del rifador, responder → 503."""
+
+    def contar(self, db: Session, rifa_id: uuid.UUID) -> int:
+        return 0
+
+    def pendientes_rifador(self, db: Session, rifador_id: uuid.UUID) -> int | None:
+        return None
+
+    def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
+        raise ErrorClover("MODULO_NO_DISPONIBLE", "Las preguntas de las rifas todavía no están disponibles.", 503)
+
+
 # ---- objetivos de reporte · cada módulo dueño registra sus tipos (video, perfil, mensaje, grupo, rifa…) ------
 
 
@@ -134,6 +192,8 @@ _SUSTITUTOS: dict[str, Any] = {
     "mensajeria": MensajeriaSustituto(),
     "riesgo_rifas": RiesgoRifasSustituto(),
     "entregas": EntregasSustituto(),
+    "bloqueos_cuenta": BloqueosCuentaSustituto(),
+    "preguntas": PreguntasSustituto(),
 }
 _registrados: dict[str, Any] = {}
 _objetivos: dict[str, ObjetivoReporte] = {}

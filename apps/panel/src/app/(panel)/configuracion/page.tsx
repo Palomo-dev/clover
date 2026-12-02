@@ -5,7 +5,7 @@ import type {
   Ajuste, Bloqueo, CambioConfiguracion, Configuracion, DiaSemana, ObjetoCambio, ValorCambio, ValorMatriz,
 } from "@/datos/tipos/dinero";
 import { MOTIVOS_DINERO } from "@/datos/tipos/dinero";
-import { aprobarCambioConfiguracion, guardarConfiguracion, rechazarCambioConfiguracion } from "@/acciones/dinero";
+import { aprobarCambioConfiguracion, guardarConfiguracion, rechazarCambioConfiguracion, suspenderVentas } from "@/acciones/dinero";
 import { tienePermiso } from "@/reglas/permisos";
 import type { Parametros } from "@/locales/cola";
 import { Razon } from "@/locales/bloques";
@@ -17,6 +17,8 @@ import { nombrePersona } from "@/locales/dinero/piezas";
 import { CambiarRol, CampoAjuste, IndiceAncla, InterruptorUrl } from "@/locales/dinero/control/ConfiguracionCliente";
 import { DialogoProponer } from "@/locales/dinero/control/DialogoProponer";
 import { ConDatos } from "@/locales/dinero/control/piezas";
+
+import { SeccionVentas, textoMotivoConfiguracion } from "@/locales/dinero/control/ventas";
 import {
   aDia, aIso, cambiosSinGuardar, codificarObjeto, leerObjeto, parametrosSinGuardar, primeroDelMesSiguiente, resumenCambio, textoCambio,
   uno, urlLista, type CambioSinGuardar,
@@ -55,6 +57,7 @@ function textoValor(cfg: Configuracion, o: ObjetoCambio, v: ValorCambio): string
     if (typeof v === "boolean") return v ? "Habilitada" : "Deshabilitada";
     return o.campo === "dia" ? (DIA[v as DiaSemana] ?? String(v)) : String(v);
   }
+  if (o.tipo === "ventas") return v === true ? "Suspendidas" : v === false ? "Activas" : String(v);
   return v === "habilitado" ? "Habilitado" : v === "por_validar" ? "Por validar" : String(v);
 }
 
@@ -66,6 +69,7 @@ const enMinuscula = (t: string) => `${t.charAt(0).toLowerCase()}${t.slice(1)}`;
 
 /** «del costo de pasarela», «de la comisión de Clover»; lo demás, «de …». */
 function delNombre(c: CambioConfiguracion): string {
+  if (c.objeto.tipo === "ventas") return "de las ventas";
   if (c.objeto.tipo !== "ajuste") return `de ${c.nombre}`;
   const a = ARTICULO[c.objeto.clave] ?? "el";
   return `${a === "el" ? "del" : `de ${a}`} ${enMinuscula(c.nombre)}`;
@@ -73,12 +77,15 @@ function delNombre(c: CambioConfiguracion): string {
 
 /** «El costo de pasarela» para ajustes; el nombre tal cual para lo demás. */
 function sujeto(c: CambioConfiguracion): string {
+  if (c.objeto.tipo === "ventas") return "Las ventas";
   if (c.objeto.tipo !== "ajuste") return c.nombre;
   const a = ARTICULO[c.objeto.clave] ?? "el";
   return `${a.charAt(0).toUpperCase()}${a.slice(1)} ${enMinuscula(c.nombre)}`;
 }
 
-const textoMotivo = (codigo: string) => MOTIVOS_DINERO.configuracion.find((m) => m.codigo === codigo)?.texto ?? codigo;
+const textoMotivo = textoMotivoConfiguracion;
+/** ¿El sujeto va en plural? («Los derechos … pasan», «Las ventas … pasan»). */
+const plural = (c: CambioConfiguracion) => c.objeto.tipo === "ventas" || (c.objeto.tipo === "ajuste" && ARTICULO[c.objeto.clave] === "los");
 
 function Dato({ children }: { children: React.ReactNode }) {
   return <span className="cl-dato">{children}</span>;
@@ -215,6 +222,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   const editarTodo = tienePermiso(sesion, "configuracion.editar");
   const proponePorcentajes = cfg.acciones.proponer === true;
   const puedeProponer = (o: ObjetoCambio) =>
+    o.tipo === "ventas" ? cfg.acciones.reanudar === true && cfg.ventas.suspendidas && !cfg.ventas.pendiente :
     editarTodo || (proponePorcentajes && o.tipo === "ajuste" && ["derechos", "premio_minimo", "comision", "pasarela"].includes(o.clave));
 
   const sinGuardar: CambioSinGuardar[] = puedeGuardar ? cambiosSinGuardar(p, cfg.categorias.permitidas, cfg.equipo) : [];
@@ -232,6 +240,9 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   const cambioElegido = pendientes.find((c) => c.id === idCambio);
   const accionesElegido = cambioElegido ? cfg.acciones.cambios[cambioElegido.id] : undefined;
   const vigentePorOmision = primeroDelMesSiguiente(hoy);
+  const casillaAprobar = cambioElegido?.objeto.tipo === "ventas"
+    ? "Revisé el motivo de la suspensión."
+    : cambioElegido?.comunicado ? "Leí el comunicado de la pasarela." : "Revisé el cambio y su motivo.";
 
   // Diálogo de proponer (objeto en la URL).
   const objeto = accion === "proponer" ? leerObjeto(uno(p, "objeto")) : undefined;
@@ -253,6 +264,14 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
         <p className="px-g2-resumen">{resumen}</p>
       </div>
       <div className="px-g2-desplaza">
+        <SeccionVentas
+          ventas={cfg.ventas}
+          {...(cfg.acciones.suspender ? { suspender: cfg.acciones.suspender } : {})}
+          {...(cfg.acciones.reanudar ? { reanudar: cfg.acciones.reanudar } : {})}
+          {...(cfg.ventas.cambio ? { quien: nombrePersona(cfg.ventas.cambio.quien, equipo) } : {})}
+          hrefSuspender={conAccion({ accion: "suspender" })}
+          hrefReanudar={conAccion({ accion: "proponer", objeto: "ventas", nuevo: "false", vigente: hoy })}
+        />
         <p className="px-g2-nota px-g2-nota--ancha">
           Los cambios de porcentajes aplican a las rifas que se creen desde la fecha de vigencia; las rifas abiertas conservan sus condiciones. El costo de pasarela
           aplica a las transacciones desde su fecha de vigencia.
@@ -692,21 +711,25 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
           abierto={accion === "aprobar"}
           hrefCerrar={base}
           accion={aprobarCambioConfiguracion}
-          ocultos={{ id: cambioElegido.id, casilla_texto: cambioElegido.comunicado ? "Leí el comunicado de la pasarela." : "Revisé el cambio y su motivo." }}
+          ocultos={{ id: cambioElegido.id, casilla_texto: casillaAprobar }}
           textoBoton="Aprobar cambio"
           texto={
-            <>
-              {sujeto(cambioElegido)} {cambioElegido.objeto.tipo === "ajuste" && ARTICULO[cambioElegido.objeto.clave] === "los" ? "pasan" : "pasa"} de <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato> a{" "}
-              <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.nuevo)}</Dato>{" "}
-              {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? "para las transacciones" : "para lo que se cree"} desde el{" "}
-              <Dato>{aDia(cambioElegido.vigenteDesde)}</Dato>. Con tu aprobación se completan las dos.
-              {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? " Lo ya cobrado no cambia." : ""}
-            </>
+            cambioElegido.objeto.tipo === "ventas" ? (
+              <>
+                Las ventas pasan de <Dato>Suspendidas</Dato> a <Dato>Activas</Dato> desde el <Dato>{aDia(cambioElegido.vigenteDesde)}</Dato>: reservar y
+                pagar vuelven a funcionar en todas las rifas. Con tu aprobación se completan las dos.
+              </>
+            ) : (
+              <>
+                {sujeto(cambioElegido)} {plural(cambioElegido) ? "pasan" : "pasa"} de <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato> a{" "}
+                <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.nuevo)}</Dato>{" "}
+                {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? "para las transacciones" : "para lo que se cree"} desde el{" "}
+                <Dato>{aDia(cambioElegido.vigenteDesde)}</Dato>. Con tu aprobación se completan las dos.
+                {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? " Lo ya cobrado no cambia." : ""}
+              </>
+            )
           }
-          casilla={{
-            nombre: "leido",
-            texto: cambioElegido.comunicado ? "Leí el comunicado de la pasarela." : "Revisé el cambio y su motivo.",
-          }}
+          casilla={{ nombre: "leido", texto: casillaAprobar }}
         >
           <div className="px-doble">
             <div className="px-doble__paso">
@@ -741,11 +764,25 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
           textoBoton="Rechazar cambio"
           texto={
             <>
-              {sujeto(cambioElegido)} {cambioElegido.objeto.tipo === "ajuste" && ARTICULO[cambioElegido.objeto.clave] === "los" ? "siguen" : "sigue"} en <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato>. Le avisamos a{" "}
+              {sujeto(cambioElegido)} {plural(cambioElegido) ? "siguen" : "sigue"} {cambioElegido.objeto.tipo === "ventas" ? "" : "en "}<Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato>. Le avisamos a{" "}
               {nombrePersona(cambioElegido.doble.primera.quien, equipo)}.
             </>
           }
           motivo={{ opciones: MOTIVOS_DINERO.configuracion, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Detalle del motivo", filas: 2 }}
+        />
+      )}
+
+      {/* A-14 · Suspender todas las ventas (inmediato, con motivo) */}
+      {cfg.acciones.suspender === true && !cfg.ventas.suspendidas && (
+        <DialogoDinero
+          titulo="¿Suspender todas las ventas?"
+          abierto={accion === "suspender"}
+          hrefCerrar={base}
+          accion={suspenderVentas}
+          ocultos={{}}
+          textoBoton="Suspender ventas"
+          texto="Se suspenden de inmediato: reservar y pagar quedan bloqueados en todas las rifas hasta que se reanuden. Reanudar lo aprueban dos personas distintas con permiso."
+          motivo={{ opciones: MOTIVOS_DINERO.suspender_ventas, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Detalle del motivo", filas: 2 }}
         />
       )}
 
@@ -754,8 +791,8 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
         const lot = objeto.tipo === "loteria" ? cfg.loterias.find((l) => l.loteria === objeto.loteria) : undefined;
         const aj = objeto.tipo === "ajuste" ? cfg.ajustes.find((a) => a.clave === objeto.clave) : undefined;
         const tam = objeto.tipo === "tamano" ? cfg.tamanos.find((t) => t.boletos === objeto.boletos) : undefined;
-        const nombre = aj?.nombre ?? (lot ? NOMBRE_LOTERIA[lot.loteria] : tam ? `Tamaño de rifa de ${numero(tam.boletos)} boletos` : "");
-        const actual = aj
+        const nombre = objeto.tipo === "ventas" ? "Ventas" : (aj?.nombre ?? (lot ? NOMBRE_LOTERIA[lot.loteria] : tam ? `Tamaño de rifa de ${numero(tam.boletos)} boletos` : ""));
+        const actual = objeto.tipo === "ventas" ? "Suspendidas" : aj
           ? textoAjuste(aj, aj.valor)
           : lot
             ? `${DIA[lot.dia]} · ${lot.hora} · ${lot.habilitada ? "Habilitada" : "Deshabilitada"}`
@@ -773,7 +810,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
             nombre={nombre}
             actual={actual}
             {...(nuevo ? { nuevo: aj && aj.unidad === "pesos" ? numero(Number(nuevo)) : nuevo } : {})}
-            vigente={aIso(uno(p, "vigente")) ?? vigentePorOmision}
+            vigente={aIso(uno(p, "vigente")) ?? (objeto.tipo === "ventas" ? hoy : vigentePorOmision)}
             {...(aj ? (aj.unidad === "pesos" ? { prefijo: "$" } : { sufijo: aj.unidad === "porcentaje" ? "%" : aj.unidad === "dias" ? "días" : "rifas" }) : {})}
             {...(lot ? { loteria: { dia: lot.dia, hora: lot.hora } } : {})}
           />

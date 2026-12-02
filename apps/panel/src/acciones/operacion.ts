@@ -202,3 +202,46 @@ export async function aprobarCorreccionResultado(_: EstadoAccion, fd: FormData) 
 export async function rechazarCorreccionResultado(_: EstadoAccion, fd: FormData) {
   return correr(fd, (r, t) => r.rechazarCorreccionResultado(t, id(fd) as IdRifa, motivo(fd)));
 }
+
+// ───────────────────────────── TA1 · Sorteo con número aleatorio ─────────────────────────────
+// No hay acción para pedir, repetir ni elegir el número: lo pide el sistema a la hora autorizada.
+
+export async function armarSorteo(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.armarSorteo(t, id(fd) as IdRifa));
+}
+
+export async function aprobarArmado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.aprobarArmado(t, id(fd) as IdRifa));
+}
+
+export async function detenerSorteo(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.detenerSorteo(t, id(fd) as IdRifa, motivo(fd)));
+}
+
+export async function firmarActa(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.firmarActa(t, id(fd) as IdRifa, { vioElSorteo: marcado(fd, "vio") }));
+}
+
+export async function proponerFalla(_: EstadoAccion, fd: FormData) {
+  const opcion = texto(fd, "opcion") === "suspender_reprogramar" ? "suspender_reprogramar" : "seguir_esperando";
+  return correr(fd, (r, t) => r.proponerFalla(t, id(fd) as IdRifa, opcion, motivo(fd)));
+}
+
+export async function aprobarFalla(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.aprobarFalla(t, id(fd) as IdRifa));
+}
+
+// ───────────────────────────── TA2 · Transmisión ─────────────────────────────
+
+export async function pasarSenalAlterna(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.pasarSenalAlterna(t, id(fd) as IdRifa));
+}
+
+export async function mostrarAvisoEnPantalla(_: EstadoAccion, fd: FormData) {
+  return correr(fd, (r, t) => r.mostrarAvisoEnPantalla(t, id(fd) as IdRifa, texto(fd, "aviso")));
+}
+
+export async function guardarPruebaTransmision(_: EstadoAccion, fd: FormData) {
+  const ok = fd.getAll("ok").map(String);
+  return correr(fd, (r, t) => r.guardarPruebaTransmision(t, id(fd) as IdRifa, { ok, notas: texto(fd, "notas") }));
+}

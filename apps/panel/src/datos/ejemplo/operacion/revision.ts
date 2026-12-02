@@ -3,7 +3,9 @@
  * sin vencer hoy), 5 devueltas y 3 rechazadas (RF-00160 con reapertura 1 de 2).
  * El chequeo de reglas se calcula con los datos de cada rifa.
  */
-import type { ClavePersona, IdRifa, Rifa } from "../../tipos/comun";
+import type { ClavePersona, IdRifa, Parametros, Rifa } from "../../tipos/comun";
+import { PARAMETROS_EJEMPLO } from "../parametros";
+import { calendarioVenta, diasMinimos, plazoMinimo } from "./coljuegos";
 import type {
   ChequeoRegla, DetalleRevision, FilaRevision, PestanaRifas, ReglaTamano, RepositorioOperacion,
 } from "../../tipos/operacion";
@@ -16,7 +18,7 @@ import type { Contexto } from "../contexto";
 import type { EstadoOperacion, Revision } from "./estado";
 import { crearTramitePorRadicar } from "./autorizaciones";
 import {
-  ASISTENTE, P, U, coincide, diasEntre, ev, exito, falla, fechaDe, historial, mesTexto, mismoDia, ms, nombre,
+  ASISTENTE, P, U, coincide, ev, exito, falla, fechaDe, historial, mesTexto, mismoDia, ms, nombre,
   paginar, porcentajeDe, RANGO_RIESGO, revisarMotivo, revisarNota, sumarHoras, textoOpcion, type Semilla,
 } from "./utiles";
 
@@ -106,7 +108,7 @@ const SEMILLAS: SemillaRevision[] = [
     id: "RF-00169", riesgo: "alto", recibido: T("2026-12-03", "17:22"), categoria: "Hogar",
     sugerencia: {
       accion: "Devolver al rifador",
-      motivo: "El sorteo queda a 28 días de la creación (el mínimo es más de 30). Además, la foto 1 del premio aparece publicada en otra tienda en línea: pide fotos propias con el serial.",
+      motivo: "El sorteo queda a 28 días de la solicitud (el mínimo es 30). Además, la foto 1 del premio aparece publicada en otra tienda en línea: pide fotos propias con el serial.",
       confianza: 79,
     },
   },
@@ -186,7 +188,7 @@ const SEMILLAS: SemillaRevision[] = [
     id: "RF-00311", riesgo: "bajo", recibido: T("2026-12-02", "09:20"), estado: "devuelta", categoria: "Hogar",
     devolucion: {
       quien: "agomez", cuando: T("2026-12-03", "08:45"), motivos: ["sorteo_30_dias"],
-      mensaje: "El sorteo del 31/12/2026 queda a 29 días de la creación. Elige una fecha a más de 30 días, por ejemplo el 07/01/2027.",
+      mensaje: "El sorteo del 31/12/2026 queda a 29 días de la solicitud. Elige una fecha a 30 días o más, por ejemplo el 07/01/2027.",
     },
   },
   // Pestaña «Rechazadas».
@@ -287,16 +289,23 @@ export function reglaTamano(rifa: Rifa): ReglaTamano {
   };
 }
 
-export function chequeo(r: Revision, rifa: Rifa): ChequeoRegla[] {
+/** Puntos básicos de un parámetro (100 = 1 %). */
+const pb = (p: Parametros, clave: string, def: number) => {
+  const v = p[clave]?.valor;
+  return (typeof v === "number" ? v : def) / 10_000;
+};
+
+export function chequeo(r: Revision, rifa: Rifa, p: Parametros = PARAMETROS_EJEMPLO): ChequeoRegla[] {
   const total = rifa.boletos * rifa.precio;
-  const minimo = Math.ceil(total * 0.4);
+  const minimo = Math.ceil(total * pb(p, "premio_minimo_pb", 4000));
   const pct = porcentajeDe(rifa.premio, total);
   const creada = rifa.creada ?? r.recibido;
-  const dias = diasEntre(creada, rifa.sorteo);
+  // A-16: los días mínimos se cuentan desde la solicitud (el envío a revisión), no desde la creación.
+  const plazo = plazoMinimo(r.recibido, rifa.sorteo, diasMinimos(p), "solicitud");
   const enMes = 1 + r.otrasDelMes.length;
   const mes = mesTexto(fechaDe(creada));
   const derechos = r.pagos.find((p) => p.concepto.startsWith("Derechos"));
-  const derechosEsperados = Math.round(total * 0.14);
+  const derechosEsperados = Math.round(total * pb(p, "derechos_explotacion_pb", 1400));
   const filas: ChequeoRegla[] = [];
   const tam = reglaTamano(rifa);
   if (tam.porValidar) {
@@ -315,8 +324,8 @@ export function chequeo(r: Revision, rifa: Rifa): ChequeoRegla[] {
       dato: enMes === 1 ? `1 en ${mes} (esta)` : `${enMes} en ${mes} (${r.otrasDelMes.join(", ")} y esta)`,
     },
     {
-      codigo: "sorteo_30_dias", tipo: "regla", cumple: dias > 30,
-      dato: `${fecha(creada)} → ${fecha(rifa.sorteo)} = ${dias} días`,
+      codigo: "sorteo_30_dias", tipo: "regla", cumple: plazo.cumple,
+      dato: `Solicitud ${fecha(plazo.solicitud)} → sorteo ${fecha(rifa.sorteo)} = ${plazo.dias} días · mínimo ${plazo.minimo}`,
     },
     {
       codigo: "poliza", tipo: "regla", cumple: r.poliza.valorAsegurado >= rifa.premio,
@@ -340,17 +349,17 @@ export function chequeo(r: Revision, rifa: Rifa): ChequeoRegla[] {
   return [...filas.filter((f) => !f.cumple), ...filas.filter((f) => f.cumple)];
 }
 
-function reglasQueFallan(r: Revision, rifa: Rifa) {
-  return chequeo(r, rifa).filter((c) => c.tipo === "regla" && !c.cumple).map((c) => c.codigo);
+function reglasQueFallan(r: Revision, rifa: Rifa, p?: Parametros) {
+  return chequeo(r, rifa, p).filter((c) => c.tipo === "regla" && !c.cumple).map((c) => c.codigo);
 }
 
-export function filaRevision(r: Revision, rifa: Rifa): FilaRevision {
+export function filaRevision(r: Revision, rifa: Rifa, p?: Parametros): FilaRevision {
   const total = rifa.boletos * rifa.precio;
   return {
     id: r.id, nombre: rifa.nombre, rifadorId: rifa.rifadorId, rifador: rifa.rifador, riesgo: r.riesgo,
     premio: rifa.premio, porcentajePremio: porcentajeDe(rifa.premio, total), loteria: rifa.loteria,
     recibido: r.recibido, vence: sumarHoras(r.recibido, VENCE_HORAS), estado: r.estado,
-    reglasQueFallan: reglasQueFallan(r, rifa),
+    reglasQueFallan: reglasQueFallan(r, rifa, p),
     ...(r.responsable ? { responsable: r.responsable } : {}),
     ...(r.aprobacion ? { aprobacion: r.aprobacion } : {}),
     ...(r.rechazo ? { rechazo: r.rechazo } : {}),
@@ -383,7 +392,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
     if (r.excluidos.includes(quien)) {
       return { razon: "rechazo_la_rifa" as const, texto: "No puedes decidir esta rifa: la rechazaste antes. La revisa alguien que no la rechazó." };
     }
-    const fallan = reglasQueFallan(r, rifa).length;
+    const fallan = reglasQueFallan(r, rifa, ctx.parametros).length;
     if (fallan > 0) {
       const primerNombre = rifa.rifador.split(" ")[0] ?? rifa.rifador;
       const quienCorrige = rifa.rifador.includes("S.A.S.") ? "el rifador" : primerNombre;
@@ -426,9 +435,9 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
         .filter((x) => !filtro.riesgo || x.r.riesgo === filtro.riesgo)
         .filter((x) => !filtro.loteria || x.rifa.loteria === filtro.loteria)
         .filter((x) => !filtro.responsable || x.r.responsable === filtro.responsable)
-        .filter((x) => !filtro.regla || chequeo(x.r, x.rifa).some((c) => c.codigo === filtro.regla && !c.cumple))
+        .filter((x) => !filtro.regla || chequeo(x.r, x.rifa, ctx.parametros).some((c) => c.codigo === filtro.regla && !c.cumple))
         .filter((x) => coincide(filtro.busqueda, x.rifa.nombre, x.rifa.id, x.rifa.rifador))
-        .map((x) => filaRevision(x.r, x.rifa));
+        .map((x) => filaRevision(x.r, x.rifa, ctx.parametros));
       return {
         ...paginar(lista, filtro, 8),
         pestana,
@@ -444,18 +453,19 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       const { r, rifa } = x;
       const quien = s.sesion.persona.clave;
       const total = rifa.boletos * rifa.precio;
-      const chk = chequeo(r, rifa);
+      const chk = chequeo(r, rifa, ctx.parametros);
       const usuario = ctx.usuarios.get(rifa.rifadorId);
       const realizadas = [...ctx.rifas.values()].filter(
         (o) => o.rifadorId === rifa.rifadorId && ["sorteada", "premio_entregado", "liquidada"].includes(o.estado),
       ).length;
       const detalle: DetalleRevision = {
-        ...filaRevision(r, rifa),
+        ...filaRevision(r, rifa, ctx.parametros),
         ...(r.sugerencia && r.estado === "por_revisar" ? { sugerencia: r.sugerencia } : {}),
         chequeo: chk,
         rifa: {
           boletos: rifa.boletos, precio: rifa.precio, total, premio: rifa.premio, porcentaje: porcentajeDe(rifa.premio, total),
           loteria: rifa.loteria, sorteo: rifa.sorteo, tamano: reglaTamano(rifa), creada: rifa.creada ?? r.recibido,
+          venta: calendarioVenta(rifa),
         },
         premioDetalle: {
           fotos: r.fotos ?? FOTOS, descripcion: r.descripcion, categoria: r.categoria, estadoDeclarado: "Nuevo",
@@ -535,7 +545,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       est.aprobaciones.set(id, { quien, cuando });
       ctx.registrar({ actor: P(quien), accion: "Aprobó la rifa", pantalla: "A4", rifa: id });
       crearTramitePorRadicar(ctx, est, rifa, r, { quien, cuando });
-      return exito(filaRevision(r, rifa), "Rifa aprobada. Queda en la bitácora.");
+      return exito(filaRevision(r, rifa, ctx.parametros), "Rifa aprobada. Queda en la bitácora.");
     },
 
     async devolverRifa(token, id, devolucion) {
@@ -560,7 +570,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
         actor: P(quien), accion: `Devolvió la rifa: ${textos}`, pantalla: "A4", rifa: id,
         detalle: `${devolucion.partioDelAsistente ? "Partió de la redacción del asistente. " : ""}${devolucion.mensaje}`,
       });
-      return exito(filaRevision(r, rifa), "Rifa devuelta. Queda en la bitácora.");
+      return exito(filaRevision(r, rifa, ctx.parametros), "Rifa devuelta. Queda en la bitácora.");
     },
 
     async rechazarRifa(token, id, motivo) {
@@ -582,7 +592,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       ctx.registrar({ actor: P(quien), accion: `Rechazó la rifa: ${texto.charAt(0).toLowerCase()}${texto.slice(1)}`, pantalla: "A4", rifa: id, detalle: motivo.detalle });
       const derechos = r.pagos.find((p) => p.estado === "conciliado");
       return exito(
-        filaRevision(r, rifa),
+        filaRevision(r, rifa, ctx.parametros),
         derechos
           ? `Rifa rechazada. Se abre en Finanzas la devolución de los derechos (${pesos(derechos.valor)}), con doble aprobación. Queda en la bitácora.`
           : "Rifa rechazada. Queda en la bitácora.",

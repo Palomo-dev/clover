@@ -27,6 +27,11 @@ def hoy_bogota() -> date:
     return ahora_bogota().date()
 
 
+def en_zona(instante: datetime | None) -> datetime | None:
+    """Un instante (de la base, en UTC) expresado en la zona del negocio."""
+    return instante.astimezone(ZONA_NEGOCIO) if instante is not None else None
+
+
 def en_bogota(fecha: date, hora: time) -> datetime:
     """Combina una fecha y una hora del negocio en un instante con zona."""
     return datetime.combine(fecha, hora, tzinfo=ZONA_NEGOCIO)

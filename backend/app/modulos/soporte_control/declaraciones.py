@@ -79,12 +79,12 @@ PARAMETROS: list[dict[str, Any]] = [
     },
 ]
 
-# Listas propias (prefijo sop_) y la opción «otro» que faltaba en las listas del núcleo que usan A9 y A11
-# (apps/panel/BRECHAS-api.md §0.3). Se agregan con ON CONFLICT DO NOTHING: no cambian lo existente.
+# Listas propias (prefijo sop_). La opción «otro» de las seis listas del núcleo de A9 y A11 de abajo la agregó la
+# integradora en el núcleo (`catalogo/motivos_base.LISTAS_A9_A11_CON_OTRO`, 01/12/2026, pedido 8 de INTEGRAR.md);
+# un módulo no toca listas del núcleo (tests/test_modulos_marco.py). «abrir_caso» la tiene desde la migración 0008.
 _OTRO = {"codigo": "otro", "texto": "Otro motivo", "minimo_detalle": 20, "detalle_opcional": False, "orden": 99}
 
-LISTAS_CON_OTRO = [
-    "abrir_caso",
+LISTAS_NUCLEO_SIN_OTRO = [
     "bloquear_cuenta",
     "cerrar_sin_accion",
     "configuracion",
@@ -106,7 +106,6 @@ def _m(lista: str, codigo: str, texto: str, orden: int, minimo: int = 10) -> dic
 
 
 MOTIVOS: list[dict[str, Any]] = [
-    *[{**_OTRO, "lista": lista} for lista in LISTAS_CON_OTRO],
     # Escalar un caso o una alerta a otra área (A9 «Escalar a Finanzas», «Escalar a Cumplimiento»).
     _m("sop_escalar_caso", "requiere_finanzas", "Necesita una decisión de Finanzas (dinero o devolución)", 1),
     _m("sop_escalar_caso", "requiere_cumplimiento", "Necesita revisión de Cumplimiento", 2),

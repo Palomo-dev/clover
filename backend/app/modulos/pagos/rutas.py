@@ -75,6 +75,8 @@ def estado_pago(
         {"finanzas.ver", "fiscalizacion.ver"} & permisos.permisos_de(db, usuario)
     ):
         raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
+    # Piloto (D1-a): si la pasarela simulada ya debía aprobarlo, se aprueba aquí mismo (el trabajo también lo hace).
+    servicio.aprobar_si_toca(db, pago)
     return EstadoDePago.de(pago)
 
 

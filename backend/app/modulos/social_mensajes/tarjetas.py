@@ -78,7 +78,9 @@ def compradores_distintos(db: Session, rifa_id: uuid.UUID) -> int:
     )
 
 
-def tarjetas(db: Session, rifa_ids: set[uuid.UUID | None], lector_id: uuid.UUID | None) -> dict[uuid.UUID, dict[str, Any]]:
+def tarjetas(
+    db: Session, rifa_ids: set[uuid.UUID | None], lector_id: uuid.UUID | None
+) -> dict[uuid.UUID, dict[str, Any]]:
     ids = [i for i in rifa_ids if i is not None]
     if not ids:
         return {}

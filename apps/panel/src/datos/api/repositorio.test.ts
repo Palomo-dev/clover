@@ -388,7 +388,7 @@ describe("A3 · perfiles", () => {
     api.en("GET /admin/verificaciones", (l) => ({ cuerpo: pagina([verificacion(1), verificacion(2, { estado: "aprobada", riesgo: "bajo" })], l) }));
     api.en("GET /admin/bitacora/eventos", (l) => ({ cuerpo: pagina([evento(9, { accion: "verificacion.aprobada", entidad: "verificacion_identidad", entidad_id: "ver-2", rifa_codigo: null })], l) }));
     api.en("POST /admin/verificaciones/{id}/decision", (l) => {
-      const c = l.cuerpo as C.DecisionVerificacion;
+      const c = l.cuerpo as C.app__modulos__rifadores__esquemas__DecisionVerificacion;
       if (c.motivo_codigo === "menor_de_edad" && c.permitir_nuevo_intento) {
         return { estado: 422, cuerpo: errorApi("NUEVO_INTENTO_NO_PERMITIDO", "Con este motivo no se puede permitir un nuevo intento.") };
       }
@@ -611,26 +611,7 @@ describe("A6 · sorteos", () => {
 
 // ───────────────────────────── A7, A10, A11 ─────────────────────────────
 
-describe("A7 liquidación · A10 bitácora · A11 configuración", () => {
-  it("A7: la liquidación trae la cuenta de destino y la doble aprobación", async () => {
-    const t = await ingresar("dcardenas");
-    const l: C.LiquidacionSalida = {
-      rifa_codigo: "RF-00999", rifa_nombre: "Moto", boletos_vendidos: 25, boletos_emitidos: 1000, precio_boleto: 80_000, total_emitido: 80_000_000,
-      ventas: 2_000_000, costo_pasarela: 58_000, derechos_pagados: 11_200_000, derechos_causados: 280_000, devolucion_derechos: 10_920_000,
-      comision_pagada: 6_400_000, comision_causada: 160_000, devolucion_comision: 6_240_000, poliza_pagada: 640_000, desembolso: 19_102_000,
-      pagado_por_adelantado: 18_240_000, neto_despues_de_costos: 862_000, valor_premio: 32_000_000, neto_despues_del_premio: -31_138_000,
-      estado_desembolso: "espera_entrega", estado_desembolso_texto: "Espera la entrega del premio", nota: null, porcentajes: [], calculada_en: AHORA,
-      linea_desembolso: [{ paso: "calculada", titulo: "Liquidación calculada", estado: "hecho", fecha: AHORA }],
-      doble_aprobacion: { requerida: false, umbral: 20_000_000, texto: "" },
-      cuenta_destino: { banco: "Banco Ejemplo", tipo: "ahorros", tipo_visible: "Ahorros", ultimos4: "0112", numero: "terminada en 0112", titular: "Paula Prueba" },
-    };
-    api.en("GET /admin/rifas/{codigo}/liquidacion", () => ({ cuerpo: l }));
-    api.en("GET /admin/rifas/{codigo}", () => ({ cuerpo: detalleRifa("RF-00999", "sorteada") }));
-    const r = await repo.detalleDesembolso(t, "RF-00999");
-    expect(r).toMatchObject({ ok: true, valor: { estado: "retenido", aprobacionesRequeridas: 1, cuenta: { titular: "Paula Prueba", tipo: "ahorros", terminacion: "0112", nit: "900123456-7" } } });
-    expect(r.ok && r.valor.historial.some((h) => h.accion === "Liquidación calculada")).toBe(true);
-  });
-
+describe("A10 bitácora · A11 configuración", () => {
   it("A10: /eventos paginado con filtros, detalle por id y exportación CSV", async () => {
     const t = await ingresar("agomez");
     api.en("GET /admin/bitacora/eventos", (l) => ({ cuerpo: pagina([evento(3), evento(2), evento(1, { actor: null, actor_id: null, actor_rol: "sistema", accion: "semilla.cargada", rifa_codigo: null })], l) }));
@@ -683,12 +664,12 @@ describe("A7 liquidación · A10 bitácora · A11 configuración", () => {
 // ───────────────────────────── Lo que no cubre la API ─────────────────────────────
 
 describe("lo que la API no cubre sale del ejemplo", () => {
-  it("moderación, reclamos, finanzas, entregas y alertas son las del ejemplo y no llaman a la API", async () => {
+  it("moderación, reclamos y alertas son las del ejemplo y no llaman a la API (A7 y A8 ya van por la API: dinero.test.ts)", async () => {
     const ejemplo = crearRepositorioEjemplo("ensayo");
     const r = crearRepositorioApi("ensayo", { base: "http://api.prueba", fetch: api.fetch, ejemplo, tokenDeLaPeticion: async () => null });
     const delEjemplo = [
-      "colaVideos", "colaReportes", "colaSanciones", "colaAsistente", "colaFinanzas", "colaEntregas", "colaReclamos",
-      "pedirConfirmacion", "pasarAOtraPersona", "verDocumento", "fiscalRifas", "aprobarDesembolso", "descartarAlerta",
+      "colaVideos", "colaReportes", "colaSanciones", "colaAsistente", "colaReclamos",
+      "pedirConfirmacion", "pasarAOtraPersona", "verDocumento", "fiscalRifas", "descartarAlerta",
     ] as const;
     for (const m of delEjemplo) expect(r[m], m).toBe(ejemplo[m]);
     const p1 = await r.ingresar("agomez", CONTRASENA_DE_PRUEBA);
@@ -697,9 +678,7 @@ describe("lo que la API no cubre sale del ejemplo", () => {
     if (!p2.ok) throw new Error(p2.mensaje);
     const antes = api.llamadas.length;
     const videos = await r.colaVideos(p2.valor.token, {});
-    const entregas = await r.colaEntregas(p2.valor.token, {});
     expect(videos.elementos.length).toBeGreaterThan(0);
-    expect(entregas.ok).toBe(true);
     expect(api.llamadas.slice(antes)).toHaveLength(0);
   });
 

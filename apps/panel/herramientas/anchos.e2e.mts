@@ -79,7 +79,7 @@ describe.each(PAGINAS)("$nombre", ({ ruta }) => {
     expect(m.menu.right, "el menú cabe en la ventana").toBeLessThanOrEqual(m.ventana);
     expect(m.menu.width, "el menú tiene ancho").toBeGreaterThanOrEqual(56);
     expect(m.menu.height, "el menú ocupa el alto").toBeGreaterThan(400);
-    expect(m.enlaces.length, "15 destinos en el menú").toBe(15);
+    expect(m.enlaces.length, "17 destinos en el menú").toBe(17);
     for (const e of m.enlaces) {
       expect(e.dentro, `«${e.texto}» se ve dentro de la ventana`).toBe(true);
       expect(e.nombre, "cada enlace tiene nombre accesible").toBe(true);

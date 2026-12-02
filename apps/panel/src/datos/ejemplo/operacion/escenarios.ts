@@ -21,4 +21,17 @@ export const ESCENARIOS_OPERACION: Record<string, Escenario> = {
   "a5-ensayo-radicada": async ({ repo, tokenDe }) => {
     await repo.radicar(await tokenDe("agomez"), "RF-00165");
   },
+  /** TA1b: Valentina Ortiz aprueba el armado de la RF-00231 que armó Andrea Gómez (doble control). */
+  "ta1-armado": async ({ repo, tokenDe }) => {
+    const r = await repo.aprobarArmado(await tokenDe("vortiz"), "RF-00231");
+    if (!r.ok) throw new Error(r.mensaje);
+  },
+  /** Insignia de rifador verificado en A3: Andrés Muñoz (rifador) aprobado por Andrea Gómez. */
+  "a3-rifador-aprobado": async ({ repo, tokenDe }) => {
+    const r = await repo.aprobarPerfil(await tokenDe("agomez"), "US-100745", {
+      revisionConfirmada: true,
+      nota: "Revisé la cédula y la selfie a mano: coinciden y la prueba de vida es válida.",
+    });
+    if (!r.ok) throw new Error(r.mensaje);
+  },
 };

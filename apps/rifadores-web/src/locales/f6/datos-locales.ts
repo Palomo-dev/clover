@@ -8,6 +8,12 @@
 /** Hora de la escena «hoy» (lunes 30/11/2026, 09:41): el repositorio da la fecha, no la hora. */
 export const HORA_ESCENA = '09:41';
 
+/**
+ * TR2a · Instante de la escena del día del sorteo con número aleatorio (diseno/sorteo, TR2a: «Faltan 3 h 12 min»
+ * a las 16:48 del 05/02/2027). Solo con la fuente de ejemplo; con la API, el reloj real.
+ */
+export const ESCENA_DIA_SORTEO = '2027-02-05T16:48:00-05:00';
+
 /** R15 · Reporte previo al sorteo: horas de envío de la lista y código del reporte. */
 export const REPORTE_SORTEO = {
   codigo: 'RP-0000-2027',

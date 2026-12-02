@@ -32,6 +32,10 @@ import { Aviso, conConteos, disponibles, useConteosEnVivo, useMedia } from '@/lo
 import { CabezaResumen } from '@/locales/f1/compra';
 import { memoria } from '@/locales/f1/memoria';
 import { Cuadricula, Leyenda, TiraRangos, nivelesDe, textoRango } from '@/locales/f1/selector';
+import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
+import { textoGuardamosReserva, useParametros } from '@/datos/parametros';
+import { estadoVisible, type EstadoVisibleNumero } from '@/locales/estados-numero';
+import { AvisoVentasEnPausa, pausaDeError, pausaDeVentas } from '@/locales/ventas-pausa';
 
 interface AvisoC4 {
   tipo: 'info' | 'error';
@@ -43,7 +47,7 @@ interface AvisoC4 {
 
 type Busqueda =
   | { tipo: 'disponible'; numero: string }
-  | { tipo: 'ocupado'; numero: string; estado: Numero['estado']; cercanos: string[] }
+  | { tipo: 'ocupado'; numero: string; estado: EstadoVisibleNumero; cercanos: string[] }
   | { tipo: 'error'; texto: string }
   | null;
 
@@ -124,6 +128,11 @@ export default function PaginaNumeros() {
   // Disponibilidad en vivo de la rifa: se suscribe cuando la ficha cargó; cancela al salir o al cambiar de rifa.
   // Cada cambio (otra versión de los conteos) vuelve a leer los bloques y las celdas que se ven.
   const { conteos } = useConteosEnVivo(repo, id, ficha !== null, () => setVueltaLectura((v) => v + 1));
+  const parametros = useParametros();
+  // Ventas en pausa (A-14): la de la rifa, la de los conteos o la global; o la que dijo la API al reservar.
+  const [pausaAlReservar, setPausaAlReservar] = useState<ReturnType<typeof pausaDeError>>(null);
+  const pausa = pausaDeVentas(ficha?.rifa, conteos, parametros) ?? pausaAlReservar;
+  const guardamos = textoGuardamosReserva(parametros);
   // Memorizada: la ruta de bloques depende de la rifa y no debe cambiar en cada dibujo.
   const rifa = useMemo(() => (ficha ? conConteos(ficha.rifa, conteos) : undefined), [ficha, conteos]);
   const cantidad = rifa?.cantidadBoletos ?? 0;
@@ -287,13 +296,25 @@ export default function PaginaNumeros() {
   };
 
   const elegir = (n: Numero) => {
-    const estado = tomadosDemo.includes(n.numero) ? 'reservado' : n.estado;
+    const estado: EstadoVisibleNumero = tomadosDemo.includes(n.numero) ? 'reservado' : estadoVisible(n);
     if (elegidos.includes(n.numero)) {
       setElegidos(elegidos.filter((x) => x !== n.numero));
       return;
     }
     if (estado === 'reservado') {
-      setAviso({ tipo: 'info', texto: `El ${n.numero} está reservado. Si no se paga en 10 minutos, vuelve a estar disponible.`, ms: 6000 });
+      setAviso({
+        tipo: 'info',
+        texto: `El ${n.numero} está reservado. Si no se paga${parametros ? ` en ${parametros.textos.reserva}` : ' a tiempo'}, vuelve a estar disponible.`,
+        ms: 6000,
+      });
+      return;
+    }
+    if (estado === 'no_vendido') {
+      setAviso({ tipo: 'info', texto: `El ${n.numero} no se vendió: las ventas ya cerraron.`, ms: 6000 });
+      return;
+    }
+    if (estado === 'ganador') {
+      setAviso({ tipo: 'info', texto: `El ${n.numero} es el número ganador.`, ms: 6000 });
       return;
     }
     if (estado === 'vendido') {
@@ -344,20 +365,21 @@ export default function PaginaNumeros() {
     try {
       const n = await repo.buscarNumero(id, texto);
       irANumero(n.numero);
-      if (n.estado === 'disponible' && !elegidos.includes(n.numero)) {
+      const visible = estadoVisible(n);
+      if (visible === 'disponible' && !elegidos.includes(n.numero)) {
         setBusqueda({ tipo: 'disponible', numero: n.numero });
-      } else if (n.estado === 'disponible') {
+      } else if (visible === 'disponible') {
         setBusqueda(null);
       } else {
         const i = Number(n.numero);
         const cerca = await repo.numeros(id, { desde: Math.max(0, i - 30), hasta: Math.min(cantidad - 1, i + 30) });
         const cercanos = cerca
-          .filter((c) => c.estado === 'disponible' && !elegidos.includes(c.numero))
+          .filter((c) => estadoVisible(c) === 'disponible' && !elegidos.includes(c.numero))
           .sort((a, b) => Math.abs(Number(a.numero) - i) - Math.abs(Number(b.numero) - i))
           .slice(0, 3)
           .map((c) => c.numero)
           .sort();
-        setBusqueda({ tipo: 'ocupado', numero: n.numero, estado: n.estado, cercanos });
+        setBusqueda({ tipo: 'ocupado', numero: n.numero, estado: visible, cercanos });
       }
     } catch (e) {
       setBusqueda({ tipo: 'error', texto: e instanceof ErrorDatos ? e.message : 'Escribe un número.' });
@@ -384,11 +406,19 @@ export default function PaginaNumeros() {
     setReservando(true);
     setTomados(null);
     try {
-      const reserva = await repo.reservar(id, numeros);
+      // Ubicación al reservar (RQ-109), solo si ya dio el permiso: aquí no se pregunta.
+      const { ubicacion } = await ubicacionParaCompra();
+      const reserva = await repo.reservar(id, numeros, ubicacion ? { ubicacion } : undefined);
       memoria.guardarCompra(reserva.id, { rifaId: id, numeros: reserva.numeros, origen: memoria.origen(id) ?? origen });
       memoria.guardarSeleccion(id, []);
       router.push(comprador ? `/compra/${reserva.id}/pago` : `/compra/${reserva.id}/ingreso`);
     } catch (e) {
+      const enPausa = pausaDeError(e);
+      if (enPausa) {
+        setPausaAlReservar(enPausa);
+        setReservando(false);
+        return;
+      }
       if (e instanceof ErrorDatos && e.codigo === 'no_disponible') {
         const det = e.detalle as { numeros?: string[] } | undefined;
         const ocupados = det?.numeros?.filter((n) => numeros.includes(n)) ?? [];
@@ -410,7 +440,12 @@ export default function PaginaNumeros() {
   const etiquetaGrid = rangos ? `Números del ${numeroBoleto(rangos.cuadricula.desde, rifa?.cifras)} al ${numeroBoleto(rangos.cuadricula.hasta, rifa?.cifras)}` : 'Números';
   const ultimo = tamanos.length - 1;
   const ventaCerrada = rifa ? rifa.estado !== 'en_venta' : false;
-  const puedeReservar = elegidos.length > 0 && !sinConexion && !reservando && !ventaCerrada && !cargandoSesion;
+  const puedeReservar = elegidos.length > 0 && !sinConexion && !reservando && !ventaCerrada && !cargandoSesion && !pausa;
+  // Estados de la norma que se ven en el bloque: la leyenda los suma (No vendido al cierre, Ganador).
+  const extraLeyenda = useMemo(() => {
+    const vistos = new Set(celdasVistas?.map((c) => estadoVisible(c)) ?? []);
+    return (['no_vendido', 'ganador'] as const).filter((e) => vistos.has(e));
+  }, [celdasVistas]);
 
   const chips = (quitar: boolean) => (
     <span className="cw-f1-chips-num">
@@ -428,7 +463,13 @@ export default function PaginaNumeros() {
   );
 
   const botonReservar = (clase: string) => (
-    <button className={`cl-btn ${puedeReservar ? 'cl-btn--compra' : ''} ${clase}`} type="button" disabled={!puedeReservar} aria-describedby={sinConexion ? 'c4-sin-conexion' : undefined} onClick={() => reservar(elegidos)}>
+    <button
+      className={`cl-btn ${puedeReservar ? 'cl-btn--compra' : ''} ${clase}`}
+      type="button"
+      disabled={!puedeReservar}
+      aria-describedby={pausa ? 'c4-pausa' : sinConexion ? 'c4-sin-conexion' : undefined}
+      onClick={() => reservar(elegidos)}
+    >
       {reservando ? 'Reservando…' : 'Reservar'}
     </button>
   );
@@ -514,8 +555,12 @@ export default function PaginaNumeros() {
                   ? `${busqueda.numero} ya se vendió.`
                   : busqueda.estado === 'tuyo'
                     ? `${busqueda.numero} ya es tuyo.`
-                    : `${busqueda.numero} está reservado.`}{' '}
-                Cercanos disponibles:
+                    : busqueda.estado === 'no_vendido'
+                      ? `${busqueda.numero} no se vendió.`
+                      : busqueda.estado === 'ganador'
+                        ? `${busqueda.numero} es el número ganador.`
+                        : `${busqueda.numero} está reservado.`}{' '}
+                {busqueda.cercanos.length > 0 ? 'Cercanos disponibles:' : ''}
               </span>
               <span className="cw-f1-fila">
                 {busqueda.cercanos.map((c) => (
@@ -685,8 +730,9 @@ export default function PaginaNumeros() {
             {migas && <div className="cw-f1-m16">{migas}</div>}
             {tirasArriba.length > 0 && <div className="cw-f1-col cw-f1-m16 cw-f1-tiras-arriba">{tirasArriba}</div>}
             <div className="cw-f1-m16 cw-f1-c4-leyenda">
-              <Leyenda />
+              <Leyenda extra={extraLeyenda} />
             </div>
+            {pausa && <AvisoVentasEnPausa pausa={pausa} id="c4-pausa" className="cw-f1-m16" />}
             {avisoArriba}
             <div className="cw-f1-selector" style={{ marginTop: aviso ? 16 : 24 }}>
               {tiraCentenas}
@@ -718,19 +764,21 @@ export default function PaginaNumeros() {
                 <div className="cw-f1-m8">{chips(true)}</div>
               </>
             ) : (
-              <p className="cl-pie cl-texto-2 cw-f1-m16">Toca los números que quieras. Al reservar, los guardamos 10 minutos mientras pagas.</p>
+              <p className="cl-pie cl-texto-2 cw-f1-m16">Toca los números que quieras. {guardamos}</p>
             )}
             <div className="cw-f1-entre cw-f1-m16 cw-f1-total-c4">
               <span className="cl-pie cl-texto-2">{textoTotal(elegidos.length)}</span>
               <span className="cw-f1-mono20">{pesos(total)}</span>
             </div>
             {botonReservar('cl-btn--bloque cw-f1-m16')}
-            {sinConexion ? (
+            {pausa ? (
+              <p className="cl-pie cl-texto-2 cw-f1-m8">Las ventas están en pausa: no se puede reservar por ahora.</p>
+            ) : sinConexion ? (
               <p className="cl-pie cl-texto-2 cw-f1-m8" id="c4-sin-conexion">
                 Necesitas conexión para reservar.
               </p>
             ) : (
-              <p className="cl-pie cl-texto-2 cw-f1-m8">Al reservar, los guardamos 10 minutos mientras pagas.</p>
+              <p className="cl-pie cl-texto-2 cw-f1-m8">{guardamos}</p>
             )}
             <div className="cw-f1-m12">
               <Responsable />
@@ -746,7 +794,7 @@ export default function PaginaNumeros() {
             {chips(true)}
           </div>
         ) : (
-          <p className="cl-pie cl-texto-2">Toca los números que quieras. Al reservar, los guardamos 10 minutos mientras pagas.</p>
+          <p className="cl-pie cl-texto-2">{pausa ? 'Las ventas están en pausa: no se puede reservar por ahora.' : `Toca los números que quieras. ${guardamos}`}</p>
         )}
         <div className="cw-f1-entre">
           <span className="cw-f1-col">
@@ -771,10 +819,10 @@ export default function PaginaNumeros() {
       >
         <div className="cw-f1-col" style={{ gap: 12 }}>
           <p className="cl-cuerpo">Toca los números que quieras, hasta {MAXIMO_NUMEROS}.</p>
-          <p className="cl-cuerpo">Al reservar, los guardamos 10 minutos mientras pagas.</p>
+          <p className="cl-cuerpo">{guardamos}</p>
           <p className="cl-cuerpo">Si no pagas a tiempo, vuelven a estar disponibles para otras personas.</p>
           <div className="cw-f1-m8">
-            <Leyenda grande />
+            <Leyenda grande extra={extraLeyenda} />
           </div>
         </div>
       </Dialogo>

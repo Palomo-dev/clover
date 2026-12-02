@@ -5,7 +5,7 @@
  * y el Visor de comprobante (panel a 1440, página propia en celular).
  */
 import { forwardRef, useState } from 'react';
-import { miles, pesos, porcentaje, type Comprobante, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { miles, pesos, porcentaje, type Comprobante, type ParametrosCompra, type Rifa, type Rifador } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
 
 export type TipoGarantia = Comprobante['tipo'];
@@ -27,9 +27,16 @@ function soloNumero(texto: string): string {
   return i >= 0 ? texto.slice(i) : texto;
 }
 
-export function fichaGarantia(tipo: TipoGarantia, rifa: Rifa, rifador: Rifador): FichaGarantia {
+/**
+ * `parametros`: los porcentajes de la norma (derechos de explotación y premio mínimo) salen de `GET /parametros`
+ * (A-01 a A-03: nada escrito a mano). Sin ellos, los textos se dicen sin la cifra.
+ */
+export function fichaGarantia(tipo: TipoGarantia, rifa: Rifa, rifador: Rifador, parametros?: ParametrosCompra | null): FichaGarantia {
   const emitido = rifa.precioBoleto * rifa.cantidadBoletos;
-  const derechos = Math.round(emitido * 0.14);
+  const pb = parametros?.derechosExplotacionPb;
+  const derechos = pb !== undefined ? Math.round((emitido * pb) / 10000) : null;
+  const textoDerechos = parametros?.textos.derechosExplotacion;
+  const premioMinimo = parametros?.textos.premioMinimo;
   switch (tipo) {
     case 'rifador':
       return {
@@ -48,7 +55,7 @@ export function fichaGarantia(tipo: TipoGarantia, rifa: Rifa, rifador: Rifador):
       return {
         tipo,
         titulo: 'Premio verificado',
-        descripcion: `Revisamos la factura y el serial. El premio es nuevo y está a nombre del rifador. Vale el ${porcentaje(rifa.valorPremio, emitido)} % del total de boletos, el mínimo exigido.`,
+        descripcion: `Revisamos la factura y el serial. El premio es nuevo y está a nombre del rifador. Vale el ${porcentaje(rifa.valorPremio, emitido)} % del total de boletos${premioMinimo ? `; el mínimo exigido es el ${premioMinimo}` : ', por encima del mínimo exigido'}.`,
         dato: `Factura N.º 000000 · ${pesos(rifa.valorPremio)}`,
         filas: [
           { rotulo: 'Factura', valor: 'N.º 000000' },
@@ -89,12 +96,12 @@ export function fichaGarantia(tipo: TipoGarantia, rifa: Rifa, rifador: Rifador):
       return {
         tipo,
         titulo: 'Derechos pagados',
-        descripcion: 'El rifador pagó por adelantado los derechos: el 14 % del total de boletos emitidos.',
-        dato: `${rifa.garantias.derechos} · ${pesos(derechos)}`,
+        descripcion: `El rifador pagó por adelantado los derechos${textoDerechos ? `: el ${textoDerechos} del total de boletos emitidos` : ' de explotación'}.`,
+        dato: derechos !== null ? `${rifa.garantias.derechos} · ${pesos(derechos)}` : rifa.garantias.derechos,
         filas: [
           { rotulo: 'Comprobante', valor: soloNumero(rifa.garantias.derechos) },
-          { rotulo: 'Valor', valor: pesos(derechos) },
-          { rotulo: 'Base', valor: `14 % de $ ${miles(emitido)}` },
+          ...(derechos !== null ? [{ rotulo: 'Valor', valor: pesos(derechos) }] : []),
+          ...(textoDerechos ? [{ rotulo: 'Base', valor: `${textoDerechos} de $ ${miles(emitido)}` }] : []),
           { rotulo: 'Pagado el', valor: 'DD/MM/AAAA' },
         ],
       };

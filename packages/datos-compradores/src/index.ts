@@ -7,11 +7,16 @@ import { crearRepositorioEjemplo } from './ejemplo/repositorio';
 import { ErrorDatos, type RepositorioCompradores } from './repositorio';
 
 export * from './tipos';
+export * from './transparencia';
 export * from './repositorio';
 export * from './logica/formato';
 export * from './logica/validaciones';
 export * from './logica/reserva';
 export * from './logica/chat';
+export * from './logica/registro';
+export * from './logica/parametros';
+export * from './logica/hash';
+export * from './logica/transparencia';
 
 /**
  * Elige la implementación: `modo: 'api'` con `baseUrl` usa el backend, con el de ejemplo como respaldo

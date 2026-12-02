@@ -32,6 +32,13 @@ class NotificadorSinProveedor:
 
 
 def notificador() -> Notificador:
-    if obtener_settings().permite_herramientas_de_ensayo:
+    """`CLOVER_NOTIFICADOR=correo` → correo real (Resend, con la política del piloto); si no, buzón simulado fuera de
+    producción y error claro en producción."""
+    s = obtener_settings()
+    if s.notificador == "correo":
+        from app.modulos.acceso.notificador_correo import notificador_correo
+
+        return notificador_correo()
+    if s.permite_herramientas_de_ensayo:
         return NotificadorSimulado()
     return NotificadorSinProveedor()

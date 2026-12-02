@@ -6,6 +6,204 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/12/2026 · Módulo «asistente» integrado (C30, C31, R23, R27, R28, A16 y la señal de riesgo de A4 y A13)
+
+Todo es **aditivo en la forma**: 31 operaciones nuevas en 28 rutas, ninguna ruta existente cambia de forma. El
+asistente es una **inteligencia artificial simulada y determinista** (proveedor `simulado`): no llama a ningún modelo
+externo; el proveedor real (`claude`) está apagado y su paquete no está instalado. Las respuestas del asistente no
+tienen `response_model`; la forma está en `backend/app/modulos/asistente/ENTREGA.md` (§3 y «Bloques») e `INTEGRAR.md`.
+
+### Compradores (C30, C31)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **C30 asistente:** `GET /asistente/presentacion?app=compradores`, `POST\|GET /asistente/conversaciones`, `GET /asistente/conversaciones/{id}`, `POST /asistente/conversaciones/{id}/mensajes` (JSON; con `Accept: text/event-stream`, SSE con `inicio`, `texto`, `bloque`, `fin`), `POST /asistente/mensajes/{id}/reporte` (lista `asistente_reporte`), `POST …/valoracion` («No me sirvió»), `POST /asistente/pausa` («Sí, por hoy no», hasta la medianoche). Cada mensaje trae `autor.tipo = "inteligencia_artificial"` y `bloques` por `tipo` (`tarjeta_rifa`, `garantias`, `boletos`, `numero_no_disponible`, `resumen_compra`, `completar_cuenta`, `completar_registro`, `temporizador`, `pasarela`, `opciones`…). Mensaje con datos de tarjeta → `422 DATOS_DE_TARJETA` (no se guarda). | CW, CM | Reemplazar el guion de `preguntarAsistente` por estas rutas; mostrar el 422 como «Aviso de bloqueo en chat». |
+| **C31 compra guiada:** al tocar «Sí, reservar» del bloque `resumen_compra`, `POST /asistente/acciones/{accion_id}/confirmacion` `{"confirmo": true, "ubicacion": {…}}` (el MISMO objeto `ubicacion` de `POST /rifas/{codigo}/reservas`); `GET /asistente/acciones/{id}`, `POST …/cancelacion`. La reserva es la del núcleo y se paga con `POST /reservas/{id}/pagos` (bloque `pasarela`, con `ubicacion` otra vez). Errores: `ACCION_YA_RESUELTA`, `ACCION_VENCIDA` (409), `CONFIRMACION_REQUERIDA` (422) y los mismos de la compra normal. | CW, CM | Conectar C31; mandar `ubicacion` igual que en C4–C6. |
+| ⚠ **La compra guiada exige lo mismo que la compra normal:** registro del jugador (si falta o está por actualizar no hay resumen: bloque `completar_registro`, destino `registro_jugador`), edad, cierre de ventas, ubicación, sesión única (`401 SESION_REEMPLAZADA`), bloqueo de A9 (`403 CUENTA_BLOQUEADA_POR_REVISION`) y **suspensión de A15**: la persona suspendida conversa, pero no recibe resumen y al confirmar una propuesta vieja recibe `403 CUENTA_SUSPENDIDA` (la propuesta queda pendiente). | CW, CM | Mostrar el texto del asistente o el error; no reintentar. |
+
+### Rifadores (R23, R27, R28)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **R27 asistente del rifador:** las rutas de C30 con `app=rifadores` y `contexto` (`rifa_codigo`, `paso`, `video`), más `POST /asistente/acciones/{id}/deshacer` (descripción) y `DELETE /asistente/conversaciones/{id}`. Factura y subtítulos son **simulados**; el video para subtítulos puede venir con propósito `video_premio` o `video_contenido` (R20, 200 MB). Los chips dicen el porcentaje del parámetro («Explícame la regla del 40 %»). | RW, RM | Conectar R27. |
+| **R23 respuestas sugeridas:** `POST /asistente/sugerencias-respuesta` (`rifa_codigo`, `conversacion_id` del chat real o `mensajes`): tres textos para copiar, nunca se envían solos. | RW, RM | Conectar el botón «Sugerir respuesta» de R23. |
+| ⚠ **R28 respuestas automáticas en el chat real:** `GET /rifador/respuestas-automaticas`, `GET\|PUT /rifador/rifas/{codigo}/respuestas-automaticas`, `GET …/registro`, `POST /asistente/respuestas-automaticas/reporte` (lista `asistente_reporte_automatica`). Con la rifa en venta y las automáticas activas, una pregunta de un comprador en C25 recibe una respuesta de tipo `automatico`, en nombre del rifador y con la etiqueta «Respuesta automática · Inteligencia artificial» (al instante o a los 10 minutos si el rifador no contesta). | RW, RM, CW, CM | Conectar R28; en C25/R23 pintar la etiqueta de los mensajes `automatico` (ya llega). |
+
+### Panel (A16, A4, A13)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **A16 calidad del asistente:** `GET /admin/asistente/casos` (pestañas, filtros, resumen), `GET …/{codigo}`, `POST …/toma\|correccion\|escalamiento\|cierre`, `GET /admin/asistente/consumo`, `PUT /admin/asistente/consumo/{usuario_id}/limite`. Permisos existentes `asistente.ver` y `asistente.corregir`. Lista nueva `asistente_falla`. | P | Conectar A16. |
+| ⚠ **A4 `sugerencia` ya llega:** `GET /admin/rifas/{codigo}` trae `sugerencia` `{accion, motivo, confianza, senales, modelo, cuando, pie}` (antes el campo estaba anunciado pero el esquema lo dejaba fuera; ahora está en el contrato). `accion` es un código: `revisar_primero`, `revisar_con_cuidado` o `sin_alertas`. Nunca decide. | P | Mostrarla como «Sugerencia del asistente»; traducir el código de `accion` a texto. |
+| **A4/A13 señal de riesgo:** `GET /admin/asistente/riesgo/rifas?codigos=` (lote, ordenado por puntaje), `GET /admin/asistente/riesgo/rifas/{codigo}`, `POST /admin/asistente/riesgo/contenido` (revisión previa de un video). | P | Opcional: ordenar la cola de A4 por la señal. |
+| **A14/A15:** `sugerencia` sigue en `null` (no hay interfaz acordada con el asistente para reportes). | P | Nada. |
+| **Parámetros nuevos** («supuesto»): `asistente_limite_comprador_mes` (5.000), `asistente_limite_rifador_mes` (20.000), `asistente_mensajes_dia` (300), `asistente_tarifa_mil_tokens` (45), `asistente_retencion_dias` (90), `automaticas_espera_minutos` (10), `asistente_largo_mensaje` (1.000). | P | Se cambian desde A11 con doble aprobación. |
+| **Ensayo:** `POST /ensayo/asistente/mensaje-comprador` simula la pregunta de un comprador para R28 (404 fuera de ensayo). | todas | Solo pruebas. |
+
+## 01/12/2026 · Módulo «social_mensajes» integrado (C24–C29, R22–R25, A14, A15)
+
+Todo es **aditivo en la forma**: 54 operaciones nuevas (una es el WebSocket), ninguna ruta existente cambia de forma.
+**Tres cambios de comportamiento del núcleo** (marcados ⚠): las sanciones de A15 rigen en todo Clover, y «Bloquear
+también» de C29 ya bloquea en el servidor. Las respuestas no tienen `response_model`; la forma está en
+`backend/app/modulos/social_mensajes/ENTREGA.md` e `INTEGRAR.md` y en sus pruebas. Listas por cursor: `antes` y
+`despues`, con `cursor_antes`, `cursor_despues` y `hay_mas`.
+
+### Compradores y rifadores (C24–C29, R22–R25)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **C24/R22 bandeja:** `GET /mensajes/bandeja` (filtros, búsqueda, no leídos, archivados), `GET /mensajes/contador` (para la barra de pestañas), `PATCH /conversaciones/{ident}/ajustes` (silenciar, archivar, marcar como no leída). `GET /rifador/inicio` → `mensajes_sin_leer` sigue en `null`: el contador va por `/mensajes/contador`. | CW, CM, RW, RM | Conectar C24/R22. |
+| **C25/R23 chat uno a uno:** `POST /conversaciones` (201 nueva, 200 si ya existía), `GET /conversaciones/{ident}` (tarjeta de la rifa, `puede_escribir` y `razon`: `bloqueaste`, `no_disponible`, `suspendido`, `grupo_en_revision`, `ya_no_eres_miembro`, `canal_solo_lectura`, `canal_cerrado`), `GET\|POST /conversaciones/{ident}/mensajes` (`id_cliente` para no duplicar), `POST …/lectura`, `POST /mensajes/revision` (qué ocultaría el filtro antes de enviar), `GET /mensajes/adjuntos/{referencia}`. Fotos con `POST /archivos` y el **propósito nuevo** `adjunto_mensaje` (JPG, PNG o WEBP, hasta 10 MB). | CW, CM, RW, RM | Conectar C25/R23. |
+| **Filtro de contacto y pago (en el servidor, en todo chat):** cada mensaje trae `texto` ya filtrado, `fragmentos [{tipo, inicio, fin, etiqueta}]`, `avisos [{tipo, texto}]` y, solo para su autor, `aviso_remitente`. El original nunca sale. | CW, CM, RW, RM | Pintar los fragmentos y avisos; no reconstruir el original. |
+| **Tiempo real:** `WS /mensajes/tiempo-real` (el token va en el **primer mensaje** `{"tipo":"autenticar","token":…,"despues":n}`, nunca en la URL; cierres 4401 sin sesión, 4403 expulsado, 4429 demasiadas conexiones —máximo 3 por persona entre WebSocket y SSE— y 4000 «reconecta»), `GET /mensajes/eventos` (SSE, `Last-Event-ID`) y `GET /mensajes/novedades` (respaldo por consulta). | CW, CM, RW, RM | Usar el WebSocket; reconectar con el cursor. |
+| **C26/C27/R25 grupos:** `GET\|POST /grupos`, `GET /grupos/invitaciones`, `GET /grupos/enlace/{codigo}`, `GET\|PATCH /grupos/{ident}`, `GET …/miembros`, `GET\|POST …/rifas`, `POST …/invitaciones`, `POST …/union`, `POST …/invitacion/rechazo`, `POST …/enlace`, `DELETE\|PATCH …/miembros/{miembro}`, `POST …/salida`. Propósito nuevo `foto_grupo`. Invitar respeta «Quién puede escribirte» de C23. | CW, CM, RW, RM | Conectar C26, C27, R25. |
+| **C28/R24 canal de la rifa:** `GET /rifas/{codigo}/canal` (solo lectura para quien compró), `POST\|DELETE /rifador/rifas/{codigo}/canal/novedades…` (una novedad con contacto o pago se rechaza: `NOVEDAD_CON_CONTACTO`, `NOVEDAD_CON_ENLACE`). | CW, CM, RW, RM | Conectar C28/R24. |
+| **C29 reportar:** `GET /reportes/motivos?tipo=`, `GET /reportes/estado` («Ya reportado»), `POST /reportes` (mensaje, conversación, grupo, canal, perfil, **video y pregunta**; hasta 3 capturas con el propósito nuevo `evidencia_reporte`; lista nueva `reporte_usuario`). | CW, CM, RW, RM | Conectar C29. |
+| ⚠ **C29 «Bloquear también» bloquea en el servidor:** con `bloquear: true`, la respuesta trae `bloqueo_aplicado: true` y el bloqueo queda hecho (el mismo de `PUT /bloqueos/{codigo}`: corta los seguimientos y aparece en `GET /cuenta/bloqueos`). `bloquear_con` solo sale si no se pudo (p. ej., el reportado es del equipo de Clover). | CW, CM, RW, RM | No llamar `PUT /bloqueos/{codigo}` después de reportar; solo si llega `bloquear_con`. |
+| **C16 mis sanciones:** `GET /cuenta/sanciones` (efecto, `puede_apelar`), `POST /cuenta/sanciones/{codigo}/apelacion` (una vez y dentro del plazo: `YA_APELASTE`, `PLAZO_APELACION_VENCIDO`). | CW, CM, RW, RM | Conectar en Cuenta y soporte. |
+| ⚠ **Suspensión (A15) en todo Clover:** la persona suspendida (7, 30 o 90 días, o la preventiva mientras falta la segunda aprobación de una expulsión) **sigue entrando** (ve sus boletos y sorteos, reclama premios), pero recibe `403 CUENTA_SUSPENDIDA` («Tu cuenta está suspendida hasta el 08/12/2026 a las 14:30…»; la preventiva, sin fecha) al reservar (`POST /rifas/{codigo}/reservas` con sesión), asociar una reserva, pagar (`POST /reservas/{id}/pagos`), crear, pagar y enviar, reenviar o publicar una rifa (R7, R12, R10, R13), subir un video (R20), preguntar (C20) o responder (R26), y en el chat. `detalles`: `{motivo: "cuenta_suspendida", sancion, hasta, preventiva}`. | CW, CM, RW, RM | Mostrar el mensaje; no reintentar. |
+| ⚠ **Expulsión (A15) cierra la cuenta:** `403 CUENTA_EXPULSADA` al pedir código, al ingresar y en **cualquier ruta con sesión** (`detalles.motivo = "cuenta_expulsada"`); el WebSocket cierra con 4403. **Única excepción:** con la sesión que ya tenía abierta, `GET /cuenta/sanciones` y `POST /cuenta/sanciones/{codigo}/apelacion` siguen sirviendo. En rutas con sesión opcional cuenta como visitante. Si la expulsión se levanta, la misma sesión vuelve a servir. Distinto de `CUENTA_BLOQUEADA_POR_REVISION` (A9). | CW, CM, RW, RM | Ante el 403, llevar a «Mis sanciones» (si la sesión sigue en el teléfono) en vez de cerrar la sesión a ciegas. |
+| **Errores nuevos:** `NO_PUEDES_ESCRIBIR`, `RIFADOR_NO_INICIA`, `MAYOR_DE_EDAD_REQUERIDO`, `CANAL_SOLO_LECTURA`, `CANAL_CERRADO`, `GRUPO_EN_REVISION`, `YA_NO_ERES_MIEMBRO`, `NOMBRE_CON_CONTACTO`, `LIMITE_GRUPOS`, `DEMASIADOS_MENSAJES`, `DEMASIADOS_REPORTES`, `DEMASIADAS_INVITACIONES`, `DEMASIADAS_NOVEDADES`, `DEMASIADAS_CONEXIONES` (los de límite, 429), `REPORTE_PROPIO`, `TIPO_NO_REPORTABLE`, `YA_APELASTE`, `PLAZO_APELACION_VENCIDO`, `CUENTA_SUSPENDIDA`, `CUENTA_EXPULSADA`. | todas | Ver `ERRORES.md`. |
+
+### Panel (A14, A15)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **A14 reportes:** `GET /admin/reportes` (cola agrupada con resumen; trae casos de `mensaje`, `conversacion`, `grupo`, `canal`, `perfil`, `video` y `pregunta`), `GET /admin/reportes/{codigo}` (enmascarado; deja bitácora), `GET …/conversacion` (bitácora), `POST\|DELETE …/toma`, `POST …/sancion` (expulsión → doble aprobación `sancion.expulsar` y suspensión preventiva), `POST …/descarte`, `POST …/reclamo`. Permisos `reportes.ver`, `reportes.sancionar`. `sugerencia` llega en `null`. Nadie decide un reporte sobre sí mismo (`DECISION_PROPIA`, 409). | P | Conectar A14. |
+| **A15 sanciones:** `GET /admin/sanciones?pestana=pendientes\|advertidos\|suspendidos\|expulsados\|levantadas`, `GET /admin/sanciones/{codigo}` (`SN-…` o `AP-…`), `POST …/levantamiento` (expulsión: doble aprobación `sancion.levantar_expulsion`), `POST …/segunda-aprobacion`, `POST …/rechazo`, `POST /admin/apelaciones/{codigo}/confirmacion\|levantamiento\|cambio`. Permisos `sanciones.ver`, `sanciones.decidir`, `sanciones.expulsar`. `SEPARACION_DE_FUNCIONES` y `MISMA_PERSONA` como en el resto. ⚠ Lo que se decide aquí rige ahora en compras, rifas e ingreso (ver arriba). | P | Conectar A15. El texto «Qué significa cada sanción» ya es cierto en el servidor. |
+| **A9 alertas de chat:** cada mensaje con un teléfono o un dato o enlace de pago ocultos abre (una vez por mensaje) la alerta «contacto_fuera» de A9, sin extracto (el evento no lleva texto). | P | Nada nuevo: ya se muestran en la pestaña «Chats». |
+| **Listas y parámetros nuevos:** lista `reporte_usuario` (12 motivos, `GET /admin/motivos`); parámetros «supuesto» `mensajes_por_minuto` (20), `mensajes_por_dia` (1000), `mensaje_largo_maximo` (2000), `novedad_largo_maximo` (500), `mensaje_adjuntos_maximo` (4), `grupos_creados_maximo` (5), `grupo_miembros_maximo` (5000), `invitaciones_por_dia` (100), `reportes_por_dia` (20), `reporte_evidencias_maximo` (3), `reporte_contexto_mensajes` (10), `reporte_horas_riesgo_alto\|medio\|bajo` (24/48/72), `reportantes_para_riesgo_alto` (3), `suspension_dias_opciones` ([7, 30, 90]), `apelacion_dias_para_apelar` (15), `apelacion_horas_respuesta` (72), `advertencia_dias_historial` (180), `expulsion_preventiva_horas` (72), `novedades_por_dia` (10). | P | Se cambian desde A11 con doble aprobación. |
+
+## 01/12/2026 · Módulo «social_contenido» integrado (C17–C23, C20, R20, R21, R26, A13)
+
+Todo es **aditivo en la forma**: 52 operaciones nuevas, ninguna ruta existente cambia de forma. **Dos campos que ya
+existían dejan de ser fijos** (marcados ⚠). Las respuestas de las rutas nuevas no tienen `response_model` (el OpenAPI
+documenta entradas y errores); la forma está en `backend/app/modulos/social_contenido/ENTREGA.md` e `INTEGRAR.md` y
+en sus pruebas. Paginación de todo lo que crece **por cursor**: `?cursor=&limite=` (1–50) →
+`{items, hay_mas, siguiente_cursor, …}`; el cursor es opaco y firmado (`422 CURSOR_INVALIDO` si se altera).
+
+### Compradores (C17–C23, C20)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **C17 Descubrir:** `GET /descubrir?pestana=para_ti\|siguiendo&departamento=` (sesión opcional; cada video trae `puntaje`, `puntaje_partes`, `por_que` y la `autorizacion` de su rifa), `GET /videos/{codigo}`, `GET /videos/{codigo}/contenido` (admite `Range` → 206), `GET /videos/{codigo}/portada`, `POST /videos/{codigo}/vistas` (idempotente), `PUT\|DELETE /videos/{codigo}/guardado`, `POST /videos/{codigo}/compartidos` (texto y enlace), `PUT /videos/{codigo}/no-me-interesa`, `GET /cuenta/guardados`. `departamento` es el código DANE de quien mira (de la ubicación o la ciudad): una rifa departamental no se muestra si no se sabe dónde está. | CW, CM | Conectar C17. Mandar `departamento` siempre que se conozca. |
+| **C18 intereses:** `GET /descubrir/intereses` (opciones y elegidas). Se guardan como antes con `PATCH /usuarios/yo`. | CW, CM | Nada nuevo para guardar. |
+| **C19 perfil del rifador:** `GET /rifadores/{codigo}/perfil` (lo de R19 más seguidores, «lo sigo», bloqueo, suspensión), `GET /rifadores/{codigo}/rifas?tipo=activas\|pasadas` (con número ganador), `GET /rifadores/{codigo}/videos`, `GET /rifadores/{codigo}/entregas` (sin fecha, lugar ni acta todavía: `null`), `PUT\|DELETE /seguimientos/{codigo}`. | CW, CM | Conectar C19. |
+| **C20 preguntas:** `GET /rifas/{codigo}/preguntas?filtro=` y `POST /rifas/{codigo}/preguntas` (solo con la rifa en venta; sin teléfonos, correos ni enlaces; límite por hora `soc_preguntas_por_hora`). Errores `PREGUNTA_INVALIDA`, `PREGUNTAS_CERRADAS`, `DEMASIADAS_PREGUNTAS`, `NO_PUEDES_PREGUNTAR`. | CW, CM | Conectar C20. |
+| ⚠ **Ficha C2:** `GET /rifas/{codigo}` → `preguntas` ahora es el número real de preguntas visibles de la rifa (antes siempre `0`). | CW, CM | Mostrar el número; ya no es fijo. |
+| **C21–C23 perfil social, privacidad y bloqueos:** `GET\|PATCH /cuenta/perfil-social` (alias social 3–20 `[a-z0-9._]`, único → `ALIAS_INVALIDO` 422, `ALIAS_OCUPADO` 409; foto con `foto_ref` `ARC-…` de propósito `foto_perfil`), `GET /cuenta/perfil-social/vista-publica`, `GET /usuarios/{codigo}/seguidores` (solo el dueño) y `/seguidos` (si el dueño lo muestra; si no, `LISTA_PRIVADA`), `GET /perfiles/{codigo}/foto`, `GET /compradores/{alias}`, `GET\|PUT /cuenta/privacidad`, `GET /cuenta/bloqueos`, `PUT\|DELETE /bloqueos/{codigo}`. El perfil del comprador nace **privado** (solo el alias) y «Quién puede escribirte» = «Personas que sigo» (rifadores: «Todos»). Quien fue bloqueado recibe `404 PERFIL_NO_DISPONIBLE` («Este perfil ya no está disponible»), igual que si no existiera. No se bloquea al equipo de Clover (`NO_SE_PUEDE_BLOQUEAR`). | CW, CM | Conectar C21–C23. Ojo: el alias social no es el `alias` de `PATCH /usuarios/yo` (2–40 caracteres con espacios); `ALIAS_INVALIDO` sale con dos reglas distintas según la ruta (ver el mensaje). |
+
+### Rifadores (R20, R21, R26)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **R20 subir video:** `GET /rifador/videos/reglas` (reglas, límites y rifas en venta), `POST /rifador/videos/revision-previa` (chequeos automáticos sin guardar), `POST /rifador/videos` → 201, nace «en revisión». El archivo se sube antes con `POST /archivos` y uno de los **propósitos nuevos** `video_contenido` (MP4 o MOV, hasta 200 MB) o `portada_video` (JPG, PNG o WEBP, hasta 10 MB). Solo para rifas en venta y con número de autorización. Duración 15–60 s (parámetros). | RW, RM | Conectar R20. |
+| **R21 mis videos:** `GET /rifador/videos` (por cursor, con motivo de rechazo y cifras: vistas, guardados, compartidos y boletos atribuidos, que es una estimación), `GET /rifador/videos/{codigo}`, `POST /rifador/videos/{codigo}/retiro` (en revisión = «Cancelaste el envío»). Al cerrar ventas, los videos de la rifa se retiran solos. | RW, RM | Conectar R21. |
+| **R26 preguntas:** `GET /rifador/preguntas?estado=pendientes\|respondidas`, `PUT /rifador/preguntas/{codigo}/respuesta` (responder o editar), `POST /rifador/preguntas/{codigo}/ocultamiento` (lista `ocultar_pregunta`). | RW, RM | Conectar R26. |
+| ⚠ **R6/R22 inicio:** `GET /rifador/inicio` → `preguntas_sin_responder` ahora es un número (antes siempre `null`). `mensajes_sin_leer` sigue en `null` hasta integrar social_mensajes. | RW, RM | Mostrar el contador; `null` sigue significando «la capa aún no existe». |
+
+### Panel (A13 y moderación de preguntas)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **A13 moderación de videos:** `GET /admin/videos` (cola por cursor: riesgo alto primero, luego vencimiento a 24 h; la autoridad lee con `videos.ver`), `GET /admin/videos/{codigo}`, `POST\|DELETE /admin/videos/{codigo}/toma`, `POST …/aprobacion` (si un chequeo no cumple, motivo de `aprobar_con_falla`), `POST …/aprobacion/deshacer` (10 s; `DESHACER_VENCIDO`), `POST …/rechazo` (motivos de `rechazo_video` y nota para el rifador de 20 caracteres o más), `POST …/retiro` (lista nueva `retiro_video`). Decidir exige `videos.decidir`. Transcripción y texto en pantalla llegan en `null` (revisión previa simulada). | P | Conectar A13. |
+| **Territorio de la rifa:** `GET\|PUT /admin/rifas/{codigo}/territorio` (`nacional` o `departamental` con códigos DANE; permiso `autorizaciones.tramitar`). Sin registro, la rifa es nacional (supuesto). | P | Registrarlo en A5 cuando la autorización sea local. |
+| **Preguntas por moderación:** `POST\|DELETE /admin/preguntas/{codigo}/ocultamiento` (permiso `reportes.sancionar`, lista `ocultar_pregunta`). | P | Conectar en A14. |
+| **Motivos nuevos** (`GET /admin/motivos`): `retiro_video` (4, detalle de 20) y `ocultar_pregunta` (5, detalle de 10). | P | Leerlas de aquí. |
+| **Parámetros nuevos** (`GET /parametros`, todos «supuesto»): pesos del feed `soc_feed_peso_intereses` (40), `_seguido` (30), `_sorteo` (20), `_novedad` (10); plazos `soc_feed_sorteo_dias_pleno` (7), `soc_feed_sorteo_dias_cero` (60), `soc_feed_novedad_horas_pleno` (24), `soc_feed_novedad_dias_cero` (14); `soc_video_duracion_minima` (15), `soc_video_duracion_maxima` (60), `soc_video_revision_horas` (24), `soc_video_deshacer_segundos` (10), `soc_video_toma_minutos` (30), `soc_atribucion_horas` (24), `soc_preguntas_por_hora` (10), `soc_escasez_umbral_pb` (1000). | P | Se cambian desde A11 con doble aprobación. |
+
+## 01/12/2026 · Módulo «soporte_control» integrado (C16, R18, A9, A11, A12)
+
+Todo es **aditivo en la forma**: 37 rutas nuevas, ninguna existente cambia de forma. **Dos cambios de comportamiento**
+(marcados ⚠): el bloqueo de cuenta de A9 ahora tiene efecto en todo Clover y la bitácora ya se exporta en PDF. Las
+respuestas de las rutas nuevas no tienen `response_model` (el OpenAPI documenta entradas y errores); la forma está en
+`backend/app/modulos/soporte_control/ENTREGA.md` e `INTEGRAR.md`.
+
+### Compradores y rifadores (C16, R18)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **C16 reclamos:** `GET /cuenta/reclamos/tipos` (6 tipos, plazo en días hábiles y límites), `POST /cuenta/reclamos` (tipo, qué pasó de 20 a 1.000 caracteres, rifa, referencia, hasta 3 adjuntos `ARC-…` con el propósito nuevo `adjunto_reclamo`: PDF, JPG o PNG hasta 10 MB) → número «REC-2026-0047» y «respuesta antes del»; `GET /cuenta/reclamos` (paginado), `GET /cuenta/reclamos/{numero}` (hilo sin notas internas), `POST …/{numero}/mensajes`, `POST …/{numero}/cierre`. Plazo: 15 días hábiles sin festivos (parámetro `sop_plazo_respuesta_reclamo_dias_habiles`). | CW, CM | Conectar C16 a estas rutas. Subir adjuntos antes con `POST /archivos` (`proposito=adjunto_reclamo`). |
+| **R18 soporte:** las mismas rutas bajo `/rifador/soporte` (tipos propios; «Liquidación o desembolso» va a Finanzas; casos «SP-0003»). Exige el rol rifador. | RW, RM | Conectar R18. |
+| ⚠ **Cuenta bloqueada en A9:** una cuenta con bloqueo vigente recibe `403 CUENTA_BLOQUEADA_POR_REVISION` («Tu cuenta está bloqueada mientras revisamos un caso…», `detalles.motivo = "cuenta_bloqueada"`) al pedir código (`POST /acceso/codigos`), al ingresar (`POST /acceso/sesiones`), en **cualquier ruta con sesión** (la sesión abierta deja de servir mientras dure el bloqueo) y al pagar una reserva. En rutas con sesión opcional (ver números, reservar sin cuenta) cuenta como visitante. Al levantarse el bloqueo, la misma sesión vuelve a servir. Es distinto de `423 CUENTA_BLOQUEADA` (bloqueo temporal del panel por contraseñas fallidas). **Hoy una cuenta bloqueada tampoco puede abrir un reclamo desde la app** (no entra). | CW, CM, RW, RM | Ante ese 403, mostrar el mensaje y no reintentar; no borrar la sesión a ciegas (puede volver a servir). |
+
+### Panel (A9, A10, A11, A12)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **A9 casos:** `GET /admin/casos/resumen`, `GET /admin/casos?pestana=soporte\|alertas\|chats&segmento=&mios=&rifa=&responsable=&q=`, `GET /admin/casos/{codigo}` (caso: «lo que encontramos», hilo, historial; alerta: explicación, evidencia, cuentas), `POST /admin/casos` (lista `abrir_caso`), `POST …/{codigo}/asignacion`, `…/mensajes` (respuesta o nota interna), `…/escalamiento` (lista nueva `sop_escalar_caso`), `…/resolucion` (con acción o sin acción, lista `cerrar_sin_accion`). Permisos `reclamos.ver` / `reclamos.resolver`; la autoridad no ve A9 (`403 SIN_PERMISO`). | P | Conectar A9 en lugar de los datos de ejemplo. |
+| **A9 fraude y bloqueos:** `POST /admin/fraude/evaluaciones` (seis reglas que **solo abren alertas**), `POST /admin/casos/{codigo}/decision` (alerta: descartar, bloquear cuentas o escalar; chat: mantener o levantar), `GET /admin/bloqueos`, `POST /admin/usuarios/{codigo}/bloqueo` (lista `bloquear_cuenta`, permiso `reclamos.bloquear`; cuentas del equipo → `409 CUENTA_DEL_EQUIPO`) y `POST /admin/usuarios/{codigo}/bloqueo/levantamiento` (lista `levantar_bloqueo_cuenta`; es el «Deshacer»). ⚠ Desde hoy el bloqueo sí impide entrar y comprar (ver arriba). | P | Conectar. El texto «nada se bloquea sin decisión humana» sigue siendo cierto: solo una persona bloquea. |
+| ⚠ **A10 bitácora en PDF:** `POST /admin/bitacora/exportaciones` con `formato: "pdf"` → `application/pdf` con marca de agua y huella (antes `422 FORMATO_NO_DISPONIBLE`); deja «bitacora.exportada» y la exportación `EX-…`. Otro formato sigue en 422. | P | Habilitar el botón PDF de A10. |
+| **A11 escritura:** `GET /admin/configuracion` (loterías y tamaños con rifas abiertas, parámetros, categorías, matriz, equipo, pendientes y programados), `POST /admin/configuracion/cambios` (sección `parametro`, `loteria`, `tamano`, `categoria`, `permiso` o `rol_persona`; `vigente_desde`; motivo) → aprobación `DA-…` pendiente con acciones nuevas `configuracion.parametro`, `.loteria`, `.tamano`, `.categoria`, `.permiso`, `.rol_persona`; `GET /admin/configuracion/historial`. Nada rige hasta que **otra** persona con `configuracion.aprobar` aprueba por `/admin/aprobaciones/{id}/aprobacion` (`409 MISMA_PERSONA`, `CAMBIO_ENTRE_TANTO`). La acción vieja `configuracion.cambiar_parametro` sigue igual. Lista nueva `sop_rechazo_configuracion`. | P | Conectar A11. |
+| **A12 fiscalización:** `GET /fiscalizacion/resumen`, `/fiscalizacion/rifas`, `/ventas`, `/resultados`, `/derechos` (filtros `desde, hasta, loteria, estado, rifador, q` y `totales_pagina`), `GET /fiscalizacion/rifas/{codigo}` (ficha), `GET …/{codigo}/acta.pdf`, `POST /fiscalizacion/exportaciones` (PDF o CSV con marca de agua y huella; también la bitácora en PDF), `GET /fiscalizacion/exportaciones`. Solo rifas radicadas y datos mínimos (ningún dato de compradores). Toda escritura del fiscalizador → `403 SOLO_LECTURA`. | P | Quitar los datos de ejemplo de las pestañas de A12. |
+| **Motivos:** «Otro motivo» (`otro`, detalle obligatorio de 10) en `bloquear_cuenta`, `cerrar_sin_accion`, `configuracion`, `descartar_alerta`, `levantar_bloqueo_chat` y `levantar_bloqueo_cuenta` (BRECHAS del panel §0.3; antes `MOTIVO_DESCONOCIDO`). `configuracion` pasa de 6 a 7 opciones. | P | Leer las listas de `GET /admin/motivos`. |
+| Parámetros nuevos (`GET /parametros`, todos «supuesto»): `sop_plazo_respuesta_reclamo_dias_habiles` (15), `sop_plazo_interno_caso_dias_habiles` (2), `sop_plazo_alerta_dias_habiles` (2), `sop_regla_reservas_vencidas`, `sop_regla_pagos_rechazados`, `sop_regla_compra_masiva`, `sop_exportacion_meses_maximo` (12). | P | Leerlos de aquí; se cambian desde A11 con doble aprobación. |
+
+## 01/12/2026 · Registro del jugador (Coljuegos 2025 §3.3.2.1), ubicación de la compra y sesión única
+
+Base legal: Coljuegos, *Requerimientos técnicos* de rifas, abril de 2025, §3.3.2.1 (pp. 30–34). Todo es aditivo en la
+forma; **dos reglas nuevas cambian el comportamiento** (marcadas ⚠).
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Municipios DIVIPOLA del DANE** (1.122, fuente oficial datos.gov.co, actualizada el 24/01/2025): `GET /municipios?q=&departamento=` (paginado, busca sin tildes), `GET /municipios/departamentos`, `GET /municipios/{codigo}`. | CW, CM | Selectores de municipio y departamento con estos datos. |
+| `GET /municipios/ubicacion?latitud=&longitud=` → `{municipio, metodo, en_colombia, distancia_km, aproximado}`, resuelto dentro del backend. Hoy `metodo = "cabecera_mas_cercana"` (aproximado: cerca de un límite puede dar el vecino y `en_colombia` sale `null`); cuando se carguen los límites del MGN del DANE, `limite_oficial`. | CW, CM | Proponer el municipio desde la ubicación y que la persona lo confirme (mandarlo en `confirmados`). |
+| **Registro del jugador:** `GET /cuenta/jugador` → `{registrado, datos, origenes, faltan, confirmado_en, vence_actualizacion, requiere_actualizacion, dias_para_actualizar, correo_cuenta, puede_comprar}`. Campos: tipo y número de documento, primer y segundo nombre, primer y segundo apellido, género (`femenino`, `masculino`, `otro`), fecha y lugar de nacimiento (municipio DANE o país), fecha y lugar de expedición, vencimiento (CE y PPT), correo (el de la cuenta por omisión), celular y municipio de ubicación (DANE). `origenes[campo].origen`: `documento` (leído y confirmado), `confirmado` (propuesto por Clover y aceptado) o `manual`. El número de documento solo sale con los últimos 4 dígitos. | CW, CM | Pantalla de registro antes de la primera compra (C5). |
+| **Escanear el documento:** subir una o dos fotos con `POST /archivos` (`proposito=documento_registro`), luego `POST /cuenta/jugador/lecturas {archivos: [ARC-…]}` → `{id, campos: [{campo, valor, confianza 0–100, fuente: codigo_barras · zona_lectura_mecanica · texto_impreso · no_leido}], se_borra_en}`. **No guarda nada como dato**: la persona revisa y confirma con `PUT /cuenta/jugador` (con `lectura_id`). Menor de 18 años → `422 MENOR_DE_EDAD` y no se guarda nada. Las fotos y lo leído se borran al confirmar o a los `documento_imagen_retencion_minutos` (30). En ensayo el lector es simulado (datos ficticios); el real está declarado y responde `503 LECTOR_NO_CONFIGURADO` («escribe tus datos a mano»). | CW, CM | Flujo: foto → campos prellenados con su confianza → confirmar. Mostrar `fuente` si ayuda («leído del código de barras»). |
+| `PUT /cuenta/jugador` guarda y confirma (lo que no venga se conserva); `POST /cuenta/jugador/confirmacion` = «mis datos siguen iguales» (renueva los 12 meses). Errores: `MENOR_DE_EDAD`, `DATO_INVALIDO` (`detalles.campo`), `DATO_REQUERIDO`, `DOCUMENTO_VENCIDO`, `DOCUMENTO_EN_USO`, `DOCUMENTO_DISTINTO`. Al guardar, nombres y documento de la cuenta quedan iguales a los del registro. | CW, CM | — |
+| ⚠ **Antes de la primera compra:** `POST /reservas/{id}/pagos` responde `422 DATOS_JUGADOR_INCOMPLETOS` (`detalles.faltan`, `pantalla: "registro_jugador"`) sin registro, y `409 DATOS_JUGADOR_POR_ACTUALIZAR` si pasaron `jugador_actualizacion_meses` (12) desde la última confirmación. Reservar sí se puede. **En la API del 8000 de ensayo (iPhone del usuario) esta regla está apagada por ahora** (`CLOVER_REGISTRO_JUGADOR_EXIGIDO=false`: la compra sigue y el pago queda marcado `sin_registro_jugador`) hasta que las apps de compradores tengan la pantalla; en producción no se puede apagar. | CW, CM | Llevar a la pantalla de registro con esos errores. Avisar a la integradora cuando esté, para encender la regla en el 8000. |
+| **Ubicación de la compra:** `POST /rifas/{codigo}/reservas` y `POST /reservas/{id}/pagos` aceptan `ubicacion: {latitud, longitud, precision_m?, capturada_en?}`. Se guarda con la hora del servidor y el municipio DANE. **Obligatoria en producción** (`422 UBICACION_REQUERIDA`); en ensayo, sin ella la compra sigue con la marca «sin ubicación». Hoy no se bloquea por territorio (D-13 en `docs/coljuegos/DUDAS.md`). | CW, CM | Pedir el permiso de ubicación al comprar y mandarla en los dos pasos. |
+| ⚠ **Sesión única:** un ingreso nuevo de las apps cierra las demás sesiones de app de esa persona (web y móvil, compradores y rifadores; el panel no). La sesión cerrada responde `401 SESION_REEMPLAZADA` «Abriste Clover en otro dispositivo…». Parámetro `sesion_unica` (ley). | Todas menos P | Ante ese 401, mostrar el mensaje y volver a ingresar. |
+| Parámetros nuevos (`GET /parametros`), fuente «ley» con referencia a §3.3.2.1: `registro_jugador_antes_de_comprar`, `jugador_actualizacion_meses` (12), `sesion_unica`, `ubicacion_compra_requerida`; `edad_minima` pasa de «supuesto» a «ley» (p. 33). Supuestos: `documento_imagen_retencion_minutos` (30), `ubicacion_distancia_maxima_km` (120). | Todas | Leerlos de aquí. |
+
+## 01/12/2026 · Piloto cerrado: API en internet (infra/PEDIDOS.md §A) y módulo `piloto` integrado
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **API en internet** = correo real, almacén S3 o `CLOVER_EN_INTERNET=true`. Ahí: `/ensayo/buzon` → 404; el resto de `/ensayo/*` pide sesión con el permiso nuevo `ensayo.herramientas` (401/403); `/docs` y `/openapi.json` apagados; al panel solo con contraseña y código (`POST /acceso/sesiones` con `app: "panel"` → `403 INGRESO_CON_CONTRASENA`). En este equipo nada de eso cambia. | Todas | En el piloto, leer el código del correo real, no del buzón. |
+| **Pasarela simulada en el piloto (D1-a):** aprueba sola cada pago a los `pasarela_simulada_aprobacion_segundos` (5); `GET /pagos/{referencia}` ya lo devuelve aprobado; el comprador no puede decidir el resultado (`403`). En local y en el 8000 de ensayo, la pasarela manual sigue igual (los tres finales). | CW, CM, RW, RM | En el piloto, mostrar «Pago de ensayo aprobado automáticamente» y consultar el estado (pedidos W1, M1). |
+| `GET /entorno` trae `ingreso_celular` (false con correo real: no hay SMS). Pedir código por celular en ese caso → `422 INGRESO_SOLO_CORREO` sin crear código. | CW, CM, RW, RM | Esconder la opción de celular si es `false`. |
+| Cabeceras de seguridad en toda respuesta (nosniff, sin marcos, sin referer, CSP, HSTS fuera de local) y `Cache-Control: no-store` en `/acceso`, `/cuenta`, `/usuarios`, `/admin`. Cuerpos de más de 1 MB → `413 CUERPO_DEMASIADO_GRANDE` (salvo `POST /archivos`). | Todas | Nada. |
+| Rutas del módulo `piloto`: `GET /piloto/consentimiento`, `POST /piloto/consentimientos`, `GET /cuenta/consentimientos`, `POST /cuenta/consentimientos/retiro`; panel `GET/POST /admin/piloto/invitados`, `POST /admin/piloto/invitados/retiro`, `GET /admin/piloto/envios`, `POST /admin/piloto/consentimientos/consulta`. Detalle en `infra/ENTREGA.md`. | CW, CM, RW, RM, P | Autorización de datos antes del código (W1-b, W2-b, M1, M2). |
+
+## 01/12/2026 · Módulo «dinero y entrega» integrado (C12–C14, R16, R17, A7, A8)
+
+Todo es **aditivo**: 51 rutas nuevas (54 operaciones). Las salidas todavía no tienen `response_model`: el OpenAPI
+documenta entradas y errores, no la forma de la respuesta; la forma está abajo y en
+`backend/app/modulos/dinero_entrega/ENTREGA.md`. Errores nuevos en `ERRORES.md`.
+
+### Compradores · ganador (C12, C13, C14)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /premios` (mis premios por reclamar o entregados) y `GET /premios/{boleto_id}`: premio con `pasos` (identidad, entrega, declaración: `pendiente`, `en_revision`, `hecho`, `rechazado`), `plazo`, `fechas`, `entrega`, `declaracion`, motivo del rechazo y `variante` (`inicial`, `revision`, `rechazado`, `propuesta`, `coordinar`, `declaracion`, `completo`, `vencido`). Sigue el tipo `Reclamo` de `packages/datos-compradores`. | CW, CM | Conectar C12–C14 a estas rutas en lugar de los datos de ejemplo. |
+| `POST /premios/{boleto_id}/verificacion` (C13): fotos de identidad subidas antes con `POST /archivos` (`proposito=identidad`) y enviadas como referencias `ARC-…`; o «en persona» sin biometría. | CW, CM | Subir primero, mandar referencias. |
+| `POST /premios/{boleto_id}/entrega/aceptacion` (con dirección opcional), `/entrega/contrapropuesta` (fecha, franja, comentario ≤ 200), `PUT /premios/{boleto_id}/declaracion` (`ARC-…`, propósito `declaracion_jurada`), `POST /premios/{boleto_id}/recibido` («Lo recibí», irreversible). | CW, CM | Las franjas válidas vienen del parámetro `entrega_franjas`. |
+
+### Rifador (R16, R17)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /rifador/rifas/{codigo}/entrega` y `POST …/entrega/propuesta`, `…/entrega/aceptacion`, `…/entrega/acta`, `PUT …/entrega/declaracion-ganador`. Estados visibles «Por coordinar», «Pendiente de validación», «Validada», con `paso` y `subestado` (`pendiente`, `propuesta_enviada`, `contrapropuesta`, `confirmada`, `con_observaciones`, `esperando_validacion`, `validada`). Si al acta le falta algo, el error lista cada dato. | RW, RM | Conectar R16. Las fotos del acta usan los propósitos nuevos `acta_entrega` y `foto_entrega`. |
+| `GET /rifador/rifas/{codigo}/desembolso` (R17): línea Entrega registrada → En revisión → Aprobado → Transferido, descuentos (contracargos), «Pago devuelto» y comprobante `LQ-…`. | RW, RM | Usar esta ruta para el estado del desembolso. **Ojo:** `GET /rifador/rifas/{codigo}/liquidacion` sigue diciendo `estado_desembolso = espera_entrega` aunque ya se haya transferido, y R15 sigue mostrando la verificación del ganador como «pendiente»: la verdad está en `/desembolso` y `/entrega`. |
+
+### Panel (A6, A7, A8)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **A8:** `GET /admin/entregas` (pestañas, vencidas primero, filtros) y `GET /admin/entregas/{codigo}`; `POST …/cierre`, `…/correccion`, `…/incumplimiento`, `…/pausa`, `…/reanudacion`, `…/verificacion/decision` (revisión manual del ganador, permiso `perfiles.decidir`). Cerrar pasa la rifa a «Premio entregado» y libera el desembolso. | P | Conectar A8. |
+| **A7:** `GET /admin/finanzas/resumen`; desembolsos (`/admin/finanzas/desembolsos…`: detalle, solicitud, aprobación, retención); conciliación (`/admin/finanzas/cortes`, `/admin/finanzas/conciliacion…`, partidas y cierre); devoluciones (`/admin/finanzas/devoluciones…`: aprobación, retención, reintento); contracargos (`/admin/finanzas/contracargos…`: respuesta, aceptación); `GET /admin/finanzas/libro?rifa=` (saldos y si cuadra). Forma de `apps/panel/src/datos/tipos/dinero.ts` en `snake_case`. Estados extra: desembolso `en_transferencia` y `devuelto_banco`; devolución `en_pago`, `fallida`, `anulada`; contracargo `ganado` y `perdido`. Las acciones traen `true` o `{razon, …}`. | P | Conectar A7. Desembolsos sobre el umbral piden la segunda aprobación en `/admin/aprobaciones` (acción `desembolso.aprobar_mayor`); las devoluciones siempre (acción de devolución). |
+| **A6 · ganador no vendido:** `GET /admin/rifas/{codigo}/ganador-no-vendido` y `POST …/resolucion`. Con la regla «devolver a los compradores», la rifa pasa a **«Cancelada»** y se abre la devolución. «Sortear de nuevo» decidido desde el panel responde `503 MODULO_NO_DISPONIBLE` por ahora (con la regla automática vigente sí funciona). | P | Mostrar la decisión; tratar el 503 como «todavía no disponible». |
+| **Motivos:** las listas de dinero traen **«Otro motivo»** (`otro`, detalle obligatorio) y en `aprobar_desembolso` el motivo «Entrega cerrada y conciliación sin diferencias» ya no exige detalle (BRECHAS del panel §44). | P | Leer las listas de `GET /admin/motivos`. |
+| **Avisos externos:** `POST /dinero/avisos/banco` y `/dinero/avisos/pasarela`, firmados (cabecera `X-Firma`) e idempotentes. Simuladores de ensayo: `/ensayo/banco/…`, `/ensayo/pasarela/devoluciones/…`, `/ensayo/pasarela/contracargos…`, `/ensayo/pasarela/corte` (no existen en producción). | — | Solo para pruebas. |
+
+### Núcleo (para todas)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| Una rifa **en venta, con ventas cerradas o con ganador no vendido** ahora puede quedar **«Cancelada»** (devolución a compradores). | Todas | Mostrar «Cancelada» también en esos casos (antes solo salía desde borrador). |
+| Un boleto puede quedar **«anulado»** por contracargo aceptado, devolución pagada o boleto sin pago; un pago puede quedar **«devuelto»**. Un boleto anulado no participa ni gana. | CW, CM, P | Mostrar esos estados si aparecen. |
+
 ## 01/12/2026 · Preparación de la prioridad 3 (módulos)
 
 | Qué cambia | Apps | Qué hacer |

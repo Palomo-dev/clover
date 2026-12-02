@@ -55,8 +55,9 @@ MAQUINA_BOLETO = MaquinaEstados[EstadoBoleto](
     {
         EstadoBoleto.VIGENTE: [EstadoBoleto.GANADOR, EstadoBoleto.NO_GANADOR, EstadoBoleto.ANULADO],
         # Solo la corrección del resultado (doble aprobación, A6) devuelve un boleto a vigente para resolverlo de nuevo.
-        EstadoBoleto.GANADOR: [EstadoBoleto.VIGENTE],
-        EstadoBoleto.NO_GANADOR: [EstadoBoleto.VIGENTE],
+        # Contracargo aceptado o devolución pagada (dinero_entrega) también anulan un boleto ya resuelto.
+        EstadoBoleto.GANADOR: [EstadoBoleto.VIGENTE, EstadoBoleto.ANULADO],
+        EstadoBoleto.NO_GANADOR: [EstadoBoleto.VIGENTE, EstadoBoleto.ANULADO],
         EstadoBoleto.ANULADO: [],
     },
 )

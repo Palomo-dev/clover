@@ -5,17 +5,25 @@
  * Mesas: R16-1440 (en curso, por registrar), `?estado=pendiente` (por coordinar) y `?estado=validada`.
  * Al registrar: diálogo de confirmación y `registrarEntrega` con los archivos locales del acta
  * (nada se sube: los archivos se quedan en el navegador) → «Esperando validación».
+ * Coljuegos 2025: el acta y la declaración jurada van solo en PDF y las fotos como imagen (A-13, `validarArchivo` y
+ * `textoArchivosPermitidos` con su propósito); el plazo de entrega sale de `reglas.plazoEntregaDias` y el de la
+ * declaración jurada de `reglas.plazoDeclaracionDiasHabiles` (A-19). Sin fecha real del acta no hay cuenta regresiva.
  */
 import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
   formatearBoleto,
+  formatearCantidad,
   formatearFecha,
+  LIMITES_ARCHIVO,
   sumarDias,
   tamanoDe,
+  textoArchivosPermitidos,
+  validarArchivo,
   type Conversacion,
   type Entrega,
   type Liquidacion,
+  type PropositoArchivo,
   type ReglasRifa,
   type ResultadoSorteo,
   type Rifa,
@@ -27,7 +35,7 @@ import { Cargando, ErrorCarga } from '@/locales/estados';
 import { Icono } from '@/locales/icono';
 import { MarcoEscritorio } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { EtiquetaContorno, FranjaLegal, migasRifa, Paso, primerNombre, rutaConversacion, TituloConEtiqueta, useRifaId, type EstadoPaso } from './comunes';
+import { EtiquetaContorno, FranjaLegal, migasRifa, Paso, primerNombre, rutaConversacion, textoPlazoDeclaracion, TituloConEtiqueta, useRifaId, type EstadoPaso } from './comunes';
 import { ENTREGA_ESCENA, RESULTADO_ESCENA } from './datos-locales';
 
 interface DatosEntrega {
@@ -82,6 +90,8 @@ const ACTUAL: Record<Vista, number> = { pendiente: 0, curso: 1, esperando: 3, va
 
 function Pantalla({ d, inicial }: { d: DatosEntrega; inicial: Vista }) {
   const [vista, setVista] = useState<Vista>(inicial);
+  // Declaración jurada en PDF (A-19): se puede subir con el acta o después, dentro del plazo.
+  const [declaracionPdf, setDeclaracionPdf] = useState<Archivo | null>(null);
   const { rifa, resultado, entrega } = d;
   const ganador = resultado?.ganador;
   const nombre = ganador ? primerNombre(resultado?.ganadorEntrega?.nombreCompleto || ganador.nombre) : '';
@@ -105,8 +115,8 @@ function Pantalla({ d, inicial }: { d: DatosEntrega; inicial: Vista }) {
         <div className="w-reticula">
           <div className="w-c7 w-pila-5">
             {vista === 'pendiente' ? <Propuesta d={d} nombre={nombre} /> : null}
-            {vista === 'curso' ? <ActaEnCurso d={d} nombre={nombre} alRegistrar={() => setVista('esperando')} /> : null}
-            {vista === 'esperando' || vista === 'validada' ? <ActaLectura d={d} nombre={nombre} validada={vista === 'validada'} /> : null}
+            {vista === 'curso' ? <ActaEnCurso d={d} nombre={nombre} declaracionPdf={declaracionPdf} alCambiarDeclaracion={setDeclaracionPdf} alRegistrar={() => setVista('esperando')} /> : null}
+            {vista === 'esperando' || vista === 'validada' ? <ActaLectura d={d} nombre={nombre} validada={vista === 'validada'} declaracionPdf={declaracionPdf} alCambiarDeclaracion={setDeclaracionPdf} /> : null}
           </div>
           <div className="w-c5 w-pila-5">
             {pasos}
@@ -243,10 +253,12 @@ function Campo({ id, etiqueta, valor, alCambiar, error, ayuda, mono, icono, solo
 }
 
 function Propuesta({ d, nombre }: { d: DatosEntrega; nombre: string }) {
-  const { rifa, entrega, rifador, resultado } = d;
+  const { rifa, entrega, rifador, resultado, reglas } = d;
   // Con la API, `verificado` llega vacío mientras la identidad esté pendiente.
   const hoy = resultado?.ganador?.verificado || rifa.fechaSorteo;
-  const limite = sumarDias(rifa.fechaSorteo, 30);
+  // Plazo del rifador para entregar (A-02: no es el del ganador para reclamar), de `reglas.plazoEntregaDias`.
+  const diasEntrega = reglas.plazoEntregaDias;
+  const limite = diasEntrega !== undefined ? sumarDias(rifa.fechaSorteo, diasEntrega) : undefined;
   const [f, setF] = useState({
     fecha: entrega.fecha ? formatearFecha(entrega.fecha) : '',
     hora: ENTREGA_ESCENA.hora,
@@ -262,7 +274,7 @@ function Propuesta({ d, nombre }: { d: DatosEntrega; nombre: string }) {
     const e: typeof errores = {};
     const iso = aIso(f.fecha);
     if (!iso || iso < hoy) e.fecha = 'Elige una fecha a partir de hoy.';
-    else if (iso >= limite) e.fecha = `La fecha debe ser antes del ${formatearFecha(limite)}.`;
+    else if (limite && iso >= limite) e.fecha = `La fecha debe ser antes del ${formatearFecha(limite)}.`;
     if (f.lugar.trim().length < 10 || !f.lugar.includes(',')) e.lugar = 'Escribe la dirección completa, con ciudad.';
     if (!f.quien.trim()) e.quien = 'Escribe quién va a entregar el premio.';
     if (f.telefono.replace(/\D/g, '').length !== 10) e.telefono = 'Escribe un teléfono de 10 cifras.';
@@ -302,9 +314,11 @@ function Propuesta({ d, nombre }: { d: DatosEntrega; nombre: string }) {
             icono="fecha"
             soloLectura={enviada}
             ayuda={
-              <>
-                Debe ser antes del <span className="w6-mono">{formatearFecha(limite)}</span>, <span className="w6-mono">30</span> días después del sorteo.
-              </>
+              limite && diasEntrega !== undefined ? (
+                <>
+                  Debe ser antes del <span className="w6-mono">{formatearFecha(limite)}</span>, <span className="w6-mono">{formatearCantidad(diasEntrega)}</span> {diasEntrega === 1 ? 'día' : 'días'} después del sorteo.
+                </>
+              ) : undefined
             }
           />
           <Campo id="r6-hora" etiqueta="Hora" valor={f.hora} alCambiar={cambiar('hora')} mono icono="reloj" soloLectura={enviada} />
@@ -359,17 +373,43 @@ function horaAhora(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function CasillaArchivo({ id, titulo, icono, archivo, fecha, pdf, error, alCambiar }: { id: string; titulo: string; icono: string; archivo: Archivo | null; fecha: string; pdf?: boolean; error?: string; alCambiar: (a: Archivo | null) => void }) {
+/** Tipos de `LIMITES_ARCHIVO` → valor de `accept`. Solo PDF da `application/pdf,.pdf` (A-13). */
+const ACEPTA: Record<string, string> = { PDF: 'application/pdf,.pdf', JPG: 'image/jpeg', PNG: 'image/png', WEBP: 'image/webp' };
+
+function aceptaDe(proposito: PropositoArchivo): string {
+  return LIMITES_ARCHIVO[proposito].tipos.map((t) => ACEPTA[t] ?? '').filter(Boolean).join(',');
+}
+
+function esSoloPdf(proposito: PropositoArchivo): boolean {
+  return LIMITES_ARCHIVO[proposito].tipos.every((t) => t === 'PDF');
+}
+
+function CasillaArchivo({ id, titulo, icono, proposito, archivo, fecha, error, alCambiar }: { id: string; titulo: string; icono: string; proposito: PropositoArchivo; archivo: Archivo | null; fecha: string; error?: string; alCambiar: (a: Archivo | null) => void }) {
   const entrada = useRef<HTMLInputElement>(null);
+  const pdf = esSoloPdf(proposito);
+  // Error de la revisión previa (`validarArchivo`, los mismos mensajes de la API): manda sobre el del formulario.
+  const [errorArchivo, setErrorArchivo] = useState('');
   const elegir = (f: File | undefined) => {
-    if (f) alCambiar({ nombre: f.name, peso: pesoLegible(f.size), hora: horaAhora() });
+    if (!f) return;
+    const problema = validarArchivo(proposito, { nombre: f.name, tipo: f.type, tamano: f.size });
+    if (problema) {
+      setErrorArchivo(problema.mensaje);
+      if (entrada.current) entrada.current.value = '';
+      return;
+    }
+    setErrorArchivo('');
+    alCambiar({ nombre: f.name, peso: pesoLegible(f.size), hora: horaAhora() });
   };
+  const mensaje = errorArchivo || error;
   return (
     <div className="w6-foto">
       <p className="w6-foto__titulo" id={`${id}-titulo`}>
         {titulo}
       </p>
-      <input ref={entrada} id={id} type="file" accept={pdf ? 'application/pdf,image/jpeg,image/png' : 'image/jpeg,image/png'} hidden onChange={(e) => elegir(e.target.files?.[0])} />
+      <p className="w6-pie" id={`${id}-ayuda`}>
+        {textoArchivosPermitidos(proposito)}
+      </p>
+      <input ref={entrada} id={id} type="file" accept={aceptaDe(proposito)} hidden aria-label={titulo} aria-describedby={`${id}-ayuda`} onChange={(e) => elegir(e.target.files?.[0])} />
       {archivo ? (
         <>
           {pdf || !archivo.celular ? (
@@ -401,7 +441,7 @@ function CasillaArchivo({ id, titulo, icono, archivo, fecha, pdf, error, alCambi
         </>
       ) : (
         <div
-          className={`w6-foto__mini r6-carga${error ? ' r6-carga--error' : ''}`}
+          className={`w6-foto__mini r6-carga${mensaje ? ' r6-carga--error' : ''}`}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -425,13 +465,24 @@ function CasillaArchivo({ id, titulo, icono, archivo, fecha, pdf, error, alCambi
           </button>
         </div>
       )}
-      {error ? (
+      {mensaje ? (
         <span className="cl-campo__error" role="alert">
           <Icono nombre="alerta" tamano={16} />
-          {error}
+          {mensaje}
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** «Tienes 5 días hábiles después del acta para subir la declaración jurada en PDF.» (A-19), si el plazo viene. */
+function PlazoDeclaracion({ reglas }: { reglas: ReglasRifa }) {
+  const plazo = textoPlazoDeclaracion(reglas);
+  if (!plazo) return null;
+  return (
+    <p className="w6-pie">
+      Tienes <span className="w6-mono">{plazo}</span> después del acta para subir la declaración jurada en PDF.
+    </p>
   );
 }
 
@@ -498,7 +549,7 @@ function declaracionTexto(d: DatosEntrega, fecha: string, escena: boolean): Reac
   );
 }
 
-function ActaEnCurso({ d, nombre, alRegistrar }: { d: DatosEntrega; nombre: string; alRegistrar: () => void }) {
+function ActaEnCurso({ d, nombre, declaracionPdf, alCambiarDeclaracion, alRegistrar }: { d: DatosEntrega; nombre: string; declaracionPdf: Archivo | null; alCambiarDeclaracion: (a: Archivo | null) => void; alRegistrar: () => void }) {
   const repo = useRepositorio();
   const uid = useId();
   const { rifa, entrega, rifador } = d;
@@ -526,7 +577,8 @@ function ActaEnCurso({ d, nombre, alRegistrar }: { d: DatosEntrega; nombre: stri
   const registrar = async () => {
     setEnviando(true);
     const archivos = [premio, conGanador, tarjeta].filter((a): a is Archivo => Boolean(a)).map((a) => a.nombre);
-    await repo.registrarEntrega(rifa.id, { fecha: entrega.fecha ?? '', lugar: entrega.lugar ?? '', acta: archivos.join(' · '), declaracion: `Firmada por ${rep}` });
+    const declaracion = declaracionPdf ? `Firmada por ${rep} · ${declaracionPdf.nombre}` : `Firmada por ${rep}`;
+    await repo.registrarEntrega(rifa.id, { fecha: entrega.fecha ?? '', lugar: entrega.lugar ?? '', acta: archivos.join(' · '), declaracion });
     setEnviando(false);
     setConfirmar(false);
     alRegistrar();
@@ -573,9 +625,9 @@ function ActaEnCurso({ d, nombre, alRegistrar }: { d: DatosEntrega; nombre: stri
           Fotos
         </h3>
         <div className="w6-fotos">
-          <CasillaArchivo id={`${uid}-premio`} titulo="Foto del premio entregado" icono="premio" archivo={premio} fecha={fecha} error={errores.premio} alCambiar={setPremio} />
-          {fotos ? <CasillaArchivo id={`${uid}-ganador`} titulo="Foto de la entrega con el ganador" icono="usuarios" archivo={conGanador} fecha={fecha} alCambiar={setConGanador} /> : <div />}
-          <CasillaArchivo id={`${uid}-tarjeta`} titulo={`Tarjeta de propiedad o trámite de matrícula a nombre de ${nombre}`} icono="documento" archivo={tarjeta} fecha={fecha} pdf error={errores.tarjeta} alCambiar={setTarjeta} />
+          <CasillaArchivo id={`${uid}-premio`} titulo="Foto del premio entregado" icono="premio" proposito="foto_entrega" archivo={premio} fecha={fecha} error={errores.premio} alCambiar={setPremio} />
+          {fotos ? <CasillaArchivo id={`${uid}-ganador`} titulo="Foto de la entrega con el ganador" icono="usuarios" proposito="foto_entrega" archivo={conGanador} fecha={fecha} alCambiar={setConGanador} /> : <div />}
+          <CasillaArchivo id={`${uid}-tarjeta`} titulo={`Tarjeta de propiedad o trámite de matrícula a nombre de ${nombre}`} icono="documento" proposito="acta_entrega" archivo={tarjeta} fecha={fecha} error={errores.tarjeta} alCambiar={setTarjeta} />
         </div>
 
         <h3 style={{ margin: '24px 0 4px', fontSize: 16, lineHeight: '24px', fontWeight: 600 }}>Firmas</h3>
@@ -600,6 +652,10 @@ function ActaEnCurso({ d, nombre, alRegistrar }: { d: DatosEntrega; nombre: stri
             {errores.declaro}
           </span>
         ) : null}
+        <div className="w6-fotos">
+          <CasillaArchivo id={`${uid}-declaracion`} titulo="Declaración jurada firmada" icono="documento" proposito="declaracion_jurada" archivo={declaracionPdf} fecha={fecha} alCambiar={alCambiarDeclaracion} />
+        </div>
+        <PlazoDeclaracion reglas={d.reglas} />
         <div className="w6-datos__fila" style={{ borderTop: '1px solid var(--cl-linea)', borderBottom: 0 }}>
           <span>Declaración jurada de {nombre}</span>
           <span>
@@ -634,8 +690,11 @@ function ActaEnCurso({ d, nombre, alRegistrar }: { d: DatosEntrega; nombre: stri
 
 // ---------------------------------------------------------------- Estados 3 y 4 · en lectura
 
-function ActaLectura({ d, nombre, validada }: { d: DatosEntrega; nombre: string; validada: boolean }) {
+function ActaLectura({ d, nombre, validada, declaracionPdf, alCambiarDeclaracion }: { d: DatosEntrega; nombre: string; validada: boolean; declaracionPdf: Archivo | null; alCambiarDeclaracion: (a: Archivo | null) => void }) {
+  const uid = useId();
   const fecha = d.entrega.fecha ? formatearFecha(d.entrega.fecha) : '';
+  // A-19: si la declaración jurada en PDF aún no está, se sube aquí dentro del plazo.
+  const faltaDeclaracion = !validada && !declaracionPdf && !d.entrega.declaracion;
   const rep = d.rifador.representante?.nombre ?? d.rifador.nombre;
   const aprobado = d.liquidacion?.linea.find((l) => l.estado === 'Aprobado')?.fecha;
   const [perfil, setPerfil] = useState(true);
@@ -728,8 +787,23 @@ function ActaLectura({ d, nombre, validada }: { d: DatosEntrega; nombre: string;
               Recibida {fecha} · {ENTREGA_ESCENA.declaracionGanador}
             </span>
           </div>
+          {declaracionPdf ? (
+            <div className="w6-datos__fila">
+              <span>Declaración jurada en PDF</span>
+              <span className="w6-texto">{declaracionPdf.nombre}</span>
+            </div>
+          ) : null}
         </div>
       </section>
+      {faltaDeclaracion ? (
+        <section className="w6-tarjeta w-pila-3" aria-label="Declaración jurada en PDF">
+          <h2 className="w6-h3">Declaración jurada en PDF</h2>
+          <PlazoDeclaracion reglas={d.reglas} />
+          <div className="w6-fotos">
+            <CasillaArchivo id={`${uid}-declaracion`} titulo="Declaración jurada firmada" icono="documento" proposito="declaracion_jurada" archivo={declaracionPdf} fecha={fecha} alCambiar={alCambiarDeclaracion} />
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

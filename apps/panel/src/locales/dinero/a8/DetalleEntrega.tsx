@@ -17,6 +17,7 @@ import { nombrePersona } from "../piezas";
 import { DialogoDinero } from "../DialogoDinero";
 import { ConMono, conPunto, EtiquetaG2, fechaDia, HistorialG2, Seccion, SugerenciaG2 } from "./piezas";
 import { RevisionEntrega } from "./RevisionEntrega";
+import { AvisoDeclaracionVencida, CodigoVerificacion, DatosJugador, EstadoPremioDato, PlazoDeclaracionLinea } from "./coljuegos";
 
 const RUTA = "/entregas";
 
@@ -166,7 +167,21 @@ function Ganador({ d, equipo }: { d: TDetalle; equipo: Persona[] }) {
             </div>
           </>
         )}
+        {d.codigo && (
+          <div>
+            <dt>Código de verificación</dt>
+            <dd>
+              <CodigoVerificacion codigo={d.codigo} />
+            </dd>
+          </div>
+        )}
       </dl>
+      {g?.datos && (
+        <>
+          <h4 className="cl-cuerpo-fuerte">Datos del jugador</h4>
+          <DatosJugador datos={g.datos} />
+        </>
+      )}
       {d.reclamo && (
         <p className="px-g2-cita">
           <span className="cl-mono">
@@ -207,6 +222,14 @@ function Premio({ d }: { d: TDetalle }) {
             <dd className="cl-dato">{p.serial.valor}</dd>
           </div>
         )}
+        {d.estadoPremio && (
+          <div>
+            <dt>Estado del premio</dt>
+            <dd>
+              <EstadoPremioDato estado={d.estadoPremio} {...(d.prescribe ? { prescribe: d.prescribe } : {})} />
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Póliza</dt>
           <dd>
@@ -221,6 +244,7 @@ function Premio({ d }: { d: TDetalle }) {
 function Seguimiento({ d }: { d: TDetalle }) {
   return (
     <Seccion titulo="Seguimiento">
+      {d.plazoDeclaracion && <PlazoDeclaracionLinea plazo={d.plazoDeclaracion} />}
       <ol className="cl-pasos px-g2-pasos-negros">
         {d.seguimiento.map((s, i) => {
           const observacion = !s.hecho && d.estado === "vencida" && i < d.seguimiento.length - 1;
@@ -309,6 +333,7 @@ export function DetalleEntrega({
 
       <div className="cl-detalle__cuerpo">
         <AvisoEstado d={d} />
+        {d.plazoDeclaracion && <AvisoDeclaracionVencida plazo={d.plazoDeclaracion} />}
         {vencida && d.sugerencia && <SugerenciaG2 sugerencia={d.sugerencia} />}
         <Ganador d={d} equipo={equipo} />
         {!vencida && d.sugerencia && <SugerenciaG2 sugerencia={d.sugerencia} />}

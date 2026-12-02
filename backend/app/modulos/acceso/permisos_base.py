@@ -104,6 +104,8 @@ PERMISOS_POR_ROL: dict[str, list[str]] = {
             "configuracion.aprobar",
             "fiscalizacion.ver",
             "ensayo.reloj",
+            # Herramientas de ensayo cuando la API está en internet (pedido N1 del piloto).
+            "ensayo.herramientas",
         ],
     ),
     "fiscalizacion": ["fiscalizacion.ver", "fiscalizacion.exportar"],

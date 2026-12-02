@@ -128,7 +128,11 @@ def test_tamanos_por_validar_solo_fuera_de_produccion(db, monkeypatch):
 
     assert catalogo.tamano_para_crear(db, 100_000).estado == "por_validar"
     prod = config.Settings(
-        entorno="produccion", modo_operador="aliado", pasarela_secreto="x" * 32, secreto_app="y" * 32
+        entorno="produccion",
+        modo_operador="aliado",
+        pasarela_secreto="x" * 32,
+        secreto_app="y" * 32,
+        banco_secreto="z" * 32,
     )
     monkeypatch.setattr(catalogo, "obtener_settings", lambda: prod)
     with pytest.raises(Exception, match=r"100, 1\.000 o|100, 1\.000, 10\.000"):

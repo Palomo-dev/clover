@@ -523,6 +523,18 @@ class TramitePanel(BaseModel):
     creado_en: datetime
 
 
+class SugerenciaPanel(BaseModel):
+    """«Sugerencia del asistente» (proveedor `riesgo_rifas`, dueño: asistente). Nunca decide: sugiere."""
+
+    accion: str = Field(description="Código de la acción sugerida: revisar_primero, revisar_con_cuidado o sin_alertas")
+    motivo: str
+    confianza: int = Field(ge=0, le=100)
+    senales: list[str] = []
+    modelo: str | None = None
+    cuando: datetime | None = None
+    pie: str | None = None
+
+
 class RifaPanelDetalle(BaseModel):
     """A4 y A5: todo para revisar y radicar."""
 
@@ -542,6 +554,9 @@ class RifaPanelDetalle(BaseModel):
     rifador: RifadorPanel | None
     chequeo: list[ReglaChequeo]
     chequeo_resumen: str
+    sugerencia: SugerenciaPanel | None = Field(
+        default=None, description="Sugerencia del asistente (riesgo_rifas). null si el asistente no está activo."
+    )
     observaciones: str | None
     radicado: str | None
     numero_autorizacion: str | None

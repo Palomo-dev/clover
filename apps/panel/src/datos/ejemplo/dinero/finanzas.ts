@@ -20,7 +20,7 @@ import { info, INFO_RIFAS } from "./datos";
 import type { ConciliacionInterna, DesembolsoInterno, DevolucionInterna, EstadoDinero, PartidaInterna } from "./estado";
 import { COLA_CONCILIACION } from "./estado";
 import {
-  archivo, bloqueoPorSesion, coincide, csv, exigirMotivo, exigirMotivoAprobacion, exito, falla, fechaDe, historialDe, ms,
+  archivo, bloqueoPorSesion, cargosDerechos, coincide, csv, exigirMotivo, exigirMotivoAprobacion, exito, falla, fechaDe, historialDe, ms,
   NO_ENCONTRADO, paginar, persona, registrar, resultadoDe, rifaBreve, sumarDias, sumarDiasHabiles, usuarioBreve,
 } from "./util";
 import { sincronizarResultados } from "./estado";
@@ -72,7 +72,9 @@ export function liquidacion(ctx: Contexto, est: EstadoDinero, id: IdRifa): Liqui
     .reduce((t, d) => t + d.destinatarios.reduce((s, x) => s + x.valor, 0), 0);
   const i = INFO_RIFAS[id];
   const totalEmitido = r.boletos * r.precio;
-  const derechos: Liquidacion["derechos"] = { porcentaje: derechosPorcentaje, valor: Math.round((totalEmitido * derechosPorcentaje) / 100) };
+  const valorDerechos = Math.round((totalEmitido * derechosPorcentaje) / 100);
+  // A-21: gastos de administración y timbre sobre los derechos, con los porcentajes de los parámetros.
+  const derechos: Liquidacion["derechos"] = { porcentaje: derechosPorcentaje, valor: valorDerechos, cargos: cargosDerechos(ctx.parametros, valorDerechos) };
   if (i) {
     derechos.pagados = i.derechos.pagados;
     derechos.movimiento = i.derechos.movimiento;

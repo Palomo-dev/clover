@@ -39,7 +39,7 @@ describe("menú lateral contraíble", () => {
     render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="contraido" />);
     expect(screen.getByRole("link", { name: /Revisión de rifas/ }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /Perfiles/ }).textContent).toContain("23");
-    expect(screen.getAllByRole("link")).toHaveLength(15);
+    expect(screen.getAllByRole("link")).toHaveLength(17);
   });
 
   it("sin elección guardada, por debajo de 1440 queda contraído", () => {

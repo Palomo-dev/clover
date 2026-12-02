@@ -195,14 +195,21 @@ class Conversacion(Base):
         check_enum("tipo", TipoConversacion),
         check_enum("estado", EstadoConversacion),
         check_enum("entrada", EntradaGrupo),
-        Index("uq_msj_conversaciones_clave_par", "clave_par", unique=True, postgresql_where=text("clave_par IS NOT NULL")),
+        Index(
+            "uq_msj_conversaciones_clave_par", "clave_par", unique=True, postgresql_where=text("clave_par IS NOT NULL")
+        ),
         Index(
             "uq_msj_conversaciones_canal_rifa",
             "rifa_id",
             unique=True,
             postgresql_where=text("tipo = 'canal'"),
         ),
-        Index("uq_msj_conversaciones_enlace", "enlace_codigo", unique=True, postgresql_where=text("enlace_codigo IS NOT NULL")),
+        Index(
+            "uq_msj_conversaciones_enlace",
+            "enlace_codigo",
+            unique=True,
+            postgresql_where=text("enlace_codigo IS NOT NULL"),
+        ),
         Index("ix_msj_conversaciones_creador", "creado_por", "tipo"),
     )
 

@@ -168,6 +168,7 @@ export function FormularioIngreso({
   alCambiarDatos,
   enCompra,
   bajoTitulo,
+  alCuentaNueva,
 }: {
   pasoInicial?: PasoIngreso;
   /** Paso controlado desde fuera (el atrás del encabezado de celular). */
@@ -179,6 +180,11 @@ export function FormularioIngreso({
   alCambiarDatos?: (d: DatosFormulario) => void;
   enCompra?: boolean;
   bajoTitulo?: ReactNode;
+  /**
+   * Cuenta nueva (el código se confirmó y no hay cuenta con datos): en la compra, nombre y documento salen
+   * de «Completa tu registro» y no se piden aquí. Sin esto, sigue el paso de datos.
+   */
+  alCuentaNueva?: (contacto: string) => void;
 }) {
   const repo = useRepositorio();
   const { marcarIngreso } = useSesion();
@@ -195,6 +201,8 @@ export function FormularioIngreso({
   const [errorCodigo, setErrorCodigo] = useState<string | undefined>();
   const [intentos, setIntentos] = useState(3);
   const [reenviar, setReenviar] = useState(45);
+  // Minutos que sirve el código, según la fuente (`expira_en` de la API); null si no lo dice.
+  const [minutosCodigo, setMinutosCodigo] = useState<number | null>(null);
   const [datos, setDatos] = useState<DatosFormulario>(() =>
     pasoInicial === 'datos'
       ? { nombre: 'Laura', apellido: 'Restrepo', tipo: 'CC', documento: '1000004821', mayor: true, terminos: false, datos: false }
@@ -236,11 +244,14 @@ export function FormularioIngreso({
     setErrorRed(null);
     setEnviando(true);
     try {
-      await repo.enviarCodigo(contacto);
+      const enviado = await repo.enviarCodigo(contacto);
+      const t = Date.now();
       setCodigo('');
       setErrorCodigo(undefined);
       setIntentos(3);
-      setReenviar(45);
+      // Plazos de la fuente (`reenviar_desde`, `expira_en`), no escritos a mano.
+      setReenviar(enviado.reenviarDesde ? Math.max(1, Math.ceil((Date.parse(enviado.reenviarDesde) - t) / 1000)) : 45);
+      setMinutosCodigo(enviado.expiraEn ? Math.max(1, Math.round((Date.parse(enviado.expiraEn) - t) / 60000)) : null);
       irA('codigo');
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'desconocido' && e.message) setErrorContacto(medio === 'celular' ? ERRORES.celular : ERRORES.correo);
@@ -260,7 +271,8 @@ export function FormularioIngreso({
       if (existe) {
         await marcarIngreso();
         alTerminar(true);
-      } else irA('datos');
+      } else if (alCuentaNueva) alCuentaNueva(contacto);
+      else irA('datos');
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'codigo_invalido') {
         const quedan = intentos - 1;
@@ -320,7 +332,13 @@ export function FormularioIngreso({
     </>
   );
 
-  const atenuado = (
+  // En la compra, lo que sigue es «Completa tu registro» (norma §3.3.2.1), no el paso de datos.
+  const atenuado = alCuentaNueva ? (
+    <div className="cw-f1-col cw-f1-datos-atenuado cw-solo-escritorio">
+      <h2 className="cl-h3 cw-f1-atenuado">Completa tu registro</h2>
+      <p className="cl-cuerpo cl-texto-2 cw-f1-m8">Estos datos los exige la norma de rifas de Colombia. Se piden una sola vez.</p>
+    </div>
+  ) : (
     <div className="cw-f1-col cw-f1-datos-atenuado cw-solo-escritorio">
       <h2 className="cl-h3 cw-f1-atenuado">Completa tus datos</h2>
       <p className="cl-cuerpo cl-texto-2 cw-f1-m8">El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.</p>
@@ -453,7 +471,9 @@ export function FormularioIngreso({
               <ErrorCampo id={`${uid}-codigo-error`} texto={errorCodigo} />
             </div>
           ) : (
-            <p className="cl-pie cl-texto-2 cw-f1-m12">El código sirve por 5 minutos.</p>
+            <p className="cl-pie cl-texto-2 cw-f1-m12">
+              {minutosCodigo ? `El código sirve por ${minutosCodigo} ${minutosCodigo === 1 ? 'minuto' : 'minutos'}.` : 'El código sirve por unos minutos.'}
+            </p>
           )}
           <div className="cw-f1-fila cw-f1-m8 cw-f1-envuelve cw-f1-reenviar">
             <button
@@ -462,7 +482,9 @@ export function FormularioIngreso({
               disabled={reenviar > 0 && errorCodigo !== ERRORES.vencido}
               onClick={() => void enviarCodigo()}
             >
-              {reenviar > 0 && errorCodigo !== ERRORES.vencido ? `Reenviar código en 00:${String(reenviar).padStart(2, '0')}` : 'Reenviar código'}
+              {reenviar > 0 && errorCodigo !== ERRORES.vencido
+                ? `Reenviar código en ${String(Math.floor(reenviar / 60)).padStart(2, '0')}:${String(reenviar % 60).padStart(2, '0')}`
+                : 'Reenviar código'}
             </button>
             {medio === 'celular' && (
               <button

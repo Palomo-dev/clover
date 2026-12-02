@@ -56,9 +56,11 @@ export const RIFAS_G1: Rifa[] = [
   r("RF-00313", "Máquina de coser Singer Heavy Duty", "US-101218", "Casa Útil Medellín S.A.S.", 100, 14_000, 799_000, "medellin", MED("2027-01-22"), "radicada", 0, T("2026-11-24", "09:00")),
 
   // A6 · sorteo de hoy y corrección.
-  r("RF-00163", "Televisor Samsung Neo QLED 65\"", ...ANTIOQUIA, 1_000, 12_000, 6_299_000, "medellin", MED("2026-12-04"), "en_venta", 1_000, T("2026-10-16", "10:30"), RES),
+  r("RF-00163", "Televisor Samsung Neo QLED 65\"", ...ANTIOQUIA, 1_000, 12_000, 6_299_000, "medellin", MED("2026-12-04"), "ventas_cerradas", 1_000, T("2026-10-16", "10:30"), RES),
   r("RF-00168", "Generador eléctrico Honda EU22i", ...TUNJA, 100, 90_000, 6_490_000, "boyaca", BOY("2026-11-28"), "sorteada", 100, T("2026-10-19", "08:40"), RES),
   // (el resultado confirmado de la RF-00168 se agrega abajo)
+  // A6 · Coljuegos A-20: el número ganador no se vendió («Próximo a reprogramar»).
+  r("RF-00314", "Parlante Bose SoundLink Max", ...ANDINOS, 100, 25_000, 1_100_000, "manizales", MAN("2026-12-02"), "sorteada", 87, T("2026-10-14", "09:30"), RES),
 
   // A4 · por revisar (las 8 del diseño y 6 de relleno).
   r("RF-00170", "Portátil HP Pavilion 15", "US-402517", "Sergio Patiño", 100, 90_000, 3_450_000, "manizales", MAN("2027-01-13"), "en_revision", 0, T("2026-12-01", "10:41")),
@@ -93,6 +95,12 @@ if (r168) {
   };
 }
 
+/** Resultado confirmado de la RF-00314: ganó el 07, que no se vendió (sin `ganadorId`). */
+const r314 = RIFAS_G1.find((x) => x.id === "RF-00314");
+if (r314) {
+  r314.resultado = { premioMayor: { numero: "6107", serie: "045" }, numero: "07", confirmado: T("2026-12-03", "09:40"), confirmadoPor: "dcardenas" };
+}
+
 const A = (quien: ClavePersona, cuando: FechaHora): Aprobacion => ({ quien, cuando });
 
 /** Quién aprobó cada rifa en A4 (separación de funciones en A6). */
@@ -112,5 +120,6 @@ export const APROBACIONES_G1: [IdRifa, Aprobacion][] = [
   ["RF-00168", A("dcardenas", T("2026-10-20", "15:30"))],
   ["RF-00176", A("agomez", T("2026-12-03", "11:25"))],
   ["RF-00312", A("vortiz", T("2026-11-25", "14:00"))],
+  ["RF-00314", A("vortiz", T("2026-10-16", "11:00"))],
   ["RF-00313", A("agomez", T("2026-11-27", "17:00"))],
 ];

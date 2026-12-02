@@ -1,0 +1,870 @@
+/* extra.css */
+/* Compradores · extra.css · lo que la base no cubre. Solo clases cx-. */
+
+/* Indicador de inicio (zona segura inferior, iOS). Úsalo como último hijo de la mesa
+   en pantallas SIN barra de pestañas: <div class="cx-inicio" aria-hidden="true"></div> */
+.cx-inicio{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:999px;background:var(--cl-color-marca-tinta);z-index:50;pointer-events:none}
+.cl-negativo .cx-inicio,.cx-inicio--claro{background:var(--cl-color-marca-papel)}
+
+/* Portada del lienzo (solo Main.dc.html) */
+.cx-portada{width:1200px;height:844px;box-sizing:border-box;display:grid;grid-template-columns:7fr 5fr;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);font-family:var(--cl-tipografia-familia-sans)}
+.cx-portada__izq{display:flex;flex-direction:column;justify-content:space-between;padding:64px}
+.cx-portada__logo{width:168px;height:auto;display:block}
+.cx-portada__rotulo{color:var(--cl-color-texto-sobre-tinta-secundario);margin:0}
+.cx-portada .cl-display{margin:0;color:var(--cl-color-marca-papel)}
+.cx-portada__texto{max-width:560px;margin:0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__pie{margin:0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__der{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:64px 64px 64px 0}
+.cx-portada__flujo{background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta);border-radius:16px 0 16px 16px;padding:24px;display:flex;flex-direction:column;gap:4px}
+.cx-portada__flujo p{margin:0}
+.cx-portada__der > .cl-pie{margin:8px 0 0;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.cx-portada__num{display:flex;align-items:center;gap:8px}
+
+/* Boleto vertical: datos en mono sin partir (unifica C7, C10 y C31). */
+.cl-boleto__datos{grid-template-columns:repeat(2,max-content);column-gap:var(--cl-espacio-6)}
+.cl-boleto__datos dd{white-space:nowrap}
+
+/* x1.css */
+/* Compradores · x1.css · extras del flujo 1. Solo clases c1-. Lo escribe el subagente del flujo 1.
+   Solo lo que la base no tiene; colores siempre desde los tokens --cl-* (transparencias con color-mix). */
+
+/* ---------------------------------------------------------------- comunes */
+.c1-sangre{padding-left:0!important;padding-right:0!important}            /* cl-contenido sin márgenes (galería a sangre) */
+.c1-cuerpo{padding:0 var(--cl-margen-movil)}
+.c1-titulo{padding:var(--cl-espacio-2) 0 var(--cl-espacio-1)}
+.c1-titulo-grande{padding:var(--cl-espacio-2) var(--cl-margen-movil) var(--cl-espacio-3)}
+.c1-cabecera-derecha{justify-content:flex-end}
+.c1-btn-compacto{min-height:32px;padding:0}
+.c1-btn-compacto.cl-btn--texto{padding:0}
+.c1-mono-20{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.c1-mono-12{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c1-mono-28{font:500 28px/32px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.c1-entre{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3)}
+.c1-linea-base{display:flex;align-items:baseline;gap:var(--cl-espacio-2);flex-wrap:wrap}
+.c1-sin-borde{border-bottom:0!important}
+
+/* Zona fija inferior (barra de compra, totales, botón del paso) */
+.c1-pie-fijo{flex:none;position:relative;z-index:3;display:flex;flex-direction:column;gap:var(--cl-espacio-2);
+  padding:var(--cl-espacio-3) var(--cl-margen-movil);background:var(--cl-fondo);border-top:1px solid var(--cl-color-neutro-100)}
+.c1-pie-fijo--seguro{padding-bottom:34px}                                 /* sin barra de pestañas: queda la zona segura */
+.c1-pie-fijo .cl-responsable{margin-top:2px}
+/* Franja de juego responsable fija sobre la barra de pestañas (C1) */
+.c1-franja-responsable{flex:none;display:grid;place-items:center;padding:6px var(--cl-margen-movil);background:var(--cl-fondo);border-top:1px solid var(--cl-color-neutro-100)}
+
+/* Diálogo de confirmación centrado (la base solo tiene hoja inferior) */
+.c1-velo-centro{justify-content:center;padding:0 var(--cl-espacio-5);z-index:20}
+.c1-dialogo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-5) var(--cl-espacio-5) var(--cl-espacio-4);
+  background:var(--cl-fondo);border-radius:var(--cl-forma-esquina-l);box-shadow:var(--cl-sombra-2)}
+.c1-dialogo .cl-grupo-botones{margin-top:var(--cl-espacio-2)}
+.c1-velo{z-index:20}
+.c1-velo .cl-hoja{border-radius:24px 0 0 0}
+.c1-hoja-cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);margin:-4px -8px -4px 0}
+
+/* Indicador en vivo: punto Verde Trébol de 8 px con halo */
+.c1-envivo{display:inline-flex;align-items:center;gap:var(--cl-espacio-2);font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2);white-space:nowrap}
+.c1-envivo::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--cl-color-marca-verde-trebol);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--cl-color-marca-verde-trebol) 22%,transparent)}
+.c1-envivo b{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto)}
+
+/* Ícono suelto del tamaño de marca en un bloque (aviso, estado) */
+.c1-marca-12{position:absolute;top:4px;right:4px;width:12px;height:12px}
+
+/* ---------------------------------------------------------------- C17 · video vertical */
+.c1-video .cl-video__medio{background:radial-gradient(130% 62% at 50% 34%,var(--cl-color-neutro-700) 0,var(--cl-color-neutro-800) 46%,var(--cl-color-neutro-900) 100%)}
+/* Degradados de la especificación: arriba 45 % → 0 en 120 px; abajo 0 en 345, 60 % en 457, 75 % en 615, 80 % al final */
+.c1-video .cl-video__medio::after{background:
+  linear-gradient(180deg,color-mix(in srgb,var(--cl-color-marca-tinta) 45%,transparent) 0,transparent 120px),
+  linear-gradient(180deg,transparent 345px,color-mix(in srgb,var(--cl-color-marca-tinta) 60%,transparent) 457px,color-mix(in srgb,var(--cl-color-marca-tinta) 75%,transparent) 615px,color-mix(in srgb,var(--cl-color-marca-tinta) 80%,transparent) 100%)}
+.c1-video--plano .cl-video__medio{background:var(--cl-color-marca-tinta)}
+.c1-video--plano .cl-video__medio::after{display:none}
+/* Marcador sobrio del premio como fondo del video (sin foto) */
+.c1-video__marcador{position:absolute;left:0;right:0;top:120px;height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-3);
+  color:var(--cl-color-neutro-600)}
+.c1-video__marcador .cl-icono{width:112px;height:112px;opacity:.9}
+.c1-video__marcador span{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-neutro-500)}
+.c1-video .cl-estado-sistema{position:relative;z-index:3}
+/* Pestañas superiores sobre video */
+.c1-video-pestanas{position:absolute;top:44px;left:0;right:0;z-index:3;display:flex;align-items:center;gap:var(--cl-espacio-5);height:44px;padding:0 var(--cl-espacio-1) 0 var(--cl-margen-movil)}
+.cl-banda-ensayo + .cl-video .c1-video-pestanas{top:44px}
+.c1-video-pestanas a{display:flex;align-items:center;height:44px;border-bottom:2px solid transparent;color:color-mix(in srgb,var(--cl-color-marca-papel) 72%,transparent);
+  font:400 16px/24px var(--cl-tipografia-familia-sans);text-decoration:none}
+.c1-video-pestanas a[aria-current="page"]{color:var(--cl-color-marca-papel);font-weight:600;border-bottom-color:var(--cl-color-marca-papel)}
+.c1-video-pestanas__acciones{margin-left:auto;display:flex}
+.c1-video-pestanas .cl-btn-icono{width:44px;height:44px;color:var(--cl-color-marca-papel)}
+/* Columna de acciones: alineada abajo con el bloque de información (y 661) */
+.c1-video .cl-video__lateral{right:var(--cl-margen-movil);bottom:116px}
+.c1-video .cl-video__circulo{background:color-mix(in srgb,var(--cl-color-marca-tinta) 40%,transparent)}
+.c1-video .cl-video__accion{font-family:var(--cl-tipografia-familia-sans)}
+.c1-video .cl-video__seguir{gap:10px}
+.c1-video .cl-video__seguir b{bottom:auto;top:38px}
+/* Pie del video: información, compra y juego responsable */
+.c1-video-pie{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;padding:0 var(--cl-margen-movil) 10px}
+.c1-video-info{width:294px;display:flex;flex-direction:column}
+.c1-video-info .cl-video__rifador{gap:var(--cl-espacio-2)}
+.c1-video-info .cl-avatar{width:24px;height:24px;font-size:12px;border-radius:5px 0 5px 5px}
+.c1-video-info .cl-verificado{color:var(--cl-color-marca-papel)}
+.c1-video-info h2{margin-top:var(--cl-espacio-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.c1-video-info .c1-video-premio{margin-top:var(--cl-espacio-1)}
+.c1-video-info .cl-rifa__cifras{margin-top:var(--cl-espacio-3)}
+.c1-video-info .cl-rifa__cifras dt{color:var(--cl-color-neutro-400)}
+.c1-video-info .cl-progreso{margin-top:var(--cl-espacio-3)}
+.c1-video-info .cl-progreso__texto{color:var(--cl-color-marca-papel)}
+.c1-video-info .cl-sello{margin-top:var(--cl-espacio-3);align-self:flex-start}
+.c1-sello-video{min-height:28px;padding:0 6px 0 8px;text-decoration:none}
+.c1-sello-video .cl-icono:last-child{color:var(--cl-color-marca-papel)}
+.c1-video-pie > .cl-btn{margin-top:var(--cl-espacio-3)}
+.c1-video-pie > .cl-responsable{margin-top:var(--cl-espacio-3);color:var(--cl-color-neutro-400)}
+.c1-video .cl-btn:disabled{background:var(--cl-color-neutro-800);color:var(--cl-color-neutro-400)}
+/* Indicador de avance del video: blanco, no verde */
+.c1-video-avance{position:absolute;left:0;right:0;bottom:0;z-index:3;height:2px;background:color-mix(in srgb,var(--cl-color-marca-papel) 20%,transparent)}
+.c1-video-avance span{display:block;height:100%;width:var(--valor,0%);background:color-mix(in srgb,var(--cl-color-marca-papel) 60%,transparent)}
+/* Carga sobre video */
+.c1-video-giro{position:absolute;left:50%;top:300px;width:48px;height:48px;margin-left:-24px;z-index:2}
+.c1-video-info .cl-esqueleto{background:var(--cl-color-neutro-800);height:14px}
+/* Estados en negativo (sin conexión, sin más videos) */
+.c1-estado-oscuro{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:var(--cl-espacio-3);padding:196px var(--cl-espacio-5) 0;position:relative}
+.c1-estado-oscuro .cl-icono--32{margin-bottom:var(--cl-espacio-1)}
+.c1-estado-oscuro p{max-width:320px;color:var(--cl-color-neutro-400)}
+.c1-estado-oscuro .cl-grupo-botones{margin-top:var(--cl-espacio-3)}
+.c1-estado-oscuro .cl-btn--texto{color:var(--cl-color-marca-papel)}
+.c1-pestanas-oscuras{position:absolute;top:0;left:0;right:0}
+
+/* ---------------------------------------------------------------- C18 · tarjetas de interés */
+.c1-intereses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cl-espacio-3) var(--cl-espacio-4)}
+.c1-interes{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);height:64px;padding:0 var(--cl-espacio-3) 0 var(--cl-espacio-4);
+  border:1px solid var(--cl-color-neutro-200);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:var(--cl-texto);
+  font:600 16px/20px var(--cl-tipografia-familia-sans);text-align:left;cursor:pointer}
+.c1-interes .cl-icono{width:20px;height:20px}
+.c1-interes[aria-pressed="true"]{background:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c1-interes.is-esqueleto{background:var(--cl-superficie);border-color:transparent}
+
+/* ---------------------------------------------------------------- C1 · tarjeta de rifa del catálogo */
+.c1-tarjeta-rifa{display:flex;flex-direction:column;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);overflow:hidden;background:var(--cl-fondo);color:inherit;text-decoration:none}
+.c1-tarjeta-rifa > .cl-foto{aspect-ratio:auto;height:180px;border-radius:0;background:var(--cl-color-neutro-100)}
+.c1-tarjeta-rifa__cuerpo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4)}
+.c1-tarjeta-rifa .cl-rifa__cifras{column-gap:var(--cl-espacio-6)}
+.c1-sobre-foto{position:absolute;top:12px;right:12px;width:40px;height:40px;background:var(--cl-fondo);box-shadow:var(--cl-sombra-1)}
+.c1-rifador-linea{display:flex;align-items:center;gap:6px;color:var(--cl-texto-2)}
+.c1-rifador-linea .cl-icono{width:16px;height:16px;color:var(--cl-texto)}
+.c1-buscador .cl-entrada{border-radius:var(--cl-forma-radio-pildora);background:var(--cl-superficie);border-color:transparent}
+.c1-chips-sangre{margin:0 calc(-1 * var(--cl-margen-movil));padding-left:var(--cl-margen-movil);padding-right:var(--cl-margen-movil)}
+.c1-chips-envolver{flex-wrap:wrap;overflow:visible}
+.c1-esqueleto-foto{display:block;height:180px;border-radius:0;animation:none}
+
+/* ---------------------------------------------------------------- C2 · ficha */
+.c1-galeria{position:relative;height:292px;flex:none;display:grid;place-items:center;background:var(--cl-color-neutro-100);color:var(--cl-color-neutro-600)}
+.c1-galeria > .cl-icono{width:96px;height:96px}
+.c1-galeria__play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;display:grid;place-items:center;border-radius:50%;
+  background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c1-galeria__play .cl-icono{width:28px;height:28px}
+.c1-pildora-oscura{position:absolute;bottom:12px;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--cl-forma-radio-pildora);
+  background:color-mix(in srgb,var(--cl-color-marca-tinta) 60%,transparent);color:var(--cl-color-marca-papel);font:500 12px/17px var(--cl-tipografia-familia-sans)}
+.c1-pildora-oscura .cl-icono{width:16px;height:16px}
+.c1-pildora-oscura--izq{left:var(--cl-margen-movil)}
+.c1-pildora-oscura--der{right:var(--cl-margen-movil);font-family:var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c1-cabecera-flotante{position:absolute;top:44px;left:0;right:0;z-index:4;display:flex;align-items:center;gap:var(--cl-espacio-2);padding:4px var(--cl-margen-movil)}
+.c1-cabecera-flotante .cl-btn-icono{width:40px;height:40px;background:var(--cl-fondo);box-shadow:var(--cl-sombra-1)}
+.c1-cabecera-flotante .cl-btn-icono .cl-icono{width:20px;height:20px}
+.c1-cabecera-flotante__fin{margin-left:auto;display:flex;gap:var(--cl-espacio-2)}
+.c1-estado-sobre{position:absolute;top:0;left:0;right:0;z-index:4}
+.c1-ficha{display:flex;flex-direction:column;gap:var(--cl-espacio-5);padding:var(--cl-espacio-4) var(--cl-margen-movil) var(--cl-espacio-5)}
+.c1-ficha__bloque{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c1-ficha__bloque > .cl-etiqueta{align-self:flex-start}
+.c1-precio-caja{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4);background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-m)}
+.c1-fila-icono{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:var(--cl-espacio-3)}
+.c1-desplegable .cl-lista__fila{min-height:56px;font-weight:600}
+.c1-desplegable__texto{padding:0 0 var(--cl-espacio-4);border-bottom:1px solid var(--cl-linea);color:var(--cl-texto-2)}
+.c1-boleto-compacto{display:flex;align-items:center;gap:var(--cl-espacio-2);padding:var(--cl-espacio-3) var(--cl-espacio-3) var(--cl-espacio-3) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);text-decoration:none}
+.c1-boleto-compacto .cl-icono{color:var(--cl-color-marca-papel)}
+.c1-boleto-compacto .c1-num{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+/* Barra de compra fija: precio 128 px + botón de compra */
+.c1-barra-compra{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:var(--cl-espacio-4)}
+.c1-barra-compra .cl-pie{color:var(--cl-texto-2)}
+
+/* ---------------------------------------------------------------- C3 · garantías */
+.c1-garantia{display:grid;grid-template-columns:40px 1fr;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4);border:1px solid var(--cl-color-neutro-200);border-radius:var(--cl-forma-esquina-m)}
+.c1-garantia .cl-icono-caja{background:var(--cl-superficie)}
+.c1-garantia__texto{display:flex;flex-direction:column;gap:var(--cl-espacio-1);min-width:0}
+.c1-garantia .cl-btn--texto{align-self:flex-start;margin-top:var(--cl-espacio-1)}
+.c1-visor{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-3);height:460px;
+  background:var(--cl-superficie);border-radius:var(--cl-forma-esquina-m);color:var(--cl-texto-2)}
+.c1-visor__hoja{width:208px;height:280px;background:var(--cl-fondo);border:1px solid var(--cl-color-neutro-200);border-radius:4px;display:flex;flex-direction:column;gap:10px;padding:24px 20px}
+.c1-visor__hoja i{display:block;height:6px;border-radius:3px;background:var(--cl-color-neutro-100)}
+.c1-visor__hoja i:nth-child(1){width:60%;height:10px;background:var(--cl-color-neutro-200)}
+.c1-visor__hoja i:nth-child(4){width:80%}
+.c1-visor__hoja i:nth-child(7){width:45%}
+.c1-visor__pag{position:absolute;bottom:12px;left:50%;transform:translateX(-50%)}
+.c1-filas-dato{display:flex;flex-direction:column}
+.c1-filas-dato > div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea)}
+.c1-filas-dato dt{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c1-filas-dato dd{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;text-align:right}
+
+/* ---------------------------------------------------------------- C4 · selector de números */
+.c1-resumen-rifa{flex:none;display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:56px;padding:6px var(--cl-margen-movil);border-block:1px solid var(--cl-color-neutro-100);color:inherit;text-decoration:none}
+.c1-resumen-rifa__texto{flex:1;min-width:0}
+.c1-resumen-rifa__texto p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c1-busqueda{display:flex;gap:var(--cl-espacio-2)}
+.c1-busqueda .cl-campo{flex:1}
+.c1-busqueda .cl-entrada{padding:0 12px}
+.c1-busqueda .cl-btn{width:112px;padding:0 12px}
+.c1-rangos{display:flex;gap:var(--cl-espacio-2);overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--cl-margen-movil));padding:0 var(--cl-margen-movil)}
+.c1-rango{flex:none;width:104px;height:56px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;white-space:nowrap;border:1px solid var(--cl-color-neutro-200);
+  border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo);color:var(--cl-texto);text-align:left;cursor:pointer}
+.c1-rango b{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c1-rango span{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c1-rango[aria-pressed="true"]{background:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c1-rango[aria-pressed="true"] span{color:var(--cl-color-neutro-400)}
+.c1-leyenda .cl-numero{width:16px;height:16px;border-radius:4px 0 4px 4px}
+.c1-leyenda .cl-numero.is-vendido{background:var(--cl-color-neutro-200)}
+/* Cuadrícula de un bloque: 5 columnas de 64 × 48, cada decena separada 4 px extra */
+.c1-bloque{display:flex;flex-direction:column;gap:12px}
+.c1-numeros{grid-template-columns:repeat(5,64px);justify-content:space-between;gap:8px 0}
+.c1-numeros .cl-numero{width:64px;border-radius:var(--cl-forma-esquina-s)}
+.c1-numeros .cl-numero.is-reservado{border-color:var(--cl-color-neutro-400)}
+.c1-numeros .cl-numero.is-mio{border-color:transparent;font-weight:600}  /* «Tuyo» en negro, nunca en verde */
+.c1-numeros .cl-numero.is-mio .c1-marca-12{color:var(--cl-color-marca-papel)}
+.c1-numeros .cl-numero.is-reservado .c1-marca-12{color:var(--cl-texto-2)}
+.c1-anillo{box-shadow:0 0 0 2px var(--cl-fondo),0 0 0 4px var(--cl-color-marca-tinta)}
+.c1-rejilla-apagada{opacity:.5}
+/* Chip de número (elegido) */
+.c1-chips-numero{display:flex;align-items:center;gap:var(--cl-espacio-2);overflow:hidden}
+.c1-chip-numero{flex:none;display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 4px 0 12px;border-radius:var(--cl-forma-radio-pildora);
+  background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c1-chip-numero .cl-icono{width:16px;height:16px;margin:0 4px}
+.c1-chip-numero--lectura{padding:0 12px;background:var(--cl-fondo);color:var(--cl-texto);border:1px solid var(--cl-color-neutro-200)}
+.c1-resultado{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) var(--cl-espacio-4);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m)}
+.c1-total-fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-4)}
+.c1-total-fila .cl-btn{width:171px}
+.c1-aviso-accion{grid-template-columns:auto 1fr;align-items:start;padding-block:8px}
+.c1-aviso-accion .cl-btn--texto{grid-column:2;justify-self:start;min-height:32px;padding:0;margin-top:-4px}
+
+/* ---------------------------------------------------------------- C5 · cuenta */
+.c1-temporizador{flex:none;display:flex;align-items:center;gap:var(--cl-espacio-2);height:40px;padding:0 var(--cl-espacio-3);border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie);
+  font:400 16px/24px var(--cl-tipografia-familia-sans)}
+.c1-temporizador .cl-icono{width:20px;height:20px}
+.c1-temporizador .cl-cuenta{margin-left:auto}
+.c1-codigo .cl-codigo input{height:56px}
+.c1-codigo.is-error .cl-codigo input{border-color:var(--cl-error);box-shadow:inset 0 0 0 1px var(--cl-error)}
+.c1-seleccion{justify-content:space-between;cursor:pointer}
+.c1-seleccion .cl-icono{color:var(--cl-texto)}
+.c1-casillas .cl-casilla{padding-block:10px}
+.c1-casillas .cl-casilla__texto{font-size:16px;line-height:24px}
+
+/* ---------------------------------------------------------------- C6 · resumen y pago */
+.c1-reloj{display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c1-barra-tiempo{height:4px;border-radius:2px;background:var(--cl-color-neutro-200);overflow:hidden}
+.c1-barra-tiempo span{display:block;height:100%;width:var(--valor,0%);background:var(--cl-color-marca-tinta)}
+.c1-reloj--urgente{background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c1-reloj--urgente .c1-barra-tiempo{background:var(--cl-color-neutro-700)}
+.c1-reloj--urgente .c1-barra-tiempo span{background:var(--cl-color-marca-papel)}
+.c1-compra .cl-resumen__fila dd{white-space:nowrap}
+.c1-medio{display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:64px;padding:var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-2) var(--cl-espacio-4);
+  border:1px solid var(--cl-color-neutro-200);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:inherit;text-align:left;width:100%}
+.c1-medio__texto{flex:1;min-width:0;display:flex;flex-direction:column}
+.c1-medio.is-elegido{border:2px solid var(--cl-color-marca-tinta);padding-left:15px}
+.c1-radio{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--cl-linea-control);display:grid;place-items:center}
+.c1-medio.is-elegido .c1-radio{background:var(--cl-color-marca-tinta);border-color:var(--cl-color-marca-tinta)}
+.c1-medio.is-elegido .c1-radio::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--cl-color-marca-papel)}
+.c1-nota{display:grid;grid-template-columns:16px 1fr;gap:var(--cl-espacio-2);align-items:start}
+.c1-nota .cl-icono{width:16px;height:16px;margin-top:1px;color:var(--cl-texto-2)}
+
+/* ---------------------------------------------------------------- C7 · boleto */
+.c1-confirmacion{display:flex;flex-direction:column;align-items:flex-start;gap:var(--cl-espacio-2)}
+.c1-confirmacion .cl-icono-caja{margin-bottom:var(--cl-espacio-2)}
+.c1-boleto-zona{display:flex;justify-content:center;padding:var(--cl-espacio-2) 0 var(--cl-espacio-2)}
+.c1-boleto-zona .cl-boleto__cabeza img{width:112px}
+.c1-boleto-zona .cl-boleto__rotulo--talon{color:var(--cl-color-texto-secundario)}
+.c1-acciones-par{display:grid;grid-template-columns:1fr 1fr;gap:var(--cl-espacio-4)}
+.c1-acciones-par .cl-btn{padding:0 12px}
+.c1-centro{align-self:center}
+.c1-esqueleto-boleto{width:358px;display:flex;flex-direction:column}
+.c1-esqueleto-boleto span:first-child{height:320px;border-radius:16px 0 0 0;background:var(--cl-color-neutro-800);animation:none}
+.c1-esqueleto-boleto span:last-child{height:248px;border-radius:0 0 16px 16px;background:var(--cl-superficie)}
+
+/* ---------------------------------------------------------------- C8 · pago fallido o reserva vencida */
+.c1-liberados{display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4);border:1px solid var(--cl-color-neutro-200);border-radius:var(--cl-forma-esquina-m)}
+.c1-liberados__fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);min-height:32px}
+.c1-liberados__fila .c1-num{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+
+/* Botón deshabilitado legible en zonas fijas sobre blanco (gris 100 con texto #5E5E5E, como pide f1) */
+.cl-mesa-movil:not(.cl-negativo) .c1-pie-fijo .cl-btn:disabled{color:var(--cl-color-texto-secundario)}
+.c1-avatar-48{width:48px;height:48px}
+.c1-negro{color:var(--cl-texto)}
+.c1-inicio{align-self:flex-start}
+.c1-ficha__bloque--junto{gap:2px}
+.c1-cifras-venta{display:flex;flex-direction:column;gap:2px}
+.c1-boleto-compacto__estado{margin-left:auto;color:var(--cl-color-neutro-400)}
+.c1-desplegable .cl-lista__fila{width:100%;border-top:0;border-left:0;border-right:0;background:none;text-align:left;font-size:16px;line-height:24px;cursor:pointer}
+.c1-desplegable .cl-lista__fila > .cl-icono:last-child{color:var(--cl-texto)}
+.c1-ficha .cl-lista__texto .cl-etiqueta{margin-top:4px}
+.c1-hoja-pie{padding-top:var(--cl-espacio-2);border-top:1px solid var(--cl-color-neutro-100)}
+.c1-rangos--centro > :first-child{margin-left:-321px}   /* la tira centra el bloque activo (0400–0499) */
+.c1-datos-12{display:flex;flex-wrap:wrap;column-gap:6px;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c1-datos-12 span{white-space:nowrap}
+.c1-datos-12 span:not(:last-child)::after{content:" ·"}
+.c1-selector{display:flex;flex-direction:column;overflow:hidden!important;padding-top:var(--cl-espacio-2);padding-bottom:0!important}
+.c1-selector__pila{flex:1;min-height:0}
+.c1-rejilla{flex:1;min-height:0;overflow:hidden;margin:0 calc(-1 * var(--cl-margen-movil));padding:4px var(--cl-margen-movil) 0}
+.c1-desde-1{margin-top:-116px}   /* cuadrícula desplazada una decena */
+.c1-desde-2{margin-top:-232px}   /* dos decenas */
+.c1-tus{display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:32px}
+.c1-quitar{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+.c1-quitar .cl-icono{margin:0}
+.c1-resultado--pila{flex-direction:column;align-items:flex-start;gap:var(--cl-espacio-2)}
+/* C5 · C6 · C7 */
+.c1-codigo-activo input:nth-child(4){border-color:var(--cl-color-marca-tinta);box-shadow:inset 0 0 0 1px var(--cl-color-marca-tinta)}
+.c1-btn-52{min-height:52px}
+.c1-caja-gris{background:var(--cl-superficie)}
+.c1-resumen-compra{padding-block:var(--cl-espacio-2);gap:4px}
+.c1-resumen-compra .c1-chip-numero{height:26px}
+.c1-compra{padding:var(--cl-espacio-3) var(--cl-espacio-4)}
+.c1-resumen-compra .cl-resumen__fila{align-items:center}
+.c1-compra{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c1-boleto-zona .cl-boleto__datos{grid-template-columns:repeat(2,max-content);column-gap:var(--cl-espacio-6)}
+.c1-boleto-zona .cl-boleto__datos dd{white-space:nowrap}
+.c1-reloj--urgente .cl-pie{color:var(--cl-color-marca-papel)}
+.c1-reloj--urgente .cl-icono{color:var(--cl-color-marca-papel)}
+.c1-btn-compacto.cl-btn--texto:disabled{color:var(--cl-color-texto-secundario)}
+.c1-desplazado{margin-top:-144px}   /* contenido desplazado: el temporizador queda arriba, fuera de la vista */
+.c1-datos-14{font-size:14px;line-height:18px;color:var(--cl-texto)}
+
+/* x2.css */
+/* Compradores · x2.css · extras del flujo 2. Solo clases c2-. Lo escribe el subagente del flujo 2.
+   Solo lo que la base no trae. Colores siempre desde los tokens --cl-* de clover.css. */
+
+/* ---------------------------------------------------------------- comunes */
+/* Título grande dentro de la cabecera (pantallas raíz de pestaña: «Boletos») */
+.c2-titulo{flex:1;min-width:0;padding-left:var(--cl-espacio-3)}
+/* Pie fijo: encima de la barra de pestañas o de la zona segura */
+.c2-pie{flex:none;display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4) var(--cl-margen-movil) 34px;background:var(--cl-fondo);border-top:1px solid var(--cl-linea)}
+.c2-pie--tabbar{padding-bottom:var(--cl-espacio-4)}
+.c2-pie .cl-campo__ayuda,.c2-pie .c2-ayuda{text-align:center}
+.c2-ayuda{font:400 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+/* Enlace dentro de un texto (botón de texto en línea) */
+.c2-enlace{color:var(--cl-texto);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+/* Separación entre secciones de una pantalla larga */
+.c2-secciones{display:flex;flex-direction:column;gap:var(--cl-espacio-6);padding-top:var(--cl-espacio-2)}
+.c2-seccion{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+/* Línea de datos corta en mono 12 */
+.c2-meta{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-meta b{font-weight:500;color:var(--cl-texto)}
+.c2-meta span{white-space:nowrap}
+/* Contenido centrado en el alto libre (vacío, error, confirmaciones) */
+.c2-centro{flex:1;display:flex;flex-direction:column;justify-content:center}
+/* Ícono tachado: el trazo diagonal sobre el ícono base */
+.c2-tachado{overflow:visible}
+
+/* ---------------------------------------------------------------- lista de datos (no navega) */
+.c2-datos{display:flex;flex-direction:column}
+.c2-datos > div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-4);padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea)}
+.c2-datos > div:last-child{border-bottom:0}
+.c2-datos dt{flex:none;max-width:46%;color:var(--cl-texto-2)}
+.c2-datos dd{min-width:0;text-align:right;overflow-wrap:anywhere}
+.c2-datos dd.cl-dato{white-space:normal}
+.c2-datos dd .cl-verificado,.c2-datos dd .cl-etiqueta{vertical-align:middle}
+.c2-datos--arriba > div{border-top:1px solid var(--cl-linea)}
+.c2-datos--arriba > div + div{border-top:0}
+
+/* ---------------------------------------------------------------- C9 · grupo de boletos por rifa */
+.c2-grupo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:inherit;text-decoration:none}
+.c2-grupo__cabeza{display:grid;grid-template-columns:64px 1fr;gap:var(--cl-espacio-3);align-items:start}
+.c2-grupo__cabeza .cl-foto{width:64px;height:64px;background:var(--cl-color-neutro-100)}
+.c2-grupo__titulos{display:flex;flex-direction:column;gap:2px;min-width:0}
+.c2-grupo__nombre{font-weight:600;font-size:16px;line-height:24px}
+.c2-grupo__estado{display:flex;align-items:center;gap:var(--cl-espacio-2);flex-wrap:wrap;margin-top:var(--cl-espacio-1)}
+.c2-grupo__pie{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3)}
+.c2-grupo .cl-btn--texto{padding:0;min-height:40px}
+
+/* Boleto compacto: el número en mono dentro de una pieza con esquina ganadora */
+.c2-boleto-mini{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border:1px solid var(--cl-texto);border-radius:var(--cl-forma-esquina-s);
+  background:var(--cl-fondo);color:var(--cl-texto);font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.c2-boleto-mini .cl-icono{width:16px;height:16px}
+.c2-boleto-mini--ganador .cl-icono{color:var(--cl-texto-verde)}
+.c2-boleto-mini--apagado{border-color:var(--cl-linea);color:var(--cl-texto-2)}
+
+/* ---------------------------------------------------------------- C11 · número ganador y evidencia */
+.c2-ganador{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-2);padding:var(--cl-espacio-5) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);text-align:center}
+.c2-ganador__numero{font:500 64px/64px var(--cl-tipografia-familia-mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.c2-cifras{display:inline-block;padding:0 4px;border-radius:4px 0 4px 4px;background:var(--cl-color-neutro-200);color:var(--cl-color-marca-tinta)}
+.c2-cifras--verde{background:var(--cl-color-marca-verde-trebol)}
+.c2-revelado{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-3);text-align:center;padding:var(--cl-espacio-2) 0}
+.c2-revelado img{width:40px;height:40px}
+.c2-evidencia{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c2-evidencia .cl-foto{width:100%;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-neutro-100)}
+
+/* Fila de rifa compacta sin precio (resultado, premio) */
+.c2-fila-rifa{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c2-fila-rifa .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+
+/* ---------------------------------------------------------------- C12 · pasos del premio */
+.c2-paso-cabeza{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--cl-espacio-2)}
+.c2-pasos .cl-paso__texto{font-size:16px;line-height:24px;font-weight:400}
+.c2-pasos .cl-paso{padding-bottom:var(--cl-espacio-4)}
+.c2-pasos .cl-paso:last-child{padding-bottom:0}
+
+/* ---------------------------------------------------------------- C13 · tarjeta de captura */
+.c2-captura{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:var(--cl-espacio-3);min-height:72px;padding:var(--cl-espacio-3);
+  border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c2-captura .cl-icono-caja{width:48px;height:48px}
+.c2-captura__texto{min-width:0;display:flex;flex-direction:column}
+.c2-captura__titulo{font-weight:600;font-size:16px;line-height:24px}
+.c2-captura__detalle{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c2-captura .cl-btn{min-height:40px;padding:0 var(--cl-espacio-4);font-size:16px}
+.c2-captura__mini{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-800);color:var(--cl-color-neutro-400);overflow:hidden}
+.c2-captura__lista{display:inline-flex;align-items:center;gap:4px;font:600 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-verde)}
+.c2-captura__lista .cl-icono{width:16px;height:16px}
+.c2-captura.is-error{border-color:var(--cl-error);box-shadow:inset 0 0 0 1px var(--cl-error)}
+.c2-captura.is-error .c2-captura__detalle{color:var(--cl-error)}
+.c2-captura__fila{display:flex;align-items:center;gap:var(--cl-espacio-3)}
+.c2-captura__fila .cl-btn--texto{min-height:32px;padding:0}
+
+/* Consejos y listas con ícono */
+.c2-consejos{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.c2-consejos li{display:grid;grid-template-columns:20px 1fr;gap:var(--cl-espacio-3);align-items:start}
+.c2-consejos .cl-icono{width:20px;height:20px;margin-top:2px}
+
+/* ---------------------------------------------------------------- permiso previo (forma pantalla) */
+.c2-permiso{flex:1;display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding:var(--cl-espacio-6) var(--cl-margen-movil) 0}
+.c2-permiso .cl-icono-caja--l{margin-bottom:var(--cl-espacio-2)}
+.c2-permiso .c2-consejos{margin-top:var(--cl-espacio-2);padding-top:var(--cl-espacio-4);border-top:1px solid var(--cl-linea)}
+.c2-permiso .c2-consejos .cl-icono{color:var(--cl-texto)}
+.c2-pie--limpio{border-top:0}
+
+/* ---------------------------------------------------------------- visor de cámara (nuevo) */
+/* Mesa en negativo: la imagen de cámara, encima el velo con el hueco del marco, la guía y los controles */
+.c2-camara{background:var(--cl-color-marca-tinta)}
+.c2-camara > .cl-estado-sistema{position:relative;z-index:4}
+.c2-camara__imagen{position:absolute;inset:0;z-index:0;overflow:hidden;
+  background:radial-gradient(110% 65% at 50% 42%,var(--cl-color-neutro-600) 0,var(--cl-color-neutro-700) 40%,var(--cl-color-neutro-800) 75%,var(--cl-color-neutro-900) 100%)}
+/* Escena de mesa: plano de fondo para que se lea como imagen de cámara */
+.c2-camara__imagen::before{content:"";position:absolute;left:-10%;right:-10%;top:60%;bottom:-10%;background:linear-gradient(180deg,var(--cl-color-neutro-700),var(--cl-color-neutro-900))}
+.c2-camara__barra{position:relative;z-index:4;flex:none;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:var(--cl-espacio-2);padding:0 var(--cl-espacio-1);min-height:var(--cl-cabecera-alto);color:var(--cl-color-marca-papel)}
+.c2-camara__titulo{text-align:center;font-weight:600;font-size:16px;line-height:24px}
+.c2-camara__titulo small{display:block;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-color-texto-sobre-tinta-secundario)}
+/* Marco: el box-shadow enorme es el velo negro al 60 % fuera del marco */
+.c2-camara__marco{position:absolute;z-index:2;left:50%;overflow:hidden;border:2px solid var(--cl-color-marca-papel);border-radius:var(--cl-forma-esquina-m);
+  box-shadow:0 0 0 2000px color-mix(in srgb,var(--cl-color-marca-tinta) 60%,transparent)}
+.c2-camara__marco--cedula{top:236px;width:326px;height:206px;margin-left:-163px}
+.c2-camara__marco--rostro{top:184px;width:240px;height:300px;margin-left:-120px;border-radius:var(--cl-forma-esquina-l)}
+.c2-camara__marco--qr{top:220px;width:240px;height:240px;margin-left:-120px}
+.c2-camara__guia{position:absolute;z-index:3;left:var(--cl-margen-movil);right:var(--cl-margen-movil);text-align:center;color:var(--cl-color-marca-papel);text-wrap:balance}
+.c2-camara__guia--cedula{top:466px}
+.c2-camara__guia--rostro{top:524px}
+.c2-camara__guia--qr{top:484px}
+.c2-camara__controles{position:absolute;z-index:3;left:0;right:0;bottom:58px;display:grid;grid-template-columns:1fr 72px 1fr;align-items:center;justify-items:center;padding:0 var(--cl-margen-movil)}
+.c2-camara__controles .cl-btn-icono{color:var(--cl-color-marca-papel);background:color-mix(in srgb,var(--cl-color-marca-papel) 14%,transparent)}
+.c2-camara__abajo{position:absolute;z-index:3;left:var(--cl-margen-movil);right:var(--cl-margen-movil);bottom:42px;display:flex;flex-direction:column;align-items:stretch;gap:var(--cl-espacio-2)}
+.c2-camara .cl-btn--texto{color:var(--cl-color-marca-papel)}
+/* Botón de captura: obturador blanco de 72 px con anillo */
+.c2-obturador{display:block;width:72px;height:72px;padding:5px;border:4px solid var(--cl-color-marca-papel);border-radius:50%;background:transparent;cursor:pointer}
+.c2-obturador::after{content:"";display:block;width:100%;height:100%;border-radius:50%;background:var(--cl-color-marca-papel)}
+/* Lo que la cámara ve dentro del marco (solo maqueta) */
+.c2-escena-cedula{position:absolute;inset:14px 18px;border-radius:10px;background:var(--cl-color-neutro-400);opacity:.9;
+  display:grid;grid-template-columns:84px 1fr;gap:14px;padding:16px;transform:rotate(-1.5deg)}
+.c2-escena-cedula i{display:block;border-radius:4px;background:var(--cl-color-neutro-600)}
+.c2-escena-cedula i:first-child{grid-row:span 4;height:110px;border-radius:6px}
+.c2-escena-cedula i:nth-child(n+2){height:10px;align-self:center}
+.c2-escena-cedula i:nth-child(3){width:70%}
+.c2-escena-cedula i:nth-child(4){width:85%}
+.c2-escena-cedula i:nth-child(5){width:55%}
+.c2-escena-cedula--congelada{opacity:1}
+.c2-escena-qr{position:absolute;inset:28px;display:grid;place-items:center;border-radius:8px;background:var(--cl-color-marca-papel);transform:rotate(-3deg)}
+.c2-escena-qr img{width:150px;height:150px}
+.c2-escena-rostro{position:absolute;left:50%;top:54px;width:132px;height:170px;margin-left:-66px;border-radius:50% 50% 46% 46%;background:var(--cl-color-neutro-600)}
+.c2-escena-rostro::after{content:"";position:absolute;left:-44px;right:-44px;top:150px;height:120px;border-radius:50% 50% 0 0;background:var(--cl-color-neutro-600)}
+/* Anillo de avance de la prueba de vida (SVG alrededor del marco) */
+.c2-anillo{position:absolute;z-index:3;left:50%;top:176px;width:256px;height:316px;margin-left:-128px;overflow:visible}
+.c2-anillo path{fill:none;stroke-width:4;stroke-linecap:round}
+.c2-anillo__fondo{stroke:var(--cl-color-neutro-600);stroke-dasharray:4 1}
+.c2-anillo__avance{stroke:var(--cl-color-marca-verde-trebol);stroke-dasharray:4 1 4 1 4 1 4 1 4 1 4 1 4 1 4 1 4 1 0 100}
+.c2-camara__paso{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-texto-sobre-tinta-secundario)}
+/* Revisión de la foto: panel inferior en negro */
+.c2-camara__revision{position:absolute;z-index:3;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-5) var(--cl-margen-movil) 42px;background:var(--cl-color-marca-tinta)}
+.c2-camara__revision .cl-h3{color:var(--cl-color-marca-papel);text-align:center}
+.c2-camara .cl-aviso{background:var(--cl-color-neutro-800);color:var(--cl-color-marca-papel)}
+
+/* ---------------------------------------------------------------- C14 · selector de fecha y franja, diálogo */
+.c2-calendario{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.c2-calendario__mes{display:flex;align-items:center;justify-content:space-between}
+.c2-calendario__dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.c2-calendario__dias span{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;color:var(--cl-texto-2);padding:4px 0}
+.c2-calendario__dias button{height:40px;border:1px solid transparent;border-radius:var(--cl-forma-esquina-s);background:transparent;font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto);cursor:pointer}
+.c2-calendario__dias button:disabled{color:var(--cl-texto-3);cursor:not-allowed}
+.c2-calendario__dias button.is-hoy{border-color:var(--cl-linea)}
+.c2-calendario__dias button[aria-pressed="true"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.c2-calendario__dias i{display:block}
+/* Velo con contenido centrado: diálogo de confirmación */
+.c2-velo-centro{justify-content:center;padding:0 var(--cl-espacio-5)}
+.c2-dialogo{display:flex;flex-direction:column;gap:var(--cl-espacio-3);padding:var(--cl-espacio-5);border-radius:var(--cl-forma-esquina-l);background:var(--cl-fondo);box-shadow:var(--cl-sombra-2)}
+.c2-dialogo .cl-grupo-botones{margin-top:var(--cl-espacio-2)}
+.c2-dialogo .cl-casilla{padding-block:4px}
+/* Hoja con título y cerrar */
+.c2-hoja-cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);margin-top:-4px}
+.c2-hoja-cabeza .cl-btn-icono{margin-right:-12px}
+.c2-hoja--alta{flex:none;height:90%}
+.c2-hoja--80{flex:none;min-height:80%}
+.c2-hoja .cl-lista__fila{min-height:56px}
+
+/* ---------------------------------------------------------------- C15 · encabezado público y separador */
+.c2-publico{flex:none;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+.c2-publico__barra{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:var(--cl-cabecera-alto);padding:0 var(--cl-margen-movil) 0 var(--cl-espacio-1)}
+.c2-publico__barra img{position:absolute;left:50%;top:50%;width:112px;height:auto;transform:translate(-50%,-50%)}
+.c2-publico__barra .cl-rotulo{color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c2-separador-o{display:flex;align-items:center;gap:var(--cl-espacio-3);font:400 16px/24px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c2-separador-o::before,.c2-separador-o::after{content:"";flex:1;height:1px;background:var(--cl-linea)}
+.c2-pie-publico{flex:none;display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-4) var(--cl-margen-movil) 34px;background:var(--cl-superficie)}
+.c2-pie-publico .cl-grupo-botones{gap:0;margin-left:calc(var(--cl-espacio-3) * -1)}
+.c2-pie-publico .cl-btn--texto{min-height:40px;font-size:12px;font-weight:500}
+.c2-resultado{display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding-top:var(--cl-espacio-5);border-top:1px solid var(--cl-linea)}
+.c2-resultado__cabeza{display:grid;grid-template-columns:48px 1fr;gap:var(--cl-espacio-3);align-items:center}
+.c2-resultado__cabeza .cl-icono-caja{width:48px;height:48px}
+.c2-etiqueta-anulado{background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+
+/* ---------------------------------------------------------------- C16 · ajustes y reclamos */
+.c2-ajustes{display:flex;flex-direction:column}
+.c2-ajustes .cl-lista__fila{gap:var(--cl-espacio-3)}
+.c2-ajuste__valor{flex:none;max-width:58%;color:var(--cl-texto-2);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c2-ajuste__valor.cl-dato{font-size:14px}
+.c2-interruptor-fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-4);min-height:56px;padding:var(--cl-espacio-2) 0;border-bottom:1px solid var(--cl-linea)}
+.c2-interruptor-fila .cl-lista__texto small{margin-top:2px}
+.c2-interruptor-fila.is-fijo .cl-interruptor{opacity:.45;cursor:not-allowed}
+.c2-ajustes.is-inactivo .cl-interruptor{background:var(--cl-color-neutro-200)}
+.c2-ajustes.is-inactivo .cl-interruptor:checked{background:var(--cl-color-neutro-400)}
+.c2-ajustes.is-inactivo .cl-lista__texto{color:var(--cl-texto-2)}
+.c2-reclamo{display:grid;grid-template-columns:1fr auto;gap:2px var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) 0;border-bottom:1px solid var(--cl-linea);color:inherit;text-decoration:none}
+.c2-reclamo__codigo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-reclamo__asunto{grid-column:1}
+.c2-reclamo__pie{grid-column:1;display:flex;align-items:center;gap:var(--cl-espacio-2);flex-wrap:wrap}
+.c2-reclamo > .cl-icono{grid-column:2;grid-row:1 / span 3;color:var(--cl-texto-2)}
+.c2-contador{display:flex;justify-content:space-between;gap:var(--cl-espacio-3)}
+.c2-contador span:last-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c2-version{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);text-align:center}
+.c2-btn-apagado{color:var(--cl-texto-2)}
+
+/* Insignia de verificado en Tinta (acuerdo de la unificación), sobre la base cl-verificado */
+.c2-verificado{color:var(--cl-texto)}
+/* Esqueleto con la silueta del boleto: cuerpo gris 900, talón gris 100 */
+.c2-esqueleto-boleto{display:flex;flex-direction:column;width:100%}
+.c2-esqueleto-boleto span:first-child{height:280px;border-radius:16px 0 0 0;background:var(--cl-color-neutro-900)}
+.c2-esqueleto-boleto span:last-child{height:256px;border-radius:0 0 16px 16px;background:var(--cl-color-neutro-100)}
+/* Lista de datos con valores largos: etiqueta arriba, valor abajo */
+.c2-datos--apilada > div{flex-direction:column;align-items:flex-start;gap:2px}
+.c2-datos--apilada dt{max-width:none}
+.c2-datos--apilada dd{text-align:left}
+/* Marcador grande del premio (358 × 160) */
+.c2-foto-premio{width:100%;aspect-ratio:358/160;border-radius:var(--cl-forma-esquina-m);background:var(--cl-color-neutro-100)}
+
+/* C14 · resumen del premio, pasos cortos y zona de carga baja */
+.c2-resumen-premio{display:grid;grid-template-columns:auto 1fr;gap:var(--cl-espacio-3);align-items:center;padding:var(--cl-espacio-3) var(--cl-espacio-4);border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c2-pasos--corta .cl-paso{padding-bottom:var(--cl-espacio-3)}
+.c2-pasos--corta .cl-paso:last-child{padding-bottom:0}
+.c2-carga{min-height:96px;padding:var(--cl-espacio-4)}
+.c2-carga.is-gris{opacity:.55}
+.c2-tarjeta-pila{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.c2-apagado{color:var(--cl-texto-2)}
+.c2-apagado .cl-cuerpo{color:var(--cl-texto-2)}
+.c2-chips-envuelve{flex-wrap:wrap;overflow:visible}
+
+/* x3.css */
+/* Compradores · x3.css · extras del flujo 3. Solo clases c3-. Lo escribe el subagente del flujo 3. */
+/* Solo lo que la base no trae. Colores, radios y tipos salen de las variables --cl-* de clover.css. */
+
+/* ---- Avatares de otros tamaños e insignia en Tinta -------------------- */
+.c3-avatar-24{width:24px;height:24px;font-size:12px}
+.c3-avatar-48{width:48px;height:48px}
+.c3-avatar-88{width:88px;height:88px;font-size:28px}
+.c3-avatar-88.cl-avatar--rifador{border-radius:var(--cl-forma-esquina-m)}
+.c3-avatar-ia{background:var(--cl-color-marca-tinta)}
+.c3-avatar-ia img{width:72%;height:72%}
+.c3-avatar-gris{background:var(--cl-superficie-2);color:var(--cl-texto-2)}
+/* Insignia de verificado: la pone Clover; va en Tinta (acuerdo de la unificación) */
+.c3-insignia{display:inline-flex;flex:none;color:var(--cl-texto)}
+.c3-insignia .cl-icono{width:20px;height:20px}
+.c3-insignia--16 .cl-icono{width:16px;height:16px}
+
+/* ---- Encabezado de conversación (avatar + nombre + insignia) ---------- */
+.c3-cab-quien{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.c3-cab-quien__texto{min-width:0;display:flex;flex-direction:column}
+.c3-cab-quien__nombre{display:flex;align-items:center;gap:4px;min-width:0;font-weight:600;font-size:16px;line-height:24px}
+.c3-cab-quien__nombre span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-cab-quien__sub{font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.c3-cab-quien .cl-etiqueta{align-self:flex-start;margin-top:2px}
+
+/* ---- Cabecera de perfil ----------------------------------------------- */
+.c3-perfil{display:flex;flex-direction:column;gap:12px;padding-top:4px}
+.c3-perfil__nombre{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.c3-perfil__linea{font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.c3-mas{font-weight:600;color:var(--cl-texto);text-decoration:underline;text-underline-offset:3px}
+.c3-cifras-2{grid-template-columns:repeat(2,1fr)}
+.c3-cifras-2 div,.c3-perfil .cl-perfil__cifras div{min-width:0}
+
+/* Fila informativa con acción a la derecha (insignia, avisos con botón) */
+.c3-franja{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:4px 4px 4px 16px;
+  border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);font-size:16px;line-height:24px}
+.c3-franja > .cl-icono{width:20px;height:20px}
+.c3-franja .cl-btn--texto{padding:0 12px}
+
+/* Encabezado de sección: título + acción o dato a la derecha */
+.c3-seccion-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.c3-seccion-cab .cl-btn--texto{margin-right:-12px}
+.c3-subtitulo{font-weight:600;font-size:16px;line-height:24px}
+.c3-subtitulo .cl-mono{font-weight:500}
+.c3-nota{display:flex;align-items:flex-start;gap:6px;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto-2)}
+.c3-nota .cl-icono{width:16px;height:16px;margin-top:0}
+.c3-nota--centro{justify-content:center;text-align:center}
+
+/* Pestañas de sección fijas: la base trae .cl-pestanas; aquí solo el anclaje */
+.c3-pestanas-fijas{position:sticky;top:0;z-index:2;background:var(--cl-fondo);margin:0 -16px;padding:0 16px}
+
+/* ---- Tarjeta de rifa compacta (fila) ---------------------------------- */
+.c3-rifa-fila{grid-template-columns:56px 1fr;align-items:center;background:var(--cl-fondo);border:1px solid var(--cl-linea)}
+.c3-rifa-fila .cl-foto{width:56px;height:56px}
+.c3-rifa-fila .cl-rifa__cuerpo{gap:2px}
+.c3-rifa-fila .cl-rifa__nombre{-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}
+.c3-dato-12{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-dato-12 b{font-weight:500;color:var(--cl-texto)}
+.c3-rifa-fila__pie{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+/* Tarjeta de rifa completa en blanco (perfil, asistente) */
+.c3-rifa-completa{display:flex;flex-direction:column;gap:12px;padding:0 0 16px;overflow:hidden;border:1px solid var(--cl-linea);
+  border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo);color:inherit;text-decoration:none}
+.c3-rifa-completa > .cl-foto{border-radius:0;background:var(--cl-color-neutro-200)}
+.c3-rifa-completa > :not(.cl-foto){margin:0 16px}
+.c3-rifa-completa__premio{font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);margin-top:-8px!important}
+.c3-lista-datos{display:flex;flex-direction:column;gap:2px;font:500 14px/18px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-fila-sello{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.c3-fila-sello > span:last-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+
+/* Etiqueta neutra con contorno Tinta («Rifador», «Premio entregado») */
+.c3-etiqueta-tinta{background:var(--cl-fondo);border-color:var(--cl-texto);color:var(--cl-texto)}
+
+/* ---- Videos del perfil ------------------------------------------------ */
+.c3-videos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.c3-video{position:relative;display:block;aspect-ratio:9/16;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-neutro-200);color:var(--cl-texto-2);overflow:hidden}
+.c3-video > .cl-icono{position:absolute;top:50%;left:50%;margin:-12px 0 0 -12px}
+.c3-video__vistas{position:absolute;left:6px;bottom:6px;display:flex;align-items:center;gap:2px;font:500 12px/17px var(--cl-tipografia-familia-mono);color:var(--cl-texto)}
+
+/* ---- Entregas con evidencia ------------------------------------------- */
+.c3-entrega{display:flex;flex-direction:column;gap:12px;padding:0 0 8px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);overflow:hidden}
+.c3-entrega > .cl-foto{border-radius:0;background:var(--cl-color-neutro-200)}
+.c3-entrega > :not(.cl-foto){margin:0 16px}
+.c3-entrega__acciones{display:flex;flex-wrap:wrap;margin:0 4px!important}
+
+/* ---- Diálogo de confirmación y hojas ---------------------------------- */
+.c3-velo-centro{justify-content:center;padding:0 24px;z-index:20}
+.c3-dialogo{display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--cl-fondo);border-radius:var(--cl-forma-esquina-l);box-shadow:var(--cl-sombra-2)}
+.c3-dialogo .cl-grupo-botones{margin-top:12px}
+.c3-dialogo .cl-casilla{padding-block:4px;min-height:0}
+.c3-hoja-abajo{border-radius:24px 0 0 0;padding-bottom:50px}
+.c3-hoja-abajo .cl-lista__fila:last-of-type{border-bottom:0}
+.c3-hoja-cab{display:flex;align-items:center;gap:4px;margin:-4px -12px 0 -12px}
+.c3-hoja-cab .cl-h3{flex:1}
+/* Hoja alta que deja ver 12 px de la pantalla de origen */
+.c3-velo-flujo{position:relative;inset:auto;flex:1;justify-content:flex-start;background:rgba(0,0,0,.48)}
+.c3-velo-flujo > .cl-estado-sistema{color:var(--cl-color-marca-papel)}
+.c3-hoja-alta{flex:1;margin-top:12px;border-radius:24px 0 0 0;padding-bottom:50px}
+
+/* ---- Permiso previo --------------------------------------------------- */
+.c3-permiso{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-permiso__cerrar{position:absolute;top:4px;right:4px}
+.c3-permiso .cl-grupo-botones{gap:4px}
+
+/* ---- Bandeja de mensajes ---------------------------------------------- */
+.c3-conv{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--cl-linea);color:inherit;text-decoration:none}
+.c3-conv__medio{min-width:0;display:flex;flex-direction:column}
+.c3-conv__nombre{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600;font-size:16px;line-height:24px}
+.c3-conv__nombre > span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-conv__nombre .cl-etiqueta,.c3-conv__nombre .c3-insignia{flex:none}
+.c3-conv__vista{font-size:16px;line-height:24px;color:var(--cl-texto-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-conv__lado{align-self:start;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:3px}
+.c3-conv__hora{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-conv--fijada{border:0;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie);padding:12px;margin-top:4px}
+.c3-conv--fijada .c3-conv__vista{white-space:normal}
+.c3-conv--fijada .c3-conv__lado{color:var(--cl-texto-2)}
+.c3-noleidos{display:inline-block;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--cl-accion);color:var(--cl-sobre-accion);
+  font:500 12px/20px var(--cl-tipografia-familia-mono);text-align:center}
+
+/* ---- Conversación ----------------------------------------------------- */
+.c3-zona-fija{flex:none;padding:0 16px 12px;border-bottom:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.c3-chat-rifa{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;padding:12px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-chat-rifa > .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+.c3-chat-rifa__cuerpo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.c3-chat-rifa__cuerpo .cl-progreso{margin-top:6px}
+.c3-chat-rifa__pie{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--cl-linea);margin-top:4px}
+.c3-chat-rifa__pie .cl-btn--texto{min-height:40px;margin:-4px -12px -8px 0}
+.c3-chat-rifa__pie .cl-dato b{font-weight:500}
+.c3-elipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3-chat-hilo{padding-top:12px}
+.c3-visto{align-self:flex-end;margin-top:-4px;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-bloqueo-acciones{grid-column:2;display:flex;margin:0 0 -8px -12px}
+.c3-bloqueo-acciones .cl-btn--texto{min-height:40px}
+.c3-sistema{align-self:center;text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);padding:0 24px}
+/* Mensaje de otra persona en grupo: avatar 24 + alias encima de la burbuja */
+.c3-de-otro{align-self:flex-start;display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;max-width:88%}
+.c3-de-otro > .cl-avatar{margin-top:20px}
+.c3-de-otro__col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.c3-de-otro__alias{font:600 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);text-decoration:none}
+.c3-de-otro .cl-burbuja{max-width:100%;align-self:flex-start}
+/* Franja de reglas del grupo */
+.c3-reglas{flex:none;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:4px 4px 4px 16px;background:var(--cl-superficie);
+  font:500 12px/17px var(--cl-tipografia-familia-sans);border-bottom:1px solid var(--cl-linea)}
+.c3-reglas > .cl-icono{width:16px;height:16px}
+/* Barra de escritura reemplazada */
+.c3-sin-redactar{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 16px 34px;border-top:1px solid var(--cl-linea);background:var(--cl-superficie);text-align:center}
+/* Tarjeta de rifa dentro de una burbuja (ancho de la burbuja) */
+.c3-burbuja-rifa{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;margin-top:8px;padding:12px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo);border:1px solid var(--cl-linea);color:var(--cl-texto)}
+.c3-burbuja-rifa > .cl-foto{width:48px;height:48px;background:var(--cl-color-neutro-200)}
+.c3-burbuja-rifa__pie{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.c3-burbuja-rifa__pie .cl-btn--texto{min-height:40px;margin:0 -12px -8px 0}
+
+/* ---- Preguntas de la rifa --------------------------------------------- */
+.c3-reglas-caja{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:16px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c3-reglas-caja > .cl-icono{grid-row:span 2;width:20px;height:20px;margin-top:2px}
+.c3-reglas-caja ul{display:flex;flex-direction:column;gap:4px;font-size:16px;line-height:24px}
+.c3-reglas-caja li{position:relative;padding-left:14px}
+.c3-reglas-caja li::before{content:"";position:absolute;left:0;top:10px;width:5px;height:5px;border-radius:50%;background:var(--cl-texto)}
+.c3-preg{display:flex;flex-direction:column;gap:8px;padding:16px 0;border-bottom:1px solid var(--cl-linea)}
+.c3-preg__cab{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:8px;margin-right:-12px}
+.c3-preg__quien{display:flex;flex-direction:column;min-width:0}
+.c3-preg__quien b{font-weight:600;font-size:16px;line-height:24px}
+.c3-resp{display:flex;flex-direction:column;gap:6px;margin-left:16px;padding-left:12px;border-left:2px solid var(--cl-linea)}
+.c3-resp__cab{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600;font-size:12px;line-height:17px}
+.c3-oculta{padding:12px 16px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie);margin-block:16px}
+
+/* ---- Mi perfil -------------------------------------------------------- */
+.c3-seguidos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.c3-seguidos a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:inherit;text-decoration:none;min-width:0}
+.c3-seguidos span:last-child{font:500 12px/17px var(--cl-tipografia-familia-sans);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.c3-avatar-insignia{position:relative}
+.c3-avatar-insignia .c3-insignia{position:absolute;right:-6px;bottom:-4px;background:var(--cl-fondo);border-radius:50%;padding:1px}
+.c3-premios{display:flex;flex-direction:column;gap:12px}
+
+/* ---- Interruptores y opciones ----------------------------------------- */
+.c3-ajuste{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--cl-linea)}
+.c3-ajuste > span:not(.cl-avatar):not(.cl-etiqueta):not(.cl-casilla){flex:1;min-width:0}
+.c3-ajuste small{display:block;font-size:12px;line-height:17px;font-weight:500;color:var(--cl-texto-2)}
+.c3-ajuste .cl-interruptor:disabled{opacity:.48;cursor:not-allowed}
+.c3-opciones{display:flex;flex-direction:column}
+.c3-opciones .cl-casilla{border-bottom:1px solid var(--cl-linea);align-items:center}
+.c3-opciones .cl-casilla:last-child{border-bottom:0}
+.c3-opciones .cl-casilla input{margin-left:auto;order:2}
+
+/* ---- Pie fijo sobre la barra de pestañas o la zona segura -------------- */
+.c3-pie-fijo{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--cl-linea);background:var(--cl-fondo)}
+.c3-pie-fijo--seguro{padding-bottom:34px}
+
+/* ---- Canal de la rifa ------------------------------------------------- */
+.c3-post{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-post__autor{display:flex;align-items:center;gap:6px;font:600 12px/17px var(--cl-tipografia-familia-sans)}
+.c3-post__autor small{font-weight:500;color:var(--cl-texto-2)}
+.c3-post__fecha{margin-left:auto;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-post__titulo{font-weight:600;font-size:16px;line-height:24px}
+.c3-post__video{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:end}
+.c3-post__video .c3-video{width:96px}
+.c3-post .cl-btn--texto{align-self:flex-start;margin-left:-12px;min-height:40px}
+
+/* ---- Reportar --------------------------------------------------------- */
+.c3-cita{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:var(--cl-forma-esquina-m);background:var(--cl-superficie)}
+.c3-cita blockquote{margin:0;padding-left:12px;border-left:2px solid var(--cl-texto)}
+.c3-cargas{display:flex;gap:12px}
+.c3-carga-img{display:grid;place-items:center;width:80px;height:80px;border:1px dashed var(--cl-linea-control);border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);color:var(--cl-texto)}
+.c3-campo-pie{display:flex;justify-content:space-between;gap:12px}
+.c3-contador{flex:none;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+
+/* ---- Asistente -------------------------------------------------------- */
+.c3-ia-burbuja{display:flex;flex-direction:column;gap:8px;max-width:100%!important;align-self:stretch!important}
+.c3-ia-acciones{display:flex;margin:-4px 0 -8px -12px;color:var(--cl-texto-2)}
+.c3-ia-acciones .cl-btn-icono{width:40px;height:40px;color:var(--cl-texto-2)}
+.c3-ia-acciones .cl-icono{width:20px;height:20px}
+.c3-sugerencias-grandes{display:flex;flex-direction:column;gap:8px}
+.c3-sugerencias-grandes .cl-chip{justify-content:space-between;height:auto;min-height:48px;padding:12px 16px;border-style:dashed;border-radius:var(--cl-forma-esquina-m);white-space:normal;text-align:left;line-height:24px}
+.c3-ia-linea{flex:none;padding:0 16px 30px;text-align:center;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);background:var(--cl-fondo)}
+.c3-redactar-ia{padding-bottom:6px}
+.c3-pensando{display:inline-flex;align-items:center;gap:8px;color:var(--cl-texto-2)}
+.c3-pensando i{width:6px;height:6px;border-radius:50%;background:var(--cl-texto-2)}
+.c3-pensando i:nth-child(2){opacity:.6}
+.c3-pensando i:nth-child(3){opacity:.3}
+/* Boletos compactos en lista (respuesta del asistente) */
+.c3-boletos{display:flex;flex-direction:column;gap:8px}
+.c3-boleto-fila{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;padding:8px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-s);background:var(--cl-fondo)}
+.c3-boleto-fila__num{display:grid;place-items:center;height:48px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-superficie-2);
+  font:500 16px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-boleto-fila__texto{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.c3-boleto-fila__texto b{font-weight:600;font-size:16px;line-height:24px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- Compra guiada ---------------------------------------------------- */
+.c3-resumen-chat{display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);background:var(--cl-fondo)}
+.c3-resumen-chat .cl-resumen__fila{align-items:center}
+.c3-resumen-chat .cl-resumen__fila dd{max-width:70%}
+.c3-numero-mini{display:inline-grid;place-items:center;width:64px;height:32px;border-radius:var(--cl-forma-esquina-s);background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);
+  font:500 14px/1 var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-temporizador{align-items:center}
+
+/* Formulario de la pasarela: componente de otro dueño, a propósito distinto.
+   Borde gris, cuatro esquinas iguales (sin esquina ganadora), franja con candado y su nombre. */
+.c3-pasarela{border:1px solid var(--cl-linea);border-radius:12px;background:var(--cl-fondo);overflow:hidden}
+.c3-pasarela__franja{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 8px;padding:12px 16px;background:var(--cl-superficie-2)}
+.c3-pasarela__franja > .cl-icono{width:20px;height:20px}
+.c3-pasarela__nombre{font-weight:600;font-size:16px;line-height:24px}
+.c3-pasarela__seguro{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-pasarela__aviso{grid-column:1/-1;font:500 12px/17px var(--cl-tipografia-familia-sans);letter-spacing:.01em;color:var(--cl-texto)}
+.c3-pasarela__cuerpo{display:flex;flex-direction:column;gap:16px;padding:16px}
+.c3-pasarela__concepto{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--cl-linea)}
+.c3-pasarela__concepto p:first-child{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2)}
+.c3-pasarela__concepto p:last-child{font:500 20px/25px var(--cl-tipografia-familia-mono);letter-spacing:.02em;white-space:nowrap}
+.c3-pasarela__medio{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:4px 0 4px 12px;border:1px solid var(--cl-linea);border-radius:8px}
+.c3-pasarela__medio small{display:block;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
+.c3-pasarela__par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.c3-pasarela__terminos{font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2);text-align:center;margin-top:-4px}
+.c3-pasarela__cuerpo .cl-entrada{border-radius:8px}
+.c3-btn-pago{min-height:52px}
+/* Pasarela plegada después del pago */
+.c3-pasarela--plegada .c3-pasarela__franja{grid-template-columns:auto 1fr}
+.c3-pasarela__resultado{grid-column:1/-1;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto)}
+
+/* Boleto compacto (pago aprobado) */
+.c3-boleto{display:grid;grid-template-columns:minmax(0,1fr) 112px;border-radius:var(--cl-forma-esquina-m);overflow:hidden;filter:drop-shadow(0 4px 12px rgba(0,0,0,.10))}
+.c3-boleto__cuerpo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel);min-width:0}
+.c3-boleto__cuerpo .cl-etiqueta{background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta)}
+.c3-boleto__rotulo{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c3-boleto__rifa{font-weight:600;font-size:16px;line-height:24px}
+.c3-boleto__dato{font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-color-texto-sobre-tinta-secundario)}
+.c3-boleto__dato b{font-weight:500;color:var(--cl-color-marca-papel)}
+.c3-boleto__talon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 8px;background:var(--cl-color-marca-papel);color:var(--cl-color-marca-tinta);
+  border-left:2px dashed var(--cl-color-neutro-300)}
+.c3-boleto__numero{font:500 28px/32px var(--cl-tipografia-familia-mono);letter-spacing:.02em}
+.c3-boleto__talon img{width:72px;height:72px}
+
+/* ---- Teclado del sistema (maqueta) ------------------------------------ */
+.c3-teclado{flex:none;display:flex;flex-direction:column;gap:10px;padding:8px 4px 42px;background:var(--cl-color-neutro-200)}
+.c3-teclado div{display:flex;justify-content:center;gap:6px}
+.c3-teclado span{flex:0 0 31px;height:42px;display:grid;place-items:center;border-radius:6px;background:var(--cl-color-marca-papel);
+  font:400 20px/1 var(--cl-tipografia-familia-sans);box-shadow:0 1px 0 var(--cl-color-neutro-400)}
+.c3-teclado .c3-tecla-ancha{flex:0 0 44px;background:var(--cl-color-neutro-300);font-size:12px;font-weight:500}
+.c3-teclado .c3-tecla-espacio{flex:1 1 auto;max-width:190px;font-size:16px}
+.c3-teclado .c3-tecla-accion{flex:0 0 88px;background:var(--cl-color-neutro-300);font-size:16px}
+.c3-nw{white-space:nowrap}
+.c3-cab-raiz{padding-left:16px}
+.c3-enviar-inactivo{background:var(--cl-superficie-2);color:var(--cl-texto-3);cursor:not-allowed}
+.c3-hilo-abajo{display:flex;flex-direction:column;justify-content:flex-end}
+.c3-pestanas-grupo{flex:none;padding:0 16px}
+.c3-chat-hilo{padding-bottom:4px}
+/* Tarjeta de rifa compartida como mensaje (grupo) */
+.c3-burbuja-rifa--sola{margin-top:0;border-radius:0 16px 16px 16px}
+.c3-burbuja-rifa__hora{grid-column:1/-1;text-align:right;font:500 12px/17px var(--cl-tipografia-familia-mono);letter-spacing:.02em;color:var(--cl-texto-2);margin-top:-4px}
+.c3-enlace{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:8px;background:var(--cl-superficie);border:1px solid var(--cl-linea)}
+/* Burbuja del asistente a todo el ancho cuando lleva tarjetas */
+.c3-ia-burbuja .c3-rifa-completa,.c3-ia-burbuja .cl-garantias,.c3-ia-burbuja .c3-resumen-chat{margin-top:4px}
+.c3-ia-burbuja .cl-garantias__item{padding:8px 12px}
+.c3-ia-burbuja .cl-garantias__cabeza{padding:12px}
+.c3-ia-burbuja .cl-btn--texto{align-self:flex-start;margin-left:-12px;min-height:40px}
+.c3-ia-burbuja .cl-burbuja__autor small{margin-left:0}
+.c3-rifa-completa__acciones{display:flex;align-items:center;gap:4px}
+.c3-rifa-completa__acciones .cl-btn--texto{margin-left:0!important}
+/* Hoja que pinta la pasarela: esquinas iguales, sin esquina ganadora */
+.c3-hoja-pasarela{border-radius:12px 12px 0 0;padding-top:0;overflow:hidden}
+.c3-hoja-pasarela::before{position:absolute;top:8px;left:50%;margin-left:-20px}
+.c3-hoja-pasarela .c3-pasarela__franja{margin:0 -16px;padding-top:20px}
+.c3-boleto-fila{color:inherit;text-decoration:none}
+.c3-pasarela__concepto{flex-direction:column;align-items:flex-start;gap:4px}
+.c3-resumen-chat dt{white-space:nowrap}
+.c3-fila-larga dd{font-size:12px!important;line-height:17px!important}

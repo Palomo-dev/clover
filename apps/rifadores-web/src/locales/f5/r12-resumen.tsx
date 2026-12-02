@@ -19,10 +19,8 @@ import {
   formatearFecha,
   formatearHora,
   formatearPesos,
-  horaCierreVentas,
   loteria as datosLoteria,
   nombreDia,
-  sumarDias,
   type ReglasRifa,
   type ResultadoPago,
   type Rifa,
@@ -36,11 +34,11 @@ import { Icono } from '@/locales/icono';
 import { MarcoEscritorio } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
-import { ChipOrigen, ChipSupuesto, M, Pct } from './comun';
+import { ChipOrigen, ChipSupuesto, M, Pct, reglaCierre, textoCierre } from './comun';
 import { useAsistente } from './contexto';
 import { HORA_PAGO_EJEMPLO, vigenciaMinima, type MedioPago } from './ejemplo';
 import { textoSinCupo } from './r7-premio';
-import { Simulador, simularBorrador } from './simulador';
+import { BaseGastos, BaseTimbre, cargosDelAdelanto, Simulador, simularBorrador } from './simulador';
 
 const MEDIOS: { id: MedioPago; d: string }[] = [
   { id: 'PSE', d: 'Débito desde tu cuenta bancaria' },
@@ -82,6 +80,10 @@ function Resumen({ alEnviar }: { alEnviar: (d: DatosEnvio) => void }) {
   const marcadas = casillas ?? [a.ejemplo, a.ejemplo];
   const r = reglas ? simularBorrador(b, reglas) : null;
   const total = r?.adelanto.total ?? 0;
+  // A-21: gastos de administración y timbre solo si el adelanto los trae (la API publica sus parámetros).
+  const cargos = r ? cargosDelAdelanto(r.adelanto) : {};
+  const pGastos = reglas?.porcentajes.gastosAdministracion;
+  const pTimbre = reglas?.porcentajes.timbre;
   const sinCupo = (cupo ? cupo.usadas >= cupo.maximo : false) || aviso?.tipo === 'sin-cupo';
   const listas = marcadas[0] && marcadas[1];
 
@@ -186,6 +188,8 @@ function Resumen({ alEnviar }: { alEnviar: (d: DatosEnvio) => void }) {
                 </>
               }
             />
+            {cargos.gastos !== undefined && pGastos ? <FilaPago et="Gastos de administración" cifra={cargos.gastos} base={<BaseGastos p={pGastos} />} /> : null}
+            {cargos.timbre !== undefined && pTimbre ? <FilaPago et="Impuesto de timbre" cifra={cargos.timbre} base={<BaseTimbre p={pTimbre} valor={cargos.timbre} />} /> : null}
             {b.poliza?.modo === 'propia' ? (
               <FilaPago et="Póliza" cifra={0} base="Póliza propia · No la pagas en Clover" />
             ) : (
@@ -209,7 +213,10 @@ function Resumen({ alEnviar }: { alEnviar: (d: DatosEnvio) => void }) {
               </span>
             </div>
             <div className="w5-pila-1 w5-pie w5-gris">
-              <p>Al cerrar las ventas, ajustamos derechos y comisión a lo que vendas y te devolvemos la diferencia. La póliza no se devuelve.</p>
+              <p>
+                Al cerrar las ventas, ajustamos {cargos.gastos !== undefined || cargos.timbre !== undefined ? 'derechos, comisión, gastos de administración y timbre' : 'derechos y comisión'} a lo que vendas y te devolvemos la diferencia. La
+                póliza no se devuelve.
+              </p>
               <p>
                 Si la rifa no se autoriza, te devolvemos los derechos y la comisión. <ChipSupuesto />
               </p>
@@ -296,10 +303,17 @@ function TuRifa({ reglas, cumple }: { reglas: ReglasRifa; cumple: boolean }) {
   const a = useAsistente();
   const { borrador: b } = a;
   const t = b.boletos ? buscarTamano(b.boletos, reglas.tamanos) : undefined;
-  const lot = b.loteria ? datosLoteria(b.loteria) : null;
+  // TR1: con número aleatorio no hay lotería; la hora la eligió el rifador.
+  const aleatorio = b.tipoSorteo === 'aleatorio';
+  const lot = !aleatorio && b.loteria ? datosLoteria(b.loteria) : null;
   const f = b.fechaSorteo;
+  const horaSorteo = aleatorio ? b.horaSorteo : lot?.hora;
+  const hayFecha = !!f && !!horaSorteo;
   const ev = b.evidencias.filter((e) => e.archivo).length;
   const vig = f ? vigenciaMinima(f) : null;
+  // A-01: el cierre lo da el borrador guardado; si aún no hay, se dice la regla.
+  const cierre = f ? textoCierre(b.cierreVentas) : null;
+  const regla = reglaCierre(reglas);
   const editar = (ruta: string) => (
     <Link className="w5-enlace" href={ruta}>
       Editar
@@ -381,25 +395,39 @@ function TuRifa({ reglas, cumple }: { reglas: ReglasRifa; cumple: boolean }) {
         </div>
         <dl className="w5-dl">
           <div>
-            <dt>Lotería</dt>
-            <dd>{lot?.nombre ?? '—'}</dd>
+            <dt>{aleatorio ? 'Tipo de sorteo' : 'Lotería'}</dt>
+            {aleatorio ? (
+              <dd>
+                Número aleatorio en vivo
+                {f && horaSorteo ? (
+                  <>
+                    {' · '}
+                    <M>{formatearFecha(f)}</M> · <M>{horaSorteo}</M>
+                  </>
+                ) : null}
+              </dd>
+            ) : (
+              <dd>{lot?.nombre ?? '—'}</dd>
+            )}
           </div>
           <div>
             <dt>Fecha</dt>
-            <dd className="w5-dato">{f && lot ? `${capitalizar(nombreDia(f))} ${formatearFecha(f)} · ${lot.hora}` : '—'}</dd>
+            <dd className="w5-dato">{f && hayFecha ? `${capitalizar(nombreDia(f))} ${formatearFecha(f)} · ${horaSorteo}` : '—'}</dd>
           </div>
           <div>
             <dt>Cierre de ventas</dt>
-            <dd className="w5-dato">{f && lot ? `${formatearFecha(f)} · ${horaCierreVentas(lot.hora, reglas.horasCierreAntesDelSorteo)}` : '—'}</dd>
+            {cierre ? <dd className="w5-dato">{cierre}</dd> : <dd>{hayFecha ? regla.texto : '—'}</dd>}
           </div>
           <div>
             <dt>Ganador</dt>
-            <dd>{t ? textoGanador(t) : '—'}</dd>
+            <dd>{aleatorio ? 'Últimas cifras del número al azar' : t ? textoGanador(t) : '—'}</dd>
           </div>
         </dl>
         {f ? (
           <p className="w5-pie w5-gris">
-            <ChipSupuesto /> Si el boleto ganador no se vendió, se sortea de nuevo entre los vendidos el <M>{formatearFecha(sumarDias(f, 7))}</M>.
+            {aleatorio
+              ? 'Si el número cae en un boleto sin vender, la rifa queda «Próximo a reprogramar»: pides una nueva fecha a la autoridad y se sortea otra vez, en vivo.'
+              : 'Si el boleto ganador no se vendió, la rifa queda «Próximo a reprogramar»: el sorteo se reprograma con el operador y Clover te avisa la nueva fecha.'}
           </p>
         ) : null}
       </div>

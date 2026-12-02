@@ -1,0 +1,34 @@
+<!-- TA3a · Sellado de boletos · Cola con anclas y reintentos | 1440x900 -->
+<section class="cl-mesa-panel" aria-label="TA3 Sellado de boletos, cola">
+<!--MENU TA3 jtorres-->
+<div class="cl-panel-area" style="--cl-detalle-ancho: 460px">
+  <section class="cl-panel-cola">
+    <div class="cl-panel-cabecera"><div class="cl-pila" style="gap:4px"><span class="cl-rotulo">Cola</span><h1 class="cl-h2">Sellado de boletos</h1><span class="cl-dato cl-texto-2">Hoy 3.412 sellados · 1.290 en camino · 4 con falla</span></div></div>
+    <div class="cl-pestanas px-pestanas" role="tablist"><button role="tab" aria-selected="true">Lotes<span class="cl-mono">38</span></button><button role="tab" aria-selected="false">Con falla<span class="cl-mono">1</span></button><button role="tab" aria-selected="false">Sellados</button></div>
+    <div class="cl-tabla-envoltura">
+      <table class="cl-tabla">
+        <thead><tr><th>Lote</th><th>Boletos</th><th>Ancla rápida</th><th>Bitcoin</th><th>Estado</th></tr></thead>
+        <tbody>
+          <tr><td><span class="cl-tabla__principal cl-mono">L-0938</span><span class="cl-tabla__sub">21:46–21:51</span></td><td class="cl-tabla__num">1.285</td><td class="cl-mono">bloque [n]</td><td class="cl-mono">978.416</td><td><span class="s-estado s-estado--ok">✓ Sellado</span></td></tr>
+          <tr aria-selected="true" style="background:var(--cl-superficie)"><td><span class="cl-tabla__principal cl-mono">L-0951</span><span class="cl-tabla__sub">00:55–01:00</span></td><td class="cl-tabla__num">412</td><td class="cl-mono">bloque [n]</td><td class="cl-texto-2">pendiente</td><td><span class="s-estado s-estado--espera">Esperando bloque</span></td></tr>
+          <tr><td><span class="cl-tabla__principal cl-mono">L-0952</span><span class="cl-tabla__sub">01:00–01:05</span></td><td class="cl-tabla__num">388</td><td class="cl-mono">bloque [n]</td><td class="cl-texto-2">pendiente</td><td><span class="s-estado s-estado--espera">Esperando bloque</span></td></tr>
+          <tr><td><span class="cl-tabla__principal cl-mono">L-0953</span><span class="cl-tabla__sub">01:05–01:10</span></td><td class="cl-tabla__num">4</td><td class="cl-texto-2">—</td><td class="cl-texto-2">—</td><td><span class="s-estado s-estado--fallo">✕ Falla · intento 3/6</span></td></tr>
+          <tr><td><span class="cl-tabla__principal cl-mono">L-0954</span><span class="cl-tabla__sub">01:10–01:15</span></td><td class="cl-tabla__num">486</td><td class="cl-texto-2">enviando</td><td class="cl-texto-2">—</td><td><span class="s-estado s-estado--espera">En cola</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="s-variante" style="margin:16px 24px"><b>Recomendada</b><span>Dos anclas por lote: una en una red pública con bloque en segundos (para el QR al instante) y otra en Bitcoin con OpenTimestamps (la de la norma). Variante mínima: solo OpenTimestamps.</span></div>
+  </section>
+  <aside class="cl-detalle">
+    <div class="cl-detalle__cabeza"><span class="cl-rotulo">Lote</span><h2 class="cl-h3 cl-mono">L-0951 · 412 boletos</h2><p class="cl-dato cl-texto-2">3 rifas · 00:55 a 01:00</p></div>
+    <div class="cl-detalle__cuerpo">
+      <div class="s-pila-2"><span class="cl-rotulo">Raíz del lote</span><p class="s-huella">5e1a9b03 c47d2f18 0b6e95a2 d3f1c704 8a29e6b5 1f7c03d9 62ab8e40 c9d5b07a</p></div>
+      <div class="s-paso-panel is-hecho"><span class="s-paso-panel__marca">✓</span><div><p class="cl-cuerpo">Huellas calculadas y agrupadas</p><p class="cl-dato cl-texto-2">01:00:02</p></div></div>
+      <div class="s-paso-panel is-hecho"><span class="s-paso-panel__marca">✓</span><div><p class="cl-cuerpo">Ancla rápida confirmada</p><p class="cl-dato cl-texto-2">01:00:09 · transacción 0x2d…91 · bloque [n]</p></div></div>
+      <div class="s-paso-panel is-hecho"><span class="s-paso-panel__marca">✓</span><div><p class="cl-cuerpo">Enviado a 4 calendarios de OpenTimestamps</p><p class="cl-dato cl-texto-2">01:00:03 · 4 de 4 respondieron</p></div></div>
+      <div class="s-paso-panel is-actual"><span class="s-paso-panel__marca">4</span><div><p class="cl-cuerpo-fuerte">Esperando el bloque de Bitcoin</p><p class="cl-pie cl-texto-2">Se completa la prueba (.ots) cada 30 minutos.</p></div></div>
+      <dl class="c2-datos"><div><dt>Próxima revisión</dt><dd class="cl-dato">01:30</dd></div><div><dt>Boletos ya válidos</dt><dd class="cl-dato">412 de 412</dd></div></dl>
+    </div>
+  </aside>
+</div>
+</section>

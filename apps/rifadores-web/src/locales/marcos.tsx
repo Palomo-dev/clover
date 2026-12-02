@@ -18,6 +18,7 @@ import { useDatos } from '@/datos/proveedor';
 import { useFocoAtrapado } from './dialogo';
 import { Icono } from './icono';
 import { PanelAsistente } from './panel-asistente';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 export type ItemMenu =
   | 'crear'
@@ -176,7 +177,7 @@ export function MenuLateral({
               {d.rifador.nombre}
               {d.rifador.verificado ? (
                 <span>
-                  <Icono nombre="verificado" tamano={16} />
+                  <InsigniaVerificado tamano={16} decorativo />
                   Rifador verificado
                 </span>
               ) : null}

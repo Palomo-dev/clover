@@ -147,3 +147,7 @@ a.cl-tarjeta,.cl-tarjeta[role="link"]{cursor:pointer;text-decoration:none;color:
 
 /* Enlace para saltar al contenido: visible al recibir foco */
 .cw-saltar:focus{position:fixed!important;left:16px;top:16px;z-index:100;width:auto;height:auto;clip:auto;padding:12px 16px;background:var(--cl-fondo);border:2px solid var(--cl-color-marca-tinta);border-radius:var(--cl-forma-radio-pildora)}
+
+/* Insignia de rifador verificado (InsigniaVerificado de @clover/ui-web, regla de su codigo.css): sello a dos
+   colores fijos que reemplaza al escudo desde el 01/12/2026. La app no importa estilos.css del paquete. */
+.cl-insignia-verificado{flex:none;display:inline-block;vertical-align:middle}

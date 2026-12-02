@@ -17,6 +17,8 @@ export const MENU: (ElementoMenu | { grupo: string })[] = [
   { pantalla: "A4", texto: "Revisión de rifas", ruta: "/rifas", icono: "rifas", cola: "A4" },
   { pantalla: "A5", texto: "Autorizaciones", ruta: "/autorizaciones", icono: "autorizacion", cola: "A5" },
   { pantalla: "A6", texto: "Sorteos", ruta: "/sorteos", icono: "sorteo", cola: "A6" },
+  { pantalla: "TA2", texto: "Transmisión", ruta: "/sorteos/transmision", icono: "video" },
+  { pantalla: "TA3", texto: "Sellado de boletos", ruta: "/sellado", icono: "candado" },
   { grupo: "Dinero" },
   { pantalla: "A7", texto: "Finanzas", ruta: "/finanzas", icono: "finanzas", cola: "A7" },
   { pantalla: "A8", texto: "Entregas", ruta: "/entregas", icono: "entregas", cola: "A8" },
@@ -39,6 +41,10 @@ export const MENU_FISCAL: ElementoMenu[] = [
   { pantalla: "A12", texto: "Resultados", ruta: "/fiscalizacion/resultados", icono: "sorteo" },
   { pantalla: "A12", texto: "Derechos", ruta: "/fiscalizacion/derechos", icono: "derechos-pagados" },
   { pantalla: "A12", texto: "Bitácora", ruta: "/fiscalizacion/bitacora", icono: "bitacora" },
+  // TA4 · transparencia del sorteo (solo lectura)
+  { pantalla: "TA4", texto: "Sorteos y pruebas", ruta: "/fiscalizacion/sorteos", icono: "sorteo" },
+  { pantalla: "TA4", texto: "Boletos sellados", ruta: "/fiscalizacion/sellos", icono: "candado" },
+  { pantalla: "TA4", texto: "Transmisiones", ruta: "/fiscalizacion/transmisiones", icono: "video" },
 ];
 
 /** Ruta de cada pantalla (para enlaces del tablero y de los avisos). */

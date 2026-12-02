@@ -39,6 +39,7 @@ import type {
   Verificacion,
   Video,
 } from './tipos';
+import type { DiaSorteo, SelloBoletos } from './transparencia';
 
 /** Error de dominio con un mensaje listo para mostrar. */
 export class ErrorRepositorio extends Error {
@@ -175,6 +176,18 @@ export interface RepositorioRifadores {
   obtenerEntrega(rifaId: string): Promise<Entrega>;
   registrarEntrega(rifaId: string, datos: { fecha: string; lugar: string; acta: string; declaracion: string }): Promise<Entrega>;
   obtenerLiquidacion(rifaId: string): Promise<Liquidacion | null>;
+
+  // ---- Transparencia del sorteo (TR1 a TR3, diseno/sorteo)
+  /** Día del sorteo con número aleatorio (TR2). `null` si la rifa es con lotería o aún no hay datos. */
+  obtenerDiaSorteo(rifaId: string): Promise<DiaSorteo | null>;
+  /** Pide a la autoridad una nueva fecha cuando el número cayó en un boleto sin vender (TR2e). */
+  pedirReprogramacion(rifaId: string, propuesta: { fecha: string; hora: string }): Promise<DiaSorteo>;
+  /** Sello público de los boletos vendidos de la rifa (TR3). `null` si aún no hay. */
+  obtenerSello(rifaId: string): Promise<SelloBoletos | null>;
+  /** Reporte de sellos en CSV (número, huella, estado, registro, fecha). */
+  reporteSellos(rifaId: string): Promise<string>;
+  /** «Avisarme cuando esté» el sorteo con número aleatorio (TR1c). */
+  avisarSorteoAleatorio(): Promise<void>;
 
   // ---- Videos (R20, R21)
   listarVideos(): Promise<Video[]>;

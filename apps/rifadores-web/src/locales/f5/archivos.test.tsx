@@ -43,7 +43,9 @@ function montar(ui: React.ReactNode, repo: RepositorioRifadores = crearRepositor
 
 const archivo = (nombre: string, tipo: string, bytes = 2048) => new File([new Uint8Array(bytes)], nombre, { type: tipo });
 
-const MENSAJE_TIPO_EVIDENCIA = 'Este archivo no es JPG, PDF o PNG. Sube un archivo JPG, PDF o PNG.';
+/** Coljuegos 2025 (A-13): evidencias y póliza van solo en PDF. */
+const MENSAJE_SOLO_PDF = 'Este archivo no es PDF. Sube un archivo PDF.';
+const MENSAJE_TIPO_EVIDENCIA = MENSAJE_SOLO_PDF;
 
 describe('R7 · categorías desde el repositorio', () => {
   it('arma el selector con obtenerCategorias: solo las disponibles y «por validar» con su marca', async () => {
@@ -177,6 +179,22 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
     expect(alerta.classList.contains('w5-error')).toBe(true);
   });
 
+  it('solo PDF (A-13): un .jpg se rechaza con el mensaje de la API y no se sube', async () => {
+    nav.ruta = '/crear/evidencias';
+    nav.params = '';
+    const base = crearRepositorioEjemplo();
+    const subirArchivo = vi.fn(base.subirArchivo);
+    montar(<R10Evidencias />, { ...base, subirArchivo });
+    const cambiar = await screen.findByLabelText('Cambiar archivo');
+    expect(cambiar.getAttribute('accept')).toBe('application/pdf,.pdf');
+    fireEvent.change(cambiar, { target: { files: [archivo('factura.jpg', 'image/jpeg')] } });
+    expect((await screen.findByRole('alert')).textContent).toBe(MENSAJE_SOLO_PDF);
+    expect(subirArchivo).not.toHaveBeenCalled();
+    // La ayuda antes de subir sale de `textoArchivosPermitidos` y ya no habla de JPG ni PNG.
+    expect(document.body.textContent).toContain('Solo PDF, hasta 10 MB.');
+    expect(document.body.textContent).not.toMatch(/JPG|PNG/);
+  });
+
   it('si la API la rechaza, se muestra e.message y no se guarda la referencia', async () => {
     nav.ruta = '/crear/evidencias';
     const base = crearRepositorioEjemplo();
@@ -204,6 +222,23 @@ describe('R11 · póliza propia', () => {
     fireEvent.change(entrada, { target: { files: [archivo('poliza.pdf', 'application/pdf')] } });
     expect(screen.getByText('Subiendo…', { exact: false })).toBeTruthy();
     await waitFor(() => expect(leerBorrador().poliza?.documentoRef).toBe('ARC-EJEMPLO0001'));
+  });
+
+  it('solo PDF (A-13): un .jpg se rechaza con el mensaje de la API y no se sube', async () => {
+    nav.ruta = '/crear/poliza';
+    nav.params = '';
+    const base = crearRepositorioEjemplo();
+    const subirArchivo = vi.fn(base.subirArchivo);
+    montar(<R11Poliza />, { ...base, subirArchivo });
+    fireEvent.click(await screen.findByRole('radio', { name: /Subir una póliza propia/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    const entrada = screen.getByLabelText('Póliza en PDF');
+    expect(entrada.getAttribute('accept')).toBe('application/pdf,.pdf');
+    expect(document.body.textContent).toContain('Solo PDF, hasta 10 MB.');
+    fireEvent.change(entrada, { target: { files: [archivo('poliza.jpg', 'image/jpeg')] } });
+    expect(await screen.findByText(MENSAJE_SOLO_PDF)).toBeTruthy();
+    expect(subirArchivo).not.toHaveBeenCalled();
+    expect(leerBorrador().poliza?.documentoRef).toBeUndefined();
   });
 });
 

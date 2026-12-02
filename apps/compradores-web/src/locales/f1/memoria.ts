@@ -5,7 +5,7 @@
  * y qué boletos salieron de cada pago, para que C7 y C8 puedan mostrarse al recargar.
  */
 import { useSyncExternalStore } from 'react';
-import type { MedioPago } from '@clover/datos-compradores';
+import type { CodigoColjuegosPago, MedioPago } from '@clover/datos-compradores';
 
 const EVENTO = 'clover-f1-memoria';
 
@@ -42,10 +42,19 @@ export interface PagoRecordado {
   /** Vacío si el pago se rechazó. */
   boletos: string[];
   medio: MedioPago;
+  /** Código del medio en la norma (A-12: BC, CR, IN), si los parámetros lo dan. No se muestra. */
+  codigoColjuegos?: CodigoColjuegosPago;
   fecha: string;
   /** Referencia del intento en la pasarela («PG-…»), para C8. */
   referencia?: string;
 }
+
+export interface CuentaNueva {
+  /** Celular o correo con el que confirmó el código en C5. */
+  contacto: string;
+}
+
+const CLAVE_CUENTA_NUEVA = 'clover-f1-cuenta-nueva';
 
 export const memoria = {
   compra: (reservaId: string) => leer<CompraRecordada>('session', `clover-f1-compra-${reservaId}`),
@@ -66,6 +75,12 @@ export const memoria = {
   /** Aviso que se muestra una vez en la pantalla siguiente («Hola, Laura. Ya ingresaste.»). Se borra al cerrarlo. */
   borrarAviso: () => escribir('session', 'clover-f1-aviso', null),
   dejarAviso: (texto: string) => escribir('session', 'clover-f1-aviso', texto),
+  /**
+   * Cuenta nueva de C5 que todavía no completa el registro (norma §3.3.2.1): el registro la crea con los
+   * datos del documento, así no se piden dos veces.
+   */
+  cuentaNueva: () => leer<CuentaNueva>('session', CLAVE_CUENTA_NUEVA),
+  guardarCuentaNueva: (c: CuentaNueva | null) => escribir('session', CLAVE_CUENTA_NUEVA, c),
   interesesVistos: () => leer<boolean>('local', 'clover-f1-intereses-vistos') === true,
   marcarInteresesVistos: () => escribir('local', 'clover-f1-intereses-vistos', true),
   notificacionesRespondidas: () => leer<boolean>('local', 'clover-f1-permiso-notif') === true,
@@ -112,4 +127,5 @@ export const CLAVES = {
   medio: 'clover-f1-medio',
   pago: (reservaId: string) => `clover-f1-pago-${reservaId}`,
   notificaciones: 'clover-f1-permiso-notif',
+  cuentaNueva: CLAVE_CUENTA_NUEVA,
 };

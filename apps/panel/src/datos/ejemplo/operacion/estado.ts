@@ -2,13 +2,14 @@
  * Estado en memoria del grupo «Operación». Cada pantalla guarda aquí sus registros;
  * las acciones los cambian y los conteos de pendientes salen de ellos.
  */
+import type { Aleatorio, TransmisionEstado } from "./aleatorio";
 import type {
   Aprobacion, ClavePersona, DobleAprobacion, Fecha, FechaHora, IdMovimiento, IdRifa, IdUsuario, Motivo, Pesos,
   PremioMayor, Riesgo, Sugerencia,
 } from "../../tipos/comun";
 import type {
   Alerta, Archivo, CapturaFuente, DatoRotulado, Devolucion, DocumentoTramite, EstadoPerfil, EstadoRevision,
-  PagoPrevio, PasoTramite, Radicado, RespuestaARegistrar, RespuestaOperador, TipoVerificacion,
+  PagoPrevio, PasoTramite, Radicado, Reprogramacion, RespuestaARegistrar, RespuestaOperador, TipoVerificacion,
 } from "../../tipos/operacion";
 
 export interface Perfil {
@@ -121,9 +122,19 @@ export interface Sorteo {
   };
   /** Boletos conocidos (los que el diseño nombra). */
   boletos: Record<string, CompraBoleto>;
+  /** A-22: números que no se vendieron (vacío si se vendió todo) y boletos anulados antes del cierre. */
+  noVendidos?: number[];
+  anulados?: number[];
+  /** A-10: reservas abiertas mientras la venta sigue (10 minutos cada una). */
+  reservados?: number;
+  /** A-20: trámite ante el operador cuando el ganador no se vendió. */
+  reprogramacion?: Reprogramacion;
 }
 
 export interface EstadoOperacion {
+  /** TA1 y TA2: sorteos con número aleatorio y sus transmisiones (ver aleatorio.ts). */
+  aleatorios: Map<IdRifa, Aleatorio>;
+  transmisiones: Map<IdRifa, TransmisionEstado>;
   perfiles: Map<IdUsuario, Perfil>;
   revisiones: Map<IdRifa, Revision>;
   tramites: Map<IdRifa, Tramite>;

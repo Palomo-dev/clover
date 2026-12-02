@@ -28,6 +28,7 @@ import {
   ZonaCarga,
   type OrigenArchivo,
 } from "@/flujos/f4/componentes";
+import { errorArchivo as errorDelArchivo, soloPdf, textoPermitidos, tiposSelector } from "@/flujos/f4/archivos";
 import { cambiarAlta, type ArchivoCargado } from "@/flujos/f4/estado";
 import { CORREO_EJEMPLO, EXPEDICION } from "@/flujos/f4/historia";
 import { reiniciarPila } from "@/flujos/f4/navegar";
@@ -41,7 +42,6 @@ import {
   type FormularioRegistro,
 } from "@/flujos/f4/validar";
 
-const MAX_BYTES = 10 * 1024 * 1024;
 
 const VACIO: FormularioRegistro = {
   medio: "correo",
@@ -115,7 +115,7 @@ export default function Registro() {
     variante === "certificado-vencido"
       ? `Este certificado es del ${EXPEDICION.vencida}. Necesitamos uno de los últimos 30 días.`
       : variante === "archivo-invalido"
-        ? "Sube un PDF de máximo 10 MB."
+        ? `Sube otro archivo. ${textoPermitidos("certificado_camara")}`
         : null,
   );
   const [hoja, setHoja] = useState(variante === "hoja");
@@ -163,14 +163,17 @@ export default function Registro() {
     cambiar({ certificado: true });
   };
 
+  // Coljuegos (A-13): si el certificado solo admite PDF, se va directo al selector de archivos (sin fotos ni cámara).
+  const abrirCarga = () => (soloPdf("certificado_camara") ? void elegirOrigen("archivo") : setHoja(true));
+
   const elegirOrigen = async (o: OrigenArchivo) => {
     setHoja(false);
     if (o === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
+      const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("certificado_camara"), copyToCacheDirectory: true });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      const esPdf = /\.pdf$/i.test(a.name) || a.mimeType === "application/pdf";
-      if (!esPdf || (a.size ?? 0) > MAX_BYTES) return setErrorArchivo("Sube un PDF de máximo 10 MB.");
+      const error = errorDelArchivo("certificado_camara", a);
+      if (error) return setErrorArchivo(error);
       // La lectura del certificado (fecha de expedición) es simulada.
       return ponerCertificado({ nombre: a.name, expedido: EXPEDICION.certificado, uri: a.uri });
     }
@@ -423,17 +426,17 @@ export default function Registro() {
                 <ArchivoFila
                   nombre={certificado.nombre}
                   detalle={`Expedido ${certificado.expedido}`}
-                  onCambiar={() => setHoja(true)}
+                  onCambiar={abrirCarga}
                   error={Boolean(errorArchivo)}
                 />
               ) : (
-                <ZonaCarga boton="Subir archivo" onPress={() => setHoja(true)} error={Boolean(errores.certificado || errorArchivo)} />
+                <ZonaCarga boton="Subir archivo" onPress={abrirCarga} error={Boolean(errores.certificado || errorArchivo)} />
               )}
               {errorArchivo || errores.certificado ? (
                 <ErrorCampo>{errorArchivo ?? errores.certificado}</ErrorCampo>
               ) : (
                 <Texto nivel="pie" tono="secundario">
-                  De la Cámara de Comercio, expedido hace menos de <Cifra>30</Cifra> días. PDF de máximo <Cifra>10 MB</Cifra>.
+                  De la Cámara de Comercio, expedido hace menos de <Cifra>30</Cifra> días. {textoPermitidos("certificado_camara")}
                 </Texto>
               )}
             </View>

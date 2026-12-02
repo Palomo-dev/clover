@@ -128,3 +128,21 @@ describe("tamaños de rifa", () => {
     expect(tamanoPorValidar(100_000)).toBe(true);
   });
 });
+
+import { cierreDeVentas, sumarDiasHabiles } from "./dias-habiles";
+import { FESTIVOS_EJEMPLO } from "../datos/ejemplo/parametros";
+
+describe("días hábiles (A-01)", () => {
+  it("el cierre es el día hábil anterior al sorteo, a la hora del sorteo", () => {
+    // Viernes 15/01/2027 23:00 → jueves 14/01/2027 23:00.
+    expect(cierreDeVentas("2027-01-15T23:00:00-05:00", FESTIVOS_EJEMPLO)).toBe("2027-01-14T23:00:00-05:00");
+    // Sábado 05/12/2026 → viernes 04/12/2026.
+    expect(cierreDeVentas("2026-12-05T22:40:00-05:00", FESTIVOS_EJEMPLO)).toBe("2026-12-04T22:40:00-05:00");
+    // Martes 12/01/2027, después del lunes festivo 11/01 → viernes 08/01/2027.
+    expect(cierreDeVentas("2027-01-12T23:00:00-05:00", FESTIVOS_EJEMPLO)).toBe("2027-01-08T23:00:00-05:00");
+  });
+  it("5 días hábiles saltan fines de semana y festivos", () => {
+    // Jueves 03/12/2026 + 5 hábiles (04, 07, 09, 10 y 11; el 08/12 es festivo) → viernes 11/12/2026.
+    expect(sumarDiasHabiles("2026-12-03", 5, FESTIVOS_EJEMPLO)).toBe("2026-12-11");
+  });
+});

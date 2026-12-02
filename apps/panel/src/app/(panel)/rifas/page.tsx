@@ -1,4 +1,7 @@
 import Link from "next/link";
+import type { Parametros as ParametrosOperacion } from "@/datos/tipos/comun";
+import { FilasVenta, NumerosRifa } from "@/locales/operacion/coljuegos";
+import { Verificado } from "@clover/ui-web";
 import type { CSSProperties } from "react";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Loteria, Persona, Riesgo } from "@/datos/tipos/comun";
@@ -27,15 +30,19 @@ export const metadata = { title: "Revisión de rifas" };
 
 const RUTA = "/rifas";
 
-const NOMBRE_REGLA: Record<CodigoRegla, string> = {
-  tamano: "Tamaño de rifa habilitado por la autoridad",
-  premio_minimo: "Premio de al menos el 40 % del total emitido",
-  maximo_rifas_mes: "Máximo 2 rifas al mes por rifador",
-  sorteo_30_dias: "Sorteo a más de 30 días de la creación",
-  poliza: "Póliza por el valor del premio",
-  factura_rifador: "Premio nuevo con factura a nombre del rifador",
-  derechos: "Derechos del 14 % pagados por adelantado",
-};
+/** Nombres de las reglas; los plazos y porcentajes salen de `repo.parametros()`. */
+function nombresRegla(par: ParametrosOperacion): Record<CodigoRegla, string> {
+  const t = (clave: string, def: string) => par[clave]?.texto ?? def;
+  return {
+    tamano: "Tamaño de rifa habilitado por la autoridad",
+    premio_minimo: `Premio de al menos el ${t("premio_minimo_pb", "40 %")} del total emitido`,
+    maximo_rifas_mes: "Máximo 2 rifas al mes por rifador",
+    sorteo_30_dias: `Sorteo a ${t("dias_minimos_sorteo", "30 días desde la solicitud")}`,
+    poliza: "Póliza por el valor del premio",
+    factura_rifador: "Premio nuevo con factura a nombre del rifador",
+    derechos: `Derechos del ${t("derechos_explotacion_pb", "14 %")} pagados por adelantado`,
+  };
+}
 
 const textoMotivo = (lista: { codigo: string; texto: string }[], codigo: string) => lista.find((m) => m.codigo === codigo)?.texto ?? codigo;
 const pct = (v: number) => porcentaje(v, 1);
@@ -91,7 +98,7 @@ function FilaCola({ f, elegida, href, rechazadas, ahora }: { f: FilaRevision; el
   );
 }
 
-function Chequeo({ d }: { d: DetalleRevision }) {
+function Chequeo({ d, nombres }: { d: DetalleRevision; nombres: Record<CodigoRegla, string> }) {
   const reglas = d.chequeo.filter((c) => c.tipo === "regla");
   return (
     <section className="px-bloque" aria-labelledby="r-chequeo">
@@ -109,7 +116,7 @@ function Chequeo({ d }: { d: DetalleRevision }) {
           <li key={c.codigo} className={`px-chequeo${c.cumple ? "" : " is-falla"}`}>
             <Icono nombre={c.cumple ? "check" : c.tipo === "riesgo" ? "alerta" : "error-circulo"} className={c.cumple ? "is-cumple" : undefined} />
             <div className="px-chequeo__texto">
-              <span>{NOMBRE_REGLA[c.codigo]}</span>
+              <span>{nombres[c.codigo]}</span>
               <small className={/\d/.test(c.dato) && !c.dato.startsWith("Factura") ? "cl-mono" : undefined}>{c.dato}</small>
             </div>
             <span className="cl-pie" style={c.cumple ? undefined : { fontWeight: 600 }}>
@@ -122,13 +129,13 @@ function Chequeo({ d }: { d: DetalleRevision }) {
   );
 }
 
-function DetallePorRevisar({ d }: { d: DetalleRevision }) {
+function DetallePorRevisar({ d, parametros }: { d: DetalleRevision; parametros: ParametrosOperacion }) {
   const r = d.rifa;
   const factura = d.propiedad;
   return (
     <>
       {d.sugerencia && <Sugerencia sugerencia={d.sugerencia} pie="Decide una persona. Esta sugerencia no cambia el estado." />}
-      <Chequeo d={d} />
+      <Chequeo d={d} nombres={nombresRegla(parametros)} />
       <section className="px-bloque" aria-labelledby="r-rifa">
         <h3 className="cl-cuerpo-fuerte" id="r-rifa">
           Rifa
@@ -173,8 +180,10 @@ function DetallePorRevisar({ d }: { d: DetalleRevision }) {
             <dt>Creada</dt>
             <dd className="cl-dato">{fechaHora(r.creada)}</dd>
           </div>
+          {r.venta && <FilasVenta venta={r.venta} parametros={parametros} />}
         </dl>
       </section>
+      <NumerosRifa total={r.boletos} />
       <section className="px-bloque" aria-labelledby="r-premio">
         <h3 className="cl-cuerpo-fuerte" id="r-premio">
           Premio
@@ -345,7 +354,10 @@ function DetallePorRevisar({ d }: { d: DetalleRevision }) {
               .join("")}
           </span>
           <div>
-            <p className="cl-cuerpo-fuerte">{d.rifadorDetalle.nombre}</p>
+            <p className="cl-cuerpo-fuerte px-nombre-insignia">
+              {d.rifadorDetalle.nombre}
+              {d.rifadorDetalle.verificado && <Verificado soloIcono etiqueta="Rifador verificado" />}
+            </p>
             <p className="cl-pie cl-texto-2">
               <span className="cl-mono">{d.rifadorDetalle.id}</span> · {d.rifadorDetalle.tipoPersona} · {d.rifadorDetalle.ciudad}
             </p>
@@ -466,6 +478,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A4", "rifas.ver");
   const repo = obtenerRepositorio();
+  const parametros = await repo.parametros();
   const pestana = (param(p, "pestana") ?? "por_revisar") as PestanaRifas;
   const cola = await repo.colaRevision(token, {
     pestana,
@@ -534,7 +547,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             {
               nombre: "regla",
               etiqueta: "Regla que no cumple",
-              opciones: [{ valor: "", texto: "Cualquiera" }, ...Object.entries(NOMBRE_REGLA).filter(([k]) => k !== "tamano").map(([k, v]) => ({ valor: k, texto: v }))],
+              opciones: [{ valor: "", texto: "Cualquiera" }, ...Object.entries(nombresRegla(parametros)).filter(([k]) => k !== "tamano").map(([k, v]) => ({ valor: k, texto: v }))],
             },
             { nombre: "responsable", etiqueta: "Responsable", opciones: [{ valor: "", texto: "Cualquiera" }, ...decisores.map((c) => ({ valor: c, texto: NOMBRE_PERSONA[c] }))] },
           ]}
@@ -602,7 +615,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             </p>
           </div>
           <div className="cl-detalle__cuerpo">
-            {d.estado === "rechazada" ? <DetalleRechazada d={d} equipo={equipo} /> : <DetallePorRevisar d={d} />}
+            {d.estado === "rechazada" ? <DetalleRechazada d={d} equipo={equipo} /> : <DetallePorRevisar d={d} parametros={parametros} />}
             <HistorialG1 eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
           </div>
           {(aprobar || devolver || rechazar) && (

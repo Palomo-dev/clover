@@ -550,3 +550,21 @@ Accesibilidad: cada fila es un solo enlace o botón de 56 px; el resumen es una 
 - `iniciales(nombre)`: «MV».
 - `useCampo()`: el contexto de un `Campo`, para controles propios.
 - `useCapaModal(ref, abierta, alCerrar)`: foco atrapado, Escape y devolución de foco para capas propias.
+
+## InsigniaVerificado
+
+Insignia de rifador verificado (01/12/2026, reemplaza al escudo del manual): sello ondulado en Verde Trébol con el chulo en tinta, colores fijos. Equivale a la insignia dentro de `cl-verificado`.
+
+| Prop | Tipo | Por defecto | Para qué |
+| --- | --- | --- | --- |
+| `tamano` | `16 \| 18 \| 20 \| 24 \| 40` | `16` | 16 junto a un nombre (variante afinada), 18–24 en listas y cabeceras, 40 en el perfil |
+| `etiqueta` | `string` | `"Rifador verificado"` | nombre accesible cuando va sola |
+| `decorativo` | `boolean` | `false` | ocúltala a lectores cuando el texto de al lado ya lo dice |
+
+```tsx
+<InsigniaVerificado tamano={16} />
+<Verificado etiqueta="Rifador verificado" />
+<Cabecera titulo="Motos del Valle S.A.S." subtitulo="Rifador verificado" verificado alVolver={volver} />
+```
+
+Accesibilidad: sola es una imagen con nombre «Rifador verificado»; decorativa, se oculta. No hereda el color del texto ni del tema.

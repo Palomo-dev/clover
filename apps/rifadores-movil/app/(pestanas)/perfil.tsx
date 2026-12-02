@@ -6,10 +6,11 @@ import { router, type Href } from "expo-router";
 import { View } from "react-native";
 import { configuracion, useCarga } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Avatar, Boton, ErrorCarga, Fila, Icono, Lista, Pantalla, Texto, type NombreIcono } from "@/locales";
+import { Avatar, Boton, ErrorCarga, Fila, Lista, Pantalla, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio } from "@/tema";
 import { Esqueleto } from "@/flujos/f7/comun";
 import { paraAvatar } from "@/flujos/f7/perfil";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const FILAS: { titulo: string; icono: NombreIcono; ruta: Href }[] = [
   { titulo: "Perfil público", icono: "perfil", ruta: "/cuenta/perfil-publico" },
@@ -50,7 +51,7 @@ export default function Perfil() {
               <Texto nivel="h3">{rifador.datos.nombre}</Texto>
               {rifador.datos.verificado ? (
                 <View style={{ flexDirection: "row", gap: espacio[1], alignItems: "center" }}>
-                  <Icono nombre="verificado" tamano={20} />
+                  <InsigniaVerificado tamano={20} decorativo />
                   <Texto nivel="pie">Rifador verificado</Texto>
                 </View>
               ) : (

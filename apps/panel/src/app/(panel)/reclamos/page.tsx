@@ -9,7 +9,7 @@ import { Icono } from "@/locales/Icono";
 import { exigirPantalla } from "@/locales/sesion";
 import { PERMISOS_POR_ROL } from "@/reglas/permisos";
 import { BuscadorG2, CabeceraG2, ChipAlterno, ChipMenu, PaginacionG2, PestanasG2, plural } from "@/locales/dinero/a8/piezas";
-import { ColaReclamos } from "@/locales/dinero/a9/ColaReclamos";
+import { ColaReclamos, type IngresoFila } from "@/locales/dinero/a9/ColaReclamos";
 import { DetalleCaso } from "@/locales/dinero/a9/DetalleCaso";
 
 export const metadata = { title: "Reclamos y fraude" };
@@ -55,6 +55,14 @@ export default async function Reclamos({ searchParams }: { searchParams: Promise
   const id = (param(p, "id") ?? filas[0]?.id) as IdCaso | undefined;
   const detalle = id ? await repo.detalleCaso(token, id) : null;
   const equipo = await repo.equipo();
+
+  // A-07: la fila no trae canal ni motivo del ingreso bloqueado; se leen del detalle (pocas por página).
+  const ingresos: Record<string, IngresoFila> = {};
+  for (const f of filas) {
+    if (f.clase !== "ingreso_bloqueado") continue;
+    const det = f.id === id && detalle?.ok ? detalle : await repo.detalleCaso(token, f.id);
+    if (det.ok && det.valor.tipo === "alerta" && det.valor.ingreso) ingresos[f.id] = { canal: det.valor.ingreso.canal, motivo: det.valor.ingreso.motivo };
+  }
 
   // Opciones del chip «Rifa»: las rifas de los casos de esta pestaña y este segmento.
   const rifas = new Map<string, string>();
@@ -126,7 +134,7 @@ export default async function Reclamos({ searchParams }: { searchParams: Promise
           {filas.length === 0 ? (
             <ColaVacia titulo={filtrada ? "No hay casos con esos filtros." : segmento === "cerrados" ? "No hay casos cerrados." : VACIA[pestana]} />
           ) : (
-            <ColaReclamos filas={filas} elegida={id} ruta={RUTA} parametros={p} cerrados={segmento === "cerrados"} />
+            <ColaReclamos filas={filas} elegida={id} ruta={RUTA} parametros={p} cerrados={segmento === "cerrados"} ingresos={ingresos} />
           )}
           <PaginacionG2 ruta={RUTA} parametros={p} total={cola.filas.total} pagina={cola.filas.pagina} porPagina={cola.filas.porPagina} />
         </section>

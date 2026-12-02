@@ -45,7 +45,7 @@ La interfaz de `@clover/datos-compradores` solo creció: métodos nuevos, campos
 | App · `tsc --noEmit` | 0 errores |
 | App · `eslint .` | 0 problemas. Quedan nueve excepciones explícitas: una de `react-hooks/exhaustive-deps` en `useConsulta`, porque las dependencias van derivadas en una clave, y ocho de `@next/next/no-img-element`, para logos SVG maestros y vistas previas de archivos locales |
 | App · `next build` (producción) | Compila: 33 rutas, TypeScript sin errores |
-| App · `vitest run` | 8 archivos, 35 de 35 pruebas, con las de C16 y de conteos en vivo con un repositorio falso. Incluye la cabecera: las cinco secciones del visitante, la barra de pestañas para visitantes y los menús «Más» y buscar con `aria-expanded`, Escape y foco devuelto. También: básicos, compra C4 y validaciones C5, verificador C15 (válido, inexistente, mal formado, anulado, código con `ENSAYO-`), chat (teléfono oculto, Mayús+Enter), asistente (confirmación explícita antes de reservar y de pagar) y código visible del boleto |
+| App · `vitest run` | 10 archivos, 57 de 57 pruebas: C16, conteos en vivo con un repositorio falso, la reproducción de Descubrir (18) y la insignia (4). `testTimeout` está en 20 s porque la máquina va cargada. Incluye la cabecera: las cinco secciones del visitante, la barra de pestañas para visitantes y los menús «Más» y buscar con `aria-expanded`, Escape y foco devuelto. También: básicos, compra C4 y validaciones C5, verificador C15 (válido, inexistente, mal formado, anulado, código con `ENSAYO-`), chat (teléfono oculto, Mayús+Enter), asistente (confirmación explícita antes de reservar y de pagar) y código visible del boleto |
 | Paquete · `tipos`, `lint`, `test` | 0 · 0 · 125 pruebas, más 3 omitidas (las de en vivo, que se activan con `CLOVER_API_EN_VIVO=1`; en Node 22 también hace falta `NODE_OPTIONS=--experimental-eventsource`) |
 | Paquete · en vivo contra la API (`CLOVER_API_EN_VIVO=1`) | 3 de 3. Recorre lecturas, acceso, boletos y una reserva cancelada. De la segunda ronda prueba el catálogo y el filtro por grupo, conteos con ETag (200 → 304), un evento SSE, azar sin reservar, la cuenta y sus preferencias, el cambio de correo y la eliminación de una cuenta nueva |
 | Pantallas anchas (`npm run prueba:anchas`) | 20 de 20: el contenido crece y queda centrado |
@@ -58,6 +58,22 @@ La interfaz de `@clover/datos-compradores` solo creció: métodos nuevos, campos
 
 ## Diferencias con el diseño (a propósito)
 
+- **«Completa tu registro» (norma de Coljuegos §3.3.2.1 y plan A-05), decidido por el usuario el 01/12/2026** (sin mesa de diseño: lenguaje de C5/C6). Rutas `/compra/[reserva]/registro` (navegación reducida, paso «Tus datos», temporizador a la vista) y `/perfil/registro` (desde la fila «Tus datos de registro» de C16, que muestra documento, municipio y fecha de confirmación). Código en `src/locales/registro/` (`registro.tsx`, `campos.tsx`, `municipio.tsx`, `ubicacion.ts`, `fila.tsx`); pruebas en `registro.test.tsx`; capturas a 1440 y 390 en `capturas/registro/`.
+  - Crear la cuenta sigue en C5 (correo o celular y código). Con cuenta nueva, C5 ya no pide nombre ni documento: va al registro, que crea la cuenta con los datos del documento (`registrar` + `guardarDatosJugador`). C6 manda al registro si falta o si toca confirmarlo (12 meses: «¿Tus datos siguen igual?»).
+  - Escanear la cédula (cámara con explicación previa del permiso; frente y reverso) o subir una foto → confirmación agrupada (Documento · Nombre · Nacimiento · Expedición · Dónde vives · Contacto) con todo lleno; solo se marcan, con «Revisa este dato», los campos sin leer o de poca confianza. Nada se guarda sin «Confirmar mis datos». En ensayo, «Simular lectura: completa · parcial · ilegible». Camino manual en 4 pasos con `cl-pasos-barra`.
+  - A mano: celular y dirección de residencia (`street-address`); el correo sale de la cuenta (si entró por celular, se pide). Municipio de residencia por ubicación («Estás en Medellín, Antioquia» / «No es mi municipio») o buscador (combobox). CE, PPT y PEP piden vencimiento (`documentoQueVence`). Menor de 18: mensaje sin regaño, salida a Descubrir y se libera la reserva.
+  - Ubicación en cada compra (C4 `reservar`, C5/C6 `reservar` y `pagar`) solo con el permiso ya dado (Permissions API). Negada: aviso corto en C6 y la compra sigue en ensayo. Por preguntar: aviso con «Usar mi ubicación» en C6.
+  - Revisión: `?vista=elegir|camara|negada|leyendo|confirmacion|parcial|ilegible|manual|menor|recordatorio|resumen` (y `&paso=1..4`).
+  - Textos nuevos `[pendiente de comp/]` (marcados en el código): las ayudas de las tres opciones, la explicación de la cámara, «Ahora, el reverso», «Mi documento no tiene reverso», «No pudimos leer tu documento», «Revisa tus datos», «Revisa los N datos marcados», «Confirmar mis datos», «Completa los datos marcados para continuar», «Dónde vives» y su explicación, «Usar mi ubicación», «Prefiero buscarlo», los avisos del buscador, la ayuda de la dirección, «Cada 12 meses te pedimos confirmarlos…», «Guardamos tus datos.» y los textos de la fila de C16.
+
+- **Reproducción de Descubrir (C17), decidida por el usuario el 01/12/2026** (`src/locales/f1/reproduccion.ts` y `descubrir.tsx`; pruebas en `descubrir.test.tsx`; capturas en `capturas/descubrir/`):
+  - Al terminar, el video pasa solo al siguiente (tras el último, «Viste todos los videos por ahora»). No pasa si está en pausa, se mantiene presionado, hay un diálogo o menú abierto, se usa el teclado o el video está casi fuera de la ventana (celular, leyendo el panel): vuelve a empezar.
+  - La información (rifador, nombre, sello, pausa y 2×, columna de acciones y el detalle del panel) se oculta a los 4 s. Un toque o clic en el video la muestra u oculta; mover el ratón sobre el video la muestra; cualquier interacción reinicia la cuenta. Lo oculto queda `inert`.
+  - Nunca se ocultan la franja «Res. 0000 de 2026 · +18 · Juega con responsabilidad» (reemplaza al sello como dato legal fijo sobre el video), la barra de avance ni «Elegir números»: el panel se contrae a precio, botón y línea de juego responsable. A menos de 768 el video baja un poco de alto para que esa versión compacta quepa sobre las pestañas.
+  - Mantener presionado (umbral de 300 ms, Pointer Events) el centro pausa; un costado, 2× con la pastilla «2×». El clic ya no pausa: alterna la información, y hay un botón «Pausar»/«Reproducir» y otro «2×» (nombre «Velocidad 2×», `aria-pressed`).
+  - **Lector de pantalla:** no se puede detectar de forma fiable en la web. En cuanto se pulsa cualquier tecla (Tab incluido), la información se muestra antes de que se mueva el foco y deja de ocultarse y de avanzar sola, hasta el siguiente uso del ratón o del dedo. «Foco en un control» se entiende como foco de teclado: un clic deja el foco en el botón, pero no detiene el avance. Los cambios se anuncian en una región `aria-live` («Video 2 de 6», «En pausa», «Reproduciendo», «Velocidad 2×»). Con «reducir movimiento» cada video empieza en pausa y nada se oculta ni avanza solo.
+
+- **Insignia de rifador verificado, cambio de marca del 01/12/2026:** el sello ondulado verde con chulo negro (`InsigniaVerificado` de `@clover/ui-web`, colores fijos) reemplaza al escudo solo donde marca al rifador: junto a su nombre (C1, C2, C10, C12, C14, C15, C17, C19, C24–C28, preguntas y asistente C30) y en la fila «Rifador verificado» de las garantías (C2, C3 y asistente). Las otras garantías, el sello compacto, el código de verificación del boleto, «Boleto válido» y los avisos de éxito conservan el escudo. En el encabezado de C19 va a 24 (no 40) junto al nombre de 28 px. Capturas a 1440 y 390 en `capturas/insignia/` (con ampliaciones ×8 de los 16 px).
 - **Tamaño de rifa sin lista fija.** Es una regla nueva, posterior al diseño:
   - Una rifa puede tener 100.000 boletos o más (rifa de prueba: «Carro eléctrico compacto 2027», números de 00000 a 99999).
   - **C4** navega por bloques: decenas de miles → miles → centenas, con migas de bloque. El buscador y «Al azar» siempre están a mano. Funciona con teclado: flechas, Re Pág/Av Pág e Inicio/Fin.
@@ -102,7 +118,7 @@ La cabecera adaptable es local (`src/locales/navegacion.tsx` y `src/estilos/adap
 
 Ninguno está en los paquetes compartidos.
 
-- **Por qué son locales.** `@clover/ui-web` estaba «en construcción»: solo `Icono` y `Logo` figuraban como listos en `docs-ui/SISTEMA-codigo.md`.
+- **Por qué son locales.** `@clover/ui-web` estaba «en construcción»: solo `Icono` y `Logo` figuraban como listos en `docs-ui/SISTEMA-codigo.md`. Hoy ya figuran como listos y la app usa uno, `InsigniaVerificado`. El resto sigue local con el mismo marcado `cl-`; pasarlo a `ui-web` es un trabajo aparte.
 - **Cómo se construyeron.** Todo usa el marcado `cl-` del diseño, sobre una copia local de `diseno/clover/clover.css` y de `diseno/cweb/extra.css` (`src/estilos/clover.css` y `web.css`). Cuando `ui-web` tenga sus componentes listos se cambian sin tocar el marcado.
 - **Compartidos de la app** (`src/locales/`):
   - Piezas: `Icono`, `Firma`, `Responsable`, `BandaEnsayo`, `Progreso`, `Migas` y `Pagina`.
@@ -143,7 +159,7 @@ Contrato de 128 de 128 rutas, con `docs/api/CAMBIOS.md` y `ERRORES.md`.
   - Los reclamos de soporte siguen con datos de ejemplo.
 - **Fechas:** todas llegan con `-05:00`. Se quitaron las conversiones del mapeo y el «−5 h» manual del selector de fecha de C14.
 - **Los tres datos de la historia:**
-  - **Siguen sin cuadrar:** el cierre de la moto (20:00 en la API frente a 18:00 en la historia) y el iPhone (`en_venta`, cuando la historia lo tiene con las ventas cerradas).
+  - **Siguen sin cuadrar:** el cierre de la moto (20:00 en la API frente a 18:00 en la historia; con la norma, A-01, ninguna de las dos: un día hábil antes del sorteo) y el iPhone (`en_venta`, cuando la historia lo tiene con las ventas cerradas).
   - **Resuelto:** el prefijo `ENSAYO-`, gracias a `codigo_corto`. Pero el código del iPhone de la historia y el del boleto anulado no existen en la API.
   - Detalle en `BRECHAS-api.md` §2.
 - **Textos nuevos `[pendiente de comp/]`:** los avisos de C16 (nombre no editable, correo o celular en uso, código enviado, no se pudo guardar, no se puede eliminar con boletos o con rifas, no se pudo eliminar) y «No pudimos cargar las categorías» de C18.
@@ -178,13 +194,57 @@ La API corrió en `http://127.0.0.1:8000`, con la base principal de ensayo. No s
 - **C11:** antes del sorteo decía «Estamos confirmando…». Ahora dice «El sorteo todavía no se juega»; texto nuevo, pendiente de revisión en comp/.
 
 **Lo que es del backend:** quedó en `BRECHAS-api.md` §6 y §7, con la ruta y el ejemplo exacto. Lo principal:
-- Cierre de ventas a las 20:00 frente a las 18:00 acordadas.
+- Cierre de ventas a las 20:00 frente a las 18:00 acordadas. La norma (A-01) lo cambia a un día hábil antes del sorteo: la web muestra `cierre_ventas_en` tal como llegue.
 - El iPhone figura «en_venta» con las ventas cerradas.
 - El prefijo `ENSAYO-` en el código.
 - La línea de tiempo sin fecha de entrega.
 - El rifador sin ruta pública ni id.
 - Un pago rechazado deja la reserva en `cancelada`, estado que el contrato no declara.
 - C4 abre en un bloque agotado.
+
+## Norma de Coljuegos (plan A-01 a A-14)
+
+01/12/2026 · `docs/coljuegos/PLAN.md`, bloque (a). Lo que le toca a comp-web, punto por punto:
+
+| Punto | Qué quedó | Dónde |
+| --- | --- | --- |
+| A-01 a A-03 · plazos | Ningún plazo ni porcentaje de la norma va escrito a mano: reserva (C4, C8), franjas de entrega (C14), retención de fotos (C13), confirmación del registro (C16 y registro), derechos 14 % y premio mínimo 40 % (C3), vigencia y reenvío del código (C5). Salen de `parametros()` o de la fuente (`cierre_ventas_en` de la rifa, `plazo` del premio, `expira_en`/`reenviar_desde` del código). Mientras cargan, el texto va sin cifra. La API todavía da 30 días y 3 horas: la web los muestra tal cual (`BRECHAS-api.md` §6.1) | `src/datos/parametros.ts`, C4, C8, C3, C13, C14, C5, `registro/` |
+| A-04 · A-05 · registro | Ya estaba. Escanear con cuenta nueva en ejemplo fallaba: **el repositorio de ejemplo ya no pide sesión para leer el documento** (leer no guarda nada; en la API la sesión existe desde el código de C5). Registrar antes de leer no se podía: el nombre y el documento salen de la lectura | paquete, `ejemplo/repositorio.ts` |
+| A-06 · sesión única | El proveedor pasa `alPerderSesion` a los dos repositorios y además mira cada `ErrorDatos('sesion_reemplazada')`. Aviso «Abriste Clover en otro dispositivo» con el texto de la API, «Ingresar de nuevo» → `/ingresar?volver=<ruta actual>`. Se conserva lo que estaba a medias: reserva y selección de C4 (ya vivían en `sessionStorage`), borrador del registro (30 min) y lo escrito en cualquier chat | `src/datos/proveedor.tsx`, `sesion-perdida.ts`, `locales/sesion-perdida.tsx`, `locales/borrador.ts` |
+| A-07 | No toca a la web | — |
+| A-08 · ubicación | Probado en vivo con cuenta propia y la ubicación de Medellín por CDP: `POST /rifas/RF-00142/reservas` y `POST /reservas/{id}/pagos` llevaron `{"latitud":6.2442,"longitud":-75.5812,"precision_m":30}`. Negada: la reserva va sin `ubicacion` y C6 sigue con el aviso. El asistente (C31) ahora la manda al reservar y al pagar | `locales/f3/asistente.tsx` |
+| A-09 · huella | C7, C10 y C15: «Huella del boleto», 8 + 8 caracteres en Geist Mono, «Copiar huella» y «Prueba que el boleto no se alteró.». En C15, coincide / no coincide / nada. Sin huella no se pinta nada (la API aún no la manda) | `locales/huella.tsx` |
+| A-10 · estados | Disponible, Reservado, Vendido, **No vendido**, **Ganador** con `estadoColjuegos` (N, G); «Tuyo» se conserva. C4 (celdas, avisos, búsqueda y leyenda, que suma No vendido y Ganador cuando aparecen), C8, C11 (G manda) y C15 («Estado del número») | `locales/estados-numero.ts`, `f1/selector.tsx` |
+| A-11 | No toca a la web | — |
+| A-12 · medios | C6 toma los medios y su orden de `parametros().mediosPago`; el código de la norma (BC, CR, IN) no se muestra: va en `data-codigo-coljuegos` y en la memoria del pago. La pasarela simulada no cambia | `compra/[reserva]/pago` |
+| A-13 | C14 ya aceptaba PDF. Sigue aceptando JPG y PNG hasta que la API pase la declaración a solo PDF | — |
+| A-14 · ventas en pausa | Con `ventasSuspendidas` (rifa, conteos o parámetros) o el error `ventas_suspendidas`: C2, C4 y C6 dicen «Las ventas están en pausa» + motivo (+ «Tu reserva no se cobró.» en C6) y el botón queda deshabilitado, a la vista, con `aria-describedby`. El asistente lo dice en el chat | `locales/ventas-pausa.tsx` |
+| C14 · declaración | `subirDeclaracion` recibe `{nombre, tamano, contenido: File}`: la API lo sube como `declaracion_jurada` | `boletos/[boleto]/premio/entrega` |
+| C12–C14 en la API | Con cuenta nueva y sin premio: «Este boleto no tiene un premio por reclamar», sin «Reintentar». Si el boleto no ganó, ya no se pregunta a `/premios/{id}` (evita el 404) | `f2/piezas.tsx` |
+
+**Decisión de vocabulario.** El plan (A-10) dejaba las palabras atadas a D-01; el director pidió el vocabulario de la norma en concordancia con «número»: Disponible, Reservado, Vendido, No vendido, Ganador. «Tuyo» se conserva porque dice de quién es. «Boleto» no cambia por «boleta». En C11 los números que no ganaron siguen «No ganador»: es el resultado del boleto (su estado en la norma es V).
+
+**Paquete (cambios aditivos; la app móvil compila sin tocarla):** `ParametrosCompra` suma `derechosExplotacionPb`, `premioMinimoPb`, `retencionIdentidadMeses` y sus textos opcionales; `enviarCodigo` devuelve además `expiraEn` y `reenviarDesde` (opcionales); el ejemplo ya no pide sesión en `leerDocumento`.
+
+**Textos nuevos [pendiente de comp/]:** «Lo que tenías a medias sigue guardado en esta pestaña: al ingresar, vuelves aquí.» y «Ahora no» (sesión); «Huella del boleto», «Copiar huella», «Huella copiada.», «Prueba que el boleto no se alteró.», «La huella coincide: el boleto no se alteró.», «La huella no coincide con los datos guardados de este boleto. Antes de usarlo, abre un reclamo para que Clover lo revise.»; «Estado del número», «No vendido», «Ganador», «El X no se vendió: las ventas ya cerraron.», «El X es el número ganador.»; «Las ventas están en pausa», «Tu reserva no se cobró.», «Mientras tanto no se puede reservar ni pagar. Los boletos ya comprados siguen vigentes.», «Las ventas están en pausa: no se puede reservar por ahora.» y la respuesta del asistente; «Este boleto no tiene un premio por reclamar» y «Cuando un boleto tuyo gane, aquí verás los pasos para reclamar el premio.»; los textos sin cifra mientras cargan los parámetros («Al reservar, los guardamos mientras pagas.», «Se acabó el tiempo de tu reserva…», «El código sirve por unos minutos.», «Cada cierto tiempo te pedimos confirmarlos…»).
+
+**Capturas** (`capturas/norma/`, 1440 y 390): `sesion-reemplazada`, `sesion-de-vuelta`, `C7-huella`, `C10-huella`, `C15-huella-coincide`, `C15-huella-no-coincide`, `C2-ventas-en-pausa`, `C4-ventas-en-pausa`, `C4-no-vendido`; a 1440, `C6-ubicacion-negada` y `C12-sin-premio`. Las de huella, pausa y No vendido agregan en el navegador (Fetch de CDP) los campos que la API todavía no manda: `node herramientas/norma.mjs fotos`. La sesión reemplazada y A-08 son reales: `norma.mjs sesion` y `norma.mjs compra`.
+
+**Comprobaciones (salida real, 01/12/2026):**
+
+| Qué | Resultado |
+| --- | --- |
+| App · `tsc --noEmit -p tsconfig.json` | 0 errores |
+| App · `eslint .` | 0 problemas |
+| App · `vitest run` | 13 archivos, 87 de 87. Nuevos: `src/datos/sesion.test.tsx` (sesión reemplazada con aviso del repositorio y sin aviso, ruta de vuelta, pantalla de ingreso, borrador del chat) y `src/locales/norma.test.tsx` (huella en C15 coincide / no coincide / sin huella, No vendido y Ganador, C4 tras el cierre, pausa en C2, C4 y C6, minutos de la reserva en C4 y C8, porcentajes de C3, `subirDeclaracion` con el `File`); más el borrador del registro y la ubicación del asistente. Una corrida con Chrome abierto en paralelo falló una vez por tiempo en «ubicación negada» del registro; solas, todas pasan |
+| Paquete · `tipos`, `lint`, `test` | 0 · 0 · 204 pruebas, 4 omitidas (en vivo) |
+| App móvil · `npx tsc --noEmit` | 0 errores |
+| `consola.mjs --todas-api` con la cuenta propia y sus boletos | 31 de 31 rutas limpias a 1440 y 31 de 31 a 390 |
+| `npm run prueba:anchos` · `npm run prueba:anchas` | «Todas las combinaciones tienen las cinco secciones alcanzables» · «El contenido crece y queda centrado en todas las combinaciones» (salida 0 las dos) |
+| En vivo, `norma.mjs` | Reserva y pago con `ubicacion`; negada, sin ella y con aviso; sesión reemplazada: aviso a 1440 y 390, «Ingresar de nuevo» → `/ingresar?volver=/compra/…/pago`, ingreso con código nuevo y vuelta a C6 con la reserva (0691 y 0692 a 390); C12 de un boleto sin premio con su estado vacío |
+
+
+**Datos creados en el 8000:** la cuenta `prueba.norma.192228@ejemplo.test` (Norma Prueba Web, US-200126, registro del jugador por `PUT /cuenta/jugador`), sus boletos 0695, 0698 y 0699 de RF-00142, y reservas que vencieron solas. No se usó la cuenta de Laura.
 
 ## Qué falta
 
@@ -233,6 +293,7 @@ Las herramientas de captura creaban un perfil de Chrome en `%TEMP%` por cada fot
 | `pantallas-anchas.mjs` | La prueba de pantallas anchas (`npm run prueba:anchas -w @clover/compradores-web`). `--fotos` guarda las capturas en `.capturas/anchas/` |
 | `anchos.mjs` | La prueba de navegación por ancho (`npm run prueba:anchos -w @clover/compradores-web`, con el servidor en 3101). `--fotos` guarda las capturas en `.capturas/anchos/` |
 | `pdf-ejemplo.py` | Genera los PDF de ejemplo de `public/ejemplo/` |
+| `norma.mjs` | Norma de Coljuegos en vivo: `compra` (ubicación en reserva y pago, `--negar`), `sesion` (sesión única de punta a punta) y `fotos` (capturas de `capturas/norma/`). Con una cuenta propia, nunca la de Laura |
 
 Desde Git Bash, antepón `MSYS_NO_PATHCONV=1` a los comandos que reciben una ruta como `/rifas/...`.
 

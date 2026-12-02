@@ -33,7 +33,8 @@ def configuracion(url: str | None = None, incluir: list[str] | None = None) -> C
 
 
 def cabeza_nucleo() -> str:
-    script = ScriptDirectory.from_config(configuracion(incluir=[]))
+    # Incluye las ramas integradas: los merges del núcleo las nombran.
+    script = ScriptDirectory.from_config(configuracion(incluir=modulos.integrados()))
     cabezas = script.get_heads()
     if len(cabezas) != 1:
         raise RuntimeError(f"La cadena del núcleo debe tener una sola cabeza y tiene {cabezas}")

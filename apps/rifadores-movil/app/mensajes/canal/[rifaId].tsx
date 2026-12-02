@@ -17,6 +17,7 @@ import { BarraSinEscritura, BurbujaAsistente, Compositor, FilaSugerencias, Linea
 import { AvisoBreve, BloqueGris, Esqueleto, FilaAccion, HojaAntesDespues, useAvisoBreve } from "@/flujos/f7/comun";
 import { COMPRADORES_CANAL, IDEAS_CANAL, MAX_NOVEDAD, NOVEDADES, type Novedad } from "@/flujos/f7/guion";
 import { errorContacto } from "@/flujos/f7/ocultos";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const PRESION = /(quedan pocos|se acaban|compra ya|últimos boletos)/i;
 const TEXTO_PRESION = "¡Quedan pocos, compra ya que se acaban!";
@@ -25,7 +26,10 @@ export default function Canal() {
   const { rifaId = "RF-00142", variante = "" } = useLocalSearchParams<{ rifaId: string; variante?: string }>();
   const repo = useRepositorio();
   const zona = useSafeAreaInsets();
-  const carga = useCarga(async (r) => ({ rifa: await r.obtenerRifa(rifaId), conversaciones: await r.listarConversaciones() }), [rifaId]);
+  const carga = useCarga(
+    async (r) => ({ rifa: await r.obtenerRifa(rifaId), conversaciones: await r.listarConversaciones(), rifador: await r.obtenerRifador() }),
+    [rifaId],
+  );
 
   const cabecera = { titulo: "Canal de la rifa", subtitulo: carga.estado === "listo" ? carga.datos.rifa.titulo : undefined };
   if (variante === "error" || carga.estado === "error") {
@@ -45,10 +49,23 @@ export default function Canal() {
     );
   }
   const idCanal = carga.datos.conversaciones.find((c) => c.tipo === "canal" && c.rifaId === rifaId)?.id ?? "CV-canal";
-  return <CanalListo rifa={carga.datos.rifa} variante={variante} inferior={zona.bottom} publicar={(t) => repo.enviarMensaje(idCanal, t)} />;
+  const autor = { nombre: carga.datos.rifador.nombre, verificado: carga.datos.rifador.verificado };
+  return <CanalListo rifa={carga.datos.rifa} autor={autor} variante={variante} inferior={zona.bottom} publicar={(t) => repo.enviarMensaje(idCanal, t)} />;
 }
 
-function CanalListo({ rifa, variante, inferior, publicar }: { rifa: Rifa; variante: string; inferior: number; publicar: (t: string) => Promise<unknown> }) {
+function CanalListo({
+  rifa,
+  autor,
+  variante,
+  inferior,
+  publicar,
+}: {
+  rifa: Rifa;
+  autor: Autor;
+  variante: string;
+  inferior: number;
+  publicar: (t: string) => Promise<unknown>;
+}) {
   const quedan = rifa.boletos - rifa.vendidos;
   const idea0 = IDEAS_CANAL[0]?.texto ?? "";
   const inicial =
@@ -167,7 +184,7 @@ function CanalListo({ rifa, variante, inferior, publicar }: { rifa: Rifa; varian
         {novedades.length === 0 ? (
           <Vacio icono="canal" titulo="Aún no publicas novedades" texto="Cuenta cómo va la rifa: la llegada del premio, cuántos boletos van, la fecha del sorteo." />
         ) : (
-          novedades.map((n) => <TarjetaNovedad key={n.id} novedad={n} onOpciones={() => setDeNovedad(n)} />)
+          novedades.map((n) => <TarjetaNovedad key={n.id} novedad={n} autor={autor} onOpciones={() => setDeNovedad(n)} />)
         )}
         {cerradas || cerrado ? (
           <View style={estilos.novedad}>
@@ -249,7 +266,7 @@ function CanalListo({ rifa, variante, inferior, publicar }: { rifa: Rifa; varian
         <Texto nivel="pie" tono="secundario">
           Así saldrá
         </Texto>
-        <TarjetaNovedad novedad={{ id: "previa", fecha: "30/11/2026 · 09:41", texto, vistas: 0, ...(foto ? { foto: "Foto de la novedad" } : {}) }} previa />
+        <TarjetaNovedad novedad={{ id: "previa", fecha: "30/11/2026 · 09:41", texto, vistas: 0, ...(foto ? { foto: "Foto de la novedad" } : {}) }} autor={autor} previa />
       </Hoja>
 
       <Hoja visible={opciones} onCerrar={() => setOpciones(false)} accion={<Boton texto="Cancelar" variante="secundario" onPress={() => setOpciones(false)} bloque />}>
@@ -290,17 +307,22 @@ function CanalListo({ rifa, variante, inferior, publicar }: { rifa: Rifa; varian
   );
 }
 
-function TarjetaNovedad({ novedad, onOpciones, previa }: { novedad: Novedad; onOpciones?: () => void; previa?: boolean }) {
+interface Autor {
+  nombre: string;
+  verificado: boolean;
+}
+
+function TarjetaNovedad({ novedad, autor, onOpciones, previa }: { novedad: Novedad; autor: Autor; onOpciones?: () => void; previa?: boolean }) {
   return (
     <View style={estilos.novedad}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-        <Avatar nombre="Motos Valle" tamano={32} />
+        <Avatar nombre={autor.nombre} tamano={32} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Texto nivel="pie" style={{ fontWeight: "600" }}>
-              Motos del Valle S.A.S.
+            <Texto nivel="pie" style={{ fontWeight: "600" }} numberOfLines={1}>
+              {autor.nombre}
             </Texto>
-            <Icono nombre="verificado" tamano={16} etiqueta="Verificado" />
+            {autor.verificado ? <InsigniaVerificado tamano={16} /> : null}
           </View>
           <Texto nivel="pie" mono tono="secundario">
             {novedad.fecha}

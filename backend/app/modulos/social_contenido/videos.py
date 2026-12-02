@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core import eventos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
@@ -33,6 +34,7 @@ from app.modulos.social_contenido.adaptador_video import PROPOSITO_PORTADA, serv
 from app.modulos.social_contenido.modelos import (
     MAQUINA_VIDEO,
     AlcanceTerritorio,
+    Compartido,
     EstadoVideo,
     Guardado,
     OrigenRetiro,
@@ -40,7 +42,6 @@ from app.modulos.social_contenido.modelos import (
     TerritorioRifa,
     Video,
     Vista,
-    Compartido,
 )
 
 NO_ENCONTRADO = "No encontramos ese video."
@@ -74,18 +75,32 @@ REGLAS = {
         "condiciones” se sobreimprimen solos en tu video."
     ),
     "secciones": [
-        {"titulo": "El video", "texto": "Vertical (9:16), de 15 a 60 segundos. Ligado a una de tus rifas en venta. "
-         "Muestra el premio real, el mismo de la rifa, nuevo y sobre un fondo limpio."},
+        {
+            "titulo": "El video",
+            "texto": "Vertical (9:16), de 15 a 60 segundos. Ligado a una de tus rifas en venta. "
+            "Muestra el premio real, el mismo de la rifa, nuevo y sobre un fondo limpio.",
+        },
         {"titulo": "Las personas", "texto": "Solo adultos. Nunca menores de edad, ni de fondo."},
-        {"titulo": "Lo que dices", "texto": "Di o escribe la fecha del sorteo y el precio del boleto. Explica que el "
-         "ganador sale de la lotería. Nada de “gana seguro”, “últimos boletos” si no es verdad ni “tu suerte va a "
-         "cambiar”. Nada que invite a endeudarse."},
-        {"titulo": "Lo que no se muestra", "texto": "Dinero en efectivo, fajos de billetes, lujo ostentoso, casinos "
-         "o apuestas."},
-        {"titulo": "Contacto y pagos", "texto": "Sin teléfonos, redes, correos, enlaces ni cuentas para pagar. Los "
-         "boletos solo se pagan dentro de Clover."},
-        {"titulo": "Lo que agrega Clover", "texto": "El número de autorización y la línea “Juega con responsabilidad "
-         "· +18 · Aplican condiciones” se sobreimprimen solos."},
+        {
+            "titulo": "Lo que dices",
+            "texto": "Di o escribe la fecha del sorteo y el precio del boleto. Explica que el "
+            "ganador sale de la lotería. Nada de “gana seguro”, “últimos boletos” si no es verdad ni “tu suerte va a "
+            "cambiar”. Nada que invite a endeudarse.",
+        },
+        {
+            "titulo": "Lo que no se muestra",
+            "texto": "Dinero en efectivo, fajos de billetes, lujo ostentoso, casinos o apuestas.",
+        },
+        {
+            "titulo": "Contacto y pagos",
+            "texto": "Sin teléfonos, redes, correos, enlaces ni cuentas para pagar. Los "
+            "boletos solo se pagan dentro de Clover.",
+        },
+        {
+            "titulo": "Lo que agrega Clover",
+            "texto": "El número de autorización y la línea “Juega con responsabilidad "
+            "· +18 · Aplican condiciones” se sobreimprimen solos.",
+        },
     ],
 }
 
@@ -114,7 +129,11 @@ def _menciona_fecha_o_precio(texto: str, rifa: Rifa) -> bool:
         assert f is not None
         pistas += [f"{f:%d/%m/%Y}", f"{f:%d/%m}", f"{f.day} de "]
     if rifa.precio_boleto:
-        pistas += [f"{rifa.precio_boleto:,}".replace(",", "."), str(rifa.precio_boleto), f"{rifa.precio_boleto // 1000} mil"]
+        pistas += [
+            f"{rifa.precio_boleto:,}".replace(",", "."),
+            str(rifa.precio_boleto),
+            f"{rifa.precio_boleto // 1000} mil",
+        ]
     return any(p in t for p in pistas) or "sorteo" in t
 
 
@@ -125,32 +144,65 @@ def calcular_chequeos(
     otra_res = re.findall(r"res(?:olucion|\.)?\s*\d{3,5}\s*de\s*\d{4}", comun.sin_tildes(texto))
     autorizacion = rifa.numero_autorizacion
     if not autorizacion:
-        salida.append(_chequeo("autorizacion", "El número de autorización visible coincide con la rifa", "no_cumple",
-                               "La rifa no tiene número de autorización.", 100))
+        salida.append(
+            _chequeo(
+                "autorizacion",
+                "El número de autorización visible coincide con la rifa",
+                "no_cumple",
+                "La rifa no tiene número de autorización.",
+                100,
+            )
+        )
     elif otra_res and all(comun.sin_tildes(autorizacion).replace(".", "") not in r.replace(".", "") for r in otra_res):
-        salida.append(_chequeo("autorizacion", "El número de autorización visible coincide con la rifa", "no_cumple",
-                               f"El texto dice «{otra_res[0]}» y la rifa tiene «{autorizacion}».", 95))
+        salida.append(
+            _chequeo(
+                "autorizacion",
+                "El número de autorización visible coincide con la rifa",
+                "no_cumple",
+                f"El texto dice «{otra_res[0]}» y la rifa tiene «{autorizacion}».",
+                95,
+            )
+        )
     else:
-        salida.append(_chequeo("autorizacion", "El número de autorización visible coincide con la rifa", "cumple",
-                               f"Clover sobreimprime «{autorizacion}».", 100))
+        salida.append(
+            _chequeo(
+                "autorizacion",
+                "El número de autorización visible coincide con la rifa",
+                "cumple",
+                f"Clover sobreimprime «{autorizacion}».",
+                100,
+            )
+        )
     en_venta = rifa.estado == EstadoRifa.EN_VENTA
-    salida.append(_chequeo(
-        "rifa_en_venta", "La rifa está en venta", "cumple" if en_venta else "no_cumple",
-        f"{rifa.codigo} «En venta»" if en_venta else f"{rifa.codigo} está en «{rifa.estado}».", 100,
-    ))
+    salida.append(
+        _chequeo(
+            "rifa_en_venta",
+            "La rifa está en venta",
+            "cumple" if en_venta else "no_cumple",
+            f"{rifa.codigo} «En venta»" if en_venta else f"{rifa.codigo} está en «{rifa.estado}».",
+            100,
+        )
+    )
     vertical = alto > ancho and abs(ancho / alto - 9 / 16) <= 0.02
-    salida.append(_chequeo("vertical", "Vertical (9:16)", "cumple" if vertical else "no_cumple",
-                           f"{ancho} × {alto}", 100))
+    salida.append(
+        _chequeo("vertical", "Vertical (9:16)", "cumple" if vertical else "no_cumple", f"{ancho} × {alto}", 100)
+    )
     promesas = comun.frases(texto, comun.PROMESAS)
-    salida.append(_chequeo(
-        "sin_promesas", "Sin promesas de ganar", "no_cumple" if promesas else "cumple",
-        f"En el texto: «{promesas[0]}». En Clover no se promete ganar." if promesas else "No hay promesas en el texto.",
-        90 if promesas else 80,
-    ))
+    salida.append(
+        _chequeo(
+            "sin_promesas",
+            "Sin promesas de ganar",
+            "no_cumple" if promesas else "cumple",
+            f"En el texto: «{promesas[0]}». En Clover no se promete ganar."
+            if promesas
+            else "No hay promesas en el texto.",
+            90 if promesas else 80,
+        )
+    )
     escasez = comun.frases(texto, comun.ESCASEZ)
     falsa = False
     if escasez:
-        vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(rifa.id, (0, rifa.cantidad_boletos or 0))
+        _vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(rifa.id, (0, rifa.cantidad_boletos or 0))
         total = rifa.cantidad_boletos or 1
         umbral = int(comun.parametro(db, "soc_escasez_umbral_pb"))
         falsa = disponibles * 10_000 >= umbral * total
@@ -161,20 +213,49 @@ def calcular_chequeos(
         )
     else:
         evidencia = "No anuncia escasez."
-    salida.append(_chequeo("sin_escasez_falsa", "Sin escasez ni urgencia falsa", "no_cumple" if falsa else "cumple",
-                           evidencia, 90 if escasez else 80))
+    salida.append(
+        _chequeo(
+            "sin_escasez_falsa",
+            "Sin escasez ni urgencia falsa",
+            "no_cumple" if falsa else "cumple",
+            evidencia,
+            90 if escasez else 80,
+        )
+    )
     menciona = _menciona_fecha_o_precio(texto, rifa)
-    salida.append(_chequeo(
-        "fecha_y_precio", "Fecha del sorteo y precio", "cumple" if menciona else "no_cumple",
-        "El texto dice la fecha o el precio." if menciona
-        else "No se lee la fecha del sorteo ni el precio. Agrégalos al texto del video.", 70,
-    ))
-    salida.append(_chequeo("sin_contacto", "Sin teléfonos, enlaces ni datos de pago", "cumple",
-                           "El texto no tiene datos de contacto.", 100))
-    for clave, titulo in (("sin_efectivo", "Sin dinero en efectivo ni lujo ostentoso"),
-                          ("solo_adultos", "Solo adultos en cámara")):
-        salida.append(_chequeo(clave, titulo, "no_aplica",
-                               "La revisión simulada no analiza la imagen: lo mira la persona que revisa.", None))
+    salida.append(
+        _chequeo(
+            "fecha_y_precio",
+            "Fecha del sorteo y precio",
+            "cumple" if menciona else "no_cumple",
+            "El texto dice la fecha o el precio."
+            if menciona
+            else "No se lee la fecha del sorteo ni el precio. Agrégalos al texto del video.",
+            70,
+        )
+    )
+    salida.append(
+        _chequeo(
+            "sin_contacto",
+            "Sin teléfonos, enlaces ni datos de pago",
+            "cumple",
+            "El texto no tiene datos de contacto.",
+            100,
+        )
+    )
+    for clave, titulo in (
+        ("sin_efectivo", "Sin dinero en efectivo ni lujo ostentoso"),
+        ("solo_adultos", "Solo adultos en cámara"),
+    ):
+        salida.append(
+            _chequeo(
+                clave,
+                titulo,
+                "no_aplica",
+                "La revisión simulada no analiza la imagen: lo mira la persona que revisa.",
+                None,
+            )
+        )
     return salida
 
 
@@ -189,11 +270,14 @@ def riesgo_de(chequeos: list[dict[str, Any]], rechazos_90: int) -> str:
 
 def _rechazos_90(db: Session, rifador_id: uuid.UUID) -> int:
     desde = comun.ahora() - timedelta(days=90)
-    return db.scalar(
-        select(func.count()).select_from(Video).where(
-            Video.rifador_id == rifador_id, Video.estado == EstadoVideo.RECHAZADO, Video.decidido_en >= desde
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(Video)
+            .where(Video.rifador_id == rifador_id, Video.estado == EstadoVideo.RECHAZADO, Video.decidido_en >= desde)
         )
-    ) or 0
+        or 0
+    )
 
 
 # ---- Utilidades -------------------------------------------------------------------------------------------
@@ -256,17 +340,27 @@ def _validar_medidas(db: Session, ancho: Any, alto: Any, duracion: Any) -> tuple
         raise ErrorClover("VIDEO_INVALIDO", "No podemos leer este archivo. Usa un video MP4 o MOV.", 422)
     if h <= a or abs(a / h - 9 / 16) > 0.02:
         raise ErrorClover(
-            "VIDEO_HORIZONTAL", "Este video es horizontal. Clover solo publica videos verticales (9:16).", 422,
+            "VIDEO_HORIZONTAL",
+            "Este video es horizontal. Clover solo publica videos verticales (9:16).",
+            422,
             detalles={"ancho": a, "alto": h},
         )
     minimo = int(comun.parametro(db, "soc_video_duracion_minima"))
     maximo = int(comun.parametro(db, "soc_video_duracion_maxima"))
     if d > maximo:
-        raise ErrorClover("VIDEO_LARGO", f"El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}.", 422,
-                          detalles={"duracion_segundos": d, "maximo": maximo})
+        raise ErrorClover(
+            "VIDEO_LARGO",
+            f"El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}.",
+            422,
+            detalles={"duracion_segundos": d, "maximo": maximo},
+        )
     if d < minimo:
-        raise ErrorClover("VIDEO_CORTO", f"El video dura {_mmss(d)}. El mínimo es {_mmss(minimo)}.", 422,
-                          detalles={"duracion_segundos": d, "minimo": minimo})
+        raise ErrorClover(
+            "VIDEO_CORTO",
+            f"El video dura {_mmss(d)}. El mínimo es {_mmss(minimo)}.",
+            422,
+            detalles={"duracion_segundos": d, "minimo": minimo},
+        )
     return a, h, d
 
 
@@ -357,9 +451,8 @@ def motivo_visible(video: Video, nombres_motivos: dict[str, str] | None = None) 
                 "venta."
             )
         if video.retiro_origen == OrigenRetiro.MODERACION:
-            return (
-                f"Lo retiró el equipo de Clover el {cuando}. "
-                + (video.retiro_motivo or "Te escribimos en Mensajes con el detalle.")
+            return f"Lo retiró el equipo de Clover el {cuando}. " + (
+                video.retiro_motivo or "Te escribimos en Mensajes con el detalle."
             )
         if video.publicado_en is None:
             return f"Cancelaste el envío el {cuando}."
@@ -376,8 +469,10 @@ def _fecha_estado(video: Video) -> str:
         return f"Rechazado el {comun.fecha(video.decidido_en)} · {_mmss(video.duracion_segundos)}"
     if video.estado == EstadoVideo.RETIRADO:
         return f"Retirado el {comun.fecha(video.retirado_en)} · {_mmss(video.duracion_segundos)}"
-    return f"Enviado el {comun.fecha(video.recibido_en)} a las {comun.en_bogota(video.recibido_en):%H:%M} · " \
+    return (
+        f"Enviado el {comun.fecha(video.recibido_en)} a las {comun.en_bogota(video.recibido_en):%H:%M} · "
         f"{_mmss(video.duracion_segundos)}"
+    )
 
 
 def enlaces(video: Video) -> dict[str, str | None]:
@@ -455,12 +550,15 @@ def reglas(db: Session, rifador: Usuario) -> dict[str, Any]:
             "pie": "De 15 a 60 segundos · hasta 200 MB · MP4 o MOV",
         },
         "rifas_en_venta": [
-            {**resumen[r.id], "linea": f"En venta · Sorteo {comun.fecha(r.fecha_sorteo)} · "
-             f"{resumen[r.id]['precio_boleto_texto']}"}
+            {
+                **resumen[r.id],
+                "linea": f"En venta · Sorteo {comun.fecha(r.fecha_sorteo)} · {resumen[r.id]['precio_boleto_texto']}",
+            }
             for r in en_venta
         ],
-        "sin_rifas_en_venta": None if en_venta else
-        "No tienes rifas en venta. Los videos solo se publican ligados a una rifa en venta.",
+        "sin_rifas_en_venta": None
+        if en_venta
+        else "No tienes rifas en venta. Los videos solo se publican ligados a una rifa en venta.",
     }
 
 
@@ -474,15 +572,19 @@ def revision_previa(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dic
     n = len(por_revisar)
     return {
         "etiqueta": "Revisión previa automática",
-        "titulo": "Revisión previa: todo en orden" if not n else
-        f"Revisión previa: {n} {'cosa' if n == 1 else 'cosas'} por revisar",
+        "titulo": "Revisión previa: todo en orden"
+        if not n
+        else f"Revisión previa: {n} {'cosa' if n == 1 else 'cosas'} por revisar",
         "texto": "No encontré nada que incumpla las reglas. Igual lo revisa una persona antes de publicarlo."
-        if not n else None,
+        if not n
+        else None,
         "chequeos": chequeos,
         "por_revisar": n,
         "pie": "Esta revisión es una ayuda y puede equivocarse. La decisión final la toma una persona del equipo de "
         "Clover.",
-        "confirmar_envio": None if not n else {
+        "confirmar_envio": None
+        if not n
+        else {
             "titulo": f"¿Enviar con {n} {'cosa' if n == 1 else 'cosas'} por revisar?",
             "texto": "Si lo envías así, es probable que lo rechacen. Puedes corregirlo ahora.",
         },
@@ -490,6 +592,7 @@ def revision_previa(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dic
 
 
 def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
+    acceso.exigir_sin_suspension(db, rifador)  # A15: suspendido no publica videos (integradora)
     rifa = _rifa_propia(db, rifador, datos.get("rifa_codigo", ""))
     _exigir_rifa_en_venta(rifa)
     ancho, alto, duracion = _validar_medidas(db, datos.get("ancho"), datos.get("alto"), datos.get("duracion_segundos"))
@@ -498,8 +601,9 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
     portada_ref = (datos.get("portada_ref") or "").strip() or None
     if portada_ref is not None:
         if not portada_ref.startswith(archivos.PREFIJO_REFERENCIA):
-            raise ErrorClover("ARCHIVO_INVALIDO", "Sube la portada antes de enviarla.", 422,
-                              detalles={"campo": "portada_ref"})
+            raise ErrorClover(
+                "ARCHIVO_INVALIDO", "Sube la portada antes de enviarla.", 422, detalles={"campo": "portada_ref"}
+            )
         archivos.validar_referencia(db, portada_ref, rifador.id, {PROPOSITO_PORTADA})
     portada_segundo = datos.get("portada_segundo")
     if portada_segundo is not None:
@@ -509,8 +613,9 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
             raise ErrorClover("PORTADA_INVALIDA", "Elige un cuadro del video.", 422) from exc
         if not 0 <= portada_segundo <= duracion:
             raise ErrorClover("PORTADA_INVALIDA", "Elige un cuadro dentro del video.", 422)
-    if db.scalar(select(Video.id).where(Video.archivo_ref == preparado.archivo_ref,
-                                        Video.estado != EstadoVideo.RECHAZADO)):
+    if db.scalar(
+        select(Video.id).where(Video.archivo_ref == preparado.archivo_ref, Video.estado != EstadoVideo.RECHAZADO)
+    ):
         raise Conflicto("VIDEO_YA_ENVIADO", "Ya enviaste este archivo. Sube otro o revisa Mis videos.")
     chequeos = calcular_chequeos(db, rifa, texto, ancho, alto, duracion)
     ahora = comun.ahora()
@@ -542,8 +647,9 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
 
     _historial(video, nombre_visible(db, rifador), f"Envió el video a revisión desde la rifa {rifa.codigo}")
     _historial(video, "Revisión automática", f"Calculó chequeos y riesgo: {ETIQUETA_RIESGO[Riesgo(video.riesgo)]}")
-    auditoria.registrar(db, "video.enviado", "video", video.codigo, rifador,
-                        {"rifa": rifa.codigo, "riesgo": video.riesgo})
+    auditoria.registrar(
+        db, "video.enviado", "video", video.codigo, rifador, {"rifa": rifa.codigo, "riesgo": video.riesgo}
+    )
     eventos.publicar(db, "video.enviado", _datos_evento(video, rifa.codigo, riesgo=video.riesgo))
     db.commit()
     return {
@@ -588,26 +694,46 @@ def mis_videos(
     ahora = comun.en_bogota(comun.ahora())
     assert ahora is not None
     inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    ids_todos = list(db.scalars(select(Video.id).where(Video.rifador_id == rifador.id,
-                                                      Video.publicado_en.is_not(None))))
+    ids_todos = list(
+        db.scalars(select(Video.id).where(Video.rifador_id == rifador.id, Video.publicado_en.is_not(None)))
+    )
     mes = metricas(db, ids_todos, desde=inicio_mes)
     total = sum(conteos_estado.values())
     vacio = None
     if total == 0:
-        tiene_rifa = db.scalar(select(Rifa.id).where(Rifa.rifador_id == rifador.id,
-                                                     Rifa.estado == EstadoRifa.EN_VENTA).limit(1))
+        tiene_rifa = db.scalar(
+            select(Rifa.id).where(Rifa.rifador_id == rifador.id, Rifa.estado == EstadoRifa.EN_VENTA).limit(1)
+        )
         vacio = {
             "titulo": "Aún no tienes videos",
             "texto": "Los videos cortos ayudan a que los compradores conozcan el premio. Cada video va ligado a una "
-            "rifa en venta." if tiene_rifa else "Para subir un video necesitas una rifa en venta.",
+            "rifa en venta."
+            if tiene_rifa
+            else "Para subir un video necesitas una rifa en venta.",
             "accion": "subir_video" if tiene_rifa else "ir_a_mis_rifas",
         }
     elif not filas and estado:
-        sustantivo = {"en_revision": "en revisión", "publicado": "publicados", "rechazado": "rechazados",
-                      "retirado": "retirados"}[estado]
+        sustantivo = {
+            "en_revision": "en revisión",
+            "publicado": "publicados",
+            "rechazado": "rechazados",
+            "retirado": "retirados",
+        }[estado]
         vacio = {"titulo": f"No tienes videos {sustantivo}.", "texto": None, "accion": None}
-    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-             "noviembre", "diciembre"]
+    meses = [
+        "enero",
+        "febrero",
+        "marzo",
+        "abril",
+        "mayo",
+        "junio",
+        "julio",
+        "agosto",
+        "septiembre",
+        "octubre",
+        "noviembre",
+        "diciembre",
+    ]
     return comun.pagina(
         [salida_rifador(v, resumenes.get(v.rifa_id), met.get(v.id)) for v in filas],
         hay_mas,
@@ -631,8 +757,7 @@ def detalle_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any
         raise NoEncontrado(NO_ENCONTRADO, "VIDEO_NO_ENCONTRADO")
     rifa = db.get(Rifa, video.rifa_id)
     assert rifa is not None
-    return salida_rifador(video, tarjetas.rifas(db, [rifa])[rifa.id], metricas(db, [video.id])[video.id],
-                          completo=True)
+    return salida_rifador(video, tarjetas.rifas(db, [rifa])[rifa.id], metricas(db, [video.id])[video.id], completo=True)
 
 
 def retirar_por_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
@@ -699,8 +824,9 @@ def retirar_videos_sin_venta(db: Session) -> int:
         db.scalars(
             select(Video.rifa_id)
             .join(Rifa, Rifa.id == Video.rifa_id)
-            .where(Video.estado.in_((EstadoVideo.PUBLICADO, EstadoVideo.EN_REVISION)),
-                   Rifa.estado != EstadoRifa.EN_VENTA)
+            .where(
+                Video.estado.in_((EstadoVideo.PUBLICADO, EstadoVideo.EN_REVISION)), Rifa.estado != EstadoRifa.EN_VENTA
+            )
             .distinct()
         )
     )
@@ -774,9 +900,9 @@ def cola(
         if cur:
             q = q.where(
                 or_(
-                    _ORDEN_RIESGO > cur["o"],
-                    and_(_ORDEN_RIESGO == cur["o"], Video.vence_en > cur["v"]),
-                    and_(_ORDEN_RIESGO == cur["o"], Video.vence_en == cur["v"], Video.codigo > cur["c"]),
+                    cur["o"] < _ORDEN_RIESGO,
+                    and_(cur["o"] == _ORDEN_RIESGO, Video.vence_en > cur["v"]),
+                    and_(cur["o"] == _ORDEN_RIESGO, Video.vence_en == cur["v"], Video.codigo > cur["c"]),
                 )
             )
         q = q.order_by(_ORDEN_RIESGO, Video.vence_en, Video.codigo)
@@ -814,9 +940,16 @@ def cola(
             siguiente = {"tipo": f"cola_videos_{pestana}", "o": orden, "v": ultimo.vence_en, "c": ultimo.codigo}
         else:
             siguiente = {"tipo": f"cola_videos_{pestana}", "v": ultimo.recibido_en, "c": ultimo.codigo}
-    return comun.pagina(items, hay_mas, siguiente, resumen=resumen_cola(db),
-                        orden="Riesgo alto primero y, dentro de cada riesgo, lo que vence antes. Cada video vence 24 "
-                        "horas después de recibido." if pestana == "por_revisar" else "Más reciente primero.")
+    return comun.pagina(
+        items,
+        hay_mas,
+        siguiente,
+        resumen=resumen_cola(db),
+        orden="Riesgo alto primero y, dentro de cada riesgo, lo que vence antes. Cada video vence 24 "
+        "horas después de recibido."
+        if pestana == "por_revisar"
+        else "Más reciente primero.",
+    )
 
 
 def resumen_cola(db: Session) -> dict[str, Any]:
@@ -865,16 +998,23 @@ def detalle_admin(db: Session, visor: Usuario, codigo: str) -> dict[str, Any]:
     rechazos = list(
         db.scalars(
             select(Video)
-            .where(Video.rifador_id == video.rifador_id, Video.estado == EstadoVideo.RECHAZADO,
-                   Video.decidido_en >= hace_90)
+            .where(
+                Video.rifador_id == video.rifador_id,
+                Video.estado == EstadoVideo.RECHAZADO,
+                Video.decidido_en >= hace_90,
+            )
             .order_by(Video.decidido_en.desc())
             .limit(10)
         )
     )
-    publicados = db.scalar(
-        select(func.count()).select_from(Video).where(Video.rifador_id == video.rifador_id,
-                                                      Video.publicado_en.is_not(None))
-    ) or 0
+    publicados = (
+        db.scalar(
+            select(func.count())
+            .select_from(Video)
+            .where(Video.rifador_id == video.rifador_id, Video.publicado_en.is_not(None))
+        )
+        or 0
+    )
     # Chequeos recalculados en vivo: la rifa pudo cerrar ventas desde que llegó el video.
     chequeos = calcular_chequeos(db, rifa, video.texto, video.ancho, video.alto, video.duracion_segundos)
     responsable = db.get(Usuario, video.responsable_id) if video.responsable_id else None
@@ -906,9 +1046,12 @@ def detalle_admin(db: Session, visor: Usuario, codigo: str) -> dict[str, Any]:
             "id": str(responsable.id),
             "nombre": _nombre_panel(responsable),
             "soy_yo": responsable.id == visor.id,
-        } if responsable and _toma_vigente(db, video) else None,
+        }
+        if responsable and _toma_vigente(db, video)
+        else None,
         "puede_decidir": video.estado == EstadoVideo.EN_REVISION and not tomado_por_otro,
-        "puede_aprobar": video.estado == EstadoVideo.EN_REVISION and not tomado_por_otro
+        "puede_aprobar": video.estado == EstadoVideo.EN_REVISION
+        and not tomado_por_otro
         and rifa.estado == EstadoRifa.EN_VENTA,
         "aviso": aviso,
         "rifa": resumen_rifa,
@@ -979,8 +1122,10 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     assert rifa is not None
     if rifa.estado != EstadoRifa.EN_VENTA:
         raise ErrorClover(
-            "RIFA_NO_EN_VENTA", "Los videos solo se publican para rifas en venta. Este no puede salir en Descubrir.",
-            409, detalles={"rifa_codigo": rifa.codigo, "estado": rifa.estado},
+            "RIFA_NO_EN_VENTA",
+            "Los videos solo se publican para rifas en venta. Este no puede salir en Descubrir.",
+            409,
+            detalles={"rifa_codigo": rifa.codigo, "estado": rifa.estado},
         )
     chequeos = calcular_chequeos(db, rifa, video.texto, video.ancho, video.alto, video.duracion_segundos)
     fallan = [c for c in chequeos if c["estado"] == "no_cumple"]
@@ -991,12 +1136,15 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
                 "CONFIRMACION_REQUERIDA",
                 f"El chequeo «{fallan[0]['titulo']}» no cumple. Para aprobar, elige un motivo y explica por qué.",
                 422,
-                detalles={"chequeos": [c["clave"] for c in fallan], "lista": "aprobar_video_con_hallazgo"},
+                detalles={"chequeos": [c["clave"] for c in fallan], "lista": "aprobar_con_falla"},
             )
-        m = catalogo_motivos.validar(db, "aprobar_video_con_hallazgo", datos.get("motivo_codigo"),
-                                     datos.get("motivo_detalle"))
-        motivo = {"codigo": m.codigo, "texto": m.texto, "detalle": (datos.get("motivo_detalle") or "").strip(),
-                  "chequeos": [c["clave"] for c in fallan]}
+        m = catalogo_motivos.validar(db, "aprobar_con_falla", datos.get("motivo_codigo"), datos.get("motivo_detalle"))
+        motivo = {
+            "codigo": m.codigo,
+            "texto": m.texto,
+            "detalle": (datos.get("motivo_detalle") or "").strip(),
+            "chequeos": [c["clave"] for c in fallan],
+        }
     _cambiar(video, EstadoVideo.PUBLICADO)
     ahora = comun.ahora()
     video.chequeos = chequeos
@@ -1005,9 +1153,17 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     video.decidido_en = ahora
     video.motivo_aprobacion = motivo
     video.responsable_id = None
-    _historial(video, _nombre_panel(actor), "Aprobó y publicó el video" + (" con un chequeo que no cumple" if motivo else ""))
-    auditoria.registrar(db, "video.aprobado", "video", video.codigo, actor,
-                        {"rifa": rifa.codigo, "con_hallazgo": bool(motivo), "motivo": motivo and motivo["codigo"]})
+    _historial(
+        video, _nombre_panel(actor), "Aprobó y publicó el video" + (" con un chequeo que no cumple" if motivo else "")
+    )
+    auditoria.registrar(
+        db,
+        "video.aprobado",
+        "video",
+        video.codigo,
+        actor,
+        {"rifa": rifa.codigo, "con_hallazgo": bool(motivo), "motivo": motivo and motivo["codigo"]},
+    )
     eventos.publicar(db, "video.publicado", _datos_evento(video, rifa.codigo))
     db.commit()
     segundos = int(comun.parametro(db, "soc_video_deshacer_segundos"))
@@ -1045,13 +1201,24 @@ def rechazar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) ->
     _exigir_decidible(db, video, actor)
     codigos = [str(c).strip() for c in (datos.get("motivos") or []) if str(c).strip()]
     if not codigos:
-        raise ErrorClover("MOTIVO_REQUERIDO", "Elige al menos un motivo de la lista.", 422,
-                          detalles={"lista": "rechazo_video", "campo": "motivos"})
-    nota = comun.limpiar_texto(datos.get("nota_rifador"), "nota_rifador", 20, 500, codigo="NOTA_INVALIDA") \
-        if (datos.get("nota_rifador") or "").strip() else ""
+        raise ErrorClover(
+            "MOTIVO_REQUERIDO",
+            "Elige al menos un motivo de la lista.",
+            422,
+            detalles={"lista": "rechazo_video", "campo": "motivos"},
+        )
+    nota = (
+        comun.limpiar_texto(datos.get("nota_rifador"), "nota_rifador", 20, 500, codigo="NOTA_INVALIDA")
+        if (datos.get("nota_rifador") or "").strip()
+        else ""
+    )
     if len(nota) < 20:
-        raise ErrorClover("MOTIVO_REQUERIDO", "Escribe la nota para el rifador con al menos 20 caracteres.", 422,
-                          detalles={"campo": "nota_rifador", "minimo": 20})
+        raise ErrorClover(
+            "MOTIVO_REQUERIDO",
+            "Escribe la nota para el rifador con al menos 20 caracteres.",
+            422,
+            detalles={"campo": "nota_rifador", "minimo": 20},
+        )
     validos = []
     for c in dict.fromkeys(codigos):
         validos.append(catalogo_motivos.validar(db, "rechazo_video", c, nota).codigo)
@@ -1095,10 +1262,18 @@ _RE_DANE = re.compile(r"^\d{2}$")
 def territorio(db: Session, rifa: Rifa) -> dict[str, Any]:
     t = db.get(TerritorioRifa, rifa.id)
     if t is None:
-        return {"rifa_codigo": rifa.codigo, "alcance": AlcanceTerritorio.NACIONAL, "departamentos": [],
-                "fuente": "Por defecto: autorización nacional por la capa de operador (supuesto)."}
-    return {"rifa_codigo": rifa.codigo, "alcance": t.alcance, "departamentos": list(t.departamentos),
-            "fuente": t.fuente}
+        return {
+            "rifa_codigo": rifa.codigo,
+            "alcance": AlcanceTerritorio.NACIONAL,
+            "departamentos": [],
+            "fuente": "Por defecto: autorización nacional por la capa de operador (supuesto).",
+        }
+    return {
+        "rifa_codigo": rifa.codigo,
+        "alcance": t.alcance,
+        "departamentos": list(t.departamentos),
+        "fuente": t.fuente,
+    }
 
 
 def fijar_territorio(db: Session, actor: Usuario, rifa_codigo: str, datos: dict[str, Any]) -> dict[str, Any]:
@@ -1122,7 +1297,8 @@ def fijar_territorio(db: Session, actor: Usuario, rifa_codigo: str, datos: dict[
         t.alcance, t.departamentos, t.fuente = alcance, deps, fuente
     t.actualizado_por = actor.id
     t.actualizado_en = comun.ahora()
-    auditoria.registrar(db, "rifa.territorio_fijado", "rifa", rifa.codigo, actor,
-                        {"alcance": alcance, "departamentos": deps})
+    auditoria.registrar(
+        db, "rifa.territorio_fijado", "rifa", rifa.codigo, actor, {"alcance": alcance, "departamentos": deps}
+    )
     db.commit()
     return territorio(db, rifa)

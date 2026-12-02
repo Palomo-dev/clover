@@ -27,6 +27,7 @@ import {
   type Garantias,
   type Rifa,
 } from '@clover/datos-compradores';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { Dialogo, Icono, Progreso } from '@/locales';
 
 /* ------------------------------------------------------------------------- */
@@ -63,12 +64,9 @@ export const sorteo = (r: Pick<Rifa, 'fechaSorteo'>) => `Sorteo ${fechaHora(r.fe
 /* Insignia, sello y marcadores                                              */
 /* ------------------------------------------------------------------------- */
 
-export function Insignia({ tam = 16 }: { tam?: 16 | 20 | 24 }) {
-  return (
-    <span className="cw-f3-insignia" role="img" aria-label="Rifador verificado por Clover">
-      <Icono nombre="verificado" tam={tam === 24 ? undefined : tam} />
-    </span>
-  );
+/** Insignia de rifador verificado (sello ondulado de @clover/ui-web). Sola dice «Rifador verificado»; decorativa si el texto al lado ya lo dice. */
+export function Insignia({ tam = 16, decorativo = false }: { tam?: 16 | 18 | 20 | 24 | 40; decorativo?: boolean }) {
+  return <InsigniaVerificado tamano={tam} decorativo={decorativo} />;
 }
 
 export function Sello({ garantias }: { garantias: Garantias }) {

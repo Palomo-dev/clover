@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ClavePersona, Motivo, Resultado } from "../../tipos/comun";
 import { crearRepositorioEjemplo } from "../index";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "../equipo";
+import { codigoGanadorDe, venceDeclaracion } from "./entregas";
+import { cargosDerechos } from "./util";
 
 type Repo = ReturnType<typeof crearRepositorioEjemplo>;
 
@@ -221,9 +223,7 @@ describe("bitácora", () => {
     expect(error(await repo.exportarBitacora(t, { formato: "csv", desde: "2026-12-01", hasta: "2026-12-04" }))).toBe("sin_permiso");
   });
 
-  // Pendiente del pedido a la sesión: ejemplo/index.ts numera desde 48.001 los ~600 registros
-  // anteriores al 04/12 09:15 y BT-0048213 queda repetido. Ver plan/g2.md, «Pedidos a la sesión».
-  it.skip("el registro del 04/12/2026 09:15 tiene su detalle y su huella", async () => {
+  it("el registro del 04/12/2026 09:15 tiene su detalle y su huella", async () => {
     const t = await sesion("agomez");
     const tabla = valor(await repo.bitacoraTabla(t, { busqueda: "MV-004812", tipos: ["desembolso"] }));
     const fila = tabla.filas.elementos.find((f) => f.cuando === "2026-12-04T09:15:22-05:00");
@@ -425,7 +425,7 @@ describe("camino feliz · A11 Configuración", () => {
 });
 
 describe("enlaces con lo común", () => {
-  it.skip("el registro del diseño conserva su id y no hay ids repetidos (pedido a la sesión)", () => {
+  it("el registro del diseño conserva su id y no hay ids repetidos", () => {
     const ids = repo.ctx.bitacora.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     const r = repo.ctx.bitacora.find((x) => x.id === "BT-0048213");
@@ -454,5 +454,194 @@ describe("enlaces con lo común", () => {
     expect((await repo.pendientes()).A9).toBe(12);
     const d = valor(await repo.detalleCaso(await sesion("agomez"), "CS-0429"));
     expect(d).toMatchObject({ asunto: "Reporte de compra sospechosa", canal: "Reportes", estado: "abierto" });
+  });
+});
+
+describe("Coljuegos · A-14 interruptor general de ventas", () => {
+  it("suspender es inmediato, pide motivo y queda en la bitácora; reanudar pide dos personas distintas", async () => {
+    const dc = await sesion("dcardenas");
+    const crios = await sesion("crios");
+    expect(error(await repo.suspenderVentas(crios, { codigo: "falla_pasarela", detalle: "" }))).toBe("motivo_requerido");
+    expect(error(await repo.suspenderVentas(await sesion("agomez"), motivo("falla_pasarela")))).toBe("sin_permiso");
+    expect(error(await repo.suspenderVentas(await sesion("fiscal.01"), motivo("falla_pasarela")))).toBe("solo_lectura");
+    valor(await repo.suspenderVentas(crios, motivo("falla_pasarela", "La pasarela no confirma pagos desde las 10:30.")));
+    const p = (await repo.parametros()).ventas_suspendidas;
+    expect(p).toMatchObject({ valor: true, cambio: { quien: "crios", motivo: { codigo: "falla_pasarela" } } });
+    expect(repo.ctx.bitacora.at(-1)).toMatchObject({ accion: "Suspendió todas las ventas", motivo: expect.stringContaining("Falla de la pasarela") });
+    expect(error(await repo.suspenderVentas(dc, motivo("falla_pasarela")))).toBe("estado_invalido");
+    // Reanudar: lo pide una persona y lo aprueba otra.
+    const cfg = valor(await repo.configuracion(crios));
+    expect(cfg.ventas).toMatchObject({ suspendidas: true });
+    expect(cfg.acciones.reanudar).toBe(true);
+    const cambio = valor(await repo.proponerCambioConfiguracion(crios, { objeto: { tipo: "ventas" }, nuevo: false, vigenteDesde: "2026-12-04", motivo: motivo("otro", "La pasarela volvió a confirmar los pagos.") }));
+    expect(cambio.doble.accion).toBe("reanudar_ventas");
+    expect((await repo.parametros()).ventas_suspendidas?.valor).toBe(true);
+    expect(error(await repo.aprobarCambioConfiguracion(crios, cambio.id, { leido: true }))).toBe("sin_permiso");
+    valor(await repo.aprobarCambioConfiguracion(dc, cambio.id, { leido: true }));
+    expect((await repo.parametros()).ventas_suspendidas).toMatchObject({ valor: false, cambio: { quien: "dcardenas" } });
+  });
+
+  it("quien pide la reanudación no la aprueba (misma_persona)", async () => {
+    const dc = await sesion("dcardenas");
+    valor(await repo.suspenderVentas(dc, motivo("orden_autoridad", "Orden de la autoridad por revisión del operador.")));
+    const cambio = valor(await repo.proponerCambioConfiguracion(dc, { objeto: { tipo: "ventas" }, nuevo: false, vigenteDesde: "2026-12-04", motivo: motivo("norma_autoridad", "La autoridad levantó la orden.") }));
+    expect(error(await repo.aprobarCambioConfiguracion(dc, cambio.id, { leido: true }))).toBe("misma_persona");
+    expect(error(await repo.proponerCambioConfiguracion(dc, { objeto: { tipo: "ventas" }, nuevo: true, vigenteDesde: "2026-12-04", motivo: motivo("otro") }))).toBe("estado_invalido");
+  });
+});
+
+describe("Coljuegos · A-21 gastos de administración y timbre", () => {
+  it("gastos de 1 % sobre los derechos; el timbre queda pendiente sin el valor de la UVT", async () => {
+    const d = valor(await repo.detalleDesembolso(await sesion("crios"), "MV-004812"));
+    expect(d.liquidacion.derechos.cargos).toMatchObject({
+      gastosAdministracion: { pb: 100, valor: 35_000 }, timbre: { pb: 100, umbralUvt: 6000, estado: "pendiente_uvt" }, total: 3_535_000,
+    });
+    expect(d.liquidacion.derechos.cargos?.timbre.valor).toBeUndefined();
+  });
+
+  it("el timbre aplica solo si los derechos superan el umbral en UVT", async () => {
+    const p = structuredClone(await repo.parametros());
+    p.uvt_valor = { clave: "uvt_valor", valor: 1_000, fuente: "supuesto" };
+    expect(cargosDerechos(p, 11_200_000).timbre).toMatchObject({ estado: "aplica", umbral: 6_000_000, valor: 112_000 });
+    expect(cargosDerechos(p, 3_500_000).timbre).toMatchObject({ estado: "no_aplica", umbral: 6_000_000 });
+    expect(cargosDerechos(p, 3_500_000).timbre.valor).toBeUndefined();
+    expect(cargosDerechos(p, 11_200_000).total).toBe(11_200_000 + 112_000 + 112_000);
+  });
+});
+
+describe("Coljuegos · A-17, A-18 y A-19 en A8", () => {
+  it("la declaración jurada vence 5 días hábiles después del acta, sin contar el festivo del 08/12", () => {
+    expect(venceDeclaracion("2026-12-02T10:15:00-05:00", 5)).toBe("2026-12-10");
+    expect(venceDeclaracion("2026-12-04T16:00:00-05:00", 5)).toBe("2026-12-14");
+  });
+
+  it("estados del premio, código enmascarado y plazo de la declaración", async () => {
+    const ag = await sesion("agomez");
+    const e = valor(await repo.detalleEntrega(ag, "RF-00149"));
+    expect(e).toMatchObject({ estadoPremio: "pendiente_por_reclamar", prescribe: "2027-11-19" });
+    expect(e.plazoDeclaracion).toMatchObject({ dias: 5, vence: "2026-12-10", vencida: false, rifaMarcada: false });
+    const conf = (await repo.rifa("RF-00149"))?.resultado?.confirmado ?? "";
+    expect(e.codigo).toMatchObject({ visible: codigoGanadorDe("RF-00149", conf), completo: true, vigenteHasta: "2027-11-19" });
+    const cr = valor(await repo.detalleEntrega(await sesion("crios"), "RF-00149"));
+    expect(cr.codigo?.completo).toBe(false);
+    expect(cr.codigo?.visible).toMatch(/^••••-[A-Z0-9]{4}$/);
+    expect(valor(await repo.detalleEntrega(ag, "RF-00144")).estadoPremio).toBe("entregado");
+    expect(valor(await repo.detalleEntrega(ag, "RF-00139")).estadoPremio).toBeUndefined();
+  });
+
+  it("un premio sin reclamar al cumplir el plazo prescribe y queda en la bitácora", async () => {
+    const r = repo.ctx.rifas.get("RF-00153");
+    if (!r?.resultado) throw new Error("resultado");
+    r.resultado.confirmado = "2025-11-28T09:35:00-05:00";
+    const e = valor(await repo.detalleEntrega(await sesion("agomez"), "RF-00153"));
+    expect(e).toMatchObject({ estadoPremio: "prescrito", prescribe: "2026-11-28" });
+    expect(repo.ctx.bitacora.some((x) => x.accion === "Prescribió un premio" && x.rifa === "RF-00153")).toBe(true);
+  });
+});
+
+describe("Coljuegos · A-05, A-07, A-10 y A-25", () => {
+  it("A-05: el panel ve el registro del jugador con el documento en 4 dígitos y sin dirección", async () => {
+    const d = valor(await repo.detalleCaso(await sesion("agomez"), "CS-0418"));
+    const datos = d.participantes[0]?.datos;
+    expect(datos).toMatchObject({ primerNombre: "Juan", segundoNombre: "Carlos", primerApellido: "Pineda", genero: "masculino", municipio: "Medellín", direccionRegistrada: true });
+    expect(datos?.documento).toMatch(/^•••• \d{4}$/);
+    expect(JSON.stringify(datos)).not.toMatch(/direccion"\s*:\s*"/);
+    const f = valor(await repo.fichaFiscal(await sesion("fiscal.01"), "RF-00143"));
+    expect(f.ganador?.datos?.documento).toBe("•••• 5530");
+  });
+
+  it("A-07: la alerta de ingreso bloqueado aparece en las alertas de A9", async () => {
+    const enlace = repo.ctx.enlaces.alertaIngresoBloqueado!;
+    expect(enlace({ usuario: "US-104871", canal: "app", motivo: "Códigos de ingreso fallidos", intentos: 3 })).toBe("CS-0429");
+    const c = valor(await repo.colaReclamos(await sesion("agomez"), { pestana: "alertas" }));
+    expect(c.filas.elementos.find((x) => x.id === "CS-0429")).toMatchObject({ clase: "ingreso_bloqueado", asunto: "Ingreso bloqueado" });
+    const cerrada = valor(await repo.colaReclamos(await sesion("agomez"), { pestana: "alertas", segmento: "cerrados" }));
+    expect(cerrada.filas.elementos.some((x) => x.id === "CS-0414" && x.clase === "ingreso_bloqueado")).toBe(true);
+  });
+
+  it("A-10: estados de los números con el vocabulario de la norma", async () => {
+    const t = await sesion("fiscal.01");
+    const rifas = valor(await repo.fiscalRifas(t, {})).filas.elementos;
+    expect(rifas.find((x) => x.rifa.id === "RF-00142")?.numeros).toMatchObject({ vendido: 640, disponible: 360, no_vendido: 0, ganador: 0 });
+    expect(valor(await repo.fichaFiscal(t, "RF-00144")).numeros).toMatchObject({ ganador: 1, vendido: 999, no_vendido: 0 });
+    expect(valor(await repo.fichaFiscal(t, "RF-00153")).numeros).toMatchObject({ ganador: 1, vendido: 91, no_vendido: 8 });
+  });
+
+  it("A-25: eventos por usuario con código y filtro por el código de usuario", async () => {
+    const t = await sesion("agomez");
+    const b = valor(await repo.bitacoraTabla(t, { codigoUsuario: "US-104871", eventos: ["compra"], porPagina: 100 }));
+    expect(b.filas.total).toBe(40);
+    expect(b.filas.elementos.every((f) => f.evento?.codigo === "compra" && f.evento.usuario === "US-104871")).toBe(true);
+    const reservas = valor(await repo.bitacoraTabla(t, { codigoUsuario: "US-100552", eventos: ["reserva"] }));
+    expect(reservas.filas.elementos.map((f) => f.accion)).toContain("Reservó un boleto");
+  });
+});
+
+describe("Coljuegos · exportar la bitácora de A12 con filtros (A-25)", () => {
+  it("la autoridad exporta solo los eventos del código de usuario pedido", async () => {
+    const t = await sesion("fiscal.01");
+    const a = valor(await repo.exportarFiscalizacion(t, {
+      reporte: "bitacora", formato: "csv", desde: "2026-12-01", hasta: "2026-12-04", filtrosBitacora: { codigoUsuario: "US-104871", eventos: ["compra"] },
+    }));
+    expect(a.registros).toBe(40);
+  });
+});
+
+describe("Transparencia · TA3 cola de sellado", () => {
+  it("una sola ancla: OpenTimestamps, sin ancla rápida", async () => {
+    const t = await sesion("vortiz");
+    const c = valor(await repo.colaSellado(t, {}));
+    expect(c.ancla).toBe("opentimestamps");
+    expect(c.filas.elementos.every((f) => f.ancla === "opentimestamps")).toBe(true);
+    expect(c.resumen).toMatchObject({ hoySellados: 3412, enCamino: 1290, conFalla: 4, pestanas: { lotes: 38, falla: 1, sellados: null } });
+    const d = valor(await repo.detalleLote(t, "L-0951"));
+    expect(d.pasos.map((p) => p.texto).join(" ")).not.toMatch(/rápida|transacción/i);
+    expect(d).toMatchObject({ estado: "esperando_bloque", boletosValidos: 412, calendarios: { respondieron: 4, total: 4 } });
+  });
+
+  it("reintentar pide sellado.reintentar y queda en la bitácora", async () => {
+    expect(error(await repo.reintentarLote(await sesion("crios"), "L-0953"))).toBe("sin_permiso");
+    expect(error(await repo.reintentarLote(await sesion("agomez"), "L-0953"))).toBe("sin_permiso");
+    const t = await sesion("vortiz");
+    const d = valor(await repo.detalleLote(t, "L-0953"));
+    expect(d).toMatchObject({ estado: "falla", intentos: 3, maxIntentos: 6, proximo: "2026-12-04T11:00:00-05:00", acciones: { reintentar: true } });
+    expect(d.boletosPorRifa.map((b) => b.numeros)).toEqual([[611, 612], [7, 52]]);
+    const f = valor(await repo.reintentarLote(t, "L-0953"));
+    expect(f).toMatchObject({ estado: "esperando_bloque", intentos: 4 });
+    expect(repo.ctx.bitacora.at(-1)).toMatchObject({ accion: "Reintentó el sellado de un lote", actor: { tipo: "persona", clave: "vortiz" } });
+    expect(error(await repo.reintentarLote(t, "L-0953"))).toBe("estado_invalido");
+    expect(error(await repo.marcarLoteRevision(t, "L-0952", { codigo: "", detalle: "" }))).toBe("motivo_requerido");
+    expect(valor(await repo.marcarLoteRevision(t, "L-0952", motivo("calendarios_caidos"))).enRevision).toBe(true);
+  });
+});
+
+describe("Transparencia · TA4 autoridad, solo lectura", () => {
+  it("la autoridad consulta sorteos, sellos y transmisiones, y exporta §15.2.11", async () => {
+    const t = await sesion("fiscal.01");
+    const s = valor(await repo.fiscalSorteos(t, {}));
+    expect(s.filas.elementos.map((x) => x.rifa.id)).toEqual(expect.arrayContaining(["RF-00154", "RF-00155", "RF-00231", "RF-00232", "RF-00233", "RF-00234"]));
+    expect(s.filas.elementos.find((x) => x.rifa.id === "RF-00231")).toMatchObject({ tipo: "aleatorio", resultado: "por_confirmar" });
+    expect(valor(await repo.fiscalSorteos(t, { pestana: "reprogramados" })).filas.elementos.map((x) => x.numero)).toEqual(["86203"]);
+    expect(valor(await repo.fiscalSorteos(t, { pestana: "loteria" })).filas.total).toBe(10);
+    const d = valor(await repo.detalleSorteoFiscal(t, "RF-00155"));
+    expect(d).toMatchObject({ numero: "04471", comprobacion: { coincide: true }, acta: { firmadaPor: ["agomez", "vortiz"] } });
+    const sellos = valor(await repo.fiscalSellos(t, { busqueda: "RF-00142" }));
+    expect(sellos.resumen).toMatchObject({ enCamino: 17 });
+    const laura = valor(await repo.detalleSelloFiscal(t, "RF-00142", 427));
+    expect(laura).toMatchObject({ estado: "confirmado", titular: "Laura R.", coincide: true, registro: { idBlockchain: "Bitcoin (OpenTimestamps)", registroAnchor: "L-0938", alturaBlock: 978416, estadoAnchor: "confirmado" } });
+    expect(valor(await repo.detalleSelloFiscal(t, "RF-00142", 611)).estado).toBe("demorado");
+    expect(valor(await repo.fiscalTransmisiones(t, {})).filas.total).toBe(2);
+    expect(valor(await repo.detalleTransmision(t, "RF-00154")).fallas).toEqual({ cantidad: 1, segundos: 5 });
+    const a = valor(await repo.exportarFiscalizacion(t, { reporte: "sellos", formato: "csv", desde: "2026-10-01", hasta: "2026-12-04" }));
+    expect(a.contenido).toContain("altura_block");
+    expect(a.contenido).toContain("ruta_ots");
+    expect(repo.ctx.bitacora.at(-1)?.accion).toBe("Exportó un reporte");
+  });
+
+  it("la autoridad no escribe nada en sellado (solo_lectura) y el equipo no ve TA4", async () => {
+    const t = await sesion("fiscal.01");
+    expect(error(await repo.reintentarLote(t, "L-0953"))).toBe("solo_lectura");
+    expect(error(await repo.marcarLoteRevision(t, "L-0953", motivo("calendarios_caidos")))).toBe("solo_lectura");
+    expect(error(await repo.fiscalSellos(await sesion("agomez"), {}))).toBe("sin_permiso");
   });
 });

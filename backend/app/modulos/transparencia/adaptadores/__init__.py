@@ -1,0 +1,92 @@
+"""Los tres adaptadores, elegidos por configuración (variables técnicas de entorno).
+
+| Pieza | Variable | Valores | Por defecto |
+| --- | --- | --- | --- |
+| Sello | CLOVER_TRN_SELLADOR | simulado, opentimestamps | simulado |
+| Número aleatorio | CLOVER_TRN_GENERADOR | simulado, chainlink_vrf (declarado, fase 3) | simulado |
+| Transmisión | CLOVER_TRN_TRANSMISION | simulada, mux (declarado, fase 4) | simulada |
+
+Las pruebas cambian cualquiera por un doble con `usar(...)` y vuelven con `restablecer()`; nunca tocan la red.
+"""
+
+import os
+from typing import Any
+
+from app.core.errores import ErrorClover
+
+_dobles: dict[str, Any] = {}
+_cache: dict[str, Any] = {}
+
+
+def _elegido(variable: str, defecto: str) -> str:
+    return os.environ.get(variable, defecto).strip().lower() or defecto
+
+
+def sellador() -> Any:
+    if "sellador" in _dobles:
+        return _dobles["sellador"]
+    nombre = _elegido("CLOVER_TRN_SELLADOR", "simulado")
+    if ("sellador", nombre) not in _cache:
+        if nombre == "simulado":
+            from app.modulos.transparencia.adaptadores.sello_simulado import SelladorSimulado
+
+            _cache[("sellador", nombre)] = SelladorSimulado()
+        elif nombre == "opentimestamps":
+            from app.modulos.transparencia.adaptadores.sello_ots import SelladorOpenTimestamps
+
+            _cache[("sellador", nombre)] = SelladorOpenTimestamps()
+        else:
+            raise ErrorClover("ADAPTADOR_DESCONOCIDO", f"CLOVER_TRN_SELLADOR={nombre} no existe.", 500)
+    return _cache[("sellador", nombre)]
+
+
+def generador() -> Any:
+    if "generador" in _dobles:
+        return _dobles["generador"]
+    nombre = _elegido("CLOVER_TRN_GENERADOR", "simulado")
+    if ("generador", nombre) not in _cache:
+        if nombre == "simulado":
+            from app.modulos.transparencia.adaptadores.azar_simulado import GeneradorSimulado
+
+            _cache[("generador", nombre)] = GeneradorSimulado()
+        elif nombre == "chainlink_vrf":
+            from app.modulos.transparencia.adaptadores.azar_chainlink import GeneradorChainlinkVRF
+
+            _cache[("generador", nombre)] = GeneradorChainlinkVRF()
+        else:
+            raise ErrorClover("ADAPTADOR_DESCONOCIDO", f"CLOVER_TRN_GENERADOR={nombre} no existe.", 500)
+    return _cache[("generador", nombre)]
+
+
+def transmisor() -> Any:
+    if "transmisor" in _dobles:
+        return _dobles["transmisor"]
+    nombre = _elegido("CLOVER_TRN_TRANSMISION", "simulada")
+    if ("transmisor", nombre) not in _cache:
+        if nombre == "simulada":
+            from app.modulos.transparencia.adaptadores.transmision_simulada import TransmisorSimulado
+
+            _cache[("transmisor", nombre)] = TransmisorSimulado()
+        elif nombre == "mux":
+            from app.modulos.transparencia.adaptadores.transmision_mux import TransmisorMux
+
+            _cache[("transmisor", nombre)] = TransmisorMux()
+        else:
+            raise ErrorClover("ADAPTADOR_DESCONOCIDO", f"CLOVER_TRN_TRANSMISION={nombre} no existe.", 500)
+    return _cache[("transmisor", nombre)]
+
+
+def usar(**dobles: Any) -> None:
+    """Solo pruebas: `usar(sellador=Doble())`."""
+    _dobles.update(dobles)
+
+
+def restablecer() -> None:
+    _dobles.clear()
+    for impl in _cache.values():
+        if hasattr(impl, "reiniciar"):
+            impl.reiniciar()
+
+
+class ErrorAdaptador(Exception):
+    """Falla de un proveedor externo (o simulada): se registra y se reintenta; no rompe la operación."""

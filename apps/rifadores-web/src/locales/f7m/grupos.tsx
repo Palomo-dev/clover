@@ -16,6 +16,7 @@ import { Bandeja, conversacionDeGrupo } from './bandeja';
 import { AvisoBreve, CentroVacio, ContextoVacio } from './comun';
 import { HiloCargando } from './conversacion';
 import { ChatGrupo, ENLACE_GRUPO, QUIEN_ENTRA, copiarEnlace } from './grupo';
+import { textoMayores, useReglas } from '@/locales/reglas';
 
 const MAX_NOMBRE = 40;
 const MAX_DESCRIPCION = 200;
@@ -101,6 +102,7 @@ export function PantallaGrupos() {
 }
 
 function DialogoCrearGrupo({ seguidores, lleno, alCerrar, alCrear }: { seguidores: number | null; lleno: boolean; alCerrar: () => void; alCrear: (g: Grupo) => void }) {
+  const reglas = useReglas();
   const repo = useRepositorio();
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -219,7 +221,7 @@ function DialogoCrearGrupo({ seguidores, lleno, alCerrar, alCrear }: { seguidore
       </div>
       <p className="w7-fila w7-pie" style={{ alignItems: 'flex-start' }}>
         <Icono nombre="info" tamano={16} />
-        <span>Solo mayores de 18 años. Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago.</span>
+        <span>{textoMayores(reglas)} Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago.</span>
       </p>
       {falla ? (
         <p className="w7-fila w7-pie" role="alert">

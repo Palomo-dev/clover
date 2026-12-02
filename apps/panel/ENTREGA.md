@@ -79,7 +79,7 @@ Las capturas están en `plan/vista-g1/`, `plan/vista-g2/` y `plan/vista-g3/`. Al
 | --- | --- |
 | Tipos (`tsc --noEmit`, y otra vez dentro de `next build`) | 0 errores |
 | Lint (`eslint src herramientas plan/foto.mjs`) | 0 problemas |
-| Pruebas (`vitest run --pool=threads`) | 16 archivos · 234 pasan · 2 saltadas (incluye 54 del repositorio de la API con `fetch` simulado). Pruebas de anchos con Chrome: 36 de 36 (menú 11, contenido 25). Con la máquina cargada, una corrida puede perder un archivo por el tiempo de espera de los procesos; al repetirla pasan todos. |
+| Pruebas (`vitest run --pool=threads --maxWorkers=2`) | 26 archivos · 345 pasan, ninguna saltada. Pruebas con Chrome: 39 de 39 (menú 11, contenido 25, insignia 3). Con la máquina cargada hay que limitar los trabajadores (`--maxWorkers=2`): con los de omisión, algunos archivos no alcanzan a arrancar. |
 | `next build` | Compila sin errores (corrido de nuevo tras la segunda ronda de la API): 27 rutas, 26 dinámicas y `/_not-found` estática. |
 | Servidor | Responden 200 en el 3103, con sesión y datos de ejemplo, las 14 rutas del equipo, las 5 pestañas de fiscalización y `/ingreso`. El rol de fiscalización que pide una ruta del equipo va a `/fiscalizacion/rifas` |
 | API en vivo | Decisiones de A3–A6 contra la segunda ronda del backend, con cinco cuentas: 5 de 5 (ver «Decisiones probadas en vivo»). Antes, recorrido de lectura en el navegador. Antes, 7 de 7 lecturas e ingreso con `herramientas/probar-api.vivo.ts` |
@@ -203,6 +203,155 @@ Regla decidida después del diseño, que se dibujó a 1440 px con el menú abier
 | --- | --- | --- |
 | 1600 | `plan/anchos/A02-1600-abierto.png`, `A04-1600-abierto.png`, `A10-1600-abierto.png` | `plan/anchos/A02-1600-cerrado.png`, `A04-1600-cerrado.png`, `A10-1600-cerrado.png` |
 | 1920 | `plan/anchos/A02-1920-abierto.png`, `A04-1920-abierto.png`, `A10-1920-abierto.png` | `plan/anchos/A02-1920-cerrado.png`, `A04-1920-cerrado.png`, `A10-1920-cerrado.png` |
+
+## Insignia de rifador verificado (cambio de marca, 01/12/2026)
+
+El escudo de «rifador verificado» se reemplazó por `InsigniaVerificado` de `@clover/ui-web`: un sello ondulado en Verde Trébol con el chulo en tinta. Se usa a través de `Verificado`, del mismo paquete.
+
+- **Dónde está:**
+  - A3, en la fila de la cola (tabla densa, 16 px) y en la cabecera del detalle de un rifador aprobado;
+  - A4, en la ficha del rifador, junto a su nombre;
+  - A13, en el detalle del video, con el texto «Rifador verificado», y sola en la vista previa del video.
+- **No había copias locales del escudo.** Tampoco había SVG pegados a mano ni sello de garantías en el panel.
+- **El ícono de línea `verificado` (escudo) se queda donde no significa «rifador verificado».** Es la caja de los estados de cola vacía («No hay … por revisar»), como lo prevé el sistema de diseño.
+- **Accesibilidad:** sola junto al nombre lleva `role="img"` y «Rifador verificado». Junto al texto que ya lo dice, es decorativa (`aria-hidden`).
+- **Prueba con Chrome** (`herramientas/insignia.e2e.mts`, dentro de `npm run prueba:anchos -w @clover/panel`): 3 de 3. Comprueba en A3, A4 y A13 que:
+  - mide 16 × 16 px;
+  - el sello es `#00B86B` y el chulo `#000000`;
+  - no cambia aunque cambie el color del texto que la rodea;
+  - tiene el nombre accesible que corresponde;
+  - en esa zona no queda ningún escudo.
+
+  A3 usa el escenario de ejemplo `a3-rifador-aprobado` y al terminar devuelve los datos a la semilla. Ninguna prueba anterior comparaba contra el escudo.
+- **Capturas:** `plan/insignia/A03-aprobado.png`, `A04-ficha-rifador.png` y `A13-video.png`. Las capturas anteriores del diseño (`plan/vista-g*/`) muestran el escudo y quedan como referencia histórica.
+
+## Transparencia del sorteo (TA1–TA4, diseño `diseno/sorteo/`, 01/12/2026)
+
+Diseño aprobado por el usuario (`docs/coljuegos/PLAN-transparencia.md`). Está construido con datos de ejemplo; el módulo del backend lo está haciendo otra sesión y se conecta cuando aparezca en `docs/api/CAMBIOS.md`.
+
+| Mesa | URL (datos de ejemplo) | Persona | Captura |
+| --- | --- | --- | --- |
+| TA1a · armar (persona 1) | `/sorteos?id=RF-00231` | agomez | `plan/vista-g1/TA1a.png` |
+| TA1b · armado (las dos) | escenario `ta1-armado`, luego `/sorteos?id=RF-00231` | vortiz | `plan/vista-g1/TA1b.png` |
+| TA1c · esperando el número | `/sorteos?id=RF-00233` (recién reiniciados los datos) | agomez | `plan/vista-g1/TA1c.png` |
+| TA1d · resultado y acta | `/sorteos?id=RF-00232` | vortiz | `plan/vista-g1/TA1d.png` |
+| TA1e · falla sin respuesta | `/sorteos?id=RF-00234` | agomez | `plan/vista-g1/TA1e.png` |
+| TA2a · en vivo | `/sorteos/transmision?id=RF-00233` | jtorres | `plan/vista-g1/TA2a.png` |
+| TA2b · cayó la principal | `/sorteos/transmision?id=RF-00232` | jtorres | `plan/vista-g1/TA2b.png` |
+| TA2c · prueba en el canal alterno | `/sorteos/transmision?id=RF-00231` | jtorres | `plan/vista-g1/TA2c.png` |
+| TA3a · cola de sellado | `/sellado?id=L-0951` | vortiz | `plan/transparencia/TA3a.png` |
+| TA3b · lote con falla y reintentos | `/sellado?pestana=falla&id=L-0953` | vortiz | `plan/transparencia/TA3b.png` |
+| TA4a · sorteos y pruebas | `/fiscalizacion/sorteos?id=RF-00155` | fiscal.01 | `plan/transparencia/TA4a.png` |
+| TA4b · boletos sellados (§15.2.11) | `/fiscalizacion/sellos?q=0427&rifa=RF-00142&boleto=427` | fiscal.01 | `plan/transparencia/TA4b.png` |
+| TA4c · transmisiones | `/fiscalizacion/transmisiones?id=RF-00154` | fiscal.01 | `plan/transparencia/TA4c.png` |
+
+**Las 13 mesas** se compararon con `diseno/sorteo/ver/` y coinciden en estructura, textos y controles.
+
+**Reglas que se cumplen:**
+- **El número lo pide el sistema a la hora autorizada, no una persona.**
+  - No existe ningún botón, enlace ni opción que pida, repita o elija un número, y tampoco un método del repositorio ni una acción del servidor que lo haga.
+  - Lo comprueban pruebas en los cinco momentos.
+  - El aviso en pantalla de la transmisión no acepta números.
+- **Doble control:** dos personas distintas arman el sorteo (`sorteos.armar`) y otras dos firman el acta (`sorteos.firmar_acta`). Quien aprobó la rifa no arma ni firma.
+- **Falla sin respuesta:**
+  - a los 10 minutos se abre la decisión «Seguir esperando» o «Suspender», con motivo y dos firmas;
+  - «Reenviar» queda deshabilitado, con la nota «Por definir con Coljuegos», que es la pregunta abierta del diseño.
+- **El ganador** son las últimas cifras del número al azar, según el tamaño de la rifa.
+- **Sellado:**
+  - reintentar un lote pide `sellado.reintentar` y deja rastro en la bitácora;
+  - las esperas y el aviso salen de los parámetros `sellado_espera_minutos` y `sellado_aviso_horas`.
+- **La autoridad (TA4)** solo lee y exporta: sin barra de acciones y con «Solo lectura». Exporta el registro completo de §15.2.11.
+- **Permisos nuevos en la matriz** (`reglas/permisos.ts`): `sorteos.armar`, `sorteos.firmar_acta`, `transmision.ver`, `transmision.operar`, `sellado.ver` y `sellado.reintentar`.
+- **Menú:** «Transmisión» y «Sellado de boletos» van en Operación, como en el diseño. La autoridad suma las pestañas «Sorteos y pruebas», «Boletos sellados» y «Transmisiones».
+
+**Diferencias con el diseño:**
+- **Una sola ancla, OpenTimestamps, por decisión del usuario.** TA3 no muestra la columna «Ancla rápida», ni su paso, ni el recuadro de dos anclas.
+- **Fechas, horas y rifas:**
+  - El diseño usa una sola rifa del 05/02/2027. Aquí son cuatro rifas del día de la historia, el 04/12/2026, una por momento: RF-00231 a RF-00234.
+  - Los sorteos que ya cumplió la autoridad son de noviembre de 2026 (RF-00154 y RF-00155).
+  - La cola de sellado va de 09:45 a 10:40, del lote más nuevo al más viejo.
+  - Todas están registradas en `PLAN.md` §8.
+- **El menú** no tiene contadores junto a «Transmisión» y «Sellado de boletos».
+- **Botones deshabilitados en ensayo, con su razón:** el explorador de bloques, la grabación, ver el boleto (§6.1) y el `.ots` con su PDF.
+- **TA4b:**
+  - el total son los boletos de las 13 rifas de la autoridad;
+  - se busca por número de boleto, no por código;
+  - la tabla trae los 11 campos de §15.2.11 y no los 8 dibujados.
+- **El motivo de la falla (TA1e)** es una lista más el texto, como en todo el panel.
+
+**Pruebas:**
+- `src/datos/ejemplo/operacion/transparencia.test.ts` y `src/locales/operacion/transparencia.test.tsx`: doble control, firmas, ningún camino para pedir un número, falla y permisos de la transmisión.
+- `src/datos/ejemplo/dinero/dinero.test.ts`: una sola ancla, reintento con permiso y bitácora, y la autoridad que lee y exporta pero no escribe.
+
+## Cambios de la norma de Coljuegos (bloque a de `docs/coljuegos/PLAN.md`, 01/12/2026)
+
+Cambios aprobados por el usuario tras el documento de requerimientos técnicos de Coljuegos (abril de 2025). Se dice «boleto», no «boleta». Hechos con datos de ejemplo; la conexión con la API está en la sección siguiente.
+
+- **Ningún plazo ni porcentaje escrito a mano.** Las pantallas los leen de `repo.parametros()`:
+  - con datos de ejemplo, de `src/datos/ejemplo/parametros.ts`, con la clave, la fuente («ley» o «supuesto») y la norma que lo respalda;
+  - con la API, de `GET /parametros`.
+- **Días hábiles:** se cuentan con `src/reglas/dias-habiles.ts` y los festivos de `repo.festivos()`, copiados de `GET /calendario/festivos`.
+
+| Cambio | Pantalla | Qué se ve | Captura (`plan/coljuegos/`) |
+| --- | --- | --- | --- |
+| A-06 · una sola sesión | A1 | Con `401 SESION_REEMPLAZADA` vuelve a A1 con «Abriste el panel en otro dispositivo». Hoy la API no cierra sesiones del panel por esto (`CAMBIOS.md`): el manejo queda listo y probado | `A01-sesion-reemplazada.png` |
+| A-14 · interruptor general de ventas | A11, A2 | En A11, suspender es inmediato y pide motivo; reanudar pide doble aprobación, nunca la misma persona. Todo queda en la bitácora. En A2, con las ventas suspendidas sale arriba un aviso en tinta, con `role="alert"`, que dice quién, cuándo y por qué | `A02-ventas-suspendidas.png`, `A11-ventas-suspendidas.png` |
+| A-01 · cierre un día hábil antes | A2, A4, A5, A6 | Cierre el día hábil anterior al sorteo, a la hora del sorteo; el día del sorteo no se vende. Ya no aparece «3 horas antes» | `A06-boleteria.png` |
+| A-15 · la venta empieza sola | A4, A5, A6 | «Inicio de la venta»: la última entre la fecha pedida y el cargue del acto. La rifa autorizada pasa sola a «en venta» | `A06-boleteria.png` |
+| A-16 · días mínimos desde la solicitud | A4, A5 | La regla cuenta desde la solicitud; en A5, si no cumple, «Radicar» queda bloqueado con su razón | `A05-dias-minimos.png` |
+| A-10 · estados de los números | A4, A6, A12 | Autorizada (A), Disponible (D), Reservada (R), Vendida (V), No vendida (N) y Ganadora (G) | `A04-fechas-y-numeros.png`, `A12-estados-de-los-numeros.png` |
+| A-20 · ganador no vendido | A6 | «Próximo a reprogramar», con la solicitud, la nueva fecha y la respuesta del operador. Ejemplo: RF-00314, que ganó con el 0007 sin vender | `A06-proximo-a-reprogramar.png` |
+| A-22 · reporte de boletería al cierre | A6 | Vendidas, no vendidas y anuladas, descargable en CSV con la lista de números (`/sorteos/{id}/boleteria`); en PDF cuando la API lo dé | `A06-boleteria.png` |
+| A-21 · gastos de administración y timbre | A7 | Liquidación de los derechos: gastos de administración y timbre con los porcentajes de los parámetros. Sin el valor de la UVT, el timbre dice «Pendiente» y no inventa un monto | `A07-gastos-y-timbre.png` |
+| A-17, A-18, A-19 · premio | A8 | Estados pendiente por reclamar, prescrito y entregado, con su fecha de prescripción. Código de verificación del ganador: completo solo para quien cierra entregas, enmascarado para los demás. Plazo de 5 días hábiles para la declaración jurada, con alerta al vencer | `A08-premio-codigo-declaracion.png`, `A08-codigo-enmascarado.png` |
+| A-07 · ingreso bloqueado | A9 | Alerta de «Ingreso bloqueado» con canal, motivo, intentos y hora. Con datos de ejemplo la abre el propio ingreso al quinto intento fallido | `A09-ingreso-bloqueado.png` |
+| A-05 · datos del comprador | A8, A9, A12 | Nombres y apellidos por separado, género, nacimiento, expedición y municipio. El documento solo con sus 4 últimos dígitos y la dirección solo como «registrada» | `A09-datos-del-jugador.png` |
+| A-25 · eventos por usuario | A10, A12 | Cada registro lleva su evento (EV-01 a EV-08). Hay filtros por código de usuario y por evento, también en la exportación | `A10-eventos-por-usuario.png` |
+
+**Pruebas:**
+- `src/datos/ejemplo/operacion/coljuegos.test.ts` y las de `dinero.test.ts`;
+- `src/locales/sesion.test.tsx`;
+- las de los componentes de los grupos;
+- `src/reglas/reglas.test.ts` (días hábiles con sábados y festivos).
+
+**Datos nuevos de ejemplo:** RF-00314, registrada en `PLAN.md` §8, y los escenarios `a11-ventas-suspendidas` y `a9-cuenta-bloqueada`.
+
+**Supuestos de los datos de ejemplo**, anotados en `plan/g1.md`:
+- la fecha pedida de inicio de la venta es la creación de la rifa + 14 días, a las 08:00;
+- el acto se carga 5 días hábiles después de la aprobación.
+
+**Con la API (tercera ronda, 01/12/2026):**
+- **Parámetros y festivos:** `parametros()` lee `GET /parametros` (46 claves) y `festivos()` lee `GET /calendario/festivos`. Las 9 claves nuevas de la norma todavía no están en la API, así que en ese modo no se muestran ni se inventan:
+  - A-01: `cierre_ventas_regla` y `cierre_ventas_hora`;
+  - A-02: `plazo_reclamo_premio_meses`;
+  - A-14: `ventas_suspendidas`;
+  - A-19: `declaracion_jurada_dias_habiles`;
+  - A-21: `gastos_administracion_pb`, `timbre_pb`, `timbre_umbral_uvt` y `uvt_valor`.
+- **Sesión reemplazada:** un `401 SESION_REEMPLAZADA` lleva a A1 con su aviso.
+- **A7, con el módulo «dinero y entrega»:**
+  - Encabezado, desembolsos (pedir, aprobar, retener y liberar), conciliación, devoluciones y contracargos.
+  - La segunda aprobación va por `/admin/aprobaciones`.
+  - «Derechos» y «Comisiones» siguen con datos de ejemplo.
+  - Probado en vivo solo en lectura: la base no tenía desembolsos por aprobar ni partidas abiertas.
+- **A8:**
+  - Conectado: cola, detalle, cerrar, pedir corrección e incumplimiento.
+  - **En el 8000, `GET /admin/entregas*` y el segmento de retenidos de A7 responden 500.** El backend dice `column de_entregas.prescrita_en does not exist`: falta aplicar la migración `dinero_entrega_0002`. El panel muestra el error sin romperse, y A8 queda probado solo con `fetch` simulado.
+- **A6, ganador no vendido:**
+  - «Próximo a reprogramar» con la reprogramación que da `GET …/ganador-no-vendido`.
+  - Un `503 MODULO_NO_DISPONIBLE` no rompe el detalle.
+  - Probado en vivo con RF-00243 y RF-00244.
+- **Estados nuevos:** la rifa «Cancelada» ya se muestra como tal (antes caía en «Suspendida»), y también los estados nuevos de desembolso, devolución, contracargo y premio.
+- **Lo que la API aún no trae** sigue con datos de ejemplo o vacío, y quedó pedido a la integradora en `BRECHAS-api.md` §6–7, con ruta y campo:
+  - el registro del jugador visible al panel (A-05);
+  - el interruptor de ventas (A-14);
+  - el código del ganador (A-18) y el plazo de la declaración (A-19);
+  - gastos y timbre (A-21);
+  - la boletería con listas (A-22);
+  - los estados por número (A-10);
+  - el inicio automático de la venta (A-15);
+  - los eventos por usuario (A-25);
+  - la alerta de ingreso bloqueado (A-07).
+- **Módulo «soporte_control»:** `CAMBIOS.md` lo anunció después (A9, PDF de A10, escritura de A11 y A12). No está conectado: el 8000 todavía no lo sirve.
 
 ## Conexión a la API (segunda ronda del backend, 01/12/2026)
 

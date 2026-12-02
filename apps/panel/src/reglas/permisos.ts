@@ -21,6 +21,16 @@ import type { Permiso, Rol, Sesion } from "../datos/tipos/comun";
  * | Cambiar porcentajes y loterías       | —  | Prop| —   | Prop| Sí  | —   |
  * | Gestionar roles y permisos           | —  | —   | —   | —   | Sí  | —   |
  * | Consultar la fiscalización           | —  | —   | —   | Ver | Sí  | Sí  |
+ * | Armar el sorteo con número aleatorio | Sí | —   | —   | Sí  | Sí  | —   |
+ * | Firmar el acta del sorteo            | Sí | —   | —   | Sí  | Sí  | —   |
+ * | Ver la transmisión                   | Sí | —   | —   | Sí  | Sí  | Ver |
+ * | Operar la transmisión                | Sí | —   | —   | —   | Sí  | —   |
+ * | Ver la cola de sellado               | Sí | Sí  | —   | Sí  | Sí  | Ver |
+ * | Reintentar un lote de sellado        | —  | —   | —   | Sí  | Sí  | —   |
+ *
+ * Transparencia (TA1–TA4): el doble control son dos personas distintas con `sorteos.armar`
+ * (una arma, otra aprueba el armado) y dos con `sorteos.firmar_acta`. Nadie pide, repite ni
+ * elige el número: lo pide el sistema a la hora autorizada. La autoridad ve TA4 en A12.
  *
  * (*) El diseño de A14 y A15 muestra a Operaciones (Andrea Gómez) sancionando y dando
  * la primera aprobación de una expulsión: Operaciones también modera.
@@ -45,11 +55,13 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
   operaciones: unicos(
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
     ["sorteos.capturar", "sorteos.confirmar", "sorteos.corregir", "entregas.cerrar", "finanzas.pedir"],
+    ["sorteos.armar", "sorteos.firmar_acta", "transmision.ver", "transmision.operar", "sellado.ver"],
     MODERAR, SANCIONAR,
   ),
   finanzas: [
     "tablero.ver", "finanzas.ver", "finanzas.pedir", "finanzas.aprobar", "finanzas.devolver",
     "entregas.ver", "reclamos.ver", "bitacora.ver", "bitacora.exportar", "configuracion.ver", "configuracion.proponer",
+    "sellado.ver",
   ],
   moderacion: unicos(
     ["tablero.ver", "videos.ver", "reportes.ver", "sanciones.ver", "asistente.ver", "reclamos.ver", "bitacora.ver", "configuracion.ver"],
@@ -58,11 +70,13 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
   cumplimiento: unicos(
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
     ["sorteos.capturar", "sorteos.corregir", "finanzas.devolver", "bitacora.exportar", "configuracion.proponer", "fiscalizacion.ver"],
+    ["sorteos.armar", "sorteos.firmar_acta", "transmision.ver", "sellado.ver", "sellado.reintentar"],
     SANCIONAR,
   ),
   superadministrador: unicos(
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
     ["sorteos.capturar", "sorteos.confirmar", "sorteos.corregir", "entregas.cerrar"],
+    ["sorteos.armar", "sorteos.firmar_acta", "transmision.ver", "transmision.operar", "sellado.ver", "sellado.reintentar"],
     ["finanzas.pedir", "finanzas.aprobar", "finanzas.devolver"],
     MODERAR, SANCIONAR,
     ["bitacora.exportar", "configuracion.proponer", "configuracion.editar", "configuracion.aprobar", "fiscalizacion.ver"],

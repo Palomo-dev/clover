@@ -52,6 +52,7 @@ export const ESTADO_RIFA: Record<EstadoRifa, { texto: string; tono: TonoEtiqueta
   premio_entregado: { texto: "Premio entregado", tono: "ganador" },
   liquidada: { texto: "Liquidada", tono: "neutra" },
   suspendida: { texto: "Suspendida", tono: "alerta" },
+  cancelada: { texto: "Cancelada", tono: "alerta" },
 };
 
 export function Etiq({ texto, tono = "neutra", icono }: { texto: ReactNode; tono?: TonoEtiqueta | "base"; icono?: NombreIcono }) {

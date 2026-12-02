@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { Icono, Marco, Migas } from '@/locales';
 import { useConsulta } from '@/datos/consulta';
 import { ORDEN_GARANTIAS, VisorComprobante, fichaGarantia, type TipoGarantia } from '@/locales/f1/garantias';
@@ -19,8 +20,9 @@ export default function PaginaGarantias() {
   const ruta = usePathname();
   const params = useSearchParams();
   const consulta = useConsulta(async (r) => {
-    const [ficha, comprobantes] = await Promise.all([r.rifa(id), r.comprobantes(id)]);
-    return { ...ficha, comprobantes };
+    // Los porcentajes de la norma (derechos, premio mínimo) salen de los parámetros; si fallan, sin la cifra.
+    const [ficha, comprobantes, parametros] = await Promise.all([r.rifa(id), r.comprobantes(id), r.parametros().catch(() => null)]);
+    return { ...ficha, comprobantes, parametros };
   }, [id]);
   const pedido = params.get('ver') as TipoGarantia | null;
   const ver: TipoGarantia = pedido && ORDEN_GARANTIAS.includes(pedido) ? pedido : 'rifador';
@@ -82,7 +84,7 @@ export default function PaginaGarantias() {
     );
   } else {
     const { rifa, rifador, comprobantes } = consulta.datos;
-    const fichas = ORDEN_GARANTIAS.map((t) => fichaGarantia(t, rifa, rifador));
+    const fichas = ORDEN_GARANTIAS.map((t) => fichaGarantia(t, rifa, rifador, consulta.datos.parametros));
     const abierta = fichas.find((f) => f.tipo === ver) ?? fichas[0];
     cuerpo = (
       <div className="cw-reticula cw-f1-c3-reticula">
@@ -91,7 +93,7 @@ export default function PaginaGarantias() {
             {fichas.map((f) => (
               <li key={f.tipo} className="cw-f1-garantia" aria-current={f.tipo === ver ? 'true' : undefined}>
                 <span className="cl-icono-caja">
-                  <Icono nombre="verificado" />
+                  {f.tipo === 'rifador' ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre="verificado" />}
                 </span>
                 <div className="cw-f1-col">
                   <h2 className="cl-cuerpo-fuerte">{f.titulo}</h2>

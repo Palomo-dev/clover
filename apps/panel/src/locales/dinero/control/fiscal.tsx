@@ -6,10 +6,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Loteria } from "@/datos/tipos/comun";
 import type {
-  ComprobanteFiscal, FichaFiscal, FilaFiscalDerechos, FilaFiscalResultado, FilaFiscalRifa, FilaFiscalVenta, TipoComprobante,
-  TotalesFiscales,
+  ComprobanteFiscal, DatosComprador, EstadoNumero, FichaFiscal, FilaFiscalDerechos, FilaFiscalResultado, FilaFiscalRifa, FilaFiscalVenta,
+  TipoComprobante, TotalesFiscales, UsuarioBreve,
 } from "@/datos/tipos/dinero";
-import { ETIQUETA_DESEMBOLSO, TEXTO_COMPROBANTE } from "@/datos/tipos/dinero";
+import {
+  ESTADO_NUMERO, ETIQUETA_DESEMBOLSO, ORDEN_ESTADO_NUMERO, TEXTO_COMPROBANTE, TEXTO_GENERO, TEXTO_TIPO_DOCUMENTO,
+} from "@/datos/tipos/dinero";
 import type { Parametros } from "@/locales/cola";
 import { EnlaceFila } from "@/locales/cola";
 import { Icono, type NombreIcono } from "@/locales/Icono";
@@ -21,6 +23,15 @@ import { aDia, urlLista, type FiltrosFiscalUrl } from "./filtros";
 import { ESTADOS_FILTRO_FISCAL, EtiquetaEstadoRifa, textoEstadoRifa } from "./piezas";
 
 const LOTERIAS: Loteria[] = ["medellin", "manizales", "bogota", "boyaca"];
+
+/** A-10: «V 640 · D 360» con los estados que no están en cero, en el orden de la norma. */
+export function resumenNumeros(n: Record<EstadoNumero, number>): string {
+  return ORDEN_ESTADO_NUMERO.filter((e) => (n[e] ?? 0) > 0).map((e) => `${ESTADO_NUMERO[e].codigo} ${numero(n[e])}`).join(" · ");
+}
+/** Lo mismo con las palabras: «Vendida: 640 · Disponible: 360» (para el lector de pantalla). */
+export function tituloNumeros(n: Record<EstadoNumero, number>): string {
+  return ORDEN_ESTADO_NUMERO.filter((e) => (n[e] ?? 0) > 0).map((e) => `${ESTADO_NUMERO[e].texto}: ${numero(n[e])}`).join(" · ");
+}
 const corta = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
 /** Fecha «AAAA-MM-DD» a «DD/MM/AAAA» sin pasar por zonas horarias. */
 const dia = (f: string) => aDia(f);
@@ -155,6 +166,12 @@ export function TablaRifas({ filas, ruta, parametros, elegido }: PropsTabla<Fila
               <span className="px-g2-sub-mono">
                 {numero(f.vendidos)} de {numero(f.boletos)}
               </span>
+              {f.numeros && resumenNumeros(f.numeros) && (
+                <span className="px-g2-sub-mono px-g2-numeros-linea" title={tituloNumeros(f.numeros)}>
+                  <span aria-hidden="true">{resumenNumeros(f.numeros)}</span>
+                  <span className="cl-oculto">{tituloNumeros(f.numeros)}</span>
+                </span>
+              )}
             </td>
             <td>
               <EtiquetaEstadoRifa estado={f.estado} />
@@ -456,6 +473,64 @@ export function CabezaFicha({ f, cerrar }: { f: FichaFiscal; cerrar?: ReactNode 
   );
 }
 
+/** A-10: los seis estados de los números de la norma, con su código y cantidad (también los que están en 0). */
+export function SeccionNumeros({ numeros }: { numeros: Record<EstadoNumero, number> }) {
+  return (
+    <Seccion titulo="Números">
+      <dl className="cl-datos">
+        {ORDEN_ESTADO_NUMERO.map((e) => (
+          <Dato key={e} etiqueta={ESTADO_NUMERO[e].texto}>
+            <span className="cl-mono">{ESTADO_NUMERO[e].codigo}</span> · <span className="cl-dato">{numero(numeros[e] ?? 0)}</span>
+          </Dato>
+        ))}
+      </dl>
+    </Seccion>
+  );
+}
+
+const unir = (...partes: (string | undefined)[]) => partes.filter(Boolean).join(" ");
+
+/**
+ * A-05: registro del jugador ganador. El documento llega enmascarado («•••• 5530») y la
+ * dirección nunca se muestra: solo si está registrada.
+ */
+export function SeccionGanador({ usuario, datos }: { usuario: UsuarioBreve; datos?: DatosComprador }) {
+  const conLugar = (fechaIso: string | undefined, lugar: string | undefined) =>
+    fechaIso || lugar ? (
+      <>
+        {fechaIso && <span className="cl-dato">{dia(fechaIso)}</span>}
+        {fechaIso && lugar ? " · " : ""}
+        {lugar}
+      </>
+    ) : (
+      "—"
+    );
+  return (
+    <Seccion titulo="Ganador">
+      <p className="px-g2-ids">
+        {usuario.alias} · {usuario.id}
+      </p>
+      {datos ? (
+        <dl className="cl-datos">
+          <Dato etiqueta="Nombres">{unir(datos.primerNombre, datos.segundoNombre)}</Dato>
+          <Dato etiqueta="Apellidos">{unir(datos.primerApellido, datos.segundoApellido)}</Dato>
+          <Dato etiqueta="Género">{datos.genero ? TEXTO_GENERO[datos.genero] : "—"}</Dato>
+          <Dato etiqueta="Nacimiento">{conLugar(datos.fechaNacimiento, datos.lugarNacimiento)}</Dato>
+          <Dato etiqueta="Tipo de documento">{TEXTO_TIPO_DOCUMENTO[datos.tipoDocumento]}</Dato>
+          <Dato etiqueta="Documento" mono>
+            {datos.documento}
+          </Dato>
+          <Dato etiqueta="Expedición">{conLugar(datos.fechaExpedicion, datos.lugarExpedicion)}</Dato>
+          <Dato etiqueta="Residencia">{[datos.municipio, datos.departamento].filter(Boolean).join(", ") || "—"}</Dato>
+          <Dato etiqueta="Dirección">{datos.direccionRegistrada ? "Registrada" : "No registrada"}</Dato>
+        </dl>
+      ) : (
+        <p className="px-g2-nota">El ganador todavía no completó su registro.</p>
+      )}
+    </Seccion>
+  );
+}
+
 /** Cuerpo de la ficha (A12 §5): datos legales, ventas, resultado, entrega, derechos, liquidación y comprobantes. */
 export function CuerpoFicha({ f, hrefComprobante }: { f: FichaFiscal; hrefComprobante: (t: TipoComprobante) => string }) {
   const l = f.legales;
@@ -514,6 +589,7 @@ export function CuerpoFicha({ f, hrefComprobante }: { f: FichaFiscal; hrefCompro
           </Dato>
         </dl>
       </Seccion>
+      {f.numeros && <SeccionNumeros numeros={f.numeros} />}
       <Seccion titulo="Resultado">
         {f.resultado ? (
           <dl className="cl-datos">
@@ -537,6 +613,7 @@ export function CuerpoFicha({ f, hrefComprobante }: { f: FichaFiscal; hrefCompro
           <p className="px-g2-nota">Todavía no hay resultado confirmado.</p>
         )}
       </Seccion>
+      {f.ganador && <SeccionGanador usuario={f.ganador.usuario} {...(f.ganador.datos ? { datos: f.ganador.datos } : {})} />}
       {f.entrega && (
         <Seccion titulo="Entrega">
           <dl className="cl-datos">

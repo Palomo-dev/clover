@@ -18,8 +18,9 @@ import { BITACORA_DINERO as BITACORA } from "./semilla";
 import { crearEstado } from "./estado";
 import { crearFinanzas, pendientesFinanzas } from "./finanzas";
 import { crearEntregas, pendientesEntregas } from "./entregas";
-import { casoDesdeEnlace, crearReclamos, pendientesReclamos } from "./reclamos";
+import { alertaIngresoBloqueado, casoDesdeEnlace, crearReclamos, pendientesReclamos } from "./reclamos";
 import { crearControl } from "./control";
+import { crearTransparencia } from "./transparencia";
 
 export const RIFAS_DINERO: Rifa[] = RIFAS;
 export const USUARIOS_DINERO: Usuario[] = USUARIOS;
@@ -33,10 +34,13 @@ export function crearDinero(ctx: Contexto): { repo: RepositorioDinero; pendiente
     return typeof r === "string" ? r : { id: r.id };
   });
   const entregas = crearEntregas(ctx, est, { filaCaso, ...reclamos });
-  const control = crearControl(ctx, est);
+  const { exportarFilas, ...transparencia } = crearTransparencia(ctx, est);
+  const control = crearControl(ctx, est, exportarFilas);
   // Enlace con moderación: un reporte pasado a reclamos abre un caso real en A9.
   ctx.enlaces.crearCaso = (d) => casoDesdeEnlace(ctx, est, d);
-  const repo: RepositorioDinero = { ...finanzas, ...entregas, ...reclamos, ...control };
+  // A-07: alerta de ingreso bloqueado (la llama el ingreso al bloquear una cuenta).
+  ctx.enlaces.alertaIngresoBloqueado = (d) => alertaIngresoBloqueado(ctx, est, d);
+  const repo: RepositorioDinero = { ...finanzas, ...entregas, ...reclamos, ...control, ...transparencia };
   return {
     repo,
     pendientes: () => {

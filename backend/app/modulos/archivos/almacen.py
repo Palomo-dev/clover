@@ -143,6 +143,11 @@ class AlmacenNoConfigurado:
 
 
 def almacen_actual() -> Almacen:
+    """`CLOVER_ALMACEN=s3` → balde compatible con S3; si no, disco local fuera de producción."""
+    if obtener_settings().almacen == "s3":
+        from app.modulos.archivos.almacen_s3 import almacen_s3
+
+        return almacen_s3()
     if obtener_settings().es_produccion:
         return AlmacenNoConfigurado()
     return AlmacenLocal(CARPETA_ALMACEN)

@@ -4,6 +4,7 @@
  * Montos en pesos colombianos enteros; fechas en ISO `AAAA-MM-DD`; horas `HH:MM`;
  * instantes en ISO completo con zona `-05:00`.
  */
+import type { SorteoAleatorio, TipoSorteo } from './transparencia';
 
 /** Fecha de calendario en ISO, sin hora: `2027-01-15`. */
 export type FechaISO = string;
@@ -35,6 +36,16 @@ export interface Porcentajes {
   pasarela: Porcentaje;
   /** Valor mínimo del premio sobre el total emitido (ley: 40 %). */
   premioMinimo: Porcentaje;
+  /**
+   * Coljuegos 2025 (A-21): gastos de administración sobre los derechos (1 %). Solo cuando `GET /parametros`
+   * los publica (`gastos_administracion_pb`); sin ellos el simulador no suma esa línea.
+   */
+  gastosAdministracion?: Porcentaje;
+  /**
+   * Coljuegos 2025 (A-21): impuesto de timbre sobre los derechos cuando superan `umbral` pesos
+   * (`timbre_pb`, `timbre_umbral_uvt` × `uvt_valor`). Solo cuando la API publica los tres.
+   */
+  timbre?: Porcentaje & { umbral: Pesos };
 }
 
 /** Reglas de producto que también llegan como parámetro. */
@@ -48,11 +59,40 @@ export interface ReglasRifa {
   rifasPorMes: number;
   /** Desembolsos por encima de este monto piden doble aprobación. */
   umbralDobleAprobacion: Pesos;
-  /** Horas antes del sorteo en que se cierran las ventas. */
+  /**
+   * @deprecated Coljuegos 2025 (A-01): las ventas cierran el día hábil anterior al sorteo. La fecha de cierre se lee
+   * de la rifa (`Rifa.cierreVentas`); este número solo vale mientras la API diga `cierre_ventas_horas_antes`.
+   */
   horasCierreAntesDelSorteo: number;
   /** Porcentaje vendido del escenario parcial del simulador (60). */
   escenarioParcial: number;
+  /**
+   * Cómo se cierran las ventas: el día hábil anterior al sorteo (Coljuegos 2025, A-01) o unas horas antes
+   * (regla anterior). Con la API, sale de `cierre_ventas_regla`; si no viene, de `cierre_ventas_horas_antes`.
+   */
+  cierreVentas?: { regla: 'dia_habil_anterior' | 'horas_antes'; origen: OrigenParametro };
+  /** Días mínimos se cuentan desde la solicitud de autorización (A-16); días extra de revisión que el calendario suma. */
+  diasRevisionEsperados?: number;
+  /** Minutos de la reserva de números (ley: 10). */
+  reservaMinutos?: number;
+  /** Plazo del ganador para reclamar el premio (A-02: un año). En meses si la API lo da así; si no, en días. */
+  plazoReclamoPremio?: { meses?: number; dias?: number; origen: OrigenParametro };
+  /** Plazo del rifador para entregar el premio, en días desde el sorteo. */
+  plazoEntregaDias?: number;
+  /** Días hábiles para subir la declaración jurada después del acta (A-19: 5). */
+  plazoDeclaracionDiasHabiles?: number;
+  /** Revisión manual de la identidad: días hábiles, por videollamada y hora límite («18:00»). */
+  verificacionDiasHabiles?: number;
+  verificacionVideollamadaDiasHabiles?: number;
+  verificacionHoraLimite?: string;
+  /** Edad mínima para comprar (ley: 18). */
+  edadMinima?: number;
+  /** Sorteo con número aleatorio en vivo (TR1). Sin definir: la API aún no lo ofrece y la opción se ve apagada. */
+  sorteoAleatorio?: SorteoAleatorio;
 }
+
+/** De dónde sale un parámetro: la norma o un supuesto de Clover. */
+export type OrigenParametro = 'ley' | 'supuesto';
 
 // ---------------------------------------------------------------- Loterías
 
@@ -180,7 +220,10 @@ export type PropositoArchivo =
   | 'certificado_camara'
   | 'certificacion_bancaria'
   | 'identidad'
-  | 'foto_perfil';
+  | 'foto_perfil'
+  | 'acta_entrega'
+  | 'foto_entrega'
+  | 'declaracion_jurada';
 
 /** Archivo para subir: un `Blob`/`File` en la web o `{ uri, name, type }` en React Native. */
 export type ArchivoParaSubir = Blob | { uri: string; name: string; type: string };
@@ -260,6 +303,13 @@ export interface Rifa {
   enlace: string;
   /** La API permite descartarla (borrador, o devuelta sin pagar). */
   puedeDescartar?: boolean;
+  /** Cierre de ventas tal como lo da la rifa (`sorteo.cierre_ventas_en`); la app no lo calcula (A-01). */
+  cierreVentas?: InstanteISO;
+  /**
+   * Cómo se elige al ganador (TR1). Sin definir = lotería tradicional. Con `aleatorio`, `loteria` no aplica y la hora
+   * del sorteo la eligió el rifador.
+   */
+  tipoSorteo?: TipoSorteo;
 }
 
 /** Borrador del asistente de crear rifa (R7 a R12). Todo es opcional hasta enviarlo. */
@@ -274,6 +324,12 @@ export interface BorradorRifa {
   evidencias: Evidencia[];
   poliza?: Poliza;
   actualizado: InstanteISO;
+  /** Cierre de ventas que da la API para la fecha elegida (A-01). */
+  cierreVentas?: InstanteISO;
+  /** Cómo se elige al ganador (TR1). Sin definir = lotería tradicional. */
+  tipoSorteo?: TipoSorteo;
+  /** Hora del sorteo con número aleatorio, `HH:MM` (con lotería, la de la lotería). */
+  horaSorteo?: string;
 }
 
 // ---------------------------------------------------------------- Ventas

@@ -17,6 +17,7 @@ import { DESCRIPCION_PERFIL, MAX_DESCRIPCION, MAX_NOMBRE } from "@/flujos/f7/gui
 import { errorContacto, promesaEn } from "@/flujos/f7/ocultos";
 import { mesAnio, paraAvatar, VistaPreviaPerfil } from "@/flujos/f7/perfil";
 import { Miniatura } from "@/flujos/f7/video";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const SUFIJOS: Record<string, string> = {
   editando: " Atendemos de lunes a sábado.",
@@ -233,7 +234,7 @@ function Formulario({
         </View>
         <View style={{ gap: espacio[2] }}>
           <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center" }}>
-            <Icono nombre="verificado" tamano={20} />
+            <InsigniaVerificado tamano={24} decorativo />
             <Texto style={{ flex: 1 }}>Insignia de rifador verificado</Texto>
             <Etiqueta texto={insigniaActiva ? "Activa" : "Inactiva"} tipo={insigniaActiva ? "activa" : "neutra"} />
           </View>

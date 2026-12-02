@@ -33,6 +33,12 @@ export const ESCENARIOS_DINERO: Record<string, Escenario> = {
       motivo: motivo("cuentas_duplicadas", "Mismo documento terminado en 4821 y mismo dispositivo que karen.h."),
     });
   },
+  /** A11 · A-14: ventas suspendidas por Camila Ríos y la reanudación pedida (espera la segunda aprobación de Daniel Cárdenas). */
+  "a11-ventas-suspendidas": async ({ repo, tokenDe }) => {
+    const t = await tokenDe("crios");
+    await repo.suspenderVentas(t, motivo("falla_pasarela", "La pasarela no confirma pagos desde las 10:30."));
+    await repo.proponerCambioConfiguracion(t, { objeto: { tipo: "ventas" }, nuevo: false, vigenteDesde: "2026-12-04", motivo: motivo("otro", "La pasarela volvió a confirmar los pagos.") });
+  },
   /** A11 · el cambio de la pasarela aprobado por Daniel Cárdenas (queda programado para el 01/01/2027). */
   "a11-cambio-aprobado": async ({ repo, tokenDe }) => {
     await repo.aprobarCambioConfiguracion(await tokenDe("dcardenas"), "CF-0007", { leido: true });

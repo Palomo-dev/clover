@@ -14,7 +14,6 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearPesos,
-  horaCierreVentas,
   loteria as datosLoteria,
   simular,
   type HitoRevision,
@@ -22,10 +21,12 @@ import {
   type Rifa,
 } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Boton, BotonIcono, ErrorCarga, Etiqueta, Hoja, Icono, Pantalla, Separador, Tarjeta, Texto, type TipoEtiqueta } from "@/locales";
+import { Boton, BotonIcono, ErrorCarga, Etiqueta, Hoja, Icono, Pantalla, Separador, Tarjeta, Texto, type NombreIcono, type TipoEtiqueta } from "@/locales";
 import { claro, color, esquina, espacio, margen, medida } from "@/tema";
 import { Enlace, Esqueleto, FilaDato, useAvisoBreve } from "@/flujos/f5/componentes";
 import { COMPROBANTE, POLIZA_NUMERO, RESOLUCION } from "@/flujos/f5/datos";
+import { InsigniaVerificado } from "@clover/ui-movil";
+import { cierreDeVentas, type CierreVentas } from "@/flujos/f6/logica";
 
 type Vista = "en-revision" | "observaciones" | "corregida" | "radicada" | "autorizada" | "en-venta";
 type TipoHito = "hecho" | "actual" | "pendiente" | "desvio";
@@ -178,7 +179,7 @@ export default function Revision() {
             }
           >
             <Texto>Saldrá en Descubrir y en Rifas, y se abren las ventas.</Texto>
-            <FilasPublicar rifa={rifa} horasCierre={reglas?.horasCierreAntesDelSorteo ?? 3} />
+            <FilasPublicar rifa={rifa} cierre={reglas ? cierreDeVentas(rifa, reglas) : null} />
             {errorPublicar ? (
               <View style={estilos.avisoNegro} accessibilityRole="alert">
                 <Icono nombre="alerta" tamano={20} />
@@ -223,7 +224,7 @@ function Contenido({
   onComprobante: () => void;
   onResolucion: () => void;
 }) {
-  const hitos = armarHitos(rifa, vista, conObservaciones, onResolucion, reglas?.horasCierreAntesDelSorteo ?? 3);
+  const hitos = armarHitos(rifa, vista, conObservaciones, onResolucion, reglas ? cierreDeVentas(rifa, reglas) : null);
   const chip: Record<Vista, { texto: string; tipo: TipoEtiqueta; icono?: "alerta" | "documento" }> = {
     "en-revision": { texto: "En revisión", tipo: "pendiente" },
     corregida: { texto: "En revisión", tipo: "pendiente" },
@@ -293,14 +294,15 @@ function fechaDe(linea: HitoRevision[], f: (h: HitoRevision) => boolean): string
   return h ? formatearFecha(h.fecha) : undefined;
 }
 
-function armarHitos(r: Rifa, vista: Vista, conObs: boolean, onResolucion: () => void, horasCierre: number): Hito[] {
+function armarHitos(r: Rifa, vista: Vista, conObs: boolean, onResolucion: () => void, cierreVentas: CierreVentas | null): Hito[] {
   const enviada = fechaDe(r.linea, (h) => h.nota === "Enviada") ?? formatearFecha(r.enviada ?? r.creada);
   const observada = fechaDe(r.linea, (h) => h.estado === "Con observaciones") ?? enviada;
   const corregida = fechaDe(r.linea, (h) => h.nota === "Corregida") ?? observada;
   const radicada = fechaDe(r.linea, (h) => h.estado === "Radicada");
   const autorizada = fechaDe(r.linea, (h) => h.estado === "Autorizada");
   const enVenta = fechaDe(r.linea, (h) => h.estado === "En venta");
-  const cierre = `${formatearFecha(r.fechaSorteo)} · ${horaCierreVentas(r.horaSorteo, horasCierre)}`;
+  // Coljuegos (A-01): el cierre lo da la rifa (día hábil anterior al sorteo); la app no lo calcula.
+  const cierre = cierreVentas ? `${formatearFecha(cierreVentas.fecha)} · ${cierreVentas.hora}` : "cierre de ventas";
   const tarjeta = (children: ReactNode) => <View style={estilos.detalle}>{children}</View>;
 
   const previos = (hasta: "revision" | "radicada" | "autorizada"): Hito[] => {
@@ -488,19 +490,19 @@ function Marca({ tipo }: { tipo: TipoHito }) {
 }
 
 function Sello({ rifa }: { rifa: Rifa }) {
-  const filas: { texto: string; dato?: string }[] = [
-    { texto: "Rifador verificado" },
-    { texto: "Premio verificado" },
-    { texto: `Autorizada · ${rifa.autorizacion ?? RESOLUCION}` },
-    { texto: "Póliza vigente", dato: rifa.poliza?.numero ?? POLIZA_NUMERO },
-    { texto: "Derechos pagados", dato: rifa.comprobanteDerechos ?? COMPROBANTE },
+  const filas: { texto: string; dato?: string; icono: NombreIcono | "insignia" }[] = [
+    { texto: "Rifador verificado", icono: "insignia" },
+    { texto: "Premio verificado", icono: "premio" },
+    { texto: `Autorizada · ${rifa.autorizacion ?? RESOLUCION}`, icono: "autorizacion" },
+    { texto: "Póliza vigente", dato: rifa.poliza?.numero ?? POLIZA_NUMERO, icono: "poliza" },
+    { texto: "Derechos pagados", dato: rifa.comprobanteDerechos ?? COMPROBANTE, icono: "derechos-pagados" },
   ];
   return (
     <Tarjeta variante="gris">
       <Texto nivel="cuerpoFuerte">Así verán tu sello de garantías</Texto>
       {filas.map((f) => (
         <View key={f.texto} style={{ flexDirection: "row", gap: espacio[3] }} accessible accessibilityLabel={f.dato ? `${f.texto}, ${f.dato}` : f.texto}>
-          <Icono nombre="verificado" tamano={20} />
+          {f.icono === "insignia" ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre={f.icono} tamano={20} />}
           <View style={{ flex: 1, gap: 2 }}>
             <Texto>{f.texto}</Texto>
             {f.dato ? (
@@ -515,12 +517,12 @@ function Sello({ rifa }: { rifa: Rifa }) {
   );
 }
 
-function FilasPublicar({ rifa, horasCierre }: { rifa: Rifa; horasCierre: number }) {
+function FilasPublicar({ rifa, cierre }: { rifa: Rifa; cierre: CierreVentas | null }) {
   const lot = datosLoteria(rifa.loteria);
   const fecha = formatearFecha(rifa.fechaSorteo);
   return (
     <View style={{ gap: espacio[3] }}>
-      <FilaPar etiqueta="Cierre de ventas" valor={`${fecha} · ${horaCierreVentas(rifa.horaSorteo, horasCierre)}`} />
+      {cierre ? <FilaPar etiqueta="Cierre de ventas" valor={`${formatearFecha(cierre.fecha)} · ${cierre.hora}`} /> : null}
       <FilaPar etiqueta="Sorteo" valor={`${fecha} · ${rifa.horaSorteo}, ${lot.nombre}`} />
       <FilaPar etiqueta="Boletos" valor={`${formatearCantidad(rifa.boletos)} a ${formatearPesos(rifa.precio)}`} />
     </View>

@@ -5,20 +5,27 @@
  */
 import {
   aplicarPorcentaje,
+  cargosSobreDerechos,
   cifrasEnPalabras,
   cifrasGanadoras,
   diasEntre,
   formatearCantidad,
   formatearFecha,
+  formatearHora,
   formatearPesos,
   formatearPorcentaje,
+  horaCierreVentas,
+  LIMITES_ARCHIVO,
   numeroBoleto,
   totalEmitido,
   type EstadoRifa,
   type FechaISO,
   type InstanteISO,
   type Liquidacion,
+  type OrigenParametro,
   type Porcentajes,
+  type PropositoArchivo,
+  type ReglasRifa,
   type Rifa,
   type TamanoRifa,
 } from "@clover/datos-rifadores";
@@ -89,6 +96,95 @@ export function leerFecha(texto: string): FechaISO | null {
   if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso) return null;
   return iso;
 }
+
+// ---------------------------------------------------------------- Cierre de ventas (Coljuegos 2025, A-01)
+
+export type ReglaCierre = "dia_habil_anterior" | "horas_antes";
+
+export interface CierreVentas {
+  instante: InstanteISO;
+  fecha: FechaISO;
+  hora: string;
+  regla?: ReglaCierre;
+  /** Solo con la regla vieja (`horas_antes`, API anterior): horas antes del sorteo. */
+  horas?: number;
+}
+
+/**
+ * Cierre de ventas de una rifa. La fecha la da la API (`rifa.cierreVentas` o, si no, la del resultado): la app no
+ * la calcula. Solo con la regla vieja `horas_antes` y sin fecha de la API se calcula con las horas de las reglas.
+ * `null` si la API no da la fecha y la regla no es la vieja.
+ */
+export function cierreDeVentas(
+  rifa: Pick<Rifa, "fechaSorteo" | "horaSorteo" | "cierreVentas">,
+  reglas: Pick<ReglasRifa, "cierreVentas" | "horasCierreAntesDelSorteo">,
+  resultado?: { cierreVentas?: InstanteISO } | null,
+): CierreVentas | null {
+  const regla = reglas.cierreVentas?.regla;
+  const horas = regla === "horas_antes" ? { horas: reglas.horasCierreAntesDelSorteo } : {};
+  const dado = rifa.cierreVentas ?? resultado?.cierreVentas;
+  if (dado) return { instante: dado, fecha: dado.slice(0, 10), hora: formatearHora(dado), regla, ...horas };
+  if (regla !== "horas_antes") return null;
+  const hora = horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
+  return { instante: instante(rifa.fechaSorteo, hora), fecha: rifa.fechaSorteo, hora, regla, ...horas };
+}
+
+/** Frase del cierre partida alrededor de la fecha y la hora (que van en mono): «… el 14/01/2027 a las 23:00. …». */
+export function fraseCierre(c: CierreVentas): { antes: string; despues: string } {
+  const despues = ". Después ya no se puede comprar.";
+  if (c.regla === "dia_habil_anterior") return { antes: "Las ventas cierran el día hábil anterior al sorteo: el ", despues };
+  if (c.regla === "horas_antes" && c.horas) return { antes: "Las ventas cierran el ", despues: `, ${cifrasEnPalabras(c.horas)} horas antes del sorteo${despues}` };
+  return { antes: "Las ventas cierran el ", despues };
+}
+
+/** La frase del cierre completa, en texto plano (etiquetas accesibles y pruebas). */
+export function textoCierre(c: CierreVentas): string {
+  const f = fraseCierre(c);
+  return `${f.antes}${formatearFecha(c.fecha)} a las ${c.hora}${f.despues}`;
+}
+
+// ---------------------------------------------------------------- Plazos (A-02, A-19)
+
+/** Plazo del ganador para reclamar el premio (A-02): «12 meses» o «365 días»; `null` si la API no lo da. */
+export function textoPlazoReclamo(p: ReglasRifa["plazoReclamoPremio"]): { texto: string; origen: OrigenParametro } | null {
+  if (!p) return null;
+  if (p.meses) return { texto: `${formatearCantidad(p.meses)} ${p.meses === 1 ? "mes" : "meses"}`, origen: p.origen };
+  if (p.dias) return { texto: `${formatearCantidad(p.dias)} ${p.dias === 1 ? "día" : "días"}`, origen: p.origen };
+  return null;
+}
+
+/** «5 días hábiles» (A-19); `null` si la API no lo da. */
+export function textoDiasHabiles(n: number | undefined): string | null {
+  if (!n) return null;
+  return `${formatearCantidad(n)} ${n === 1 ? "día hábil" : "días hábiles"}`;
+}
+
+// ---------------------------------------------------------------- Archivos (A-13)
+
+const MIME: Record<string, string> = {
+  PDF: "application/pdf",
+  JPG: "image/jpeg",
+  PNG: "image/png",
+  WEBP: "image/webp",
+  MP4: "video/mp4",
+  MOV: "video/quicktime",
+};
+
+/** Tipos MIME que pide el selector de archivos para un propósito, según `LIMITES_ARCHIVO` del paquete. */
+export function mimeDe(proposito: PropositoArchivo): string[] {
+  return LIMITES_ARCHIVO[proposito].tipos.map((t) => MIME[t]).filter((m): m is string => Boolean(m));
+}
+
+// ---------------------------------------------------------------- Vocabulario de la norma (preparado, sin datos aún)
+
+/**
+ * A-10 · Estados de los números con el vocabulario de la norma (`estado_coljuegos`: A, D, R, V, N, G). El paquete
+ * aún no trae el campo: esto solo deja listo el texto para cuando llegue. No se dibuja con datos inventados.
+ */
+export const TEXTO_ESTADO_NUMERO = { A: "Autorizado", D: "Disponible", R: "Reservado", V: "Vendido", N: "No vendido", G: "Ganador" } as const;
+
+/** A-17 · Estados del premio (pendiente por reclamar, prescrito, entregado). El paquete aún no los trae. */
+export const TEXTO_ESTADO_PREMIO = { pendiente_por_reclamar: "Pendiente por reclamar", prescrito: "Prescrito", entregado: "Entregado" } as const;
 
 // ---------------------------------------------------------------- Ventas y mapa
 
@@ -234,10 +330,26 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
   const vendidos = Math.round(l.ventas / rifa.precio);
   const derechosPagados = l.derechosAjustados + l.devolucionDerechos;
   const comisionPagada = l.comisionAjustada + l.devolucionComision;
-  const poliza = l.adelanto - derechosPagados - comisionPagada;
   const menos = (v: number) => formatearPesos(-v);
   const mas = (v: number) => formatearPesos(v, { signo: true });
   const pct = formatearPorcentaje;
+
+  // A-21 · gastos de administración y timbre sobre los derechos: solo si las reglas traen el parámetro.
+  const cargosPagados = cargosSobreDerechos(derechosPagados, p);
+  const cargosVendido = cargosSobreDerechos(l.derechosAjustados, p);
+  const cargos: { titulo: string; origen: "ley" | "supuesto"; pct: number; umbral?: number; pagado: number; vendido: number }[] = [];
+  if (p.gastosAdministracion && cargosPagados.gastosAdministracion !== undefined) {
+    const { valor, origen } = p.gastosAdministracion;
+    cargos.push({ titulo: "Gastos de administración", origen, pct: valor, pagado: cargosPagados.gastosAdministracion, vendido: cargosVendido.gastosAdministracion ?? 0 });
+  }
+  if (p.timbre && cargosPagados.timbre !== undefined) {
+    const { valor, origen, umbral } = p.timbre;
+    cargos.push({ titulo: "Impuesto de timbre", origen, pct: valor, umbral, pagado: cargosPagados.timbre, vendido: cargosVendido.timbre ?? 0 });
+  }
+  const cargosPagadosTotal = cargos.reduce((s, c) => s + c.pagado, 0);
+  const devolucionCargos = cargos.reduce((s, c) => s + c.pagado - c.vendido, 0);
+
+  const poliza = l.adelanto - derechosPagados - comisionPagada - cargosPagadosTotal;
   const neto = l.desembolso - l.adelanto;
   const final = neto - rifa.premio.valor;
   const cuadra =
@@ -246,7 +358,21 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
     l.derechosAjustados === aplicarPorcentaje(l.ventas, p.derechos.valor) &&
     comisionPagada === aplicarPorcentaje(emitido, p.comision.valor) &&
     l.comisionAjustada === aplicarPorcentaje(l.ventas, p.comision.valor) &&
-    l.desembolso === l.ventas - l.pasarela + l.devolucionDerechos + l.devolucionComision;
+    l.desembolso === l.ventas - l.pasarela + l.devolucionDerechos + l.devolucionComision + devolucionCargos;
+  const sobre = (c: (typeof cargos)[number], derechos: number) =>
+    c.umbral !== undefined && derechos <= c.umbral ? `No aplica: los derechos no pasan de ${formatearPesos(c.umbral)}` : `${pct(c.pct)} de ${formatearPesos(derechos)} de derechos`;
+  const gruposCargos: GrupoLiquidacion[] = cargos.map((c) => ({
+    titulo: c.titulo,
+    origen: c.origen,
+    filas: [
+      { concepto: "Pagaste por adelantado", formula: sobre(c, derechosPagados), valor: formatearPesos(c.pagado) },
+      { concepto: "Corresponde a lo vendido", formula: sobre(c, l.derechosAjustados), valor: formatearPesos(c.vendido) },
+      { concepto: "Te devolvemos", valor: mas(c.pagado - c.vendido) },
+    ],
+  }));
+  // En las fórmulas solo van los cargos que mueven plata (un timbre que no aplica no suma «$ 0»).
+  const formulaCargos = cargos.filter((c) => c.pagado !== c.vendido).map((c) => ` ${mas(c.pagado - c.vendido)}`).join("");
+  const adelantoCargos = cargos.filter((c) => c.pagado > 0).map((c) => ` + ${c.titulo.toLowerCase()} ${formatearPesos(c.pagado)}`).join("");
   return {
     origenPasarela: p.pasarela.origen,
     grupos: [
@@ -275,10 +401,11 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
           { concepto: "Te devolvemos", valor: mas(l.devolucionComision) },
         ],
       },
+      ...gruposCargos,
     ],
     total: {
       concepto: "Desembolso",
-      formula: `${formatearPesos(l.ventas)} ${menos(l.pasarela)} ${mas(l.devolucionDerechos)} ${mas(l.devolucionComision)}`,
+      formula: `${formatearPesos(l.ventas)} ${menos(l.pasarela)} ${mas(l.devolucionDerechos)} ${mas(l.devolucionComision)}${formulaCargos}`,
       valor: formatearPesos(l.desembolso),
       fuerte: true,
     },
@@ -286,7 +413,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       { concepto: "Desembolso", valor: formatearPesos(l.desembolso) },
       {
         concepto: "Pagaste por adelantado",
-        formula: `Derechos ${formatearPesos(derechosPagados)} + comisión ${formatearPesos(comisionPagada)} + póliza ${formatearPesos(poliza)}`,
+        formula: `Derechos ${formatearPesos(derechosPagados)} + comisión ${formatearPesos(comisionPagada)}${adelantoCargos} + póliza ${formatearPesos(poliza)}`,
         valor: menos(l.adelanto),
       },
       { concepto: "Neto después de costos", valor: formatearPesos(neto), fuerte: true },
@@ -310,12 +437,13 @@ export interface CamposEntrega {
 
 export type ErroresEntrega = Partial<Record<keyof CamposEntrega, string>>;
 
-/** Valida la propuesta de entrega (R16, estado pendiente) con los textos del diseño. */
-export function validarPropuesta(c: CamposEntrega, hoy: FechaISO, limite: FechaISO): ErroresEntrega {
+/** Valida la propuesta de entrega (R16, estado pendiente) con los textos del diseño. Sin `limite` (la API no da
+ * `plazoEntregaDias`) no se revisa el plazo. */
+export function validarPropuesta(c: CamposEntrega, hoy: FechaISO, limite?: FechaISO): ErroresEntrega {
   const e: ErroresEntrega = {};
   const f = leerFecha(c.fecha);
   if (!f || diasEntre(hoy, f) < 0) e.fecha = "Elige una fecha a partir de hoy.";
-  else if (diasEntre(f, limite) <= 0) e.fecha = `La fecha debe ser antes del ${formatearFecha(limite)}.`;
+  else if (limite && diasEntre(f, limite) <= 0) e.fecha = `La fecha debe ser antes del ${formatearFecha(limite)}.`;
   if (!/^\d{2}:\d{2}$/.test(c.hora.trim())) e.hora = "Elige una hora.";
   const lugar = c.lugar.trim();
   if (lugar.length < 12 || !lugar.includes(",") || lugar.split(",").pop()?.trim() === "") e.lugar = "Escribe la dirección completa, con ciudad.";
@@ -363,12 +491,15 @@ export function mensajeCompartir(d: {
   fechaSorteo: FechaISO;
   horaSorteo: string;
   loteria: string;
+  /** TR1: con número aleatorio el sorteo no es «con la lotería» sino en vivo. */
+  tipoSorteo?: "loteria" | "aleatorio";
   autorizacion?: string;
   enlace: string;
 }): string {
   const empresa = d.rifador.replace(/\s+S\.A\.S\.$/, "");
   const autorizada = d.autorizacion ? ` Rifa autorizada: ${d.autorizacion}.` : "";
-  return `En ${empresa} rifamos una ${d.premio}. ${formatearCantidad(d.boletos)} boletos a ${formatearPesos(d.precio)}. Sorteo el ${formatearFecha(d.fechaSorteo)} a las ${d.horaSorteo} con la ${d.loteria}.${autorizada} Compra tu boleto aquí: ${d.enlace} · Juega con responsabilidad · +18 · Aplican condiciones`;
+  const como = d.tipoSorteo === "aleatorio" ? "con número aleatorio, en vivo" : `con la ${d.loteria}`;
+  return `En ${empresa} rifamos una ${d.premio}. ${formatearCantidad(d.boletos)} boletos a ${formatearPesos(d.precio)}. Sorteo el ${formatearFecha(d.fechaSorteo)} a las ${d.horaSorteo} ${como}.${autorizada} Compra tu boleto aquí: ${d.enlace} · Juega con responsabilidad · +18 · Aplican condiciones`;
 }
 
 /** Fecha corta de alta: `2025-03` → `03/2025`. */
@@ -386,6 +517,11 @@ export function reglaCorta(tamano: TamanoRifa): string {
   }
   const serie = r.cifrasSerie === 1 ? "la última cifra de la serie" : `las últimas ${cifrasEnPalabras(r.cifrasSerie)} cifras de la serie`;
   return `Gana el número que forman ${serie} y las ${cifrasEnPalabras(r.cifrasNumero)} cifras del premio mayor.`;
+}
+
+/** TR1: con número aleatorio ganan las últimas cifras del número al azar, tantas como las que deciden el ganador. */
+export function reglaCortaAleatorio(tamano: TamanoRifa): string {
+  return `Ganan las últimas ${cifrasEnPalabras(cifrasGanadoras(tamano))} cifras del número al azar.`;
 }
 
 /** Lee `?variante=` entre las permitidas; si no viene o no es válida, `porDefecto`. */

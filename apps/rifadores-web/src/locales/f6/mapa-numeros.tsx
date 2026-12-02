@@ -5,6 +5,8 @@
  * y un tramo de 100 números abierto (`obtenerMapa(rifaId, { desde, hasta })`). Con 1.000 boletos
  * cada bloque es un tramo, como en la mesa; con bloques grandes (100.000 boletos → 10.000 por
  * bloque) el bloque se abre por tramos de 100 y se busca un número (`obtenerNumero`).
+ * Los estados se dicen con el vocabulario de la norma (A-10): Disponible, Reservado y Vendido en venta;
+ * con las ventas cerradas, No vendido y Ganador (`estadoNorma`, de `mapa.ts`).
  */
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
@@ -21,7 +23,9 @@ import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '@/locales/icono';
 import {
   bloqueDe,
+  CLASE_ESTADO,
   contarEstados,
+  estadoNorma,
   errorBuscador,
   etiquetaBloque,
   leerNumeroBuscado,
@@ -31,9 +35,8 @@ import {
   TAMANO_TRAMO,
   tamanoDeBloque,
   tramoDe,
+  type EstadoNorma,
 } from './mapa';
-
-const CLASE_ESTADO: Record<EstadoNumero, string> = { Vendido: 'v', Reservado: 'r', Disponible: '' };
 
 export interface OpcionesMapa {
   rifaId: string;
@@ -47,6 +50,8 @@ export interface OpcionesMapa {
   abrirEnMovil: boolean;
   /** Clic en una celda vendida con comprador conocido (abre el panel en escritorio). */
   alElegirVendido?: (venta: Venta) => void;
+  /** Ventas cerradas (A-10): lo no vendido pasa a «No vendido» y el boleto ganador vendido a «Ganador». */
+  cierre?: { cerrada: boolean; ganador: number | null };
 }
 
 export type EstadoMapa = ReturnType<typeof useMapa>;
@@ -92,16 +97,24 @@ export function useMapa(o: OpcionesMapa) {
     };
   }, [repo, o.rifaId, seleccion]);
 
+  const cierre = o.cierre ?? { cerrada: false, ganador: null };
   const estadoDe = (n: number): EstadoNumero | undefined => (tramo && n >= tramo.desde && n < tramo.desde + tramo.estados.length ? tramo.estados[n - tramo.desde] : undefined);
+  /** Estado con el vocabulario de la norma (A-10). */
+  const normaDe = (n: number): EstadoNorma | undefined => {
+    const e = estadoDe(n);
+    return e ? estadoNorma(e, n, cierre) : undefined;
+  };
 
-  /** «N.º 0427 · Vendido · laura.r · 30/11/2026 · 09:12». */
+  /** «N.º 0427 · Vendido · laura.r · 30/11/2026 · 09:12»; con las ventas cerradas, «N.º 0427 · Ganador · laura.r …» o «N.º 0055 · No vendido». */
   const detalle = (n: number): string => {
     const venta = o.ventasPorNumero.get(n);
-    const estado = estadoDe(n) ?? (info?.numero === n ? info.estado : undefined);
-    if (!estado) return formatearBoleto(n, cifras);
-    if (estado === 'Vendido' && venta) return `${formatearBoleto(n, cifras)} · Vendido · ${venta.comprador.alias} · ${formatearFecha(venta.instante)} · ${formatearHora(venta.instante)}`;
+    const crudo = estadoDe(n) ?? (info?.numero === n ? info.estado : undefined);
+    if (!crudo) return formatearBoleto(n, cifras);
+    const estado = estadoNorma(crudo, n, cierre);
+    const conComprador = crudo === 'Vendido';
+    if (conComprador && venta) return `${formatearBoleto(n, cifras)} · ${estado} · ${venta.comprador.alias} · ${formatearFecha(venta.instante)} · ${formatearHora(venta.instante)}`;
     const comprador = info?.numero === n && info.comprador ? ` · ${info.comprador}` : '';
-    return `${formatearBoleto(n, cifras)} · ${estado}${estado === 'Vendido' ? comprador : ''}`;
+    return `${formatearBoleto(n, cifras)} · ${estado}${conComprador ? comprador : ''}`;
   };
 
   const abrirBloque = (i: number, movil: boolean) => {
@@ -141,6 +154,8 @@ export function useMapa(o: OpcionesMapa) {
 
   return {
     ...o,
+    cerrada: cierre.cerrada,
+    ganador: cierre.ganador,
     grande,
     abierto,
     abiertoMovil,
@@ -151,6 +166,7 @@ export function useMapa(o: OpcionesMapa) {
     busqueda,
     error,
     estadoDe,
+    normaDe,
     detalle,
     abrirBloque,
     setTramoDesde,
@@ -194,7 +210,31 @@ export function Buscador({ id, m, className, estilo }: { id: string; m: EstadoMa
   );
 }
 
-export function Leyenda({ totales, estilo }: { totales: { vendidos: number; reservados: number; disponibles: number }; estilo?: CSSProperties }) {
+/**
+ * Leyenda del mapa con los estados de la norma (A-10). En venta: Disponible, Reservado y Vendido.
+ * Con las ventas cerradas: Vendido, No vendido (lo que quedó disponible o reservado) y Ganador, si el ganador se vendió.
+ */
+export function Leyenda({ totales, estilo, cerrada, ganador }: { totales: { vendidos: number; reservados: number; disponibles: number }; estilo?: CSSProperties; cerrada?: boolean; ganador?: boolean }) {
+  if (cerrada) {
+    return (
+      <ul className="w6-leyenda" aria-label="Leyenda" style={estilo}>
+        <li>
+          <span className="w6-muestra w6-muestra--v" />
+          Vendido <b>{formatearCantidad(totales.vendidos)}</b>
+        </li>
+        <li>
+          <span className="w6-muestra" />
+          No vendido <b>{formatearCantidad(totales.reservados + totales.disponibles)}</b>
+        </li>
+        {ganador ? (
+          <li>
+            <span className="w6-muestra w6-muestra--g" />
+            Ganador
+          </li>
+        ) : null}
+      </ul>
+    );
+  }
   return (
     <ul className="w6-leyenda" aria-label="Leyenda" style={estilo}>
       <li>
@@ -213,7 +253,7 @@ export function Leyenda({ totales, estilo }: { totales: { vendidos: number; rese
   );
 }
 
-export function FilaBloque({ b, cifras, abierto, alAbrir, movil }: { b: BloqueNumeros; cifras: number; abierto: boolean; alAbrir: () => void; movil?: boolean }) {
+export function FilaBloque({ b, cifras, abierto, alAbrir, movil, cerrada }: { b: BloqueNumeros; cifras: number; abierto: boolean; alAbrir: () => void; movil?: boolean; cerrada?: boolean }) {
   const total = tamanoDeBloque(b);
   return (
     <button
@@ -221,16 +261,24 @@ export function FilaBloque({ b, cifras, abierto, alAbrir, movil }: { b: BloqueNu
       type="button"
       aria-current={abierto ? 'true' : undefined}
       aria-expanded={movil ? abierto : undefined}
-      aria-label={etiquetaBloque(b, cifras)}
+      aria-label={etiquetaBloque(b, cifras, cerrada)}
       onClick={alAbrir}
     >
       <span className="w6-bloque__rango">{rangoBloque(b, cifras)}</span>
       <span className="w6-apilada" aria-hidden="true">
         <i className="v" style={{ width: `${(b.vendidos * 100) / total}%` }} />
-        <i className="r" style={{ width: `${(b.reservados * 100) / total}%` }} />
+        {cerrada ? null : <i className="r" style={{ width: `${(b.reservados * 100) / total}%` }} />}
       </span>
       <span className="w6-bloque__cuentas">
-        {formatearCantidad(b.vendidos)} · {formatearCantidad(b.reservados)} · {formatearCantidad(b.disponibles)}
+        {cerrada ? (
+          <>
+            {formatearCantidad(b.vendidos)} · {formatearCantidad(b.reservados + b.disponibles)}
+          </>
+        ) : (
+          <>
+            {formatearCantidad(b.vendidos)} · {formatearCantidad(b.reservados)} · {formatearCantidad(b.disponibles)}
+          </>
+        )}
       </span>
       <Icono nombre={movil && abierto ? 'abajo' : 'adelante'} tamano={16} />
     </button>
@@ -246,9 +294,10 @@ export function TramoAbierto({ m, bloque, movil }: { m: EstadoMapa; bloque: numb
   const tramo = { desde, hasta };
   const numeros = Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
   const listo = m.tramo !== null && m.tramo.desde === desde;
-  const estados = listo ? numeros.map((n) => m.estadoDe(n) ?? 'Disponible') : [];
+  const crudos = listo ? numeros.map((n) => m.estadoDe(n) ?? 'Disponible') : [];
+  const estados: EstadoNorma[] = crudos.map((e, i) => estadoNorma(e, numeros[i] as number, { cerrada: m.cerrada, ganador: m.ganador }));
   const elegido = m.seleccion !== null && m.seleccion >= desde && m.seleccion <= hasta ? m.seleccion : null;
-  const conteo = m.grande ? contarEstados(estados) : b;
+  const conteo = m.grande ? contarEstados(crudos) : b;
   const ultimo = m.bloques.length - 1;
 
   const anterior = m.grande
@@ -262,7 +311,7 @@ export function TramoAbierto({ m, bloque, movil }: { m: EstadoMapa; bloque: numb
     <>
       <div className="w6-abierto__cabeza" style={movil ? { margin: '4px 0 12px' } : undefined}>
         <strong>Números {rangoEnTexto(tramo, m.cifras)}</strong>
-        <span>{listo || !m.grande ? resumenConteo(conteo) : ' '}</span>
+        <span>{listo || !m.grande ? resumenConteo(conteo, m.cerrada) : ' '}</span>
       </div>
       <div className={`w6-celdas${movil ? ' w6-m-celdas' : ''}${m.cifras > 4 && !movil ? ' r6-celdas--5' : ''}`} role="group" aria-label={`Números ${rangoEnTexto(tramo, m.cifras)}`} aria-busy={!listo}>
         {numeros.map((n, i) => {

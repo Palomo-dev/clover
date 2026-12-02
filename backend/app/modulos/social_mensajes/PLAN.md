@@ -11,6 +11,19 @@ Fuentes leídas: `docs/arquitectura.md`, `docs/ENTREGA-backend.md` §11–§12, 
 (`app/core/modulos.py`, `eventos.py`, `proveedores.py`, aprobaciones, archivos, motivos, permisos, bitácora).
 Este plan se ajusta a `docs/backend-modulos.md` cuando exista (tablas, prefijos, migraciones, puertos).
 
+### Ajustes al construir (tras `docs/backend-modulos.md`)
+
+- Prefijo `msj_`, rama de migraciones propia (`social_mensajes_0001`), puerto 8014 y bases propias: como lo pide la guía.
+- Adjuntos con propósitos propios registrados por `archivos.tipos.registrar_proposito` (`adjunto_mensaje`,
+  `foto_grupo`, `evidencia_reporte`).
+- Las sanciones del usuario van en `/cuenta/sanciones` (no `/sanciones/mias`).
+- El canal escucha los eventos del núcleo `rifa.estado_cambiado` y `sorteo.confirmado`.
+- Las listas de motivos de A14 y A15 ya existían en el núcleo (`sancion`, `descarte`, `confirmar_sancion`,
+  `levantar_sancion`, `rechazar_expulsion`). Se reutilizan y solo se agrega `reporte_usuario` (C29).
+- `social_contenido` bloquea por `PUT /bloqueos/{codigo}` y su proveedor no tiene `bloquear`. La casilla de C29
+  devuelve la ruta que debe llamar la app (pedido en `INTEGRAR.md`).
+- Lo construido y lo que faltó está en `ENTREGA.md`.
+
 ---
 
 ## 1. Decisiones de fondo

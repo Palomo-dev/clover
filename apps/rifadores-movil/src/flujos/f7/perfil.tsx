@@ -4,8 +4,9 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { formatearCantidad, type Rifador } from "@clover/datos-rifadores";
-import { Avatar, Icono, Texto } from "@/locales";
+import { Avatar, Texto } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 /** Nombre para el Avatar sin artículos: «Motos del Valle S.A.S.» → «MV». */
 export const paraAvatar = (nombre: string) => nombre.replace(/\s(del|de|la|las|los|el|y)\s/gi, " ");
@@ -30,11 +31,14 @@ export function VistaPreviaPerfil({
   completa?: boolean;
 }) {
   const [verMas, setVerMas] = useState(false);
-  const cifras: [number, string][] = [
-    [rifador.seguidores, "seguidores"],
-    [rifador.rifasRealizadas, "rifas realizadas"],
-    [rifador.premiosEntregados, "premios entregados"],
-  ];
+  // Las cifras que la API aún no trae (null) no se muestran.
+  const cifras = (
+    [
+      [rifador.seguidores, "seguidores"],
+      [rifador.rifasRealizadas, "rifas realizadas"],
+      [rifador.premiosEntregados, "premios entregados"],
+    ] as [number | null, string][]
+  ).filter((c): c is [number, string] => c[0] !== null);
   return (
     <View style={{ gap: espacio[3] }} accessibilityLabel="Vista previa del perfil público">
       <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
@@ -44,7 +48,7 @@ export function VistaPreviaPerfil({
             <Texto nivel="h3">{nombre || rifador.nombre}</Texto>
             {rifador.verificado ? (
               <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                <Icono nombre="verificado" tamano={20} />
+                <InsigniaVerificado tamano={20} decorativo />
                 <Texto nivel="pie">Rifador verificado</Texto>
               </View>
             ) : null}

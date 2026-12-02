@@ -3,7 +3,14 @@
 solicitar_codigo(db, canal, destino) -> dict
 ingresar(db, canal, destino, codigo, app) -> (token, Usuario, es_nuevo)
 usuario_por_token(db, token) -> Usuario | None
-sesion_por_token(db, token) -> (Usuario | None, motivo | None)   # motivo: «inactividad» | «vencida»
+sesion_por_token(db, token) -> (Usuario | None, motivo | None)   # motivo: «inactividad» | «vencida» |
+                                                                 #   «reemplazada» | «bloqueada» | «expulsada»
+cuenta_bloqueada(db, usuario_id) -> bool                         # bloqueo de A9 (proveedor «bloqueos_cuenta»)
+exigir_cuenta_no_bloqueada(db, usuario)                          # 403 CUENTA_BLOQUEADA_POR_REVISION
+sancion_vigente(db, usuario_id) -> dict | None                   # sanción de A15 (proveedor «sanciones»)
+cuenta_expulsada(db, usuario_id) -> bool
+exigir_sin_suspension(db, usuario)                               # comprar, crear o publicar: 403 CUENTA_SUSPENDIDA,
+                                                                 #   CUENTA_EXPULSADA o CUENTA_BLOQUEADA_POR_REVISION
 cerrar_sesion(db, token)
 completar_datos(db, usuario, datos) -> Usuario
 agregar_rol(db, usuario, rol)
@@ -11,7 +18,8 @@ normalizar_destino(canal, destino) -> str
 """
 
 import re
-from datetime import timedelta
+import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -32,6 +40,119 @@ from app.modulos.acceso.panel import (
 from app.modulos.auditoria import servicio as auditoria
 
 _RE_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+# Bloqueo de una cuenta decidido por una persona en A9 (proveedor «bloqueos_cuenta», dueño soporte_control). Código
+# propio, CUENTA_BLOQUEADA_POR_REVISION: `CUENTA_BLOQUEADA` (423) ya es el bloqueo temporal del panel por contraseñas.
+
+
+def cuenta_bloqueada(db: Session, usuario_id: uuid.UUID) -> bool:
+    """True si la cuenta tiene un bloqueo vigente de A9. Sin `soporte_control` activo, nadie está bloqueado."""
+    from app.core import proveedores
+
+    return bool(proveedores.obtener("bloqueos_cuenta").cuenta_bloqueada(db, usuario_id))
+
+
+def error_cuenta_bloqueada() -> ErrorClover:
+    # Código y mensaje literales: scripts.exportar_contrato los documenta en docs/api/ERRORES.md.
+    return ErrorClover(
+        "CUENTA_BLOQUEADA_POR_REVISION",
+        "Tu cuenta está bloqueada mientras revisamos un caso. Si es un error, comunícate con soporte de Clover.",
+        403,
+        detalles={"motivo": "cuenta_bloqueada"},
+    )
+
+
+def exigir_cuenta_no_bloqueada(db: Session, usuario: Usuario) -> None:
+    """403 CUENTA_BLOQUEADA_POR_REVISION si la cuenta tiene un bloqueo vigente. No hace commit."""
+    if cuenta_bloqueada(db, usuario.id):
+        raise error_cuenta_bloqueada()
+
+
+# Sanciones de A15 (proveedor «sanciones», dueño social_mensajes). Definición de g3 A15 «Qué significa cada sanción»:
+# - Suspensión (7, 30 o 90 días; o la preventiva mientras falta la segunda aprobación de una expulsión): no compra,
+#   no crea ni publica rifas, no escribe ni publica. SÍ entra a la app: conserva sus boletos, ve sus sorteos y puede
+#   reclamar premios. Por eso no se le cierra la sesión.
+# - Expulsión aprobada: cierra la cuenta. No pide código, no abre sesión y su sesión abierta deja de servir, salvo
+#   para ver su sanción y apelarla (`dependencias.usuario_para_apelar`). Sus boletos siguen valiendo para el sorteo.
+# - Advertencia: no cambia nada.
+# Códigos propios (403): CUENTA_SUSPENDIDA y CUENTA_EXPULSADA, los mismos que usa social_mensajes dentro del chat.
+
+
+def sancion_vigente(db: Session, usuario_id: uuid.UUID) -> dict[str, Any] | None:
+    """{tipo, hasta, motivo, codigo?, preventiva?} o None. Sin `social_mensajes` activo, nadie está sancionado."""
+    from app.core import proveedores
+
+    return proveedores.obtener("sanciones").vigente(db, usuario_id)
+
+
+def cuenta_expulsada(db: Session, usuario_id: uuid.UUID) -> bool:
+    sancion = sancion_vigente(db, usuario_id)
+    return bool(sancion and sancion.get("tipo") == "expulsion")
+
+
+def _fecha_fin(hasta: Any) -> str | None:
+    if hasta is None:
+        return None
+    if isinstance(hasta, str):
+        hasta = datetime.fromisoformat(hasta)
+    return hasta.astimezone(reloj.ZONA_NEGOCIO).strftime("%d/%m/%Y a las %H:%M")
+
+
+def error_cuenta_expulsada(sancion: dict[str, Any] | None = None) -> ErrorClover:
+    """`sancion` solo se pasa cuando quien pregunta ya probó que es el dueño de la cuenta (sesión o código válido)."""
+    detalles: dict[str, Any] = {"motivo": "cuenta_expulsada"}
+    if sancion is not None:
+        detalles["sancion"] = sancion.get("codigo")
+    return ErrorClover(
+        "CUENTA_EXPULSADA",
+        "Tu cuenta de Clover está cerrada por una expulsión. Tus boletos vigentes siguen siendo válidos para el "
+        "sorteo. Si crees que es un error, escríbenos a soporte.",
+        403,
+        detalles=detalles,
+    )
+
+
+def error_cuenta_suspendida(sancion: dict[str, Any]) -> ErrorClover:
+    preventiva = bool(sancion.get("preventiva"))
+    fin = None if preventiva else _fecha_fin(sancion.get("hasta"))
+    detalles = {
+        "motivo": "cuenta_suspendida",
+        "sancion": sancion.get("codigo"),
+        "hasta": None if fin is None else _iso(sancion.get("hasta")),
+        "preventiva": preventiva,
+    }
+    if fin is None:
+        return ErrorClover(
+            "CUENTA_SUSPENDIDA",
+            "Tu cuenta está suspendida mientras revisamos un caso. Por ahora no puedes comprar boletos, crear ni "
+            "publicar rifas, escribir ni publicar. Conservas tus boletos, ves tus sorteos y puedes reclamar premios.",
+            403,
+            detalles=detalles,
+        )
+    return ErrorClover(
+        "CUENTA_SUSPENDIDA",
+        f"Tu cuenta está suspendida hasta el {fin}. Mientras tanto no puedes comprar boletos, crear ni publicar "
+        "rifas, escribir ni publicar. Conservas tus boletos, ves tus sorteos y puedes reclamar premios.",
+        403,
+        detalles=detalles,
+    )
+
+
+def _iso(valor: Any) -> str | None:
+    return valor if isinstance(valor, str) or valor is None else valor.isoformat()
+
+
+def exigir_sin_suspension(db: Session, usuario: Usuario) -> None:
+    """403 CUENTA_SUSPENDIDA (o CUENTA_EXPULSADA) si una sanción vigente le impide comprar, crear o publicar.
+    También el bloqueo de A9. No hace commit."""
+    exigir_cuenta_no_bloqueada(db, usuario)
+    sancion = sancion_vigente(db, usuario.id)
+    if not sancion:
+        return
+    if sancion.get("tipo") == "expulsion":
+        raise error_cuenta_expulsada(sancion)
+    if sancion.get("tipo") == "suspension":
+        raise error_cuenta_suspendida(sancion)
 
 
 def normalizar_destino(canal: str, destino: str) -> str:
@@ -57,7 +178,15 @@ def _huella_codigo(destino: str, codigo: str) -> str:
 
 def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
     s = obtener_settings()
+    if canal == "celular" and not s.ingreso_celular:
+        # Antes de crear el código: con el correo real no hay SMS (GET /entorno → ingreso_celular: false).
+        raise ErrorClover("INGRESO_SOLO_CORREO", "Por ahora el ingreso es solo con correo.", 422)
     destino = normalizar_destino(canal, destino)
+    existente = buscar_por_destino(db, canal, destino)
+    if existente is not None:
+        exigir_cuenta_no_bloqueada(db, existente)  # no se manda un código que no sirve para entrar
+        if cuenta_expulsada(db, existente.id):
+            raise error_cuenta_expulsada()  # sin el código de la sanción: quien pide aún no probó que es el dueño
     ahora = reloj.ahora()
     ultimo = db.scalar(
         select(CodigoAcceso).where(CodigoAcceso.destino == destino).order_by(CodigoAcceso.creado_en.desc()).limit(1)
@@ -164,7 +293,8 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
       primera ronda (sesión `panel_codigo`): solo fuera de producción. En producción se entra con
       `POST /acceso/panel/ingreso` (contraseña + segundo factor).
     """
-    if app == "panel" and obtener_settings().es_produccion:
+    s_ingreso = obtener_settings()
+    if app == "panel" and (s_ingreso.es_produccion or s_ingreso.ensayo_en_internet):
         raise ErrorClover(
             "INGRESO_CON_CONTRASENA",
             "Al panel se entra con usuario, contraseña y código. Usa la pantalla de ingreso del panel.",
@@ -192,6 +322,13 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
         if not usuario.activo:
             db.commit()
             raise SinPermiso("Tu cuenta está suspendida. Escríbenos a soporte.")
+        if cuenta_bloqueada(db, usuario.id):
+            db.commit()  # el código queda usado
+            raise error_cuenta_bloqueada()
+        sancion = sancion_vigente(db, usuario.id)
+        if sancion and sancion.get("tipo") == "expulsion":
+            db.commit()  # el código queda usado
+            raise error_cuenta_expulsada(sancion)
         if app == "panel" and not permisos.tiene_acceso_panel(usuario):
             db.commit()
             raise SinPermiso("Esta cuenta no tiene acceso al panel.")
@@ -211,6 +348,7 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
         )
         usuario.ultimo_ingreso = ahora
     else:
+        _cerrar_otras_sesiones(db, usuario)
         sesion = Sesion(
             usuario_id=usuario.id,
             token_huella=huella(token),
@@ -225,6 +363,25 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
     return token, usuario, es_nuevo
 
 
+def _cerrar_otras_sesiones(db: Session, usuario: Usuario) -> None:
+    """Coljuegos 2025 §3.3.2.1: una sesión transaccional por usuario y en un solo dispositivo. Un ingreso nuevo de las
+    apps (web o móvil, compradores o rifadores) cierra las demás sesiones de app; las del panel no se tocan."""
+    from app.modulos.catalogo import servicio as catalogo
+
+    if not catalogo.parametro(db, "sesion_unica", True):
+        return
+    abiertas = db.scalars(
+        select(Sesion).where(
+            Sesion.usuario_id == usuario.id, Sesion.revocada_en.is_(None), Sesion.tipo == TipoSesion.APP
+        )
+    ).all()
+    for vieja in abiertas:
+        vieja.revocada_en = reloj.ahora()
+        vieja.revocada_motivo = "reemplazada"
+    if abiertas:
+        auditoria.registrar(db, "sesion.reemplazada", "usuario", usuario.id, usuario, {"cerradas": len(abiertas)})
+
+
 def usuario_por_token(db: Session, token: str) -> Usuario | None:
     return sesion_por_token(db, token)[0]
 
@@ -232,8 +389,9 @@ def usuario_por_token(db: Session, token: str) -> Usuario | None:
 _TIPOS_PANEL = (TipoSesion.PANEL, TipoSesion.PANEL_CODIGO)
 
 
-def sesion_por_token(db: Session, token: str) -> tuple[Usuario | None, str | None]:
-    """Usuario de la sesión y, si no vale, por qué («inactividad» o «vencida»).
+def sesion_por_token(db: Session, token: str, permitir_expulsada: bool = False) -> tuple[Usuario | None, str | None]:
+    """Usuario de la sesión y, si no vale, por qué («inactividad», «vencida», «reemplazada», «bloqueada» o
+    «expulsada»). `permitir_expulsada`: solo para ver la sanción propia y apelarla (A15).
 
     Las sesiones del panel (`panel` y `panel_codigo`) se cierran tras PANEL_INACTIVIDAD_MINUTOS sin
     peticiones; cada petición autenticada renueva `ultima_actividad` (como mucho una escritura por minuto).
@@ -241,6 +399,8 @@ def sesion_por_token(db: Session, token: str) -> tuple[Usuario | None, str | Non
     if not token:
         return None, None
     sesion = db.scalar(select(Sesion).where(Sesion.token_huella == huella(token)))
+    if sesion is not None and sesion.revocada_en is not None and sesion.revocada_motivo == "reemplazada":
+        return None, "reemplazada"
     if sesion is None or sesion.revocada_en is not None:
         return None, None
     ahora = reloj.ahora()
@@ -254,6 +414,12 @@ def sesion_por_token(db: Session, token: str) -> tuple[Usuario | None, str | Non
     usuario = db.get(Usuario, sesion.usuario_id)
     if usuario is None or not usuario.activo:
         return None, None
+    if cuenta_bloqueada(db, usuario.id):
+        # Bloqueo de A9 vigente: la sesión no sirve mientras dure; si se levanta, vuelve a servir.
+        return None, "bloqueada"
+    if not permitir_expulsada and cuenta_expulsada(db, usuario.id):
+        # Expulsión aprobada en A15 (social_mensajes): la sesión no sirve; si se levanta, vuelve a servir.
+        return None, "expulsada"
     if es_panel and (
         sesion.ultima_actividad is None
         or ahora - sesion.ultima_actividad >= timedelta(seconds=PANEL_RENOVAR_ACTIVIDAD_SEGUNDOS)

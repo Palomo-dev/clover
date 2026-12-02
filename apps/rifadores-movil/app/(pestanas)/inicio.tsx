@@ -192,7 +192,7 @@ export default function Inicio() {
         ruta: "/mensajes/preguntas",
       });
     }
-    if (inicio.mensajesSinLeer > 0)
+    if (inicio.mensajesSinLeer && inicio.mensajesSinLeer > 0)
       tareas.push({
         icono: "mensajes",
         texto: (

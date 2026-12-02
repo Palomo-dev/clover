@@ -330,8 +330,9 @@ describe("A5 · Autorizaciones", () => {
     const a = await repo.registrarRespuesta(t.andrea, "RF-00167", {
       tipo: "autorizada", numero: "Res. 0000 de 2026", fechaResolucion: "2026-12-03", vigenteHasta: "2027-01-23",
     });
-    expect(a).toMatchObject({ ok: true, mensaje: "Autorización registrada. Queda en la bitácora." });
-    expect((await repo.rifa("RF-00167"))).toMatchObject({ estado: "autorizada", autorizacion: "Res. 0000 de 2026" });
+    // Coljuegos A-15: la fecha pedida (02/12) ya pasó, así que la venta empieza sola al cargar el acto.
+    expect(a).toMatchObject({ ok: true, mensaje: "Autorización registrada. La venta empezó sola. Queda en la bitácora." });
+    expect((await repo.rifa("RF-00167"))).toMatchObject({ estado: "en_venta", autorizacion: "Res. 0000 de 2026" });
     const sinMotivo = await repo.registrarRespuesta(t.andrea, "RF-00161", { tipo: "con_observaciones", observacion: "La póliza debe cubrir más días.", motivo: { codigo: "", detalle: "" } });
     expect(sinMotivo).toMatchObject({ ok: false, error: "motivo_requerido" });
     const obs = await repo.registrarRespuesta(t.andrea, "RF-00161", {
@@ -403,13 +404,13 @@ describe("A6 · Sorteos", () => {
     expect((await repo.aprobarCorreccionResultado(t.daniel, "RF-00139", { nota: "Revisé las dos nuevas evidencias.", revisoEvidencias: true })).ok).toBe(true);
   });
 
-  it("el sorteo de hoy no se captura antes de las 23:00 ni el reporte previo antes de las 20:00", async () => {
+  it("el sorteo de hoy no se captura antes de las 23:00; el reporte previo ya se puede (las ventas cerraron ayer)", async () => {
     const { repo, t } = await preparar();
     expect(await repo.capturarFuente(t.andrea, "RF-00163", 1, captura("1234"))).toMatchObject({ ok: false, error: "estado_invalido" });
     expect(await repo.enviarReportePrevio(t.julian, "RF-00163")).toMatchObject({ ok: false, error: "separacion_funciones" });
-    expect(await repo.enviarReportePrevio(t.andrea, "RF-00163")).toMatchObject({ ok: false, error: "estado_invalido" });
     const d = await repo.detalleSorteo(t.andrea, "RF-00163");
-    expect(d?.acciones.find((a) => a.accion === "enviar_reporte_previo")?.bloqueo?.texto).toBe("Disponible desde las 20:00, cuando cierren las ventas.");
+    expect(d?.acciones.find((a) => a.accion === "enviar_reporte_previo")?.bloqueo).toBeUndefined();
+    expect(await repo.enviarReportePrevio(t.andrea, "RF-00163")).toMatchObject({ ok: true });
     expect(d?.separacion.puedenConfirmar).toEqual(["dcardenas"]);
     expect(d?.tamano).toMatchObject({ cifras: 3, regla: "Las 3 últimas cifras del premio mayor" });
   });
@@ -425,6 +426,6 @@ describe("A6 · Sorteos", () => {
     expect(dias.find((x) => x.fecha === "2026-12-03")).toMatchObject({ sorteos: 1, porConfirmar: true });
     expect(dias.find((x) => x.fecha === "2026-12-04")).toMatchObject({ sorteos: 1, esHoy: true });
     const porDia = Object.fromEntries(dias.filter((x) => x.delMes && x.sorteos > 0).map((x) => [x.fecha.slice(8), x.sorteos]));
-    expect(porDia).toEqual({ "03": 1, "04": 1, "05": 2, "09": 1, "10": 1, "11": 2, "12": 1, "16": 1, "17": 1, "18": 3, "19": 1, "23": 2, "26": 1, "30": 1 });
+    expect(porDia).toEqual({ "02": 1, "03": 1, "04": 1, "05": 2, "09": 1, "10": 1, "11": 2, "12": 1, "16": 1, "17": 1, "18": 3, "19": 1, "23": 2, "26": 1, "30": 1 });
   });
 });

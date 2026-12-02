@@ -6,6 +6,10 @@
  * Variantes sin mesa: `cerradas`, `lectura`, `sin-conexion`, `cargando` y `error`.
  * Todas las cifras salen del repositorio (`obtenerRifa`, `obtenerVentas`, `listarVentasRecientes`, `obtenerBloques`, `obtenerMapa` por tramos y `obtenerNumero`).
  * El tamaño de la rifa sale del catálogo `obtenerReglas().tamanos`: con 100.000 boletos el mapa va por bloques y tramos.
+ * Coljuegos 2025: el cierre de ventas y su cuenta regresiva se leen de `rifa.cierreVentas` (A-01), los minutos de la
+ * reserva de `reglas.reservaMinutos`, y con las ventas cerradas el mapa dice «No vendido» y «Ganador» (A-10).
+ * Transparencia (diseno/sorteo, TR3): acceso corto «Sello de tus boletos» con `obtenerSello` (en Garantías y, en
+ * celular, como fila), que lleva a `/rifas/[id]/sello`.
  */
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -17,7 +21,6 @@ import {
   formatearFecha,
   formatearHora,
   formatearPesos,
-  horaCierreVentas,
   numeroBoleto,
   tamanoDe,
   type BloqueNumeros,
@@ -27,6 +30,7 @@ import {
   type ResumenVentas,
   type Rifa,
   type Rifador,
+  type SelloBoletos,
   type TamanoRifa,
   type Venta,
 } from '@clover/datos-rifadores';
@@ -43,15 +47,20 @@ import {
   FranjaLegal,
   migasRifa,
   nombreParcial,
-  numeroEnPalabras,
+  nombreSorteo,
+  razonCierre,
   rutaConversacion,
+  TextoCierre,
   TituloConEtiqueta,
   useAvisoBreve,
   useRifaId,
 } from './comunes';
 import { CampoEnlace, DescargarQr, mensajeDeTexto, Miniaturas, PanelCompartir, type Pieza } from './compartir';
 import { HORA_ESCENA } from './datos-locales';
+import { ventasYaCerradas } from './mapa';
 import { AyudaBloques, Buscador, FilaBloque, Leyenda, TramoAbierto, useMapa, type EstadoMapa } from './mapa-numeros';
+import { AccesoSello } from './sello';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 interface DatosPanel {
   rifa: Rifa;
@@ -64,13 +73,15 @@ interface DatosPanel {
   rifador: Rifador;
   conversaciones: Conversacion[];
   resultado: ResultadoSorteo | null;
+  /** Sello público de los boletos (TR3); `null` si todavía no hay datos. */
+  sello: SelloBoletos | null;
 }
 
 export function PanelRifa() {
   const id = useRifaId();
   const variante = useVariante();
   const datos = useDatos<DatosPanel>(async (r) => {
-    const [rifa, ventas, recientes, bloques, reglas, sesion, rifador, conversaciones, resultado] = await Promise.all([
+    const [rifa, ventas, recientes, bloques, reglas, sesion, rifador, conversaciones, resultado, sello] = await Promise.all([
       r.obtenerRifa(id),
       r.obtenerVentas(id),
       r.listarVentasRecientes(id, 20),
@@ -80,8 +91,10 @@ export function PanelRifa() {
       r.obtenerRifador(),
       r.listarConversaciones(),
       r.obtenerResultado(id),
+      // El sello no debe tumbar el panel: si no se puede leer, el acceso dice que aún no hay datos.
+      r.obtenerSello(id).catch(() => null),
     ]);
-    return { rifa, ventas, recientes, bloques, tamano: tamanoDe(rifa.boletos, reglas.tamanos), reglas, hoy: sesion?.hoy ?? '', rifador, conversaciones, resultado };
+    return { rifa, ventas, recientes, bloques, tamano: tamanoDe(rifa.boletos, reglas.tamanos), reglas, hoy: sesion?.hoy ?? '', rifador, conversaciones, resultado, sello };
   }, [id]);
 
   if (variante === 'error' || datos.estado === 'error') {
@@ -140,6 +153,11 @@ function segundosEntre(desdeFecha: string, desdeHora: string, hastaFecha: string
   return Math.max(0, diasEntre(desdeFecha, hastaFecha) * 86_400 + s(hastaHora) - s(desdeHora));
 }
 
+/** Segundos del reloj del navegador hasta un instante ISO con zona (el cierre de ventas de la rifa). */
+function segundosHasta(instante: string): number {
+  return Math.max(0, Math.floor((Date.parse(instante) - Date.now()) / 1000));
+}
+
 /** `N días HH:MM:SS`. */
 export function formatearCuenta(segundos: number): string {
   const d = Math.floor(segundos / 86_400);
@@ -158,6 +176,17 @@ function CuentaRegresiva({ inicial, className, estilo }: { inicial: number; clas
     <p className={className} style={estilo} role="timer" aria-live="off">
       {formatearCuenta(s)}
     </p>
+  );
+}
+
+/** «Un número reservado vuelve a estar disponible si no se paga en 10 minutos.» con `reglas.reservaMinutos`. */
+function AvisoReserva({ reglas }: { reglas: ReglasRifa }) {
+  const n = reglas.reservaMinutos;
+  if (n === undefined) return <>Un número reservado vuelve a estar disponible si no se paga antes de que venza la reserva.</>;
+  return (
+    <>
+      Un número reservado vuelve a estar disponible si no se paga en <span className="w6-mono">{formatearCantidad(n)}</span> {n === 1 ? 'minuto' : 'minutos'}.
+    </>
   );
 }
 
@@ -198,6 +227,9 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
   const cerradas = variante === 'cerradas';
   const lectura = variante === 'lectura';
   const enVenta = !cerradas && !lectura;
+  // A-10: con las ventas cerradas (variante o estado de la rifa), lo no vendido y el ganador se dicen con la norma.
+  const ventasCerradas = cerradas || lectura || ventasYaCerradas(rifa.estado);
+  const ganadorVendido = ventasCerradas && resultado?.vendido ? resultado.boletoGanador : null;
 
   const [comprador, setComprador] = useState<Venta | null>(variante === 'comprador' && numeroInicial !== null ? (ventasPorNumero.get(numeroInicial) ?? null) : null);
   const [compartir, setCompartir] = useState<Pieza | null>(variante === 'compartir' ? 'historia' : null);
@@ -212,8 +244,8 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
     numeroInicial,
     abrirEnMovil: variante === 'bloque',
     alElegirVendido: setComprador,
+    cierre: { cerrada: ventasCerradas, ganador: ganadorVendido },
   });
-  const totales = { vendidos: ventas.vendidos, reservados: ventas.reservados, disponibles: ventas.disponibles };
 
   const copiarEnlace = async () => {
     if (await copiarTexto(rifa.enlace)) avisar('Enlace copiado');
@@ -228,14 +260,19 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
     ? { vendidos, recaudo: vendidos * rifa.precio, hoy: { boletos: 0, recaudo: 0 }, reservados: 0, disponibles: rifa.boletos - vendidos }
     : { vendidos, recaudo: ventas.recaudo, hoy: ventas.hoy, reservados: ventas.reservados, disponibles: ventas.disponibles };
   const porcentaje = Math.round((cifras.vendidos * 100) / rifa.boletos);
+  const totales = { vendidos: cifras.vendidos, reservados: cifras.reservados, disponibles: cifras.disponibles };
 
-  const horaCierre = horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
-  const segundosCierre = escena ? segundosEntre(hoy, HORA_ESCENA, rifa.fechaSorteo, horaCierre) : segundosEntre(hoy || hoyNavegador(), horaAhora(), rifa.fechaSorteo, horaCierre);
-  const textoCierre = (
-    <>
-      Las ventas cierran el <span className="w6-mono">{formatearFecha(rifa.fechaSorteo)}</span> a las <span className="w6-mono">{horaCierre}</span>, {numeroEnPalabras(reglas.horasCierreAntesDelSorteo)} horas antes del sorteo. Después ya no se puede comprar.
-    </>
-  );
+  // A-01: el cierre lo da la rifa; la app no lo calcula. Sin `cierreVentas` no hay cuenta regresiva, solo la regla.
+  const cierre = rifa.cierreVentas || undefined;
+  const segundosCierre = cierre
+    ? escena
+      ? segundosEntre(hoy || hoyNavegador(), HORA_ESCENA, cierre.slice(0, 10), formatearHora(cierre))
+      : segundosHasta(cierre)
+    : null;
+  const textoCierre = <TextoCierre cierre={cierre} reglas={reglas} />;
+  // Ventas ya cerradas: el instante real del cierre si el resultado lo trae; si no, el de la rifa.
+  const cerradasEn = resultado?.ventasCerradas || cierre;
+  const razon = razonCierre(reglas);
 
   const rutaCanal = rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id);
   const etiqueta = lectura ? 'Liquidada' : cerradas ? 'Ventas cerradas' : rifa.estado;
@@ -282,7 +319,15 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
   const tarjetaCierre = cerradas ? (
     <section className="w6-tarjeta w-pila-3" aria-label="Ventas cerradas">
       <p>
-        Las ventas se cerraron el <span className="w6-mono">{formatearFecha(rifa.fechaSorteo)}</span> a las <span className="w6-mono">{horaCierre}</span>. Vendiste{' '}
+        {cerradasEn ? (
+          <>
+            Las ventas se cerraron el <span className="w6-mono">{formatearFecha(cerradasEn)}</span> a las <span className="w6-mono">{formatearHora(cerradasEn)}</span>
+            {razon ? `, ${razon}` : ''}.
+          </>
+        ) : (
+          <>Las ventas se cerraron{razon ? `, ${razon}` : ''}.</>
+        )}{' '}
+        Vendiste{' '}
         <span className="w6-mono">{formatearCantidad(resultado?.vendidosAlCierre ?? ventas.vendidos)}</span> de <span className="w6-mono">{formatearCantidad(rifa.boletos)}</span> boletos.
       </p>
       <Link className="cl-btn cl-btn--bloque" href={`/rifas/${rifa.id}/sorteo?estado=cerradas`}>
@@ -291,8 +336,8 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
     </section>
   ) : enVenta ? (
     <section className="w6-tarjeta" aria-label="Cierre de ventas">
-      <p className="w6-pie">Cierre de ventas en</p>
-      <CuentaRegresiva inicial={segundosCierre} className="w6-cuenta" estilo={{ margin: '4px 0 8px' }} />
+      <p className="w6-pie">{segundosCierre === null ? 'Cierre de ventas' : 'Cierre de ventas en'}</p>
+      {segundosCierre === null ? null : <CuentaRegresiva inicial={segundosCierre} className="w6-cuenta" estilo={{ margin: '4px 0 8px' }} />}
       <p className="w6-pie">{textoCierre}</p>
     </section>
   ) : null;
@@ -348,7 +393,7 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
                 <span className="w6-ventas__valor">{formatearCantidad(cifras.disponibles)}</span>
               </div>
               <p className="w6-pie" style={{ gridColumn: '3/5', padding: '8px 0 0 16px', borderLeft: '1px solid var(--cl-linea)' }}>
-                Un número reservado vuelve a estar disponible si no se paga en <span className="w6-mono">10</span> minutos.
+                <AvisoReserva reglas={reglas} />
               </p>
             </div>
           </section>
@@ -362,13 +407,13 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
             </div>
             <div className="w6-mapa__herr">
               <Buscador id="r6-buscar" m={m} className="w6-buscador" />
-              <Leyenda totales={totales} />
+              <Leyenda totales={totales} cerrada={m.cerrada} ganador={m.ganador !== null} />
             </div>
             <div className="w6-mapa__cuerpo">
               <div>
                 <div className="w6-bloques">
                   {m.bloques.map((b, i) => (
-                    <FilaBloque key={b.desde} b={b} cifras={cifrasBoleto} abierto={i === m.abierto} alAbrir={() => m.abrirBloque(i, false)} />
+                    <FilaBloque key={b.desde} b={b} cifras={cifrasBoleto} abierto={i === m.abierto} alAbrir={() => m.abrirBloque(i, false)} cerrada={m.cerrada} />
                   ))}
                 </div>
                 <p className="w6-pie" style={{ marginTop: 12 }}>
@@ -402,6 +447,7 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
               Garantías de esta rifa
             </h2>
             {filasGarantias}
+            <AccesoSello rifaId={rifa.id} sello={d.sello} />
             <button className="cl-btn cl-btn--texto" type="button" style={{ margin: '8px 0 4px -12px' }} onClick={() => setGarantias(true)}>
               Ver los comprobantes
             </button>
@@ -420,8 +466,8 @@ function Tablero({ d, variante, recargar }: { d: DatosPanel; variante: string; r
         tarjetaCierre={
           enVenta ? (
             <div className="w6-m-cierre" role="group" aria-label="Cierre de ventas">
-              <p className="w6-pie">Cierre de ventas en</p>
-              <CuentaRegresiva inicial={segundosCierre} className="w6-cuenta" estilo={{ margin: '2px 0 6px' }} />
+              <p className="w6-pie">{segundosCierre === null ? 'Cierre de ventas' : 'Cierre de ventas en'}</p>
+              {segundosCierre === null ? null : <CuentaRegresiva inicial={segundosCierre} className="w6-cuenta" estilo={{ margin: '2px 0 6px' }} />}
               <p className="w6-pie">{textoCierre}</p>
             </div>
           ) : null
@@ -580,7 +626,7 @@ function FilasGarantias({ rifa, rifador, reglas }: { rifa: Rifa; rifador: Rifado
   return (
     <>
       {rifador.verificado ? (
-        <Garantia icono="verificado" titulo="Rifador verificado">
+        <Garantia icono={<InsigniaVerificado tamano={24} decorativo />} titulo="Rifador verificado">
           {rifador.nombre}
           {rifador.nit ? (
             <>
@@ -629,12 +675,10 @@ function FilasGarantias({ rifa, rifador, reglas }: { rifa: Rifa; rifador: Rifado
   );
 }
 
-function Garantia({ icono, titulo, children }: { icono: string; titulo: ReactNode; children: ReactNode }) {
+function Garantia({ icono, titulo, children }: { icono: string | ReactNode; titulo: ReactNode; children: ReactNode }) {
   return (
     <div className="w6-garantia">
-      <span className="cl-icono-caja">
-        <Icono nombre={icono} />
-      </span>
+      <span className="cl-icono-caja">{typeof icono === 'string' ? <Icono nombre={icono} /> : icono}</span>
       <div>
         <p>{titulo}</p>
         <small>{children}</small>
@@ -895,7 +939,7 @@ function Movil({
           </div>
         </div>
         <p className="w6-pie">
-          Un número reservado vuelve a estar disponible si no se paga en <span className="w6-mono">10</span> minutos.
+          <AvisoReserva reglas={d.reglas} />
         </p>
         {tarjetaCierre}
       </section>
@@ -908,22 +952,22 @@ function Movil({
           </span>
         </div>
         <Buscador id="r6-buscar-movil" m={m} estilo={{ margin: '10px 0 8px' }} />
-        <Leyenda totales={totales} estilo={{ marginBottom: 8, rowGap: 6 }} />
+        <Leyenda totales={totales} estilo={{ marginBottom: 8, rowGap: 6 }} cerrada={m.cerrada} ganador={m.ganador !== null} />
         <div className={`w6-bloques${bAbierto ? '' : ' w6-m-bloques--compacta'}`}>
           {antes.map((b, i) => (
-            <FilaBloque key={b.desde} b={b} cifras={m.cifras} abierto={false} alAbrir={() => m.abrirBloque(i, true)} movil />
+            <FilaBloque key={b.desde} b={b} cifras={m.cifras} abierto={false} alAbrir={() => m.abrirBloque(i, true)} movil cerrada={m.cerrada} />
           ))}
         </div>
         {bAbierto && abierto !== null ? (
           <>
             <div className="w6-bloques" ref={abiertoRef}>
-              <FilaBloque b={bAbierto} cifras={m.cifras} abierto alAbrir={() => m.abrirBloque(abierto, true)} movil />
+              <FilaBloque b={bAbierto} cifras={m.cifras} abierto alAbrir={() => m.abrirBloque(abierto, true)} movil cerrada={m.cerrada} />
             </div>
             <TramoAbierto m={m} bloque={abierto} movil />
             {despues.length ? (
               <div className="w6-bloques" style={{ marginTop: 12, borderTop: '1px solid var(--cl-linea)' }}>
                 {despues.map((b, i) => (
-                  <FilaBloque key={b.desde} b={b} cifras={m.cifras} abierto={false} alAbrir={() => m.abrirBloque(abierto + 1 + i, true)} movil />
+                  <FilaBloque key={b.desde} b={b} cifras={m.cifras} abierto={false} alAbrir={() => m.abrirBloque(abierto + 1 + i, true)} movil cerrada={m.cerrada} />
                 ))}
               </div>
             ) : null}
@@ -963,6 +1007,7 @@ function Movil({
           <Icono nombre={verGarantias ? 'arriba' : 'abajo'} tamano={20} className="w6-empuje" />
         </button>
         {verGarantias ? <div className="r6-m-garantias">{filasGarantias}</div> : null}
+        <AccesoSello rifaId={rifa.id} sello={d.sello} movil />
       </div>
 
       {enVenta ? (
@@ -982,6 +1027,7 @@ function Movil({
 }
 
 function nombreLoteria(rifa: Rifa): string {
+  if (rifa.tipoSorteo === 'aleatorio') return nombreSorteo(rifa);
   const nombres: Record<Rifa['loteria'], string> = { medellin: 'Lotería de Medellín', manizales: 'Lotería de Manizales', bogota: 'Lotería de Bogotá', boyaca: 'Lotería de Boyacá' };
   return nombres[rifa.loteria];
 }

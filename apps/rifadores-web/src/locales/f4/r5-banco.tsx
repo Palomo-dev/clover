@@ -7,7 +7,7 @@
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { validarArchivo, validarCuenta, type CuentaBancaria, type Rifador, BANCOS } from '@clover/datos-rifadores';
+import { textoArchivosPermitidos, validarArchivo, validarCuenta, type CuentaBancaria, type Rifador, BANCOS } from '@clover/datos-rifadores';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo } from '@/locales/dialogo';
 import { Cargando, ErrorCarga } from '@/locales/estados';
@@ -254,9 +254,9 @@ function FormularioBanco({ rifador, inicial, modo, titularError, conDialogo }: {
           Certificación bancaria
         </span>
         <span className="cl-campo__ayuda">
-          Expedida hace menos de <span className="w4-n">30</span> días, a nombre del titular. PDF o foto, máximo <span className="w4-n">10 MB</span>.
+          Expedida hace menos de <span className="w4-n">30</span> días, a nombre del titular. {textoArchivosPermitidos('certificacion_bancaria')}
         </span>
-        <input id="r5-archivo" className="cl-oculto" type="file" accept="application/pdf,.pdf,image/jpeg,image/png" onChange={archivo.alCambiar} tabIndex={-1} aria-labelledby="r5-cert" />
+        <input id="r5-archivo" className="cl-oculto" type="file" accept="application/pdf,.pdf" onChange={archivo.alCambiar} tabIndex={-1} aria-labelledby="r5-cert" />
         {f.certificado ? (
           <div className={`cl-archivo${titular ? ' w4-archivo-error' : ''}`} style={{ marginTop: 4 }} {...archivo.soltar}>
             <span className="cl-icono-caja">
@@ -291,7 +291,7 @@ function FormularioBanco({ rifador, inicial, modo, titularError, conDialogo }: {
             <button className="cl-btn cl-btn--secundario" type="button" onClick={archivo.abrir}>
               Elegir archivo
             </button>
-            <span className="w4-pie">PDF, JPG o PNG</span>
+            <span className="w4-pie">{textoArchivosPermitidos('certificacion_bancaria')}</span>
           </div>
         )}
         <ErrorBanco id="r5-cert-error" texto={errores.certificado} />

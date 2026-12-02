@@ -1,0 +1,27 @@
+{
+  "enviado_en_utc": "2026-12-02T01:32:40.045530+00:00",
+  "texto": "Clover transparencia - prueba de envio a OpenTimestamps - sin datos de personas - 2026-12-01",
+  "huella_sha256": "0309201ed6bf814849688fa116400d34ea3b67465c62ceef9b51758e3f158ece",
+  "punta_enviada": "bc1fb425cdd4833475d4a1bb9814abc9288978024e09a217e1de7e87a4d4c1fe",
+  "nota": "La punta es SHA-256(huella || nonce de 16 bytes), como el cliente oficial. Es lo único que salió.",
+  "calendarios": [
+    {
+      "url": "https://alice.btc.calendar.opentimestamps.org",
+      "respondio": true
+    },
+    {
+      "url": "https://bob.btc.calendar.opentimestamps.org",
+      "respondio": true
+    },
+    {
+      "url": "https://finney.calendar.eternitywall.com",
+      "respondio": true
+    },
+    {
+      "url": "https://ots.btc.catallaxy.com",
+      "respondio": true
+    }
+  ],
+  "ots_bytes": 1015,
+  "ots_sha256": "823c140ad5d54680b09010ed7541f1190a7ca81cb1a8e82d06abd6a752500f7a"
+}

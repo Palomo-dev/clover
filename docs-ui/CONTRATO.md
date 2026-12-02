@@ -192,3 +192,13 @@ Y props comunes de la web: `comoEnlace?: ElementType` (para `Link` de Next.js) e
 > - Añadidos solo móvil (opcionales): `Avatar.tamano` admite además 48 y 64; `Interruptor.etiquetaVisible`; `Chip.discontinuo`; `Progreso.fina`; `FotoPremio.tono` y proporción `16:10`; `Cuenta.etiqueta` (nombre en palabras); `Cargando.tamano`; `margenInferior` en BarraPestanas, HojaInferior y Redactar (margen seguro); `CajaIcono`, `Giro`, `LineaPunteada` y `useReducirMovimiento` como piezas de base.
 > - `Cuenta`, `LeyendaNumeros`, `QrMarcador` (`tamano?` en vez de `etiqueta`), `Chat`, `DiaChat`, `Redactar` y `Numero` (con `onPress` en vez de `alAlternar`) existen también en móvil.
 
+
+## Insignia de rifador verificado (01/12/2026)
+
+```ts
+InsigniaVerificado { tamano?: 16|18|20|24|40 = 16; etiqueta?: string = "Rifador verificado"; decorativo?: boolean }
+Cabecera      { …; verificado?: boolean }   // insignia junto al título; decorativa si el subtítulo dice «verificado»
+ElementoLista { …; verificado?: boolean }   // insignia junto al título
+Garantias     // la fila con clave "rifador" usa siempre la insignia (ignora `icono`)
+Verificado    // usa la insignia; con soloIcono su nombre por defecto es «Rifador verificado»
+```

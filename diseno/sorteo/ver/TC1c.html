@@ -1,0 +1,40 @@
+<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>TC1c · Boleto con sello público · La prueba completa (hoja)</title><link rel="stylesheet" href="clover.css"><link rel="stylesheet" href="clover-fuentes.css"><link rel="stylesheet" href="movil.css"><link rel="stylesheet" href="s.css"><style>html,body{margin:0;background:#fff}</style></head><body><div class="cl-app" style="width:390px;height:1300px;overflow:hidden;position:relative"><section class="cl-mesa-movil" style="height:1300px" aria-label="TC1 La prueba completa del sello">
+  <div class="cl-estado-sistema"><span>9:41</span><span class="cl-estado-sistema__iconos"><i></i><i></i><i></i></span></div>
+  <header class="cl-cabecera">
+    <button class="cl-btn-icono" aria-label="Volver"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12L15 19"/></g></svg></button>
+    <h1 class="cl-cabecera__titulo">Tu boleto</h1>
+  </header>
+  <div class="cl-velo" style="top:0">
+    <div class="cl-hoja" role="dialog" aria-label="La prueba de tu sello" style="max-height:none">
+      <div class="s-fila-entre"><h2 class="cl-h3">La prueba de tu sello</h2><button class="cl-btn-icono" aria-label="Cerrar"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18M18 6L6 18"/></g></svg></button></div>
+      <p class="cl-cuerpo cl-texto-2">Esto es lo que necesita cualquier persona para comprobar tu boleto sin pedirle permiso a Clover.</p>
+
+      <div class="s-pila-2">
+        <span class="cl-rotulo">Huella del boleto (SHA-256)</span>
+        <p class="s-huella">a3f91c07 8e2d4b19 c05f7a36 91e8d2b4 07c3f5a1 6b9e2d08 4f17c6a3 9d2e5e2b</p>
+        <p class="cl-pie cl-texto-2">Si cambia un solo dato del boleto, esta huella cambia por completo.</p>
+      </div>
+
+      <dl class="c2-datos">
+        <div><dt>Estado</dt><dd><span class="s-estado s-estado--ok"><svg class="cl-icono cl-icono--16" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5L11 15.5L16.5 9.5"/></g></svg>Confirmado</span></dd></div>
+        <div><dt>Registro público</dt><dd>Bitcoin, con OpenTimestamps</dd></div>
+        <div><dt>Bloque</dt><dd class="cl-dato">978.416</dd></div>
+        <div><dt>Fecha del bloque</dt><dd class="cl-dato">30/11/2026 · 23:58</dd></div>
+        <div><dt>Transacción</dt><dd class="cl-dato">5c1e…b07a</dd></div>
+        <div><dt>Sellado junto con</dt><dd><span class="cl-dato">1.284</span> boletos más</dd></div>
+      </dl>
+
+      <div class="cl-grupo-botones cl-grupo-botones--apilado">
+        <button class="cl-btn cl-btn--secundario cl-btn--bloque"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14A4 4 0 0 0 15.7 14L18.5 11.2A4 4 0 0 0 12.8 5.5L11.5 6.8M14 10A4 4 0 0 0 8.3 10L5.5 12.8A4 4 0 0 0 11.2 18.5L12.5 17.2"/></g></svg>Ver el bloque en un explorador público</button>
+        <button class="cl-btn cl-btn--secundario cl-btn--bloque"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5V15M7 10L12 15L17 10M4 20.5H20"/></g></svg>Descargar la prueba (.ots)</button>
+        <button class="cl-btn cl-btn--secundario cl-btn--bloque"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5H14L19.5 8V18.5A3 3 0 0 1 16.5 21.5H7.5A3 3 0 0 1 4.5 18.5V5.5A3 3 0 0 1 7.5 2.5Z"/><path d="M14 2.5V8H19.5M8.5 13H15.5M8.5 17H13"/></g></svg>Descargar el boleto en PDF</button>
+      </div>
+
+      <details class="c2-seccion" open>
+        <summary class="cl-cuerpo-fuerte">Qué datos forman la huella</summary>
+        <p class="cl-pie cl-texto-2">Rifa, número, titular (en clave, no en claro), fecha y hora de venta, valor, tipo de sorteo, lotería, fecha y lugar del sorteo, número de autorización, referencia del pago y municipio de la compra.</p>
+      </details>
+      <p class="cl-pie cl-texto-2">«Sellado junto con 1.284 boletos más»: para ahorrar, Clover junta las huellas de varios boletos en una sola y sella esa. La prueba de tu boleto sigue siendo solo tuya.</p>
+    </div>
+  </div>
+</section></div></body></html>

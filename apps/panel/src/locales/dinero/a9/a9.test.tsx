@@ -41,6 +41,12 @@ describe("A9 · cola", () => {
     expect(lineaCaso(caso({ tipo: "alerta", participantes: [{ usuario: { id: "US-100877", alias: "karen.h" } }, { usuario: { id: "US-104512", alias: "k.hoyos22" } }] })))
       .toBe("CS-0428 · karen.h y k.hoyos22");
   });
+
+  it("una alerta de ingreso bloqueado lleva canal y motivo en la línea 2", () => {
+    const f = caso({ id: "CS-0429", tipo: "alerta", clase: "ingreso_bloqueado", asunto: "Ingreso bloqueado", participantes: [] });
+    expect(lineaCaso(f, { canal: "panel", motivo: "Contraseñas fallidas" })).toBe("CS-0429 · Panel · Contraseñas fallidas");
+    expect(lineaCaso(f)).toBe("CS-0429");
+  });
 });
 
 describe("A9 · resolución de soporte", () => {

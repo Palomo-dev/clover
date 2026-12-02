@@ -8,6 +8,7 @@
  * - Números de boleto como texto con ceros a la izquierda, con las cifras de la rifa (`Rifa.cifras`):
  *   nunca menos de cuatro (`"0427"`); en una rifa de 100.000 boletos, cinco (`"00427"`).
  */
+import type { ComprobacionSello } from './transparencia';
 
 export type Pesos = number;
 export type FechaISO = string;
@@ -50,6 +51,16 @@ export type EstadoBoleto = 'en_venta' | 'sorteo_pendiente' | 'ganador' | 'no_gan
 
 /** Estado de un número en la cuadrícula. Textos: Disponible, Reservado, Vendido, Tuyo. */
 export type EstadoNumero = 'disponible' | 'reservado' | 'vendido' | 'tuyo';
+
+/**
+ * Estado de la boleta con el vocabulario de la norma (Coljuegos, RQ-100; plan A-10): A autorizado, D disponible,
+ * R reservado, V vendido, N no vendido (al cierre), G ganador. Llega aparte de `EstadoNumero` (campo
+ * `estadoColjuegos`) para no cambiar las palabras de las pantallas.
+ */
+export type EstadoColjuegos = 'A' | 'D' | 'R' | 'V' | 'N' | 'G';
+
+/** Estado de la norma en palabras del dominio: los de `EstadoNumero` más `no_vendido`, `ganador` y `autorizado`. */
+export type EstadoNumeroNorma = EstadoNumero | 'autorizado' | 'no_vendido' | 'ganador';
 
 export interface Garantias {
   rifadorVerificado: boolean;
@@ -143,6 +154,15 @@ export interface Rifa {
   rifadorNombre?: string;
   /** Si el rifador está verificado (insignia junto a su nombre en C1). */
   rifadorVerificado?: boolean;
+  /** Ventas suspendidas por Clover (norma, A-14): no se puede reservar ni pagar. Solo cuando lo están. */
+  ventasSuspendidas?: VentasSuspendidas;
+}
+
+/** Interruptor de ventas (norma, A-14), global o de una rifa. */
+export interface VentasSuspendidas {
+  motivo?: string;
+  /** Desde cuándo. */
+  desde?: FechaISO;
 }
 
 /** Categoría de la lista única de Clover (`GET /categorias/catalogo`). */
@@ -193,6 +213,8 @@ export interface ConteosRifa {
   /** Cambia cada vez que cambia algo de los números; se compara por igualdad. */
   version: number;
   actualizadoEn: FechaISO;
+  /** Ventas suspendidas (norma, A-14). Solo cuando lo están; `ventasAbiertas` llega en false. */
+  ventasSuspendidas?: VentasSuspendidas;
 }
 
 export interface Fuente {
@@ -217,6 +239,8 @@ export interface ResultadoSorteo {
 export interface Numero {
   numero: string;
   estado: EstadoNumero;
+  /** Código de la norma (A-10), si la API lo manda. */
+  estadoColjuegos?: EstadoColjuegos;
 }
 
 export interface Comprador {
@@ -245,6 +269,16 @@ export interface Reserva {
 
 export type MedioPago = 'pse' | 'tarjeta' | 'nequi' | 'daviplata';
 
+/** Código del medio de pago en el modelo de Coljuegos (A-12): BC (débito bancario, PSE), CR (crédito), IN (otros). */
+export type CodigoColjuegosPago = 'BC' | 'CR' | 'IN';
+
+/** Medio de pago habilitado, con su código de la norma cuando se conoce. */
+export interface MedioPagoNorma {
+  codigo: MedioPago;
+  nombre: string;
+  codigoColjuegos?: CodigoColjuegosPago;
+}
+
 export const MEDIOS_PAGO: Record<MedioPago, string> = {
   pse: 'PSE',
   tarjeta: 'Tarjeta débito o crédito',
@@ -269,6 +303,10 @@ export interface Boleto {
   estado: EstadoBoleto;
   /** El código sin el prefijo de ensayo («CLV-0427-7KQ2» cuando `codigo` es «ENSAYO-CLV-0427-7KQ2»). */
   codigoCorto?: string;
+  /** SHA-256 del boleto en hexadecimal (norma, A-09), cuando la API lo manda. */
+  hashBoleto?: string;
+  /** Estado de la norma (A-10), cuando la API lo manda. */
+  estadoColjuegos?: EstadoColjuegos;
 }
 
 export interface EventoLinea {
@@ -287,7 +325,9 @@ export type EstadoBoletoVerificado = EstadoBoleto | 'anulado';
 export type VerificacionBoleto =
   | {
       valido: true;
-      boleto: Pick<Boleto, 'numero' | 'titular' | 'codigo' | 'compradoEn' | 'codigoCorto'> & { estado: EstadoBoletoVerificado };
+      boleto: Pick<Boleto, 'numero' | 'titular' | 'codigo' | 'compradoEn' | 'codigoCorto' | 'estadoColjuegos'> & {
+        estado: EstadoBoletoVerificado;
+      };
       rifa: Pick<
         Rifa,
         | 'id'
@@ -307,6 +347,15 @@ export type VerificacionBoleto =
       historial: EventoLinea[];
       /** Solo si el boleto fue anulado. */
       anulacion?: { fecha: FechaISO; motivo: string };
+      /** SHA-256 del boleto (norma, A-09), si la API lo manda. */
+      hash?: string;
+      /** Si el hash coincide al recalcularlo con los datos guardados (A-09). */
+      hashCoincide?: boolean;
+      /**
+       * Sello público del boleto con su prueba (TC2b), cuando el repositorio lo trae (comprobado con el código).
+       * Por QR: `comprobarSello`; por PDF: `verificarBoletoPdf`.
+       */
+      sello?: ComprobacionSello;
     }
   | { valido: false; motivo: 'no_existe' | 'formato' };
 
@@ -339,12 +388,54 @@ export interface Reclamo {
   entrega?: Entrega;
   /** Declaración jurada subida (C14). */
   declaracion?: ArchivoSubido;
+  /** Pantalla que toca (API): inicial, revision, rechazado, propuesta, coordinar, declaracion, completo, vencido. */
+  variante?: VarianteReclamo;
+  /** Días que quedan para reclamar (0 si venció). */
+  diasRestantes?: number;
+  /** Faltan 7 días o menos y la identidad no está resuelta. */
+  plazoPorVencer?: boolean;
+  /** Último rechazo de la verificación de identidad (C13). */
+  rechazo?: RechazoVerificacion;
+  /** «en_persona» cuando no autorizó la biometría: se verifica el día de la entrega. */
+  modalidadIdentidad?: string;
+  /** Franjas válidas para proponer otra fecha («Entre 09:00 y 12:00»). */
+  franjas?: string[];
+  /** Aviso antifraude («Reclamar tu premio no tiene costo…»). */
+  aviso?: string;
+  /** Premio y número ganador, para el encabezado de C12. */
+  premio?: { nombre: string; valor: Pesos };
+  numero?: string;
+  /** La entrega está en pausa mientras Clover revisa un caso. */
+  pausada?: boolean;
+}
+
+export type VarianteReclamo =
+  | 'inicial'
+  | 'revision'
+  | 'rechazado'
+  | 'propuesta'
+  | 'coordinar'
+  | 'declaracion'
+  | 'completo'
+  | 'vencido';
+
+export interface RechazoVerificacion {
+  motivo: string;
+  /** Foto que hay que repetir: `cedula_frente`, `cedula_reverso` o `selfie`. */
+  fotoARepetir?: string;
+  intento: number;
+  /** Al segundo rechazo, «una persona de Clover te escribe». */
+  contactoPersona: boolean;
 }
 
 /** Archivo que la persona sube; `tamano` en bytes. */
 export interface ArchivoSubido {
   nombre: string;
   tamano: number;
+  /** Referencia del archivo ya subido a la API («ARC-…»). */
+  referencia?: string;
+  /** Contenido para subirlo (API): un Blob/File en la web o una URI local en la app móvil. */
+  contenido?: ImagenDocumento;
 }
 
 export interface Pregunta {
@@ -529,4 +620,203 @@ export interface RespuestaAsistente {
   acciones?: AccionAsistente[];
   /** Chips de sugerencia: al tocarlos se envían como pregunta. */
   sugerencias?: string[];
+}
+
+// ---- Registro del jugador (norma de Coljuegos, requerimientos técnicos §3.3.2.1, RQ-104 a RQ-110) ----------
+
+/** Tipo de identificación del jugador (sin tarjeta de identidad: los menores no pueden comprar). */
+export type TipoIdentificacion = 'CC' | 'CE' | 'PPT' | 'PA' | 'PEP';
+
+export type Genero = 'femenino' | 'masculino' | 'otro';
+
+/** Municipio de Colombia con su código DANE de 5 cifras (p. ej. Medellín = 05001). */
+export interface Municipio {
+  codigoDane: string;
+  nombre: string;
+  departamento: string;
+  /** Código DANE del departamento (2 cifras), cuando se conoce. */
+  departamentoCodigo?: string;
+  /**
+   * Solo en `municipioPorUbicacion`: true si se calculó por la cabecera más cercana (cerca de un límite puede
+   * ser el vecino). La persona lo confirma.
+   */
+  aproximado?: boolean;
+}
+
+/** Departamento de Colombia (DIVIPOLA). */
+export interface Departamento {
+  codigo: string;
+  nombre: string;
+  /** Cantidad de municipios. */
+  municipios: number;
+}
+
+/** Lugar de nacimiento o de expedición: municipio de Colombia o texto libre (personas nacidas fuera). */
+export interface Lugar {
+  municipio?: Municipio;
+  /** Lo que se muestra: «Medellín, Antioquia» o «Caracas, Venezuela». */
+  texto: string;
+}
+
+/** Los datos que la norma exige (§3.3.2.1). Fechas como AAAA-MM-DD. */
+export interface DatosJugador {
+  tipoIdentificacion: TipoIdentificacion;
+  numeroIdentificacion: string;
+  primerNombre: string;
+  segundoNombre?: string;
+  primerApellido: string;
+  segundoApellido?: string;
+  genero: Genero;
+  fechaNacimiento: string;
+  lugarNacimiento: Lugar;
+  fechaExpedicion: string;
+  lugarExpedicion: Lugar;
+  /** Con cédula de extranjería, PPT o PEP (documentos que vencen). */
+  vencimientoDocumento?: string;
+  correo: string;
+  celular: string;
+  /** Municipio de residencia (DIVIPOLA; el departamento son las dos primeras cifras del código). */
+  municipio: Municipio;
+  /** Dirección de residencia (plan Coljuegos A-05; dato sensible). Opcional en el tipo por compatibilidad; la validación la exige. */
+  direccion?: string;
+  /** Autorización de tratamiento de datos (Ley 1581 de 2012). */
+  autorizaDatos: boolean;
+}
+
+/** De dónde salió un dato leído del documento. */
+export type FuenteLectura = 'codigo_barras' | 'zona_lectura_mecanica' | 'texto_impreso' | 'no_leido';
+
+/** Un campo leído del documento, con la confianza de la lectura (0 a 1). `valor: null` = no se pudo leer. */
+export interface CampoLeido<T = string> {
+  valor: T | null;
+  confianza: number;
+  /** De dónde salió («leído del código de barras»), si el lector lo dice. */
+  fuente?: FuenteLectura;
+}
+
+/** Lo que el lector de documentos pudo sacar de la cédula. Nada se guarda hasta que la persona confirma. */
+export interface LecturaDocumento {
+  tipoIdentificacion: CampoLeido<TipoIdentificacion>;
+  numeroIdentificacion: CampoLeido;
+  primerNombre: CampoLeido;
+  segundoNombre: CampoLeido;
+  primerApellido: CampoLeido;
+  segundoApellido: CampoLeido;
+  genero: CampoLeido<Genero>;
+  fechaNacimiento: CampoLeido;
+  lugarNacimiento: CampoLeido<Lugar>;
+  fechaExpedicion: CampoLeido;
+  lugarExpedicion: CampoLeido<Lugar>;
+  vencimientoDocumento: CampoLeido;
+  /** Referencia del archivo subido (API: `ARC-…`), para auditoría. */
+  referencia?: string;
+  /** Id de la lectura en la API: se manda al confirmar (`guardarDatosJugador` lo usa solo). */
+  lecturaId?: string;
+  /** Cuándo se borran las fotos y lo leído si no se confirma. */
+  seBorraEn?: FechaISO;
+}
+
+/** Imagen del documento: un Blob/File en la web o una URI local en la app móvil. */
+export type ImagenDocumento = Blob | { uri: string; nombre?: string; tipo?: string };
+
+/** Por debajo de este umbral, la pantalla de confirmación resalta el campo para revisarlo. */
+export const CONFIANZA_MINIMA = 0.85;
+
+/** Ubicación de la persona al comprar (RQ-109). */
+export interface Ubicacion {
+  latitud: number;
+  longitud: number;
+  /** Precisión en metros, si el dispositivo la da. */
+  precision?: number;
+  /** Cuándo la tomó el dispositivo. */
+  capturadaEn?: FechaISO;
+}
+
+export interface EstadoRegistro {
+  /** Ya completó los datos de la norma. */
+  completo: boolean;
+  /** Hace más de 12 meses que no confirma sus datos (RQ-106): mostrar la pantalla corta de confirmación. */
+  requiereConfirmacion: boolean;
+  /** Cuándo se confirmaron por última vez. */
+  confirmadoEn?: FechaISO;
+  /** Cuándo vence la confirmación (`jugador_actualizacion_meses` después). */
+  vence?: FechaISO;
+  datos?: DatosJugador;
+  /** Campos de `DatosJugador` que faltan (vacío si está completo). */
+  faltan?: string[];
+  /** Si ya puede pagar: registro completo y confirmado a tiempo. */
+  puedeComprar?: boolean;
+  /** Días que faltan para tener que confirmar de nuevo. */
+  diasParaActualizar?: number;
+  /** De dónde salió cada dato guardado (API). */
+  origenes?: Partial<Record<keyof DatosJugador, OrigenDato>>;
+  /** Correo de la cuenta (se propone para el registro). */
+  correoCuenta?: string;
+}
+
+/** Origen de un dato del registro: leído del documento y confirmado, propuesto y aceptado, o escrito a mano. */
+export interface OrigenDato {
+  origen: 'documento' | 'confirmado' | 'manual';
+  /** codigo_barras, zona_lectura_mecanica, texto_impreso, cuenta o propuesta. */
+  fuente?: string;
+}
+
+// ---- Parámetros de la compra (norma; `GET /parametros`) -----------------------------------------------
+
+/** Cómo se calcula el cierre de ventas. */
+export interface ReglaCierreVentas {
+  /** `dia_habil_anterior` (norma, A-01) u `horas_antes` (supuesto viejo). */
+  regla: 'dia_habil_anterior' | 'horas_antes';
+  /** Hora del cierre («18:00») con `dia_habil_anterior`; sin ella, la hora del sorteo. */
+  hora?: string;
+  /** Con `horas_antes`. */
+  horasAntes?: number;
+}
+
+/**
+ * Plazos y reglas que la app muestra y no debe escribir a mano (A-01, A-02, A-03, A-04, A-05, A-06, A-08,
+ * A-12, A-14). Cada valor viene de la API o, en ejemplo, de la norma.
+ */
+export interface ParametrosCompra {
+  /** Minutos que dura una reserva (10, fijo por la norma). */
+  reservaMinutos: number;
+  /** Plazo para reclamar un premio: 12 meses (norma) o, mientras la API no cambie, 30 días. */
+  plazoReclamoPremio: { cantidad: number; unidad: 'meses' | 'dias' };
+  cierreVentas: ReglaCierreVentas;
+  edadMinima: number;
+  /** Cada cuántos meses se confirman los datos del jugador. */
+  actualizacionJugadorMeses: number;
+  /** Registro del jugador antes de la primera compra. */
+  registroAntesDeComprar: boolean;
+  /** Ubicación obligatoria al comprar (en ensayo no bloquea). */
+  ubicacionRequerida: boolean;
+  /** Un ingreso nuevo cierra las demás sesiones. */
+  sesionUnica: boolean;
+  /** Máximo de números por compra. */
+  maximoNumerosPorCompra: number;
+  /** Medios de pago habilitados, en orden. */
+  mediosPago: MedioPagoNorma[];
+  /** Franjas de entrega del premio («Entre 09:00 y 12:00»). */
+  franjasEntrega: string[];
+  /** Solo cuando las ventas están suspendidas para todas las rifas (A-14). */
+  ventasSuspendidas?: VentasSuspendidas;
+  /** Derechos de explotación en puntos básicos sobre el total emitido (1400 = 14 %), si la fuente lo dice. */
+  derechosExplotacionPb?: number;
+  /** Valor mínimo del premio en puntos básicos sobre el total emitido (4000 = 40 %), si la fuente lo dice. */
+  premioMinimoPb?: number;
+  /** Meses que se guardan las fotos de identidad del ganador después de la entrega, si la fuente lo dice. */
+  retencionIdentidadMeses?: number;
+  /**
+   * Textos listos para mostrar: «10 minutos», «12 meses», «un día hábil antes del sorteo»; los porcentajes
+   * («14 %», «40 %») y la retención («6 meses») solo cuando se conocen.
+   */
+  textos: {
+    reserva: string;
+    plazoReclamo: string;
+    cierreVentas: string;
+    actualizacionJugador: string;
+    derechosExplotacion?: string;
+    premioMinimo?: string;
+    retencionIdentidad?: string;
+  };
 }

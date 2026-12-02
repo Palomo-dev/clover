@@ -57,7 +57,9 @@ describe("R9 · calendario de sorteo", () => {
 
   it("el recorrido lista cada pantalla del flujo 5 con su ruta", () => {
     const codigos = new Set(RECORRIDO_F5.map((r) => r.codigo));
-    expect([...codigos]).toEqual(["R7", "R8", "R9", "R10", "R11", "R12", "R13"]);
+    // R7 a R13 y, con la transparencia del sorteo, TR1 (tipo de sorteo, amplía R9).
+    expect([...codigos].filter((c) => !c.startsWith("TR"))).toEqual(["R7", "R8", "R9", "R10", "R11", "R12", "R13"]);
+    expect([...codigos].filter((c) => c.startsWith("TR")).sort()).toEqual(["TR1+", "TR1a", "TR1b", "TR1c"]);
     expect(RECORRIDO_F5.every((r) => r.ruta.startsWith("/"))).toBe(true);
   });
 });

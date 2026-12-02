@@ -437,8 +437,35 @@ def recorrido(base: str) -> None:
         },
     )
 
+    paso("C5", "Registro del jugador (Coljuegos 2025 §3.3.2.1): datos de identidad y municipio con código DANE")
+    lugar = c.llamar("GET", "/municipios/ubicacion", params={"latitud": 6.2476, "longitud": -75.5658})
+    dato("ubicación → municipio", f"{lugar['municipio']['nombre']} ({lugar['municipio']['codigo']}, {lugar['metodo']})")
+    jugador = c.llamar(
+        "PUT",
+        "/cuenta/jugador",
+        comprador,
+        json={
+            "tipo_documento": "cc",
+            "numero_documento": f"20{sello:08d}",
+            "primer_nombre": "Laura",
+            "primer_apellido": "Restrepo",
+            "genero": "femenino",
+            "fecha_nacimiento": "1994-05-17",
+            "nacimiento_municipio": "05001",
+            "expedicion_fecha": "2012-06-01",
+            "expedicion_municipio": "05001",
+            "celular": f"300{sello % 10_000_000:07d}",
+            "municipio": lugar["municipio"]["codigo"],
+            "confirmados": ["municipio"],
+        },
+    )
+    dato("registro", f"completo: {jugador['registrado']} · vence {jugador['vence_actualizacion'][:10]}")
+
     paso("C6", "Resumen y pago: la pasarela avisa por servidor, con firma, y el aviso llega DOS veces")
-    pago_c = c.llamar("POST", f"/reservas/{reserva['id']}/pagos", comprador, json={"medio": "pse"})
+    ubicacion = {"latitud": 6.2476, "longitud": -75.5658, "precision_m": 20}
+    pago_c = c.llamar(
+        "POST", f"/reservas/{reserva['id']}/pagos", comprador, json={"medio": "pse", "ubicacion": ubicacion}
+    )
     dato("total", pesos(pago_c["monto"]))
     cuerpo, firma = aviso_firmado(f"EV-RECORRIDO-{sello}", pago_c["referencia"], pago_c["monto"])
     for intento in (1, 2):

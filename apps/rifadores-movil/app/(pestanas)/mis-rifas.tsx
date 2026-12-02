@@ -2,9 +2,13 @@
  * Mis rifas (raíz de la pestaña, sin código de pantalla): las rifas del rifador agrupadas por
  * estado. Cada fila abre R13, R14, R15, R16 o R17 según el estado (COMUN.md, «Navegación»).
  * Variantes (`?variante=`): normal · vacio · estados (la rifa principal en cada estado del
- * cierre, para revisar la navegación) · cargando.
+ * cierre, para revisar la navegación) · aleatorio (suma la rifa de ejemplo con número aleatorio, RF-00231, que la
+ * lista de ejemplo no trae) · cargando.
+ * TR2: las rifas con número aleatorio dicen «Número aleatorio en vivo» en lugar de la lotería y, con las ventas
+ * cerradas o ya sorteadas, abren el día del sorteo (`/rifa/[id]/sorteo`).
  */
 import { formatearCantidad, formatearFecha, loteria, type EstadoRifa, type Rifa } from "@clover/datos-rifadores";
+import { RIFA_TRACER } from "@clover/datos-rifadores/ejemplo";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useCarga } from "@/datos/repositorio";
@@ -14,7 +18,7 @@ import { espacio } from "@/tema";
 import { ChipEstado, Esqueleto, HuesosFilas } from "@/flujos/f6/componentes";
 import { elegirVariante, porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
 
-const VARIANTES = ["normal", "vacio", "estados", "cargando"] as const;
+const VARIANTES = ["normal", "vacio", "estados", "aleatorio", "cargando"] as const;
 
 /** Grupos de la lista, en orden. */
 const GRUPOS: { titulo: string; estados: EstadoRifa[] }[] = [
@@ -59,6 +63,8 @@ export default function MisRifas() {
     const base = rifas[0];
     rifas = [base, ...CIERRE.map((estado) => ({ ...base, estado }))];
   }
+  // Solo para revisar TR2 con los datos de ejemplo: la rifa con número aleatorio no está en `listarRifas`.
+  if (variante === "aleatorio" && !rifas.some((r) => r.id === RIFA_TRACER.id)) rifas = [...rifas, RIFA_TRACER];
 
   return (
     <Pantalla cabecera={cabecera} conPestanas onActualizar={datos.recargar} actualizando={datos.actualizando}>
@@ -105,11 +111,13 @@ export default function MisRifas() {
 function FilaRifa({ rifa }: { rifa: Rifa }) {
   const enVenta = rifa.estado === "En venta";
   const pct = porcentajeVendido(rifa.vendidos, rifa.boletos);
-  const lot = loteria(rifa.loteria).nombre;
+  const aleatorio = rifa.tipoSorteo === "aleatorio";
+  const lot = aleatorio ? "Número aleatorio en vivo" : loteria(rifa.loteria).nombre;
+  const ruta = aleatorio && (rifa.estado === "Ventas cerradas" || rifa.estado === "Sorteada") ? `/rifa/${rifa.id}/sorteo` : rutaDeRifa(rifa.id, rifa.estado);
   const verde = rifa.estado === "Premio entregado";
   return (
     <Tarjeta
-      onPress={() => router.push(rutaDeRifa(rifa.id, rifa.estado))}
+      onPress={() => router.push(ruta)}
       etiqueta={`${rifa.titulo}, ${rifa.estado}. ${enVenta ? `${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos. ` : ""}Sorteo ${formatearFecha(rifa.fechaSorteo)}, ${lot}`}
       style={{ gap: espacio[2] }}
     >

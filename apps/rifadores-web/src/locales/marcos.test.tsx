@@ -59,6 +59,23 @@ describe('marco de escritorio', () => {
     expect(screen.queryByLabelText('8 sin leer')).toBeNull();
   });
 
+  it('la ficha muestra la insignia de rifador verificado (sello, no el escudo), con colores fijos', async () => {
+    marco();
+    await waitFor(() => expect(document.querySelector('.w-menu__nombre .cl-insignia-verificado')).toBeTruthy());
+    const ficha = document.querySelector('.w-menu__nombre')!;
+    const insignia = ficha.querySelector('svg.cl-insignia-verificado')!;
+    // Junto al texto «Rifador verificado» es decorativa; a 16 px.
+    expect(insignia.getAttribute('aria-hidden')).toBe('true');
+    expect(insignia.getAttribute('width')).toBe('16');
+    expect(ficha.textContent).toContain('Rifador verificado');
+    // No hereda el color del texto: sus trazos traen colores propios.
+    const colores = [...insignia.querySelectorAll('path')].map((p) => p.getAttribute('fill') === 'none' ? p.getAttribute('stroke') : p.getAttribute('fill'));
+    expect(colores.length).toBe(2);
+    for (const c of colores) expect(c && c !== 'currentColor').toBe(true);
+    // El escudo ya no marca al rifador verificado.
+    expect(ficha.querySelector('use[href$="#cl-i-verificado"]')).toBeNull();
+  });
+
   it('los menús llevan a cada pantalla', () => {
     marco();
     const menu = screen.getAllByRole('navigation', { name: 'Menú del rifador' })[0]!;

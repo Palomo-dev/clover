@@ -15,6 +15,9 @@ DOCS = {
     'resolucion': 'Resolución de autorización',
     'terminos': 'Términos y condiciones',
     'tratamiento-de-datos': 'Política de tratamiento de datos',
+    # Verificador (TC2): el boleto 0427 de las mesas y una copia alterada (0472) para «el PDF no coincide».
+    'boleto-0427': 'Boleto 0427 · Moto Yamaha MT-03 2027 · CLV-0427-7KQ2',
+    'boleto-0472': 'Boleto 0472 · Moto Yamaha MT-03 2027 · CLV-0427-7KQ2',
 }
 
 

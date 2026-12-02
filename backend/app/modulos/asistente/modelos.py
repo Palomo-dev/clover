@@ -167,9 +167,7 @@ class Accion(Base):
 
     id: Mapped[uuid.UUID] = id_uuid()
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)
-    conversacion_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("asi_conversaciones.id", ondelete="SET NULL")
-    )
+    conversacion_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("asi_conversaciones.id", ondelete="SET NULL"))
     tipo: Mapped[str] = mapped_column(String(24), nullable=False)
     estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoAccion.PENDIENTE)
     datos: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
@@ -203,9 +201,7 @@ class Caso(Base):
     fallas: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # Dueño de la conversación (comprador o rifador) o rifador de la respuesta automática.
     usuario_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
-    conversacion_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("asi_conversaciones.id", ondelete="SET NULL")
-    )
+    conversacion_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("asi_conversaciones.id", ondelete="SET NULL"))
     mensaje_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("asi_mensajes.id", ondelete="SET NULL"))
     registro_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("asi_automaticas_registro.id", ondelete="SET NULL")

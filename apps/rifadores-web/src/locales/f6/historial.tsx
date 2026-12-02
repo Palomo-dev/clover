@@ -32,6 +32,7 @@ import { Icono } from '@/locales/icono';
 import { MarcoEscritorio } from '@/locales/marcos';
 import { EtiquetaContorno, formatearMesAnio } from './comunes';
 import { CERTIFICADO_POR_VENCER, REPUTACION_ESCENA } from './datos-locales';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 interface DatosHistorial {
   historial: RifaPasada[];
@@ -111,7 +112,7 @@ function Identidad({ rifador }: { rifador: Rifador }) {
           <p className="w6-h3">{rifador.nombre}</p>
           {rifador.verificado ? (
             <span className="cl-verificado">
-              <Icono nombre="verificado" tamano={16} />
+              <InsigniaVerificado tamano={16} decorativo />
               Rifador verificado
             </span>
           ) : null}

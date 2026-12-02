@@ -8,6 +8,7 @@ export const secciones = [
   { id: "botones", titulo: "Botones" },
   { id: "rifa", titulo: "Tarjeta de rifa" },
   { id: "sello", titulo: "Sello de garantías" },
+  { id: "insignia", titulo: "Insignia de verificado" },
   { id: "numeros", titulo: "Números" },
   { id: "boleto", titulo: "Boleto" },
   { id: "progreso", titulo: "Progreso, chips y etiquetas" },

@@ -518,9 +518,13 @@ def test_no_se_descarta_un_borrador_con_pago_pendiente(cliente, db):
 
 
 def test_inicio_trae_contadores_en_null(cliente, db):
+    """null mientras el dueño del contador no esté activo; con social_contenido, preguntas sin responder (0 aquí)."""
+    from app.core import proveedores
+
     _, token = crear_rifador(db)
     i = cliente.get("/rifador/inicio", headers=cabeceras(token)).json()
-    assert i["mensajes_sin_leer"] is None and i["preguntas_sin_responder"] is None
+    assert i["mensajes_sin_leer"] is None
+    assert i["preguntas_sin_responder"] == (None if proveedores.es_sustituto("preguntas") else 0)
 
 
 # ---- Archivos en los pasos y categorías -----------------------------------------------------------------

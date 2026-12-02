@@ -23,8 +23,11 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function tokenLaura() {
+  // CLOVER_TOKEN o CLOVER_CORREO_PRUEBA: una cuenta propia (…@ejemplo.test). Entrar como Laura cierra su sesión en
+  // sus otros dispositivos (sesión única): evítalo cuando ella esté usando la app.
+  if (process.env.CLOVER_TOKEN) return process.env.CLOVER_TOKEN;
   try {
-    const correo = 'laura@ejemplo.com';
+    const correo = process.env.CLOVER_CORREO_PRUEBA ?? 'laura@ejemplo.com';
     if (!(await fetch(`${API}/salud`, { signal: AbortSignal.timeout(3000) })).ok) return null;
     await fetch(`${API}/acceso/codigos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal: 'correo', destino: correo }) });
     const buzon = await (await fetch(`${API}/ensayo/buzon?destino=${encodeURIComponent(correo)}`)).json();
@@ -95,7 +98,7 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await ir('/rifas');
   const rifa = await evaluar(`[...document.querySelectorAll('a[href^="/rifas/"]')].map((a) => a.getAttribute('href')).find((h) => /^\\/rifas\\/[^/?#]+$/.test(h))`);
-  const rutas = ['/descubrir', '/rifas', rifa, '/boletos', '/perfil'].filter(Boolean);
+  const rutas = ['/descubrir', '/rifas', rifa, '/boletos', '/perfil', '/verificar', '/rifas/yamaha-tracer-9gt/sorteo', '/sorteos/RF-00231'].filter(Boolean);
   if (FOTOS) mkdirSync(join(RAIZ, '.capturas', 'anchas'), { recursive: true });
 
   for (const ancho of ANCHOS) {

@@ -11,8 +11,9 @@ export async function leerToken(): Promise<string | null> {
 
 /**
  * Sesión de la cookie. Si el servidor la cerró por inactividad, lleva a
- * /ingreso?motivo=inactividad (A1 muestra el aviso); la página de ingreso pide
- * `{ redirigirSiInactiva: false }` para no volver a sí misma.
+ * /ingreso?motivo=inactividad; si la reemplazó otra sesión de la misma persona
+ * (Coljuegos A-06, una sola sesión por usuario), a /ingreso?motivo=reemplazada. A1 muestra
+ * el aviso. La página de ingreso pide `{ redirigirSiInactiva: false }` para no volver a sí misma.
  */
 export async function sesionActual(
   { redirigirSiInactiva = true }: { redirigirSiInactiva?: boolean } = {},
@@ -22,7 +23,10 @@ export async function sesionActual(
   const repo = obtenerRepositorio();
   const sesion = await repo.sesion(token);
   if (sesion) return { token, sesion };
-  if (redirigirSiInactiva && (await repo.motivoCierre(token)) === "inactividad") redirect("/ingreso?motivo=inactividad");
+  if (redirigirSiInactiva) {
+    const motivo = await repo.motivoCierre(token);
+    if (motivo) redirect(`/ingreso?motivo=${motivo}`);
+  }
   return null;
 }
 

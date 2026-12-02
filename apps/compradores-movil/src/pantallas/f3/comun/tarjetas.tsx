@@ -6,6 +6,7 @@ import { FotoMarcador, Icono, Progreso, SelloGarantias, Texto, useTema, type Nom
 import { esquina, espacio } from "@/tema";
 import { garantiasCumplidas } from "./datos";
 import { Insignia, MarcadorPremio } from "./piezas";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 export const vendidosTexto = (r: Rifa) => `${miles(r.vendidos)} de ${miles(r.cantidadBoletos)} vendidos`;
 
@@ -144,7 +145,7 @@ export function SelloCompleto({ rifa }: { rifa: Rifa }) {
           style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: tema.linea }}
         >
           <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", backgroundColor: tema.superficie, ...esquina.s }}>
-            <Icono nombre={f.icono} tamano={20} />
+            {f.texto === "Rifador verificado" ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre={f.icono} tamano={20} />}
           </View>
           <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
             {f.texto}

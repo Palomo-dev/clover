@@ -3,6 +3,8 @@
 /**
  * C5 · Registro o ingreso (diseno/cweb/f1/C5-1440.html, C5-1440-codigo.html, C5-390.html).
  * Con sesión salta a C6. Para revisar un paso: `?paso=codigo` o `?paso=datos`.
+ * Cuenta nueva: después del código sigue «Completa tu registro» (`/compra/[reserva]/registro`), que pide
+ * nombre y documento una sola vez; C5 ya no los pide.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,6 +16,7 @@ import { CabezaResumen, FilasResumen, MarcoCompraF1, ResponsableBloque, Temporiz
 import { FormularioIngreso, datosCompletos, type DatosFormulario, type PasoIngreso } from '@/locales/f1/ingreso';
 import { memoria } from '@/locales/f1/memoria';
 import { useCompra } from '@/locales/f1/usarCompra';
+import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
 
 const ID_FORM = 'c5-datos';
 
@@ -60,7 +63,8 @@ export default function PaginaIngresoCompra() {
         // La reserva se hizo sin sesión en C4: ahora pasa a la cuenta.
         await repo.asociarReserva(id);
       } else {
-        const r = await repo.reservar(compra.rifa.id, compra.numeros);
+        const { ubicacion } = await ubicacionParaCompra();
+        const r = await repo.reservar(compra.rifa.id, compra.numeros, ubicacion ? { ubicacion } : undefined);
         memoria.guardarCompra(r.id, { rifaId: compra.rifa.id, numeros: r.numeros, origen: compra.origen });
         id = r.id;
       }
@@ -70,6 +74,14 @@ export default function PaginaIngresoCompra() {
       return;
     }
     router.push(`/compra/${id}/pago`);
+  };
+
+  // Cuenta nueva: nombre y documento salen de «Completa tu registro» (norma §3.3.2.1), no de C5.
+  const alCuentaNueva = (contacto: string) => {
+    if (compra.estado !== 'listo') return;
+    memoria.guardarCuentaNueva({ contacto });
+    const q = compra.reserva ? '' : `?rifa=${compra.rifa.id}&numeros=${compra.numeros.join(',')}`;
+    router.push(`/compra/${compra.idReserva}/registro${q}`);
   };
 
   const volver = () => {
@@ -114,6 +126,7 @@ export default function PaginaIngresoCompra() {
                 alCambiarPaso={setPaso}
                 alCambiarDatos={ponerDatos}
                 alTerminar={(e) => void alTerminar(e)}
+                alCuentaNueva={alCuentaNueva}
               />
             )}
             {errorReserva && (

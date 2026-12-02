@@ -34,6 +34,7 @@ import {
 } from "@/flujos/f6/complementos";
 import { CajaIcono, ChipEstado, Esqueleto, Hueso, HuesosFilas, Toast, useConfirmar, useToast } from "@/flujos/f6/componentes";
 import { elegirVariante, leerFecha, mesAnio, porcentajeVendido } from "@/flujos/f6/logica";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 const SEGMENTOS = ["rifas", "documentos", "soporte"] as const;
 type Segmento = (typeof SEGMENTOS)[number];
@@ -56,7 +57,7 @@ export default function HistorialCuenta() {
   const [mensaje, setMensaje] = useState("");
 
   const datos = useCarga(async (repo) => {
-    const [rifador, rifas] = await Promise.all([repo.obtenerRifador(), repo.listarRifas()]);
+    const [rifador, rifas, reglas] = await Promise.all([repo.obtenerRifador(), repo.listarRifas(), repo.obtenerReglas()]);
     const enVenta = rifas.filter((r) => r.estado === "En venta");
     const principal = enVenta[0];
     // Para la variante «después de liquidar»: resultado y entrega de la rifa principal.
@@ -65,7 +66,7 @@ export default function HistorialCuenta() {
       principal ? repo.obtenerResultado(principal.id).catch(() => null) : Promise.resolve(null),
       principal ? repo.obtenerEntrega(principal.id).catch(() => null) : Promise.resolve(null),
     ]);
-    return { rifador, enVenta, ventas, resultado, entrega };
+    return { rifador, enVenta, ventas, resultado, entrega, plazoEntregaDias: reglas.plazoEntregaDias };
   });
 
   const cabecera = { titulo: "Historial y cuenta" };
@@ -140,7 +141,7 @@ export default function HistorialCuenta() {
           <Texto nivel="h3">{rifador.nombre}</Texto>
           {rifador.verificado ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Icono nombre="verificado" tamano={16} color={claro.textoVerde} />
+              <InsigniaVerificado tamano={16} decorativo />
               <Texto nivel="pie" tono="verde">
                 Rifador verificado
               </Texto>
@@ -172,7 +173,9 @@ export default function HistorialCuenta() {
       <Texto nivel="pie" tono="secundario">
         {nuevo
           ? "Tu reputación se construye con cada premio que entregas."
-          : `Así te ven los compradores en tu perfil: solo hechos que Clover verifica. Una entrega es a tiempo si ocurre en los ${ENTREGA_DISENO.diasPlazo} días siguientes al sorteo. No hay calificaciones con estrellas.`}
+          : `Así te ven los compradores en tu perfil: solo hechos que Clover verifica.${
+              datos.datos.plazoEntregaDias ? ` Una entrega es a tiempo si ocurre en los ${datos.datos.plazoEntregaDias} días siguientes al sorteo.` : ""
+            } No hay calificaciones con estrellas.`}
       </Texto>
     </Tarjeta>
   );

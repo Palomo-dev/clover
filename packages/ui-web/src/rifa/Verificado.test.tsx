@@ -10,6 +10,6 @@ describe("Verificado", () => {
 
   it("solo ícono conserva el nombre accesible", () => {
     render(<Verificado soloIcono />);
-    expect(screen.getByRole("img", { name: "Verificado" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Rifador verificado" })).toBeInTheDocument();
   });
 });

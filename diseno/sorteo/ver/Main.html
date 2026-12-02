@@ -1,0 +1,88 @@
+<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>Portada · Clover · Transparencia del sorteo</title><link rel="stylesheet" href="clover.css"><link rel="stylesheet" href="clover-fuentes.css"><link rel="stylesheet" href="movil.css"><link rel="stylesheet" href="s.css"><style>html,body{margin:0;background:#fff}</style></head><body><div class="cl-app" style="width:1440px;height:1660px;overflow:hidden;position:relative"><section class="s-portada" aria-label="Portada">
+  <div class="s-fila-entre" style="align-items:flex-start">
+    <div class="cl-pila" style="gap:16px;max-width:860px">
+      <img src="clover_horizontal_positivo_sinfondo.svg" alt="Clover" style="width:140px">
+      <span class="cl-rotulo">Diseño para aprobar · 01/12/2026 · nada de esto está construido</span>
+      <h1 class="cl-display" style="font-size:64px;line-height:64px">Transparencia del sorteo</h1>
+      <p class="cl-h3" style="font-weight:400">Tres piezas que pide la norma de Coljuegos (abril de 2025) para que cualquiera pueda comprobar que un boleto no se alteró, que el ganador salió al azar y que el sorteo se vio en vivo.</p>
+    </div>
+    <div class="s-caja s-caja--gris" style="width:360px">
+      <span class="cl-rotulo">Cómo leer el lienzo</span>
+      <p class="cl-cuerpo">Tres grupos hacia abajo: compradores, rifadores y panel. Cada fila es una pantalla y sus estados van a la derecha. El plan completo está en <span class="cl-dato">docs/coljuegos/PLAN-transparencia.md</span>.</p>
+      <div class="s-variante"><b>Variante</b><span>Así se marca lo que depende de cómo se lea la norma o de una decisión tuya.</span></div>
+    </div>
+  </div>
+
+  <div class="s-portada__tres">
+    <div class="s-portada__pieza">
+      <span class="cl-icono-caja cl-icono-caja--tinta"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.2A8 8 0 0 1 19.5 9.5M4.5 10.5A8 8 0 0 1 5 8.5M20 13V13.5M8 18.5C8.6 17 9 15.3 9 13.5V12A3 3 0 0 1 15 12V13.5C15 15.8 14.5 18 13.6 20M12 12V13.5C12 16 11.4 18.3 10.4 20.3M17.6 16.8C17.9 15.7 18 14.6 18 13.5V12A6 6 0 0 0 7 8.7M6 12V13.5C6 14.8 5.7 16 5.2 17.1"/></g></svg></span>
+      <h2 class="cl-h2">1 · Boletos sellados</h2>
+      <p class="cl-cuerpo">«Un sello público que prueba que tu boleto no se alteró.» Norma §7, p. 45–50.</p>
+      <div class="s-pasos-v">
+        <div class="s-paso-h"><span class="s-paso-h__num">1</span><p class="s-paso-h__texto">Al pagar, el boleto recibe su huella (SHA-256).</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">2</span><p class="s-paso-h__texto">Las huellas de 5 minutos se juntan en una raíz.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">3</span><p class="s-paso-h__texto">La raíz se ancla en una cadena pública.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">4</span><p class="s-paso-h__texto">El QR y el verificador muestran bloque, fecha y enlace.</p></div>
+      </div>
+      <p class="cl-pie cl-texto-2">Mesas TC1, TC2, TR3, TA3, TA4b</p>
+    </div>
+    <div class="s-portada__pieza">
+      <span class="cl-icono-caja cl-icono-caja--tinta"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7H6.5C10.5 7 13.5 17 17.5 17H20.5M3.5 17H6.5C8.4 17 9.9 14.7 11.2 12.3M13 9.8C14.2 8.1 15.6 7 17.5 7H20.5M18 4.5L20.5 7L18 9.5M18 14.5L20.5 17L18 19.5"/></g></svg></span>
+      <h2 class="cl-h2">2 · Número aleatorio</h2>
+      <p class="cl-cuerpo">«Un número que nadie puede elegir.» Norma §8, p. 50–56, y §3.3.3, p. 35–36.</p>
+      <div class="s-pasos-v">
+        <div class="s-paso-h"><span class="s-paso-h__num">1</span><p class="s-paso-h__texto">Cierre de ventas y lista de vendidos sellada.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">2</span><p class="s-paso-h__texto">Dos personas arman el sorteo (doble control).</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">3</span><p class="s-paso-h__texto">A la hora autorizada, el contrato pide el número a Chainlink VRF.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">4</span><p class="s-paso-h__texto">Últimas 5 cifras = ganador. Si no se vendió, se reprograma.</p></div>
+      </div>
+      <p class="cl-pie cl-texto-2">Mesas TC3, TC4, TR1, TR2, TA1, TA4a</p>
+    </div>
+    <div class="s-portada__pieza">
+      <span class="cl-icono-caja cl-icono-caja--tinta"><svg class="cl-icono" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5A5 5 0 0 1 8.5 8.5M15.5 8.5A5 5 0 0 1 15.5 15.5M5.6 18.4A9 9 0 0 1 5.6 5.6M18.4 5.6A9 9 0 0 1 18.4 18.4"/></g></svg></span>
+      <h2 class="cl-h2">3 · Sorteo en vivo</h2>
+      <p class="cl-cuerpo">«Lo ves mientras pasa, desde el celular.» Norma §2.2, p. 22–23.</p>
+      <div class="s-pasos-v">
+        <div class="s-paso-h"><span class="s-paso-h__num">1</span><p class="s-paso-h__texto">Prueba en el canal alterno el mismo día.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">2</span><p class="s-paso-h__texto">Señal principal por fibra y una alterna lista.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">3</span><p class="s-paso-h__texto">Página pública, app y dos redes a la vez.</p></div>
+        <div class="s-paso-h"><span class="s-paso-h__num">4</span><p class="s-paso-h__texto">Estadísticas y grabación para la autoridad.</p></div>
+      </div>
+      <p class="cl-pie cl-texto-2">Mesas TC4, TC5, TR2, TA2, TA4c</p>
+    </div>
+  </div>
+
+  <div class="s-indice">
+    <div class="cl-pila cl-pila--4"><h2 class="cl-h3">Compradores · 390</h2><ol>
+      <li><b>TC1</b>Boleto con sello · sellado, sellando, prueba, demorado</li>
+      <li><b>TC2</b>Verificador · tres formas, válido, no coincide, web</li>
+      <li><b>TC3</b>Número aleatorio explicado · prueba · técnico</li>
+      <li><b>TC4</b>En vivo · antes, durante, resultado, señal caída, sin vender, lotería</li>
+      <li><b>TC5</b>Página pública del sorteo (web)</li>
+    </ol></div>
+    <div class="cl-pila cl-pila--4"><h2 class="cl-h3">Rifadores · 390</h2><ol>
+      <li><b>TR1</b>Elegir el tipo de sorteo · lotería, aleatorio, no disponible</li>
+      <li><b>TR2</b>Día del sorteo · variante A y B, en vivo, ganador, reprogramar</li>
+      <li><b>TR3</b>Sello de sus boletos · normal y demorados</li>
+    </ol></div>
+    <div class="cl-pila cl-pila--4"><h2 class="cl-h3">Panel · 1440</h2><ol>
+      <li><b>TA1</b>Conducir el sorteo · armar, armado, esperando, acta, falla</li>
+      <li><b>TA2</b>Transmisión · en vivo, señal caída, prueba</li>
+      <li><b>TA3</b>Cola de sellado · lotes y falla</li>
+      <li><b>TA4</b>Autoridad · sorteos, boletos sellados, transmisiones</li>
+    </ol></div>
+  </div>
+
+  <div class="s-caja s-caja--fuerte">
+    <h2 class="cl-h3">Lo que decides al aprobar</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 32px">
+      <p class="cl-cuerpo">1 · Sello: solo OpenTimestamps (gratis, bloque en horas) o dos anclas (también una red con bloque en segundos).</p>
+      <p class="cl-cuerpo">2 · Número aleatorio: acompaña a la lotería (recomendado) o la reemplaza.</p>
+      <p class="cl-cuerpo">3 · Red para Chainlink VRF: ninguna de las suyas declara hoy 80.000 transacciones por segundo. Hay que preguntarle a Coljuegos.</p>
+      <p class="cl-cuerpo">4 · Quién transmite: Clover (variante A) o el rifador (variante B).</p>
+      <p class="cl-cuerpo">5 · Redes de la transmisión: YouTube y Facebook propuestas; mínimo dos.</p>
+      <p class="cl-cuerpo">6 · Proveedor de transmisión y quién paga el costo del sorteo aleatorio.</p>
+    </div>
+  </div>
+  <p class="cl-pie cl-texto-2">Datos inventados. Los valores entre corchetes ([firma], [n.º de bloque], [por cotizar]) son marcadores, no cifras. Juega con responsabilidad · +18.</p>
+</section></div></body></html>

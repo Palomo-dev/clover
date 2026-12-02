@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { ENSAYO, ProveedorDatos } from '@/datos/proveedor';
+import { AvisoSesionReemplazada } from '@/locales/sesion-reemplazada';
 
 export function Proveedores({ children }: { children: ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export function Proveedores({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         {children}
+        <AvisoSesionReemplazada />
       </div>
     </ProveedorDatos>
   );

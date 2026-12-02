@@ -10,12 +10,13 @@ import type { ClavePersona, Permiso } from "@/datos/tipos/comun";
 import {
   ETIQUETA_CONCILIACION, ETIQUETA_CONTRACARGO, ETIQUETA_DERECHOS, ETIQUETA_DESEMBOLSO, ETIQUETA_DEVOLUCION, MOTIVOS_DINERO,
   textoMotivo, type AccionPartida, type ChequeoDesembolso, type DetalleConciliacion, type DetalleContracargo,
-  type DetalleDerechos, type DetalleDesembolso, type DetalleDevolucion, type Partida,
+  type CargosDerechos, type DetalleDerechos, type DetalleDesembolso, type DetalleDevolucion, type Partida,
 } from "@/datos/tipos/dinero";
 import { param, urlCon } from "@/locales/cola";
 import { boleto, fecha, fechaHora, numero, porcentaje, pesos } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import { Datos, Desglose, nombrePersona, pesosConSigno } from "../piezas";
+import { LiquidacionDerechos } from "./cargos";
 import { EtiquetaA7 } from "./cola";
 import {
   AvisoDetalle, BotonDeshabilitado, BotonEnlace, CabezaDetalle, DobleA7, EtiquetaVence, HistorialA7, RazonA7,
@@ -281,6 +282,7 @@ export function DetalleDesembolsoVista({ d, c }: { d: DetalleDesembolso; c: Cont
         )}
         {doble && (porAprobar || d.doble) && <DobleA7 doble={d.doble} equipo={c.equipo} quienes={PUEDEN_APROBAR} pie={pieDoble} />}
         <DesgloseDesembolso d={d} />
+        {d.liquidacion.derechos.cargos && <LiquidacionDerechos derechos={d.liquidacion.derechos.valor} cargos={d.liquidacion.derechos.cargos} />}
         {d.sugerencia && <SugerenciaA7 sugerencia={d.sugerencia} />}
         {!separacion && <Chequeos d={d} />}
         {!separacion && (
@@ -498,7 +500,8 @@ export function DetalleConciliacionVista({ d, c, hrefExportar }: { d: DetalleCon
 
 // ═════════════════════════════ Derechos ═════════════════════════════
 
-export function DetalleDerechosVista({ d, c }: { d: DetalleDerechos; c: ContextoA7 }) {
+/** `cargos`: liquidación A-21 sobre los derechos (la calcula la página con `repo.parametros()`). */
+export function DetalleDerechosVista({ d, c, cargos }: { d: DetalleDerechos; c: ContextoA7; cargos?: CargosDerechos }) {
   const pedirSaldo = presentar(d.acciones.pedirSaldo, c.yo, c.equipo);
   const verificar = presentar(d.acciones.verificar, c.yo, c.equipo);
   const razones: { id: string; texto: string }[] = [];
@@ -542,6 +545,7 @@ export function DetalleDerechosVista({ d, c }: { d: DetalleDerechos; c: Contexto
             </>
           }
         />
+        {cargos && <LiquidacionDerechos derechos={d.valor} cargos={cargos} />}
         {d.pagos.length > 0 && (
           <section className="px-g2-seccion" aria-label="Comprobantes">
             <h3 className="cl-cuerpo-fuerte">Comprobante</h3>

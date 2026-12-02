@@ -17,10 +17,14 @@ import {
   type BoletoConRifa,
   type EventoLinea,
   type Reclamo,
+  type SelloBoleto,
 } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { ensayo, useSesion } from '@/datos/proveedor';
 import { codigoVisible } from '@/locales/f1/boleto';
+import { HuellaBoleto } from '@/locales/huella';
+import { EnlaceSorteo } from '@/locales/sorteo/enlace';
+import { EstadoTalon, QuePruebaSello, TarjetaSello, pasosSelloParaLinea, useSellos } from '@/locales/sorteo/sello';
 import { Cargando, Esqueleto, Icono, Marco, Migas, Pagina } from '@/locales';
 import {
   BoletoGrande,
@@ -95,6 +99,9 @@ function Detalle({ datos }: { datos: Datos }) {
   const cuenta = useCuenta(rifa.fechaSorteo);
   const { mostrar, aviso } = useAvisoBreve();
   const [qr, setQr] = useState(false);
+  // TC1 · Sello público. Si hay sello, su huella reemplaza a la «Huella del boleto» de A-09 (una sola huella).
+  const sellos = useSellos([boleto.id]);
+  const sello = sellos?.[boleto.id] ?? null;
 
   // Se verifica y se comparte con el código corto (sin «ENSAYO-»): el verificador acepta los dos.
   const codigo = boleto.codigoCorto ?? boleto.codigo;
@@ -176,13 +183,15 @@ function Detalle({ datos }: { datos: Datos }) {
         </Link>
       )}
       <p className="cw-f2-ayuda">Cualquiera puede comprobar este boleto con el QR o el código, sin cuenta.</p>
+      <EnlaceSorteo rifaId={rifa.id} />
     </div>
   );
 
-  const pasos = pasosLinea(actual, linea, reclamo);
+  const pasos = pasosLinea(actual, linea, reclamo, sello);
+  const tituloTiempo = sello ? 'Línea de tiempo de tu boleto' : 'Línea de tiempo de la rifa';
   const tiempo = (
-    <section className="cw-f2-lista-sec" style={{ gap: 16 }} aria-label="Línea de tiempo de la rifa">
-      <h2 className="cl-h3">Línea de tiempo de la rifa</h2>
+    <section className="cw-f2-lista-sec" style={{ gap: 16 }} aria-label={tituloTiempo}>
+      <h2 className="cl-h3">{tituloTiempo}</h2>
       <LineaTiempo pasos={pasos} />
     </section>
   );
@@ -195,10 +204,10 @@ function Detalle({ datos }: { datos: Datos }) {
           <h1 className="cl-h1 cw-f2-titulo-escritorio">Tu boleto</h1>
           <div className="cw-f2-boleto-zona">
             <div className="cw-f2-boleto-h-zona">
-              <BoletoGrande boleto={boleto} rifa={rifa} horizontal alAmpliarQr={() => setQr(true)} />
+              <BoletoGrande boleto={boleto} rifa={rifa} horizontal alAmpliarQr={() => setQr(true)} talon={sello && <EstadoTalon sello={sello} />} />
             </div>
             <div className="cw-f2-boleto-v-zona">
-              <BoletoGrande boleto={boleto} rifa={rifa} alAmpliarQr={() => setQr(true)} />
+              <BoletoGrande boleto={boleto} rifa={rifa} alAmpliarQr={() => setQr(true)} talon={sello && <EstadoTalon sello={sello} />} />
             </div>
           </div>
           <div className="cl-grupo-botones cw-f2-acciones-boleto">
@@ -215,10 +224,25 @@ function Detalle({ datos }: { datos: Datos }) {
               Copiar código
             </button>
           </div>
+          {sello ? (
+            <div className="cw-s-c10-sello">
+              <TarjetaSello sello={sello} boletoId={boleto.id} alAviso={mostrar} />
+              <div className="cw-f2-solo-1280">
+                <QuePruebaSello sello={sello} />
+              </div>
+            </div>
+          ) : (
+            <HuellaBoleto hash={boleto.hashBoleto} className="cw-f2-huella-c10" />
+          )}
 
           <div className="cw-f2-hasta-1279">
             <div style={{ marginTop: 32 }}>{tarjeta}</div>
             <div style={{ marginTop: 48 }}>{tiempo}</div>
+            {sello && (
+              <div style={{ marginTop: 48 }}>
+                <QuePruebaSello sello={sello} />
+              </div>
+            )}
           </div>
 
           <section className="cw-f2-seccion" aria-label="Tus números en esta rifa">
@@ -327,7 +351,7 @@ function Detalle({ datos }: { datos: Datos }) {
 }
 
 /** Línea de tiempo de C10: Compra · Cierre de ventas · Sorteo · Resultado · Entrega del premio. */
-function pasosLinea({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLinea[], reclamo: Reclamo | null): PasoTiempo[] {
+function pasosLinea({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLinea[], reclamo: Reclamo | null, sello: SelloBoleto | null): PasoTiempo[] {
   const ev = (t: string) => linea.find((e) => e.titulo === t);
   const cierre = ev('Cierre de ventas');
   const sorteo = ev('Sorteo');
@@ -368,6 +392,19 @@ function pasosLinea({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLinea
         </>
       ),
     },
+    // TC1a: la huella y el sello público, después de la compra.
+    ...(sello
+      ? pasosSelloParaLinea(sello).map((p) => ({
+          titulo: p.titulo,
+          hecho: p.estado === 'hecho',
+          estado: 'pendiente' as const,
+          texto: p.en ? (
+            <span className="cl-mono">{[fechaHora(p.en), p.detalle].filter(Boolean).join(' · ')}</span>
+          ) : (
+            (p.detalle ?? '')
+          ),
+        }))
+      : []),
     {
       titulo: 'Cierre de ventas',
       hecho: cierre?.hecho ?? false,

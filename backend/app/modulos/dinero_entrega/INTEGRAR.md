@@ -18,7 +18,7 @@ Plan, decisiones y máquinas de estados: `PLAN.md`. Qué quedó y qué no: `ENTR
 
 ## Rutas nuevas (contrato, solo aditivo)
 
-55 rutas nuevas; ninguna redefine una existente. Todas responden con el formato de error común.
+54 operaciones nuevas (método + ruta); ninguna redefine una existente (la prueba del marco lo verifica en `--todo`). Todas responden con el formato de error común.
 
 | Pantalla | Método | Ruta | Qué hace |
 | --- | --- | --- | --- |
@@ -125,6 +125,61 @@ se aceptan `evidencia` y referencias de texto, como el resto del backend.
 
 `dinero_entrega.crear_entregas`, `dinero_entrega.vencer_entregas`, `dinero_entrega.purgar_identidad_ganador`,
 `dinero_entrega.sincronizar_desembolsos`. Idempotentes; cada uno hace su commit.
+
+## Norma de Coljuegos · bloque (a): A-17, A-18, A-19, A-02 y A-13 (01/12/2026)
+
+Hecho en este módulo (detalle y supuestos en `ENTREGA.md` §8). Pruebas: `tests/dinero_entrega/test_coljuegos.py`
+(14). Módulo: 48 de 48. `--todo`: 401 de 402; la que falla es de tiempos del núcleo (SSE) y pasa sola.
+
+**Migración nueva:** `dinero_entrega_0002` (cuelga de `0012`). Aditiva sobre `de_entregas`: columnas `prescrita_en`,
+`codigo_huella` (sensible), `codigo_generado_en`, `codigo_vence_en`, `codigo_validado_en`, `codigo_intentos`,
+`declaracion_vence_en`, `declaracion_vencida_en`, y el estado `prescrita` en la restricción de estados. `downgrade`
+probado en `clover_dinero_entrega`. Hay que subirla en `clover_test` y en `clover`.
+*Corrección (avisó soporte_control):* en una base nueva el `op.f` de la restricción salía con el prefijo doble
+(`ck_de_entregas_ck_de_entregas_estado_valido`) y el upgrade fallaba. Ahora la restricción se borra y se crea por SQL
+con su nombre exacto (`DROP CONSTRAINT IF EXISTS`). Las bases que ya pasaron por la `0002` no cambian.
+
+**Parámetros nuevos (módulo):** `declaracion_plazo_dias_habiles` = 5, fuente **«ley»** (Decreto 1068 art. 2.7.3.11 y
+Coljuegos §3.3.4.1 p.38); `codigo_verificacion_max_intentos` = 5, «supuesto».
+
+**Rutas nuevas (aditivas):** `POST /premios/{boleto_id}/codigo` (C12: código nuevo, se muestra una vez) y
+`GET /admin/entregas/reporte-premios?desde=&hasta=` (RQ-269). Campos nuevos en `GET /premios…`
+(`estado_premio`, `codigo_verificacion`), en R16 (`estado_premio`, `plazo_reclamo`, `pide_codigo_verificacion`,
+`codigo_validado_en`, `declaracion_ganador.vence/vencida/aviso`) y en A8 (`estado_premio`, `plazo_reclamo`,
+`declaracion`, filtro `estado_premio`, `resumen.prescritas` y `resumen.declaraciones_vencidas`). `POST …/entrega/acta`
+recibe `codigo_verificacion`.
+
+**Eventos nuevos:** `entrega.prescrita` (`rifa_codigo, entrega, ganador_id, rifador_id`) y
+`entrega.declaracion_vencida` (`rifa_codigo, entrega, rifador_id`).
+
+**Pedidos al núcleo (nuevos):**
+10. ★ **A-02 · parámetro del plazo de reclamo.** El módulo lee `plazo_reclamo_premio_meses` si existe (recomendado,
+    12, fuente «ley», §3.3.4 p.37) y si no `plazo_reclamo_premio_dias`. Cuando lo cambien, el trabajo
+    `dinero_entrega.vencer_entregas` aplica el plazo nuevo a las entregas que aún no se reclaman (y a su código).
+    Ojo con la descripción de `plazo_entrega_dias` («desde el sorteo»): en este módulo corre **desde que el ganador
+    reclama**; conviene cambiar el texto del parámetro.
+11. ★ **A-19 · bloqueo de rifas nuevas.** La interfaz `entregas` tiene un método nuevo,
+    `declaraciones_vencidas(db, rifador_id) -> list[str]` (rifas con la declaración jurada vencida y sin presentar).
+    Pido: agregarlo al `Protocol` y al sustituto de `core/proveedores.py` (sustituto: `[]`), y que `rifas` lo consulte
+    al crear o enviar una rifa y responda, por ejemplo, `409 DECLARACION_JURADA_VENCIDA` con las rifas.
+12. **A-17 · desembolso de un premio prescrito:** el desembolso queda «retenido» con causa `prescrito`. Qué se hace con
+    ese dinero (traslado «a la salud», D-30) es del abogado; no hay flujo para eso.
+
+13. **Aviso (no es de este módulo):** `scripts/recorrido_ensayo.py --api …:8011` se detiene en «Cierre de ventas» con
+    `409 RIFA_NO_EN_VENTA`: con la API corriendo sus trabajos, el cierre automático cierra la rifa mientras el guion
+    vuelve a ingresar al equipo. Quizá falte tolerar que ya esté cerrada.
+
+**Cambios NO aditivos (para `docs/api/CAMBIOS.md`):**
+- `POST /rifador/rifas/{codigo}/entrega/acta` exige `codigo_verificacion` (A-18); sin él responde
+  `422 ACTA_INCOMPLETA` («Escribe el código de verificación que te da el ganador.»). Códigos nuevos: `CODIGO_INVALIDO`
+  (422), `CODIGO_BLOQUEADO`, `CODIGO_VENCIDO`, `CODIGO_NO_GENERADO`, `CODIGO_NO_DISPONIBLE`, `CODIGO_YA_USADO` (409).
+- Propósitos de archivo (A-13): `declaracion_jurada` y `acta_entrega` aceptan **solo PDF** (antes PDF, JPG o PNG);
+  `foto_entrega` ya no acepta PDF. La tarjeta de propiedad del acta debe venir con propósito `acta_entrega` y la
+  declaración con `declaracion_jurada` (ya no sirve `evidencia`).
+- El plazo para reclamar (`plazo`, `dias_restantes` en C12) cuenta desde la **fecha del sorteo**, no desde la
+  confirmación; y `vence` de la entrega (A8, R16) es el plazo de reclamo mientras el ganador no reclame.
+- Una entrega sin reclamar a tiempo ya no queda «vencida»: pasa al estado nuevo `prescrita` (A8: `prescrito`,
+  pestaña «Cerradas»; R16: «Prescrito»; C12: variante `vencido`). «Vencida» en A8 queda solo para el rifador atrasado.
 
 ## Pedidos al núcleo
 

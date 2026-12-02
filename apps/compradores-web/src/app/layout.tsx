@@ -3,8 +3,10 @@ import { Suspense, type ReactNode } from 'react';
 import '@clover/tokens/css/fuentes.css';
 import '@/estilos/clover.css';
 import '@/estilos/web.css';
+import '@/estilos/s.css';
 import '@/estilos/adaptable.css';
 import '@/estilos/flujos.css';
+import '@/estilos/sorteo.css';
 import { ProveedorDatos } from '@/datos/proveedor';
 
 export const metadata: Metadata = {

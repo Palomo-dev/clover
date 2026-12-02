@@ -147,6 +147,9 @@ def resolver(db: Session, actor: Usuario, codigo: str, opcion: str, nota: str | 
     permisos.exigir(db, actor, "sorteos.confirmar")
     rifa = ciclo.obtener(db, codigo, bloquear=True)
     if rifa.estado != EstadoRifa.GANADOR_NO_VENDIDO:
+        # Con la integración la rifa sí pasa a «cancelada» al devolver: una segunda decisión es «ya resuelto».
+        if db.scalar(select(ResolucionNoVendido.id).where(ResolucionNoVendido.rifa_id == rifa.id)) is not None:
+            raise Conflicto("YA_RESUELTO", "Esta rifa ya tiene una decisión.")
         raise Conflicto("RIFA_SIN_NO_VENDIDO", "La rifa no está esperando decisión por un número ganador no vendido.")
     sorteo = _sorteo_no_vendido(db, rifa)
     if (

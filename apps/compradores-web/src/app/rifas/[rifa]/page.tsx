@@ -23,9 +23,12 @@ import {
   type Rifa,
   type Rifador,
 } from '@clover/datos-compradores';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { Icono, Marco, Migas, Responsable } from '@/locales';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { useParametros } from '@/datos/parametros';
+import { AvisoVentasEnPausa, pausaDeVentas } from '@/locales/ventas-pausa';
 import {
   Aviso,
   EtiquetaRifa,
@@ -42,6 +45,7 @@ import {
 } from '@/locales/f1/comun';
 import { Modal, useCompartir } from '@/locales/f1/capas';
 import { textoCompartirRifa } from '@/locales/f1/descubrir';
+import { EnlaceSorteo } from '@/locales/sorteo/enlace';
 
 const GARANTIAS = (r: Rifa) => ['Rifador verificado', 'Premio verificado', `Autorizada · ${r.garantias.autorizacion}`, 'Póliza vigente', 'Derechos pagados'];
 const TOTAL_MEDIOS = 5;
@@ -216,6 +220,7 @@ function Secciones({ rifa, rifador, siguiendo, alSeguir, movil, ahora }: { rifa:
         </h2>
         {movil && <FilasSorteo rifa={rifa} ahora={ahora} />}
         <p className="cl-cuerpo">{textoSorteo(rifa)}</p>
+        <EnlaceSorteo rifaId={rifa.id} />
       </section>
       <section className="cw-seccion" aria-labelledby="sec-garantias">
         <h2 className="cl-h3" id="sec-garantias">
@@ -224,7 +229,7 @@ function Secciones({ rifa, rifador, siguiendo, alSeguir, movil, ahora }: { rifa:
         <ul className="cw-f1-garantias" aria-label="5 garantías">
           {GARANTIAS(rifa).map((g) => (
             <li key={g}>
-              <Icono nombre="verificado" />
+              {g === 'Rifador verificado' ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre="verificado" />}
               {g}
             </li>
           ))}
@@ -364,6 +369,7 @@ export default function PaginaFicha() {
   // Disponibilidad en vivo: se suscribe cuando la ficha cargó y cancela al salir o al cambiar de rifa.
   const { conteos, enVivo } = useConteosEnVivo(repo, id, consulta.estado === 'listo');
   const sinConexion = useSinRed();
+  const parametros = useParametros();
 
   const ficha = consulta.estado === 'listo' ? consulta.datos.rifa : null;
   const rifa = ficha ? conConteos(ficha, conteos) : null;
@@ -451,6 +457,8 @@ export default function PaginaFicha() {
     cuerpo = <Cargando />;
   } else {
     const cerrada = rifa.estado !== 'en_venta';
+    // Ventas en pausa (A-14): el botón queda a la vista, deshabilitado, con la explicación.
+    const pausa = cerrada ? null : pausaDeVentas(rifa, conteos, parametros);
     const desde = encodeURIComponent(`/rifas/${rifa.id}`);
     const boletoCompacto =
       cerrada && tuBoleto.estado === 'listo' && tuBoleto.datos ? (
@@ -468,6 +476,13 @@ export default function PaginaFicha() {
         <Link className="cl-btn cl-btn--principal cl-btn--bloque" href={hrefGrupo(rifa)}>
           Ver rifas parecidas
         </Link>
+      </div>
+    ) : pausa ? (
+      <div className="cw-f1-col cw-f1-m24" style={{ gap: 12 }}>
+        <AvisoVentasEnPausa pausa={pausa} id="c2-pausa" />
+        <button className="cl-btn cl-btn--bloque cw-f1-btn-52" type="button" disabled aria-describedby="c2-pausa">
+          Elegir números
+        </button>
       </div>
     ) : (
       <Link className="cl-btn cl-btn--compra cl-btn--bloque cw-f1-m24 cw-f1-btn-52" href={`/rifas/${rifa.id}/numeros?desde=${desde}`}>
@@ -506,6 +521,7 @@ export default function PaginaFicha() {
                     <div className="cw-f1-m16">
                       <CajaPrecio rifa={rifa} vivo={enVivo} />
                     </div>
+                    {pausa && <AvisoVentasEnPausa pausa={pausa} id="c2-pausa-movil" className="cw-f1-m16" />}
                   </div>
                 </div>
                 <div className="cw-f1-m48 cw-f1-c2-ancha">
@@ -568,6 +584,10 @@ export default function PaginaFicha() {
               <Link className="cl-btn cl-btn--principal" href={hrefGrupo(rifa)}>
                 Ver rifas parecidas
               </Link>
+            ) : pausa ? (
+              <button className="cl-btn cw-f1-barra__boton" type="button" disabled aria-describedby="c2-pausa-movil">
+                Elegir números
+              </button>
             ) : (
               <Link className="cl-btn cl-btn--compra cw-f1-barra__boton" href={`/rifas/${rifa.id}/numeros?desde=${desde}`}>
                 Elegir números

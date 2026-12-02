@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { crearRepositorioEjemplo, diaSemana, NOTA_POR_VALIDAR, REGLAS, type RepositorioRifadores } from '@clover/datos-rifadores';
+import { borradorVacio } from './ejemplo';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorAsistente } from './contexto';
 import { R8Numeros } from './r8-numeros';
@@ -79,6 +80,49 @@ describe('R8 · cuentas del simulador en pantalla', () => {
   });
 });
 
+describe('R8 · gastos de administración (Coljuegos 2025, A-21)', () => {
+  /** Repositorio de ejemplo cuyas reglas traen (o no) el parámetro de gastos de administración. */
+  function conGastos(gastos: boolean): RepositorioRifadores {
+    const base = crearRepositorioEjemplo();
+    return {
+      ...base,
+      obtenerReglas: async () => {
+        const r = await base.obtenerReglas();
+        return gastos ? { ...r, porcentajes: { ...r.porcentajes, gastosAdministracion: { valor: 1, origen: 'ley' } } } : r;
+      },
+    };
+  }
+
+  it('con el parámetro, el simulador suma la línea: 1 % de $ 11.200.000 de derechos = $ 112.000', async () => {
+    nav.ruta = '/crear/numeros';
+    montar(<R8Numeros />, conGastos(true));
+    const precio = await screen.findByLabelText('Precio del boleto');
+    fireEvent.click(screen.getByRole('radio', { name: '1.000' }));
+    fireEvent.change(precio, { target: { value: '80000' } });
+    const sim = simulador();
+    expect(within(sim).getByText('Gastos de administración')).toBeTruthy();
+    const fila = within(sim).getByText('Gastos de administración').closest('.w5-des') as HTMLElement;
+    expect(within(fila).getByText('$ 112.000')).toBeTruthy();
+    expect(within(fila).getByText('Regla legal')).toBeTruthy();
+    expect(fila.textContent).toContain('de los derechos');
+    // El adelanto la incluye: $ 18.240.000 + $ 112.000.
+    expect(within(sim).getByText('$ 18.352.000')).toBeTruthy();
+    expect(within(sim).queryByText('Impuesto de timbre')).toBeNull();
+  });
+
+  it('sin el parámetro, la pantalla queda igual: no hay línea de gastos', async () => {
+    nav.ruta = '/crear/numeros';
+    montar(<R8Numeros />, conGastos(false));
+    const precio = await screen.findByLabelText('Precio del boleto');
+    fireEvent.click(screen.getByRole('radio', { name: '1.000' }));
+    fireEvent.change(precio, { target: { value: '80000' } });
+    const sim = simulador();
+    expect(within(sim).getByText('$ 18.240.000')).toBeTruthy();
+    expect(within(sim).queryByText('Gastos de administración')).toBeNull();
+    expect(within(sim).queryByText('$ 112.000')).toBeNull();
+  });
+});
+
 describe('R8 · tamaños del catálogo', () => {
   it('fuera de ensayo, el tamaño «por validar» no se puede elegir', async () => {
     nav.ruta = '/crear/numeros';
@@ -116,6 +160,51 @@ describe('R9 · calendario', () => {
     fireEvent.click(screen.getByRole('button', { name: '17/12/2026, no disponible' }));
     expect(await screen.findByText('El 17/12/2026 no juega la Lotería de Medellín. Elige un viernes.')).toBeTruthy();
     expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
+  });
+
+  it('los días mínimos se cuentan desde la solicitud de autorización (A-16)', async () => {
+    nav.ruta = '/crear/sorteo';
+    montar(<R9Sorteo />);
+    await screen.findByRole('group', { name: 'Diciembre 2026' });
+    const texto = `El sorteo debe quedar al menos ${REGLAS.diasMinimosSorteo} días después de radicar la solicitud de autorización.`;
+    const explica = document.getElementById('r9-explica')!;
+    expect(explica.textContent).toContain(texto);
+    expect(explica.textContent).toContain('Si la radicación se demora, la fecha puede tener que cambiar.');
+    expect(document.body.textContent).not.toContain('días de hoy');
+  });
+
+  it('el calendario suma los días de revisión esperados al mínimo', async () => {
+    nav.ruta = '/crear/sorteo';
+    const base = crearRepositorioEjemplo();
+    montar(<R9Sorteo />, { ...base, obtenerReglas: async () => ({ ...(await base.obtenerReglas()), diasRevisionEsperados: 7 }) });
+    await screen.findByRole('group', { name: 'Diciembre 2026' });
+    const validas = screen
+      .getAllByRole('button')
+      .filter((b) => b.hasAttribute('data-fecha') && b.getAttribute('aria-disabled') === 'false')
+      .map((b) => b.getAttribute('data-fecha'));
+    // 10/11/2026 + 30 + 7: el viernes 11/12/2026 ya no se ofrece; el primero es el 18/12/2026.
+    expect(validas[0]).toBe('2026-12-18');
+    expect(document.getElementById('r9-explica')!.textContent).toContain('más 7 días de revisión');
+  });
+
+  it('el cierre de ventas se lee del borrador: 05/02/2027 en la Lotería de Medellín → 04/02/2027 · 23:00', async () => {
+    nav.ruta = '/crear/sorteo';
+    const repo = crearRepositorioEjemplo();
+    await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { valor: 32_000_000 }, loteria: 'medellin', fechaSorteo: '2027-02-05' });
+    montar(<R9Sorteo />, repo);
+    expect(await screen.findByText('04/02/2027 · 23:00')).toBeTruthy();
+    expect(screen.getByText('Las ventas cierran el día hábil anterior al sorteo.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/horas antes|Tres horas/);
+  });
+
+  it('al elegir otra fecha se guarda el borrador y el cierre llega del repositorio', async () => {
+    nav.ruta = '/crear/sorteo';
+    const repo = crearRepositorioEjemplo();
+    montar(<R9Sorteo />, repo);
+    expect(await screen.findByText('14/01/2027 · 23:00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '22/01/2027, disponible' }));
+    expect(await screen.findByText('21/01/2027 · 23:00')).toBeTruthy();
+    expect((await repo.obtenerBorrador())?.cierreVentas).toBe('2027-01-21T23:00:00-05:00');
   });
 
   it('se navega con las flechas del teclado', async () => {
@@ -212,7 +301,8 @@ describe('R13 · estado de la revisión', () => {
     expect(screen.getAllByText('Res. 0000 de 2026').length).toBeGreaterThan(0);
     fireEvent.click(publicar);
     const dlg = await screen.findByRole('dialog', { name: '¿Publicar la rifa?' });
-    expect(within(dlg).getByText('15/01/2027 · 20:00')).toBeTruthy();
+    // A-01: el cierre lo da la rifa (día hábil anterior al sorteo), no «N horas antes».
+    expect(within(dlg).getByText('14/01/2027 · 23:00')).toBeTruthy();
     fireEvent.click(within(dlg).getByRole('button', { name: 'Publicar ahora' }));
     expect(await screen.findByText('Tu rifa está en venta.')).toBeTruthy();
     expect((await repo.obtenerRifa('RF-00142')).linea.at(-1)?.estado).toBe('En venta');

@@ -189,7 +189,7 @@ export default function Grupos() {
             onCambiar={setEntrada}
           />
           <Texto nivel="pie" tono="secundario">
-            {entrada === "invitacion" ? "Entra quien reciba el enlace y lo acepte." : `Cualquiera de tus ${formatearCantidad(seguidores)} seguidores puede pedir entrar.`}
+            {entrada === "invitacion" ? "Entra quien reciba el enlace y lo acepte." : seguidores === null ? "Cualquiera de tus seguidores puede pedir entrar." : `Cualquiera de tus ${formatearCantidad(seguidores)} seguidores puede pedir entrar.`}
           </Texto>
         </View>
         <BloqueGris texto="Solo mayores de 18 años. Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago." />

@@ -10,12 +10,12 @@ import type { IdRifa } from "@/datos/tipos/comun";
 import type { ReporteFiscal } from "@/datos/tipos/dinero";
 import { avisar } from "@/acciones/comun";
 import { leerToken } from "@/locales/sesion";
-import { aIso, filtrosFiscal } from "@/locales/dinero/control/filtros";
+import { aIso, filtrosExportacionBitacora, filtrosFiscal } from "@/locales/dinero/control/filtros";
 import { respuestaArchivo, respuestaError } from "@/locales/dinero/control/respuesta";
 
 export const dynamic = "force-dynamic";
 
-const REPORTES: ReporteFiscal[] = ["rifas", "ventas", "resultados", "derechos", "bitacora", "ficha"];
+const REPORTES: ReporteFiscal[] = ["rifas", "ventas", "resultados", "derechos", "bitacora", "ficha", "sorteos", "sellos", "transmisiones"];
 
 export async function GET(req: NextRequest) {
   const token = await leerToken();
@@ -30,6 +30,8 @@ export async function GET(req: NextRequest) {
   const rifa = sp.get("rifa") ?? undefined;
   if (reporte === "ficha" && !rifa) return respuestaError("Elige una rifa en la tabla para exportar su ficha.");
   let filtros;
+  // A-25: la pestaña Bitácora exporta con sus propios filtros (código de usuario, eventos, tipos, origen).
+  const filtrosBitacora = reporte === "bitacora" && sp.get("aplicar") === "si" ? filtrosExportacionBitacora(sp) : undefined;
   if (sp.get("aplicar") === "si") {
     const p: Record<string, string[]> = {};
     for (const k of new Set(sp.keys())) p[k] = sp.getAll(k);
@@ -39,7 +41,8 @@ export async function GET(req: NextRequest) {
     filtros = resto;
   }
   const r = await obtenerRepositorio().exportarFiscalizacion(token, {
-    reporte, formato, desde, hasta, ...(filtros ? { filtros } : {}), ...(rifa ? { rifa: rifa as IdRifa } : {}),
+    reporte, formato, desde, hasta, ...(filtros ? { filtros } : {}), ...(filtrosBitacora ? { filtrosBitacora } : {}),
+    ...(rifa ? { rifa: rifa as IdRifa } : {}),
   });
   if (!r.ok) return respuestaError(r.mensaje, r.error);
   if (r.mensaje) await avisar(r.mensaje);

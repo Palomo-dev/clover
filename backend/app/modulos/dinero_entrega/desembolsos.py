@@ -587,6 +587,8 @@ def _retencion(db: Session, rifa: Rifa, d: Desembolso) -> dict[str, Any] | None:
         entrega = db.scalar(select(Entrega).where(Entrega.rifa_id == rifa.id, Entrega.estado != EstadoEntrega.ANULADA))
         if entrega is None:
             return {"causa": "sorteo"}
+        if entrega.estado == EstadoEntrega.PRESCRITA:  # A-17: el premio prescribió; qué pasa con el dinero es legal
+            return {"causa": "prescrito", "prescrito_en": iso(entrega.prescrita_en)}
         return {"causa": "entrega", "vence_entrega": iso(entrega.vence_en), "vencida": entrega.vencida_en is not None}
     return None
 

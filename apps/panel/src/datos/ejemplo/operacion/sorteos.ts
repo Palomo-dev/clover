@@ -12,21 +12,25 @@ import type {
 } from "../../tipos/operacion";
 import { MOTIVOS_CORRECCION, MOTIVOS_RECHAZO_CORRECCION } from "../../tipos/operacion";
 import { bloqueoSorteo, numeroGanador, puedeSegundaAprobacion, validarPremioMayor, type Participacion } from "../../../reglas";
-import { fecha, fechaHora, hora, NOMBRE_LOTERIA, numero } from "../../../locales/formato";
+import { boleto, fecha, fechaHora, hora, NOMBRE_LOTERIA, numero } from "../../../locales/formato";
+import { actoDeSemilla, calendarioVenta, cierreVentasDe, conteoNumeros, diasMinimos, reporteBoleteria, siguienteSorteo } from "./coljuegos";
 import type { Contexto } from "../contexto";
 import type { EstadoOperacion, Sorteo } from "./estado";
 import { reglaTamano } from "./revision";
 import {
   P, SISTEMA, U, alas, coincide, conPermiso, diaAnterior, diaSiguiente, ev, exito, falla, fechaDe, historial,
-  listaNombres, ms, nombre, paginar, revisarMotivo, revisarNota, sumarHoras, type Semilla,
+  iso, listaNombres, ms, nombre, paginar, revisarMotivo, revisarNota, sumarHoras, type Semilla,
 } from "./utiles";
 
 const T = (f: string, h: string) => `${f}T${h}:00-05:00`;
 
+/** RF-00136: 82 de 100 vendidos; estos 18 siguen libres (A-10, A-22). */
+const SIN_VENDER_136 = [2, 9, 14, 21, 27, 30, 38, 44, 49, 55, 61, 66, 70, 77, 83, 89, 94, 99];
+
 export const SORTEOS_SEMILLA: Sorteo[] = [
   {
     id: "RF-00139", numeroSorteo: "2867", recibido: T("2026-12-03", "23:16"), compradores: 63,
-    ventasCerradas: T("2026-12-03", "19:30"),
+    ventasCerradas: T("2026-12-02", "22:30"),
     reportePrevio: {
       cuando: T("2026-12-03", "20:41"), quien: "jtorres", acuse: T("2026-12-03", "20:44"),
       archivo: { nombre: "reporte-previo-RF-00139.pdf", peso: "88 KB" },
@@ -48,12 +52,12 @@ export const SORTEOS_SEMILLA: Sorteo[] = [
     boletos: { "41": { usuario: "US-100318", comprado: T("2026-11-21", "14:03"), movimiento: "MV-102915", valor: 60_000 } },
   },
   {
-    id: "RF-00163", recibido: T("2026-12-04", "00:00"), compradores: 412, fuentes: {}, anteriores: [],
+    id: "RF-00163", recibido: T("2026-12-04", "00:00"), compradores: 412, ventasCerradas: T("2026-12-03", "23:00"), fuentes: {}, anteriores: [],
     asignados: { fuente1: "agomez", fuente2: "vortiz", confirma: "dcardenas" }, boletos: {},
   },
   {
     id: "RF-00168", numeroSorteo: "4612", recibido: T("2026-12-04", "09:48"), compradores: 71,
-    ventasCerradas: T("2026-11-28", "19:40"),
+    ventasCerradas: T("2026-11-27", "22:40"),
     reportePrevio: {
       cuando: T("2026-11-28", "20:52"), quien: "vortiz", acuse: T("2026-11-28", "20:55"),
       archivo: { nombre: "reporte-previo-RF-00168.pdf", peso: "84 KB" },
@@ -102,8 +106,40 @@ export const SORTEOS_SEMILLA: Sorteo[] = [
       "85": { usuario: "US-100877", comprado: T("2026-11-12", "08:51"), movimiento: "MV-101802", valor: 90_000 },
     },
   },
-  { id: "RF-00136", recibido: T("2026-12-05", "00:00"), compradores: 57, fuentes: {}, anteriores: [], asignados: {}, boletos: {} },
-  { id: "RF-00138", recibido: T("2026-12-05", "00:00"), compradores: 61, fuentes: {}, anteriores: [], asignados: {}, boletos: {} },
+  { id: "RF-00136", recibido: T("2026-12-05", "00:00"), compradores: 57, fuentes: {}, anteriores: [], asignados: {}, boletos: {}, reservados: 3, noVendidos: SIN_VENDER_136 },
+  { id: "RF-00138", recibido: T("2026-12-05", "00:00"), compradores: 61, fuentes: {}, anteriores: [], asignados: {}, boletos: {}, reservados: 1, noVendidos: [4, 17, 58, 73, 91] },
+  // Coljuegos A-20: ganó el 07, que no se vendió. Daniel confirmó y se pidió la reprogramación al operador.
+  {
+    id: "RF-00314", numeroSorteo: "4977", recibido: T("2026-12-02", "23:30"), compradores: 79,
+    ventasCerradas: T("2026-12-01", "23:00"),
+    reportePrevio: {
+      cuando: T("2026-12-02", "15:10"), quien: "jtorres", acuse: T("2026-12-02", "15:12"),
+      archivo: { nombre: "reporte-previo-RF-00314.pdf", peso: "81 KB" },
+    },
+    fuentes: {
+      1: {
+        fuente: 1, tipo: "Publicación oficial de la Lotería de Manizales", premio: { numero: "6107", serie: "045" },
+        numeroSorteo: "4977", fechaSorteo: "2026-12-02", quien: "agomez", cuando: T("2026-12-02", "23:12"),
+        evidencia: { nombre: "loteria-manizales-4977.png", peso: "405 KB" },
+      },
+      2: {
+        fuente: 2, tipo: "Grabación de la transmisión en vivo del sorteo", premio: { numero: "6107", serie: "045" },
+        numeroSorteo: "4977", fechaSorteo: "2026-12-02", quien: "jtorres", cuando: T("2026-12-02", "23:30"),
+        evidencia: { nombre: "transmision-4977.mp4", peso: "36 MB", nota: "minuto 00:12:10" },
+      },
+    },
+    anteriores: [],
+    asignados: { fuente1: "agomez", fuente2: "jtorres", confirma: "dcardenas" },
+    confirmacion: { quien: "dcardenas", cuando: T("2026-12-03", "09:40"), premio: { numero: "6107", serie: "045" }, numero: "07" },
+    boletos: {},
+    noVendidos: [3, 7, 12, 19, 26, 33, 48, 51, 64, 72, 80, 88, 95],
+    anulados: [33, 51],
+    reprogramacion: {
+      solicitada: { quien: "dcardenas", cuando: T("2026-12-03", "09:41") },
+      nuevaFecha: T("2027-01-06", "23:00"),
+      loteria: "manizales",
+    },
+  },
   { id: "RF-00151", recibido: T("2026-12-09", "00:00"), compradores: 54, fuentes: {}, anteriores: [], asignados: {}, boletos: {} },
   { id: "RF-00142", recibido: T("2027-01-15", "00:00"), compradores: 297, fuentes: {}, anteriores: [], asignados: {}, boletos: {} },
 ];
@@ -118,10 +154,17 @@ export const OTROS_SORTEOS_DEL_MES: Record<Fecha, number> = {
 };
 
 export const BITACORA_SORTEOS: Semilla[] = [
+  ev(T("2026-12-03", "09:41"), P("dcardenas"), "Pidió la reprogramación al operador: el 07 no se vendió", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-03", "09:40"), P("dcardenas"), "Confirmó el resultado 6107: gana el 07, no vendido", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-02", "23:30"), P("jtorres"), "Capturó la fuente 2: 6107, serie 045", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-02", "23:12"), P("agomez"), "Capturó la fuente 1: 6107, serie 045", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-02", "15:10"), P("jtorres"), "Envió el reporte previo al operador", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-01", "23:00"), SISTEMA, "Cerró las ventas: 87 de 100 boletos (día hábil anterior al sorteo)", { pantalla: "A6", rifa: "RF-00314" }),
+  ev(T("2026-12-03", "23:00"), SISTEMA, "Cerró las ventas: 1.000 de 1.000 boletos (día hábil anterior al sorteo)", { pantalla: "A6", rifa: "RF-00163" }),
   ev(T("2026-12-03", "23:16"), P("vortiz"), "Capturó la fuente 2: 7341, serie 112", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-03", "22:58"), P("jtorres"), "Capturó la fuente 1: 7341, serie 112", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-03", "20:41"), P("jtorres"), "Envió el reporte previo al operador", { pantalla: "A6", rifa: "RF-00139" }),
-  ev(T("2026-12-03", "19:30"), SISTEMA, "Cerró las ventas: 100 de 100 boletos", { pantalla: "A6", rifa: "RF-00139" }),
+  ev(T("2026-12-02", "22:30"), SISTEMA, "Cerró las ventas: 100 de 100 boletos", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-04", "09:48"), P("jtorres"), "Pidió la corrección (aprobación 1 de 2)", { pantalla: "A6", rifa: "RF-00168" }),
   ev(T("2026-12-04", "09:41"), P("vortiz"), "Capturó la nueva fuente 2", { pantalla: "A6", rifa: "RF-00168" }),
   ev(T("2026-12-04", "09:20"), P("jtorres"), "Capturó la nueva fuente 1", { pantalla: "A6", rifa: "RF-00168" }),
@@ -133,7 +176,37 @@ export const BITACORA_SORTEOS: Semilla[] = [
 
 // ───────────────────────────── Reglas de tiempo y estado ─────────────────────────────
 
-const cierreVentas = (rifa: Rifa) => sumarHoras(rifa.sorteo, -3);
+/** A-01: el día hábil anterior al sorteo, a la hora del sorteo (antes eran 3 horas). */
+const cierreVentas = (rifa: Rifa) => cierreVentasDe(rifa);
+
+/** Números sin vender (A-10, A-22). Sin lista en la semilla se reparten de forma fija. */
+function sinVender(s: Sorteo, rifa: Rifa): number[] {
+  if (s.noVendidos) return s.noVendidos;
+  const libres = Math.max(0, rifa.boletos - rifa.vendidos);
+  if (libres === 0) return [];
+  const paso = Math.max(1, Math.floor(rifa.boletos / libres));
+  return Array.from({ length: libres }, (_, i) => (i * paso + 3) % rifa.boletos);
+}
+
+const vendido = (s: Sorteo, rifa: Rifa, n: string) => !sinVender(s, rifa).includes(Number(n));
+
+/** Cargue del acto (A-15): aprobación en A4 + 5 días hábiles (semilla). */
+function ventaDe(est: EstadoOperacion, rifa: Rifa) {
+  const aprobo = est.aprobaciones.get(rifa.id)?.cuando ?? rifa.creada;
+  return calendarioVenta(rifa, aprobo ? actoDeSemilla(aprobo) : undefined);
+}
+
+/** A-20: trámite de reprogramación cuando el número ganador no se vendió. */
+function pedirReprogramacion(ctx: Contexto, s: Sorteo, rifa: Rifa, quien: ClavePersona, cuando: string): void {
+  const minimo = diasMinimos(ctx.parametros);
+  const desde = fechaDe(iso(ms(cuando) + minimo * 24 * 3600_000));
+  s.reprogramacion = { solicitada: { quien, cuando }, nuevaFecha: siguienteSorteo(rifa.sorteo, desde), loteria: rifa.loteria };
+  ctx.registrar({
+    actor: P(quien), pantalla: "A6", rifa: rifa.id,
+    accion: `Pidió la reprogramación al operador: el ${boleto(s.confirmacion?.numero ?? "", rifa.boletos)} no se vendió`,
+    detalle: `Nueva fecha propuesta ${fechaHora(s.reprogramacion.nuevaFecha)}`,
+  });
+}
 const reporteAntes = (rifa: Rifa) => sumarHoras(rifa.sorteo, -1);
 const confirmarAntes = (rifa: Rifa) => alas(diaSiguiente(fechaDe(rifa.sorteo)), "12:00");
 
@@ -154,14 +227,18 @@ export function esPendiente(s: Sorteo, rifa: Rifa, ahora: string): boolean {
 
 function falta(s: Sorteo, rifa: Rifa, ahora: string): { falta: FaltaSorteo; vence?: string } {
   if (correccionAbierta(s)) return { falta: { tipo: "correccion", aprobacion: 2 } };
-  if (s.confirmacion) return { falta: { tipo: "nada" } };
+  if (s.confirmacion) {
+    return s.reprogramacion
+      ? { falta: { tipo: "reprogramar", respuesta: s.reprogramacion.respuesta?.tipo ?? "esperando" } }
+      : { falta: { tipo: "nada" } };
+  }
   if (ms(ahora) >= ms(rifa.sorteo)) {
     const faltan = ([1, 2] as const).filter((n) => !s.fuentes[n]);
     return faltan.length > 0
       ? { falta: { tipo: "capturar_fuentes", faltan }, vence: confirmarAntes(rifa) }
       : { falta: { tipo: "confirmar", antes: confirmarAntes(rifa) }, vence: confirmarAntes(rifa) };
   }
-  if (fechaDe(rifa.sorteo) !== fechaDe(ahora)) return { falta: { tipo: "cierre_ventas", a: cierreVentas(rifa) } };
+  if (ms(ahora) < ms(cierreVentas(rifa))) return { falta: { tipo: "cierre_ventas", a: cierreVentas(rifa) } };
   if (!s.reportePrevio) return { falta: { tipo: "reporte_previo", antes: reporteAntes(rifa) }, vence: reporteAntes(rifa) };
   return { falta: { tipo: "sorteo", a: rifa.sorteo } };
 }
@@ -227,11 +304,12 @@ function pasos(est: EstadoOperacion, s: Sorteo, rifa: Rifa, ahora: string): Paso
   const lista: PasoLineaTiempo[] = [];
   const vendidos = `${numero(rifa.vendidos)} de ${numero(rifa.boletos)}`;
   const jugado = ms(ahora) >= ms(rifa.sorteo);
-  const esHoy = fechaDe(rifa.sorteo) === fechaDe(ahora);
+  const cierre = cierreVentas(rifa);
+  const cerro = s.ventasCerradas ?? (ms(ahora) >= ms(cierre) ? cierre : undefined);
   lista.push(
-    s.ventasCerradas
-      ? { titulo: "Ventas cerradas", estado: "hecho", detalle: `${fechaHora(s.ventasCerradas)} · automático · ${vendidos} boletos vendidos` }
-      : { titulo: `Ventas cierran a las ${hora(cierreVentas(rifa))}`, estado: esHoy ? "actual" : "pendiente", detalle: `${vendidos} vendidos` },
+    cerro
+      ? { titulo: "Ventas cerradas", estado: "hecho", detalle: `${fechaHora(cerro)} · automático, el día hábil anterior al sorteo · ${vendidos} boletos vendidos` }
+      : { titulo: `Ventas cierran el ${fechaHora(cierre)}`, estado: fechaDe(cierre) === fechaDe(ahora) ? "actual" : "pendiente", detalle: `${vendidos} vendidos · el día del sorteo no se vende` },
   );
   const rp = s.reportePrevio;
   lista.push(
@@ -281,6 +359,18 @@ function pasos(est: EstadoOperacion, s: Sorteo, rifa: Rifa, ahora: string): Paso
           : `Aprobación 1 de 2 · ${nombre(d.primera.quien)} · ${fechaHora(d.primera.cuando)}`,
     });
   }
+  const rp2 = s.reprogramacion;
+  if (rp2) {
+    lista.push({
+      titulo: "Próximo a reprogramar",
+      estado: rp2.respuesta ? "hecho" : "actual",
+      detalle: `Solicitud al operador · ${fechaHora(rp2.solicitada.cuando)} · nueva fecha ${fechaHora(rp2.nuevaFecha)} · ${
+        rp2.respuesta ? `${rp2.respuesta.tipo === "aprobada" ? "aprobada" : "negada"} el ${fechaHora(rp2.respuesta.cuando)}` : "esperando la respuesta del operador"
+      }`,
+    });
+    lista.push({ titulo: "Aviso a los compradores", estado: c ? "hecho" : "pendiente" });
+    return lista;
+  }
   lista.push({ titulo: "Aviso a quien ganó y a los compradores", estado: c ? "hecho" : "pendiente" });
   lista.push({
     titulo: "Entrega del premio (en Entregas)",
@@ -313,7 +403,7 @@ function acciones(est: EstadoOperacion, s: Sorteo, rifa: Rifa, sesion: Sesion, a
     if (!s.reportePrevio && permisos.includes("sorteos.capturar")) {
       let b: Bloqueo | undefined;
       if (aprobo?.quien === quien) b = { razon: "aprobo_la_rifa", texto: `No puedes enviar el reporte previo: aprobaste esta rifa el ${fecha(aprobo.cuando)}.` };
-      else if (ms(ahora) < ms(cierreVentas(rifa))) b = { razon: "fuera_de_horario", texto: `Disponible desde las ${hora(cierreVentas(rifa))}, cuando cierren las ventas.` };
+      else if (ms(ahora) < ms(cierreVentas(rifa))) b = { razon: "fuera_de_horario", texto: `Disponible desde el ${fechaHora(cierreVentas(rifa))}, cuando cierren las ventas.` };
       else if (ms(ahora) > ms(reporteAntes(rifa))) b = { razon: "fuera_de_horario", texto: `El reporte previo se enviaba hasta las ${hora(reporteAntes(rifa))}.` };
       lista.push(con("enviar_reporte_previo", b));
     }
@@ -496,6 +586,7 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
               ...(c ? { comprador: c } : {}),
               ...(b ? { comprado: b.comprado, movimiento: b.movimiento, valor: b.valor } : {}),
               confirmado: !!s.confirmacion && s.confirmacion.numero === res.numero,
+              vendido: vendido(s, rifa, res.numero),
             };
           })()
         : null;
@@ -508,6 +599,7 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
         puedenConfirmar: puedenConfirmar(est, s),
       };
       const c = s.correccion;
+      const venta = ventaDe(est, rifa);
       const detalle: DetalleSorteo = {
         ...filaSorteo(s, rifa, ahora),
         rifadorId: rifa.rifadorId, rifador: rifa.rifador, vendidos: rifa.vendidos, tamano: reglaTamano(rifa),
@@ -540,6 +632,15 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
             }
           : {}),
         ...(s.pedido ? { pedidoNuevaCaptura: s.pedido } : {}),
+        venta,
+        numeros: conteoNumeros(rifa, ahora, {
+          autorizada: true, venta, reservados: s.reservados ?? 0, sinVender: sinVender(s, rifa).length,
+          ...(s.confirmacion ? { ganador: s.confirmacion.numero, ganadorVendido: vendido(s, rifa, s.confirmacion.numero) } : {}),
+        }),
+        ...(ms(ahora) >= ms(venta.cierre)
+          ? { boleteria: reporteBoleteria(rifa, s.ventasCerradas ?? venta.cierre, sinVender(s, rifa), s.anulados ?? []) }
+          : {}),
+        ...(s.reprogramacion ? { reprogramacion: s.reprogramacion } : {}),
         historial: historial(ctx, { rifa: id }),
         acciones: acciones(est, s, rifa, sesion.sesion, ahora),
       };
@@ -613,6 +714,13 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
       const b = s.boletos[res.numero];
       rifa.resultado = { premioMayor: res.premio, numero: res.numero, confirmado: cuando, confirmadoPor: quien, ...(b ? { ganadorId: b.usuario } : {}) };
       ctx.registrar({ actor: P(quien), accion: `Confirmó el resultado ${res.premio.numero}`, pantalla: "A6", rifa: id, detalle: `Serie ${res.premio.serie} · sorteo N.º ${s.fuentes[1]?.numeroSorteo ?? ""}` });
+      if (!vendido(s, rifa, res.numero) && ctx.parametros.regla_ganador_no_vendido?.valor === "solicitar_reprogramacion") {
+        pedirReprogramacion(ctx, s, rifa, quien, cuando);
+        return exito(
+          { numero: res.numero, confirmado: true },
+          `Resultado confirmado. El ${boleto(res.numero, rifa.boletos)} no se vendió: la rifa queda próxima a reprogramar y pedimos la nueva fecha al operador. Queda en la bitácora.`,
+        );
+      }
       const ganador: BoletoGanador = {
         numero: res.numero, ...(c ? { comprador: c } : {}), ...(b ? { comprado: b.comprado, movimiento: b.movimiento, valor: b.valor } : {}), confirmado: true,
       };
@@ -657,7 +765,7 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
       const quien = sesion.sesion.persona.clave;
       if (est.aprobaciones.get(id)?.quien === quien) return falla("separacion_funciones", "No puedes enviar el reporte previo: aprobaste esta rifa.");
       const ahora = ctx.ahora();
-      if (ms(ahora) < ms(cierreVentas(rifa))) return falla("estado_invalido", `Disponible desde las ${hora(cierreVentas(rifa))}, cuando cierren las ventas.`);
+      if (ms(ahora) < ms(cierreVentas(rifa))) return falla("estado_invalido", `Disponible desde el ${fechaHora(cierreVentas(rifa))}, cuando cierren las ventas.`);
       if (ms(ahora) > ms(reporteAntes(rifa))) return falla("estado_invalido", `El reporte previo se enviaba hasta las ${hora(reporteAntes(rifa))}.`);
       s.reportePrevio = { cuando: ahora, quien, acuse: ahora, archivo: { nombre: `reporte-previo-${id}.pdf`, peso: "90 KB" } };
       ctx.registrar({ actor: P(quien), accion: "Envió el reporte previo al operador", pantalla: "A6", rifa: id });

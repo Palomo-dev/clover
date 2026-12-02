@@ -16,6 +16,7 @@
   "dependencies": {
     "@clover/datos-rifadores": "0.1.0",
     "@clover/tokens": "0.1.0",
+    "@clover/ui-movil": "0.1.0",
     "@expo/metro-runtime": "~58.0.17",
     "expo": "~58.1.0",
     "expo-camera": "~58.0.14",

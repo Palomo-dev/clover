@@ -5,6 +5,7 @@
  * El número va con todas las cifras de la rifa, tal como lo guarda el repositorio.
  */
 import Image from 'next/image';
+import type { ReactNode } from 'react';
 import { fechaHora, pesos, type Boleto, type Rifa } from '@clover/datos-compradores';
 import { Icono, TEXTO_RESPONSABLE } from '@/locales';
 
@@ -13,7 +14,20 @@ export function codigoVisible(codigo: string, ensayo?: boolean): string {
   return ensayo && !codigo.startsWith('ENSAYO-') ? `ENSAYO-${codigo}` : codigo;
 }
 
-export function BoletoDigital({ boleto, rifa, vertical, ensayo }: { boleto: Boleto; rifa: Rifa; vertical?: boolean; ensayo?: boolean }) {
+export function BoletoDigital({
+  boleto,
+  rifa,
+  vertical,
+  ensayo,
+  talon,
+}: {
+  boleto: Boleto;
+  rifa: Rifa;
+  vertical?: boolean;
+  ensayo?: boolean;
+  /** Línea extra al pie del talón: el estado del sello público (TC1). */
+  talon?: ReactNode;
+}) {
   const codigo = codigoVisible(boleto.codigoCorto ?? boleto.codigo, ensayo);
   return (
     <article
@@ -62,6 +76,7 @@ export function BoletoDigital({ boleto, rifa, vertical, ensayo }: { boleto: Bole
           Código de verificación
         </span>
         <span className="cl-boleto__codigo cw-f1-m2">{codigo}</span>
+        {talon}
       </div>
     </article>
   );

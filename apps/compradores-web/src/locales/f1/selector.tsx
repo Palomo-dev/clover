@@ -11,6 +11,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { miles, type BloqueNumeros, type Numero, type RangoNumeros } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { TEXTO_ESTADO_NUMERO, estadoVisible, type EstadoVisibleNumero } from '@/locales/estados-numero';
 
 /** Tamaños de bloque de cada nivel, del más grande al de 100. */
 export function nivelesDe(cantidad: number): number[] {
@@ -80,7 +81,7 @@ export function TiraRangos({
   );
 }
 
-export type EstadoCelda = Numero['estado'] | 'elegido';
+export type EstadoCelda = EstadoVisibleNumero | 'elegido';
 
 function nombreCelda(numero: string, estado: EstadoCelda): string {
   switch (estado) {
@@ -90,12 +91,26 @@ function nombreCelda(numero: string, estado: EstadoCelda): string {
       return `${numero}, reservado por otra persona`;
     case 'vendido':
       return `${numero}, vendido`;
+    case 'no_vendido':
+      return `${numero}, no vendido`;
+    case 'ganador':
+      return `${numero}, ganador`;
     case 'elegido':
       return `${numero}, elegido por ti`;
     case 'tuyo':
       return `${numero}, ya es tuyo`;
   }
 }
+
+const CLASE_CELDA: Record<EstadoCelda, string> = {
+  disponible: '',
+  reservado: ' is-reservado',
+  vendido: ' is-vendido',
+  no_vendido: ' is-no-vendido',
+  ganador: ' is-ganador',
+  elegido: ' is-seleccionado',
+  tuyo: ' is-seleccionado',
+};
 
 /**
  * Cuadrícula de números: una sola parada de tabulación. Flechas mueven el foco, Espacio o Enter elige,
@@ -173,15 +188,9 @@ export function Cuadricula({
   for (let i = 0; i < celdas.length; i += columnas) filas.push(celdas.slice(i, i + columnas));
 
   const celda = (c: Numero, i: number) => {
-    const estado: EstadoCelda = elegidos.includes(c.numero) ? 'elegido' : c.estado;
-    const clase =
-      estado === 'elegido' || estado === 'tuyo'
-        ? ' is-seleccionado'
-        : estado === 'reservado'
-          ? ' is-reservado'
-          : estado === 'vendido'
-            ? ' is-vendido'
-            : '';
+    const estado: EstadoCelda = elegidos.includes(c.numero) ? 'elegido' : estadoVisible(c);
+    const clase = CLASE_CELDA[estado];
+    const ocupado = estado !== 'disponible' && estado !== 'elegido';
     return (
       <button
         key={c.numero}
@@ -191,7 +200,7 @@ export function Cuadricula({
         className={`cl-numero${clase}${resaltado === c.numero ? ' is-resaltado' : ''}`}
         tabIndex={i === foco ? 0 : -1}
         aria-selected={estado === 'elegido' || estado === 'tuyo'}
-        aria-disabled={estado === 'reservado' || estado === 'vendido' || estado === 'tuyo' ? true : undefined}
+        aria-disabled={ocupado ? true : undefined}
         aria-label={nombreCelda(c.numero, estado)}
         onClick={() => {
           alFoco(i);
@@ -201,6 +210,7 @@ export function Cuadricula({
         {c.numero}
         {(estado === 'elegido' || estado === 'tuyo') && <Icono nombre="check" className="cw-f1-marca" />}
         {estado === 'reservado' && <Icono nombre="reloj" className="cw-f1-marca" />}
+        {estado === 'ganador' && <Icono nombre="ganador" className="cw-f1-marca" />}
       </button>
     );
   };
@@ -238,10 +248,13 @@ export function Cuadricula({
   );
 }
 
-/** Leyenda de estados: Disponible · Reservado · Vendido · Tuyo. */
-export function Leyenda({ grande }: { grande?: boolean }) {
+/**
+ * Leyenda de estados (norma, A-10): Disponible · Reservado · Vendido · Tuyo y, cuando aparecen (al cierre de
+ * ventas o con el resultado), No vendido y Ganador.
+ */
+export function Leyenda({ grande, extra = [] }: { grande?: boolean; extra?: ('no_vendido' | 'ganador')[] }) {
   return (
-    <ul className={`cw-f1-leyenda${grande ? ' cw-f1-leyenda--grande' : ''}`} aria-label="Leyenda">
+    <ul className={`cw-f1-leyenda${grande ? ' cw-f1-leyenda--grande' : ''}${extra.length ? ' cw-f1-leyenda--norma' : ''}`} aria-label="Leyenda">
       <li>
         <span className="cl-numero" />
         Disponible
@@ -258,6 +271,18 @@ export function Leyenda({ grande }: { grande?: boolean }) {
         <span className="cl-numero is-seleccionado" />
         Tuyo
       </li>
+      {extra.includes('no_vendido') && (
+        <li>
+          <span className="cl-numero is-no-vendido" />
+          {TEXTO_ESTADO_NUMERO.no_vendido}
+        </li>
+      )}
+      {extra.includes('ganador') && (
+        <li>
+          <span className="cl-numero is-ganador" />
+          {TEXTO_ESTADO_NUMERO.ganador}
+        </li>
+      )}
     </ul>
   );
 }

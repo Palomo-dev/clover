@@ -93,6 +93,9 @@ class Propuesta(BaseModel):
 
 
 class ActaEntrada(BaseModel):
+    codigo_verificacion: str | None = Field(
+        default=None, description="Código único que el ganador le da al rifador al recibir el premio (A-18)"
+    )
     entregado_en: str | None = Field(default=None, description="ISO con zona; por omisión, ahora")
     lugar: str | None = None
     serial: str | None = None
@@ -213,6 +216,17 @@ def contraproponer(
     return entregas.contraproponer_ganador(db, usuario, boleto_id, cuerpo.model_dump(mode="json"))
 
 
+@router.post(
+    "/premios/{boleto_id}/codigo",
+    tags=["Premios"],
+    summary="Generar un código de verificación nuevo; se muestra una sola vez (C12, A-18)",
+)
+def codigo_nuevo(
+    boleto_id: uuid.UUID, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Json:
+    return entregas.generar_codigo(db, usuario, boleto_id)
+
+
 @router.put("/premios/{boleto_id}/declaracion", tags=["Premios"], summary="Subir la declaración jurada firmada (C14)")
 def declaracion(
     boleto_id: uuid.UUID,
@@ -300,12 +314,29 @@ def listar_entregas(
     q: str | None = None,
     loteria: str | None = None,
     rifador: str | None = None,
+    estado_premio: Literal["pendiente_por_reclamar", "prescrito", "entregado"] | None = None,
     pag: Paginacion = Depends(paginacion),
     _: Usuario = Depends(ver_entregas),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    salida = entregas.listar_panel(db, pag, pestana, vencidas, q, loteria, rifador)
+    salida = entregas.listar_panel(db, pag, pestana, vencidas, q, loteria, rifador, estado_premio)
     return {"resumen": salida["resumen"], **pag.armar(salida["filas"], salida["total"]).model_dump()}
+
+
+@router.get(
+    "/admin/entregas/reporte-premios",
+    tags=["Panel · Entregas"],
+    summary="Reporte «Premios por tiquete»: Pagado, Por pagar o Prescrito (A8, RQ-269)",
+)
+def reporte_premios(
+    desde: date | None = None,
+    hasta: date | None = None,
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_entregas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    filas = entregas.reporte_premios(db, desde, hasta)
+    return pag.cortar(filas).model_dump()
 
 
 @router.get("/admin/entregas/{codigo}", tags=["Panel · Entregas"], summary="Detalle de la entrega de una rifa (A8)")

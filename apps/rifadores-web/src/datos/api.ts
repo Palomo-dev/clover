@@ -5,6 +5,7 @@
  */
 import type { RepositorioRifadores } from '@clover/datos-rifadores';
 import { crearRepositorioApi as crear } from '@clover/datos-rifadores/api';
+import { avisarSesionReemplazada } from './sesion';
 
 const LLAVE = 'clover-rifadores-token';
 
@@ -18,5 +19,7 @@ export function crearRepositorioApi(url: string): RepositorioRifadores {
     correoEnsayo: CORREO_ENSAYO,
     token: () => almacen?.getItem(LLAVE) ?? null,
     guardarToken: (t) => (t ? almacen?.setItem(LLAVE, t) : almacen?.removeItem(LLAVE)),
+    // Sesión única (A-06): otro dispositivo reemplazó esta sesión.
+    alSesionReemplazada: avisarSesionReemplazada,
   });
 }

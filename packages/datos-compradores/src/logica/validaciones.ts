@@ -64,13 +64,14 @@ export function validarNombre(valor: string): Validacion {
   return null;
 }
 
-export type TipoDocumento = 'CC' | 'CE' | 'PPT' | 'PA';
+export type TipoDocumento = 'CC' | 'CE' | 'PPT' | 'PA' | 'PEP';
 
 export const TIPOS_DOCUMENTO: Record<TipoDocumento, string> = {
   CC: 'Cédula de ciudadanía',
   CE: 'Cédula de extranjería',
   PPT: 'Permiso por protección temporal',
   PA: 'Pasaporte',
+  PEP: 'Permiso especial de permanencia',
 };
 
 export function validarDocumento(tipo: TipoDocumento, valor: string): Validacion {

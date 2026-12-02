@@ -19,6 +19,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Share, Vibration, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icono, Logo, Texto, useTema, type NombreIcono } from "@/locales";
 import { color, esquina, espacio, fuente, radio } from "@/tema";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 /* ---------- Colores derivados de los tokens ---------- */
 
@@ -335,12 +336,13 @@ export function TemporizadorCompleto({ segundos, total = 600 }: { segundos: numb
 /* ---------- Ícono en contenedor (nuevo) ---------- */
 
 /** Ícono de 24 en caja de 40 px con esquina ganadora: gris 50, gris 100 o, para éxito, Verde Trébol. */
-export function IconoEnContenedor({ icono, tono = "gris" }: { icono: NombreIcono; tono?: "gris" | "gris2" | "verde" }) {
+/** Con `insignia`, la insignia de rifador verificado (sello ondulado) en lugar del ícono. */
+export function IconoEnContenedor({ icono, tono = "gris", insignia }: { icono: NombreIcono; tono?: "gris" | "gris2" | "verde"; insignia?: boolean }) {
   const tema = useTema();
   const fondo = tono === "verde" ? color.verdeTrebol : tono === "gris2" ? tema.superficie2 : tema.superficie;
   return (
     <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: fondo, ...esquina.s }}>
-      <Icono nombre={icono} tamano={24} color={tono === "verde" ? color.sobreVerde : tema.texto} />
+      {insignia ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre={icono} tamano={24} color={tono === "verde" ? color.sobreVerde : tema.texto} />}
     </View>
   );
 }
@@ -424,4 +426,60 @@ export function OpcionUnica({ texto, detalle, elegida, onPress }: { texto: strin
       {elegida ? <Icono nombre="check" tamano={24} /> : null}
     </Pressable>
   );
+}
+
+/* ---------- Reglas del reproductor de Descubrir (C17) ----------
+ * Pedido del usuario (01/12/2026): avance automático, información que se oculta sola, mantener
+ * presionado el centro para pausar y los costados para ver a 2×.
+ */
+
+/** La información se oculta a los 4 s de empezar cada video o de la última interacción. */
+export const OCULTAR_INFO_MS = 4000;
+/** Cuánto hay que mantener presionado para que cuente como «mantener» y no como toque. */
+export const MANTENER_MS = 250;
+/** Franja del borde izquierdo que no reacciona, para no pelear con el gesto de volver de iOS. */
+export const BORDE_VOLVER = 24;
+/** Velocidad al mantener presionado un costado. */
+export const VELOCIDAD_RAPIDA = 2;
+
+export type Zona = "izquierda" | "centro" | "derecha";
+
+/** Tercio de la pantalla donde se mantuvo presionado. */
+export function zonaDeToque(x: number, ancho: number): Zona {
+  if (ancho <= 0) return "centro";
+  if (x < ancho / 3) return "izquierda";
+  if (x > (ancho * 2) / 3) return "derecha";
+  return "centro";
+}
+
+export interface EstadoReproductor {
+  /** Pausa con el botón. */
+  pausado: boolean;
+  /** Mantiene presionado (centro o costado). */
+  presionado: boolean;
+  /** Hay una hoja abierta (Más, compartir…). */
+  hojaAbierta: boolean;
+  /** Lector de pantalla activo o «reducir movimiento» del sistema. */
+  accesible: boolean;
+}
+
+/** Al terminar un video, ¿se pasa solo al siguiente? */
+export function puedeAvanzar(e: EstadoReproductor): boolean {
+  return !e.pausado && !e.presionado && !e.hojaAbierta && !e.accesible;
+}
+
+/** ¿Corre la cuenta para ocultar la información? (En pausa, con hoja o en modo accesible, no). */
+export function puedeOcultarInfo(e: EstadoReproductor): boolean {
+  return !e.pausado && !e.hojaAbierta && !e.accesible;
+}
+
+/** El video avanza (y su barra) mientras está visible y no está en pausa ni presionado en el centro. */
+export function reproduce(activo: boolean, e: Pick<EstadoReproductor, "pausado" | "presionado">, zona: Zona | null): boolean {
+  if (!activo || e.pausado) return false;
+  return !(e.presionado && zona === "centro");
+}
+
+/** Velocidad efectiva: 2× solo mientras se mantiene un costado. */
+export function velocidadDe(presionado: boolean, zona: Zona | null): 1 | 2 {
+  return presionado && (zona === "izquierda" || zona === "derecha") ? VELOCIDAD_RAPIDA : 1;
 }

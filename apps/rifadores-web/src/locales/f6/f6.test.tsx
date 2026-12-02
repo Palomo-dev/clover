@@ -31,6 +31,7 @@ import { SorteoResultado } from './sorteo';
 import { LiquidacionRifa } from './liquidacion';
 import { EntregaPremio } from './entrega';
 import { HistorialCuenta } from './historial';
+import { SelloRifa } from './sello';
 
 function montar(nodo: ReactNode) {
   return render(<ProveedorDatos repo={crearRepositorioEjemplo()}>{nodo}</ProveedorDatos>);
@@ -134,11 +135,15 @@ describe('R15 · Sorteo y resultado', () => {
     expect(screen.getByText('La última cifra de la serie 123 y las cuatro cifras del número 5427: 3 y 5427 → 35427.')).toBeTruthy();
   });
 
-  it('ventas cerradas: cierre a las 20:00 y el botón de entrega deshabilitado', async () => {
+  it('ventas cerradas: el cierre se lee de la rifa (14/01/2027 · 23:00) y el botón de entrega deshabilitado', async () => {
     ruta.query = 'estado=cerradas';
     montar(<SorteoResultado />);
     await waitFor(() => expect(screen.getByText('Reporte previo al sorteo')).toBeTruthy());
-    expect(screen.getByText('15/01/2027 · 20:00')).toBeTruthy();
+    expect(screen.getByText('14/01/2027 · 23:00')).toBeTruthy();
+    expect(screen.queryByText(/horas antes/)).toBeNull();
+    const cierre = screen.getByRole('region', { name: 'Cierre de ventas' });
+    expect(cierre.textContent).toContain('Ventas cerradas el 14/01/2027 a las 23:00, el día hábil anterior al sorteo');
+    expect(cierre.textContent).toContain('No vendidos');
     expect((screen.getByRole('button', { name: 'Coordinar la entrega' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -385,3 +390,359 @@ describe('R18 · Historial y documentos con datos de la API', () => {
   });
 });
 
+// ---------------------------------------------------------------- Coljuegos 2025 (docs/coljuegos/PLAN.md, bloque a)
+
+/** Texto de un elemento (para frases partidas en varios `<span>`). */
+function conTexto(frase: string) {
+  return (_: string, el: Element | null) => el?.tagName === 'P' && (el.textContent ?? '').includes(frase);
+}
+
+describe('Coljuegos · R14 cierre de ventas leído de la rifa (A-01)', () => {
+  it('muestra el cierre de la rifa (14/01/2027 a las 23:00, el día hábil anterior al sorteo) y nada de «horas antes»', async () => {
+    montar(<PanelRifa />);
+    const escritorio = await tablero();
+    const cierre = within(escritorio).getByRole('region', { name: 'Cierre de ventas' });
+    expect(cierre.textContent).toContain('Las ventas cierran el 14/01/2027 a las 23:00, el día hábil anterior al sorteo. Después ya no se puede comprar.');
+    // La cuenta regresiva va hasta el cierre de la rifa: de 30/11/2026 09:41 a 14/01/2027 23:00.
+    expect(within(cierre).getByRole('timer').textContent).toMatch(/^45 días 13:(19:00|18:5\d)$/);
+    expect(document.body.textContent).not.toMatch(/horas antes del sorteo/);
+    // Los minutos de la reserva salen de las reglas.
+    expect(within(escritorio).getByRole('region', { name: 'Ventas en vivo' }).textContent).toContain('si no se paga en 10 minutos');
+  });
+
+  it('con la regla anterior y sin cierre en la rifa dice solo la regla, sin hora inventada ni cuenta regresiva', async () => {
+    const base = crearRepositorioEjemplo();
+    const rifa = await base.obtenerRifa('RF-00142');
+    const { cierreVentas: _sinCierre, ...sinCierre } = rifa;
+    montarCon(
+      comoApi({
+        obtenerRifa: async () => sinCierre,
+        obtenerReglas: async () => ({ ...REGLAS, cierreVentas: { regla: 'horas_antes', origen: 'supuesto' }, horasCierreAntesDelSorteo: 3 }),
+      }),
+      <PanelRifa />,
+    );
+    const escritorio = await tablero();
+    const cierre = within(escritorio).getByRole('region', { name: 'Cierre de ventas' });
+    expect(cierre.textContent).toContain('Las ventas cierran 3 horas antes del sorteo. Después ya no se puede comprar.');
+    expect(within(cierre).queryByRole('timer')).toBeNull();
+    expect(cierre.textContent).not.toMatch(/\d{2}:\d{2}/);
+  });
+
+  it('ventas cerradas: la leyenda dice Vendido, No vendido y Ganador, y el ganador va en verde', async () => {
+    ruta.query = 'estado=cerradas';
+    montar(<PanelRifa />);
+    const escritorio = await tablero();
+    expect(within(escritorio).getByRole('region', { name: 'Ventas cerradas' }).textContent).toContain('Las ventas se cerraron el 14/01/2027 a las 23:00, el día hábil anterior al sorteo.');
+    const mapaZona = within(escritorio).getByRole('region', { name: 'Mapa de números' });
+    const leyenda = within(mapaZona).getByRole('list', { name: 'Leyenda' });
+    const items = within(leyenda).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s*[\d.]+$/, ''));
+    expect(items).toEqual(['Vendido', 'No vendido', 'Ganador']);
+    expect(leyenda.textContent).not.toMatch(/Reservado|Disponible/);
+    await waitFor(() => expect(mapaZona.querySelectorAll('.w6-celda.g')).toHaveLength(1));
+    expect(within(mapaZona).getByRole('button', { name: 'Número 0427, ganador' })).toBeTruthy();
+    expect(within(mapaZona).getAllByRole('button', { name: /^Números \d{4} a \d{4}: \d+ vendidos, \d+ no vendidos$/ })).toHaveLength(10);
+  });
+});
+
+describe('Coljuegos · R15 resultado (A-10, A-20, A-02)', () => {
+  it('con el ganador no vendido dice «Próximo a reprogramar» y que el sorteo se reprograma', async () => {
+    montarCon(comoApi({ obtenerResultado: async () => ({ ...BASE_RESULTADO, vendido: false }) }), <SorteoResultado />);
+    const tarjeta = await screen.findByRole('region', { name: 'Número ganador no vendido' });
+    expect(within(tarjeta).getByText('Próximo a reprogramar')).toBeTruthy();
+    expect(tarjeta.textContent).toContain('no se vendió. El sorteo se reprograma con el operador y Clover te avisa la nueva fecha.');
+    // También en la etiqueta del título, en lugar de «Sorteada».
+    expect(screen.getAllByText('Próximo a reprogramar')).toHaveLength(2);
+    expect(screen.queryByText('Sorteada')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/se sortea de nuevo/);
+    // Sin ganador vendido, la leyenda no ofrece «Ganador».
+    const leyenda = within(screen.getByRole('region', { name: 'Mapa al cierre' })).getByRole('list', { name: 'Leyenda' });
+    expect(within(leyenda).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Vendido', 'No vendido']);
+  });
+
+  it('después del cierre el mapa usa «No vendido» y «Ganador» en la leyenda y en las celdas', async () => {
+    montar(<SorteoResultado />);
+    const mapa = await screen.findByRole('region', { name: 'Mapa al cierre' });
+    const leyenda = within(mapa).getByRole('list', { name: 'Leyenda' });
+    expect(within(leyenda).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Vendido', 'No vendido', 'Ganador']);
+    expect(mapa.textContent).not.toMatch(/Sin vender|sin vender/);
+    await waitFor(() => expect(within(mapa).getByLabelText('Número 0427, ganador')).toBeTruthy());
+    expect(within(mapa).getAllByLabelText(/^Número \d{4}, no vendido$/).length).toBeGreaterThan(0);
+  });
+
+  it('el plazo para reclamar sale de reglas.plazoReclamoPremio', async () => {
+    montar(<SorteoResultado />);
+    await screen.findByRole('region', { name: 'Boleto ganador' });
+    expect(screen.getAllByText(conTexto('Tiene 12 meses para reclamarlo.'))).toHaveLength(1);
+    // El plazo de entrega sale de reglas.plazoEntregaDias (30): 15/01/2027 + 30 días.
+    expect(screen.getAllByText(conTexto('Debes entregar el premio antes del 14/02/2027, 30 días después del sorteo.'))).toHaveLength(1);
+    cleanup();
+
+    montarCon(comoApi({ obtenerReglas: async () => ({ ...REGLAS, plazoReclamoPremio: { dias: 365, origen: 'ley' } }) }), <SorteoResultado />);
+    await screen.findByRole('region', { name: 'Boleto ganador' });
+    expect(screen.getAllByText(conTexto('Tiene 365 días para reclamarlo.'))).toHaveLength(1);
+    cleanup();
+
+    const { plazoReclamoPremio: _sinPlazo, ...sinPlazo } = REGLAS;
+    montarCon(comoApi({ obtenerReglas: async () => sinPlazo }), <SorteoResultado />);
+    await screen.findByRole('region', { name: 'Boleto ganador' });
+    expect(document.body.textContent).not.toMatch(/para reclamarlo/);
+  });
+});
+
+describe('Coljuegos · R16 entrega (A-13, A-19, A-02)', () => {
+  const NO_ES_PDF = 'Este archivo no es PDF. Sube un archivo PDF.';
+  const jpg = () => new File(['x'], 'acta.jpg', { type: 'image/jpeg' });
+
+  it('el acta y la declaración aceptan solo PDF y rechazan un .jpg', async () => {
+    montar(<EntregaPremio />);
+    await screen.findByRole('region', { name: 'Declaración jurada' });
+    const acta = screen.getByLabelText('Tarjeta de propiedad o trámite de matrícula a nombre de Laura', { selector: 'input' }) as HTMLInputElement;
+    const declaracion = screen.getByLabelText('Declaración jurada firmada', { selector: 'input' }) as HTMLInputElement;
+    expect(acta.getAttribute('accept')).toBe('application/pdf,.pdf');
+    expect(declaracion.getAttribute('accept')).toBe('application/pdf,.pdf');
+    // La ayuda antes de subir sale del paquete (`textoArchivosPermitidos`).
+    expect(screen.getAllByText('Solo PDF, hasta 10 MB.')).toHaveLength(2);
+    // Las fotos siguen como imagen.
+    expect((screen.getByLabelText('Foto del premio entregado', { selector: 'input' }) as HTMLInputElement).getAttribute('accept')).toBe('image/jpeg,image/png,image/webp');
+
+    fireEvent.change(declaracion, { target: { files: [jpg()] } });
+    expect(within(screen.getByRole('region', { name: 'Declaración jurada' })).getByRole('alert').textContent).toBe(NO_ES_PDF);
+    fireEvent.change(acta, { target: { files: [jpg()] } });
+    expect(within(screen.getByRole('region', { name: 'Acta de entrega' })).getByRole('alert').textContent).toBe(NO_ES_PDF);
+
+    // Un PDF sí entra.
+    fireEvent.change(declaracion, { target: { files: [new File(['%PDF'], 'declaracion.pdf', { type: 'application/pdf' })] } });
+    expect(within(screen.getByRole('region', { name: 'Declaración jurada' })).queryByRole('alert')).toBeNull();
+    expect(screen.getByText('declaracion.pdf')).toBeTruthy();
+  });
+
+  it('dice el plazo de la declaración jurada de reglas.plazoDeclaracionDiasHabiles', async () => {
+    montarCon(comoApi({ obtenerReglas: async () => ({ ...REGLAS, plazoDeclaracionDiasHabiles: 7 }) }), <EntregaPremio />);
+    const seccion = await screen.findByRole('region', { name: 'Declaración jurada' });
+    expect(seccion.textContent).toContain('Tienes 7 días hábiles después del acta para subir la declaración jurada en PDF.');
+    cleanup();
+
+    montar(<EntregaPremio />);
+    const ejemplo = await screen.findByRole('region', { name: 'Declaración jurada' });
+    expect(ejemplo.textContent).toContain('Tienes 5 días hábiles después del acta para subir la declaración jurada en PDF.');
+  });
+
+  it('la fecha límite de la entrega sale de reglas.plazoEntregaDias', async () => {
+    ruta.query = 'estado=pendiente';
+    montarCon(comoApi({ obtenerReglas: async () => ({ ...REGLAS, plazoEntregaDias: 20 }) }), <EntregaPremio />);
+    await screen.findByRole('form', { name: 'Datos de la entrega' });
+    expect(screen.getByText((_, el) => el?.classList.contains('cl-campo__ayuda') === true && el.textContent === 'Debe ser antes del 04/02/2027, 20 días después del sorteo.')).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------- transparencia del sorteo (diseno/sorteo)
+
+describe('TR2 · Día del sorteo con número aleatorio (Yamaha Tracer 9 GT 2027)', () => {
+  beforeEach(() => {
+    ruta.id = 'RF-00231';
+  });
+
+  it('TR2a: hoy a las 20:00, faltan 3 h 12 min desde la escena, los 5 pasos, el enlace y los 4.812 avisados', async () => {
+    montar(<SorteoResultado />);
+    expect(await screen.findByRole('heading', { name: 'Hoy a las 20:00' })).toBeTruthy();
+    expect(document.querySelector('.r6-meta')?.textContent).toBe('Faltan 3 h 12 min · número aleatorio en vivo');
+    const pasos = within(screen.getByRole('list', { name: 'Todo listo para el sorteo' })).getAllByRole('listitem');
+    expect(pasos.map((p) => p.querySelector('.cl-paso__titulo')?.textContent)).toEqual([
+      'Ventas cerradas',
+      'Boletería reportada a la autoridad',
+      'Lista de vendidos sellada',
+      'Prueba de transmisión',
+      'Sorteo en vivo',
+    ]);
+    // Estado legible, no solo el color de la marca.
+    expect(pasos[0]?.textContent).toContain('Hecho.');
+    expect(pasos[0]?.textContent).toContain('04/02/2027 · 20:00 · 71.904 de 100.000');
+    expect(pasos[3]?.textContent).toContain('Hoy 14:00 · canal alterno · sin fallas');
+    expect(pasos[4]?.getAttribute('aria-current')).toBe('step');
+    expect(pasos[4]?.textContent).toContain('En curso.');
+    expect(screen.getByText('sorteos.clover.co/RF-00231')).toBeTruthy();
+    expect(screen.getByText(/Ya avisamos a los 4\.812 compradores\./).textContent).toBe('También sale en YouTube y Facebook de Clover. Ya avisamos a los 4.812 compradores.');
+    // La franja no inventa una lotería para una rifa con número aleatorio.
+    expect(screen.getByRole('group', { name: 'Datos legales de la rifa' }).textContent).toContain('Número aleatorio en vivo');
+    expect(screen.getByRole('group', { name: 'Datos legales de la rifa' }).textContent).not.toContain('Lotería');
+    // «Ver la transmisión» no lleva a ninguna parte inventada y dice por qué.
+    const ver = screen.getByRole('button', { name: 'Ver la transmisión' });
+    expect((ver as HTMLButtonElement).disabled).toBe(true);
+    expect(ver.getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /número/i })).toBeNull();
+  });
+
+  it('TR2a: «Copiar» copia el enlace del sorteo y avisa', async () => {
+    const escribir = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribir }, configurable: true });
+    montar(<SorteoResultado />);
+    await screen.findByRole('heading', { name: 'Hoy a las 20:00' });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+    });
+    expect(escribir).toHaveBeenCalledWith('sorteos.clover.co/RF-00231');
+    await waitFor(() => expect(screen.getByText('Enlace copiado')).toBeTruthy());
+  });
+
+  it('TR2a con la API: cuenta desde el reloj real y no dice «Hoy» si el sorteo no es hoy', async () => {
+    montarCon(comoApi({}), <SorteoResultado />);
+    expect(await screen.findByRole('heading', { name: 'El 05/02/2027 a las 20:00' })).toBeTruthy();
+    expect(document.querySelector('.r6-meta')?.textContent).toMatch(/^Faltan \d+ días \d+ h · número aleatorio en vivo$/);
+  });
+
+  it('TR2c: en vivo con texto «En vivo», la audiencia por canal y el paso a paso', async () => {
+    ruta.query = 'estado=en-vivo';
+    montar(<SorteoResultado />);
+    const viendo = await screen.findByRole('region', { name: 'Quién lo está viendo' });
+    const filas = Array.from(viendo.querySelectorAll('dl > div')).map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
+    expect(filas).toEqual([
+      ['Clover (app y web)', '3.218'],
+      ['YouTube', '1.040'],
+      ['Facebook', '512'],
+    ]);
+    const video = screen.getByRole('group', { name: 'Transmisión del sorteo' });
+    expect(within(video).getByText('En vivo')).toBeTruthy();
+    expect(video.textContent).toContain('Lo están viendo 4.770 personas');
+    const pasos = within(screen.getByRole('list', { name: 'Paso a paso' })).getAllByRole('listitem');
+    expect(pasos.map((p) => p.textContent)).toEqual(['Número pedidoHecho.20:03:12', '2Esperando el número con su pruebaEn curso.', '3Boleto ganadorPendiente.']);
+  });
+
+  it('TR2d: boleto ganador 31508 vendido, con su prueba, y el paso a la entrega del premio', async () => {
+    ruta.query = 'estado=ganador';
+    montar(<SorteoResultado />);
+    const ganador = await screen.findByRole('region', { name: 'Boleto ganador' });
+    expect(within(ganador).getByText('31508')).toBeTruthy();
+    expect(within(ganador).getByText('Vendido')).toBeTruthy();
+    expect(screen.getByText('Ana P. · Bucaramanga')).toBeTruthy();
+    expect(screen.getByText('05/02/2027 · 20:04:41')).toBeTruthy();
+    expect(screen.getByText('0x7f3c…a9e1')).toBeTruthy();
+    expect(screen.getByText('No tienes que registrar nada')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ir a la entrega del premio' }).getAttribute('href')).toBe('/rifas/RF-00231/entrega');
+    expect(screen.queryByRole('button', { name: /número/i })).toBeNull();
+  });
+
+  it('TR2e: «Enviar la solicitud» manda la fecha y la hora editadas y muestra la confirmación', async () => {
+    ruta.query = 'estado=sin-vender';
+    const repo = crearRepositorioEjemplo();
+    const pedir = vi.spyOn(repo, 'pedirReprogramacion');
+    montarCon(repo, <SorteoResultado />);
+    const numero = await screen.findByRole('region', { name: 'Número sorteado' });
+    expect(within(numero).getByText('86203')).toBeTruthy();
+    expect(within(numero).getByText('Sin vender · próximo a reprogramar')).toBeTruthy();
+    expect(screen.getByText(/\(DUDAS D-22\)/)).toBeTruthy();
+    const fecha = screen.getByLabelText('Nueva fecha propuesta') as HTMLInputElement;
+    const hora = screen.getByLabelText('Hora') as HTMLInputElement;
+    expect([fecha.value, hora.value]).toEqual(['12/02/2027', '20:00']);
+
+    // Una fecha que no existe no se envía.
+    fireEvent.change(fecha, { target: { value: '31/02/2027' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar la solicitud' }));
+    });
+    expect(pedir).not.toHaveBeenCalled();
+    expect(fecha.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(fecha, { target: { value: '19/02/2027' } });
+    fireEvent.change(hora, { target: { value: '19:00' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar la solicitud' }));
+    });
+    expect(pedir).toHaveBeenCalledWith('RF-00231', { fecha: '2027-02-19', hora: '19:00' });
+    await waitFor(() => expect(screen.getByText('Solicitud enviada')).toBeTruthy());
+    expect(screen.getByText('Solicitud enviada').parentElement?.textContent).toContain('Pediste el 19/02/2027 a las 19:00.');
+    expect(screen.queryByRole('button', { name: 'Enviar la solicitud' })).toBeNull();
+  });
+});
+
+describe('R15 con lotería sigue igual', () => {
+  it('RF-00142 (lotería) muestra el resultado de la lotería y nada del día del sorteo con número aleatorio', async () => {
+    montar(<SorteoResultado />);
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Boleto ganador' })).toBeTruthy());
+    expect(screen.getByText('Sorteo y resultado')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Evidencia oficial' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Datos legales de la rifa' }).textContent).toContain('Lotería de Medellín');
+    expect(screen.queryByText('Todo listo para el sorteo')).toBeNull();
+    expect(screen.queryByText('No tienes que registrar nada')).toBeNull();
+  });
+});
+
+describe('TR3 · Sello de los boletos de la rifa', () => {
+  it('TR3a: 634 de 640 sellados con su barra, las cifras y el CSV como archivo', async () => {
+    const repo = crearRepositorioEjemplo();
+    const reporte = vi.spyOn(repo, 'reporteSellos');
+    const crear = vi.fn(() => 'blob:sellos');
+    const soltar = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: crear, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: soltar, configurable: true });
+    const descargas: string[] = [];
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      descargas.push(`${this.download}|${this.getAttribute('href')}`);
+    });
+    montarCon(repo, <SelloRifa />);
+    expect(await screen.findByRole('heading', { name: 'Tus 640 boletos vendidos tienen huella' })).toBeTruthy();
+    expect(screen.getByText('Mis rifas / Moto Yamaha MT-03 2027 / Sello')).toBeTruthy();
+    const barra = screen.getByRole('progressbar', { name: 'Boletos sellados' });
+    expect([barra.getAttribute('aria-valuenow'), barra.getAttribute('aria-valuemin'), barra.getAttribute('aria-valuemax')]).toEqual(['634', '0', '640']);
+    expect(barra.getAttribute('aria-valuetext')).toBe('634 de 640 boletos sellados');
+    const filas = Array.from(document.querySelectorAll('.r6-datos > div')).map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
+    expect(filas).toEqual([
+      ['Sellados', '634'],
+      ['Sellando (normal, unas horas)', '6'],
+      ['Con sello demorado', '0'],
+      ['Último sello', '30/11/2026 · 23:58'],
+    ]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Descargar el reporte de sellos (CSV)' }));
+    });
+    await waitFor(() => expect(descargas).toEqual(['sellos-RF-00142.csv|blob:sellos']));
+    expect(reporte).toHaveBeenCalledWith('RF-00142');
+    const blob = (crear.mock.calls[0] as unknown as [Blob])[0];
+    expect(blob.type).toBe('text/csv;charset=utf-8');
+    const csv = await new Promise<string>((listo) => {
+      const lector = new FileReader();
+      lector.onload = () => listo(String(lector.result));
+      lector.readAsText(blob);
+    });
+    expect(csv.split('\n')[0]).toBe('numero,huella,estado,registro,fecha');
+    expect(csv.trim().split('\n')).toHaveLength(641);
+    clic.mockRestore();
+  });
+
+  it('TR3a: «Compartir el verificador» copia su enlace y avisa', async () => {
+    const escribir = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribir }, configurable: true });
+    montar(<SelloRifa />);
+    await screen.findByRole('heading', { name: 'Tus 640 boletos vendidos tienen huella' });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Compartir el verificador' }));
+    });
+    expect(escribir).toHaveBeenCalledWith('clover.co/verificar');
+    await waitFor(() => expect(screen.getByText('Enlace copiado')).toBeTruthy());
+  });
+
+  it('TR3b: con demorados, el aviso y el 0611 y el 0612 en su intento 3 de 6', async () => {
+    ruta.query = 'estado=demorados';
+    montar(<SelloRifa />);
+    expect(await screen.findByText('2 boletos con sello demorado')).toBeTruthy();
+    const lista = screen.getByRole('list', { name: 'Demorados' });
+    const filas = within(lista).getAllByRole('listitem').map((li) => li.textContent);
+    expect(filas).toEqual(['Boleto 0611Intento 3 de 6El próximo a las 02:10', 'Boleto 0612Intento 3 de 6El próximo a las 02:10']);
+    expect(screen.getByText('Si en 24 horas siguen sin sello, los revisa el equipo de Clover y te avisamos. El sorteo no se mueve por esto.')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('sin datos del sello (API, cuenta no sembrada) muestra un estado vacío honesto', async () => {
+    montarCon(comoApi({ obtenerSello: async () => null }), <SelloRifa />);
+    expect(await screen.findByText('Todavía no hay datos del sello')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Descargar el reporte de sellos (CSV)' })).toBeNull();
+  });
+
+  it('R14 tiene un acceso «Sello de tus boletos» con 634 de 640 sellados', async () => {
+    montar(<PanelRifa />);
+    const escritorio = await tablero();
+    const acceso = await within(escritorio).findByRole('link', { name: /Sello de tus boletos/ });
+    expect(acceso.textContent).toContain('634 de 640 sellados');
+    expect(acceso.getAttribute('href')).toBe('/rifas/RF-00142/sello');
+  });
+});

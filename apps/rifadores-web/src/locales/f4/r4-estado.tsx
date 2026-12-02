@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { formatearFecha, sumarDias, type EstadoVerificacion, type Rifador, type Verificacion } from '@clover/datos-rifadores';
+import { formatearFecha, sumarDias, type EstadoVerificacion, type ReglasRifa, type Rifador, type Verificacion } from '@clover/datos-rifadores';
 import { useDatos } from '@/datos/proveedor';
 import { Dialogo } from '@/locales/dialogo';
 import { Cargando, ErrorCarga } from '@/locales/estados';
@@ -15,6 +15,7 @@ import { Icono } from '@/locales/icono';
 import { MarcoEntrada } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { BarraAlta, BotonBarra, MarcaAlta, fechaHora, sumarMinutos } from './comun';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 /** Catálogo de motivos de rechazo de rifa/f4.md §R4 (mismo texto del panel A3). */
 export const MOTIVOS = [
@@ -82,7 +83,7 @@ function Filas({ items }: { items: { icono: string; texto: ReactNode }[] }) {
     <ul className="w4-filas">
       {items.map((f, i) => (
         <li key={i}>
-          <Icono nombre={f.icono} tamano={20} />
+          {f.icono === 'insignia' ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre={f.icono} tamano={20} />}
           <span>{f.texto}</span>
         </li>
       ))}
@@ -90,7 +91,7 @@ function Filas({ items }: { items: { icono: string; texto: ReactNode }[] }) {
   );
 }
 
-function Estado({ v, variante, rifador, real }: { v: Verificacion; variante: Variante; rifador: Rifador; real: boolean }) {
+function Estado({ v, variante, rifador, real, reglas }: { v: Verificacion; variante: Variante; rifador: Rifador; real: boolean; reglas: ReglasRifa }) {
   const router = useRouter();
   const [avisarCorreo, setAvisarCorreo] = useState(false);
   const [permiso, setPermiso] = useState(false);
@@ -128,8 +129,8 @@ function Estado({ v, variante, rifador, real }: { v: Verificacion; variante: Var
 
   if (variante === 'Aprobada') {
     caja = (
-      <span className="cl-icono-caja cl-icono-caja--verde w4-estado-caja">
-        <Icono nombre="verificado" />
+      <span className="w4-estado-caja r4-caja-insignia">
+        <InsigniaVerificado tamano={40} decorativo />
       </span>
     );
     etiqueta = (
@@ -154,7 +155,7 @@ function Estado({ v, variante, rifador, real }: { v: Verificacion; variante: Var
         <Filas
           items={[
             { icono: 'banco', texto: 'Registra la cuenta donde te enviamos el dinero.' },
-            { icono: 'verificado', texto: 'Tu perfil muestra la insignia de rifador verificado. La pone Clover; no se edita.' },
+            { icono: 'insignia', texto: 'Tu perfil muestra la insignia de rifador verificado. La pone Clover; no se edita.' },
           ]}
         />
       </div>
@@ -169,11 +170,14 @@ function Estado({ v, variante, rifador, real }: { v: Verificacion; variante: Var
   } else if (enRevision) {
     const video = variante === 'videollamada';
     // La fecha límite la calcula la API (días hábiles, festivos y hora límite de los parámetros). Solo la
-    // fuente de ejemplo, que no la trae, usa la cuenta de la escena.
+    // fuente de ejemplo, que no la trae, la arma con los mismos parámetros (sin escribir plazos a mano).
     const estimada = v.respuestaEstimada?.en;
+    const dias = video ? reglas.verificacionVideollamadaDiasHabiles : reglas.verificacionDiasHabiles;
     const limite = estimada
       ? `${formatearFecha(estimada.slice(0, 10))} · ${estimada.slice(11, 16)}`
-      : `${formatearFecha(sumarDias(v.enviada.slice(0, 10), video ? 3 : 2))} · 18:00`;
+      : dias !== undefined
+        ? `${formatearFecha(sumarDias(v.enviada.slice(0, 10), dias))}${reglas.verificacionHoraLimite ? ` · ${reglas.verificacionHoraLimite}` : ''}`
+        : '—';
     caja = (
       <span className="cl-icono-caja w4-estado-caja">
         <Icono nombre="reloj" />
@@ -203,9 +207,15 @@ function Estado({ v, variante, rifador, real }: { v: Verificacion; variante: Var
           <p className="w4-dato20">{limite}</p>
           <p className="w4-pie cl-texto-2">
             {video ? (
-              <>
-                Hasta <span className="w4-n">3</span> días hábiles.
-              </>
+              reglas.verificacionVideollamadaDiasHabiles !== undefined ? (
+                <>
+                  Hasta <span className="w4-n">{reglas.verificacionVideollamadaDiasHabiles}</span> días hábiles.
+                </>
+              ) : (
+                v.respuestaEstimada?.pie ?? null
+              )
+            ) : v.respuestaEstimada?.pie ? (
+              v.respuestaEstimada.pie
             ) : (
               <>
                 Normalmente es en menos de <span className="w4-n">1</span> día hábil. Te avisamos por correo y aquí.
@@ -333,8 +343,8 @@ export function EstadoVerificacion() {
   const router = useRouter();
   const variante = useVariante();
   const datos = useDatos(async (r) => {
-    const [verificacion, rifador] = await Promise.all([r.obtenerVerificacion(), r.obtenerRifador()]);
-    return { verificacion, rifador };
+    const [verificacion, rifador, reglas] = await Promise.all([r.obtenerVerificacion(), r.obtenerRifador(), r.obtenerReglas()]);
+    return { verificacion, rifador, reglas };
   }, []);
 
   const forzada = VARIANTES[variante];
@@ -346,7 +356,7 @@ export function EstadoVerificacion() {
   else if (datos.estado === 'error' || !datos.datos.verificacion || !estado) {
     contenido = <ErrorCarga titulo="No pudimos traer el estado de tu verificación." texto="" reintentar={datos.recargar} />;
   } else {
-    contenido = <Estado key={variante} v={datos.datos.verificacion} variante={estado} rifador={datos.datos.rifador} real={!forzada} />;
+    contenido = <Estado key={variante} v={datos.datos.verificacion} variante={estado} rifador={datos.datos.rifador} real={!forzada} reglas={datos.datos.reglas} />;
   }
 
   return (

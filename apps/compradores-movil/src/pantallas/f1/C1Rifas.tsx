@@ -11,6 +11,7 @@ import { useApp } from "@/estado/app";
 import { Aviso, Boton, BotonIcono, Chip, Esqueleto, Estado, FilaChips, Hoja, Icono, LineaResponsable, Pantalla, Texto, useTema } from "@/locales";
 import { color, esquina, espacio, estilosTexto, margen, radio } from "@/tema";
 import { BarraVentas, DatosClave, OpcionUnica, SelloLinea } from "./comun/piezas";
+import { InsigniaVerificado } from "@clover/ui-movil";
 
 type Orden = "para_ti" | "sorteo_cercano" | "precio_menor" | "recientes";
 const ORDENES: { valor: Orden; texto: string; repo: NonNullable<FiltroRifas["orden"]> }[] = [
@@ -328,7 +329,7 @@ function TarjetaRifa({ rifa, rifador, guardada, onGuardar }: { rifa: Rifa; rifad
               <Texto nivel="pie" tono="2">
                 {rifador?.nombre ?? ""}
               </Texto>
-              {rifador?.verificado ? <Icono nombre="verificado" tamano={16} color={tema.texto} etiqueta="Verificado" /> : null}
+              {rifador?.verificado ? <InsigniaVerificado tamano={16} /> : null}
             </View>
           </View>
           <DatosClave rifa={rifa} />

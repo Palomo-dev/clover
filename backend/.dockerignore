@@ -1,0 +1,45 @@
+# Solo entra a la imagen lo necesario para correr la API (Dockerfile copia app, alembic, scripts y alembic.ini).
+# Nunca secretos, bases, registros, archivos subidos ni entornos virtuales.
+
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secretos y entornos
+.env
+.env.*
+*.env
+!*.env.example
+credenciales-ensayo*.env
+
+# Datos locales
+almacen/
+*.log
+*.err.log
+*.sqlite
+*.db
+
+# Desarrollo y pruebas
+tests/
+docker/
+docker-compose*.yml
+requirements-dev.txt
+README.md
+**/INTEGRAR.md
+**/ENTREGA.md
+**/PLAN.md
+**/*.md
+
+# Herramientas
+.git/
+.gitignore
+.idea/
+.vscode/
+Dockerfile
+.dockerignore

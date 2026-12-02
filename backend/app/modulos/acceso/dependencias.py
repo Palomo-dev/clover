@@ -1,8 +1,12 @@
 """Dependencias de FastAPI para autenticación, roles y permisos.
 
 usuario_actual                    -> Usuario (401 si no hay sesión válida; `detalles.motivo = "inactividad"`
-                                     si la sesión del panel se cerró por inactividad)
-usuario_opcional                  -> Usuario | None
+                                     si la sesión del panel se cerró por inactividad; 403
+                                     CUENTA_BLOQUEADA_POR_REVISION si la cuenta tiene un bloqueo vigente de A9,
+                                     y 403 CUENTA_EXPULSADA si tiene una expulsión aprobada en A15)
+usuario_opcional                  -> Usuario | None (una cuenta bloqueada o expulsada cuenta como visitante)
+usuario_para_apelar               -> como usuario_actual, pero la sesión de una cuenta expulsada SÍ sirve: solo para
+                                     ver la sanción propia y apelarla (`/cuenta/sanciones…`, A15)
 requiere_permiso(*p, lectura=F)   -> dependencia que devuelve el Usuario si tiene UNO de los permisos (matriz
                                      de A11 en `permisos_rol`). Rutas que cambian algo: el fiscalizador recibe
                                      403 SOLO_LECTURA. Rutas de lectura (`lectura=True`): `fiscalizacion.ver`
@@ -46,7 +50,8 @@ def token_actual(authorization: str | None = Header(default=None)) -> str | None
 @dataclass(frozen=True)
 class ContextoSesion:
     usuario: Usuario | None
-    motivo: str | None  # por qué no hay sesión válida: «inactividad», «vencida» o None
+    motivo: str | None  # por qué no hay sesión válida: «inactividad», «vencida», «reemplazada», «bloqueada»,
+    # «expulsada» o None
 
 
 def contexto_sesion(
@@ -72,10 +77,33 @@ def usuario_actual(ctx: ContextoSesion = Depends(contexto_sesion)) -> Usuario:
                 401,
                 detalles={"motivo": "inactividad"},
             )
+        if ctx.motivo == "reemplazada":
+            raise ErrorClover(
+                "SESION_REEMPLAZADA",
+                "Abriste Clover en otro dispositivo y cerramos esta sesión. Ingresa de nuevo para seguir aquí.",
+                401,
+                detalles={"motivo": "reemplazada"},
+            )
+        if ctx.motivo == "bloqueada":
+            # Bloqueo de A9 (soporte_control): la sesión sigue abierta pero no sirve mientras dure.
+            raise servicio.error_cuenta_bloqueada()
+        if ctx.motivo == "expulsada":
+            # Expulsión aprobada en A15 (social_mensajes): la cuenta está cerrada. Ver y apelar la sanción va por
+            # `usuario_para_apelar`.
+            raise servicio.error_cuenta_expulsada()
         if ctx.motivo:
             raise ErrorClover("NO_AUTENTICADO", "Ingresa de nuevo para seguir.", 401, detalles={"motivo": ctx.motivo})
         raise NoAutenticado()
     return ctx.usuario
+
+
+def usuario_para_apelar(authorization: str | None = Header(default=None), db: Session = Depends(obtener_db)) -> Usuario:
+    """Única excepción a «la sesión de una cuenta expulsada no sirve»: ver la sanción propia y apelarla (A15)."""
+    token = _token(authorization)
+    if not token:
+        raise NoAutenticado()
+    usuario, motivo = servicio.sesion_por_token(db, token, permitir_expulsada=True)
+    return usuario_actual(ContextoSesion(usuario, motivo))
 
 
 def requiere_permiso(*permisos_pedidos: str, lectura: bool = False) -> Callable[..., Usuario]:

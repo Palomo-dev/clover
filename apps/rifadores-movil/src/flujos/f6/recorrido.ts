@@ -1,7 +1,8 @@
 /**
  * Recorrido del flujo 6 · Vender y cerrar (R14 a R18): cada estado dibujado con su ruta.
  * Los códigos con letra son las mesas de `diseno/rifa/p/R14.html` … `R18.html`; los que
- * terminan en «+» son estados de la especificación (f6.md) que no tienen mesa propia.
+ * terminan en «+» son estados de la especificación (f6.md) que no tienen mesa propia. TR2 y TR3 son
+ * las mesas de `diseno/sorteo/p/TR2*.html` y `TR3*.html` (día del sorteo con número aleatorio y sello).
  */
 export const RECORRIDO_F6: { codigo: string; nombre: string; ruta: string }[] = [
   { codigo: "Mis rifas", nombre: "Mis rifas · Lista por estado", ruta: "/mis-rifas" },
@@ -22,6 +23,21 @@ export const RECORRIDO_F6: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R14+", nombre: "Panel de la rifa · Ventas cerradas", ruta: "/rifa/RF-00142/panel?variante=cerradas" },
   { codigo: "R14+", nombre: "Panel de la rifa · Solo lectura (liquidada)", ruta: "/rifa/RF-00142/panel?variante=solo-lectura" },
   { codigo: "R14+", nombre: "Panel de la rifa · 100.000 boletos (mapa por niveles)", ruta: "/rifa/RF-00150/panel?seccion=mapa" },
+
+  { codigo: "TR+", nombre: "Panel de la rifa · Sorteo con número aleatorio (entrada a TR2)", ruta: "/rifa/RF-00231/panel" },
+  { codigo: "TR+", nombre: "Mis rifas · Con la rifa de número aleatorio", ruta: "/mis-rifas?variante=aleatorio" },
+  { codigo: "TR2a", nombre: "Día del sorteo · Antes (Clover transmite)", ruta: "/rifa/RF-00231/sorteo?variante=preparacion" },
+  { codigo: "TR2c", nombre: "Día del sorteo · En vivo", ruta: "/rifa/RF-00231/sorteo?variante=en-vivo" },
+  { codigo: "TR2d", nombre: "Día del sorteo · Hay ganador", ruta: "/rifa/RF-00231/sorteo?variante=ganador" },
+  { codigo: "TR2e", nombre: "Día del sorteo · Boleto sin vender, pedir reprogramación", ruta: "/rifa/RF-00231/sorteo?variante=sin-vender" },
+  { codigo: "TR2+", nombre: "Día del sorteo · Solicitud de reprogramación enviada", ruta: "/rifa/RF-00231/sorteo?variante=sin-vender-enviada" },
+  { codigo: "TR2+", nombre: "Día del sorteo · Con los datos del repositorio", ruta: "/rifa/RF-00231/sorteo" },
+  { codigo: "TR2+", nombre: "Día del sorteo · Cargando", ruta: "/rifa/RF-00231/sorteo?variante=cargando" },
+  { codigo: "TR2+", nombre: "Día del sorteo · Sin conexión", ruta: "/rifa/RF-00231/sorteo?variante=error" },
+  { codigo: "TR3a", nombre: "Sello de tus boletos · Normal", ruta: "/rifa/RF-00142/sello" },
+  { codigo: "TR3b", nombre: "Sello de tus boletos · Con sellos demorados", ruta: "/rifa/RF-00142/sello?variante=demorados" },
+  { codigo: "TR3+", nombre: "Sello de tus boletos · Cargando", ruta: "/rifa/RF-00142/sello?variante=cargando" },
+  { codigo: "TR3+", nombre: "Sello de tus boletos · Sin conexión", ruta: "/rifa/RF-00142/sello?variante=error" },
 
   { codigo: "R15a", nombre: "Sorteo y resultado · Ventas cerradas", ruta: "/rifa/RF-00142/sorteo?variante=cerradas" },
   { codigo: "R15b", nombre: "Sorteo y resultado · Reporte previo", ruta: "/rifa/RF-00142/sorteo?variante=cerradas&seccion=reporte" },

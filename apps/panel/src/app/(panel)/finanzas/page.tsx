@@ -11,6 +11,7 @@ import {
   AvisoCola, CabeceraFinanzas, ColaConciliacion, ColaContracargos, ColaDerechos, ColaDesembolsos, ColaDevoluciones,
   HerramientasCola, idDesembolso, PestanasFinanzas, PieCola,
 } from "@/locales/dinero/a7/cola";
+import { cargosDerechos } from "@/locales/dinero/a7/cargos";
 import { Comisiones } from "@/locales/dinero/a7/comisiones";
 import {
   DetalleConciliacionVista, DetalleContracargoVista, DetalleDerechosVista, DetalleDesembolsoVista, DetalleDevolucionVista,
@@ -162,9 +163,9 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
     case "derechos": {
       tabla = <ColaDerechos filas={cola.filas.elementos} elegido={id} href={href} />;
       if (id) {
-        const r = await repo.detalleDerechos(token, id as IdRifa);
+        const [r, parametros] = await Promise.all([repo.detalleDerechos(token, id as IdRifa), repo.parametros()]);
         if (r.ok) {
-          detalle = <DetalleDerechosVista d={r.valor} c={c} />;
+          detalle = <DetalleDerechosVista d={r.valor} c={c} cargos={cargosDerechos(parametros, r.valor.valor)} />;
           dialogos = <DialogosDerechos d={r.valor} c={c} volver={volver} {...(accion ? { accion } : {})} />;
         } else detalle = noEncontrado(r);
       }

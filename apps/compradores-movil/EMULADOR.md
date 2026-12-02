@@ -49,3 +49,18 @@ adb exec-out screencap -p > captura.png
 ```
 
 (En Git Bash usa `adb exec-out screencap -p > captura.png` igual; en PowerShell 5.1 el `>` cambia la codificación: mejor `adb shell screencap -p /sdcard/c.png; adb pull /sdcard/c.png`.)
+
+## Actualización 01/12/2026
+
+- **Puertos en uso:**
+  - 8201: Metro de compradores en modo API, de la sesión directora.
+  - 8301: Metro con datos de ejemplo para el iPhone del usuario, también de la directora.
+  - 8202: rifadores.
+  - 8203: Metro de compradores de esta sesión, con datos de ejemplo y vigilancia de archivos; es el que tiene abierto ahora el emulador (`exp://127.0.0.1:8203`).
+  - Antes de abrir uno, `adb reverse tcp:<puerto> tcp:<puerto>`.
+- **Metro tiene que vigilar archivos.** Con `CI=1`, o si sale «Failed to start watch mode», ve los cambios pero no los archivos nuevos, y la app termina en pantalla roja con «Unable to resolve module …». Reinícialo sin `CI=1`. Antes de abrir la app, comprueba el paquete con:
+  `curl "http://localhost:<puerto>/node_modules/expo-router/entry.bundle?platform=android&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=app&unstable_transformProfile=hermes-stable"`.
+  Si responde 500, trae el error en JSON.
+- **API desde el emulador:** la app cambia sola `localhost` por `10.0.2.2` en Android. En un celular físico hay que poner la IP del equipo en `EXPO_PUBLIC_API_URL`.
+- **Equipo cargado:** con la CPU al 99 %, Expo Go puede tardar más de 30 s por navegación o dar «isn't responding». Para recorrer pantallas usa `herramientas/recorrido-android.sh`, que espera a que la pantalla cambie antes de capturar.
+- **Arranque:** el emulador queda abierto; no lo cierres al terminar.

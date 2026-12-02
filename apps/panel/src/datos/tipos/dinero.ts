@@ -14,7 +14,7 @@
  * - Fiscalización (A12) solo lee y exporta; cualquier escritura devuelve `solo_lectura`.
  */
 import type {
-  Actor, Aprobacion, CantidadBoletos, ClavePersona, DobleAprobacion, Etiqueta, EstadoRifa, EventoHistorial,
+  AccionDobleAprobacion, Actor, Aprobacion, CantidadBoletos, ClavePersona, DobleAprobacion, Etiqueta, EstadoRifa, EventoHistorial,
   Fecha, FechaHora, FiltroCola, IdCaso, IdMovimiento, IdRifa, IdUsuario, Loteria, Motivo, OpcionMotivo, Pagina,
   Pesos, Resultado, Riesgo, Rol, Sugerencia, TamanoRifa,
 } from "./comun";
@@ -90,6 +90,59 @@ export interface DatoEtiquetado {
   enlace?: { texto: string; ruta: string };
 }
 
+// ═════════════════════════════ A-05 · Datos del comprador (Coljuegos) ═════════════════════════════
+
+export type TipoDocumento = "cc" | "ce" | "ppt" | "pep" | "pasaporte";
+export const TEXTO_TIPO_DOCUMENTO: Record<TipoDocumento, string> = {
+  cc: "Cédula de ciudadanía", ce: "Cédula de extranjería", ppt: "Permiso por protección temporal",
+  pep: "Permiso especial de permanencia", pasaporte: "Pasaporte",
+};
+
+/** Género «el registrado en el documento» (lista cerrada). */
+export type GeneroDocumento = "femenino" | "masculino" | "no_binario";
+export const TEXTO_GENERO: Record<GeneroDocumento, string> = { femenino: "Femenino", masculino: "Masculino", no_binario: "No binario" };
+
+/**
+ * Registro del jugador con los campos de la norma (A-05, RQ-105, RQ-207, RQ-254), como
+ * lo ve el panel: el documento solo con sus 4 últimos dígitos y la dirección nunca se
+ * muestra (solo si está registrada). Los lugares van por nombre mientras llega el
+ * catálogo DIVIPOLA del DANE.
+ */
+export interface DatosComprador {
+  primerNombre: string;
+  segundoNombre?: string;
+  primerApellido: string;
+  segundoApellido?: string;
+  genero?: GeneroDocumento;
+  fechaNacimiento?: Fecha;
+  lugarNacimiento?: string;
+  tipoDocumento: TipoDocumento;
+  /** «•••• 4821»: nunca más de 4 dígitos. */
+  documento: string;
+  fechaExpedicion?: Fecha;
+  lugarExpedicion?: string;
+  /** Residencia (municipio y departamento). */
+  municipio?: string;
+  departamento?: string;
+  /** La dirección es sensible: el panel solo sabe si está registrada. */
+  direccionRegistrada: boolean;
+  datosActualizados?: FechaHora;
+}
+
+// ═════════════════════════════ A-10 · Estados de los números (Coljuegos) ═════════════════════════════
+
+/** Estados de los números con el vocabulario de la norma (RQ-100) y su código A, D, R, V, N, G. */
+export type EstadoNumero = "autorizado" | "disponible" | "reservado" | "vendido" | "no_vendido" | "ganador";
+export const ESTADO_NUMERO: Record<EstadoNumero, { codigo: "A" | "D" | "R" | "V" | "N" | "G"; texto: string }> = {
+  autorizado: { codigo: "A", texto: "Autorizada" },
+  disponible: { codigo: "D", texto: "Disponible" },
+  reservado: { codigo: "R", texto: "Reservada" },
+  vendido: { codigo: "V", texto: "Vendida" },
+  no_vendido: { codigo: "N", texto: "No vendida" },
+  ganador: { codigo: "G", texto: "Ganadora" },
+};
+export const ORDEN_ESTADO_NUMERO: EstadoNumero[] = ["autorizado", "disponible", "reservado", "vendido", "no_vendido", "ganador"];
+
 // ═════════════════════════════ Motivos predefinidos (g2 §7 de cada pantalla) ═════════════════════════════
 
 export type ListaMotivosDinero =
@@ -98,7 +151,7 @@ export type ListaMotivosDinero =
   | "pedir_correccion" | "caso_incumplimiento"
   | "abrir_caso" | "retener_devolucion"
   | "bloquear_cuenta" | "levantar_bloqueo_cuenta" | "descartar_alerta" | "cerrar_sin_accion" | "levantar_bloqueo_chat"
-  | "configuracion";
+  | "configuracion" | "suspender_ventas" | "revision_lote";
 
 /** Código de la opción «Otro motivo» en todas las listas. */
 export const OTRO_MOTIVO = "otro";
@@ -214,6 +267,19 @@ export const MOTIVOS_DINERO: Record<ListaMotivosDinero, OpcionMotivo[]> = {
     { codigo: "dato_autorizado", texto: "Dato autorizado por Clover" },
     { codigo: OTRO_MOTIVO, texto: "Otro motivo" },
   ],
+  revision_lote: [
+    { codigo: "calendarios_caidos", texto: "Los calendarios no responden" },
+    { codigo: "datos_lote", texto: "Revisar los datos del lote" },
+    { codigo: "aviso_autoridad", texto: "Hay que avisar a la autoridad" },
+    { codigo: OTRO_MOTIVO, texto: "Otro motivo" },
+  ],
+  suspender_ventas: [
+    { codigo: "orden_autoridad", texto: "Orden de la autoridad" },
+    { codigo: "falla_operador", texto: "Falla del sistema del operador" },
+    { codigo: "falla_pasarela", texto: "Falla de la pasarela de pagos" },
+    { codigo: "incidente_seguridad", texto: "Incidente de seguridad" },
+    { codigo: OTRO_MOTIVO, texto: "Otro motivo" },
+  ],
   configuracion: [
     { codigo: "norma_autoridad", texto: "Cambio de norma o instrucción de la autoridad" },
     { codigo: "tarifa_proveedor", texto: "Cambio de tarifa del proveedor" },
@@ -276,6 +342,32 @@ export interface DerechosPagados {
   pagados?: Fecha;
   movimiento?: IdMovimiento;
   girados?: Fecha;
+  /** A-21: gastos de administración e impuesto de timbre sobre los derechos (opcional mientras la API no lo trae). */
+  cargos?: CargosDerechos;
+}
+
+/**
+ * A-21 (RQ-094, RQ-127): cargos que se liquidan sobre los derechos de explotación, con
+ * los porcentajes de `repo.parametros()` (`gastos_administracion_pb`, `timbre_pb`,
+ * `timbre_umbral_uvt`). El timbre aplica solo si los derechos superan el umbral en UVT;
+ * el valor de la UVT lo da el contador (`uvt_valor`): si no está, el timbre queda pendiente.
+ */
+export interface CargosDerechos {
+  gastosAdministracion: { pb: number; texto?: string; valor: Pesos };
+  timbre: {
+    pb: number;
+    texto?: string;
+    umbralUvt: number;
+    /** Valor de la UVT del año, si el contador ya lo dio. */
+    uvt?: Pesos;
+    /** Umbral en pesos (umbralUvt × uvt), si hay UVT. */
+    umbral?: Pesos;
+    estado: "aplica" | "no_aplica" | "pendiente_uvt";
+    /** Solo cuando aplica. */
+    valor?: Pesos;
+  };
+  /** Derechos + gastos + timbre (sin timbre mientras esté pendiente). */
+  total: Pesos;
 }
 
 /** Liquidación de una rifa (g2 §0.5): una sola fórmula para A7 y A12. */
@@ -300,7 +392,8 @@ export interface Liquidacion {
 
 // ── Desembolsos ──
 
-export type EstadoDesembolso = "retenido" | "por_pedir" | "por_aprobar" | "aprobacion_1" | "pagado";
+/** `en_transferencia` y `devuelto_banco` los da la API (módulo «dinero y entrega»): orden al banco enviada y pago rechazado por el banco. */
+export type EstadoDesembolso = "retenido" | "por_pedir" | "por_aprobar" | "aprobacion_1" | "pagado" | "en_transferencia" | "devuelto_banco";
 
 export const ETIQUETA_DESEMBOLSO: Record<EstadoDesembolso, Etiqueta> = {
   retenido: { texto: "Retenido", tono: "neutra" },
@@ -308,6 +401,8 @@ export const ETIQUETA_DESEMBOLSO: Record<EstadoDesembolso, Etiqueta> = {
   por_aprobar: { texto: "Por aprobar", tono: "pendiente" },
   aprobacion_1: { texto: "Aprobación 1 de 2", tono: "pendiente" },
   pagado: { texto: "Pagado", tono: "neutra" },
+  en_transferencia: { texto: "En transferencia", tono: "pendiente" },
+  devuelto_banco: { texto: "Devuelto por el banco", tono: "alerta" },
 };
 
 /** Por qué está retenido: la entrega no está cerrada, el sorteo no está confirmado, o lo retuvo una persona. */
@@ -498,13 +593,17 @@ export interface InformeComisiones {
 
 // ── Devoluciones ──
 
-export type EstadoDevolucion = "por_aprobar" | "aprobacion_1" | "retenida" | "devuelta";
+/** `en_pago`, `fallida` y `anulada` los da la API (módulo «dinero y entrega»). */
+export type EstadoDevolucion = "por_aprobar" | "aprobacion_1" | "retenida" | "devuelta" | "en_pago" | "fallida" | "anulada";
 
 export const ETIQUETA_DEVOLUCION: Record<EstadoDevolucion, Etiqueta> = {
   por_aprobar: { texto: "Por aprobar", tono: "pendiente" },
   aprobacion_1: { texto: "Aprobación 1 de 2", tono: "pendiente" },
   retenida: { texto: "Retenida", tono: "neutra" },
   devuelta: { texto: "Devuelta", tono: "neutra" },
+  en_pago: { texto: "En pago", tono: "pendiente" },
+  fallida: { texto: "Falló el pago", tono: "alerta" },
+  anulada: { texto: "Anulada", tono: "neutra" },
 };
 
 export interface DestinatarioDevolucion {
@@ -554,12 +653,15 @@ export interface EntradaPedirDevolucion {
 
 // ── Contracargos ──
 
-export type EstadoContracargo = "por_responder" | "respondido" | "aceptado";
+/** `ganado` y `perdido` los da la API cuando el banco resuelve el contracargo. */
+export type EstadoContracargo = "por_responder" | "respondido" | "aceptado" | "ganado" | "perdido";
 
 export const ETIQUETA_CONTRACARGO: Record<EstadoContracargo, Etiqueta> = {
   por_responder: { texto: "Por responder", tono: "pendiente" },
   respondido: { texto: "Respondido", tono: "neutra" },
   aceptado: { texto: "Aceptado", tono: "neutra" },
+  ganado: { texto: "Ganado", tono: "neutra" },
+  perdido: { texto: "Perdido", tono: "neutra" },
 };
 
 export type CodigoEvidencia = "boleto_nominativo" | "identidad_verificada" | "segundo_paso" | "boleto_visto";
@@ -610,7 +712,9 @@ export type PestanaEntregas = "pendientes" | "cerradas" | "todas";
 
 export type EstadoEntrega =
   | "esperando_resultado" | "por_agendar" | "agendada" | "falta_declaracion" | "acta_por_revisar"
-  | "correccion_pedida" | "vencida" | "cerrada";
+  | "correccion_pedida" | "vencida" | "cerrada"
+  /** A-17: el ganador no reclamó a tiempo (lo da la API). */
+  | "prescrito";
 
 export const ETIQUETA_ENTREGA: Record<EstadoEntrega, Etiqueta> = {
   esperando_resultado: { texto: "Esperando resultado", tono: "neutra" },
@@ -621,6 +725,7 @@ export const ETIQUETA_ENTREGA: Record<EstadoEntrega, Etiqueta> = {
   correccion_pedida: { texto: "Corrección pedida", tono: "pendiente" },
   vencida: { texto: "Vencida", tono: "alerta" },
   cerrada: { texto: "Premio entregado", tono: "exito" },
+  prescrito: { texto: "Prescrito", tono: "alerta" },
 };
 
 export interface FiltroEntregas extends FiltroCola {
@@ -644,6 +749,48 @@ export interface FilaEntrega {
   /** Entrega pausada por una decisión de fraude (A9). */
   pausada: boolean;
   cerrada?: FechaHora;
+  /** A-17: estado del premio para el reporte «Pagado / Por pagar / Prescrito». Sin resultado, no hay. */
+  estadoPremio?: EstadoPremio;
+  /** A-17: fecha en que prescribe el premio (confirmación + `plazo_reclamo_premio_meses`). */
+  prescribe?: Fecha;
+  /** A-19: la declaración jurada se venció sin subirse (alerta en el panel). */
+  declaracionVencida?: boolean;
+}
+
+/** A-17 (RQ-137, RQ-140, RQ-269). */
+export type EstadoPremio = "pendiente_por_reclamar" | "prescrito" | "entregado";
+export const ETIQUETA_PREMIO: Record<EstadoPremio, Etiqueta> = {
+  pendiente_por_reclamar: { texto: "Pendiente por reclamar", tono: "pendiente" },
+  prescrito: { texto: "Prescrito", tono: "alerta" },
+  entregado: { texto: "Entregado", tono: "exito" },
+};
+
+/**
+ * A-18 (RQ-138, RQ-143): código de verificación del ganador. Se genera al confirmar el
+ * sorteo, se guarda como huella y vale lo que diga `plazo_reclamo_premio_meses`. El panel
+ * lo muestra enmascarado salvo a quien tenga permiso (`entregas.cerrar`).
+ */
+export interface CodigoGanador {
+  /** «••••-Q9TD» o, con permiso, «7K2M-Q9TD». */
+  visible: string;
+  completo: boolean;
+  generado: FechaHora;
+  vigenteHasta: Fecha;
+  vencido: boolean;
+  /** Cuando el rifador lo digitó al entregar. */
+  usado?: FechaHora;
+}
+
+/** A-19 (RQ-144, RQ-145): plazo de la declaración jurada, en días hábiles desde el acta. */
+export interface PlazoDeclaracion {
+  dias: number;
+  textoPlazo?: string;
+  desde: FechaHora;
+  vence: Fecha;
+  subida?: FechaHora;
+  vencida: boolean;
+  /** Si se venció, la rifa queda marcada (el rifador no puede tramitar rifas nuevas: lo aplica el núcleo). */
+  rifaMarcada: boolean;
 }
 
 /** Resultado como lo muestran A8 y A12 (sale de `Rifa.resultado`, que escribe A6). */
@@ -693,7 +840,13 @@ export interface DetalleEntrega extends FilaEntrega {
     verificado: { cuando: FechaHora; quien: ClavePersona };
     documentoCoincide: boolean;
     mayorDeEdad: boolean;
+    /** A-05: registro del jugador (documento con 4 dígitos, sin dirección). */
+    datos?: DatosComprador;
   };
+  /** A-18: código de verificación del ganador. */
+  codigo?: CodigoGanador;
+  /** A-19: plazo de la declaración jurada (desde el acta). */
+  plazoDeclaracion?: PlazoDeclaracion;
   resultado?: ResultadoVisible;
   premio: {
     valor: Pesos;
@@ -758,13 +911,22 @@ export interface FiltroReclamos extends FiltroCola {
 
 export interface ParticipanteCaso {
   usuario: UsuarioBreve;
+  /** A-05: registro del jugador, solo en el detalle (documento con 4 dígitos, sin dirección). */
+  datos?: DatosComprador;
   /** «Electro Antioquia S.A.S. → juanca88»: el primero escribe al segundo. */
   papel?: "rifador" | "ganador" | "comprador";
 }
 
+/** A-07: las alertas de A9 son de fraude o de ingreso bloqueado (las crea soporte al bloquear un ingreso). */
+export type ClaseAlerta = "fraude" | "ingreso_bloqueado";
+
 export interface FilaCaso {
   id: IdCaso;
   tipo: TipoCaso;
+  /** Solo en alertas. */
+  clase?: ClaseAlerta;
+  /** A-07: canal y motivo del ingreso bloqueado, para la línea 2 de la cola. */
+  ingreso?: { canal: "app" | "panel"; motivo: string; intentos?: number; cuando: FechaHora };
   asunto: string;
   estado: EstadoCaso;
   participantes: ParticipanteCaso[];
@@ -830,6 +992,8 @@ export interface DetalleCasoSoporte extends DetalleCasoBase {
 
 export interface DetalleCasoAlerta extends DetalleCasoBase {
   tipo: "alerta";
+  /** A-07: alerta de ingreso bloqueado (canal y motivo del bloqueo). */
+  ingreso?: { canal: "app" | "panel"; motivo: string; intentos?: number; cuando: FechaHora };
   cuentas: CuentaAlerta[];
   relacionados: DatoEtiquetado[];
   /** Entrega que se puede pausar con la decisión (RF-00153). */
@@ -932,7 +1096,24 @@ export const TEXTO_TIPO_ACCION: Record<TipoAccionBitacora, string> = {
   otro: "Otra",
 };
 
+/** A-25 (RQ-208, RQ-255): catálogo de códigos estables de eventos por usuario. */
+export type CodigoEventoUsuario = "ingreso" | "cierre" | "bloqueo" | "cambio_datos" | "reserva" | "compra" | "anulacion" | "premio";
+export const EVENTO_USUARIO: Record<CodigoEventoUsuario, { codigo: string; texto: string }> = {
+  ingreso: { codigo: "EV-01", texto: "Ingreso" },
+  cierre: { codigo: "EV-02", texto: "Cierre de sesión" },
+  bloqueo: { codigo: "EV-03", texto: "Bloqueo" },
+  cambio_datos: { codigo: "EV-04", texto: "Cambio de datos" },
+  reserva: { codigo: "EV-05", texto: "Reserva" },
+  compra: { codigo: "EV-06", texto: "Compra" },
+  anulacion: { codigo: "EV-07", texto: "Anulación" },
+  premio: { codigo: "EV-08", texto: "Premio" },
+};
+
 export interface FiltroBitacoraTabla extends FiltroBitacora {
+  /** A-25: código de usuario (US-100552); filtra lo que hizo o lo que le pasó. */
+  codigoUsuario?: IdUsuario;
+  /** A-25: códigos de evento por usuario. */
+  eventos?: CodigoEventoUsuario[];
   /** «Usuario»: nombre, usuario del panel (agomez) o alias de la app (laura.r). */
   quien?: string;
   tipos?: TipoAccionBitacora[];
@@ -953,6 +1134,8 @@ export interface FilaBitacora {
   motivo?: string;
   origen: OrigenBitacora;
   tipo: TipoAccionBitacora;
+  /** A-25: evento por usuario con su código, cuando el registro toca a un usuario de la app. */
+  evento?: { usuario: IdUsuario; codigo: CodigoEventoUsuario };
 }
 
 export interface DetalleRegistroBitacora extends FilaBitacora {
@@ -1066,9 +1249,18 @@ export type ObjetoCambio =
   | { tipo: "ajuste"; clave: ClaveAjuste }
   | { tipo: "loteria"; loteria: Loteria; campo: "habilitada" | "dia" | "hora" }
   /** Habilitar (o volver a «Por validar») un tamaño de rifa: `habilitar_tamano`. */
-  | { tipo: "tamano"; boletos: CantidadBoletos };
+  | { tipo: "tamano"; boletos: CantidadBoletos }
+  /** A-14: reanudar las ventas (`nuevo` = false) pasa por doble aprobación; suspender es inmediato. */
+  | { tipo: "ventas" };
 
 export type EstadoCambio = "pendiente" | "aprobado" | "rechazado";
+
+/**
+ * Acciones con doble aprobación de A11: las comunes más «reanudar_ventas» (A-14).
+ * Pedido a la sesión: sumar «reanudar_ventas» a `AccionDobleAprobacion` de comun.ts.
+ */
+export type AccionDobleDinero = AccionDobleAprobacion | "reanudar_ventas";
+export type DobleAprobacionDinero = Omit<DobleAprobacion, "accion"> & { accion: AccionDobleDinero };
 /** Número (porcentaje, límite), booleano (lotería habilitada), texto (día u hora, estado de un tamaño). */
 export type ValorCambio = number | boolean | string;
 
@@ -1080,7 +1272,7 @@ export interface CambioConfiguracion {
   anterior: ValorCambio;
   nuevo: ValorCambio;
   vigenteDesde: Fecha;
-  doble: DobleAprobacion;
+  doble: DobleAprobacionDinero;
   /** «La pasarela nos avisó la nueva tarifa el 01/12/2026 (comunicado adjunto).» */
   comunicado?: { nombre: string; fecha: Fecha };
   /** Solo para comisión y pasarela: ejemplo con un rifador que vende $ 25.000.000. */
@@ -1093,6 +1285,17 @@ export interface Configuracion {
   vigenteDesde: Fecha;
   loterias: LoteriaConfigurada[];
   ajustes: Ajuste[];
+  /**
+   * A-14 (RQ-125, RQ-064): interruptor general de ventas. Sale del parámetro
+   * `ventas_suspendidas`; `pendiente` es la reanudación que espera la segunda aprobación.
+   */
+  ventas: {
+    suspendidas: boolean;
+    texto?: string;
+    referencia?: string;
+    cambio?: { quien: ClavePersona; cuando: FechaHora; motivo?: Motivo };
+    pendiente?: IdCambioConfiguracion;
+  };
   /** Sección «Tamaños de rifa» (cambio posterior al diseño aprobado). */
   tamanos: TamanoConfigurado[];
   categorias: { permitidas: CategoriaPremio[]; prohibidas: string[] };
@@ -1107,6 +1310,9 @@ export interface Configuracion {
   acciones: {
     proponer: true | Bloqueo;
     guardar: true | Bloqueo;
+    /** A-14: suspender ya (con motivo) y pedir la reanudación (doble aprobación). Opcionales mientras la API no los trae. */
+    suspender?: true | Bloqueo;
+    reanudar?: true | Bloqueo;
     /** Por cambio pendiente: aprobar o rechazar. */
     cambios: Record<IdCambioConfiguracion, { aprobar: true | Bloqueo; rechazar: true | Bloqueo }>;
   };
@@ -1165,6 +1371,8 @@ export interface FilaFiscalRifa {
   vendidos: number;
   totalEmitido: Pesos;
   estado: EstadoRifa;
+  /** A-10: cuántos números hay en cada estado de la norma. */
+  numeros: Record<EstadoNumero, number>;
 }
 
 export interface FilaFiscalVenta {
@@ -1266,9 +1474,13 @@ export interface FichaFiscal {
   liquidacion: { vendido: Pesos; comisionPorcentaje: number; comision: Pesos; pasarelaPorcentaje: number; pasarela: Pesos; neto: Pesos };
   desembolso?: { estado: EstadoDesembolso; aprobaciones: 0 | 1 | 2 };
   comprobantes: ComprobanteFiscal[];
+  /** A-10: cuántos números hay en cada estado de la norma. */
+  numeros: Record<EstadoNumero, number>;
+  /** A-05: ganador con su registro (documento con 4 dígitos, sin dirección). */
+  ganador?: { usuario: UsuarioBreve; datos?: DatosComprador };
 }
 
-export type ReporteFiscal = PestanaFiscalizacion | "ficha";
+export type ReporteFiscal = PestanaFiscalizacion | "ficha" | "sorteos" | "sellos" | "transmisiones";
 
 export interface EntradaExportarFiscal {
   reporte: ReporteFiscal;
@@ -1277,11 +1489,229 @@ export interface EntradaExportarFiscal {
   hasta: Fecha;
   /** Casilla «Aplicar los filtros actuales». */
   filtros?: Omit<FiltroFiscalizacion, "desde" | "hasta" | "pagina" | "porPagina">;
+  /** Reporte «bitacora»: los filtros de la pestaña Bitácora (código de usuario, eventos, tipos…). */
+  filtrosBitacora?: Omit<FiltroBitacoraTabla, "desde" | "hasta" | "pagina" | "porPagina">;
   /** Para «ficha». */
   rifa?: IdRifa;
 }
 
 // ═════════════════════════════ Interfaz del repositorio ═════════════════════════════
+
+// ═════════════════════════════ Transparencia del sorteo (TA3 y TA4) ═════════════════════════════
+//
+// Fuente: diseno/sorteo (mesas TA3a–b y TA4a–c) y docs/coljuegos/PLAN-transparencia.md §1 y §4.
+// Por decisión del usuario rige UNA sola ancla: OpenTimestamps sobre Bitcoin (el diseño dibuja
+// dos). La segunda no se modela hasta que exista.
+
+/** Ancla del sello. Solo una por ahora (decisión del usuario). */
+export type AnclaSello = "opentimestamps";
+export const TEXTO_ANCLA: Record<AnclaSello, string> = { opentimestamps: "Bitcoin (OpenTimestamps)" };
+
+/** Estado de un lote de sellado (lotes de 5 minutos con árbol de Merkle). */
+export type EstadoLote = "en_cola" | "esperando_bloque" | "sellado" | "falla";
+export const ETIQUETA_LOTE: Record<EstadoLote, Etiqueta> = {
+  en_cola: { texto: "En cola", tono: "neutra" },
+  esperando_bloque: { texto: "Esperando bloque", tono: "pendiente" },
+  sellado: { texto: "Sellado", tono: "exito" },
+  falla: { texto: "Falla", tono: "alerta" },
+};
+
+export type PestanaSellado = "lotes" | "falla" | "sellados";
+
+export interface FiltroSellado {
+  pestana?: PestanaSellado;
+  busqueda?: string;
+  pagina?: number;
+  porPagina?: number;
+}
+
+export interface FilaLote {
+  /** «L-0951». */
+  id: string;
+  desde: FechaHora;
+  hasta: FechaHora;
+  boletos: number;
+  rifas: number;
+  estado: EstadoLote;
+  ancla: AnclaSello;
+  /** Altura del bloque de Bitcoin, cuando la prueba .ots está completa. */
+  bloque?: number;
+  intentos: number;
+  maxIntentos: number;
+  /** Próximo reintento automático (lotes con falla). */
+  proximo?: FechaHora;
+  /** Último error (lotes con falla). */
+  error?: string;
+  /** Lote marcado para revisión por una persona. */
+  enRevision?: boolean;
+}
+
+export interface IntentoLote {
+  numero: number;
+  cuando: FechaHora;
+  resultado: string;
+  ok: boolean;
+  /** Persona que lo pidió a mano (los automáticos no la tienen). */
+  quien?: ClavePersona;
+}
+
+export interface PasoLote {
+  texto: string;
+  cuando?: FechaHora;
+  detalle?: string;
+  hecho: boolean;
+}
+
+export interface DetalleLote extends FilaLote {
+  /** Raíz del árbol de Merkle (64 hexadecimales). */
+  raiz: string;
+  pasos: PasoLote[];
+  calendarios: { respondieron: number; total: number };
+  /** Los boletos ya son válidos aunque falte el sello público (§7.1.5). */
+  boletosValidos: number;
+  proximaRevision?: FechaHora;
+  listaIntentos: IntentoLote[];
+  /** Boletos del lote agrupados por rifa (solo en lotes pequeños o con falla). */
+  boletosPorRifa: { rifa: { id: IdRifa; nombre: string; boletos?: CantidadBoletos }; numeros: number[] }[];
+  /** Espera entre reintentos automáticos, en minutos, y aviso si pasan N horas sin sello. */
+  esperaMinutos: number[];
+  avisoHoras: number;
+  revision?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
+  acciones: { reintentar: true | Bloqueo; marcarRevision: true | Bloqueo };
+}
+
+export interface ColaSellado {
+  resumen: {
+    /** Hoy (día de la historia). */
+    hoySellados: number;
+    enCamino: number;
+    conFalla: number;
+    pestanas: Record<PestanaSellado, number | null>;
+  };
+  ancla: AnclaSello;
+  filas: Pagina<FilaLote>;
+}
+
+// ── TA4 · autoridad, solo lectura ──
+
+export type TipoSorteoFiscal = "aleatorio" | "loteria";
+export type PestanaSorteosFiscal = "aleatorio" | "loteria" | "reprogramados";
+export type ResultadoSorteoFiscal = "ganador_vendido" | "sin_vender" | "por_confirmar";
+export const TEXTO_RESULTADO_SORTEO: Record<ResultadoSorteoFiscal, string> = {
+  ganador_vendido: "Ganador vendido",
+  sin_vender: "Sin vender · reprogramar",
+  por_confirmar: "Por confirmar",
+};
+
+export interface RifaSorteo {
+  id: IdRifa;
+  nombre: string;
+  rifador: string;
+  boletos: CantidadBoletos;
+  autorizacion?: string;
+}
+
+export interface FilaSorteoFiscal {
+  rifa: RifaSorteo;
+  tipo: TipoSorteoFiscal;
+  fecha: FechaHora;
+  /** Número ganador con todas sus cifras. */
+  numero?: string;
+  /** Hash de la transacción (número aleatorio) o premio mayor (lotería). */
+  transaccion?: string;
+  premioMayor?: string;
+  resultado: ResultadoSorteoFiscal;
+  reprogramado: boolean;
+  /** Momento del sorteo cuando no ha terminado («Programado», «En curso», «Resultado recibido»). */
+  momento?: string;
+}
+
+export interface DetalleSorteoFiscal extends FilaSorteoFiscal {
+  /** Comprobación hecha en el momento (queda en la bitácora como consulta). */
+  comprobacion: { cuando: FechaHora; coincide: boolean; texto: string };
+  fechaHora?: FechaHora;
+  /** «…127 31508»: el número aleatorio completo abreviado y las cifras que usa la rifa. */
+  numeroCompleto?: string;
+  horaAutorizada: FechaHora;
+  solicitud?: FechaHora;
+  vendidos: { cantidad: number; huella: string };
+  contrato?: string;
+  auditoria?: string;
+  fuentes?: string;
+  acta: { firmadaPor: ClavePersona[]; fecha?: FechaHora };
+  enlaces: { texto: string; ruta: string }[];
+}
+
+export type EstadoSelloFiscal = "confirmado" | "pendiente" | "demorado";
+export const ETIQUETA_SELLO: Record<EstadoSelloFiscal, Etiqueta> = {
+  confirmado: { texto: "Confirmado", tono: "exito" },
+  pendiente: { texto: "Pendiente", tono: "pendiente" },
+  demorado: { texto: "Demorado", tono: "alerta" },
+};
+
+export interface FilaSelloFiscal {
+  boleto: number;
+  rifa: { id: IdRifa; nombre: string; boletos: CantidadBoletos };
+  /** SHA-256 del boleto (64 hexadecimales; la tabla muestra «a3f9…5e2b»). */
+  huella: string;
+  bloque?: number;
+  sellado?: FechaHora;
+  estado: EstadoSelloFiscal;
+  lote: string;
+}
+
+/** Tabla «boletos en blockchain» de §15.2.11 (todos sus campos). */
+export interface RegistroBlockchain {
+  idBlockchain: string;
+  fechaFirmaBlockchain?: FechaHora;
+  registroAnchor: string;
+  idAnchor?: string;
+  estadoAnchor: "confirmado" | "pendiente" | "fallido";
+  rutaPdf?: string;
+  hashPdf: string;
+  alturaBlock?: number;
+  rutaOts?: string;
+  hashOts?: string;
+  firma: string;
+}
+
+export interface DetalleSelloFiscal extends FilaSelloFiscal {
+  /** «Laura R.»: nombre y la inicial del apellido. */
+  titular: string;
+  /** La huella recalculada con los datos del boleto coincide con la sellada. */
+  coincide: boolean;
+  comprobado: FechaHora;
+  registro: RegistroBlockchain;
+}
+
+export interface FiltroTransparencia {
+  busqueda?: string;
+  pagina?: number;
+  porPagina?: number;
+}
+
+export interface FilaTransmision {
+  rifa: RifaSorteo;
+  horaAutorizada: FechaHora;
+  alAire: { desde: FechaHora; hasta: FechaHora };
+  unicos: number;
+  fallas: { cantidad: number; segundos?: number };
+}
+
+export interface DetalleTransmision extends FilaTransmision {
+  grabacion: { duracion: string; huella: string };
+  destinos: string[];
+  pico: number;
+  dispositivos: { nombre: string; porcentaje: number }[];
+  ubicaciones: { nombre: string; porcentaje: number }[];
+  fallasLista: { cuando: FechaHora; texto: string }[];
+  nota: string;
+}
+
+export interface TablaTransparencia<T> {
+  resumen: { boletos?: number; sellados?: number; enCamino?: number; aleatorio?: number; loteria?: number; periodo?: string };
+  filas: Pagina<T>;
+}
 
 type R<T> = Promise<Resultado<T>>;
 
@@ -1357,6 +1787,12 @@ export interface RepositorioDinero {
   proponerCambioConfiguracion(token: string, entrada: EntradaProponerCambio): R<CambioConfiguracion>;
   aprobarCambioConfiguracion(token: string, id: IdCambioConfiguracion, entrada: EntradaAprobarCambio): R<CambioConfiguracion>;
   rechazarCambioConfiguracion(token: string, id: IdCambioConfiguracion, motivo: Motivo): R<CambioConfiguracion>;
+  /**
+   * A-14: suspende ya todas las ventas (con motivo; queda en la bitácora). Reanudar se pide
+   * con `proponerCambioConfiguracion({ objeto: { tipo: "ventas" }, nuevo: false, … })` y
+   * lo aprueba otra persona con `aprobarCambioConfiguracion`.
+   */
+  suspenderVentas(token: string, motivo: Motivo): R<undefined>;
   /** Categorías, permisos y personas: con motivo, sin doble aprobación. */
   guardarConfiguracion(token: string, entrada: EntradaGuardarConfiguracion): R<{ cambios: number }>;
 
@@ -1371,4 +1807,22 @@ export interface RepositorioDinero {
   /** Abre un comprobante. Queda en la bitácora como consulta. */
   comprobanteFiscal(token: string, rifa: IdRifa, tipo: TipoComprobante): R<ComprobanteFiscal>;
   exportarFiscalizacion(token: string, entrada: EntradaExportarFiscal): R<ArchivoExportado>;
+
+  // ── TA3 · Cola de sellado (sellado.ver · sellado.reintentar)
+  colaSellado(token: string, filtro: FiltroSellado): R<ColaSellado>;
+  detalleLote(token: string, id: string): R<DetalleLote>;
+  /** Reintenta ya un lote con falla (o atascado). Queda en la bitácora. */
+  reintentarLote(token: string, id: string): R<FilaLote>;
+  /** «Marcar para revisión», con motivo. Queda en la bitácora. */
+  marcarLoteRevision(token: string, id: string, motivo: Motivo): R<FilaLote>;
+
+  // ── TA4 · Autoridad, solo lectura (fiscalizacion.ver; exporta con exportarFiscalizacion)
+  fiscalSorteos(token: string, filtro: FiltroTransparencia & { pestana?: PestanaSorteosFiscal }): R<TablaTransparencia<FilaSorteoFiscal>>;
+  /** Comprueba el sorteo contra la cadena en el momento; queda en la bitácora como consulta. */
+  detalleSorteoFiscal(token: string, rifa: IdRifa): R<DetalleSorteoFiscal>;
+  fiscalSellos(token: string, filtro: FiltroTransparencia): R<TablaTransparencia<FilaSelloFiscal>>;
+  /** Registro §15.2.11 de un boleto con la comprobación de su huella; queda en la bitácora como consulta. */
+  detalleSelloFiscal(token: string, rifa: IdRifa, boleto: number): R<DetalleSelloFiscal>;
+  fiscalTransmisiones(token: string, filtro: FiltroTransparencia): R<TablaTransparencia<FilaTransmision>>;
+  detalleTransmision(token: string, rifa: IdRifa): R<DetalleTransmision>;
 }

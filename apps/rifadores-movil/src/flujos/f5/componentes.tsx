@@ -430,9 +430,13 @@ export interface PropsCargaArchivo {
 }
 
 const MENSAJES_CARGA: Partial<Record<ArchivoLocal["estado"], (a: ArchivoLocal) => string>> = {
-  "error-formato": () => "Este formato no sirve. Sube un PDF, JPG o PNG de hasta 10 MB.",
-  "error-tamano": (a) => `El archivo pesa ${formatearTamano(a.bytes)}. Súbelo de hasta 10 MB.`,
-  ilegible: () => "No pudimos leer este archivo. Sube el PDF original o una foto nítida, sin reflejos y con las cuatro esquinas a la vista.",
+  // Los mensajes de formato y tamaño son los de `validarArchivo` del paquete (A-13), guardados en el archivo.
+  "error-formato": (a) => a.mensaje ?? "Este formato no sirve. Elige otro archivo.",
+  "error-tamano": (a) => a.mensaje ?? `El archivo pesa ${formatearTamano(a.bytes)}. Sube uno más liviano.`,
+  ilegible: (a) =>
+    /\.pdf$/i.test(a.nombre)
+      ? "No pudimos leer este archivo. Sube el PDF original, completo y legible."
+      : "No pudimos leer este archivo. Sube una foto nítida, sin reflejos y con las cuatro esquinas a la vista.",
 };
 
 /** Nombre largo cortado en el medio, sin perder la extensión: «certificado-inv….pdf». */

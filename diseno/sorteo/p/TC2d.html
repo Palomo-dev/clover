@@ -1,0 +1,68 @@
+<!-- TC2d · Verificador público web · Boleto en PDF comprobado | 1440x1200 -->
+<section class="s-web" aria-label="TC2 Verificador público en la web, boleto en PDF comprobado" style="min-height:1200px">
+  <header class="s-web__barra">
+    <img src="clover_horizontal_positivo_sinfondo.svg" alt="Clover">
+    <nav aria-label="Principal"><a href="#">Rifas</a><a href="#">Cómo funciona</a><a href="#" aria-current="page" style="font-weight:600">Verificador</a><a href="#">Ayuda</a></nav>
+    <button class="cl-btn cl-btn--secundario">Ingresar</button>
+  </header>
+  <div class="s-web__cuerpo" style="grid-template-columns:400px 1fr;align-items:start">
+    <aside class="cl-pila cl-pila--5">
+      <div class="cl-pila" style="gap:8px"><h1 class="cl-h1">Comprueba un boleto</h1><p class="cl-cuerpo cl-texto-2">Con el código, el QR o el PDF. Sin cuenta.</p></div>
+      <div class="cl-segmentado" role="tablist" aria-label="Forma de comprobar"><button role="tab" aria-selected="false">Código</button><button role="tab" aria-selected="false">QR</button><button role="tab" aria-selected="true">PDF</button></div>
+      <div class="s-arrastrar" style="padding:40px 24px">
+        <svg class="cl-icono cl-icono--48" aria-hidden="true"><use href="#cl-i-documento"/></svg>
+        <p class="cl-cuerpo-fuerte">Arrastra aquí el PDF del boleto</p>
+        <p class="cl-pie cl-texto-2">o</p>
+        <button class="cl-btn cl-btn--secundario">Elegir archivo</button>
+        <p class="cl-pie cl-texto-2">Lo leemos en tu navegador y no lo guardamos.</p>
+      </div>
+      <div class="cl-fila" style="gap:12px;padding:12px 16px;background:var(--cl-superficie);border-radius:8px"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-documento"/></svg><div style="min-width:0"><p class="cl-cuerpo-fuerte">boleto-0427.pdf</p><p class="cl-pie cl-texto-2">212 KB · comprobado</p></div></div>
+    </aside>
+    <section class="cl-pila cl-pila--5" aria-live="polite" aria-label="Resultado">
+      <div class="cl-fila" style="gap:16px;align-items:center">
+        <span class="cl-icono-caja cl-icono-caja--l cl-icono-caja--verde"><svg class="cl-icono cl-icono--32" aria-hidden="true"><use href="#cl-i-verificado"/></svg></span>
+        <div><h2 class="cl-h2">Boleto válido y sellado</h2><p class="c2-meta">Las dos huellas coinciden · 01/12/2026 · 10:05</p></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+        <div class="s-caja">
+          <h3 class="cl-h3">Datos del boleto</h3>
+          <dl class="c2-datos">
+            <div><dt>Rifa</dt><dd>Moto Yamaha MT-03 2027</dd></div>
+            <div><dt>Número</dt><dd class="cl-dato">0427</dd></div>
+            <div><dt>Titular</dt><dd>Laura R. · C.C. …<span class="cl-dato">4821</span></dd></div>
+            <div><dt>Vendido</dt><dd class="cl-dato">30/11/2026 · 21:46</dd></div>
+            <div><dt>Canal</dt><dd>Clover · Medellín</dd></div>
+            <div><dt>Valor</dt><dd class="cl-dato">$ 80.000</dd></div>
+            <div><dt>Tipo de sorteo</dt><dd>Lotería tradicional</dd></div>
+            <div><dt>Sorteo</dt><dd><span class="cl-dato">15/01/2027 · 23:00</span> · Medellín</dd></div>
+            <div><dt>Premio</dt><dd class="cl-dato">$ 32.000.000</dd></div>
+            <div><dt>Rifador</dt><dd>Motos del Valle S.A.S. <!--INSIGNIA 16--></dd></div>
+            <div><dt>Autorización</dt><dd class="cl-dato">Res. 0000 de 2026</dd></div>
+          </dl>
+        </div>
+        <div class="cl-pila cl-pila--4">
+          <div class="s-caja">
+            <h3 class="cl-h3">Sello público</h3>
+            <dl class="c2-datos">
+              <div><dt>Registro</dt><dd>Bitcoin · OpenTimestamps</dd></div>
+              <div><dt>Bloque</dt><dd class="cl-dato">978.416</dd></div>
+              <div><dt>Fecha y hora</dt><dd class="cl-dato">30/11/2026 · 23:58</dd></div>
+              <div><dt>Confirmación</dt><dd><span class="s-estado s-estado--ok"><svg class="cl-icono cl-icono--16" aria-hidden="true"><use href="#cl-i-check-circulo"/></svg>Confirmado</span></dd></div>
+            </dl>
+            <p class="s-huella">a3f91c07 8e2d4b19 c05f7a36 91e8d2b4 07c3f5a1 6b9e2d08 4f17c6a3 9d2e5e2b</p>
+            <div class="cl-grupo-botones"><button class="cl-btn cl-btn--secundario"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-enlace"/></svg>Ver el bloque</button><button class="cl-btn cl-btn--texto"><svg class="cl-icono" aria-hidden="true"><use href="#cl-i-descargar"/></svg>Prueba .ots</button></div>
+          </div>
+          <div class="s-caja s-caja--gris">
+            <h3 class="cl-h3">Compruébalo sin Clover</h3>
+            <ol class="cl-pasos">
+              <li class="cl-paso is-pendiente"><span class="cl-paso__marca">1</span><div><p class="cl-paso__titulo">Descarga los datos y la prueba</p><p class="cl-paso__texto">Dos archivos pequeños: los datos del boleto y su prueba .ots.</p></div></li>
+              <li class="cl-paso is-pendiente"><span class="cl-paso__marca">2</span><div><p class="cl-paso__titulo">Ábrela en un verificador independiente</p><p class="cl-paso__texto">Por ejemplo, el de OpenTimestamps. Calcula la huella de los datos y la busca en el bloque.</p></div></li>
+              <li class="cl-paso is-pendiente"><span class="cl-paso__marca">3</span><div><p class="cl-paso__titulo">Mira el bloque y la fecha</p><p class="cl-paso__texto">Deben decir 978.416 y 30/11/2026.</p></div></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer class="s-web__pie"><span>Juega con responsabilidad · +18 · Aplican condiciones</span><span>Los boletos de Clover solo se venden en Clover.</span></footer>
+</section>

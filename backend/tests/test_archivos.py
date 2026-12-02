@@ -408,3 +408,29 @@ def test_validar_referencia(cliente, db):
     with pytest.raises(ErrorClover) as eliminada:
         servicio.validar_referencia(db, ref, dueno.id, {"certificado_camara"})
     assert eliminada.value.codigo == "ARCHIVO_INVALIDO"
+
+
+def test_abrir_publico_sin_permisos_pero_nunca_lo_sensible(cliente, db, almacen_temporal):
+    """Contrato `abrir_publico` (pedido 1 de social_contenido): quien llama ya decidió que es público."""
+    _, token = crear_rifador(db)
+    foto = _subir(cliente, token, PNG, "foto_perfil", "yo.png").json()["referencia"]
+    identidad = _subir(cliente, token, JPG, "identidad", "cedula.jpg").json()["referencia"]
+
+    archivo, flujo = servicio.abrir_publico(db, foto)
+    with flujo:
+        assert flujo.read() == PNG
+    assert archivo.proposito == "foto_perfil"
+    archivo, flujo = servicio.abrir_publico(db, foto, {"foto_perfil", "evidencia"})
+    flujo.close()
+    for ref, propositos in ((foto, {"evidencia"}), (identidad, None), (identidad, {"identidad"})):
+        with pytest.raises(ErrorClover) as e:
+            servicio.abrir_publico(db, ref, propositos)
+        assert e.value.estado_http == 404
+    with pytest.raises(ErrorClover):
+        servicio.abrir_publico(db, "ARC-NOEXISTE0000")
+    # Sin bitácora de consulta: no hay usuario que la haga.
+    assert not db.scalars(select(EventoAuditoria).where(EventoAuditoria.accion == "archivo.consultado")).all()
+    assert cliente.delete(f"/archivos/{foto}", headers=cabeceras(token)).status_code == 204
+    db.expire_all()
+    with pytest.raises(ErrorClover):
+        servicio.abrir_publico(db, foto)

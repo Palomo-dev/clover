@@ -18,6 +18,7 @@ import { useVariante } from '@/locales/variante';
 import { AvisoBreve, DialogoConfirmar, useSalirSinGuardar, type DatosAviso } from './comun';
 import { ConCifras, iniciales } from './texto';
 import { MAX_DESCRIPCION, erroresDescripcion } from './logica';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 /** Descripción editada de la mesa principal y la de la mesa de errores (diseno/rifa/f7.md, R19). */
 const DESCRIPCION_EDITADA =
@@ -328,7 +329,7 @@ function FormularioPerfil({ rifador, variante }: { rifador: Rifador; variante: s
           <div className="w7-pila-2">
             <div className="w7-separa">
               <span className="w7-fila w7-fuerte">
-                <Icono nombre="verificado" tamano={20} />
+                <InsigniaVerificado tamano={24} decorativo />
                 Insignia de rifador verificado
               </span>
               {rifador.verificado ? (
@@ -423,7 +424,7 @@ function VistaPerfil({
           <p className="cl-h3">{nombre}</p>
           {rifador.verificado ? (
             <span className="w7-verificado">
-              <Icono nombre="verificado" tamano={20} />
+              <InsigniaVerificado tamano={16} decorativo />
               Rifador verificado
             </span>
           ) : null}

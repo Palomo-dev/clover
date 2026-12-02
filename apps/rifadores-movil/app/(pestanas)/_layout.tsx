@@ -30,7 +30,7 @@ function BarraPestanas({ state, emitter, navigateToTab }: BottomTabBarProps) {
         if (!p) return null;
         const activa = state.index === i;
         const esCrear = ruta.name === "crear";
-        const aviso = ruta.name === "mensajes" && sinLeer > 0 ? sinLeer : 0;
+        const aviso = ruta.name === "mensajes" && sinLeer && sinLeer > 0 ? sinLeer : 0;
         return (
           <Pressable
             key={ruta.key}

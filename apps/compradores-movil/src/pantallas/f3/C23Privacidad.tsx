@@ -1,6 +1,7 @@
 /** C23 · Privacidad. Qué se ve del perfil, quién puede escribir y a quién tiene bloqueado Laura. */
 import { type Privacidad, type Visibilidad } from "@clover/datos-compradores";
 import { router, useNavigation } from "expo-router";
+import { volverAtras } from "@/navegacion/volver";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -102,7 +103,7 @@ export default function C23Privacidad() {
   if (carga.estado === "cargando" || !actual || !guardado) {
     return (
       <Pantalla sinZonaInferior>
-        <Cabecera titulo="Privacidad" onAtras={router.canGoBack() ? () => router.back() : undefined} />
+        <Cabecera titulo="Privacidad" onAtras={() => volverAtras("/perfil")} />
         {carga.estado === "error" ? (
           <Estado icono="error-circulo" titulo="No pudimos cargar tu privacidad." accion={{ texto: "Reintentar", onPress: carga.reintentar }} />
         ) : (

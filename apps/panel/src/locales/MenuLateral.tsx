@@ -82,9 +82,16 @@ export function MenuLateral({
   };
   const ocultar = () => setBurbuja(null);
 
+  // Solo un elemento activo: el de la ruta más específica que coincide
+  // (en /sorteos/transmision, «Transmisión» y no «Sorteos»).
+  const rutaActiva = (fiscal ? MENU_FISCAL : MENU.filter((x): x is ElementoMenu => "ruta" in x))
+    .map((x) => x.ruta)
+    .filter((r) => activo(r, actual, fiscal))
+    .sort((a, b) => b.length - a.length)[0];
+
   const enlace = (e: ElementoMenu) => {
     const n = e.cola ? pendientes[e.cola] : 0;
-    const es = activo(e.ruta, actual, fiscal);
+    const es = e.ruta === rutaActiva;
     const textoBurbuja = n > 0 ? `${e.texto} · ${n} pendientes` : e.texto;
     return (
       <Link

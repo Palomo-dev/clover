@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     operador_simulado_escenario: str = Field(default="autoriza", pattern="^(autoriza|rechaza)$")
 
     pasarela_secreto: str = SECRETO_DE_EJEMPLO
+    # Firma de los avisos del banco (desembolsos de dinero_entrega). Vacío = el de la pasarela (solo local y ensayo).
+    banco_secreto: str = ""
     # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.
     secreto_app: str = SECRETO_APP_DE_EJEMPLO
     url_verificador: str = "https://ensayo.clover.example/verificar"
@@ -53,6 +55,20 @@ class Settings(BaseSettings):
     otp_reenvio_segundos: int = 60
     otp_bloqueo_minutos: int = 10
 
+    # Adaptadores (piloto): notificador «simulado» (buzón) o «correo» (Resend); almacén «local» o «s3».
+    notificador: str = Field(default="simulado", pattern="^(simulado|correo)$")
+    almacen: str = Field(default="local", pattern="^(local|s3)$")
+    # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
+    en_internet: bool = False
+    # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «simulado» (solo fuera de producción) o
+    # «proveedor» (declarado, sin implementar).
+    lector_documento: str = Field(default="simulado", pattern="^(simulado|proveedor)$")
+    # Exigir el registro completo antes de comprar. Falso SOLO para una API de ensayo cuyas apps aún no lo piden:
+    # la compra sigue y el pago queda marcado «sin_registro_jugador».
+    registro_jugador_exigido: bool = True
+    # Ubicación de la compra obligatoria: vacío = sí en producción, no fuera (sin ubicación queda la marca).
+    ubicacion_compra_obligatoria: bool | None = None
+
     trabajos_intervalo_segundos: int = 30
     limite_consultas_minuto: int = 30
     cors_origenes: str = "http://localhost:3000"
@@ -66,6 +82,28 @@ class Settings(BaseSettings):
     @property
     def es_ensayo(self) -> bool:
         return self.entorno == Entorno.ENSAYO
+
+    @property
+    def ensayo_en_internet(self) -> bool:
+        """La API está (o puede estar) en internet: correo real, almacén externo o `CLOVER_EN_INTERNET=true`.
+
+        Es el mismo criterio que usa el módulo `piloto` para su arranque seguro. Con esto en verdadero, fuera de
+        producción: `/ensayo/buzon` no existe, el resto de `/ensayo/*` exige sesión con `ensayo.herramientas`, al
+        panel se entra solo con contraseña y segundo factor, la pasarela simulada aprueba sola y la documentación
+        interactiva se apaga. En local o ensayo con notificador simulado y disco local, todo sigue como antes.
+        """
+        return self.en_internet or self.notificador != "simulado" or self.almacen == "s3"
+
+    @property
+    def ubicacion_compra_exigida(self) -> bool:
+        if self.ubicacion_compra_obligatoria is not None:
+            return self.ubicacion_compra_obligatoria
+        return self.entorno == Entorno.PRODUCCION
+
+    @property
+    def ingreso_celular(self) -> bool:
+        """Con el correo real no hay proveedor de SMS: el ingreso es solo con correo."""
+        return self.notificador == "simulado"
 
     @property
     def permite_herramientas_de_ensayo(self) -> bool:
@@ -85,6 +123,12 @@ class Settings(BaseSettings):
                 raise ValueError("En producción CLOVER_PASARELA_SECRETO debe venir de un gestor de secretos.")
             if self.secreto_app == SECRETO_APP_DE_EJEMPLO:
                 raise ValueError("En producción CLOVER_SECRETO_APP debe venir de un gestor de secretos.")
+            if not self.registro_jugador_exigido:
+                raise ValueError(
+                    "En producción el registro del jugador es obligatorio (CLOVER_REGISTRO_JUGADOR_EXIGIDO)."
+                )
+            if not self.banco_secreto or self.banco_secreto in (SECRETO_DE_EJEMPLO, self.pasarela_secreto):
+                raise ValueError("En producción CLOVER_BANCO_SECRETO debe venir de un gestor de secretos (propio).")
         elif self.modo_operador != ModoOperador.SIMULADO:
             raise ValueError("En local y ensayo el operador debe ser simulado: ninguna rifa es real.")
         return self

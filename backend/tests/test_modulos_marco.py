@@ -61,19 +61,29 @@ def test_cambiar_estado_de_una_rifa_publica_el_evento(db) -> None:  # type: igno
 
 
 def test_sin_dueno_los_proveedores_responden_con_su_sustituto(db) -> None:  # type: ignore[no-untyped-def]
+    """Los sustitutos se prueban SIEMPRE (directo); con dueño activo, `obtener` devuelve al dueño y no al sustituto."""
     a, b = uuid.uuid4(), uuid.uuid4()
-    for nombre in ("relaciones", "sanciones", "mensajeria", "riesgo_rifas", "entregas"):
-        if not proveedores.es_sustituto(nombre):
-            pytest.skip(f"«{nombre}» ya tiene dueño activo")
-    assert proveedores.obtener("relaciones").puede_escribir(db, a, b) is True
-    assert proveedores.obtener("relaciones").esta_bloqueado(db, a, b) is False
-    assert proveedores.obtener("sanciones").vigente(db, a) is None
-    assert proveedores.obtener("riesgo_rifas").sugerencia(db, "RF-00001") is None
-    assert proveedores.obtener("entregas").pausar(db, "RF-00001", "x", None) is False
-    assert proveedores.obtener("mensajeria").contexto(db, "c1") == []
+    s = proveedores._SUSTITUTOS
+    assert s["relaciones"].puede_escribir(db, a, b) is True
+    assert s["relaciones"].esta_bloqueado(db, a, b) is False
+    assert s["sanciones"].vigente(db, a) is None
+    assert s["riesgo_rifas"].sugerencia(db, "RF-00001") is None
+    assert s["entregas"].pausar(db, "RF-00001", "x", None) is False
+    assert s["mensajeria"].contexto(db, "c1") == []
+    assert s["bloqueos_cuenta"].cuenta_bloqueada(db, a) is False
+    assert s["preguntas"].contar(db, a) == 0
+    assert s["preguntas"].pendientes_rifador(db, a) is None
+    with pytest.raises(Exception) as sin_preguntas:
+        s["preguntas"].responder_automatico(db, "PR-00001", "hola")
+    assert getattr(sin_preguntas.value, "codigo", "") == "MODULO_NO_DISPONIBLE"
     with pytest.raises(Exception) as e:
-        proveedores.obtener("mensajeria").enviar_automatico(db, "c1", "hola", a, "Respuesta automática")
+        s["mensajeria"].enviar_automatico(db, "c1", "hola", a, "Respuesta automática")
     assert getattr(e.value, "codigo", "") == "MODULO_NO_DISPONIBLE"
+    for nombre, sustituto in s.items():
+        if proveedores.es_sustituto(nombre):
+            assert proveedores.obtener(nombre) is sustituto
+        else:
+            assert proveedores.obtener(nombre) is not sustituto, nombre
 
 
 def test_no_se_registra_una_interfaz_que_no_existe() -> None:
@@ -89,21 +99,32 @@ def test_un_modulo_puede_agregar_un_proposito_de_archivo_y_sale_en_el_contrato(a
     try:
         tipos.registrar_proposito(nombre, tipos.FOTOS)
         assert tipos.LIMITES_POR_PROPOSITO[nombre] is tipos.FOTOS
+        app.openapi_schema = None  # FastAPI guarda el esquema la primera vez: se rearma con el propósito nuevo
         esquema = app.openapi()["paths"]["/archivos"]["post"]["requestBody"]["content"]["multipart/form-data"]
         assert nombre in esquema["schema"]["properties"]["proposito"]["enum"]
         with pytest.raises(ValueError):
             tipos.registrar_proposito("identidad", tipos.FOTOS)  # del núcleo: no se redefine
+        # Otro módulo no puede redefinirlo con un límite distinto (antes ganaba el último sin aviso)…
+        with pytest.raises(ValueError, match="ya está registrado con otro límite"):
+            tipos.registrar_proposito(nombre, tipos.VIDEO)
+        assert tipos.LIMITES_POR_PROPOSITO[nombre] is tipos.FOTOS
+        # …pero registrarlo otra vez igual (idempotente, p. ej. `al_iniciar` dos veces) sí se puede.
+        tipos.registrar_proposito(nombre, tipos.LimiteArchivo(tipos.FOTOS.tipos, tipos.FOTOS.tamano_maximo))
     finally:
         tipos.LIMITES_POR_PROPOSITO.pop(nombre, None)
         if nombre in tipos.NOMBRES_PROPOSITOS:
             tipos.NOMBRES_PROPOSITOS.remove(nombre)
+        app.openapi_schema = None
 
 
 # ---- Bases reservadas ----------------------------------------------------------------------------------------
 
 
 def test_con_un_modulo_en_construccion_no_se_tocan_las_bases_de_la_integradora(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(modulos, "nombres_activos", lambda: [*modulos.integrados(), "asistente"])
+    # Con los seis módulos integrados (01/12/2026) se simula que «asistente» todavía está en construcción.
+    integrados = [n for n in modulos.integrados() if n != "asistente"]
+    monkeypatch.setattr(modulos, "integrados", lambda: list(integrados))
+    monkeypatch.setattr(modulos, "nombres_activos", lambda: [*integrados, "asistente"])
     for base in ("clover", "clover_test", "clover_recorrido"):
         with pytest.raises(RuntimeError):
             modulos.verificar_base(f"postgresql+psycopg://u:p@127.0.0.1:55432/{base}")
@@ -121,13 +142,24 @@ def test_las_tablas_de_cada_modulo_llevan_su_prefijo() -> None:
                 assert mapper.local_table.name.startswith(prefijo), (m.nombre, mapper.local_table.name)
 
 
+def _rutas_planas(rutas, prefijo: str = ""):  # type: ignore[no-untyped-def]
+    """(método, ruta) de cada operación. FastAPI 0.16x guarda los routers incluidos sin aplanar (`_IncludedRouter`):
+    sin bajar a `original_router`, `app.routes` solo trae /docs y /openapi.json y la prueba no veía nada."""
+    for ruta in rutas:
+        incluido = getattr(ruta, "original_router", None)
+        if incluido is not None:
+            yield from _rutas_planas(incluido.routes, prefijo + (ruta.include_context.prefix or ""))
+            continue
+        for metodo in getattr(ruta, "methods", None) or []:
+            yield metodo, prefijo + ruta.path
+
+
 def test_ninguna_ruta_se_declara_dos_veces(app) -> None:  # type: ignore[no-untyped-def]
     vistas: set[tuple[str, str]] = set()
-    for ruta in app.routes:
-        for metodo in getattr(ruta, "methods", None) or []:
-            clave = (metodo, ruta.path)
-            assert clave not in vistas, f"Ruta repetida: {clave}"
-            vistas.add(clave)
+    for clave in _rutas_planas(app.routes):
+        assert clave not in vistas, f"Ruta repetida: {clave}"
+        vistas.add(clave)
+    assert len(vistas) > 200  # la API entera, no solo la documentación
 
 
 def test_permisos_motivos_y_parametros_de_los_modulos_son_nuevos_y_con_fuente() -> None:
@@ -157,6 +189,7 @@ def test_en_produccion_no_existe_nada_bajo_ensayo(monkeypatch) -> None:  # type:
     monkeypatch.setenv("CLOVER_MODO_OPERADOR", "aliado")
     monkeypatch.setenv("CLOVER_PASARELA_SECRETO", "secreto-de-prueba-produccion")
     monkeypatch.setenv("CLOVER_SECRETO_APP", "otro-secreto-de-prueba-produccion")
+    monkeypatch.setenv("CLOVER_BANCO_SECRETO", "secreto-del-banco-de-prueba-produccion")
     config.obtener_settings.cache_clear()
     try:
         app = crear_app()

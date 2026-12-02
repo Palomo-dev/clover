@@ -38,6 +38,7 @@ export const MENSAJE_GENERICO = "No pudimos completar la operación. Inténtalo 
 /** Códigos del backend con equivalente directo en el panel. */
 const POR_CODIGO: Record<string, CodigoError> = {
   NO_AUTENTICADO: "sin_permiso",
+  SESION_REEMPLAZADA: "sin_permiso", // el repositorio la anota como motivo de cierre «reemplazada»
   SIN_PERMISO: "sin_permiso",
   SOLO_LECTURA: "solo_lectura",
   CREDENCIALES_INVALIDAS: "credenciales",

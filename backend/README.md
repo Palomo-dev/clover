@@ -129,6 +129,37 @@ Los permisos de cada rol son la matriz de A11 (`GET /admin/permisos`).
 .\.venv\Scripts\python -m scripts.exportar_contrato
 ```
 
+## Registro del jugador (Coljuegos 2025 §3.3.2.1)
+
+Antes de la primera compra la persona completa su registro (`/cuenta/jugador`): puede escanear su documento
+(lector simulado en ensayo), revisar y confirmar; cada dato guarda su origen y la confirmación vale 12 meses. La
+reserva y el pago llevan la ubicación (obligatoria en producción). Un ingreso nuevo cierra la sesión anterior.
+Municipios: DIVIPOLA del DANE en `app/modulos/jugadores/datos/` (fuente en `FUENTE.md`); los límites oficiales del
+MGN se cargan con `python -m scripts.cargar_limites_municipios <archivo.geojson> --fuente "…"`.
+
+`CLOVER_REGISTRO_JUGADOR_EXIGIDO=false` apaga la exigencia antes de comprar (solo fuera de producción; el pago queda
+marcado). `CLOVER_UBICACION_COMPRA_OBLIGATORIA` fuerza la ubicación (vacío = sí en producción, no fuera).
+
+## API en internet (piloto cerrado)
+
+La API se considera **en internet** si `CLOVER_NOTIFICADOR=correo` (correo real), `CLOVER_ALMACEN=s3` (balde
+externo) o `CLOVER_EN_INTERNET=true`. Entonces, fuera de producción: `/ensayo/buzon` no existe (404), el resto de
+`/ensayo/*` exige sesión con el permiso `ensayo.herramientas` (superadministrador), la pasarela simulada **aprueba
+sola** cada pago a los `pasarela_simulada_aprobacion_segundos` (decisión D1-a; el panel puede seguir probando
+rechazos), al panel se entra solo con contraseña y código, el ingreso por celular se apaga
+(`GET /entorno` → `ingreso_celular: false`) y `/docs` y `/openapi.json` se apagan. En este equipo (ensayo, buzón
+simulado, disco local) todo sigue como antes. En producción `/ensayo/*` no existe. Siempre: cabeceras de seguridad
+y cuerpos de máximo 1 MB (salvo `POST /archivos`).
+
+Contraseña del panel para una persona del equipo (la pide sin mostrarla):
+
+```powershell
+.venv\Scripts\python -m scripts.contrasena_panel --usuario agomez
+```
+
+**Versiones fijas** (`requirements.lock`, producción): se regenera después de cambiar `requirements.txt` y pasar la
+suite, con la clausura de dependencias de `requirements.txt` del `.venv` (ver el encabezado del archivo).
+
 ## Módulos de extensión (prioridad 3)
 
 Cinco módulos se construyen en paralelo, cada uno con su carpeta, su rama de migraciones, sus bases y su puerto

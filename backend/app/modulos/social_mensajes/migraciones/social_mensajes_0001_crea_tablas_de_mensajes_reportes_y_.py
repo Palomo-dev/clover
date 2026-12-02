@@ -8,8 +8,9 @@ Creada: 2026-12-01 14:41:04.515735
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "social_mensajes_0001"
 down_revision: str | None = "0007"
@@ -332,7 +333,8 @@ def upgrade() -> None:
         sa.Column("tipo", sa.String(length=24), nullable=False),
         sa.Column("creado_en", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.CheckConstraint(
-            "tipo IN ('telefono', 'correo', 'enlace_pago', 'dato_pago', 'contacto', 'canal_rechazado', 'nombre_rechazado', 'bloqueado_por_sancion', 'bloqueado_por_relacion')",
+            "tipo IN ('telefono', 'correo', 'enlace_pago', 'dato_pago', 'contacto', 'canal_rechazado', "
+            "'nombre_rechazado', 'bloqueado_por_sancion', 'bloqueado_por_relacion')",
             name=op.f("ck_msj_intentos_tipo_valido"),
         ),
         sa.ForeignKeyConstraint(

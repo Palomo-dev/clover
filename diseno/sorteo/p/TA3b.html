@@ -1,0 +1,41 @@
+<!-- TA3b · Sellado de boletos · Lote con falla y reintentos | 1440x900 -->
+<section class="cl-mesa-panel" aria-label="TA3 Sellado de boletos, lote con falla">
+<!--MENU TA3 jtorres-->
+<div class="cl-panel-area" style="--cl-detalle-ancho: 460px">
+  <section class="cl-panel-cola">
+    <div class="cl-panel-cabecera"><div class="cl-pila" style="gap:4px"><span class="cl-rotulo">Cola</span><h1 class="cl-h2">Sellado de boletos</h1><span class="cl-dato cl-texto-2">1 lote con falla · 4 boletos</span></div></div>
+    <div class="cl-pestanas px-pestanas" role="tablist"><button role="tab" aria-selected="false">Lotes<span class="cl-mono">38</span></button><button role="tab" aria-selected="true">Con falla<span class="cl-mono">1</span></button><button role="tab" aria-selected="false">Sellados</button></div>
+    <div class="cl-tabla-envoltura">
+      <table class="cl-tabla">
+        <thead><tr><th>Lote</th><th>Boletos</th><th>Error</th><th>Intentos</th><th>Próximo</th></tr></thead>
+        <tbody>
+          <tr style="background:var(--cl-superficie)"><td><span class="cl-tabla__principal cl-mono">L-0953</span><span class="cl-tabla__sub">01:05–01:10</span></td><td class="cl-tabla__num">4</td><td>Sin respuesta de la red rápida (tiempo de espera)</td><td class="cl-tabla__num">3 de 6</td><td class="cl-mono">02:10</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <aside class="cl-detalle">
+    <div class="cl-detalle__cabeza"><span class="cl-rotulo">Lote con falla</span><h2 class="cl-h3 cl-mono">L-0953 · 4 boletos</h2><p class="cl-dato cl-texto-2">Moto Yamaha MT-03 2027 · 0611, 0612 · iPhone 17 Pro · 07, 52</p></div>
+    <div class="cl-detalle__cuerpo">
+      <table class="s-tabla-mini">
+        <thead><tr><th>Intento</th><th>Hora</th><th>Resultado</th></tr></thead>
+        <tbody>
+          <tr><td class="s-num">1</td><td class="s-num">01:10</td><td>Tiempo de espera (30 s)</td></tr>
+          <tr><td class="s-num">2</td><td class="s-num">01:20</td><td>Tiempo de espera (30 s)</td></tr>
+          <tr><td class="s-num">3</td><td class="s-num">01:40</td><td>Rechazada: saldo de gas insuficiente</td></tr>
+        </tbody>
+      </table>
+      <div class="cl-aviso">
+        <svg class="cl-icono" aria-hidden="true"><use href="#cl-i-info"/></svg>
+        <div><p class="cl-cuerpo-fuerte">Los 4 boletos son válidos</p><p class="cl-pie">Están en la base y en el operador. Sus huellas ya están guardadas; solo falta el sello público.</p></div>
+      </div>
+      <dl class="c2-datos">
+        <div><dt>Espera entre intentos</dt><dd class="cl-dato">10, 20, 30, 60 min</dd></div>
+        <div><dt>Si pasan 24 horas</dt><dd>Aviso al rifador y a la autoridad</dd></div>
+        <div><dt>Bitcoin (OpenTimestamps)</dt><dd>Enviado · no afectado</dd></div>
+      </dl>
+    </div>
+    <div class="cl-acciones"><div class="cl-acciones__botones"><button class="cl-btn cl-btn--secundario">Marcar para revisión</button><button class="cl-btn">Reintentar ahora</button></div></div>
+  </aside>
+</div>
+</section>

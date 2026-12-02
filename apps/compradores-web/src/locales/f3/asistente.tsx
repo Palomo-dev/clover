@@ -32,6 +32,7 @@ import {
   type Rifa,
   type Rifador,
 } from '@clover/datos-compradores';
+import { InsigniaVerificado } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto, Icono, Progreso, Responsable } from '@/locales';
@@ -40,6 +41,13 @@ import { AvisoBloqueo, BotonIcono, CabeceraChat, Hilo, PanelContexto, Redactar, 
 import { useReportar } from './reportar';
 import { Pasarela, PasarelaPlegada } from './pasarela';
 import { EsqueletoHilo } from './uno-a-uno';
+import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
+import { TITULO_PAUSA, pausaDeError } from '@/locales/ventas-pausa';
+
+/** Respuesta del asistente cuando las ventas están en pausa (A-14). [pendiente de comp/] */
+function textoPausa(pausa: { motivo?: string }, conReserva: boolean): string {
+  return `${TITULO_PAUSA}.${pausa.motivo ? ` ${pausa.motivo}` : ''}${conReserva ? ' Tu reserva no se cobró.' : ''} Mientras tanto no puedo reservar ni pagar.`;
+}
 
 const PRESENTACION =
   'Hola, Laura. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a buscar rifas, entender sus garantías y revisar tus boletos. Puedo equivocarme: antes de comprar, revisa los datos en la ficha de la rifa.';
@@ -190,12 +198,19 @@ export function Asistente() {
     setCompra({ rifaId, numeros, estado: 'reservando' });
     setRechazo(false);
     try {
-      const reserva = await repo.reservar(rifaId, numeros);
+      // Ubicación de la compra (A-08), como en C4: solo si el permiso ya está dado; aquí no se pregunta.
+      const { ubicacion } = await ubicacionParaCompra();
+      const reserva = await repo.reservar(rifaId, numeros, ubicacion ? { ubicacion } : undefined);
       setAhora(new Date());
       setCompra({ rifaId, numeros: reserva.numeros, estado: 'pago', reserva });
       agregar({ k: 'reservado', id: nuevoId(), fecha: ahoraIso() }, { k: 'pasarela', id: nuevoId(), fecha: ahoraIso() });
     } catch (e) {
       setCompra(null);
+      const enPausa = pausaDeError(e);
+      if (enPausa) {
+        agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, false) } });
+        return;
+      }
       if (e instanceof ErrorDatos && e.codigo === 'no_disponible' && numeros[0]) {
         // El guion propone números libres cercanos.
         const r = await repo.preguntarAsistente(`¿Está libre el ${numeros[0]}?`).catch(() => null);
@@ -211,7 +226,8 @@ export function Asistente() {
     setCompra({ ...compra, estado: 'procesando' });
     setRechazo(false);
     try {
-      const r = await repo.pagar(compra.reserva.id, medio);
+      const { ubicacion } = await ubicacionParaCompra();
+      const r = await repo.pagar(compra.reserva.id, medio, ubicacion ? { ubicacion } : undefined);
       if (r.estado === 'aprobado') {
         const cuando = ahoraIso();
         setPagadoEn(cuando);
@@ -233,7 +249,13 @@ export function Asistente() {
         setCompra({ ...compra, estado: 'rechazado' });
         setRechazo(true);
       } else vencer();
-    } catch {
+    } catch (e) {
+      const enPausa = pausaDeError(e);
+      if (enPausa) {
+        setCompra({ ...compra, estado: 'rechazado' });
+        agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, true) } });
+        return;
+      }
       setCompra({ ...compra, estado: 'rechazado' });
       setRechazo(true);
     }
@@ -252,7 +274,7 @@ export function Asistente() {
     ]);
   }, []);
 
-  // Temporizador de la reserva: vence sola a los 10 minutos.
+  // Temporizador de la reserva: vence sola cuando lo dice la reserva (`vence`, con los minutos de los parámetros).
   const [ahora, setAhora] = useState(() => new Date());
   useEffect(() => {
     if (!compra?.reserva || compra.estado === 'aprobado' || compra.estado === 'vencida') return;
@@ -731,7 +753,7 @@ function GarantiasCompletas({ rifaId }: { rifaId: string }) {
       {filas.map((f2) => (
         <div key={f2.texto} className={`cl-garantias__item${f2.ok ? '' : ' is-pendiente'}`}>
           <span className="cl-icono-caja">
-            <Icono nombre={f2.icono} />
+            {f2.icono === 'verificado' ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre={f2.icono} />}
           </span>
           <p className="cl-garantias__titulo">{f2.texto}</p>
           <span className="cl-garantias__estado">

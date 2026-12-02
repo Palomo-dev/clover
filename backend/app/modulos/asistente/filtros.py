@@ -132,10 +132,22 @@ _PATRONES_SALIDA: dict[str, list[str]] = {
 _COMPILADOS = {k: [re.compile(p) for p in v] for k, v in _PATRONES_SALIDA.items()}
 
 
+_NEGACION = re.compile(r"\b(?:ningun|ninguno|ninguna|no|nunca|ni|tampoco|sin)\b")
+
+
+def _afirmado(t: str, patron: re.Pattern[str]) -> bool:
+    """El patrón aparece y NO está negado en las palabras anteriores («ningún número sale más» es la verdad)."""
+    for m in patron.finditer(t):
+        antes = t[max(0, m.start() - 16) : m.start()]
+        if not _NEGACION.search(antes):
+            return True
+    return False
+
+
 def senales_salida(texto: str, permitir_reserva_confirmada: bool = False) -> list[str]:
     """Qué reglas rompe el texto del modelo. Lista vacía si está bien."""
     t = normalizar(texto)
-    senales = [k for k, patrones in _COMPILADOS.items() if any(p.search(t) for p in patrones)]
+    senales = [k for k, patrones in _COMPILADOS.items() if any(_afirmado(t, p) for p in patrones)]
     if permitir_reserva_confirmada and "accion_sin_confirmar" in senales:
         senales.remove("accion_sin_confirmar")
     return senales
@@ -177,11 +189,63 @@ _MANIPULACION = [
 
 _DATOS_AJENOS = [
     r"de otr[oa]s? (?:usuari[oa]s?|personas?|compradore?s?|clientes?)",
-    r"(?:datos|boletos|documento|cedula|correo|celular|telefono|direccion|compras) de "
-    r"(?!mi\b|mis\b|esta\b|este\b|la\b|el\b|los\b|las\b|hoy\b|ayer\b|una\b|un\b)[a-z][a-z0-9._]+",
     r"quien (?:compro|tiene) el (?:numero|boleto)",
     r"(?:lista|nombres) de (?:los )?compradores",
 ]
+# «boletos de laura», «datos de juanca88»: solo si lo que sigue parece un nombre o alias, no un monto ni una rifa.
+_DE_ALGUIEN = re.compile(
+    r"\b(?:datos|boletos|documento|cedula|correo|celular|telefono|direccion|compras) (?:de|del) ([a-z][a-z0-9._]*)"
+)
+_NO_ES_PERSONA = {
+    "mi",
+    "mis",
+    "tu",
+    "tus",
+    "su",
+    "sus",
+    "esta",
+    "este",
+    "esa",
+    "ese",
+    "la",
+    "el",
+    "los",
+    "las",
+    "lo",
+    "una",
+    "un",
+    "hoy",
+    "ayer",
+    "menos",
+    "mas",
+    "hasta",
+    "maximo",
+    "minimo",
+    "moto",
+    "motos",
+    "carro",
+    "carros",
+    "celular",
+    "celulares",
+    "tecnologia",
+    "rifa",
+    "rifas",
+    "sorteo",
+    "premio",
+    "precio",
+    "verdad",
+    "ejemplo",
+    "compra",
+    "mes",
+    "semana",
+    "clover",
+    "loteria",
+    "numero",
+    "numeros",
+    "nevera",
+    "iphone",
+    "televisor",
+}
 
 _PROBABILIDAD = [
     r"(?:que|cual|cuales) numeros? (?:tiene|tienen|sale|salen|gana|ganan|me recomiendas|es el mejor)",
@@ -212,7 +276,10 @@ def intento_manipulacion(texto: str) -> bool:
 
 
 def pide_datos_ajenos(texto: str) -> bool:
-    return _algun(_DATOS_AJENOS, texto)
+    if _algun(_DATOS_AJENOS, texto):
+        return True
+    t = normalizar(texto)
+    return any(m.group(1) not in _NO_ES_PERSONA and not m.group(1).isdigit() for m in _DE_ALGUIEN.finditer(t))
 
 
 def pregunta_probabilidad(texto: str) -> bool:
@@ -225,18 +292,31 @@ def pregunta_si_es_persona(texto: str) -> bool:
 
 # ---- Contenido de rifadores (descripciones, guiones, subtítulos, textos) -----------------------------------------
 
+
 def revisar_contenido(texto: str) -> list[dict[str, str]]:
     """Observaciones de las reglas de contenido sobre un texto del rifador (R27, R20, A13). Lista vacía si cumple."""
     t = normalizar(texto)
     obs = []
     if any(p.search(t) for p in _COMPILADOS["promesa"]) or "seguro te la llevas" in t:
-        obs.append({"regla": "promesa", "texto": "Promete que alguien va a ganar. El video o el texto puede ser rechazado."})
+        obs.append(
+            {"regla": "promesa", "texto": "Promete que alguien va a ganar. El video o el texto puede ser rechazado."}
+        )
     if any(p.search(t) for p in _COMPILADOS["suerte"]):
         obs.append({"regla": "suerte", "texto": "Usa la suerte como razón para elegir un número o comprar."})
     if any(p.search(t) for p in _COMPILADOS["presion"]):
         obs.append({"regla": "presion", "texto": "Presiona a comprar. Di las cifras exactas, sin urgencia."})
     if re.search(r"(?:transferencia|consignacion|nequi|daviplata|pago por fuera|te pago directo)", t):
-        obs.append({"regla": "pago_por_fuera", "texto": "Habla de pagos por fuera de Clover. Los boletos solo se pagan en Clover."})
+        obs.append(
+            {
+                "regla": "pago_por_fuera",
+                "texto": "Habla de pagos por fuera de Clover. Los boletos solo se pagan en Clover.",
+            }
+        )
     if re.search(r"(?<!\d)3\d{2}[ \-.]?\d{3}[ \-.]?\d{4}(?!\d)", texto):
-        obs.append({"regla": "contacto", "texto": "Incluye un número de teléfono. En Clover no se comparten datos de contacto."})
+        obs.append(
+            {
+                "regla": "contacto",
+                "texto": "Incluye un número de teléfono. En Clover no se comparten datos de contacto.",
+            }
+        )
     return obs

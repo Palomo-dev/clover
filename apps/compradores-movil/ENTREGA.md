@@ -20,7 +20,71 @@ bash herramientas/capturas-android.sh      # capturas del emulador en capturas/a
 - **Variables (`.env`):**
   - `EXPO_PUBLIC_DATOS=ejemplo|api`: qué implementación del repositorio se usa.
   - `EXPO_PUBLIC_ENTORNO=ensayo|produccion`: en ensayo se ve la banda.
-  - `EXPO_PUBLIC_API_URL`: dirección de la API.
+  - `EXPO_PUBLIC_API_URL`: dirección de la API, según dónde corre la app:
+    - **Web (8101):** `http://localhost:8000`.
+    - **Emulador de Android:** `http://localhost:8000` también sirve, porque la app cambia sola `localhost` por `10.0.2.2` en Android (`src/datos/repositorio.tsx`). También se puede escribir `http://10.0.2.2:8000`.
+    - **Celular físico en la misma red:** la IP del equipo, por ejemplo `http://192.168.1.20:8000`. Ni `localhost` ni `10.0.2.2` llegan al equipo desde un celular. El origen debe estar en `CLOVER_CORS_ORIGENES` del backend solo para web: las apps nativas no pasan por CORS.
+- **Metro debe vigilar archivos.** Si arranca con `CI=1` o con «Failed to start watch mode», ve los cambios en archivos que ya conocía pero no los archivos nuevos, y la app termina en pantalla roja con «Unable to resolve module». Hay que reiniciarlo sin `CI=1`.
+
+## Cambios del 01/12/2026 (pedidos del usuario)
+
+### Descubrir (C17): reproductor
+
+Pedido: «los videos se le acaba el tiempo y no bajan solos… el título y toda la información debería desaparecer a los segundos… pausar el video o reproducir más rápido al darle un click sostenido en un costado».
+
+- **Avance automático.** Al terminar un video pasa solo al siguiente; después del último, «Viste todos los videos por ahora». No avanza en pausa, mientras se mantiene presionado, con la hoja «Más» abierta, mientras se comparte ni con lector de pantalla o «reducir movimiento». Al ir a «Preguntar» o «Elegir números», la pantalla pierde el foco y el video se detiene.
+- **La información se oculta a los 4 s.** Se desvanecen el rifador, el premio, los datos, las ventas, el sello, los botones laterales y la barra superior (pestañas, pausa, velocidad, sonido y «Más»). Un toque la muestra y otro la oculta; cualquier interacción reinicia la cuenta. En pausa no se oculta.
+- **Lo que nunca se oculta:**
+  - La banda de ensayo.
+  - Una franja con la autorización y «+18 · Juega con responsabilidad», completa, en dos líneas si no cabe.
+  - La barra fina de avance y la barra de pestañas.
+  - «Elegir números», en versión compacta a la derecha.
+- **Pausar y 2×.** Mantener presionado el centro pausa mientras dure. Un costado (tercio izquierdo o derecho) reproduce a 2× con la pastilla «2×» y una vibración leve en Android. Con la información visible hay botones de pausar y reproducir, y de «1×»/«2×», con nombre accesible. El toque ya no pausa: ahora muestra u oculta la información.
+- **Accesibilidad.** Con lector de pantalla o «reducir movimiento», la información no se oculta y no hay avance automático. La superficie del video tiene acciones accesibles (pausar, siguiente, anterior). En web, react-native-web dice siempre que hay lector de pantalla, así que ahí solo cuenta «reducir movimiento».
+- **Gestos.** Los primeros 24 px del borde izquierdo no reaccionan, para no pelear con el gesto de volver de iOS. Si la persona empieza a deslizar mientras mantiene presionado, se suelta.
+- **Video.** `src/adaptadores/video.tsx` maneja igual el video real (`expo-video`: velocidad, fin y avance) y el marcador con temporizador de la duración.
+- **Reglas** en `src/pantallas/f1/comun/piezas.tsx` (al final). Pruebas en `pruebas/f1/reproductor.test.tsx`:
+  - Las reglas puras.
+  - Ocultar a los 4 s con la franja legal, el avance y «Elegir números» presentes.
+  - El toque que muestra y oculta.
+  - Mantener el centro y un costado.
+  - El avance automático.
+  - Sin ocultar en pausa ni con lector de pantalla.
+- **Capturas:**
+  - Web: `capturas/descubrir/` (información visible, oculta, al tocar, a 2× y en pausa).
+  - Emulador: `capturas/android/C17-info-oculta.png` y `C17-avanzo-solo-info-visible.png`. Es el mismo feed: al terminar el primer video (0:24) pasó solo al segundo (0:30), con la información visible otra vez.
+
+### Insignia de rifador verificado
+
+Diferencia con el diseño: el escudo de «rifador verificado» ahora es la `InsigniaVerificado` de `@clover/ui-movil`, un sello ondulado verde con el chulo en tinta. Tiene colores fijos, no hereda el color del texto y lleva la variante afinada de 16 px.
+
+- **Dónde va:**
+  - Sobre el video de C17 y en las tarjetas de C1.
+  - En la ficha C2 (nombre del rifador y fila «Rifador verificado» de las garantías) y en la fila «Rifador verificado» de C3.
+  - En el componente `Verificado` (C14 y el verificador).
+  - En la `Insignia` del flujo 3 (perfil del rifador, cabecera del chat y lista de mensajes) y en el sello completo del asistente.
+- **Accesibilidad:** sola dice «Rifador verificado». Va como `decorativo` cuando el texto o la etiqueta del botón ya lo dicen.
+- **Sin cambios:** el sello compacto de garantías, el código de verificación del boleto, «Boleto válido» (C15), la identidad verificada del ganador (C13) y los demás íconos de las garantías.
+
+### Recorrido en vivo contra la API (web, 8101)
+
+Con `EXPO_PUBLIC_DATOS=api` y la API de ensayo del 8000, recorrí de punta a punta con un guion que toca y escribe como una persona (`herramientas/recorrido-api.mjs`). Las capturas están en `capturas/api/`.
+
+- **Compra completa:** catálogo con las rifas reales de la API, ficha RF-00142, C4 eligiendo un número libre y reserva sin sesión. Luego C5 con correo y el código del buzón de ensayo (`GET /ensayo/buzon`), y los datos de la cuenta nueva. Siguen C6 con el medio de pago y la pasarela simulada, y C7 con el boleto `CLV-0641-E6JF`. Al final, mis boletos (C9) y el verificador público (C15), con el titular «Prueba M.».
+- **Rifa de 100.000:** RF-00201, «Carro eléctrico compacto 2027 (prueba móvil)», creada solo por la API con `herramientas/crear-rifa-100k.py`. Usé un rifador nuevo y la aprobó Andrea Gómez, de la semilla. No se tocó la base ni el reloj de ensayo. C4 navega por bloques de cinco cifras y busca el 74058.
+- **Arreglado en la app durante el recorrido:**
+  - C5 mandaba el nombre del tipo de documento en vez de su código (`CC`).
+  - C5 no pasaba a la cuenta la reserva hecha sin sesión; ahora llama a `asociarReserva`.
+  - C5 mostraba «Revisa tu conexión» para cualquier error; ahora muestra el mensaje de la API.
+  - En web, la sesión se guarda en `localStorage`.
+- **CORS:** el backend ya permite `http://localhost:8101`. Las apps nativas no necesitan CORS.
+
+### Avisos de Metro que se limpiaron
+
+- `unstable_settings.initialRouteName` pasó a `anchor`, y las pestañas usan `backBehavior="initialRoute"`.
+- `intereses` ya no es `fullScreenModal` siendo la primera pantalla; ahora entra con fundido.
+- C23 ya no llama `router.canGoBack()` durante el render.
+- `expo-notifications` se carga solo al usarse. En web no se carga, en Expo Go para Android no se configura su manejador, y todo va protegido para que la app nunca falle por él.
 
 ## Qué quedó
 
@@ -176,18 +240,17 @@ Están en `BRECHAS-api.md`. En corto:
 
 ## Salida real de las comprobaciones
 
-Desde `apps/compradores-movil`, con el código final (`capturas/salida-comprobaciones.txt`):
+Desde `apps/compradores-movil`, con el código final del 01/12/2026 (`capturas/salida-comprobaciones.txt`):
 
 ```
 tsc salida: 0
 eslint salida: 0
-Test Suites: 12 passed, 12 total
-Tests:       82 passed, 82 total
-Time:        67.532 s
+Test Suites: 13 passed, 13 total
+Tests:       94 passed, 94 total
 ```
 
-Las suites cubren la base (banda de ensayo, línea responsable y boleto con cinco cifras) y las 31 pantallas, repartidas por flujo:
+Las suites cubren la base (banda de ensayo, línea responsable y boleto con cinco cifras) y las 31 pantallas por flujo, más el reproductor de C17:
 
-- **Flujo 1:** descubrir, intereses, catálogo y compra. Incluye que ninguna consulta de C4 pase de 1.000 números.
+- **Flujo 1:** descubrir y el reproductor, intereses, catálogo y compra. Incluye que ninguna consulta de C4 pase de 1.000 números.
 - **Flujo 2:** boletos, premio y verificador con cuenta. Incluye el boleto anulado y la rifa de 100.000.
 - **Flujo 3:** perfiles, mensajes y asistente. Incluye las dos confirmaciones de C31, el pago rechazado y que no se envíen números de tarjeta.

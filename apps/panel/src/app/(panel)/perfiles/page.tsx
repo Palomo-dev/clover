@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Verificado } from "@clover/ui-web";
 import type { CSSProperties } from "react";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Riesgo } from "@/datos/tipos/comun";
@@ -203,8 +204,11 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
                   <tr key={f.id} className="px-fila-tabla" aria-selected={f.id === id}>
                     <td>
                       <Link className="px-fila-enlace" href={urlCon(RUTA, p, { id: f.id, accion: undefined })} scroll={false}>
-                        <span className="cl-tabla__principal px-una-linea" style={{ maxWidth: 176 }}>
-                          {f.nombre}
+                        <span className="px-nombre-insignia">
+                          <span className="cl-tabla__principal px-una-linea" style={{ maxWidth: 176 }}>
+                            {f.nombre}
+                          </span>
+                          {f.estado === "aprobado" && f.tipo === "rifador" && <Verificado soloIcono etiqueta="Rifador verificado" />}
                         </span>
                       </Link>
                       <span className="cl-tabla__sub px-una-linea" style={{ maxWidth: 176 }}>
@@ -241,7 +245,10 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
               <EtiquetaRiesgo riesgo={d.riesgo} largo />
               <Etiq texto={TIPO[d.tipo]} tono="base" />
             </div>
-            <h2 className="cl-h3">{d.nombre}</h2>
+            <h2 className="cl-h3 px-nombre-insignia">
+              {d.nombre}
+              {d.estado === "aprobado" && d.tipo === "rifador" && <Verificado soloIcono etiqueta="Rifador verificado" />}
+            </h2>
             <p className="px-meta">
               {d.id}{d.alias && d.alias !== d.id ? ` · ${d.alias}` : ""} · Recibido {fechaHora(d.recibido)} · {venceTexto(d.vence, ahora)}
             </p>

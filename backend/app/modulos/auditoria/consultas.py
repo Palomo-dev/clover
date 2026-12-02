@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
@@ -32,6 +33,30 @@ from app.modulos.rifas.modelos import Rifa
 from app.modulos.sorteos.modelos import Sorteo
 
 MAXIMO_EXPORTACION = 50_000  # filas por archivo; más que eso, acota las fechas
+
+
+@dataclass(frozen=True)
+class FormatoExtra:
+    """Formato de exportación de la bitácora que aporta un módulo integrado (hoy «pdf», de soporte_control).
+    `generar(db, filtros, actor) -> (bytes, filas)` deja «bitacora.exportada» y hace commit."""
+
+    generar: Callable[[Session, "Filtros", Usuario], tuple[bytes, int]]
+    tipo_contenido: str
+    nombre_archivo: str
+
+
+_FORMATOS_EXTRA: dict[str, FormatoExtra] = {}
+
+
+def registrar_formato(formato: str, extra: FormatoExtra) -> None:
+    """Lo llama el módulo dueño en `al_iniciar`. Idempotente. «csv» es del núcleo y no se reemplaza."""
+    if formato == "csv":
+        raise ValueError("El CSV de la bitácora es del núcleo.")
+    _FORMATOS_EXTRA[formato] = extra
+
+
+def formato_extra(formato: str) -> FormatoExtra | None:
+    return _FORMATOS_EXTRA.get(formato)
 
 
 @dataclass
@@ -248,7 +273,10 @@ def _celda(valor: Any) -> str:
 def exportar_csv(db: Session, f: Filtros, actor: Usuario, formato: str = "csv") -> tuple[str, int]:
     if formato != "csv":
         raise ErrorClover(
-            "FORMATO_NO_DISPONIBLE", "Por ahora la bitácora se exporta solo en CSV.", 422, detalles={"formato": formato}
+            "FORMATO_NO_DISPONIBLE",
+            "Por ahora la bitácora se exporta solo en CSV" + (" o PDF." if "pdf" in _FORMATOS_EXTRA else "."),
+            422,
+            detalles={"formato": formato},
         )
     conds = _condiciones(db, f)
     total = db.scalar(select(func.count()).select_from(EventoAuditoria).where(*conds)) or 0

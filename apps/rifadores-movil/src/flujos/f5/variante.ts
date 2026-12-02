@@ -35,7 +35,8 @@ export function useSembrar(variante: string | undefined, sembrar: (ctx: Contexto
     if (!variante || !borrador || !reglas || hecho.current === variante) return;
     hecho.current = variante;
     const ejemplo = (cambios: Partial<BorradorRifa> = {}) => {
-      cambiar({ ...borradorEjemplo(reglas, { id: borrador.id, actualizado: borrador.actualizado }), ...cambios });
+      // TR1: el ejemplo es con lotería; las variantes con número aleatorio lo piden en `cambios`.
+      cambiar({ ...borradorEjemplo(reglas, { id: borrador.id, actualizado: borrador.actualizado }), tipoSorteo: undefined, horaSorteo: undefined, cierreVentas: undefined, ...cambios });
       sembrarEjemploF5();
     };
     fn.current({ borrador, reglas, cambiar, ejemplo });

@@ -88,7 +88,10 @@ def limpiar_texto(
         raise ErrorClover(codigo, mensaje, 422, detalles={"campo": campo, "minimo": minimo})
     if len(texto) > maximo:
         raise ErrorClover(
-            codigo, f"Máximo {maximo} caracteres. Llevas {len(texto)}.", 422, detalles={"campo": campo, "maximo": maximo}
+            codigo,
+            f"Máximo {maximo} caracteres. Llevas {len(texto)}.",
+            422,
+            detalles={"campo": campo, "maximo": maximo},
         )
     contacto = tipo_contacto(texto)
     if contacto:
@@ -195,36 +198,94 @@ def pagina(items: list[Any], hay_mas: bool, siguiente: dict[str, Any] | None, **
 _REF = "Supuesto de producto del módulo social_contenido (01/12/2026); ajustable en A11."
 
 PARAMETROS: list[dict[str, Any]] = [
-    {"clave": "soc_feed_peso_intereses", "valor": 40, "unidad": "puntos",
-     "descripcion": "Descubrir: puntos si la categoría del premio está en los intereses de la persona."},
-    {"clave": "soc_feed_peso_seguido", "valor": 30, "unidad": "puntos",
-     "descripcion": "Descubrir: puntos si la persona sigue al rifador."},
-    {"clave": "soc_feed_peso_sorteo", "valor": 20, "unidad": "puntos",
-     "descripcion": "Descubrir: puntos máximos por cercanía del sorteo."},
-    {"clave": "soc_feed_peso_novedad", "valor": 10, "unidad": "puntos",
-     "descripcion": "Descubrir: puntos máximos por novedad del video."},
-    {"clave": "soc_feed_sorteo_dias_pleno", "valor": 7, "unidad": "días",
-     "descripcion": "Descubrir: con el sorteo a estos días o menos, puntaje completo de cercanía."},
-    {"clave": "soc_feed_sorteo_dias_cero", "valor": 60, "unidad": "días",
-     "descripcion": "Descubrir: con el sorteo a estos días o más, cero puntos de cercanía."},
-    {"clave": "soc_feed_novedad_horas_pleno", "valor": 24, "unidad": "horas",
-     "descripcion": "Descubrir: publicado hace estas horas o menos, puntaje completo de novedad."},
-    {"clave": "soc_feed_novedad_dias_cero", "valor": 14, "unidad": "días",
-     "descripcion": "Descubrir: publicado hace estos días o más, cero puntos de novedad."},
+    {
+        "clave": "soc_feed_peso_intereses",
+        "valor": 40,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos si la categoría del premio está en los intereses de la persona.",
+    },
+    {
+        "clave": "soc_feed_peso_seguido",
+        "valor": 30,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos si la persona sigue al rifador.",
+    },
+    {
+        "clave": "soc_feed_peso_sorteo",
+        "valor": 20,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos máximos por cercanía del sorteo.",
+    },
+    {
+        "clave": "soc_feed_peso_novedad",
+        "valor": 10,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos máximos por novedad del video.",
+    },
+    {
+        "clave": "soc_feed_sorteo_dias_pleno",
+        "valor": 7,
+        "unidad": "días",
+        "descripcion": "Descubrir: con el sorteo a estos días o menos, puntaje completo de cercanía.",
+    },
+    {
+        "clave": "soc_feed_sorteo_dias_cero",
+        "valor": 60,
+        "unidad": "días",
+        "descripcion": "Descubrir: con el sorteo a estos días o más, cero puntos de cercanía.",
+    },
+    {
+        "clave": "soc_feed_novedad_horas_pleno",
+        "valor": 24,
+        "unidad": "horas",
+        "descripcion": "Descubrir: publicado hace estas horas o menos, puntaje completo de novedad.",
+    },
+    {
+        "clave": "soc_feed_novedad_dias_cero",
+        "valor": 14,
+        "unidad": "días",
+        "descripcion": "Descubrir: publicado hace estos días o más, cero puntos de novedad.",
+    },
     {"clave": "soc_video_duracion_minima", "valor": 15, "unidad": "segundos", "descripcion": "R20: duración mínima."},
     {"clave": "soc_video_duracion_maxima", "valor": 60, "unidad": "segundos", "descripcion": "R20: duración máxima."},
-    {"clave": "soc_video_revision_horas", "valor": 24, "unidad": "horas",
-     "descripcion": "A13: plazo para revisar un video desde que llega."},
-    {"clave": "soc_video_deshacer_segundos", "valor": 10, "unidad": "segundos",
-     "descripcion": "A13: tiempo para deshacer una aprobación."},
-    {"clave": "soc_video_toma_minutos", "valor": 30, "unidad": "minutos",
-     "descripcion": "A13: tiempo que un video queda tomado por quien lo revisa."},
-    {"clave": "soc_atribucion_horas", "valor": 24, "unidad": "horas",
-     "descripcion": "R21: una compra cuenta para un video si la misma persona lo vio en estas horas antes."},
-    {"clave": "soc_preguntas_por_hora", "valor": 10, "unidad": "preguntas",
-     "descripcion": "C20: preguntas que una persona puede publicar por hora."},
-    {"clave": "soc_escasez_umbral_pb", "valor": 1000, "unidad": "puntos básicos",
-     "descripcion": "«Últimos boletos» solo es verdad si quedan menos de este porcentaje disponible (1000 pb = 10 %)."},
+    {
+        "clave": "soc_video_revision_horas",
+        "valor": 24,
+        "unidad": "horas",
+        "descripcion": "A13: plazo para revisar un video desde que llega.",
+    },
+    {
+        "clave": "soc_video_deshacer_segundos",
+        "valor": 10,
+        "unidad": "segundos",
+        "descripcion": "A13: tiempo para deshacer una aprobación.",
+    },
+    {
+        "clave": "soc_video_toma_minutos",
+        "valor": 30,
+        "unidad": "minutos",
+        "descripcion": "A13: tiempo que un video queda tomado por quien lo revisa.",
+    },
+    {
+        "clave": "soc_atribucion_horas",
+        "valor": 24,
+        "unidad": "horas",
+        "descripcion": "R21: una compra cuenta para un video si la misma persona lo vio en estas horas antes.",
+    },
+    {
+        "clave": "soc_preguntas_por_hora",
+        "valor": 10,
+        "unidad": "preguntas",
+        "descripcion": "C20: preguntas que una persona puede publicar por hora.",
+    },
+    {
+        "clave": "soc_escasez_umbral_pb",
+        "valor": 1000,
+        "unidad": "puntos básicos",
+        "descripcion": (
+            "«Últimos boletos» solo es verdad si quedan menos de este porcentaje disponible (1000 pb = 10 %)."
+        ),
+    },
 ]
 for _p in PARAMETROS:
     _p.setdefault("fuente", "supuesto")

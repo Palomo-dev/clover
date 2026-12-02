@@ -4,4 +4,11 @@ SOLO lo edita la integradora, al integrar un módulo. Mientras un módulo se con
 variable de entorno `CLOVER_MODULOS=<nombre>` (ver docs/backend-modulos.md).
 """
 
-INTEGRADOS: list[str] = []
+INTEGRADOS: list[str] = [
+    "dinero_entrega",
+    "piloto",
+    "soporte_control",
+    "social_contenido",
+    "social_mensajes",
+    "asistente",
+]

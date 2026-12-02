@@ -17,7 +17,7 @@ export interface Mes {
 
 export interface EstadoDia {
   disponible: boolean;
-  /** Motivo accesible si no está disponible: «a menos de 30 días». */
+  /** Motivo accesible si no está disponible: «a menos de N días de hoy» (N sale de las reglas). */
   motivo?: string;
 }
 

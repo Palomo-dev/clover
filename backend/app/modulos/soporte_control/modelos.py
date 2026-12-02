@@ -42,7 +42,12 @@ _TERMINALES_CASO = [EstadoCaso.RESUELTO, EstadoCaso.CERRADO_SIN_ACCION, EstadoCa
 MAQUINA_CASO = MaquinaEstados[EstadoCaso](
     "el caso",
     {
-        EstadoCaso.ABIERTO: [EstadoCaso.EN_TRAMITE, EstadoCaso.ESPERANDO_USUARIO, EstadoCaso.ESCALADO, *_TERMINALES_CASO],
+        EstadoCaso.ABIERTO: [
+            EstadoCaso.EN_TRAMITE,
+            EstadoCaso.ESPERANDO_USUARIO,
+            EstadoCaso.ESCALADO,
+            *_TERMINALES_CASO,
+        ],
         EstadoCaso.EN_TRAMITE: [EstadoCaso.ESPERANDO_USUARIO, EstadoCaso.ESCALADO, *_TERMINALES_CASO],
         EstadoCaso.ESPERANDO_USUARIO: [EstadoCaso.EN_TRAMITE, EstadoCaso.ESCALADO, *_TERMINALES_CASO],
         EstadoCaso.ESCALADO: [EstadoCaso.EN_TRAMITE, EstadoCaso.ESPERANDO_USUARIO, *_TERMINALES_CASO],

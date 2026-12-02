@@ -57,6 +57,31 @@ Fecha: 01/12/2026, **segunda ronda**. Contrato leído: `docs/api/openapi.json` (
 2. **`puede_reintentar: false` en revisión manual.** Una verificación recién enviada a revisión manual (`escenario: revision_manual`) responde `puede_reintentar: false`. Tiene sentido mientras se revisa, pero `CAMBIOS.md` lo describe solo para los motivos que bloquean un nuevo intento. La web no lo usa en ese estado.
 3. **El resto responde como dice `CAMBIOS.md`:** fechas `-05:00` en las 12 rutas del rifador revisadas (más de 20 fechas, ninguna en `Z`), `charset=utf-8`, categorías (11, Viajes «por validar»), ventas y recientes, `enlace`, `ganador_entrega`, liquidación con línea, doble aprobación y cuenta, historial y documentos, perfil público (rechaza teléfonos), `DELETE` del borrador, `POST /archivos` (201 con referencia; 415 `TIPO_NO_PERMITIDO`, 413 `ARCHIVO_DEMASIADO_GRANDE`, 422 `ARCHIVO_VACIO` y `PROPOSITO_INVALIDO`, con el mensaje de `ERRORES.md`), y la fecha límite de R4 (enviada el martes 01/12 → «03/12/2026 · 18:00», dos días hábiles a la hora límite del parámetro).
 
+## Coljuegos 2025 · lo que la web espera del backend (01/12/2026)
+
+Bloque (a) de `docs/coljuegos/PLAN.md`. La web ya está lista para cada cambio: lee el dato si llega y, mientras no llega, no lo inventa. Al revisar, la API del 8000 no respondía, así que estas filas salen del contrato publicado y de `CAMBIOS.md`.
+
+| Cambio | Qué hace ya la web | Qué falta en la API |
+| --- | --- | --- |
+| A-01 Cierre un día hábil antes | Lee `sorteo.cierre_ventas_en` de la rifa y del borrador en R9, R12, R13, R14 y R15. La regla se dice con `cierre_ventas_regla`; si no llega, con `cierre_ventas_horas_antes`. Ningún «3 horas» escrito a mano | `cierre_ventas_regla` (y `cierre_ventas_hora`) en `GET /parametros` y el cálculo nuevo de `cierre_ventas_en`. La API de hoy sigue con 3 horas |
+| A-06 Sesión única | Con `401 SESION_REEMPLAZADA`, el paquete borra el token, no vuelve a entrar solo y la web muestra «Abriste Clover en otro dispositivo» con «Ingresar de nuevo» | Nada: ya está en `CAMBIOS.md`. No se probó en vivo (la API no respondía) |
+| A-13 Solo PDF | Evidencias (R10), póliza propia (R11), certificado de Cámara (R2), certificación bancaria (R5), acta y declaración (R16) aceptan solo PDF y lo dicen antes de subir | `archivos/tipos.py`: hoy la API todavía acepta JPG y PNG en esos propósitos (la web es más estricta) |
+| A-16 30 días desde la solicitud | R9 lo dice y suma `diasRevisionEsperados` al primer día del calendario | El parámetro de «tiempo de revisión esperado» (A-16 no le da nombre) y la validación al enviar y al radicar |
+| A-21 Gastos de administración y timbre | El simulador (R8) y el resumen (R12) suman las líneas cuando `GET /parametros` trae `gastos_administracion_pb`, y `timbre_pb` con `timbre_umbral_uvt` y `uvt_valor`. Supuesto: siguen a los derechos (se ajustan a lo vendido al cerrar) | Los parámetros, el cálculo en `POST /simulaciones` (para volver a comparar al peso) y los campos en la liquidación (R17) |
+| A-10 Estados de la norma | R14 y R15 dicen «No vendido» y «Ganador» después del cierre, traducidos en pantalla | `estado_coljuegos` (A, D, R, V, N, G) en las vistas de números |
+| A-20 Ganador no vendido | R15 dice «Próximo a reprogramar» | El trámite `solicitar_reprogramacion` y su estado |
+| A-02, A-17, A-18, A-19 Premio y entrega | Plazos de `plazo_reclamo_premio_meses` o `…_dias`, `plazo_entrega_dias` y el de la declaración, sin escribirlos a mano | `plazo_reclamo_premio_meses` (hoy son 30 días), los estados «pendiente por reclamar / prescrito / entregado», el código del ganador y el plazo de 5 días hábiles de la declaración (módulo dinero). Además R16 aún no usa las rutas de entrega del módulo dinero (`/rifador/rifas/{codigo}/entrega…`) |
+| A-11, A-26 Datos de la rifa y plan de premios | Nada todavía: pedir fechas de venta y lugar sin poder guardarlos confundiría | Columnas `fecha_inicio_venta`, `fecha_fin_venta`, `lugar_sorteo`, acto administrativo, alcance y `premios_rifa` |
+| A-14 Pausa general de ventas | Nada todavía | `ventas_suspendidas` (parámetro o campo de la rifa) y `423 VENTAS_SUSPENDIDAS` |
+
+## Transparencia del sorteo (TR1–TR3) · lo que la web espera del backend
+
+| Necesidad | Hoy | Propuesta |
+| --- | --- | --- |
+| Tipo de sorteo de la rifa y del borrador (TR1) | No existe (`tipo_sorteo` de A-11, «hoy siempre `loteria`») | `tipo_sorteo` y la hora elegida en el borrador y en `RifaDetalle`; `sorteo_aleatorio {disponible, hora_desde, hora_hasta, redes, costo?}` en `GET /parametros` (sin `costo` mientras no se decida quién paga). «Avisarme cuando esté»: una suscripción |
+| Día del sorteo con número aleatorio (TR2) | No existe | `GET /rifador/rifas/{codigo}/dia-sorteo` con la preparación, el enlace público, las redes, la audiencia, los pasos y el resultado (número, número al azar, prueba, ganador); `POST …/reprogramacion {fecha, hora}` (D-22) |
+| Sello de los boletos (TR3) | No existe | `GET /rifador/rifas/{codigo}/sello` (sellados, sellando, demorados con su intento y su próximo reintento, último sello, enlace del verificador) y `GET …/sello.csv` |
+
 ## Simulador: local contra `POST /simulaciones`
 
 Dan **lo mismo al peso** en los cuatro casos probados (grabados y en vivo) y en el recorrido de la primera ronda. Casos: la moto (pago previo $ 18.240.000; si vende todo te quedan $ 59.440.000; si vende el 60 %, $ 35.408.000), la moto con póliza propia ($ 17.600.000), 100.000 boletos a $ 2.000 con premio de $ 90.000.000 (pago previo $ 45.800.000) y la moto a $ 90.000 (incumple el 40 %, mismo mensaje).

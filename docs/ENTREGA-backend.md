@@ -898,3 +898,354 @@ parámetros con fuente y festivos.
 En paralelo: los seis de la ola 1 (M1 a M6) no comparten tablas ni rutas. La ola 2 empieza con M7 apenas M1
 cierre la entrega, y con M8 y M9 cuando estén M4 y M6. El asistente va al final. Las migraciones conviene
 centralizarlas en una sola sesión, como en esta ronda, para que no se pisen.
+
+## 13. Prioridad 3 · integración de `dinero_entrega` (01/12/2026)
+
+- **Integrado:** `INTEGRADOS = ["dinero_entrega"]`. Rama de migraciones unida al núcleo con `0009` (merge de `0008` y
+  `dinero_entrega_0001`). Base principal migrada a `0009` sin vaciarla; la semilla del módulo creó 3 entregas y 2
+  desembolsos a partir de las rifas ya sorteadas. API del 8000 reiniciada en `0.0.0.0` con 165 rutas.
+- **Pedidos al núcleo atendidos:** `pagos.marcar_devuelto`; `boletos.anular_boleto` (y la máquina del boleto deja
+  anular uno ya resuelto); rifas en venta, con ventas cerradas o con ganador no vendido pueden pasar a «cancelada»;
+  `CLOVER_BANCO_SECRETO` (vacío en ensayo = el de la pasarela; obligatorio y propio en producción); «Otro motivo» en
+  las listas de dinero y detalle opcional en «Entrega cerrada y conciliación sin diferencias» (migración `0008`); los
+  eventos del módulo en `docs/backend-modulos.md` §7; la prueba de la matriz de permisos suma los de los módulos; la
+  prueba de sustitutos ya no se salta (prueba los sustitutos directamente y que el dueño los reemplace).
+- **Pendientes (no bloquean):** `sorteos.programar_nuevo_intento` («sortear de nuevo» decidido por el panel sigue en
+  503); R15 y la liquidación de R17 siguen sin leer el estado real de la entrega y del desembolso (las apps deben usar
+  `/entrega` y `/desembolso`); decidir si se liquida solo después del cierre de la entrega.
+
+## 14. Pedidos del piloto al núcleo (infra/PEDIDOS.md §A) e integración de `piloto` (01/12/2026)
+
+- **Criterio «API en internet»** (`Settings.ensayo_en_internet`): correo real, almacén S3 o `CLOVER_EN_INTERNET=true`
+  (el mismo del arranque seguro del módulo `piloto`). La API del 8000 de este equipo (ensayo, buzón simulado, disco
+  local) no cumple ninguno: conserva el buzón y la pasarela manual.
+- **N1:** `app/core/seguridad_http.py` (`GuardaEnsayo`): en internet `/ensayo/buzon` → 404 (y fuera del OpenAPI), el
+  resto de `/ensayo/*` exige sesión con `ensayo.herramientas` (401/403); segunda barrera en la ruta del buzón; en
+  producción todo `/ensayo/*` → 404. Permiso nuevo en superadministrador y administrador (migración `0010`).
+- **D1-a:** en internet la pasarela simulada aprueba sola: trabajo `aprobar_pagos_simulados` y, además, al consultar
+  `GET /pagos/{referencia}`; aviso firmado con id fijo por pago (idempotente). Parámetros
+  `pasarela_simulada_aprobacion_segundos` (5) y `pasarela_simulada_aprobacion_tipos` (compra de boletos y pago previo
+  de la rifa: si solo se aprobaran compras, ningún rifador invitado podría publicar sin que el panel apruebe a mano;
+  se quita `pago_previo_rifa` del parámetro si se quiere la letra estricta).
+- **N2** notificador por `CLOVER_NOTIFICADOR`; **N3** almacén por `CLOVER_ALMACEN` (con S3 mal configurado falla
+  claro, nunca cae al disco); **N4** cabeceras de seguridad, `no-store` en rutas personales y documentación apagada en
+  internet; **N5** 413 sobre 1 MB (también por trozos); **N7** `requirements.lock` (el `Dockerfile`, de la sesión
+  del piloto, aún instala de `requirements.txt`); **N9** panel solo con contraseña en internet y
+  `scripts.contrasena_panel`; **N10** celular apagado antes de crear el código y `ingreso_celular` en `/entorno`.
+- **N8:** plaza `piloto` (`pil_`, 8016), `INTEGRADOS = ["dinero_entrega", "piloto"]`, merge `0011`
+  (`0010` + `piloto_0001`). Las 4 pruebas `xfail` del piloto pasan y se quitó la marca.
+- **N6 no se hizo** (límites compartidos y por cuenta): es para producción, no bloquea el piloto.
+
+## 15. Registro mínimo del jugador (Coljuegos, Requerimientos técnicos de rifas 2025, §3.3.2.1) (01/12/2026)
+
+- **Leído:** §3.3.2.1, pp. 30–34 de `docs/coljuegos/requerimientos-tecnicos-rifas-2025-04.txt`. Además del resumen:
+  el registro es para entrar a la «zona transaccional», correo y teléfono móvil son obligatorios, no se registra a
+  menores de 18 (p. 33), se pide verificar la autenticidad de la identidad (p. 32) y controlar la territorialidad
+  (rifas nacionales no venden fuera de Colombia; territoriales, fuera de su territorio).
+- **Hecho (paquete del núcleo `app/modulos/jugadores/`, migración `0012`):** datos del jugador con origen por campo y
+  fecha de confirmación; lectura del documento con adaptador (simulado en ensayo, real declarado → 503) que no guarda
+  nada hasta confirmar, rechaza menores y borra fotos y lectura al confirmar o a los 30 minutos (parámetro);
+  catálogo DIVIPOLA oficial (1.122, DANE en datos.gov.co, 24/01/2025), búsqueda y ubicación por coordenadas sin
+  servicios externos; ubicación de reserva y pago con su hora y municipio (obligatoria en producción, marca en
+  ensayo); sesión única; exigencia antes de pagar y cada 12 meses; parámetros con fuente «ley».
+- **Criterios y dudas (ver `docs/coljuegos/DUDAS.md` D-11, D-13, D-14):**
+  - *Sesión única:* «una sesión transaccional por usuario y en un solo DCR». Lo apliqué a todas las sesiones de las
+    apps (web y móvil, compradores y rifadores): entrar en la web cierra el teléfono. El panel no cuenta. Si Coljuegos
+    o el operador dicen que solo la sesión que compra, se afloja con el parámetro y el tipo de sesión.
+  - *Ubicación:* hoy por la cabecera municipal más cercana (aproximado). Para saber con certeza el municipio y si el
+    punto está fuera de Colombia hacen falta los límites del MGN del DANE (cargables, no descargados: son archivos
+    grandes del geoportal). Por eso **no se bloquea por territorio** todavía; solo se captura.
+  - *Autenticidad de la identidad:* el lector de documento es un paso; la verificación real (biometría o validación
+    contra la Registraduría) es de un proveedor que decide el usuario.
+- **En el 8000 de este equipo** la exigencia antes de comprar está apagada (`CLOVER_REGISTRO_JUGADOR_EXIGIDO=false`)
+  hasta que las apps de compradores tengan la pantalla, para no cortar las pruebas desde el iPhone; el pago queda
+  marcado `sin_registro_jugador`. La sesión única sí está activa.
+
+## 16. Integración de `soporte_control` (01/12/2026)
+
+- **Integrado:** `INTEGRADOS = ["dinero_entrega", "piloto", "soporte_control"]`. Merge `0013` de las dos cabezas:
+  `dinero_entrega_0002` (revisión de Coljuegos que la sesión de dinero colgó de `0012` después de integrarse) y
+  `soporte_control_0001` (cuelga de `0007`; su `down_revision` no se tocó). Una sola cabeza: `0013`.
+- **Bloqueo de cuenta conectado (pedido 1, con el encargo de la integradora):** interfaz nueva `bloqueos_cuenta` en
+  `app/core/proveedores.py` (`cuenta_bloqueada(db, usuario_id) -> bool`; sustituto: nadie bloqueado), registrada por
+  el módulo (`contrato.BloqueosCuenta`, lee `sop_bloqueos` vigente). El núcleo la consulta en
+  `acceso.servicio`: `solicitar_codigo` (no manda código), `ingresar` (después de validar el código, que queda
+  usado), `sesion_por_token` (motivo «bloqueada»: la sesión abierta no sirve mientras dure; al levantarse vuelve a
+  servir) y, por defensa, `boletos.servicio.pagar_reserva`. `usuario_actual` responde `403
+  CUENTA_BLOQUEADA_POR_REVISION` con `detalles.motivo = "cuenta_bloqueada"`; `usuario_opcional` la trata como
+  visitante. Como toda ruta con sesión pasa por ahí, también quedan cerrados pagar, publicar o enviar rifas, reclamar
+  premios (y los websockets de mensajes cuando se integre social_mensajes). Prueba: `tests/test_bloqueo_cuenta.py` (bloqueada no pide código, no entra,
+  su sesión no sirve y no paga; desbloqueada sí; bloquear a otra no toca a nadie). `contrato.exigir_cuenta_activa`
+  del módulo usa el mismo error.
+- **Pedidos atendidos:** 1 (arriba, salvo lo de reclamos); 4 (PDF de la bitácora en A10: `auditoria.consultas`
+  admite formatos extra registrados por un módulo, `registrar_formato`, y soporte_control registra «pdf»); 6
+  (`scripts.sembrar.sembrar_extensiones` imprime sin caerse por la codificación de la consola); 8 («Otro motivo» en
+  las seis listas de A9 y A11, en `catalogo/motivos_base.py`; entra con la siembra, sin migración).
+- **Pedidos no atendidos:** 1, la parte «los reclamos deben seguir abiertos para una cuenta bloqueada»: choca con
+  «bloqueada no entra» (no hay sesión con qué reclamar); queda para decidir (p. ej. una sesión limitada a
+  `/cuenta/reclamos`). 2 (funciones públicas de escritura del catálogo y de acceso para A11: grande; sigue el
+  adaptador `escritura_nucleo.py`, que solo corre al aprobarse una doble aprobación). 3 (estado «deshabilitada» de
+  categorías: cambio de esquema y de reglas del núcleo; decisión de producto). 5 (huella HMAC de la cuenta bancaria:
+  esquema de rifadores y no hay cómo llenarla para las cuentas viejas). 7 es informativo. `acceso.bloqueado` (A-07 de
+  Coljuegos, que el módulo ya escucha) no se publica: es del plan de Coljuegos, fuera de este encargo.
+- **Cambios en el módulo (ya de la integradora):** `registro.py` registra el proveedor sin `suppress(ValueError)` y
+  el formato «pdf» de la bitácora; `contrato.exigir_cuenta_activa` usa el error del núcleo; comentario de
+  `declaraciones.LISTAS_NUCLEO_SIN_OTRO`.
+- **Choques:** código de error `CUENTA_BLOQUEADA` (el módulo lo proponía con 403; el núcleo ya lo usa con 423 para el
+  bloqueo temporal del panel por contraseñas) → el bloqueo de A9 sale con código propio
+  `CUENTA_BLOQUEADA_POR_REVISION`. Sin choques de tablas, rutas, permisos, eventos, parámetros ni propósitos de
+  archivo. La sesión de `dinero_entrega` sigue escribiendo en su carpeta (ya integrada) y agregó
+  `dinero_entrega_0002` sobre `0012`.
+- **Funciones de PostgreSQL:** nada nuevo respecto del núcleo (JSONB, secuencias con `nextval`, índices parciales y
+  `array_agg` ya se usaban).
+- **Pruebas saltadas del módulo:** ninguna (`skip`, `xfail` o `skipif`: 0).
+- **Suite completa** (`clover_test`, sin `CLOVER_MODULOS`, núcleo + dinero_entrega + piloto + soporte_control):
+  **447 passed, 0 failed, 0 skipped** en 39 min 31 s (antes 388; suman las 43 del módulo, las 2 de
+  `test_bloqueo_cuenta.py` y las pruebas nuevas de Coljuegos que la sesión de dinero dejó en `tests/dinero_entrega/`).
+  ruff y formato al día. Después de la corrida solo cambió el texto del mensaje del bloqueo (mismo código); se volvió
+  a correr `test_bloqueo_cuenta.py`: 2 de 2.
+- **Base principal `clover`:** `scripts.migrar` subió `soporte_control_0001`, `dinero_entrega_0002` (Coljuegos, de la
+  sesión de dinero) y `0013`; `alembic_version = 0013`. Siembra: las 6 opciones «otro». Semilla de ensayo del módulo:
+  REC-2026-0001 y 0002, SP-0001, un bloqueo en chat simulado y 1 alerta (documento compartido); 0 bloqueos de cuenta.
+  Usuarios 79 → 94 (los nuevos llegaron por uso de las apps durante la integración, no por la semilla), rifas 22,
+  boletos 951: nada bajó.
+- **API del 8000:** reiniciada en `0.0.0.0` con 215 rutas; `/salud` por la red y `/ensayo/buzon` responden 200.
+  Contrato regenerado: 238 de 238 listos; `CUENTA_BLOQUEADA_POR_REVISION` en `ERRORES.md`.
+
+## 17. Integración de `social_contenido` (01/12/2026)
+
+- **Integrado:** `INTEGRADOS = ["dinero_entrega", "piloto", "soporte_control", "social_contenido"]`. Merge `0014` de
+  las dos cabezas: `0013` y `social_contenido_0001` (cuelga de `0007`; su `down_revision` no se tocó). No apareció
+  ninguna cabeza nueva de otro módulo integrado (dinero_entrega sigue en `dinero_entrega_0002`, bajo `0013`). Una sola
+  cabeza: `0014`.
+- **Interfaz `relaciones`:** `RelacionesClover` cumple `app/core/proveedores.Relaciones` (mismos cuatro métodos y
+  mismos nombres de parámetros) y, con el módulo integrado, `obtener("relaciones")` ya no es el sustituto. Lo prueba
+  `tests/social_contenido/test_integracion.py`, que compara las firmas con `inspect`. Es el bloqueo **entre
+  personas** (C23). No hay que confundirlo con `bloqueos_cuenta` (A9).
+- **Objetivos de reporte** `video`, `pregunta` y `perfil`: quedan registrados y `objetivo_reporte(tipo)` los
+  encuentra (`describir` y `ocultar` probados con un video real). **`soporte_control` no los consume.** Su A12 es
+  fiscalización, no reportes de contenido. Quien los usa es `reportes.py` de `social_mensajes` (A14), que todavía no
+  está integrado.
+- **Pedidos atendidos:**
+  - **1.** `archivos.servicio.abrir_publico(db, referencia, propositos=None)`: sin permisos ni bitácora, nunca abre lo
+    sensible ni lo de identidad, y si se le pasan `propositos` solo abre esos. El adaptador del módulo lo usa con
+    `video_contenido`, `portada_video` y `foto_perfil`, y ya no lee `ruta_interna`. Prueba:
+    `test_archivos.py::test_abrir_publico_sin_permisos_pero_nunca_lo_sensible`.
+  - **2.** Interfaz nueva `preguntas` en `proveedores`. Métodos: `contar` (sustituto 0), `pendientes_rifador`
+    (sustituto `None`) y `responder_automatico` (sustituto 503). El núcleo no importa el módulo.
+    - La ficha C2 (`rifas/catalogo_publico.py`) devuelve el conteo real de preguntas.
+    - `GET /rifador/inicio` devuelve `preguntas_sin_responder` real (R6/R22). En `rifadores/servicio.py` se importa
+      como `obtener_interfaz`, porque ese archivo ya llama `proveedores` a otra cosa.
+    - `test_rifador_r2.py::test_inicio_trae_contadores_en_null` acepta `0` cuando el dueño está activo.
+  - **4, en parte.** `responder_automatico` del asistente va en la misma interfaz. Falta `pendientes(db, rifa_codigo)`:
+    el módulo no lo implementa.
+  - **7.** Ya estaba hecho desde la integración de `dinero_entrega`: `test_permisos_r2` suma los permisos de los
+    módulos. El módulo sigue sin declarar permisos propios: usa `videos.ver`, `videos.decidir`,
+    `autorizaciones.tramitar` y `reportes.sancionar`.
+  - **8.** No hizo falta tocar nada: `main.py` ya registra `Modulo.trabajos` como
+    `social_contenido.retirar_videos_sin_venta`. Hay una prueba que lo comprueba.
+- **Pedidos no atendidos:**
+  - **3.** Territorio desde la autorización (evento `rifa.autorizada` con departamentos). Es del plan de Coljuegos
+    (territorialidad, D-13) y el núcleo no tiene ese dato. Sigue el supuesto: sin registro, la rifa es nacional, y
+    A5/A13 lo registran a mano.
+  - **5.** Entregas públicas con acta para C19. Es de `dinero_entrega` (otra carpeta, sesión activa), así que va como
+    pedido a esa sesión o como método nuevo de la interfaz `entregas`.
+  - **6.** Unificar los alias. Es una decisión de producto, ver el choque más abajo.
+- **Arreglos en el núcleo encontrados al integrar:**
+  - `test_modulos_marco.py::test_ninguna_ruta_se_declara_dos_veces` **no revisaba nada.** Con FastAPI 0.165 los
+    routers incluidos quedan como `_IncludedRouter` y `app.routes` solo trae `/docs` y `/openapi.json`. Ahora baja a
+    `original_router` y exige más de 200 rutas.
+  - Se revisaron a mano los solapes con parámetros entre las 52 operaciones del módulo y las demás: no hay ninguno.
+- **Cambios en el módulo (ahora de la integradora):**
+  - `adaptador_video.VideoSimulado.abrir` usa `abrir_publico`.
+  - `preguntas.PreguntasClover` y su registro en `registro.py`.
+  - `tests/social_contenido/test_perfiles.py` devuelve el proveedor `sanciones` que hubiera antes, en vez de borrarlo.
+    Con `social_mensajes` integrado, si lo borraba dejaba al resto de la suite sin el real.
+  - Prueba nueva `tests/social_contenido/test_integracion.py` (4 pruebas).
+- **Choques (no resueltos, para decidir):**
+  - **Código `ALIAS_INVALIDO`.** Acceso lo usa para el alias de la cuenta (2–40 caracteres, con espacios) y el módulo
+    para el alias social (3–20, `[a-z0-9._]`), con mensajes distintos. `ERRORES.md` solo muestra el de acceso. Es el
+    mismo tema que el pedido 6.
+  - **Propósito `video_contenido` (futuro).** `asistente`, todavía no integrado, también lo registra, pero con
+    `tipos.VIDEO` (100 MB) y no con los 200 MB de este módulo. `registrar_proposito` deja ganar al último que
+    registra, así que al integrar el asistente el límite de R20 quedaría en 100 MB sin aviso.
+  - **Nombres de eventos parecidos.** `usuario.bloqueado` y `usuario.desbloqueado` (entre personas) frente a
+    `cuenta.bloqueada` y `cuenta.desbloqueada` (A9) y `acceso.bloqueado` (A-07). No chocan, pero se pueden confundir;
+    quedó anotado en §7.
+  - Sin choques de tablas (`soc_`), rutas, permisos, listas de motivos, parámetros (`soc_`) ni nombres de interfaz.
+- **Funciones de PostgreSQL nuevas, todas en `descubrir.py` y `videos.py` del módulo:**
+  - En el puntaje del feed: `extract(epoch …)`, `greatest` y `least`.
+  - `= ANY(array)` para el territorio.
+  - Contención JSONB `@>` para filtrar la cola A13 por chequeo.
+  - Ya se usaban en el núcleo: `ARRAY`, `cardinality`, `CHECK` con `~`, `INSERT … ON CONFLICT` e índice sobre
+    `lower(alias)`.
+  - Para otra base habría que reescribir el puntaje (o calcularlo en Python) y el filtro por chequeo.
+- **Pruebas saltadas del módulo:** ninguna (0 `skip`, `xfail` o `skipif`).
+- **Limitaciones del módulo que siguen** (su `ENTREGA.md` §8):
+  - Respuestas sin `response_model`.
+  - Video simulado: sin conversión ni miniaturas.
+  - Los videos de rifadores suspendidos siguen en el feed, porque `sanciones` solo expone `vigente(usuario)`.
+  - La revisión previa es simulada.
+- **Suite completa** (`clover_test`, sin `CLOVER_MODULOS`, núcleo + dinero_entrega + piloto + soporte_control +
+  social_contenido): **507 passed, 0 failed, 0 skipped** en 13 min 33 s (antes 447; suman las 55 del módulo, sus 4 de integración y 1 de `abrir_publico`). ruff y formato al día (excluidos `asistente` y `social_mensajes`).
+- **Base principal `clover`:**
+  - `scripts.migrar` subió `social_contenido_0001` y `0014`; `alembic_version = 0014`.
+  - Siembra: las listas `retiro_video` y `ocultar_pregunta` (9 motivos) y los 16 parámetros `soc_`.
+  - Semilla de ensayo del módulo:
+    - 7 videos (6 publicados en 6 rifas en venta y 1 en revisión con riesgo alto), con 7 archivos MP4 de ensayo.
+    - 3 preguntas en RF-00151 (1 respondida), 4 perfiles sociales y laura.r siguiendo al rifador de la primera rifa.
+  - Las semillas de los demás módulos no agregaron nada.
+  - Usuarios 94, rifas 22, boletos 951: nada bajó. Archivos 40 → 47.
+- **API del 8000:**
+  - Reiniciada en `0.0.0.0` con 257 rutas; `/salud` por la red y `/ensayo/buzon` responden 200.
+  - `GET /descubrir` sirve los videos de la semilla.
+  - `/videos/VD-00001/contenido` con `Range` responde 206 (ya por `abrir_publico`).
+  - La ficha de RF-00151 dice `preguntas: 3`.
+- **Contrato:** regenerado, 290 de 290 listos.
+
+## 18. Integración de `social_mensajes` (01/12/2026)
+
+- **Integrado:** `INTEGRADOS = ["dinero_entrega", "piloto", "soporte_control", "social_contenido", "social_mensajes"]`.
+  Merge `0015` de las dos cabezas: `0014` y `social_mensajes_0001` (cuelga de `0007`; su `down_revision` no se tocó).
+  No apareció ninguna cabeza nueva de otro módulo integrado. Una sola cabeza: `0015`.
+- **Sanciones conectadas en el núcleo (pedido 1 y encargo de la integradora).** `acceso.servicio` consulta
+  `proveedores.obtener("sanciones").vigente` (`sancion_vigente`, `cuenta_expulsada`, `exigir_sin_suspension`):
+  - **Expulsión aprobada** (A15 «cierra la cuenta»): `solicitar_codigo` no manda código, `ingresar` no abre sesión (el
+    código queda usado) y `sesion_por_token` devuelve el motivo «expulsada», con lo que `usuario_actual` responde `403
+    CUENTA_EXPULSADA` en toda ruta con sesión (`usuario_opcional` la trata como visitante). Al levantarse, la misma
+    sesión vuelve a servir. **Excepción decidida:** la dependencia nueva `usuario_para_apelar` acepta la sesión del
+    expulsado SOLO en `GET /cuenta/sanciones` y `POST /cuenta/sanciones/{codigo}/apelacion` (el PLAN del módulo y A15
+    dicen que el expulsado ve su sanción y apela). Al pedir código, el error no trae el código de la sanción (quien
+    pide no probó ser el dueño).
+  - **Suspensión** (incluida la preventiva de una expulsión por aprobar): según g3 A15 («No puede comprar, escribir,
+    publicar videos ni crear rifas o grupos. Conserva sus boletos, ve sus sorteos y puede reclamar premios») **sí
+    entra**: no se le cierra la sesión. `403 CUENTA_SUSPENDIDA` con la fecha de fin en el mensaje (la preventiva, sin
+    fecha) en: `boletos.reservar` (con sesión), `asociar_reserva`, `pagar_reserva`; `rifas.crear_borrador`,
+    `iniciar_pago_previo` (pagar y enviar), `reenviar`, `publicar`; y en `social_contenido` `videos.subir`,
+    `preguntas.preguntar` y `preguntas.responder`. `exigir_sin_suspension` también exige que no haya bloqueo de A9.
+  - Códigos `CUENTA_SUSPENDIDA` y `CUENTA_EXPULSADA` (403), los mismos que el módulo ya usaba en el chat con el mismo
+    significado, distintos de `CUENTA_BLOQUEADA_POR_REVISION`. `detalles`: `{motivo, sancion, hasta, preventiva}`.
+  - Tiempo real del módulo: `_usuario_por_token` traduce el motivo «expulsada» a 4403 (antes de esto habría caído en
+    4401); el SSE responde 403 `CUENTA_EXPULSADA` igual.
+  - Pruebas: `tests/test_sanciones_nucleo.py` (4, con proveedor falso) y `tests/social_mensajes/test_integracion.py`
+    (flujo real de A14/A15: suspendido no reserva y sí entra; expulsado no entra, WebSocket 4403, SSE 403, pero ve y
+    apela su sanción).
+- **«Bloquear también» de C29 (pedido 2):** método nuevo `relaciones.bloquear(db, de, a) -> bool` en
+  `app/core/proveedores.py` (sin commit; sustituto: no hace nada, lo anota con `logging.warning` y devuelve `False`).
+  `social_contenido.relaciones.RelacionesClover.bloquear` reutiliza la función de `PUT /bloqueos/{codigo}` (refactor:
+  `_bloquear_par`, sin commit; corta los seguimientos, bitácora y `usuario.bloqueado`); no bloquea a sí mismo, a
+  cuentas del panel ni a cuentas inactivas (`False`). `social_mensajes.reportes.crear` usa el valor que devuelve
+  (antes marcaba `bloqueo_aplicado: true` con solo encontrar el método) y, si el bloqueo falla, el reporte ya guardado
+  no se pierde. Prueba con el proveedor real: después de reportar con «bloquear», `esta_bloqueado` es True en las dos
+  direcciones, `puede_escribir` es False y ninguno puede escribir en la conversación (403).
+- **Pedidos atendidos:** 1 y 2 (arriba); 4 (adaptador en `soporte_control`: `reglas.al_mensaje_filtrado` escucha
+  `mensaje.filtrado` y, si hubo teléfono o dato/enlace de pago, abre la alerta «contacto_fuera» de A9 sin extracto; un
+  correo o enlace de redes solo, no; prueba en `test_integracion.py`); 6 (contrato: los routers del módulo entran
+  solos; `scripts.exportar_contrato` ahora cuenta los WebSocket de los módulos activos como «WS», así
+  `/mensajes/tiempo-real` sale «listo»; eventos en `docs/backend-modulos.md` §7).
+- **Pedidos no atendidos:**
+  - 1, la parte «el expulsado sin sesión abierta pueda apelar» (enlace firmado en el correo de la expulsión): grande,
+    queda para decidir. Hoy solo apela quien conserva la sesión en el teléfono.
+  - 3 (interfaz `riesgo_reportes` del asistente para A14/A15): la interfaz debe acordarse con `asistente`, que no está
+    integrado; `sugerencia` sigue en `null`.
+  - 4, «levantar el bloqueo de un mensaje» (lo pidió soporte_control): no existe en el módulo.
+  - 5 (`scripts.sembrar --reiniciar` falla al bajar `0004` con roles de 18 caracteres): hallazgo correcto del núcleo,
+    pero arreglarlo pide decidir si `--reiniciar` debe borrar el esquema en vez de bajar migraciones; no se tocó.
+  - `GET /rifador/inicio` → `mensajes_sin_leer` sigue en `null` (no estaba pedido; haría falta un método de
+    `mensajeria`). La app usa `GET /mensajes/contador`.
+- **Cambios en el módulo (ahora de la integradora):** `rutas.py` (`/cuenta/sanciones…` con `usuario_para_apelar`; SSE
+  revisa «expulsado» antes que «no autenticado»), `tiempo_real.py` (motivo «expulsada» → 4403), `reportes.py`
+  (`bloqueo_aplicado` con el resultado real). Pruebas: `tests/social_mensajes/conftest.py` (nuevo: el módulo se
+  probó con el sustituto de `relaciones`; con `social_contenido` integrado, un comprador por defecto solo recibe de
+  quien sigue y las escenas no crean seguimientos, así que sus pruebas vuelven al sustituto salvo las marcadas
+  `relaciones_reales`), `test_reportes.py::test_no_se_reporta_lo_que_no_se_ve_ni_lo_propio` (`video` ya es
+  reportable: un video inexistente da 404; `TIPO_NO_REPORTABLE` se prueba con un tipo que nadie registra) y
+  `test_integracion.py` (nuevo, 6 pruebas: firmas de `sanciones`, `mensajeria` y `relaciones.bloquear`; sanciones
+  reales; bloquear también; A14 con `video`, `pregunta` y `perfil`; alerta de A9).
+- **Interfaces:** `ProveedorSanciones` y `ProveedorMensajeria` cumplen las firmas de `app/core/proveedores.py` y
+  `obtener(...)` ya no da el sustituto (prueba con `inspect`). A14 recibe reportes de `video`, `pregunta` y `perfil`
+  (los de social_contenido; `perfil` ahora lo describe social_contenido, no la lectura directa de `usuarios`).
+- **Choques:**
+  - `ALIAS_INVALIDO`: `social_mensajes` no lo usa. Sigue el choque conocido entre acceso y social_contenido.
+  - `CUENTA_SUSPENDIDA` y `CUENTA_EXPULSADA` salen del núcleo y del módulo con el mismo significado y mensajes distintos
+    (el del núcleo habla de comprar y rifas; el del módulo, de escribir). No es choque de significado.
+  - Códigos genéricos repetidos con el mismo sentido (`ARCHIVO_INVALIDO`, `MOTIVO_DESCONOCIDO`, `RIFA_NO_ENCONTRADA`,
+    `USUARIO_NO_ENCONTRADO`, `PESTANA_INVALIDA`, `FILTRO_INVALIDO`, `DEMASIADOS_ADJUNTOS`); `ESTADO_INVALIDO` lo usa el
+    módulo para una pestaña inválida y `sorteos` para un filtro de estado: mismo tipo de error, sin conflicto real.
+  - Sin choques de tablas (`msj_`), rutas (se revisaron los solapes con parámetros entre las rutas del módulo y
+    las demás: ninguno), permisos (usa los de A11), parámetros, listas de motivos, eventos, propósitos de archivo ni
+    acciones de doble aprobación.
+  - De producto: con el proveedor real de `relaciones`, invitar a un grupo y abrir un chat respetan «Quién puede
+    escribirte» de C23 (un comprador, por defecto, solo recibe de quien sigue). Es lo que pide el diseño, pero cambia lo
+    que el módulo vio en su recorrido (allí todos podían escribir).
+- **Funciones de PostgreSQL:** las del módulo (secuencias con `nextval`, `INSERT … ON CONFLICT`, `FOR UPDATE`, JSONB)
+  ya se usaban en el núcleo; nada nuevo.
+- **Pruebas saltadas del módulo:** ninguna (0 `skip`, `xfail` o `skipif`).
+- **Suite completa** (`clover_test`, sin `CLOVER_MODULOS`, núcleo + los cinco módulos integrados): **795 passed, 0
+  failed, 0 skipped** en 15 min 25 s (antes 507; suman las 278 del módulo y 10 nuevas de la integradora: 4 de
+  `test_sanciones_nucleo.py` y 6 de `test_integracion.py`). Una corrida anterior dio 2 fallas: el ajuste de
+  `test_reportes.py` (arriba) y `test_cimientos.py::test_rifa_de_100000_numeros_se_crea_y_reserva_rapido` (330 s para
+  crear 100.000 números con el equipo cargado: esa corrida tardó 61 min; sola pasa y en la corrida final también).
+  ruff y formato al día (excluido `asistente`).
+- **Base principal `clover`:** `scripts.migrar` subió `social_mensajes_0001` y `0015`; `alembic_version = 0015`.
+  Siembra: la lista `reporte_usuario` y los parámetros del módulo. Semilla de ensayo del módulo: chat de Laura con
+  Motos del Valle (CV-000001, teléfono y enlace de pago ocultos), Laura con andres.m, grupo «Moteros de Medellín»
+  (CV-000003), canal de RF-00142 (CV-000004) con dos novedades, RP-00001 por revisar contra juanca88 y SN-00001
+  (suspensión de 30 días de pao.v con apelación por resolver: pao.v no compra ni crea rifas durante 30 días en el
+  8000). 5 conversaciones y 17 mensajes. Las semillas de los demás módulos no agregaron nada. Usuarios 95, rifas 22,
+  boletos 954, archivos 47: nada bajó.
+- **API del 8000:** reiniciada en `0.0.0.0` con 303 rutas; `/salud` por la red y `/ensayo/buzon` responden 200;
+  `/mensajes/bandeja` sin sesión, 401.
+- **Contrato:** regenerado, 343 de 343 listos (el WebSocket incluido); `CUENTA_SUSPENDIDA` y `CUENTA_EXPULSADA` en
+  `ERRORES.md` (acceso, social_mensajes).
+
+## 19. Integración de `asistente` (01/12/2026)
+
+- **Integrado:** los seis módulos de la plaza están en `INTEGRADOS` (`asistente` al final). Merge `0016` de `0015` y
+  `asistente_0001` (cuelga de `0007`; su `down_revision` no se tocó). No apareció ninguna cabeza nueva de otro módulo.
+  Una sola cabeza: `0016`. Hay una carpeta nueva `app/modulos/transparencia` (otra sesión, no integrada): quedó fuera
+  del lint y de la suite.
+- **Proveedor de modelo:** sin configuración rige `simulado` (determinista, sin red). `claude` sigue apagado y su
+  paquete `anthropic` NO se instaló ni se agregó a `requirements.txt`; se importa de forma perezosa dentro de
+  `ProveedorClaude` (sin el paquete: `503 ASISTENTE_NO_DISPONIBLE`). En producción, `simulado` lanza `ValueError` al
+  arrancar: `_al_iniciar` ahora lee los ajustes (antes fallaba recién en la primera pregunta, con un 500), igual que el
+  operador simulado del núcleo; con `claude` nunca cae al simulado. Prueba: `tests/asistente/test_integracion.py`
+  (incluye una conversación con los sockets bloqueados: 0 intentos de conexión).
+- **Choque `video_contenido` (resuelto así, a decisión de la integradora):** `social_contenido` (dueño, R20) lo registra
+  con 200 MB y el asistente lo volvía a registrar con `tipos.VIDEO` (100 MB); ganaba el último. El asistente ya no lo
+  registra: usa el de social_contenido si existe (subtítulos de R27 aceptan `video_premio` o `video_contenido`).
+  `archivos.tipos.registrar_proposito` ahora lanza `ValueError` si un propósito ya registrado (del núcleo o de un
+  módulo) se redefine con un límite distinto; registrarlo igual sigue siendo idempotente. Pruebas:
+  `test_modulos_marco.py` y `test_integracion.py` (el límite sigue en 200 MB).
+- **Interfaces:** `riesgo_rifas` (`asistente.riesgo.RiesgoRifas`) cumple la firma de `app/core/proveedores.py`. El
+  detalle A4 la llamaba, pero **`RifaPanelDetalle` no tenía el campo y la respuesta lo descartaba**: se agregó
+  `sugerencia: SugerenciaPanel | None` (aditivo). `mensajeria` es la real de social_mensajes: R28 publica en el chat
+  real y R23 lee el hilo real (prueba marcada `mensajeria_real`). El `conftest.py` del módulo **borraba la mensajería
+  real** después de cada prueba propia; ahora la aparta y la devuelve (sus pruebas siguen con el sustituto o su falsa).
+  El asistente no usa `preguntas` (no responde preguntas públicas de C20 por `responder_automatico`): queda como pedido.
+  «Sugerencia del asistente» de A14/A15 (`riesgo_reportes`, pedido 3 de social_mensajes): el asistente no ofrece nada
+  usable; sigue en `null`.
+- **Compra guiada:** `controles.exigir` ahora llama `boletos.servicio.validar_compra` (contrato público nuevo, pedido 6:
+  venta y cierre, quién compra, sanción de A15 y bloqueo de A9; `reservar` usa la misma función). Antes el suspendido
+  recibía el resumen y el 403 llegaba al confirmar con la propuesta ya cancelada. Prueba de integración con los
+  proveedores reales: registro, ubicación, sesión única, bloqueo de A9 y suspensión de A15; y
+  `test_sanciones_nucleo.py::test_validar_compra_es_el_mismo_control_que_reservar`.
+- **Pedidos atendidos:** 3 (A4), 4 (tabla de eventos), 6 (`validar_compra`). **No atendidos:** 1 (paquete `anthropic`:
+  por instrucción, el proveedor real queda apagado), 2 (volver públicas las funciones del núcleo que lee: grande), 5
+  (paso del asistente en el recorrido de ensayo: no hizo falta para integrar). 7 es informativo.
+- **Otros arreglos:** `test_modulos_marco.py::test_con_un_modulo_en_construccion…` usaba «asistente» como módulo en
+  construcción; ahora lo simula sacándolo de los integrados.
+- **Choques:** `video_contenido` (arriba). Sin choques de tablas (`asi_`), rutas, permisos (usa `asistente.ver` y
+  `asistente.corregir`), parámetros, listas de motivos ni eventos. Detalle menor: el panel espera `accion` en texto
+  («Rechazar») y el asistente manda un código (`revisar_primero`); anotado en CAMBIOS.
+- **Funciones de PostgreSQL:** nada nuevo (JSONB, secuencia con `nextval`/`lpad`, `SKIP LOCKED` ya se usaban).
+- **Pruebas saltadas del módulo:** ninguna (0 `skip`, `xfail` o `skipif`).
+- **Suite completa** (`clover_test`, sin `CLOVER_MODULOS`, núcleo + los seis módulos): **926 passed, 0 failed, 0
+  skipped** en 20 min 59 s (antes 795; suman las 124 del módulo, 6 de integración y 1 de `validar_compra`). ruff y
+  formato al día (excluido `transparencia`).
+- **Base principal `clover`:** `scripts.migrar` subió `asistente_0001` y `0016`; `alembic_version = 0016`. Semilla de
+  ensayo: automáticas en RF-00142 (2 preguntas en el registro), una conversación de Laura (9 mensajes) y 1 caso de A16.
+  Usuarios 95, rifas 22, boletos 954, archivos 47: nada bajó.
+- **Contrato:** regenerado, 374 de 374 listos (31 operaciones nuevas).
+- **API del 8000:** reiniciada en `0.0.0.0` con 331 rutas; `/salud` por 192.168.80.13 y `/ensayo/buzon` responden 200;
+  `/asistente/presentacion` sin sesión, 401.

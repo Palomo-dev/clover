@@ -68,6 +68,9 @@ def sembrar_nucleo(db: Session) -> None:
             {"f": dt.date.fromisoformat(fecha), "n": nombre},
         )
     _parametros(db, list(PARAMETROS_BASE))
+    from app.modulos.jugadores import municipios
+
+    municipios.sembrar(db)  # DIVIPOLA del DANE (catálogo)
 
 
 def sembrar_modulos(db: Session) -> None:

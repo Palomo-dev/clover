@@ -33,6 +33,7 @@ Respuestas reales del 01/12/2026, segunda ronda.
    - Todas las rifas de la API cierran 3 horas antes del sorteo.
    - `diseno/comp/f2.md` (decisión 5) dice 18:00, 5 horas antes.
    - Hay que fijar una sola regla. La web muestra lo que diga la fuente.
+   - **Con la norma (plan A-01) las dos quedan mal:** el cierre es un día hábil antes del sorteo. La API todavía calcula `cierre_ventas_en` con `cierre_ventas_horas_antes` = 3 (§6.1).
 2. **iPhone 17 Pro (RF-00151).**
    - La API dice `estado: "en_venta"`, con las ventas abiertas y el cierre `2026-12-02T20:00:00-05:00`. Es coherente consigo misma (hoy es 01/12), pero la historia lo tiene con las ventas cerradas y el sorteo pendiente.
    - El código de Laura en la API es `CLV-0037-AKSN`; el de la historia, `CLV-0037-P4D9`, responde `no_existe`.
@@ -79,7 +80,7 @@ Estas pantallas no tienen ruta. El cliente las delega al respaldo de ejemplo (`f
 
 | Pantalla | Métodos del repositorio |
 | --- | --- |
-| C12 Ganaste · C13 Verificación del ganador · C14 Entrega | `reclamo`, `enviarVerificacion`, `aceptarEntrega`, `proponerEntrega`, `subirDeclaracion`, `confirmarRecibido`. `POST /archivos` ya existe y servirá para la declaración y las fotos de identidad cuando haya rutas del premio |
+| ~~C12 Ganaste · C13 Verificación del ganador · C14 Entrega~~ | ~~`reclamo`, `enviarVerificacion`, `aceptarEntrega`, `proponerEntrega`, `subirDeclaracion`, `confirmarRecibido`~~. Ya van contra `/premios` (módulo «dinero y entrega», C12–C14 de `docs/api/CAMBIOS.md`); solo los ids del ejemplo (`b-0058`) siguen en el respaldo |
 | C16 Cuenta, reclamos de soporte | `abrirReclamo`, `reclamoCuenta` |
 | C17 Descubrir · C18 Intereses | `descubrir` y `guardarRifa`. Los intereses ya van a la API (`PATCH /usuarios/yo`) |
 | C19 Perfil del rifador | `seguir`; el perfil completo (§3.1) |
@@ -104,3 +105,22 @@ Los códigos estables de `docs/api/ERRORES.md` se traducen a `ErrorDatos` en `CO
 | 429 | `demasiadas_consultas` |
 
 Los de la primera ronda no cambian: `no_encontrado`, `sin_sesion`, `no_disponible`, `reserva_vencida`, `codigo_invalido`, `rango_invalido`, `bloqueado` y `sin_conexion`.
+
+## 6. Norma de Coljuegos (plan A-01 a A-14): lo que la API todavía no da
+
+Revisado contra la API del 8000 el 01/12/2026 (respuestas reales). La web y el paquete ya leen cada dato si llega, con los nombres del plan (`docs/coljuegos/PLAN.md`); mientras no llegue, la web muestra lo que dice la fuente y no lo corrige a mano.
+
+1. **Plazos de la norma sin cambiar en `GET /parametros`.**
+   - `plazo_reclamo_premio_dias` = 30 (supuesto). La norma (A-02) pide un año: `plazo_reclamo_premio_meses` = 12, fuente «ley». La web dice lo que traiga el premio (`plazo`) y el texto de los parámetros: hoy, «30 días».
+   - `cierre_ventas_horas_antes` = 3 (supuesto) y no existen `cierre_ventas_regla` ni `cierre_ventas_hora` (A-01). `GET /rifas/RF-00142` → `"cierre_ventas_en": "2027-01-15T20:00:00-05:00"`, 3 horas antes del sorteo de las 23:00. La web muestra esa fecha.
+   - `reserva_minutos` = 10 con fuente «supuesto»; A-03 pide fuente «ley» (§3.3.2 p.30). El valor ya cuadra.
+   - No hay parámetro para la vigencia del código de ingreso ni para el bloqueo por intentos. La web toma `expira_en` y `reenviar_desde` de `POST /acceso/codigos` (antes decía «5 minutos» y «45 s»; la API da 10 minutos y 60 s). El texto «Espera 10 minutos» del bloqueo local sigue escrito a mano.
+2. **Registro del jugador: campos fuera del contrato.** `DatosJugadorEntrada` (`PUT /cuenta/jugador`) no tiene `direccion_residencia` (A-05), el tipo PEP (`tipo_documento` solo admite `cc`, `ce`, `ppt` y `pasaporte`) ni `autoriza_datos`. La web los pide y el paquete no los envía.
+3. **Regla de registro apagada en el 8000.** `POST /reservas/{id}/pagos` no exige el registro (`DATOS_JUGADOR_INCOMPLETOS`, `DATOS_JUGADOR_POR_ACTUALIZAR`) en la API de ensayo del iPhone del usuario. La web igual manda a «Completa tu registro» antes de pagar.
+4. **Huella del boleto (A-09).** Ni `GET /boletos`, ni `GET /boletos/{id}`, ni `GET /verificador/{codigo}` traen `hash_boleto`, `hash` o `hash_coincide`. C7, C10 y C15 no muestran nada hasta que lleguen. Las capturas de `capturas/norma/` los agregan en el navegador.
+5. **Estado de la norma (A-10).** Ninguna vista de números, boleto o verificador trae `estado_coljuegos` (A, D, R, V, N, G). Sin él, la web solo puede decir Disponible, Reservado, Vendido y Tuyo: «No vendido» y «Ganador» en la cuadrícula esperan ese dato. C11 decide «Ganador» por el resultado, como antes.
+6. **Ventas suspendidas (A-14).** `GET /rifas/{codigo}`, `GET /rifas/{codigo}/conteos`, la tarjeta de `GET /rifas` y `GET /parametros` no traen `ventas_suspendidas`. El error `423 VENTAS_SUSPENDIDAS` ya está en `ERRORES.md` y el cliente lo traduce (con `detalles.motivo`).
+7. **Medios de pago con código de la norma (A-12).** `medios_pago` sigue siendo una lista de códigos (`["pse", "tarjeta", "nequi", "daviplata"]`), sin `codigo_coljuegos` ni `estado`; tampoco lo trae `medios_pago` de `GET /reservas/{id}` (`{clave, nombre, descripcion}`). C6 guarda el código si llega; hoy no llega.
+8. **Ubicación de la compra (A-08): sin forma de leerla.** Reservar y pagar la aceptan y se probó que viaja (§ «Norma de Coljuegos» de `ENTREGA.md`). Ni `GET /reservas/{id}` ni el pago la devuelven, así que la app no puede confirmar el municipio que guardó la API.
+9. **C12–C14 sin premio.** `GET /premios/{boleto}` responde 404 para un boleto que no ganó. La web ya no lo pide si el boleto no es ganador y muestra «Este boleto no tiene un premio por reclamar». Un `GET /premios` vacío responde 200, como debe.
+

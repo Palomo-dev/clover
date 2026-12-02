@@ -107,11 +107,12 @@ const ESTADO: Partial<Record<EstadoRifa, { texto: string; clase: string; check?:
   premio_entregado: { texto: "Premio entregado", clase: "cl-etiqueta--exito", check: true },
   liquidada: { texto: "Liquidada", clase: "cl-etiqueta--neutra" },
   suspendida: { texto: "Suspendida", clase: "cl-etiqueta--alerta" },
+  cancelada: { texto: "Cancelada", clase: "cl-etiqueta--alerta" },
   autorizada: { texto: "Autorizada", clase: "cl-etiqueta--neutra" },
   radicada: { texto: "Radicada", clase: "cl-etiqueta--pendiente" },
 };
 
-export const ESTADOS_FILTRO_FISCAL: EstadoRifa[] = ["en_venta", "sorteo_por_confirmar", "sorteada", "premio_entregado", "liquidada", "suspendida"];
+export const ESTADOS_FILTRO_FISCAL: EstadoRifa[] = ["en_venta", "sorteo_por_confirmar", "sorteada", "premio_entregado", "liquidada", "suspendida", "cancelada"];
 
 export function textoEstadoRifa(e: EstadoRifa): string {
   return ESTADO[e]?.texto ?? e;

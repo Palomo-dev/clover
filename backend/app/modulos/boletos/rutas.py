@@ -31,6 +31,8 @@ from app.modulos.boletos.esquemas import (
     SolicitudReserva,
     Verificacion,
 )
+from app.modulos.jugadores import servicio as jugadores
+from app.modulos.pagos import servicio as pagos_servicio
 
 router = APIRouter(tags=["Boletos"])
 
@@ -174,7 +176,14 @@ def reservar(
     usuario: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> ReservaCreada:
-    return ReservaCreada(**servicio.reservar(db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario))
+    ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
+    jugadores.validar_ubicacion(db, ubicacion)
+    creada = servicio.reservar(db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario)
+    jugadores.registrar_ubicacion(
+        db, "reserva", uuid.UUID(str(creada["id"])), None, usuario.id if usuario else None, ubicacion
+    )
+    db.commit()
+    return ReservaCreada(**creada)
 
 
 @router.get(
@@ -231,7 +240,13 @@ def pagar(
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> PagoIniciado:
-    return PagoIniciado(**servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio))
+    ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
+    jugadores.validar_ubicacion(db, ubicacion)
+    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio)
+    pago = pagos_servicio.obtener_pago(db, iniciado["referencia"])
+    jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
+    db.commit()
+    return PagoIniciado(**iniciado)
 
 
 @router.get(

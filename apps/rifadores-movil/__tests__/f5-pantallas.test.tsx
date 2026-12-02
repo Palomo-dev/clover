@@ -16,6 +16,7 @@ const mockEmpujar = jest.fn();
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({ getParent: () => null }),
+  useIsFocused: () => true,
   router: { push: (r: unknown) => mockEmpujar(r), back: jest.fn(), replace: jest.fn(), navigate: jest.fn(), canGoBack: () => false },
 }));
 
@@ -69,7 +70,7 @@ describe("flujo 5 · pantallas", () => {
     expect(await screen.findByText("Ahora")).toBeTruthy();
     expect(screen.getByLabelText("En revisión, paso actual")).toBeTruthy();
     expect(screen.getByText("Revisamos el premio, las evidencias, la póliza y tu pago. Si falta algo, te avisamos aquí y por correo.")).toBeTruthy();
-    expect(screen.getByText("Desde que la publiques hasta el 15/01/2027 · 20:00.")).toBeTruthy();
+    expect(screen.getByText("Desde que la publiques hasta el 14/01/2027 · 23:00.")).toBeTruthy();
   });
 
   it("R13 con observaciones lleva a corregir la factura", async () => {

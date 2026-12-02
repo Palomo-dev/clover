@@ -294,7 +294,7 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], dialogoIni
     const legible = /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= 10 * 1024 * 1024;
     agregar({ k: 'propia', texto: 'Lee mi factura.', adjunto: { tipo: 'factura', texto: f.name } });
     conEspera(`Leyendo ${f.name}…`, 1200, [
-      legible ? { k: 'factura', archivo: f.name } : { k: 'texto', texto: 'No pude leer este archivo. Sube una foto nítida o un PDF de la factura, de máximo 10 MB.' },
+      legible ? { k: 'factura', archivo: f.name } : { k: 'texto', texto: 'No pude leer este archivo. Sube la factura en PDF, de máximo 10 MB.' },
     ]);
   };
 

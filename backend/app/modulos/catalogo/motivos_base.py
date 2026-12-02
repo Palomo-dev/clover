@@ -120,7 +120,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
         "codigo": "entrega_cerrada_conciliado",
         "texto": "Entrega cerrada y conciliación sin diferencias",
         "minimo_detalle": 10,
-        "detalle_opcional": False,
+        "detalle_opcional": True,
         "orden": 0,
         "activo": True,
     },
@@ -1772,3 +1772,54 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
         "activo": True,
     },
 ]
+
+# P3 (dinero_entrega, BRECHAS del panel §44): «Otro motivo» con detalle obligatorio en las listas de dinero.
+LISTAS_DINERO_CON_OTRO = (
+    "abrir_caso",
+    "aceptar_contracargo",
+    "anular_boleto",
+    "aprobar_desembolso",
+    "retener_desembolso",
+    "liberar_desembolso",
+    "devolucion",
+    "partida_explicada",
+    "pedir_correccion",
+    "caso_incumplimiento",
+    "retener_devolucion",
+)
+MOTIVOS_BASE.extend(
+    {
+        "lista": lista,
+        "codigo": "otro",
+        "texto": "Otro motivo (explica abajo)",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 99,
+        "activo": True,
+    }
+    for lista in LISTAS_DINERO_CON_OTRO
+    if not any(m["lista"] == lista and m["codigo"] == "otro" for m in MOTIVOS_BASE)
+)
+
+# P3 (soporte_control, BRECHAS del panel §0.3): «Otro motivo» con detalle obligatorio en las listas de A9 y A11.
+LISTAS_A9_A11_CON_OTRO = (
+    "bloquear_cuenta",
+    "cerrar_sin_accion",
+    "configuracion",
+    "descartar_alerta",
+    "levantar_bloqueo_chat",
+    "levantar_bloqueo_cuenta",
+)
+MOTIVOS_BASE.extend(
+    {
+        "lista": lista,
+        "codigo": "otro",
+        "texto": "Otro motivo (explica abajo)",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 99,
+        "activo": True,
+    }
+    for lista in LISTAS_A9_A11_CON_OTRO
+    if not any(m["lista"] == lista and m["codigo"] == "otro" for m in MOTIVOS_BASE)
+)

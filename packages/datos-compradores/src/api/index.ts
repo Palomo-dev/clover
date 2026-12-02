@@ -2,11 +2,18 @@
  * Repositorio contra el backend de Clover (contrato en `docs/api/openapi.json`, tipos en `./contrato`).
  *
  * - Lo que el contrato cubre en «listo» va a la API, con el mapeo de `./mapeo`.
- * - Lo que no cubre (lo social, el reclamo del premio, preguntas, chat, asistente, reclamos de soporte…)
+ * - Lo que no cubre (lo social, Descubrir, preguntas, chat, asistente, reclamos de soporte…)
  *   va al `respaldo` si se pasa uno (la app pasa el de ejemplo); si no, falla con `no_implementado`.
  *   `faltantes` dice qué métodos se delegan.
  * - Sesión: guarda el token de `POST /acceso/sesiones` con `guardarToken` y lo lee con `token`;
  *   sin esas opciones, en memoria. Las reservas sin sesión guardan su `token_reserva` en memoria.
+ * - Registro del jugador (§3.3.2.1): `GET/PUT /cuenta/jugador`, `POST /cuenta/jugador/lecturas` (con las fotos
+ *   subidas antes por `POST /archivos`), `POST /cuenta/jugador/confirmacion` y los municipios DIVIPOLA
+ *   (`/municipios…`). La dirección de residencia todavía no está en el contrato: no se manda.
+ * - Premio (C12–C14): `/premios…`; las fotos y la declaración se suben antes con `POST /archivos`.
+ * - Norma (Coljuegos): ubicación en reservas y pagos (A-08), sesión única (A-06: `sesion_reemplazada` y
+ *   `alPerderSesion`), parámetros (`parametros()`), y lectura tolerante de hash, estado de la norma y ventas
+ *   suspendidas (A-09, A-10, A-14), que la API todavía no expone.
  * - Disponibilidad en vivo: `conteos` con ETag (`304` reutiliza el último) y `suscribirConteos` con
  *   Server-Sent Events, que degrada a consultar `conteos` cada 15 s si no hay `EventSource` o la conexión falla.
  */
@@ -20,8 +27,14 @@ import {
   type RepositorioCompradores,
 } from '../repositorio';
 import type {
+  ArchivoSubido,
   CatalogoCategorias,
   Comprador,
+  DatosJugador,
+  ImagenDocumento,
+  Municipio,
+  ParametrosCompra,
+  Reclamo,
   ConteosRifa,
   Cuenta,
   EventoLinea,
@@ -34,11 +47,27 @@ import type {
 } from '../tipos';
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
-import { OPERACIONES, type ClaveOperacion, type ConteosEnVivo, type CuentaSalida, type NumerosRifa, type Operaciones, type TarjetaRifa } from './contrato';
+import { EDAD_MINIMA, edadEn, hayErrores, validarDatosJugador } from '../logica/registro';
+import { municipios as listaMunicipios } from '../ejemplo/municipios';
+import { franjaApi } from '../logica/parametros';
+import {
+  OPERACIONES,
+  type ArchivoSalida,
+  type ClaveOperacion,
+  type ConteosEnVivo,
+  type CuentaSalida,
+  type NumerosRifa,
+  type Operaciones,
+  type RegistroJugador,
+  type TarjetaRifa,
+} from './contrato';
 import * as M from './mapeo';
+import * as MT from './mapeo-transparencia';
+import type { ArchivoBoleto, SorteoRifa, VerificacionSello } from '../transparencia';
 
 export { OPERACIONES, RUTAS_PENDIENTES } from './contrato';
 export * as mapeo from './mapeo';
+export * as mapeoTransparencia from './mapeo-transparencia';
 
 /** Lo mínimo de un `EventSource` que usa `suscribirConteos` (el del navegador, el de Node o un polyfill). */
 export interface FuenteEventos {
@@ -77,13 +106,21 @@ export interface OpcionesApi {
   EventSource?: ConstructorFuenteEventos | null;
   /** Cada cuánto se consulta `/conteos` cuando no hay eventos, en milisegundos. Por defecto, 15.000. */
   intervaloConteosMs?: number;
+  /** Cada cuánto se consulta el sorteo en vivo (`suscribirSorteo`), en milisegundos. Por defecto, 5.000. */
+  intervaloSorteoMs?: number;
   /** Cuánto esperar para volver a intentar los eventos después de una falla, en milisegundos. Por defecto, 60.000. */
   reintentoEventosMs?: number;
+  /**
+   * La API dejó de aceptar la sesión (el token ya se olvidó): `reemplazada` = se abrió Clover en otro dispositivo
+   * (sesión única, `401 SESION_REEMPLAZADA`); `vencida` = cualquier otro 401 con sesión. La app muestra el aviso
+   * y lleva a ingresar. La llamada que falló rechaza con `sesion_reemplazada` o `sin_sesion`.
+   */
+  alPerderSesion?: (motivo: 'reemplazada' | 'vencida') => void;
 }
 
 export interface RepositorioApi extends RepositorioCompradores {
   readonly modo: 'api';
-  /** Métodos que se delegan al respaldo (o fallan con `no_implementado` si no hay respaldo). */
+  /** Métodos que el contrato no cubre: se delegan al respaldo (o fallan con `no_implementado` si no hay respaldo). */
   readonly faltantes: string[];
 }
 
@@ -93,12 +130,6 @@ const SIN_CONTRATO = [
   'reclamoCuenta',
   'descubrir',
   'guardarRifa',
-  'reclamo',
-  'enviarVerificacion',
-  'aceptarEntrega',
-  'proponerEntrega',
-  'subirDeclaracion',
-  'confirmarRecibido',
   'seguir',
   'preguntas',
   'preguntar',
@@ -123,10 +154,26 @@ type MetodoDelegado = (typeof SIN_CONTRATO)[number];
 const CODIGO_RIFA_API = /^RF-\d+$/;
 /** Forma de los códigos públicos de usuario de la API («US-200005»): el id del rifador. */
 const CODIGO_USUARIO_API = /^US-\d+$/;
+/** Los boletos de la API son UUID; los del respaldo, no («b-0058»). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Rutas de C4 que la primera ronda tenía como pendientes: se usan si están en «listo». */
 export const RUTA_RANGO = 'GET /rifas/{codigo}/numeros/rango' satisfies ClaveOperacion;
 export const RUTA_NUMERO = 'GET /rifas/{codigo}/numeros/{numero}' satisfies ClaveOperacion;
+
+/**
+ * Rutas del módulo `transparencia` del backend (TC1–TC5). Todavía no están en el contrato: cada método se conecta
+ * solo cuando su ruta aparezca en `OPERACIONES` como «listo» (después de `npm run contrato`); mientras tanto se delega
+ * al respaldo y queda en `faltantes`. `recordarSorteo` no tiene ruta en el backend: siempre se delega.
+ */
+export const RUTAS_TRANSPARENCIA = {
+  sello: 'GET /boletos/{boleto_id}/sello',
+  comprobar: 'GET /verificador/{codigo}/sello',
+  pdf: 'POST /verificador/pdf',
+  reporte: 'POST /verificador/reportes',
+  sorteo: 'GET /rifas/{codigo}/sorteo-en-vivo',
+  prueba: 'GET /rifas/{codigo}/prueba-sorteo',
+} as const;
 
 /** Si una ruta está en el contrato y en «listo». */
 export function rutaLista(id: string): boolean {
@@ -172,6 +219,31 @@ const CODIGOS_API: Record<string, CodigoError> = {
   DEMASIADAS_CONSULTAS: 'demasiadas_consultas',
   DEMASIADOS_INTENTOS: 'demasiadas_consultas',
   ESPERA_PARA_REENVIAR: 'demasiadas_consultas',
+  // Norma de Coljuegos
+  SESION_REEMPLAZADA: 'sesion_reemplazada',
+  DATOS_JUGADOR_INCOMPLETOS: 'registro_incompleto',
+  DATOS_JUGADOR_POR_ACTUALIZAR: 'registro_por_actualizar',
+  MENOR_DE_EDAD: 'menor_de_edad',
+  DOCUMENTO_VENCIDO: 'documento_vencido',
+  DOCUMENTO_EN_USO: 'documento_en_uso',
+  DOCUMENTO_DISTINTO: 'documento_distinto',
+  LECTOR_NO_CONFIGURADO: 'documento_ilegible',
+  ARCHIVOS_INVALIDOS: 'documento_ilegible',
+  VENTAS_SUSPENDIDAS: 'ventas_suspendidas',
+  UBICACION_REQUERIDA: 'ubicacion_requerida',
+  // Premio (C12–C14)
+  PREMIO_NO_ENCONTRADO: 'no_encontrado',
+};
+
+/** Campo del registro al que apunta cada error de `PUT /cuenta/jugador` que no trae `detalles.campo`. */
+const CAMPO_DEL_ERROR: Record<string, keyof DatosJugador> = {
+  MENOR_DE_EDAD: 'fechaNacimiento',
+  DOCUMENTO_VENCIDO: 'vencimientoDocumento',
+  DOCUMENTO_EN_USO: 'numeroIdentificacion',
+  DOCUMENTO_DISTINTO: 'numeroIdentificacion',
+  DOCUMENTO_INVALIDO: 'numeroIdentificacion',
+  CELULAR_INVALIDO: 'celular',
+  CORREO_INVALIDO: 'correo',
 };
 
 /** Código por estado HTTP, si el código del backend no está en la tabla. */
@@ -187,6 +259,8 @@ function codigoPorEstado(estado: number): CodigoError {
       return 'no_disponible';
     case 410:
       return 'reserva_vencida';
+    case 423:
+      return 'ventas_suspendidas';
     case 429:
       return 'demasiadas_consultas';
     case 501:
@@ -206,6 +280,14 @@ export interface DetalleErrorApi {
   detalles?: Record<string, unknown>;
   /** En `no_disponible` de una reserva: los números que ya no estaban libres («0001»). */
   numeros?: string[];
+  /** En `registro_incompleto`: los campos de `DatosJugador` que faltan. */
+  faltan?: string[];
+  /** En `registro_incompleto` y `registro_por_actualizar`: la pantalla a la que llevar («registro_jugador»). */
+  pantalla?: string;
+  /** En los errores de `guardarDatosJugador`: el texto de cada campo con problema. */
+  campos?: Partial<Record<keyof DatosJugador, string>>;
+  /** En `ventas_suspendidas`: por qué. */
+  motivo?: string;
 }
 
 /** Respuesta de error `{"error": {"codigo", "mensaje", "detalles"}}` → `ErrorDatos`. */
@@ -225,7 +307,26 @@ export function errorHttp(estado: number, cuerpo: unknown): ErrorDatos {
   if (codigoApi === 'NUMEROS_NO_DISPONIBLES' && detalles.estados && typeof detalles.estados === 'object') {
     detalle.numeros = Object.keys(detalles.estados);
   }
-  return new ErrorDatos(codigo, mensaje, detalle);
+  if (Array.isArray(detalles.faltan)) detalle.faltan = [...new Set(detalles.faltan.map((f) => M.campoJugadorDe(String(f))))];
+  if (typeof detalles.pantalla === 'string') detalle.pantalla = detalles.pantalla;
+  else if (codigoApi === 'DATOS_JUGADOR_INCOMPLETOS' || codigoApi === 'DATOS_JUGADOR_POR_ACTUALIZAR') detalle.pantalla = 'registro_jugador';
+  if (typeof detalles.motivo === 'string' && codigoApi === 'VENTAS_SUSPENDIDAS') detalle.motivo = detalles.motivo;
+  const porDefecto = codigoApi === 'SESION_REEMPLAZADA' ? MENSAJE_SESION_REEMPLAZADA : undefined;
+  return new ErrorDatos(codigo, typeof error?.mensaje === 'string' ? mensaje : (porDefecto ?? mensaje), detalle);
+}
+
+const MENSAJE_SESION_REEMPLAZADA =
+  'Abriste Clover en otro dispositivo y cerramos esta sesión. Ingresa de nuevo para seguir aquí.';
+
+/** Error de `guardarDatosJugador` con `detalle.campos` (el texto de la API bajo el campo que corresponde). */
+function conCampos(e: unknown): unknown {
+  if (!(e instanceof ErrorDatos)) return e;
+  const d = (e.detalle ?? {}) as DetalleErrorApi;
+  if (d.campos || !d.codigoApi) return e;
+  const campoApi = typeof d.detalles?.campo === 'string' ? d.detalles.campo : undefined;
+  const campo = (campoApi ? M.CAMPOS_JUGADOR[campoApi] : undefined) ?? CAMPO_DEL_ERROR[d.codigoApi];
+  if (!campo) return e;
+  return new ErrorDatos(e.codigo, e.message, { ...d, campos: { [campo]: e.message } });
 }
 
 function codigoApiDe(e: unknown): string | undefined {
@@ -244,8 +345,25 @@ interface Peticion<K extends ClaveOperacion> {
 interface Envio {
   consulta?: Consulta;
   cuerpo?: unknown;
+  /** Cuerpo multipart (`POST /archivos`): va tal cual, sin `Content-Type` (lo pone `fetch`). */
+  formulario?: FormData;
   encabezados?: Record<string, string>;
 }
+
+/** Un Blob/File (web), y no una URI local (móvil). */
+const esBlob = (x: unknown): x is Blob => typeof Blob !== 'undefined' && x instanceof Blob;
+
+const TIPOS_ARCHIVO: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  pdf: 'application/pdf',
+};
+
+/** «file:///…/IMG_0001.JPG» → «IMG_0001.JPG». */
+const nombreDeUri = (uri: string): string | undefined => uri.split(/[\\/?#]/).filter(Boolean).pop();
 
 const espera = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
 
@@ -265,6 +383,19 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     tokenEnMemoria = token;
     opciones.guardarToken?.(token);
   };
+  /** Mientras se cierra la sesión a propósito no se avisa que se perdió. */
+  let cerrando = false;
+
+  /** Un 401 con sesión: el token ya no sirve (se olvida) y se avisa a la app (sesión única o vencida). */
+  function perderSesion(error: ErrorDatos): void {
+    guardarToken(null);
+    if (cerrando) return;
+    try {
+      opciones.alPerderSesion?.(error.codigo === 'sesion_reemplazada' ? 'reemplazada' : 'vencida');
+    } catch {
+      // Un aviso que falla no cambia el error de la llamada.
+    }
+  }
 
   /** Tokens de las reservas hechas sin sesión (`X-Token-Reserva`), solo en este dispositivo. */
   const tokensReserva = new Map<Id, string>();
@@ -284,16 +415,17 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** Hace la petición y devuelve la respuesta sin juzgarla. Sin red → `sin_conexion`. */
   async function enviar(metodo: string, ruta: string, init: Envio = {}) {
     const encabezados: Record<string, string> = { Accept: 'application/json', ...init.encabezados };
-    if (init.cuerpo !== undefined) encabezados['Content-Type'] = 'application/json';
+    if (init.cuerpo !== undefined && !init.formulario) encabezados['Content-Type'] = 'application/json';
     const token = leerToken();
     if (token) encabezados.Authorization = `Bearer ${token}`;
+    const envio = init.formulario ?? (init.cuerpo !== undefined ? JSON.stringify(init.cuerpo) : undefined);
 
     let respuesta: Response;
     try {
       respuesta = await hacerFetch(urlDe(ruta, init.consulta), {
         method: metodo,
         headers: encabezados,
-        ...(init.cuerpo !== undefined ? { body: JSON.stringify(init.cuerpo) } : {}),
+        ...(envio !== undefined ? { body: envio } : {}),
       });
     } catch (causa) {
       throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
@@ -315,9 +447,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   async function pedir<T>(metodo: string, ruta: string, init: Envio = {}): Promise<T> {
     const { respuesta, cuerpo, token } = await enviar(metodo, ruta, init);
     if (!respuesta.ok) {
-      // Un token que la API ya no acepta no sirve: se olvida.
-      if (respuesta.status === 401 && token) guardarToken(null);
-      throw errorHttp(respuesta.status, cuerpo);
+      const error = errorHttp(respuesta.status, cuerpo);
+      // Un token que la API ya no acepta no sirve: se olvida (y se avisa: sesión única o vencida).
+      if (respuesta.status === 401 && token) perderSesion(error);
+      throw error;
     }
     return cuerpo as T;
   }
@@ -376,6 +509,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   const faltantes: string[] = [...SIN_CONTRATO];
   if (!rutaLista(RUTA_RANGO)) faltantes.push('numeros');
   if (!rutaLista(RUTA_NUMERO)) faltantes.push('buscarNumero');
+  // Transparencia (TC1–TC5): lo que el contrato todavía no tiene en «listo».
+  if (!rutaLista(RUTAS_TRANSPARENCIA.sello)) faltantes.push('selloBoleto');
+  if (!rutaLista(RUTAS_TRANSPARENCIA.comprobar)) faltantes.push('comprobarSello');
+  if (!rutaLista(RUTAS_TRANSPARENCIA.pdf)) faltantes.push('verificarBoletoPdf');
+  if (!rutaLista(RUTAS_TRANSPARENCIA.reporte)) faltantes.push('reportarArchivo');
+  if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo)) faltantes.push('sorteo', 'suscribirSorteo', 'paginaPublicaSorteo');
+  faltantes.push('recordarSorteo');
 
   /** Llama al respaldo, o falla con `no_implementado` si no hay. */
   function delegar<K extends keyof RepositorioCompradores>(metodo: K, args: unknown[]): Promise<never> {
@@ -390,6 +530,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** Lo delegado (chat, canal, asistente…) nombra rifas y rifadores del respaldo: esos se leen allí. */
   const rifaDelRespaldo = (id: Id) => !CODIGO_RIFA_API.test(id) && respaldo !== undefined;
   const rifadorDelRespaldo = (id: Id) => !CODIGO_USUARIO_API.test(id) && respaldo !== undefined;
+  /** Un premio de un boleto del respaldo («b-0058»): los de la API son UUID. */
+  const premioDelRespaldo = (boletoId: Id) => !UUID.test(boletoId) && respaldo !== undefined;
 
   // ---- Rifas ----------------------------------------------------------------------------------
 
@@ -482,9 +624,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   async function conteosEnVivo(codigo: string): Promise<ConteosRifa> {
     const previo = ultimosConteos.get(codigo);
     const encabezados: Record<string, string> = previo?.etag ? { 'If-None-Match': previo.etag } : {};
-    const { respuesta, cuerpo } = await enviar('GET', rutaDe('GET /rifas/{codigo}/conteos', { codigo }), { encabezados });
+    const { respuesta, cuerpo, token } = await enviar('GET', rutaDe('GET /rifas/{codigo}/conteos', { codigo }), { encabezados });
     if (respuesta.status === 304 && previo) return previo.conteos;
-    if (!respuesta.ok) throw errorHttp(respuesta.status, cuerpo);
+    if (!respuesta.ok) {
+      const error = errorHttp(respuesta.status, cuerpo);
+      if (respuesta.status === 401 && token) perderSesion(error);
+      throw error;
+    }
     const conteos = M.conteosDe(cuerpo as ConteosEnVivo);
     ultimosConteos.set(codigo, { etag: respuesta.headers.get('ETag'), conteos });
     return conteos;
@@ -651,12 +797,364 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     return { canal, destino: canal === 'celular' ? limpiarCelular(nuevo) : nuevo.trim() };
   }
 
+  // ---- Archivos (`POST /archivos`) -------------------------------------------------------------
+
+  /** Sube un archivo (multipart: `proposito` y `archivo`, en ese orden) y devuelve su referencia «ARC-…». */
+  async function subirArchivo(proposito: string, contenido: ImagenDocumento, nombrePorDefecto: string): Promise<string> {
+    if (typeof FormData === 'undefined') throw new ErrorDatos('no_implementado', 'Este entorno no puede subir archivos.');
+    const formulario = new FormData();
+    // React Native declara `append(nombre, valor)` sin el nombre del archivo: se usa la firma del navegador.
+    const agregar = formulario.append.bind(formulario) as (nombre: string, valor: string | Blob, archivo?: string) => void;
+    agregar('proposito', proposito);
+    if (esBlob(contenido)) {
+      const nombre = (contenido as Blob & { name?: string }).name || nombrePorDefecto;
+      agregar('archivo', contenido, nombre);
+    } else {
+      const nombre = contenido.nombre ?? nombreDeUri(contenido.uri) ?? nombrePorDefecto;
+      const extension = nombre.split('.').pop()?.toLowerCase() ?? '';
+      // React Native: FormData recibe `{uri, name, type}` y lee el archivo del dispositivo.
+      const archivo = { uri: contenido.uri, name: nombre, type: contenido.tipo ?? TIPOS_ARCHIVO[extension] ?? 'image/jpeg' };
+      agregar('archivo', archivo as unknown as Blob);
+    }
+    return (await pedir<ArchivoSalida>('POST', OPERACIONES['POST /archivos'].ruta, { formulario })).referencia;
+  }
+
+  /**
+   * Referencia «ARC-…» de lo que pase la app: una referencia, una URI local (móvil), un Blob/File (web) o
+   * `{nombre, tamano, contenido | referencia}`. Un nombre suelto no alcanza: hace falta el contenido.
+   */
+  async function referenciaDe(
+    archivo: string | ImagenDocumento | ArchivoSubido,
+    proposito: string,
+    nombrePorDefecto: string,
+  ): Promise<string> {
+    const sinContenido = () =>
+      new ErrorDatos('desconocido', 'Vuelve a elegir el archivo: no pudimos leerlo para subirlo.', { proposito, archivo });
+    if (typeof archivo === 'string') {
+      const t = archivo.trim();
+      if (/^ARC-/i.test(t)) return t;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return subirArchivo(proposito, { uri: t }, nombrePorDefecto);
+      throw sinContenido();
+    }
+    if (esBlob(archivo) || 'uri' in archivo) return subirArchivo(proposito, archivo, nombrePorDefecto);
+    if (archivo.referencia) return archivo.referencia;
+    if (archivo.contenido) return subirArchivo(proposito, archivo.contenido, archivo.nombre || nombrePorDefecto);
+    throw sinContenido();
+  }
+
+  // ---- Municipios y registro del jugador (§3.3.2.1) --------------------------------------------
+
+  /** Municipios ya vistos, por código DANE (de la lista del paquete o de la API). */
+  const municipiosVistos = new Map<string, Promise<Municipio | null>>();
+
+  /** Municipios de unos códigos: la lista del paquete o `GET /municipios/{codigo}` (una vez por código). */
+  async function municipiosDe(codigos: readonly string[]): Promise<Record<string, Municipio>> {
+    const pares = await Promise.all(
+      codigos.map(async (codigo) => {
+        let m = municipiosVistos.get(codigo);
+        if (!m) {
+          const local = listaMunicipios.find((x) => x.codigoDane === codigo);
+          m = local
+            ? Promise.resolve(M.municipioDe({ codigo, nombre: local.nombre, departamento: local.departamento }, listaMunicipios))
+            : llamar('GET /municipios/{codigo}', { ruta: { codigo } })
+                .then((x) => M.municipioDe(x, listaMunicipios))
+                .catch(() => {
+                  municipiosVistos.delete(codigo);
+                  return null;
+                });
+          municipiosVistos.set(codigo, m);
+        }
+        return [codigo, await m] as const;
+      }),
+    );
+    return Object.fromEntries(pares.filter((p): p is readonly [string, Municipio] => p[1] !== null));
+  }
+
+  /** Lo que la app no tiene que recordar entre pasos del registro. */
+  const registro = {
+    /** Última lectura del documento (se manda al confirmar; la API la borra al confirmar). */
+    lecturaId: undefined as string | undefined,
+    /** Municipio que propuso `municipioPorUbicacion` (si la persona lo deja, va en `confirmados`). */
+    municipioPropuesto: undefined as string | undefined,
+    /** Correo de la cuenta (si la persona lo deja, va en `confirmados`). */
+    correoCuenta: undefined as string | undefined,
+    /** Últimos 4 dígitos del documento guardado (la API no devuelve el número completo). */
+    documento4: undefined as string | undefined,
+  };
+
+  async function estadoRegistroDe(r: RegistroJugador) {
+    const d = r.datos;
+    const municipios = await municipiosDe(M.codigosMunicipio(d?.nacimiento_municipio, d?.expedicion_municipio, d?.municipio));
+    const estado = M.estadoRegistroApiDe(r, municipios);
+    registro.correoCuenta = r.correo_cuenta ?? registro.correoCuenta;
+    registro.documento4 = estado.datos?.numeroIdentificacion.slice(-4) || registro.documento4;
+    return estado;
+  }
+
+  // ---- Premio (C12–C14) -----------------------------------------------------------------------
+
+  /** Nombre y tamaño de la última declaración subida por boleto (la API no los devuelve). */
+  const declaraciones = new Map<Id, { nombre: string; tamano: number }>();
+
+  /** Reclamo de la respuesta de una acción; si no trae el premio entero, se vuelve a leer. */
+  async function reclamoDeRespuesta(boletoId: Id, r: unknown): Promise<Reclamo> {
+    if (typeof r === 'object' && r !== null && 'pasos' in r) return M.reclamoDe(r, declaraciones.get(boletoId));
+    return M.reclamoDe(await llamar('GET /premios/{boleto_id}', { ruta: { boleto_id: boletoId } }), declaraciones.get(boletoId));
+  }
+
+  // ---- Parámetros -----------------------------------------------------------------------------
+
+  /** `GET /parametros`, recordado un minuto (las ventas suspendidas pueden cambiar). */
+  let parametrosRecientes: { en: number; promesa: Promise<ParametrosCompra> } | null = null;
+  function parametrosApi(): Promise<ParametrosCompra> {
+    if (!parametrosRecientes || Date.now() - parametrosRecientes.en > 60_000) {
+      const promesa = llamar('GET /parametros').then(M.parametrosDe);
+      parametrosRecientes = { en: Date.now(), promesa };
+      promesa.catch(() => (parametrosRecientes = null));
+    }
+    return parametrosRecientes.promesa;
+  }
+
+  // ---- Transparencia (TC1–TC5) ----------------------------------------------------------------
+
+  /** «GET /rifas/{codigo}/sorteo-en-vivo» → la ruta con sus valores (estas rutas aún no tienen tipos generados). */
+  function rutaTransparencia(clave: string, valores: Record<string, string> = {}): string {
+    const ruta = clave.slice(clave.indexOf(' ') + 1);
+    return ruta.replace(/\{([^}]+)\}/g, (_, nombre: string) => {
+      const valor = valores[nombre];
+      if (valor === undefined) throw new ErrorDatos('desconocido', `Falta el parámetro «${nombre}» de ${clave}.`);
+      return encodeURIComponent(valor);
+    });
+  }
+
+  /** Errores del verificador → `encontrado: false` (no son fallas de la pantalla). Sin red y lo demás, se lanzan. */
+  function verificacionFallida(e: unknown): VerificacionSello {
+    if (!(e instanceof ErrorDatos)) throw e;
+    const codigoApi = (e.detalle as { codigoApi?: string } | undefined)?.codigoApi;
+    if (e.codigo === 'codigo_invalido') return { encontrado: false, motivo: 'formato', mensaje: e.message };
+    if (codigoApi === 'ARCHIVO_NO_ES_BOLETO' || codigoApi === 'ARCHIVO_REQUERIDO') {
+      return { encontrado: false, motivo: 'no_es_boleto', mensaje: e.message };
+    }
+    if (codigoApi === 'ARCHIVO_MUY_GRANDE') return { encontrado: false, motivo: 'muy_grande', mensaje: e.message };
+    if (codigoApi === 'BOLETO_ANULADO') return { encontrado: false, motivo: 'anulado', mensaje: e.message };
+    if (e.codigo === 'no_encontrado') return { encontrado: false, motivo: 'no_existe', mensaje: e.message };
+    throw e;
+  }
+
+  /** El PDF del boleto en multipart (campo `archivo`): Blob/File (web) o URI local (móvil). */
+  function formularioPdf(archivo: ArchivoBoleto): FormData {
+    if (typeof FormData === 'undefined') throw new ErrorDatos('no_implementado', 'Este entorno no puede subir archivos.');
+    const formulario = new FormData();
+    const agregar = formulario.append.bind(formulario) as (nombre: string, valor: string | Blob, archivo?: string) => void;
+    if (esBlob(archivo)) {
+      agregar('archivo', archivo, (archivo as Blob & { name?: string }).name || 'boleto.pdf');
+      return formulario;
+    }
+    const uri = typeof archivo === 'string' ? archivo : 'uri' in archivo ? archivo.uri : undefined;
+    if (!uri || !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
+      throw new ErrorDatos('desconocido', 'Vuelve a elegir el archivo: no pudimos leerlo para comprobarlo.');
+    }
+    const nombre = (typeof archivo === 'object' && 'nombre' in archivo ? archivo.nombre : undefined) ?? nombreDeUri(uri) ?? 'boleto.pdf';
+    agregar('archivo', { uri, name: nombre, type: 'application/pdf' } as unknown as Blob);
+    return formulario;
+  }
+
+  /** La página del sorteo y, si ya hay número, su prueba (TC3b, TC3c). */
+  async function sorteoCrudo(codigo: string, intento?: number): Promise<{ json: unknown; prueba?: unknown }> {
+    const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.sorteo, { codigo }));
+    const resultado = (json as { resultado?: unknown } | null)?.resultado;
+    if (!resultado || !rutaLista(RUTAS_TRANSPARENCIA.prueba)) return { json };
+    try {
+      const prueba = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.prueba, { codigo }), {
+        ...(intento ? { consulta: { intento } } : {}),
+      });
+      return { json, prueba };
+    } catch {
+      return { json };
+    }
+  }
+
+  async function sorteoApi(codigo: string, intento?: number): Promise<SorteoRifa> {
+    const { json, prueba } = await sorteoCrudo(codigo, intento);
+    return MT.sorteoDe(json, prueba);
+  }
+
   // ---- Repositorio ----------------------------------------------------------------------------
 
   const repo: RepositorioApi = {
     modo: 'api',
     faltantes,
     ...delegados,
+
+    // Registro del jugador (§3.3.2.1) ---------------------------------------------------------------
+
+    async estadoRegistro() {
+      exigirSesion();
+      return estadoRegistroDe(await llamar('GET /cuenta/jugador'));
+    },
+
+    async leerDocumento(imagenes, _opcionesLectura = {}) {
+      exigirSesion();
+      if (!imagenes?.frente) throw new ErrorDatos('documento_ilegible', 'Falta la foto del frente de tu cédula.');
+      // Las fotos se suben con el propósito del registro; la API las borra al confirmar o a los 30 minutos.
+      const archivos = [await subirArchivo('documento_registro', imagenes.frente, 'documento-frente.jpg')];
+      if (imagenes.reverso) archivos.push(await subirArchivo('documento_registro', imagenes.reverso, 'documento-reverso.jpg'));
+      const l = await llamar('POST /cuenta/jugador/lecturas', { cuerpo: { archivos } });
+      const valores = new Map(l.campos.map((c) => [c.campo, c.valor]));
+      const municipios = await municipiosDe(M.codigosMunicipio(valores.get('nacimiento_municipio'), valores.get('expedicion_municipio')));
+      registro.lecturaId = l.id;
+      return M.lecturaDe(l, municipios, archivos[0]);
+    },
+
+    async municipioPorUbicacion(ubicacion) {
+      const u = await llamar('GET /municipios/ubicacion', { consulta: { latitud: ubicacion.latitud, longitud: ubicacion.longitud } });
+      const m = M.municipioDeUbicacion(u, listaMunicipios);
+      // Se recuerda la última propuesta en Colombia (una consulta fuera del país no la borra).
+      if (m) registro.municipioPropuesto = m.codigoDane;
+      return m;
+    },
+
+    async buscarMunicipios(texto, opcionesMunicipios = {}) {
+      const q = texto.trim();
+      if (!q && !opcionesMunicipios.departamento) return [];
+      const r = await llamar('GET /municipios', {
+        consulta: { ...(q ? { q } : {}), ...(opcionesMunicipios.departamento ? { departamento: opcionesMunicipios.departamento } : {}), por_pagina: q ? 20 : 100 },
+      });
+      return r.items.map((m) => M.municipioDe(m, listaMunicipios));
+    },
+
+    async departamentos() {
+      return (await llamar('GET /municipios/departamentos')).map(M.departamentoDe);
+    },
+
+    async guardarDatosJugador(datos, opcionesGuardar = {}) {
+      exigirSesion();
+      // El documento guardado vuelve con sus últimos 4 dígitos: si no cambió, no se manda (la API lo conserva).
+      const numero = datos.numeroIdentificacion.replace(/\D/g, '');
+      const omitirNumero = registro.documento4 !== undefined && numero.length <= 4 && numero === registro.documento4;
+      // Lo mismo que valida la API, antes de mandarlo: así se ven todos los errores de una vez.
+      const errores = validarDatosJugador(datos);
+      if (omitirNumero) delete errores.numeroIdentificacion;
+      // La dirección todavía no está en el contrato (no se manda ni vuelve): no puede impedir guardar.
+      delete errores.direccion;
+      if (edadEn(datos.fechaNacimiento) < EDAD_MINIMA) {
+        throw new ErrorDatos('menor_de_edad', `Para comprar en Clover debes tener ${EDAD_MINIMA} años cumplidos.`, { campos: errores });
+      }
+      if (hayErrores(errores)) throw new ErrorDatos('desconocido', 'Revisa los datos marcados.', { campos: errores });
+      let confirmados: string[];
+      if (opcionesGuardar.confirmados) confirmados = M.camposJugadorApi(opcionesGuardar.confirmados, datos);
+      else {
+        confirmados = [];
+        if (registro.municipioPropuesto && registro.municipioPropuesto === datos.municipio.codigoDane) confirmados.push('municipio');
+        if (registro.correoCuenta && registro.correoCuenta.toLowerCase() === datos.correo.trim().toLowerCase()) confirmados.push('correo');
+      }
+      const lecturaId = opcionesGuardar.lecturaId ?? registro.lecturaId;
+      const cuerpo = M.datosJugadorApi(datos, { ...(lecturaId ? { lecturaId } : {}), confirmados, omitirNumero });
+      let r: RegistroJugador;
+      try {
+        r = await llamar('PUT /cuenta/jugador', { cuerpo });
+      } catch (e) {
+        throw conCampos(e);
+      }
+      // Las fotos y lo leído se borran al confirmar.
+      registro.lecturaId = undefined;
+      return estadoRegistroDe(r);
+    },
+
+    async confirmarDatosVigentes() {
+      exigirSesion();
+      try {
+        return await estadoRegistroDe(await llamar('POST /cuenta/jugador/confirmacion'));
+      } catch (e) {
+        // Sin registro, la API responde 422 (el dominio: `registro_incompleto`).
+        if (e instanceof ErrorDatos && e.codigo === 'desconocido' && (e.detalle as DetalleErrorApi | undefined)?.estado === 422) {
+          throw new ErrorDatos('registro_incompleto', e.message, e.detalle);
+        }
+        throw e;
+      }
+    },
+
+    // Parámetros de la compra (norma) -----------------------------------------------------------------
+
+    parametros: () => parametrosApi(),
+
+    // Premio (C12–C14) ------------------------------------------------------------------------------
+
+    async premios() {
+      exigirSesion();
+      const lista = await llamar('GET /premios');
+      return lista.map((r) => M.reclamoDe(r, declaraciones.get(String((r as { boleto_id?: unknown }).boleto_id ?? ''))));
+    },
+
+    async reclamo(boletoId) {
+      if (premioDelRespaldo(boletoId)) return delegar('reclamo', [boletoId]);
+      exigirSesion();
+      return M.reclamoDe(await llamar('GET /premios/{boleto_id}', { ruta: { boleto_id: boletoId } }), declaraciones.get(boletoId));
+    },
+
+    async enviarVerificacion(boletoId, archivos, opcionesVerificacion = {}) {
+      if (premioDelRespaldo(boletoId)) return delegar('enviarVerificacion', [boletoId, archivos, opcionesVerificacion]);
+      exigirSesion();
+      const biometria = opcionesVerificacion.biometriaAutorizada ?? true;
+      const cuerpo: Operaciones['POST /premios/{boleto_id}/verificacion']['cuerpo'] = { biometria_autorizada: biometria };
+      if (biometria) {
+        const [frente, reverso] = archivos.cedula;
+        if (!frente || !reverso || !archivos.selfie) {
+          throw new ErrorDatos('desconocido', 'Faltan fotos: la cédula por ambas caras y la selfie.');
+        }
+        cuerpo.cedula_frente_ref = await referenciaDe(frente, 'identidad', 'cedula-frente.jpg');
+        cuerpo.cedula_reverso_ref = await referenciaDe(reverso, 'identidad', 'cedula-reverso.jpg');
+        cuerpo.selfie_ref = await referenciaDe(archivos.selfie, 'identidad', 'selfie.jpg');
+      }
+      if (opcionesVerificacion.simular) cuerpo.escenario = opcionesVerificacion.simular;
+      const r = await llamar('POST /premios/{boleto_id}/verificacion', { ruta: { boleto_id: boletoId }, cuerpo });
+      return reclamoDeRespuesta(boletoId, r);
+    },
+
+    async aceptarEntrega(boletoId, direccion) {
+      if (premioDelRespaldo(boletoId)) return delegar('aceptarEntrega', [boletoId, direccion]);
+      exigirSesion();
+      const r = await llamar('POST /premios/{boleto_id}/entrega/aceptacion', {
+        ruta: { boleto_id: boletoId },
+        cuerpo: { direccion: direccion.trim() || null },
+      });
+      return reclamoDeRespuesta(boletoId, r);
+    },
+
+    async proponerEntrega(boletoId, fecha, franja, comentario) {
+      if (premioDelRespaldo(boletoId)) return delegar('proponerEntrega', [boletoId, fecha, franja, comentario]);
+      exigirSesion();
+      const r = await llamar('POST /premios/{boleto_id}/entrega/contrapropuesta', {
+        ruta: { boleto_id: boletoId },
+        cuerpo: { fecha: fecha.slice(0, 10), franja: franjaApi(franja), comentario: comentario?.trim() || null },
+      });
+      return reclamoDeRespuesta(boletoId, r);
+    },
+
+    async subirDeclaracion(boletoId, archivo) {
+      if (premioDelRespaldo(boletoId)) return delegar('subirDeclaracion', [boletoId, archivo]);
+      exigirSesion();
+      const referencia = await referenciaDe(archivo, 'declaracion_jurada', 'declaracion-jurada.pdf');
+      const r = await llamar('PUT /premios/{boleto_id}/declaracion', { ruta: { boleto_id: boletoId }, cuerpo: { archivo_ref: referencia } });
+      const nombre =
+        typeof archivo === 'string'
+          ? (nombreDeUri(archivo) ?? archivo)
+          : esBlob(archivo)
+            ? ((archivo as Blob & { name?: string }).name ?? 'declaracion-jurada.pdf')
+            : 'uri' in archivo
+              ? (archivo.nombre ?? nombreDeUri(archivo.uri) ?? 'declaracion-jurada.pdf')
+              : archivo.nombre;
+      const tamano = esBlob(archivo) ? archivo.size : typeof archivo === 'object' && 'tamano' in archivo ? archivo.tamano : 0;
+      declaraciones.set(boletoId, { nombre, tamano });
+      return reclamoDeRespuesta(boletoId, r);
+    },
+
+    async confirmarRecibido(boletoId) {
+      if (premioDelRespaldo(boletoId)) return delegar('confirmarRecibido', [boletoId]);
+      exigirSesion();
+      const r = await llamar('POST /premios/{boleto_id}/recibido', { ruta: { boleto_id: boletoId }, cuerpo: { confirmo: true } });
+      return reclamoDeRespuesta(boletoId, r);
+    },
 
     /**
      * C21 Mi perfil: el perfil propio sale de la cuenta de la API (alias, ciudad, intereses).
@@ -693,7 +1191,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       try {
         return (await cuentaApi()).comprador;
       } catch (e) {
-        if (e instanceof ErrorDatos && e.codigo === 'sin_sesion') return null;
+        // Sesión vencida o reemplazada (sesión única): ya se avisó con `alPerderSesion`.
+        if (e instanceof ErrorDatos && (e.codigo === 'sin_sesion' || e.codigo === 'sesion_reemplazada')) return null;
         throw e;
       }
     },
@@ -703,7 +1202,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const canal = tipoContacto(contacto);
       if (error || !canal) throw new ErrorDatos('desconocido', error ?? 'Escribe un correo o un celular.');
       const r = await llamar('POST /acceso/codigos', { cuerpo: { canal, destino: contacto.trim() } });
-      return { enviadoA: canal === 'celular' ? formatoCelular(r.destino.replace(/^\+57/, '')) : r.destino };
+      return {
+        enviadoA: canal === 'celular' ? formatoCelular(r.destino.replace(/^\+57/, '')) : r.destino,
+        ...(r.expira_en ? { expiraEn: r.expira_en } : {}),
+        ...(r.reenviar_desde ? { reenviarDesde: r.reenviar_desde } : {}),
+      };
     },
 
     async verificarCodigo(contacto, codigo) {
@@ -723,9 +1226,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     },
 
     async cerrarSesion() {
+      cerrando = true;
       try {
         if (leerToken()) await llamar('DELETE /acceso/sesiones/actual');
+      } catch (e) {
+        // Si la sesión ya no servía (vencida o reemplazada), cerrarla no es un error.
+        if (!(e instanceof ErrorDatos && (e.codigo === 'sin_sesion' || e.codigo === 'sesion_reemplazada'))) throw e;
       } finally {
+        cerrando = false;
         guardarToken(null);
       }
     },
@@ -909,10 +1417,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return suscribirEnVivo(rifaId, alCambiar, alError);
     },
 
-    async reservar(rifaId, numeros) {
+    // A-08 (RQ-109): la ubicación va en la reserva y en el pago cuando la app la tiene.
+    async reservar(rifaId, numeros, opcionesReserva = {}) {
       const enteros = [...new Set(numeros.map(M.enteroDeNumero))];
       if (enteros.length === 0) throw new ErrorDatos('no_disponible', 'Elige al menos un número.', { numeros: [] });
-      const r = await llamar('POST /rifas/{codigo}/reservas', { ruta: { codigo: rifaId }, cuerpo: { numeros: enteros } });
+      const r = await llamar('POST /rifas/{codigo}/reservas', {
+        ruta: { codigo: rifaId },
+        cuerpo: { numeros: enteros, ...(opcionesReserva.ubicacion ? { ubicacion: M.ubicacionApi(opcionesReserva.ubicacion) } : {}) },
+      });
       // Sin sesión, la API entrega el token de la reserva una sola vez.
       if (r.token_reserva) tokensReserva.set(r.id, r.token_reserva);
       return M.reservaDeCreada(r, minutosReserva);
@@ -950,6 +1462,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       tokensReserva.delete(id);
     },
 
+    /**
+     * Sin registro del jugador: `registro_incompleto` (`detalle.faltan`, `detalle.pantalla`); con los datos sin
+     * confirmar hace 12 meses: `registro_por_actualizar`; ventas suspendidas: `ventas_suspendidas`.
+     */
     async pagar(reservaId, medio, opcionesPago = {}) {
       exigirSesion();
       try {
@@ -958,7 +1474,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         let referencia: string;
         let url: string | null = null;
         try {
-          const p = await llamar('POST /reservas/{reserva_id}/pagos', { ruta: { reserva_id: reservaId }, cuerpo: { medio } });
+          const p = await llamar('POST /reservas/{reserva_id}/pagos', {
+            ruta: { reserva_id: reservaId },
+            cuerpo: { medio, ...(opcionesPago.ubicacion ? { ubicacion: M.ubicacionApi(opcionesPago.ubicacion) } : {}) },
+          });
           referencia = p.referencia;
           url = p.url_pasarela;
         } catch (e) {
@@ -1071,13 +1590,121 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const limpio = codigo.trim().toUpperCase();
       if (!limpio) return { valido: false, motivo: 'formato' };
       try {
-        return M.verificacionDe(await llamar('GET /verificador/{codigo}', { ruta: { codigo: limpio } }));
+        const v = M.verificacionDe(await llamar('GET /verificador/{codigo}', { ruta: { codigo: limpio } }));
+        // TC2b: el sello con su prueba, cuando la ruta del módulo de transparencia esté lista (si falla, sin sello).
+        if (v.valido && v.boleto.estado !== 'anulado' && rutaLista(RUTAS_TRANSPARENCIA.comprobar)) {
+          try {
+            const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.comprobar, { codigo: limpio }));
+            v.sello = MT.comprobacionDe(json, base);
+          } catch {
+            // El sello es una prueba extra: el verificador sigue sin él.
+          }
+        }
+        return v;
       } catch (e) {
         if (e instanceof ErrorDatos && e.codigo === 'codigo_invalido') return { valido: false, motivo: 'formato' };
         if (e instanceof ErrorDatos && e.codigo === 'no_encontrado') return { valido: false, motivo: 'no_existe' };
         throw e;
       }
     },
+
+    // Transparencia del sorteo (TC1–TC5) -------------------------------------------------------------
+    // Cada método usa su ruta cuando el contrato la tenga en «listo»; si no, se delega (ver `faltantes`).
+
+    async selloBoleto(boletoId, opcionesSello) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.sello) || premioDelRespaldo(boletoId)) {
+        return delegar('selloBoleto', [boletoId, opcionesSello]);
+      }
+      exigirSesion();
+      const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.sello, { boleto_id: boletoId }));
+      return MT.selloDe(json, boletoId, base);
+    },
+
+    async comprobarSello(codigo, opcionesComprobacion = {}) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.comprobar)) return delegar('comprobarSello', [codigo, opcionesComprobacion]);
+      const limpio = codigo.trim().toUpperCase();
+      if (!limpio) return { encontrado: false, motivo: 'formato', mensaje: 'Escribe el código del boleto.' };
+      try {
+        const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.comprobar, { codigo: limpio }), {
+          ...(opcionesComprobacion.huella ? { consulta: { huella: opcionesComprobacion.huella } } : {}),
+        });
+        return MT.verificacionSelloDe(json, base);
+      } catch (e) {
+        return verificacionFallida(e);
+      }
+    },
+
+    async verificarBoletoPdf(archivo, opcionesComprobacion) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.pdf)) return delegar('verificarBoletoPdf', [archivo, opcionesComprobacion]);
+      const formulario = formularioPdf(archivo);
+      try {
+        return MT.verificacionSelloDe(await pedir<unknown>('POST', rutaTransparencia(RUTAS_TRANSPARENCIA.pdf), { formulario }), base);
+      } catch (e) {
+        return verificacionFallida(e);
+      }
+    },
+
+    async reportarArchivo(reporte) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.reporte)) return delegar('reportarArchivo', [reporte]);
+      const r = await pedir<{ reporte?: string; mensaje?: string }>('POST', rutaTransparencia(RUTAS_TRANSPARENCIA.reporte), {
+        cuerpo: {
+          codigo: reporte.codigo.trim().toUpperCase(),
+          hash_archivo: reporte.hashArchivo,
+          diferencias: reporte.diferencias.map((d) => ({ dato: d.dato, clave: d.clave, en_archivo: d.enArchivo, sellado: d.sellado })),
+          ...(reporte.nota ? { nota: reporte.nota } : {}),
+        },
+      });
+      return {
+        id: r.reporte ?? '',
+        mensaje: r.mensaje ?? 'Gracias. El reporte va al equipo de Clover y queda en la bitácora que revisa la autoridad.',
+      };
+    },
+
+    async sorteo(rifaId, opcionesSorteo) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) return delegar('sorteo', [rifaId, opcionesSorteo]);
+      return sorteoApi(rifaId, opcionesSorteo?.intento);
+    },
+
+    async paginaPublicaSorteo(rifaId, opcionesSorteo) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) {
+        return delegar('paginaPublicaSorteo', [rifaId, opcionesSorteo]);
+      }
+      const { json, prueba } = await sorteoCrudo(rifaId, opcionesSorteo?.intento);
+      return MT.paginaPublicaDe(json, prueba);
+    },
+
+    suscribirSorteo(rifaId, alCambiar, alError, opcionesSorteo) {
+      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) {
+        if (respaldo) return respaldo.suscribirSorteo(rifaId, alCambiar, alError, opcionesSorteo);
+        void Promise.resolve().then(() => alError?.(new ErrorDatos('no_implementado', 'Falta en la API: suscribirSorteo')));
+        return () => undefined;
+      }
+      // El backend no publica eventos del sorteo: se consulta cada `intervaloSorteoMs` y se avisa solo si cambió.
+      let activa = true;
+      let ultima = '';
+      const consultar = () => {
+        sorteoApi(rifaId, opcionesSorteo?.intento).then(
+          (s) => {
+            const huella = MT.huellaSorteo(s);
+            if (!activa || huella === ultima) return;
+            ultima = huella;
+            alCambiar(s);
+          },
+          (e: unknown) => {
+            if (activa) alError?.(e);
+          },
+        );
+      };
+      void Promise.resolve().then(consultar);
+      const sondeo = setInterval(consultar, opciones.intervaloSorteoMs ?? 5_000);
+      return () => {
+        activa = false;
+        clearInterval(sondeo);
+      };
+    },
+
+    // Sin ruta en el backend: siempre al respaldo.
+    recordarSorteo: (rifaId, activar) => delegar('recordarSorteo', [rifaId, activar]),
   };
 
   return repo;

@@ -3,7 +3,7 @@
  * y tamaños con doble aprobación; categorías, permisos y personas con motivo) y A12
  * Fiscalización (la autoridad solo consulta y exporta).
  */
-import type { Fecha, IdRifa, Rifa, Sesion } from "../../tipos/comun";
+import type { DobleAprobacion, Fecha, IdRifa, IdUsuario, Motivo, Rifa, Sesion } from "../../tipos/comun";
 import type { RegistroBitacora } from "../../repositorio";
 import type {
   Bloqueo, CambioConfiguracion, ClaveAjuste, ComprobanteFiscal, Configuracion, DetalleRegistroBitacora, DiaSemana, FichaFiscal,
@@ -17,17 +17,18 @@ import { cifrasDe } from "../../../reglas/tamano";
 import { boleto, fecha, fechaHora, NOMBRE_LOTERIA, numero, pesos, porcentaje } from "../../../locales/formato";
 import type { Contexto } from "../contexto";
 import { EQUIPO, persona as personaDe } from "../equipo";
-import { INFO_RIFAS, RIFAS_FISCALIZACION } from "./datos";
+import { DATOS_COMPRADORES, INFO_RIFAS, RIFAS_FISCALIZACION } from "./datos";
 import type { EstadoDinero } from "./estado";
 import { conciliacionEstado, diferencia, liquidacion } from "./finanzas";
 import {
   archivo, bloqueoPorSesion, coincide, csv, exigirAlguno, exigirMotivo, exito, extraDe, falla, fechaDe, finDia, inicioDia,
-  mesesEntre, ms, NO_ENCONTRADO, paginar, pdf, persona, registrar, resultadoDe, rifaBreve, sumarDias, type Falla,
+  eventoDeAccion, exigirMotivo as exigirMotivoLista, mesesEntre, ms, NO_ENCONTRADO, numerosDe, paginar, pdf, persona, registrar, resultadoDe, rifaBreve,
+  sumarDias, usuarioBreve, type Falla,
 } from "./util";
 
 type Metodos = Pick<RepositorioDinero,
   | "bitacoraTabla" | "registroBitacora" | "exportarBitacora"
-  | "configuracion" | "tamanosRifa" | "proponerCambioConfiguracion" | "aprobarCambioConfiguracion" | "rechazarCambioConfiguracion" | "guardarConfiguracion"
+  | "configuracion" | "tamanosRifa" | "suspenderVentas" | "proponerCambioConfiguracion" | "aprobarCambioConfiguracion" | "rechazarCambioConfiguracion" | "guardarConfiguracion"
   | "resumenFiscalizacion" | "fiscalRifas" | "fiscalVentas" | "fiscalResultados" | "fiscalDerechos" | "fichaFiscal" | "comprobanteFiscal" | "exportarFiscalizacion">;
 
 const ESTADOS_ABIERTOS = new Set(["en_venta", "ventas_cerradas", "sorteo_por_confirmar", "autorizada", "radicada"]);
@@ -38,8 +39,6 @@ const ORDEN_VENTAS: IdRifa[] = [
 ];
 const DIAS: DiaSemana[] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
 const AJUSTES_PORCENTAJE = new Set<ClaveAjuste>(["derechos", "premio_minimo", "comision", "pasarela"]);
-/** Matriz de A11: Finanzas y Cumplimiento pueden «Proponer» cambios de porcentajes. */
-const ROLES_QUE_PROPONEN = new Set(["finanzas", "cumplimiento"]);
 
 /** Tipo de acción de un registro que no trae el dato (los de otros grupos). */
 function clasificar(accion: string): TipoAccionBitacora {
@@ -60,7 +59,10 @@ function clasificar(accion: string): TipoAccionBitacora {
   return "otro";
 }
 
-export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
+/** Filas de los reportes de transparencia (TA4), que arma transparencia.ts. */
+type ExportarTransparencia = (reporte: "sorteos" | "sellos" | "transmisiones", desde: string, hasta: string) => { cabecera: string[]; filas: (string | number | undefined)[][] };
+
+export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTransparencia?: ExportarTransparencia): Metodos {
   const reg = (n: Parameters<typeof registrar>[2]) => registrar(ctx, est.extras, n);
   const hoy = () => fechaDe(ctx.ahora());
 
@@ -113,6 +115,10 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
     if (r.rifa) f.rifa = { id: r.rifa, nombre: rifa?.nombre ?? "" };
     if (r.detalle) f.detalle = r.detalle;
     if (r.motivo) f.motivo = r.motivo;
+    // A-25: evento por usuario con código (lo que hizo un usuario de la app o lo que le pasó).
+    const codigoUsuario = r.actor.tipo === "usuario" ? r.actor.id : r.usuario;
+    const ev = codigoUsuario && ctx.usuarios.get(codigoUsuario)?.tipo !== "rifador" ? eventoDeAccion(r.accion) : undefined;
+    if (codigoUsuario && ev) f.evento = { usuario: codigoUsuario, codigo: ev };
     return f;
   }
 
@@ -126,13 +132,16 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       .filter(({ registro: r }) => !f.usuario || r.usuario === f.usuario || (r.actor.tipo === "usuario" && r.actor.id === f.usuario))
       .filter(({ registro: r }) => !f.persona || (r.actor.tipo === "persona" && r.actor.clave === f.persona))
       .map(({ registro, i }) => ({ registro, i, fila: fila(registro) }))
+      .filter(({ registro: r }) => !f.codigoUsuario || r.usuario === f.codigoUsuario || (r.actor.tipo === "usuario" && r.actor.id === f.codigoUsuario))
+      .filter(({ fila: x }) => !f.eventos?.length || (!!x.evento && f.eventos.includes(x.evento.codigo)))
       .filter(({ fila: x }) => !f.tipos?.length || f.tipos.includes(x.tipo))
       .filter(({ fila: x }) => !f.origenes?.length || f.origenes.includes(x.origen))
       .filter(({ registro: r, fila: x }) => {
         if (!f.quien?.trim()) return true;
         const clave = r.actor.tipo === "persona" ? r.actor.clave : "";
         const afectado = r.usuario ? ctx.usuarios.get(r.usuario)?.alias ?? "" : "";
-        return coincide(`${x.responsable} ${clave} ${afectado}`, f.quien);
+        const codigos = `${r.usuario ?? ""} ${r.actor.tipo === "usuario" ? r.actor.id : ""}`;
+        return coincide(`${x.responsable} ${clave} ${afectado} ${codigos}`, f.quien);
       })
       .filter(({ registro: r, fila: x }) => coincide(`${r.id} ${x.accion} ${x.detalle ?? ""} ${x.motivo ?? ""} ${r.rifa ?? ""} ${x.rifa?.nombre ?? ""} ${x.responsable}`, f.busqueda))
       .sort((a, b) => ms(b.registro.cuando) - ms(a.registro.cuando) || b.i - a.i)
@@ -166,6 +175,19 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
   const pendienteDe = (o: ObjetoCambio): IdCambioConfiguracion | undefined =>
     est.config.cambios.find((c) => c.estado === "pendiente" && JSON.stringify(c.objeto) === JSON.stringify(o))?.id;
 
+  const ventasSuspendidas = (): boolean => ctx.parametros.ventas_suspendidas?.valor === true;
+
+  function ventasVista(): Configuracion["ventas"] {
+    const p = ctx.parametros.ventas_suspendidas;
+    const v: Configuracion["ventas"] = { suspendidas: ventasSuspendidas() };
+    if (p?.texto) v.texto = p.texto;
+    if (p?.referencia) v.referencia = p.referencia;
+    if (p?.cambio) v.cambio = structuredClone(p.cambio);
+    const pend = pendienteDe({ tipo: "ventas" });
+    if (pend) v.pendiente = pend;
+    return v;
+  }
+
   function tamanos(): TamanoConfigurado[] {
     return est.config.tamanos.map((t) => {
       const x: TamanoConfigurado = {
@@ -180,7 +202,8 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
   function puedeProponer(s: Sesion, o?: ObjetoCambio): true | Bloqueo {
     if (s.persona.rol === "fiscalizacion") return { razon: "solo_lectura" };
     if (s.permisos.includes("configuracion.editar")) return true;
-    if (ROLES_QUE_PROPONEN.has(s.persona.rol) && (!o || (o.tipo === "ajuste" && AJUSTES_PORCENTAJE.has(o.clave)))) return true;
+    const proponePorcentajes = s.permisos.includes("configuracion.proponer");
+    if (proponePorcentajes && (!o || o.tipo === "ventas" || (o.tipo === "ajuste" && AJUSTES_PORCENTAJE.has(o.clave)))) return true;
     return { razon: "sin_permiso" };
   }
 
@@ -198,12 +221,14 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
   function nombreObjeto(o: ObjetoCambio): string {
     if (o.tipo === "ajuste") return est.config.ajustes.find((a) => a.clave === o.clave)?.nombre ?? o.clave;
     if (o.tipo === "loteria") return `${NOMBRE_LOTERIA[o.loteria]} · ${{ habilitada: "Habilitada", dia: "Día de juego", hora: "Hora" }[o.campo]}`;
+    if (o.tipo === "ventas") return "Ventas";
     return `Tamaño de rifa de ${numero(o.boletos)} boletos`;
   }
 
   function valorActual(o: ObjetoCambio): ValorCambio | undefined {
     if (o.tipo === "ajuste") return est.config.ajustes.find((a) => a.clave === o.clave)?.valor;
     if (o.tipo === "loteria") return est.config.loterias.find((l) => l.loteria === o.loteria)?.[o.campo];
+    if (o.tipo === "ventas") return ventasSuspendidas();
     return est.config.tamanos.find((t) => t.boletos === o.boletos)?.estado;
   }
 
@@ -213,6 +238,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       if (typeof v !== "number") return String(v);
       return a?.unidad === "porcentaje" ? porcentaje(v) : a?.unidad === "pesos" ? pesos(v) : a?.unidad === "dias" ? `${v} días` : String(v);
     }
+    if (o.tipo === "ventas") return v === true ? "Suspendidas" : "Activas";
     if (typeof v === "boolean") return v ? "Habilitada" : "Deshabilitada";
     if (v === "habilitado") return "Habilitado";
     if (v === "por_validar") return "Por validar";
@@ -235,6 +261,10 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       if (o.campo === "dia") return typeof v === "string" && (DIAS as string[]).includes(v) ? null : "Elige un día de la semana.";
       return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? null : "Escribe la hora como HH:MM.";
     }
+    if (o.tipo === "ventas") {
+      if (v !== false) return "Suspender es inmediato: usa «Suspender ventas». Aquí solo se pide reanudarlas.";
+      return ventasSuspendidas() ? null : "Las ventas no están suspendidas.";
+    }
     if (!est.config.tamanos.some((t) => t.boletos === o.boletos)) return "Ese tamaño no está en el catálogo.";
     return v === "habilitado" || v === "por_validar" ? null : "Elige «Habilitado» o «Por validar».";
   }
@@ -252,6 +282,14 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       if (o.campo === "habilitada" && typeof c.nuevo === "boolean") l.habilitada = c.nuevo;
       if (o.campo === "dia" && typeof c.nuevo === "string") l.dia = c.nuevo as DiaSemana;
       if (o.campo === "hora" && typeof c.nuevo === "string") l.hora = c.nuevo;
+    } else if (o.tipo === "ventas") {
+      const p = ctx.parametros.ventas_suspendidas;
+      if (p && c.nuevo === false && c.doble.segunda) {
+        ctx.parametros.ventas_suspendidas = {
+          ...p, valor: false, texto: "Ventas activas",
+          cambio: { quien: c.doble.segunda.quien, cuando: c.doble.segunda.cuando, motivo: { ...c.doble.motivo } },
+        };
+      }
     } else {
       const t = est.config.tamanos.find((x) => x.boletos === o.boletos);
       if (t && (c.nuevo === "habilitado" || c.nuevo === "por_validar")) t.estado = c.nuevo;
@@ -288,6 +326,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
 
   const filaRifa = (r: Rifa): FilaFiscalRifa => ({
     rifa: rifaBreve(ctx, r.id), autorizacion: r.autorizacion ?? "", boletos: r.boletos, vendidos: r.vendidos, totalEmitido: r.boletos * r.precio, estado: r.estado,
+    numeros: numerosDe(r),
   });
 
   function filaVenta(r: Rifa): FilaFiscalVenta {
@@ -371,7 +410,13 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       derechos: l.derechos,
       liquidacion: { vendido: l.vendido, comisionPorcentaje: l.comisionPorcentaje, comision: l.comision, pasarelaPorcentaje: l.pasarelaPorcentaje, pasarela: l.pasarela, neto: l.neto },
       comprobantes: comprobantes(r),
+      numeros: numerosDe(r),
     };
+    const ganadorId: IdUsuario | undefined = r.resultado?.ganadorId;
+    if (ganadorId && ctx.usuarios.has(ganadorId)) {
+      const datos = DATOS_COMPRADORES[ganadorId];
+      f.ganador = datos ? { usuario: usuarioBreve(ctx, ganadorId), datos: { ...datos } } : { usuario: usuarioBreve(ctx, ganadorId) };
+    }
     const res = resultadoDe(ctx, r.id);
     if (res) {
       const { ganadorId: _g, ...visible } = res;
@@ -499,6 +544,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
           const p = pendienteDe({ tipo: "ajuste", clave: a.clave });
           return p ? { ...a, pendiente: p } : { ...a };
         }),
+        ventas: ventasVista(),
         tamanos: tamanos(),
         categorias: { permitidas: est.config.categorias.map((c) => ({ ...c })), prohibidas: [...est.config.prohibidas] },
         matriz: est.config.matriz.map((m) => ({ ...m, valores: { ...m.valores } })),
@@ -518,7 +564,11 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
         }),
         cambios: est.config.cambios.map((c) => structuredClone(c)),
         reglasFijas: ["Quien aprobó una rifa no confirma su sorteo.", "Quien pide un desembolso no lo aprueba.", "Estas reglas no se pueden apagar."],
-        acciones: { proponer: puedeProponer(s.sesion), guardar: bloqueoPorSesion(s.sesion, "configuracion.editar") ?? true, cambios: cambiosAcciones },
+        acciones: {
+          proponer: puedeProponer(s.sesion), guardar: bloqueoPorSesion(s.sesion, "configuracion.editar") ?? true, cambios: cambiosAcciones,
+          suspender: ventasSuspendidas() ? { razon: "estado" } : puedeProponer(s.sesion, { tipo: "ventas" }),
+          reanudar: !ventasSuspendidas() || pendienteDe({ tipo: "ventas" }) ? { razon: "estado" } : puedeProponer(s.sesion, { tipo: "ventas" }),
+        },
       };
       return exito(cfg);
     },
@@ -527,6 +577,24 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       const s = exigirAlguno(ctx, token, ["configuracion.ver", "rifas.ver", "sorteos.ver", "fiscalizacion.ver"]);
       if (!s.ok) return s;
       return exito(tamanos());
+    },
+
+    async suspenderVentas(token, motivo: Motivo) {
+      const s = ctx.exigir(token, "configuracion.ver");
+      if (!s.ok) return s;
+      if (puedeProponer(s.sesion, { tipo: "ventas" }) !== true) return falla("sin_permiso", "Tu rol no puede suspender las ventas.");
+      const m = exigirMotivoLista(motivo, "suspender_ventas");
+      if (m) return m;
+      if (ventasSuspendidas()) return falla("estado_invalido", "Las ventas ya están suspendidas.");
+      const p = ctx.parametros.ventas_suspendidas;
+      if (!p) return NO_ENCONTRADO("el parámetro ventas_suspendidas");
+      const r = reg({
+        actor: persona(s.sesion.persona.clave), accion: "Suspendió todas las ventas", pantalla: "A11",
+        detalle: "Interruptor general de ventas: reservar y pagar quedan bloqueados (VENTAS_SUSPENDIDAS)",
+        extra: { tipo: "configuracion", motivo: `${textoMotivo(motivo.codigo)} · ${motivo.detalle.trim()}`, antes: "Ventas activas", despues: "Ventas suspendidas", objetos: ["ventas"] },
+      });
+      ctx.parametros.ventas_suspendidas = { ...p, valor: true, texto: "Ventas suspendidas", cambio: { quien: s.sesion.persona.clave, cuando: r.cuando, motivo: { ...motivo } } };
+      return exito(undefined, "Ventas suspendidas. Reanudarlas pide dos personas. Queda en la bitácora.");
     },
 
     async proponerCambioConfiguracion(token, e) {
@@ -546,7 +614,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       est.secuencia.cf += 1;
       const id = `CF-${String(est.secuencia.cf).padStart(4, "0")}` as IdCambioConfiguracion;
       const nombre = nombreObjeto(e.objeto);
-      const accion = e.objeto.tipo === "tamano" ? "habilitar_tamano" : e.objeto.tipo === "loteria" ? "cambiar_loterias" : "cambiar_porcentajes";
+      const accion = e.objeto.tipo === "tamano" ? "habilitar_tamano" : e.objeto.tipo === "loteria" ? "cambiar_loterias" : e.objeto.tipo === "ventas" ? "reanudar_ventas" : "cambiar_porcentajes";
       const detalle = `${nombre}: de ${textoValor(e.objeto, anterior)} a ${textoValor(e.objeto, e.nuevo)} desde ${fecha(inicioDia(e.vigenteDesde))}`;
       const r = reg({
         actor: persona(s.sesion.persona.clave), accion: "Propuso un cambio de configuración (1 de 2)", pantalla: "A11", detalle,
@@ -573,7 +641,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
       const c = est.config.cambios.find((x) => x.id === id);
       if (!c) return NO_ENCONTRADO("el cambio");
       if (c.estado !== "pendiente") return falla("estado_invalido", "Este cambio ya se decidió.");
-      if (!puedeSegundaAprobacion(c.doble, s.sesion.persona.clave)) return falla("misma_persona", "Lo propusiste tú. Lo aprueba otra persona con permiso.");
+      if (!puedeSegundaAprobacion(c.doble as DobleAprobacion, s.sesion.persona.clave)) return falla("misma_persona", "Lo propusiste tú. Lo aprueba otra persona con permiso.");
       if (e?.leido !== true) return falla("estado_invalido", "Marca «Leí el comunicado» antes de aprobar.");
       const r = reg({
         actor: persona(s.sesion.persona.clave), accion: "Aprobó un cambio de configuración (2 de 2)", pantalla: "A11",
@@ -748,8 +816,16 @@ export function crearControl(ctx: Contexto, est: EstadoDinero): Metodos {
           break;
         case "bitacora":
           cabecera = ["Id", "Fecha y hora", "Responsable", "Acción", "Rifa", "Detalle", "Motivo", "Origen", "Huella de integridad"];
-          filas = filtrar({ desde: e.desde, hasta: e.hasta }).map(({ registro: r, fila: x }) => [r.id, fechaHora(r.cuando), `${x.responsable} · ${x.responsableDetalle}`, x.accion, x.rifa?.id ?? "—", x.detalle, x.motivo, TEXTO_ORIGEN[x.origen], r.huella]);
+          filas = filtrar({ ...(e.filtrosBitacora ?? {}), desde: e.desde, hasta: e.hasta }).map(({ registro: r, fila: x }) => [r.id, fechaHora(r.cuando), `${x.responsable} · ${x.responsableDetalle}`, x.accion, x.rifa?.id ?? "—", x.detalle, x.motivo, TEXTO_ORIGEN[x.origen], r.huella]);
           break;
+        case "sorteos":
+        case "sellos":
+        case "transmisiones": {
+          if (!exportarTransparencia) return NO_ENCONTRADO("el reporte");
+          ({ cabecera, filas } = exportarTransparencia(e.reporte, e.desde, e.hasta));
+          if (e.reporte === "sellos") nombre = `fiscalizacion_sellos_15-2-11_${e.desde}_a_${e.hasta}.${e.formato}`;
+          break;
+        }
         case "ficha": {
           const r = e.rifa ? ctx.rifas.get(e.rifa) : undefined;
           if (!r || !RIFAS_FISCALIZACION.includes(r.id)) return NO_ENCONTRADO("la rifa");

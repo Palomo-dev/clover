@@ -40,9 +40,16 @@ def test_matriz_de_permisos_coincide_con_permisos_base(cliente, db):
     r = cliente.get("/admin/permisos", headers=cabeceras(token))
     assert r.status_code == 200, r.text
     cuerpo = r.json()
-    esperado = {rol: sorted(set(p)) for rol, p in PERMISOS_POR_ROL.items()}
+    from app.core import modulos
+
+    # La matriz es la del núcleo MÁS los permisos nuevos que declaran los módulos de extensión activos.
+    sumados = {rol: set(p) for rol, p in PERMISOS_POR_ROL.items()}
+    for m in modulos.activos():
+        for rol, lista in m.permisos.items():
+            sumados.setdefault(rol, set()).update(lista)
+    esperado = {rol: sorted(p) for rol, p in sumados.items()}
     assert {rol: sorted(p) for rol, p in cuerpo["matriz"].items()} == esperado
-    assert set(cuerpo["roles"]) == set(PERMISOS_POR_ROL)
+    assert set(cuerpo["roles"]) == set(sumados)
     assert set(cuerpo["solo_lectura"]) == {"fiscalizacion", "fiscalizador"}
     assert "configuracion.aprobar" in cuerpo["permisos"]
 
@@ -53,10 +60,16 @@ def test_usuario_publico_trae_permisos_y_solo_lectura(cliente, db):
     _, t_comprador = crear_usuario(db)
     yo = cliente.get("/usuarios/yo", headers=cabeceras(t_op)).json()
     assert yo["solo_lectura"] is False
-    assert set(PERMISOS_POR_ROL["operaciones"]) == set(yo["permisos"])
+    from app.core import modulos
+
+    de_modulos = {p for m in modulos.activos() for p in m.permisos.get("operaciones", [])}
+    assert set(PERMISOS_POR_ROL["operaciones"]) | de_modulos == set(yo["permisos"])
     fiscal = cliente.get("/usuarios/yo", headers=cabeceras(t_fiscal)).json()
     assert fiscal["solo_lectura"] is True
-    assert fiscal["permisos"] == ["fiscalizacion.exportar", "fiscalizacion.ver"]
+    extra_fiscal = {
+        p for m in modulos.activos() for r in ("fiscalizacion", "fiscalizador") for p in m.permisos.get(r, [])
+    }
+    assert set(fiscal["permisos"]) == {"fiscalizacion.exportar", "fiscalizacion.ver"} | extra_fiscal
     comprador = cliente.get("/usuarios/yo", headers=cabeceras(t_comprador)).json()
     assert comprador["permisos"] == [] and comprador["solo_lectura"] is False
 

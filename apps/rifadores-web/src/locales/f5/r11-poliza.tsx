@@ -6,14 +6,14 @@
  * `poliza.documentoRef`; el adelanto baja porque `simular` recibe `polizaPropia`).
  */
 import { useEffect, useRef, useState } from 'react';
-import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, type BorradorRifa } from '@clover/datos-rifadores';
+import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, textoArchivosPermitidos, type BorradorRifa } from '@clover/datos-rifadores';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '@/locales/icono';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
-import { AvisoSimulado, ChipOrigen, ChipSupuesto, formatearMB, leerPesos, M, mensajeSubida, Pct, revisarArchivo } from './comun';
+import { AvisoSimulado, ChipOrigen, ChipSupuesto, formatearMB, leerPesos, M, mensajeSubida, monoNumeros, Pct, revisarArchivo } from './comun';
 import { useAsistente } from './contexto';
-import { nuevaClave, vigenciaMinima } from './ejemplo';
+import { MESES_VIGENCIA_POLIZA, nuevaClave, vigenciaMinima } from './ejemplo';
 import { SimuladorConCalculo } from './simulador';
 
 function fechaDeTexto(t: string): string | null {
@@ -136,7 +136,7 @@ export function R11Poliza() {
             </p>
             {vigencia ? (
               <p>
-                Debe estar vigente hasta el <M>{formatearFecha(vigencia)}</M>, cuatro meses después del sorteo. <ChipSupuesto />
+                Debe estar vigente hasta el <M>{formatearFecha(vigencia)}</M>, <M>{MESES_VIGENCIA_POLIZA}</M> meses después del sorteo. <ChipSupuesto />
               </p>
             ) : null}
           </div>
@@ -247,7 +247,7 @@ export function R11Poliza() {
                 ref={archivoRef}
                 className="cl-oculto"
                 type="file"
-                accept="application/pdf"
+                accept="application/pdf,.pdf"
                 aria-labelledby="r11-pdf"
                 {...(errores.archivo ? { 'aria-invalid': true, 'aria-describedby': 'r11-archivo-error' } : {})}
                 onChange={(e) => {
@@ -311,9 +311,7 @@ export function R11Poliza() {
                 </div>
               )}
               {campoError('archivo')}
-              <span className="cl-campo__ayuda">
-                PDF de hasta <M>10</M> MB.
-              </span>
+              <span className="cl-campo__ayuda">{monoNumeros(textoArchivosPermitidos('poliza'))}</span>
               <AvisoSimulado simulado={propia.archivo?.simulado} />
             </div>
             <div className="w5-fila-campos w5-fila-campos--308">

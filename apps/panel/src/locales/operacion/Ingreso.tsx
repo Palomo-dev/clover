@@ -33,7 +33,7 @@ function ErrorNegativo({ id, texto }: { id: string; texto: string }) {
   );
 }
 
-function AvisoNegativo({ id, texto, icono }: { id?: string; texto: string; icono?: "reloj" | "info" }) {
+function AvisoNegativo({ id, texto, icono }: { id?: string; texto: string; icono?: "reloj" | "info" | "celular" }) {
   return (
     <div className="px-aviso-negativo" id={id} role="note">
       {icono && <Icono nombre={icono} tam={16} />}
@@ -47,6 +47,7 @@ function PasoUsuario({
   estado,
   enviando,
   inactividad,
+  reemplazada = false,
   conContrasena,
   codigoPorCorreo,
   minutosInactividad,
@@ -55,6 +56,8 @@ function PasoUsuario({
   estado: EstadoIngreso;
   enviando: boolean;
   inactividad: boolean;
+  /** Coljuegos A-06: la misma persona abrió el panel en otro dispositivo. */
+  reemplazada?: boolean;
   /** Pide la contraseña en el paso 1 (con datos de ejemplo y con la API). */
   conContrasena: boolean;
   /** Con la API el código del paso 2 llega al correo, no a una app autenticadora. */
@@ -67,6 +70,9 @@ function PasoUsuario({
   return (
     <form className="px-ingreso__form" aria-label="Entrar al panel" action={accion} aria-busy={enviando}>
       {inactividad && <AvisoNegativo icono="reloj" texto={`Cerramos tu sesión porque pasaron ${minutosInactividad} minutos sin actividad. Entra de nuevo.`} />}
+      {reemplazada && (
+        <AvisoNegativo icono="celular" texto="Abriste el panel en otro dispositivo. Solo puede haber una sesión abierta: cerramos esta. Si quieres seguir aquí, entra de nuevo." />
+      )}
       <div className="px-ingreso__titulo">
         <p className="cl-rotulo">Paso 1 de 2</p>
         <h1 className="cl-h1">Entra al panel</h1>
@@ -304,6 +310,7 @@ export function Ingreso({
   vista,
   usuarioInicial,
   inactividad,
+  reemplazada = false,
   ahora,
   conContrasena = true,
   codigoPorCorreo = false,
@@ -313,6 +320,8 @@ export function Ingreso({
   vista: VistaIngreso;
   usuarioInicial?: string;
   inactividad: boolean;
+  /** Coljuegos A-06 (`/ingreso?motivo=reemplazada`). */
+  reemplazada?: boolean;
   ahora: string;
   conContrasena?: boolean;
   codigoPorCorreo?: boolean;
@@ -346,6 +355,7 @@ export function Ingreso({
         estado={estado}
         enviando={enviando}
         inactividad={inactividad}
+        reemplazada={reemplazada}
         conContrasena={conContrasena}
         codigoPorCorreo={codigoPorCorreo}
         minutosInactividad={minutosInactividad}

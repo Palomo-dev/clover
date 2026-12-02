@@ -24,15 +24,15 @@
 import { createHash } from "node:crypto";
 import type { RegistroBitacora, Repositorio } from "../repositorio";
 import type {
-  ClavePersona, DobleAprobacion, IdRifa, IdUsuario, Pagina, Pendientes, Permiso, Persona, Resultado, Rol, Sesion,
+  ClavePersona, DobleAprobacion, Festivo, IdRifa, IdUsuario, Pagina, Parametro, Parametros, Pendientes, Permiso, Persona,
+  Resultado, Rol, Sesion,
 } from "../tipos/comun";
-import { UMBRAL_DESEMBOLSO_DOBLE } from "../tipos/comun";
 import type {
   CalendarioSorteos, DiaCalendario, FilaPerfil, FilaRevision, FilaSorteo, FilaTramite, PestanaAutorizaciones,
   PestanaPerfiles, PestanaRifas, PestanaSorteos, Radicado,
 } from "../tipos/operacion";
 import type {
-  ArchivoExportado, Bloqueo as BloqueoDinero, CambioConfiguracion, ClaveAjuste, Configuracion, DetalleDesembolso,
+  ArchivoExportado, Bloqueo as BloqueoDinero, CambioConfiguracion, ClaveAjuste, Configuracion,
   DetalleRegistroBitacora, FilaMatrizPermisos, IdCambioConfiguracion, PersonaConfigurada, TablaBitacora, ValorMatriz,
 } from "../tipos/dinero";
 import { crearRepositorioEjemplo } from "../ejemplo";
@@ -42,6 +42,7 @@ import { PERMISOS_POR_ROL } from "../../reglas/permisos";
 import type * as C from "./contrato";
 import { ErrorApi, comoFallo, crearCliente, type Metodo, type OpcionesPedido } from "./cliente";
 import * as M from "./mapeo";
+import { operacionesDinero, type J } from "./dinero";
 
 /** Página de la API: `{items, total, pagina, por_pagina, paginas}` (ESTADO.md). */
 export interface PaginaApi<T> {
@@ -80,6 +81,11 @@ export interface ExtrasApi {
   ctx: Contexto;
   /** A6: cierre de ventas y reporte previo (`POST /admin/rifas/{codigo}/cierre-ventas`). */
   cerrarVentas(token: string, id: IdRifa): Promise<Resultado<C.CierreSalida>>;
+  /**
+   * A6 «ganador no vendido»: decidir si se sortea de nuevo o se devuelve a los compradores
+   * (`POST /admin/rifas/{codigo}/ganador-no-vendido/resolucion`). `503 MODULO_NO_DISPONIBLE` → «todavía no disponible».
+   */
+  resolverGanadorNoVendido(token: string, id: IdRifa, opcion: "sortear_de_nuevo" | "devolver_a_compradores", nota?: string): Promise<Resultado<null>>;
   /** A7: calcular y registrar la liquidación (`POST /admin/rifas/{codigo}/liquidacion`). */
   calcularLiquidacion(token: string, id: IdRifa): Promise<Resultado<C.LiquidacionSalida>>;
   /** A10/A12: integridad de la cadena de huellas (`GET /admin/bitacora/integridad`). */
@@ -118,9 +124,10 @@ interface SesionApi {
  * Lo que sobrevive a la recreación del repositorio (datos/index.ts lo recrea en desarrollo):
  * personas por id de la API (para la bitácora vieja) y sesiones cerradas por inactividad.
  */
-const g = globalThis as unknown as { __cloverPanelActores?: Map<string, ClavePersona>; __cloverPanelCierres?: Map<string, "inactividad"> };
+type MotivoCierre = "inactividad" | "reemplazada";
+const g = globalThis as unknown as { __cloverPanelActores?: Map<string, ClavePersona>; __cloverPanelCierres2?: Map<string, MotivoCierre> };
 const ACTORES = (g.__cloverPanelActores ??= new Map<string, ClavePersona>());
-const CIERRES = (g.__cloverPanelCierres ??= new Map<string, "inactividad">());
+const CIERRES = (g.__cloverPanelCierres2 ??= new Map<string, MotivoCierre>());
 
 const PESTANA_A3_PANEL: Record<Exclude<PestanaPerfiles, "todos">, FilaPerfil["estado"]> = {
   por_revisar: "por_revisar",
@@ -219,8 +226,9 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     try {
       return await cli.pedir<T>(metodo, ruta, { ...o, token });
     } catch (e) {
-      if (token && e instanceof ErrorApi && e.codigoApi === "NO_AUTENTICADO") {
-        if (e.detalles.motivo === "inactividad") CIERRES.set(token, "inactividad");
+      if (token && e instanceof ErrorApi && (e.codigoApi === "NO_AUTENTICADO" || e.codigoApi === "SESION_REEMPLAZADA")) {
+        if (e.codigoApi === "SESION_REEMPLAZADA") CIERRES.set(token, "reemplazada");
+        else if (e.detalles.motivo === "inactividad") CIERRES.set(token, "inactividad");
         sesiones.delete(token);
         ctx.sesiones.delete(token);
       }
@@ -317,7 +325,15 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
   async function escritura(token: string): Promise<{ ok: true; sesion: SesionApi } | Extract<Resultado, { ok: false }>> {
     const s = await asegurarSesion(token);
     if (s) return { ok: true, sesion: s };
-    return falla("sin_permiso", CIERRES.has(token) ? "Cerramos tu sesión porque no hubo actividad. Ingresa de nuevo para seguir." : SESION_TERMINADA);
+    const cierre = CIERRES.get(token);
+    return falla(
+      "sin_permiso",
+      cierre === "inactividad"
+        ? "Cerramos tu sesión porque no hubo actividad. Ingresa de nuevo para seguir."
+        : cierre === "reemplazada"
+          ? "Abriste el panel en otro dispositivo. Ingresa de nuevo para seguir."
+          : SESION_TERMINADA,
+    );
   }
   const puede = (s: SesionApi | null, p: Permiso) => Boolean(s && !s.soloLectura && s.permisos.includes(p));
   const aSesion = async (s: SesionApi): Promise<Sesion> => ({
@@ -335,6 +351,31 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     } catch (e) {
       return comoFallo(e);
     }
+  }
+
+  /** Lectura con `Resultado`: sin sesión, `sin_permiso`; el error de la API llega con su mensaje. */
+  async function leer<T>(token: string, fn: () => Promise<T>): Promise<Resultado<T>> {
+    if (!(await asegurarSesion(token))) return falla("sin_permiso", SESION_TERMINADA);
+    try {
+      return { ok: true, valor: await fn(), mensaje: "" };
+    } catch (e) {
+      const propia = (e as { falla?: Extract<Resultado, { ok: false }> }).falla;
+      return propia ?? comoFallo(e);
+    }
+  }
+  /** Parámetros de la API (`GET /parametros`) con su fuente, texto y referencia. */
+  async function parametrosPanel(): Promise<Parametros> {
+    const par = await parametros();
+    const salida: Parametros = {};
+    for (const p of par.parametros) {
+      const valor = p.valor;
+      if (!(typeof valor === "number" || typeof valor === "string" || typeof valor === "boolean" || (Array.isArray(valor) && valor.every((x) => typeof x === "string")))) continue;
+      const parametro: Parametro = { clave: p.clave, valor: valor as Parametro["valor"], fuente: p.fuente === "ley" ? "ley" : "supuesto" };
+      if (p.texto) parametro.texto = p.texto;
+      if (p.referencia) parametro.referencia = p.referencia;
+      salida[p.clave] = parametro;
+    }
+    return salida;
   }
 
   // ── Rifas ──
@@ -395,6 +436,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
   }
   const pestanaSorteo = (f: FilaSorteo, ahora: string): PestanaSorteos => {
     if (f.falta.tipo === "nada" || f.falta.tipo === "correccion") return "confirmados";
+    if (f.falta.tipo === "reprogramar") return f.falta.respuesta === "esperando" ? "pendientes" : "proximos";
     if (f.falta.tipo === "capturar_fuentes" || f.falta.tipo === "confirmar") return "pendientes";
     return M.mismoDia(f.sorteo, ahora) ? "hoy" : "proximos";
   };
@@ -414,7 +456,19 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     if (!res) return d.estado === "en_venta" ? M.detalleSorteoDeRifa(d, cat, permisos.reporte) : null;
     const det = await get<C.SorteoDetalle>(token, `/admin/sorteos/${res.id}`);
     const confirman = EQUIPO.filter((p) => PERMISOS_POR_ROL[p.rol].includes("sorteos.confirmar")).map((p) => p.clave);
-    return M.detalleSorteo(det, d, cat, ahora, permisos, confirman, await correccionDe(token, det));
+    const numeros = M.conteoNumeros(det);
+    const base = { ...M.detalleSorteo(det, d, cat, ahora, permisos, confirman, await correccionDe(token, det)), ...(numeros ? { numeros } : {}) };
+    // A-20: número ganador no vendido → «Próximo a reprogramar» con la decisión que da la API.
+    if (d.estado !== "ganador_no_vendido" && det.resultado !== "ganador_no_vendido" && det.intento < 2) return base;
+    let nv: J | null = null;
+    try {
+      nv = await get<J>(token, `/admin/rifas/${r(id)}/ganador-no-vendido`);
+    } catch (e) {
+      // 503 MODULO_NO_DISPONIBLE (o cualquier error): todavía no disponible; el detalle sigue sin la reprogramación.
+      if (!(e instanceof ErrorApi)) throw e;
+    }
+    const reprogramacion = M.reprogramacionDe(nv, det, base.loteria);
+    return reprogramacion ? { ...base, reprogramacion } : base;
   }
 
   // ── A11 ──
@@ -453,6 +507,46 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
   const repo: RepositorioApi = {
     ...ej,
     ctx,
+
+    // ═════════════ A7 y A8 · módulo «dinero y entrega» (ver dinero.ts) ═════════════
+    ...operacionesDinero({
+      ej,
+      get: <T>(token: string, ruta: string, consulta?: OpcionesPedido["consulta"]) => get<T>(token, ruta, consulta),
+      pedir: <T>(metodo: "POST" | "DELETE", ruta: string, token: string, o: { cuerpo?: unknown; consulta?: OpcionesPedido["consulta"] } = {}) =>
+        pedir<T>(metodo, ruta, token, o),
+      escribir: (token, fn) => escribir(token, () => fn()),
+      leer,
+      porcentajes: async () => {
+        const p = await parametrosPanel();
+        const pct = (k: string) => (typeof p[k]?.valor === "number" ? (p[k]?.valor as number) / 100 : 0);
+        return { comision: pct("comision_plataforma_pb"), derechos: pct("derechos_explotacion_pb") };
+      },
+      ahora: ahoraApi,
+    }),
+
+    // ═════════════ Común · parámetros y festivos ═════════════
+
+    async parametros() {
+      try {
+        return await parametrosPanel();
+      } catch {
+        return ej.parametros(); // la API no responde: los de ejemplo, para no romper la pantalla
+      }
+    },
+
+    async festivos() {
+      try {
+        const ahora = await ahoraApi();
+        const anio = Number(ahora.slice(0, 4));
+        const listas = await Promise.all(
+          [anio, anio + 1].map((a) => guardado(`festivos:${a}`, () => get<C.FestivoSalida[]>(undefined, "/calendario/festivos", { anio: a }))),
+        );
+        const festivos: Festivo[] = listas.flat().map((f) => ({ fecha: f.fecha, nombre: f.nombre }));
+        return festivos;
+      } catch {
+        return ej.festivos();
+      }
+    },
 
     // ═════════════ Común · A1 ingreso, sesión y salir ═════════════
 
@@ -1054,52 +1148,15 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       });
     },
 
-    // ═════════════ A7 · Liquidación ═════════════
-
-    async detalleDesembolso(token, id) {
-      const delEjemplo = await ej.detalleDesembolso(token, id);
-      if (!id.startsWith("RF-") || !(await lectura(token, "finanzas.ver"))) return delEjemplo;
-      let l: C.LiquidacionSalida;
-      try {
-        l = await get<C.LiquidacionSalida>(token, `/admin/rifas/${r(id)}/liquidacion`);
-      } catch {
-        return delEjemplo; // sin liquidación en la API
-      }
-      const liquidacion = M.liquidacion(l);
-      const requeridas: 1 | 2 = (l.doble_aprobacion?.requerida ?? l.desembolso > UMBRAL_DESEMBOLSO_DOBLE) ? 2 : 1;
-      // Pasos ya hechos de la línea del desembolso (calculada, entrega…) van al historial.
-      const hitos = (l.linea_desembolso ?? [])
-        .filter((h) => h.estado === "hecho" && h.fecha)
-        .map((h) => ({ cuando: M.aBogota(h.fecha as string), actor: { tipo: "sistema" as const }, accion: h.titulo }));
-      try {
-        const d = await detalleRifa(token, id).catch(() => null);
-        const cuenta = M.cuentaDestino(l, d?.rifador?.nit);
-        if (delEjemplo.ok) {
-          return { ...delEjemplo, valor: { ...delEjemplo.valor, liquidacion, cuenta: l.cuenta_destino ? cuenta : delEjemplo.valor.cuenta, aprobacionesRequeridas: requeridas } };
-        }
-        if (!d) return delEjemplo;
-        const rifa = M.rifaComun(d);
-        const estado: DetalleDesembolso["estado"] =
-          l.estado_desembolso === "transferido" ? "pagado" : l.estado_desembolso === "pendiente_aprobacion" ? "por_aprobar" : "retenido";
-        const sinApi: BloqueoDinero = { razon: "estado" };
-        const valor: DetalleDesembolso = {
-          rifa: { id: rifa.id, nombre: rifa.nombre, rifadorId: rifa.rifadorId, rifador: rifa.rifador, loteria: rifa.loteria, sorteo: rifa.sorteo },
-          estado,
-          valor: l.desembolso,
-          retencion: estado === "retenido" ? { causa: "entrega", venceEntrega: "", vencida: false } : undefined,
-          masDelUmbral: requeridas === 2,
-          liquidacion,
-          cuenta,
-          chequeos: [{ codigo: "sorteo_confirmado", cumplido: ["sorteada", "premio_entregado", "liquidada"].includes(d.estado) }],
-          aprobacionesRequeridas: requeridas,
-          historial: [...hitos, ...d.historial.map(M.eventoDeHistorial)].sort((a, b) => b.cuando.localeCompare(a.cuando)),
-          acciones: { pedir: sinApi, aprobar: sinApi, retener: sinApi, liberar: sinApi },
-        };
-        return { ok: true, valor, mensaje: l.estado_desembolso_texto };
-      } catch (e) {
-        return comoFallo(e);
-      }
+    async resolverGanadorNoVendido(token, id, opcion, nota) {
+      return escribir(token, async () => {
+        await post<J>(token, `/admin/rifas/${r(id)}/ganador-no-vendido/resolucion`, { opcion, nota: nota || null });
+        const texto = opcion === "sortear_de_nuevo" ? "Se programó un nuevo sorteo." : "Se devolverá el dinero a los compradores.";
+        return { ok: true, valor: null, mensaje: `${texto} Queda en la bitácora.` };
+      });
     },
+
+    // ═════════════ A7 · Liquidación ═════════════
 
     async calcularLiquidacion(token, id) {
       return escribir(token, async () => {
@@ -1264,12 +1321,23 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
                 })),
               }
             : base.valor.categorias,
+          // A-14: el interruptor sale de `ventas_suspendidas`. Mientras la API no lo tenga, las ventas siguen
+          // activas (no hay cómo suspenderlas) y el botón queda bloqueado (BRECHAS-api.md, A11).
+          ventas: porClave.has("ventas_suspendidas")
+            ? {
+                suspendidas: porClave.get("ventas_suspendidas")?.valor === true,
+                texto: porClave.get("ventas_suspendidas")?.texto ?? undefined,
+                referencia: porClave.get("ventas_suspendidas")?.referencia || undefined,
+              }
+            : { suspendidas: false },
           matriz: matriz ? matrizDe(matriz, base.valor.matriz) : base.valor.matriz,
           equipo: equipoConfig ?? base.valor.equipo,
           cambios: listaCambios,
           acciones: {
             proponer: puede(s, "configuracion.proponer") ? true : sinPermiso,
             guardar: noConectado,
+            suspender: noConectado,
+            reanudar: noConectado,
             cambios: Object.fromEntries(
               cambios.map((a) => [
                 a.codigo,
@@ -1330,6 +1398,10 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     },
 
     guardarConfiguracion: () => Promise.resolve(falla("estado_invalido", MSJ_NO_CONECTADO_A11)),
+
+    // A-14: la API todavía no tiene el interruptor general de ventas (parámetro `ventas_suspendidas`).
+    suspenderVentas: () =>
+      Promise.resolve(falla("estado_invalido", "Con la API todavía no se pueden suspender las ventas: falta el interruptor en el backend.")),
 
     // ═════════════ Extras ═════════════
 

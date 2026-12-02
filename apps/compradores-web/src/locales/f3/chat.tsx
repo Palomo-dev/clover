@@ -5,7 +5,7 @@
  * conversación, hilo, burbujas con datos ocultos, Barra de escritura y panel de contexto.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
   useCallback,
@@ -13,6 +13,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -20,6 +21,8 @@ import {
 } from 'react';
 import { fecha, hora, pareceTelefono, trozos, type Conversacion, type Mensaje } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { useHidratado } from '@/datos/hidratado';
+import { guardarBorrador, leerBorrador } from '@/locales/borrador';
 import { avisar, copiar, MenuMas } from './comunes';
 
 /* ------------------------------------------------------------------------- */
@@ -394,6 +397,7 @@ export function Redactar({
   avisoTelefono = true,
   bloqueoExterno,
   textoSinConexion = 'Sin conexión. Tus mensajes se enviarán cuando vuelvas a tener internet.',
+  borrador,
 }: {
   marcador: string;
   /** Devuelve false si el texto no se debe borrar. */
@@ -406,8 +410,23 @@ export function Redactar({
   avisoTelefono?: boolean;
   bloqueoExterno?: ReactNode;
   textoSinConexion?: string;
+  /**
+   * Clave del borrador en la pestaña (por defecto, la ruta y el marcador): lo escrito y no enviado sobrevive a una
+   * recarga o a volver a ingresar (sesión única). `false`: sin borrador.
+   */
+  borrador?: string | false;
 }) {
-  const [texto, setTexto] = useState('');
+  const ruta = usePathname();
+  const claveBorrador = borrador === false ? null : (borrador ?? `chat:${ruta ?? ''}:${marcador}`);
+  // El borrador se lee después de hidratar (el servidor pinta el campo vacío); lo escrito vale solo en su clave.
+  const hidratado = useHidratado();
+  const guardado = useMemo(() => (hidratado && claveBorrador ? (leerBorrador<string>(claveBorrador) ?? '') : ''), [hidratado, claveBorrador]);
+  const [escrito, setEscrito] = useState<{ clave: string | null; texto: string } | null>(null);
+  const texto = escrito && escrito.clave === claveBorrador ? escrito.texto : guardado;
+  const setTexto = (t: string) => {
+    setEscrito({ clave: claveBorrador, texto: t });
+    if (claveBorrador) guardarBorrador(claveBorrador, t);
+  };
   const [enLinea, setEnLinea] = useState(true);
   const campo = useRef<HTMLTextAreaElement>(null);
   const archivo = useRef<HTMLInputElement>(null);

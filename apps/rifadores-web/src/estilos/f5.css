@@ -94,3 +94,31 @@
 .r5-movil > hr.w5-linea { display: none; }
 
 @media (max-width: 767px) { .r5-toast-zona { bottom: calc(104px + var(--r-tabbar, 0px)); } }
+
+/* R9 · TR1: ¿Cómo se elige al ganador? (diseno/sorteo, TR1a a TR1c). Dos tarjetas-radio lado a lado; una sola columna en celular */
+.r5-tipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.r5-tipo { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 16px; border: 1px solid var(--cl-linea-control); border-radius: var(--cl-forma-esquina-m); background: var(--cl-fondo); color: inherit; font: inherit; font-size: 16px; line-height: 24px; text-align: left; cursor: pointer; }
+.r5-tipo.is-elegida { border: 2px solid #000; padding: 15px; }
+.r5-tipo.is-apagada { border-style: dashed; border-color: var(--cl-color-neutro-400); background: var(--cl-superficie); cursor: not-allowed; }
+.r5-tipo:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.r5-tipo__cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.r5-tipo .w5-radio { flex: none; }
+.r5-tipo.is-elegida .w5-radio { border-color: #000; background: #000; }
+.r5-tipo.is-elegida .w5-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.r5-tipo__cuerpo { display: flex; flex-direction: column; gap: 12px; }
+.r5-tipo__lista { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 12px; line-height: 17px; }
+.r5-tipo__lista li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.r5-pronto { height: 24px; padding: 0 8px; display: inline-flex; align-items: center; border: 1px solid var(--cl-linea); border-radius: var(--cl-forma-esquina-s); background: var(--cl-fondo); font-size: 12px; line-height: 17px; color: var(--cl-texto-2); }
+.r5-avisarme { display: inline-flex; align-items: center; gap: 8px; text-decoration: underline; text-underline-offset: 4px; }
+.r5-avisarme:disabled { cursor: default; text-decoration: none; color: var(--cl-texto-2); }
+.r5-campo-hora .cl-entrada { width: 200px; }
+/* «Lo que implica»: pasos con ícono en círculo unidos por una línea */
+.r5-implica { display: flex; flex-direction: column; gap: 16px; list-style: none; margin: 0; padding: 0; }
+.r5-implica li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.r5-implica li:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 28px; bottom: -16px; width: 1px; background: var(--cl-linea); }
+.r5-implica__ico { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--cl-linea-control); background: var(--cl-fondo); color: var(--cl-texto-2); }
+.r5-tu-sorteo { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px 32px; }
+@media (max-width: 767px) {
+  .r5-tipos { grid-template-columns: minmax(0, 1fr); }
+  .r5-tu-sorteo { grid-template-columns: minmax(0, 1fr); }
+}

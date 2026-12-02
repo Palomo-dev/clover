@@ -58,7 +58,8 @@ export function DialogoProponer(props: PropsProponer) {
   const errorNuevo =
     estado.campos?.nuevo ?? (estado.ok === false && !errorMotivo && !errorVigente && estado.error !== "sin_permiso" ? estado.mensaje : undefined);
   const errorGeneral = estado.ok === false && estado.error === "sin_permiso" ? estado.mensaje : undefined;
-  const tipoValor = objeto.tipo === "ajuste" ? "numero" : objeto.tipo === "loteria" && campo === "habilitada" ? "booleano" : "texto";
+  const ventas = objeto.tipo === "ventas";
+  const tipoValor = objeto.tipo === "ajuste" ? "numero" : ventas || (objeto.tipo === "loteria" && campo === "habilitada") ? "booleano" : "texto";
   const nuevoInicial =
     props.nuevo ??
     (objeto.tipo === "loteria" ? (campo === "dia" ? loteria?.dia : campo === "hora" ? loteria?.hora : "false") : objeto.tipo === "tamano" ? "habilitado" : "") ??
@@ -73,14 +74,18 @@ export function DialogoProponer(props: PropsProponer) {
   const describe = errorNuevo ? `${idNuevo}-error` : undefined;
 
   return (
-    <Dialogo titulo="¿Guardar y pedir la segunda aprobación?" abierto={abierto} hrefCerrar={hrefCerrar}>
+    <Dialogo titulo={ventas ? "¿Pedir la reanudación de las ventas?" : "¿Guardar y pedir la segunda aprobación?"} abierto={abierto} hrefCerrar={hrefCerrar}>
       <form action={enviar} className="px-formulario-dialogo" noValidate>
         <input type="hidden" name="volver" value={hrefCerrar} />
         <input type="hidden" name="objeto" value={JSON.stringify(objetoFinal)} />
         <input type="hidden" name="tipo_valor" value={tipoValor} />
         <p className="cl-cuerpo">
-          El cambio queda pendiente hasta que otra persona con permiso lo apruebe. Mientras tanto sigue vigente el valor actual.
+          {ventas
+            ? "Las ventas siguen suspendidas hasta que otra persona con permiso apruebe la reanudación. Desde ese momento se puede volver a reservar y pagar en todas las rifas."
+            : "El cambio queda pendiente hasta que otra persona con permiso lo apruebe. Mientras tanto sigue vigente el valor actual."}
         </p>
+        {/* A-14: reanudar = «ventas suspendidas» pasa a false. */}
+        {ventas && <input type="hidden" name="nuevo_visible" value="false" />}
         <p className="px-g2-huella" style={{ gridTemplateColumns: "1fr" }}>
           {nombre} · Actual: {actual}
         </p>

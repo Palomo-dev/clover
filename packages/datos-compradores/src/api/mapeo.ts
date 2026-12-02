@@ -37,10 +37,34 @@ import {
   type Rifa,
   type Rifador,
   type VerificacionBoleto,
+  type CampoLeido,
+  type DatosJugador,
+  type Departamento,
+  type EstadoColjuegos,
+  type EstadoRegistro,
+  type FuenteLectura,
+  type Genero,
+  type LecturaDocumento,
+  type Lugar,
+  type MedioPago,
+  type MedioPagoNorma,
+  type CodigoColjuegosPago,
+  type Municipio,
+  type OrigenDato,
+  type ParametrosCompra,
+  type Reclamo,
+  type EstadoPaso,
+  type TipoIdentificacion,
+  type Ubicacion,
+  type VarianteReclamo,
+  type VentasSuspendidas,
+  MEDIOS_PAGO,
 } from '../tipos';
 import { cifrasDe, numeroBoleto } from '../logica/formato';
 import { DURACION_RESERVA_MS, reglaSorteo } from '../logica/reserva';
-import { formatoCelular } from '../logica/validaciones';
+import { formatoCelular, limpiarCelular } from '../logica/validaciones';
+import { conTextos, franjaEnPalabras } from '../logica/parametros';
+import { textoMunicipio } from '../logica/registro';
 
 // ---- Fechas --------------------------------------------------------------------------------
 
@@ -246,7 +270,10 @@ export function estadoNumeroDe(n: { estado: string; tuyo?: boolean }): EstadoNum
 }
 
 export function numeroDe(n: C.NumeroConEstado, cifras: number): Numero {
-  return { numero: n.texto || textoNumero(n.numero, cifras), estado: estadoNumeroDe(n) };
+  const numero: Numero = { numero: n.texto || textoNumero(n.numero, cifras), estado: estadoNumeroDe(n) };
+  const norma = estadoColjuegosDe(n);
+  if (norma) numero.estadoColjuegos = norma;
+  return numero;
 }
 
 // ---- Garantías y comprobantes --------------------------------------------------------------
@@ -412,6 +439,8 @@ export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?:
     preguntas: f.preguntas ?? 0,
   };
   if (resultado) rifa.resultado = resultado;
+  const suspendidas = ventasSuspendidasDe(f);
+  if (suspendidas) rifa.ventasSuspendidas = suspendidas;
   return rifa;
 }
 
@@ -421,7 +450,9 @@ export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?:
  */
 export function rifaDeTarjeta(t: C.TarjetaRifa): Rifa {
   const cantidad = t.cantidad ?? t.vendidos + t.disponibles + (t.reservados ?? 0);
+  const suspendidas = ventasSuspendidasDe(t);
   return {
+    ...(suspendidas ? { ventasSuspendidas: suspendidas } : {}),
     id: t.codigo,
     nombre: t.nombre ?? '',
     ...categoriaDeRifa(t.categoria_codigo, t.grupo, t.grupo_nombre, t.categoria),
@@ -481,6 +512,8 @@ export function conteosDe(c: C.ConteosEnVivo): ConteosRifa {
     actualizadoEn: fechaApi(c.actualizado_en),
   };
   if (c.en_vivo) conteos.enVivo = c.en_vivo;
+  const suspendidas = ventasSuspendidasDe(c);
+  if (suspendidas) conteos.ventasSuspendidas = suspendidas;
   return conteos;
 }
 
@@ -690,7 +723,7 @@ export function boletoDeTalon(
     estado: extra.estado ?? estadoBoletoDe(t.estado),
   };
   if (t.codigo_corto) boleto.codigoCorto = t.codigo_corto;
-  return boleto;
+  return conNorma(boleto, t);
 }
 
 /** Detalle de C10 → boleto del dominio. */
@@ -716,7 +749,7 @@ export function boletoDeLista(b: C.BoletoCompacto, g: C.GrupoBoletos): Boleto {
     estado: b.ganador ? 'ganador' : estadoBoletoDe(estadoGrupo, g.rifa.estado),
   };
   if (b.codigo_corto) boleto.codigoCorto = b.codigo_corto;
-  return boleto;
+  return conNorma(boleto, b);
 }
 
 /** Resultado de C7/C8 → resultado del pago; `null` mientras se confirma o la reserva sigue activa. */
@@ -776,6 +809,8 @@ export function verificacionDe(v: C.Verificacion): VerificacionBoleto {
     compradoEn: fechaApi(v.comprado_en),
   };
   if (v.codigo_corto) boleto.codigoCorto = v.codigo_corto;
+  const norma = estadoColjuegosDe(v);
+  if (norma) boleto.estadoColjuegos = norma;
   const verificacion: VerificacionBoleto = {
     valido: true,
     boleto,
@@ -806,5 +841,535 @@ export function verificacionDe(v: C.Verificacion): VerificacionBoleto {
       motivo: v.motivo_anulacion ?? v.anulado_texto ?? '',
     };
   }
+  const hash = hashDe(v);
+  if (hash) verificacion.hash = hash;
+  const coincide = (v as unknown as Record<string, unknown>).hash_coincide;
+  if (typeof coincide === 'boolean') verificacion.hashCoincide = coincide;
   return verificacion;
+}
+
+// ---- Norma de Coljuegos: campos tolerantes (A-09, A-10, A-14) --------------------------------
+// La API todavía no los expone (01/12/2026): se leen si llegan, con los nombres del plan
+// (`docs/coljuegos/PLAN.md`), y si no llegan no pasa nada.
+
+type Abierto = Record<string, unknown>;
+const abierto = (x: unknown): Abierto => (typeof x === 'object' && x !== null ? (x as Abierto) : {});
+const textoDe = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() !== '' ? x : undefined);
+const numeroDeValor = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+
+const ESTADOS_COLJUEGOS: readonly EstadoColjuegos[] = ['A', 'D', 'R', 'V', 'N', 'G'];
+
+/** `estado_coljuegos` (A, D, R, V, N, G), como texto o como `{codigo}`, si la respuesta lo trae (A-10). */
+export function estadoColjuegosDe(x: unknown): EstadoColjuegos | undefined {
+  const valor = abierto(x).estado_coljuegos;
+  const codigo = (textoDe(valor) ?? textoDe(abierto(valor).codigo))?.trim().toUpperCase();
+  return ESTADOS_COLJUEGOS.find((e) => e === codigo);
+}
+
+/** SHA-256 del boleto (`hash_boleto` o `hash`), si la respuesta lo trae (A-09). */
+export function hashDe(x: unknown): string | undefined {
+  const o = abierto(x);
+  return textoDe(o.hash_boleto) ?? textoDe(o.hash);
+}
+
+/**
+ * Ventas suspendidas (A-14): `ventas_suspendidas` (true, o `{motivo, desde}`) o `ventas_suspendidas_en` con
+ * `ventas_suspendidas_motivo`. `undefined` si no están suspendidas o la respuesta no dice nada.
+ */
+export function ventasSuspendidasDe(x: unknown): VentasSuspendidas | undefined {
+  const o = abierto(x);
+  const valor = o.ventas_suspendidas;
+  let motivo = textoDe(o.ventas_suspendidas_motivo);
+  let desde = textoDe(o.ventas_suspendidas_en);
+  if (typeof valor === 'object' && valor !== null) {
+    const v = abierto(valor);
+    if (v.activo === false || v.suspendidas === false) return undefined;
+    motivo = textoDe(v.motivo) ?? motivo;
+    desde = textoDe(v.desde) ?? textoDe(v.en) ?? desde;
+  } else if (valor !== true && !desde) {
+    return undefined;
+  }
+  return { ...(motivo ? { motivo } : {}), ...(desde ? { desde: fechaApi(desde) } : {}) };
+}
+
+/** Pone en el boleto el hash y el estado de la norma, si la respuesta los trae. */
+function conNorma(boleto: Boleto, origen: unknown): Boleto {
+  const hash = hashDe(origen);
+  if (hash) boleto.hashBoleto = hash;
+  const estado = estadoColjuegosDe(origen);
+  if (estado) boleto.estadoColjuegos = estado;
+  return boleto;
+}
+
+// ---- Municipios (DIVIPOLA del DANE) --------------------------------------------------------
+
+const PALABRAS_MENORES = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'en']);
+
+/** «SAN JOSÉ DE CÚCUTA» → «San José de Cúcuta»; «BOGOTÁ, D.C.» → «Bogotá, D.C.». */
+export function nombrePropio(texto: string): string {
+  let primera = true;
+  return texto
+    .toLocaleLowerCase('es')
+    .split(/(\s+|-|\()/)
+    .map((p) => {
+      if (p === '' || /^(\s+|-|\()$/.test(p)) return p;
+      const salida = /\./.test(p) && p.length <= 5
+        ? p.toLocaleUpperCase('es')
+        : !primera && PALABRAS_MENORES.has(p)
+          ? p
+          : p.charAt(0).toLocaleUpperCase('es') + p.slice(1);
+      primera = false;
+      return salida;
+    })
+    .join('');
+}
+
+/**
+ * Municipio de la API → el del dominio. Si está en `locales` (la lista del paquete), usa sus nombres para que
+ * se vean igual que en el resto de la app; si no, el nombre del DANE en «nombre propio».
+ */
+export function municipioDe(
+  m: Pick<C.MunicipioSalida, 'codigo' | 'nombre' | 'departamento'> & { departamento_codigo?: string },
+  locales: readonly Municipio[] = [],
+): Municipio {
+  const local = locales.find((x) => x.codigoDane === m.codigo);
+  return {
+    codigoDane: m.codigo,
+    nombre: local?.nombre ?? nombrePropio(m.nombre),
+    departamento: local?.departamento ?? nombrePropio(m.departamento),
+    ...(m.departamento_codigo ? { departamentoCodigo: m.departamento_codigo } : { departamentoCodigo: m.codigo.slice(0, 2) }),
+  };
+}
+
+export function departamentoDe(d: C.DepartamentoSalida): Departamento {
+  return { codigo: d.codigo, nombre: nombrePropio(d.nombre), municipios: d.municipios };
+}
+
+/** `GET /municipios/ubicacion` → municipio propuesto, o null fuera de Colombia o sin municipio. */
+export function municipioDeUbicacion(u: C.UbicacionSalida, locales: readonly Municipio[] = []): Municipio | null {
+  if (u.en_colombia === false || !u.municipio) return null;
+  return { ...municipioDe(u.municipio, locales), aproximado: u.aproximado };
+}
+
+/** Ubicación del dominio → `ubicacion` del cuerpo de reservas y pagos (A-08). */
+export function ubicacionApi(u: Ubicacion): C.UbicacionCompra {
+  const cuerpo: C.UbicacionCompra = { latitud: u.latitud, longitud: u.longitud };
+  if (typeof u.precision === 'number' && Number.isFinite(u.precision)) {
+    cuerpo.precision_m = Math.min(1_000_000, Math.max(0, Math.round(u.precision)));
+  }
+  if (u.capturadaEn) cuerpo.capturada_en = u.capturadaEn;
+  return cuerpo;
+}
+
+// ---- Registro del jugador (§3.3.2.1) -------------------------------------------------------
+
+const TIPO_IDENTIFICACION_DE: Record<string, TipoIdentificacion> = {
+  cc: 'CC',
+  ce: 'CE',
+  ppt: 'PPT',
+  pasaporte: 'PA',
+  pa: 'PA',
+  pep: 'PEP',
+};
+
+/** Tipos que el contrato recibe. PEP todavía no (brecha: el plan A-05 lo agrega). */
+const TIPO_IDENTIFICACION_API: Partial<Record<TipoIdentificacion, NonNullable<C.DatosJugadorEntrada['tipo_documento']>>> = {
+  CC: 'cc',
+  CE: 'ce',
+  PPT: 'ppt',
+  PA: 'pasaporte',
+};
+
+export function tipoIdentificacionDe(api: string | null | undefined): TipoIdentificacion | null {
+  return api ? (TIPO_IDENTIFICACION_DE[api.trim().toLowerCase()] ?? null) : null;
+}
+
+const GENEROS_API: readonly Genero[] = ['femenino', 'masculino', 'otro'];
+const generoDe = (api: string | null | undefined): Genero | null => GENEROS_API.find((g) => g === api) ?? null;
+
+/** Campo de la API → campo de `DatosJugador`. */
+export const CAMPOS_JUGADOR: Readonly<Record<string, keyof DatosJugador>> = {
+  tipo_documento: 'tipoIdentificacion',
+  numero_documento: 'numeroIdentificacion',
+  primer_nombre: 'primerNombre',
+  segundo_nombre: 'segundoNombre',
+  primer_apellido: 'primerApellido',
+  segundo_apellido: 'segundoApellido',
+  genero: 'genero',
+  fecha_nacimiento: 'fechaNacimiento',
+  lugar_nacimiento: 'lugarNacimiento',
+  nacimiento_municipio: 'lugarNacimiento',
+  nacimiento_pais: 'lugarNacimiento',
+  expedicion_fecha: 'fechaExpedicion',
+  lugar_expedicion: 'lugarExpedicion',
+  expedicion_municipio: 'lugarExpedicion',
+  expedicion_pais: 'lugarExpedicion',
+  vencimiento_documento: 'vencimientoDocumento',
+  correo: 'correo',
+  celular: 'celular',
+  municipio: 'municipio',
+  direccion: 'direccion',
+};
+
+/** Campo de la API («primer_nombre») → el de `DatosJugador` («primerNombre»); uno desconocido queda igual. */
+export function campoJugadorDe(api: string): string {
+  return CAMPOS_JUGADOR[api] ?? api;
+}
+
+/** Campos de `DatosJugador` → los de la API, para `confirmados`. */
+export function camposJugadorApi(campos: readonly (keyof DatosJugador)[], d?: DatosJugador): string[] {
+  const salida = new Set<string>();
+  for (const campo of campos) {
+    if (campo === 'lugarNacimiento') salida.add(d?.lugarNacimiento.municipio ? 'nacimiento_municipio' : 'nacimiento_pais');
+    else if (campo === 'lugarExpedicion') salida.add(d?.lugarExpedicion.municipio ? 'expedicion_municipio' : 'expedicion_pais');
+    else {
+      const api = Object.entries(CAMPOS_JUGADOR).find(([, v]) => v === campo)?.[0];
+      if (api && campo !== 'direccion') salida.add(api);
+    }
+  }
+  return [...salida];
+}
+
+/** Códigos DANE que nombra un registro o una lectura (para pedir sus municipios antes de mapear). */
+export function codigosMunicipio(...valores: unknown[]): string[] {
+  return [...new Set(valores.filter((v): v is string => typeof v === 'string' && /^\d{5}$/.test(v)))];
+}
+
+/** Municipio de un código: el resuelto o, si no, uno armado con el texto de la API («MEDELLÍN, ANTIOQUIA»). */
+function municipioDeCodigo(codigo: string, nombre: string | null | undefined, municipios: Readonly<Record<string, Municipio>>): Municipio {
+  const resuelto = municipios[codigo];
+  if (resuelto) return resuelto;
+  const partes = (nombre ?? '').split(', ');
+  const mitad = partes.length % 2 === 0 ? partes.length / 2 : partes.length - 1;
+  return {
+    codigoDane: codigo,
+    nombre: nombrePropio(partes.slice(0, Math.max(1, mitad)).join(', ')),
+    departamento: nombrePropio(partes.slice(Math.max(1, mitad)).join(', ')),
+    departamentoCodigo: codigo.slice(0, 2),
+  };
+}
+
+function lugarDeApi(
+  codigo: string | null | undefined,
+  nombre: string | null | undefined,
+  pais: string | null | undefined,
+  municipios: Readonly<Record<string, Municipio>>,
+): Lugar | null {
+  if (codigo) {
+    const m = municipioDeCodigo(codigo, nombre, municipios);
+    return { municipio: { codigoDane: m.codigoDane, nombre: m.nombre, departamento: m.departamento }, texto: textoMunicipio(m) };
+  }
+  return pais ? { texto: pais } : null;
+}
+
+/** «+573105550000» → «310 555 0000». */
+function celularDe(api: string | null | undefined): string {
+  return api ? formatoCelular(api.replace(/^\+57/, '')) : '';
+}
+
+/**
+ * Datos guardados del jugador → los del dominio. El documento llega con sus últimos 4 dígitos («3437»): al
+ * volver a guardar, `guardarDatosJugador` no lo manda si no cambió. La dirección no está en el contrato.
+ */
+export function datosJugadorDe(
+  d: C.DatosJugadorSalida,
+  municipios: Readonly<Record<string, Municipio>>,
+  correoCuenta?: string | null,
+): DatosJugador {
+  const vacio: Lugar = { texto: '' };
+  const residencia = d.municipio ? municipioDeCodigo(d.municipio, d.municipio_nombre, municipios) : undefined;
+  const datos: DatosJugador = {
+    tipoIdentificacion: tipoIdentificacionDe(d.tipo_documento) ?? 'CC',
+    numeroIdentificacion: (d.numero_documento ?? '').replace(/\D/g, ''),
+    primerNombre: nombrePropio(d.primer_nombre ?? ''),
+    primerApellido: nombrePropio(d.primer_apellido ?? ''),
+    genero: generoDe(d.genero) ?? 'otro',
+    fechaNacimiento: d.fecha_nacimiento ?? '',
+    lugarNacimiento: lugarDeApi(d.nacimiento_municipio, d.nacimiento_municipio_nombre, d.nacimiento_pais, municipios) ?? vacio,
+    fechaExpedicion: d.expedicion_fecha ?? '',
+    lugarExpedicion: lugarDeApi(d.expedicion_municipio, d.expedicion_municipio_nombre, d.expedicion_pais, municipios) ?? vacio,
+    correo: d.correo ?? correoCuenta ?? '',
+    celular: celularDe(d.celular),
+    municipio: residencia
+      ? { codigoDane: residencia.codigoDane, nombre: residencia.nombre, departamento: residencia.departamento }
+      : { codigoDane: '', nombre: '', departamento: '' },
+    // La autorización de datos se dio al crear la cuenta (C5): un registro guardado la tiene.
+    autorizaDatos: true,
+  };
+  if (d.segundo_nombre) datos.segundoNombre = nombrePropio(d.segundo_nombre);
+  if (d.segundo_apellido) datos.segundoApellido = nombrePropio(d.segundo_apellido);
+  if (d.vencimiento_documento) datos.vencimientoDocumento = d.vencimiento_documento;
+  return datos;
+}
+
+const ORIGENES: readonly OrigenDato['origen'][] = ['documento', 'confirmado', 'manual'];
+
+/** `GET /cuenta/jugador` (y lo que devuelven `PUT` y la confirmación) → estado del registro. */
+export function estadoRegistroApiDe(r: C.RegistroJugador, municipios: Readonly<Record<string, Municipio>>): EstadoRegistro {
+  const estado: EstadoRegistro = {
+    completo: r.registrado,
+    requiereConfirmacion: r.requiere_actualizacion,
+    faltan: [...new Set(r.faltan.map(campoJugadorDe))],
+    puedeComprar: r.puede_comprar,
+  };
+  if (r.confirmado_en) estado.confirmadoEn = fechaApi(r.confirmado_en);
+  if (r.vence_actualizacion) estado.vence = fechaApi(r.vence_actualizacion);
+  if (typeof r.dias_para_actualizar === 'number') estado.diasParaActualizar = r.dias_para_actualizar;
+  if (r.correo_cuenta) estado.correoCuenta = r.correo_cuenta;
+  const origenes: Partial<Record<keyof DatosJugador, OrigenDato>> = {};
+  for (const [campo, o] of Object.entries(r.origenes ?? {})) {
+    const clave = CAMPOS_JUGADOR[campo];
+    const origen = ORIGENES.find((x) => x === o.origen);
+    if (clave && origen) origenes[clave] = { origen, ...(o.fuente ? { fuente: o.fuente } : {}) };
+  }
+  if (Object.keys(origenes).length > 0) estado.origenes = origenes;
+  if (r.registrado && r.datos) estado.datos = datosJugadorDe(r.datos, municipios, r.correo_cuenta);
+  return estado;
+}
+
+/**
+ * Datos confirmados → cuerpo de `PUT /cuenta/jugador`. `omitirNumero`: el documento no cambió (la API solo
+ * devuelve sus últimos 4 dígitos y «lo que no venga se conserva»). La dirección no va: el contrato no la tiene.
+ */
+export function datosJugadorApi(
+  d: DatosJugador,
+  extra: { lecturaId?: string; confirmados?: string[]; omitirNumero?: boolean } = {},
+): C.DatosJugadorEntrada {
+  const tipo = TIPO_IDENTIFICACION_API[d.tipoIdentificacion];
+  if (!tipo) {
+    throw new ErrorDatos('desconocido', 'Todavía no podemos registrar el permiso especial de permanencia (PEP). Usa otro documento.', {
+      campos: { tipoIdentificacion: 'Todavía no recibimos el PEP. Elige otro documento.' },
+    });
+  }
+  const lugar = (l: Lugar) => (l.municipio?.codigoDane ? { municipio: l.municipio.codigoDane, pais: null } : { municipio: null, pais: l.texto.trim() || null });
+  const nacimiento = lugar(d.lugarNacimiento);
+  const expedicion = lugar(d.lugarExpedicion);
+  const opcional = (v: string | undefined) => (v?.trim() ? v.trim() : null);
+  return {
+    tipo_documento: tipo,
+    ...(extra.omitirNumero ? {} : { numero_documento: d.numeroIdentificacion.replace(/[\s.-]/g, '').toUpperCase() }),
+    primer_nombre: d.primerNombre.trim(),
+    segundo_nombre: opcional(d.segundoNombre),
+    primer_apellido: d.primerApellido.trim(),
+    segundo_apellido: opcional(d.segundoApellido),
+    genero: d.genero,
+    fecha_nacimiento: d.fechaNacimiento,
+    nacimiento_municipio: nacimiento.municipio,
+    nacimiento_pais: nacimiento.pais,
+    expedicion_fecha: d.fechaExpedicion,
+    expedicion_municipio: expedicion.municipio,
+    expedicion_pais: expedicion.pais,
+    vencimiento_documento: opcional(d.vencimientoDocumento),
+    correo: d.correo.trim(),
+    celular: limpiarCelular(d.celular),
+    municipio: d.municipio.codigoDane,
+    ...(extra.lecturaId ? { lectura_id: extra.lecturaId } : {}),
+    confirmados: extra.confirmados ?? [],
+  };
+}
+
+const FUENTES_LECTURA: readonly FuenteLectura[] = ['codigo_barras', 'zona_lectura_mecanica', 'texto_impreso', 'no_leido'];
+
+/** `POST /cuenta/jugador/lecturas` → lectura del dominio (confianza de 0–100 a 0–1). */
+export function lecturaDe(
+  l: C.LecturaSalida,
+  municipios: Readonly<Record<string, Municipio>>,
+  referencia?: string,
+): LecturaDocumento {
+  const por = new Map(l.campos.map((c) => [c.campo, c]));
+  function campo<T>(nombre: string, convertir: (v: string) => T | null): CampoLeido<T> {
+    const c = por.get(nombre);
+    if (!c) return { valor: null, confianza: 0, fuente: 'no_leido' };
+    const salida: CampoLeido<T> = {
+      valor: c.valor === null || c.valor === '' ? null : convertir(c.valor),
+      confianza: Math.max(0, Math.min(1, c.confianza / 100)),
+    };
+    const fuente = FUENTES_LECTURA.find((f) => f === c.fuente);
+    if (fuente) salida.fuente = fuente;
+    return salida;
+  }
+  const textoLeido = (v: string) => v.trim();
+  const nombreLeido = (v: string) => nombrePropio(v.trim());
+  function lugar(municipio: string, pais: string): CampoLeido<Lugar> {
+    const m = campo(municipio, (codigo) => lugarDeApi(codigo, null, null, municipios));
+    if (m.valor) return m;
+    const p = campo(pais, (texto) => ({ texto }) as Lugar);
+    if (p.valor) return p;
+    return m.confianza >= p.confianza ? m : p;
+  }
+  const lectura: LecturaDocumento = {
+    tipoIdentificacion: campo('tipo_documento', tipoIdentificacionDe),
+    numeroIdentificacion: campo('numero_documento', textoLeido),
+    primerNombre: campo('primer_nombre', nombreLeido),
+    segundoNombre: campo('segundo_nombre', nombreLeido),
+    primerApellido: campo('primer_apellido', nombreLeido),
+    segundoApellido: campo('segundo_apellido', nombreLeido),
+    genero: campo('genero', generoDe),
+    fechaNacimiento: campo('fecha_nacimiento', textoLeido),
+    lugarNacimiento: lugar('nacimiento_municipio', 'nacimiento_pais'),
+    fechaExpedicion: campo('expedicion_fecha', textoLeido),
+    lugarExpedicion: lugar('expedicion_municipio', 'expedicion_pais'),
+    vencimientoDocumento: campo('vencimiento_documento', textoLeido),
+    lecturaId: l.id,
+    seBorraEn: fechaApi(l.se_borra_en),
+  };
+  if (referencia) lectura.referencia = referencia;
+  return lectura;
+}
+
+// ---- Premio (C12–C14) ----------------------------------------------------------------------
+// Las salidas de `/premios` no tienen esquema en el OpenAPI: la forma sale de CAMBIOS.md y de
+// `backend/app/modulos/dinero_entrega` (`entregas.reclamo`). Se leen con tolerancia.
+
+const ESTADOS_PASO: readonly EstadoPaso[] = ['pendiente', 'en_revision', 'hecho', 'rechazado'];
+const VARIANTES: readonly VarianteReclamo[] = ['inicial', 'revision', 'rechazado', 'propuesta', 'coordinar', 'declaracion', 'completo', 'vencido'];
+const pasoDe = (x: unknown): EstadoPaso => ESTADOS_PASO.find((e) => e === x) ?? 'pendiente';
+
+/** Premio de `GET /premios` o `GET /premios/{boleto_id}` (y de sus acciones) → reclamo del dominio. */
+export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; tamano: number }): Reclamo {
+  const o = abierto(r);
+  const pasos = abierto(o.pasos);
+  const reclamo: Reclamo = {
+    boletoId: textoDe(o.boleto_id) ?? '',
+    rifaId: textoDe(o.rifa_codigo) ?? textoDe(o.rifa_id) ?? '',
+    plazo: fechaApi(textoDe(o.plazo)),
+    pasos: { identidad: pasoDe(pasos.identidad), entrega: pasoDe(pasos.entrega), declaracion: pasoDe(pasos.declaracion) },
+  };
+  const fechas = abierto(o.fechas);
+  const f: NonNullable<Reclamo['fechas']> = {};
+  for (const paso of ['identidad', 'entrega', 'declaracion'] as const) {
+    const valor = textoDe(fechas[paso]);
+    if (valor) f[paso] = fechaApi(valor);
+  }
+  if (Object.keys(f).length > 0) reclamo.fechas = f;
+
+  if (typeof o.entrega === 'object' && o.entrega !== null) {
+    const e = abierto(o.entrega);
+    const dia = textoDe(e.fecha);
+    const franja = textoDe(e.franja) ?? '';
+    const inicio = /(\d{1,2}:\d{2})/.exec(franja)?.[1]?.padStart(5, '0') ?? '00:00';
+    const confirmada = textoDe(e.confirmada_en);
+    reclamo.entrega = {
+      fecha: dia ? (/^\d{4}-\d{2}-\d{2}$/.test(dia) ? `${dia}T${inicio}:00-05:00` : fechaApi(dia)) : '',
+      franja: franjaEnPalabras(franja),
+      lugar: textoDe(e.lugar) ?? textoDe(e.direccion) ?? '',
+      quienEntrega: textoDe(e.quien_entrega) ?? '',
+      envio: textoDe(e.envio) ?? '',
+      acordada: e.acordada === true,
+      ...(confirmada ? { confirmadaEn: fechaApi(confirmada) } : {}),
+      acta: textoDe(e.acta) ?? '',
+      actaFirmada: e.acta_firmada === true,
+      declaracionSubida: e.declaracion_subida === true,
+      recibido: e.recibido === true,
+    };
+  }
+
+  const declaracion = abierto(o.declaracion);
+  if (textoDe(declaracion.subida_en) || declaracion.estado === 'recibida') {
+    reclamo.declaracion = declaracionRecordada ? { ...declaracionRecordada } : { nombre: 'Declaración jurada', tamano: 0 };
+  }
+
+  const variante = VARIANTES.find((v) => v === o.variante);
+  if (variante) reclamo.variante = variante;
+  const dias = numeroDeValor(o.dias_restantes);
+  if (dias !== undefined) reclamo.diasRestantes = dias;
+  if (typeof o.plazo_por_vencer === 'boolean') reclamo.plazoPorVencer = o.plazo_por_vencer;
+  if (typeof o.pausada === 'boolean') reclamo.pausada = o.pausada;
+
+  const verificacion = abierto(o.verificacion);
+  const modalidad = textoDe(verificacion.modalidad);
+  if (modalidad) reclamo.modalidadIdentidad = modalidad;
+  const rechazo = abierto(verificacion.rechazo);
+  const motivo = textoDe(rechazo.motivo) ?? textoDe(rechazo.motivo_codigo);
+  if (motivo) {
+    const foto = textoDe(rechazo.foto_a_repetir);
+    reclamo.rechazo = {
+      motivo,
+      ...(foto ? { fotoARepetir: foto } : {}),
+      intento: numeroDeValor(rechazo.intento) ?? 1,
+      contactoPersona: rechazo.contacto_persona === true,
+    };
+  }
+
+  if (Array.isArray(o.franjas)) {
+    const franjas = o.franjas
+      .map((x) => textoDe(x) ?? textoDe(abierto(x).texto) ?? textoDe(abierto(x).codigo))
+      .filter((x): x is string => x !== undefined)
+      .map(franjaEnPalabras);
+    if (franjas.length > 0) reclamo.franjas = franjas;
+  }
+  const aviso = textoDe(o.aviso);
+  if (aviso) reclamo.aviso = aviso;
+  const premio = abierto(o.premio);
+  const nombrePremio = textoDe(premio.nombre);
+  if (nombrePremio) reclamo.premio = { nombre: nombrePremio, valor: pesosDe(numeroDeValor(premio.valor)) };
+  const numero = textoDe(o.numero) ?? textoDe(abierto(o.numero).texto);
+  if (numero) reclamo.numero = numero;
+  return reclamo;
+}
+
+// ---- Parámetros (`GET /parametros`) --------------------------------------------------------
+
+const MEDIOS_CONOCIDOS = Object.keys(MEDIOS_PAGO) as MedioPago[];
+const CODIGOS_COLJUEGOS: readonly CodigoColjuegosPago[] = ['BC', 'CR', 'IN'];
+
+/** Lista `medios_pago`: códigos («pse») u objetos `{codigo, nombre, codigo_coljuegos, estado}` (A-12). */
+function mediosPagoDe(valor: unknown): MedioPagoNorma[] | undefined {
+  if (!Array.isArray(valor)) return undefined;
+  const salida: MedioPagoNorma[] = [];
+  for (const x of valor) {
+    const o = abierto(x);
+    const codigo = MEDIOS_CONOCIDOS.find((m) => m === (textoDe(x) ?? textoDe(o.codigo)));
+    if (!codigo || o.estado === 'inactivo' || o.activo === false) continue;
+    const coljuegos = CODIGOS_COLJUEGOS.find((c) => c === textoDe(o.codigo_coljuegos)?.toUpperCase());
+    salida.push({ codigo, nombre: textoDe(o.nombre) ?? MEDIOS_PAGO[codigo], ...(coljuegos ? { codigoColjuegos: coljuegos } : {}) });
+  }
+  return salida;
+}
+
+/** `{ [clave]: valor }` solo si hay valor (para los parámetros opcionales). */
+const opcional = <K extends string>(clave: K, valor: number | undefined): Partial<Record<K, number>> =>
+  valor === undefined ? {} : ({ [clave]: valor } as Record<K, number>);
+
+/**
+ * `GET /parametros` → parámetros de la compra. Toma lo que haya y, para lo que todavía no exista en la API,
+ * el valor de la norma (reserva 10 minutos, edad 18, confirmación cada 12 meses).
+ */
+export function parametrosDe(p: C.ParametrosSalida): ParametrosCompra {
+  const valores = new Map(p.parametros.map((x) => [x.clave, x.valor] as const));
+  const numero = (clave: string) => numeroDeValor(valores.get(clave));
+  const booleano = (clave: string, porDefecto: boolean) => {
+    const v = valores.get(clave);
+    return typeof v === 'boolean' ? v : porDefecto;
+  };
+  const meses = numero('plazo_reclamo_premio_meses');
+  const reglaCierre = textoDe(valores.get('cierre_ventas_regla'));
+  const horaCierre = textoDe(valores.get('cierre_ventas_hora'));
+  const horasAntes = numero('cierre_ventas_horas_antes');
+  const franjas = valores.get('entrega_franjas');
+  const suspendidas = ventasSuspendidasDe({
+    ventas_suspendidas: valores.get('ventas_suspendidas'),
+    ventas_suspendidas_motivo: valores.get('ventas_suspendidas_motivo'),
+    ventas_suspendidas_en: valores.get('ventas_suspendidas_en'),
+  });
+  return conTextos({
+    reservaMinutos: numero('reserva_minutos') ?? 10,
+    plazoReclamoPremio: meses !== undefined ? { cantidad: meses, unidad: 'meses' } : { cantidad: numero('plazo_reclamo_premio_dias') ?? 365, unidad: 'dias' },
+    cierreVentas:
+      reglaCierre === 'dia_habil_anterior' || (reglaCierre === undefined && horasAntes === undefined)
+        ? { regla: 'dia_habil_anterior', ...(horaCierre ? { hora: horaCierre } : {}) }
+        : { regla: 'horas_antes', horasAntes: horasAntes ?? 0 },
+    edadMinima: numero('edad_minima') ?? 18,
+    actualizacionJugadorMeses: numero('jugador_actualizacion_meses') ?? 12,
+    registroAntesDeComprar: booleano('registro_jugador_antes_de_comprar', true),
+    ubicacionRequerida: booleano('ubicacion_compra_requerida', true),
+    sesionUnica: booleano('sesion_unica', true),
+    maximoNumerosPorCompra: numero('max_numeros_por_compra') ?? 10,
+    mediosPago: mediosPagoDe(valores.get('medios_pago')) ?? MEDIOS_CONOCIDOS.map((codigo) => ({ codigo, nombre: MEDIOS_PAGO[codigo] })),
+    franjasEntrega: Array.isArray(franjas) ? franjas.filter((x): x is string => typeof x === 'string').map(franjaEnPalabras) : [],
+    ...(suspendidas ? { ventasSuspendidas: suspendidas } : {}),
+    ...opcional('derechosExplotacionPb', numero('derechos_explotacion_pb')),
+    ...opcional('premioMinimoPb', numero('premio_minimo_pb')),
+    ...opcional('retencionIdentidadMeses', numero('identidad_ganador_retencion_meses')),
+  });
 }

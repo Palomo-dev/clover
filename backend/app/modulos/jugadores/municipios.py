@@ -1,0 +1,174 @@
+"""Municipios DIVIPOLA (DANE): búsqueda por nombre y ubicación por latitud y longitud, sin servicios externos.
+
+Ubicar un punto:
+1. Si hay límites oficiales cargados (MGN del DANE, tabla `municipios_limites`): punto dentro del polígono →
+   `metodo = "limite_oficial"`, `en_colombia = true`; fuera de todos → `en_colombia = false`.
+2. Si no hay límites: la **cabecera municipal más cercana** (coordenadas del DIVIPOLA) → `metodo =
+   "cabecera_mas_cercana"`. Es una aproximación: cerca de un límite puede dar el municipio vecino y no puede asegurar
+   que el punto esté en Colombia (`en_colombia = null`), salvo fuera del recuadro del país (`false`).
+"""
+
+import csv
+import math
+import unicodedata
+from dataclasses import dataclass
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.orm import Session
+
+from app.core.errores import NoEncontrado
+from app.modulos.jugadores.modelos import LimiteMunicipio, Municipio
+
+ARCHIVO = Path(__file__).resolve().parent / "datos" / "divipola_municipios.csv"
+FUENTE = "DANE · DIVIPOLA - Códigos municipios (datos.gov.co, gdxc-w37w), actualizado el 24/01/2025"
+# Recuadro de Colombia continental e insular (incluye San Andrés y Providencia). Fuera de él, seguro que no es Colombia.
+RECUADRO_COLOMBIA = (-4.3, 13.6, -82.0, -66.8)  # lat_min, lat_max, lon_min, lon_max
+RADIO_TIERRA_KM = 6371.0
+
+
+def normalizar(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode("ascii")
+    return " ".join(sin_tildes.lower().replace(",", " ").replace(".", " ").split())
+
+
+def filas_oficiales() -> list[dict[str, Any]]:
+    with ARCHIVO.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def sembrar(db: Session) -> int:
+    """Inserta los municipios que falten (no cambia ni borra). No hace commit."""
+    n = 0
+    for f in filas_oficiales():
+        r = db.execute(
+            text(
+                "INSERT INTO municipios (codigo, nombre, departamento_codigo, departamento, tipo, latitud, longitud, "
+                "nombre_busqueda) VALUES (:codigo, :nombre, :departamento_codigo, :departamento, :tipo, :latitud, "
+                ":longitud, :busqueda) ON CONFLICT DO NOTHING"
+            ),
+            {**f, "busqueda": normalizar(f"{f['nombre']} {f['departamento']}")},
+        )
+        n += r.rowcount or 0
+    return n
+
+
+def a_salida(m: Municipio) -> dict[str, Any]:
+    return {
+        "codigo": m.codigo,
+        "nombre": m.nombre,
+        "departamento_codigo": m.departamento_codigo,
+        "departamento": m.departamento,
+        "tipo": m.tipo,
+        "latitud": float(m.latitud),
+        "longitud": float(m.longitud),
+    }
+
+
+def obtener(db: Session, codigo: str) -> Municipio:
+    m = db.get(Municipio, (codigo or "").strip())
+    if m is None:
+        raise NoEncontrado("No encontramos ese municipio (código DANE de 5 dígitos).", "MUNICIPIO_NO_ENCONTRADO")
+    return m
+
+
+def existe(db: Session, codigo: str | None) -> bool:
+    return bool(codigo) and db.get(Municipio, codigo) is not None
+
+
+def buscar(
+    db: Session, q: str | None, departamento: str | None, desde: int, cuantos: int
+) -> tuple[list[Municipio], int]:
+    consulta = select(Municipio)
+    if departamento:
+        consulta = consulta.where(Municipio.departamento_codigo == departamento.strip())
+    for palabra in normalizar(q or "").split():
+        consulta = consulta.where(
+            or_(Municipio.nombre_busqueda.like(f"%{palabra}%"), Municipio.codigo.like(f"{palabra}%"))
+        )
+    total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
+    filas = db.scalars(consulta.order_by(Municipio.departamento_codigo, Municipio.nombre).offset(desde).limit(cuantos))
+    return list(filas), total
+
+
+def departamentos(db: Session) -> list[dict[str, Any]]:
+    filas = db.execute(
+        select(Municipio.departamento_codigo, Municipio.departamento, func.count())
+        .group_by(Municipio.departamento_codigo, Municipio.departamento)
+        .order_by(Municipio.departamento_codigo)
+    )
+    return [{"codigo": c, "nombre": n, "municipios": k} for c, n, k in filas]
+
+
+# ---- Ubicación de un punto -----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Ubicado:
+    municipio: Municipio | None
+    metodo: str  # limite_oficial | cabecera_mas_cercana | fuera_de_cobertura
+    en_colombia: bool | None
+    distancia_km: float | None  # a la cabecera (solo en el método aproximado)
+
+
+def _distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * RADIO_TIERRA_KM * math.asin(math.sqrt(a))
+
+
+def _en_anillo(lon: float, lat: float, anillo: list[list[float]]) -> bool:
+    dentro = False
+    j = len(anillo) - 1
+    for i in range(len(anillo)):
+        xi, yi = anillo[i][0], anillo[i][1]
+        xj, yj = anillo[j][0], anillo[j][1]
+        if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-15) + xi:
+            dentro = not dentro
+        j = i
+    return dentro
+
+
+def punto_en_geometria(lon: float, lat: float, geometria: dict[str, Any]) -> bool:
+    poligonos = geometria["coordinates"] if geometria["type"] == "MultiPolygon" else [geometria["coordinates"]]
+    for poligono in poligonos:
+        if poligono and _en_anillo(lon, lat, poligono[0]) and not any(_en_anillo(lon, lat, h) for h in poligono[1:]):
+            return True
+    return False
+
+
+@lru_cache(maxsize=1)
+def _cabeceras() -> tuple[tuple[str, float, float], ...]:
+    return tuple((f["codigo"], float(f["latitud"]), float(f["longitud"])) for f in filas_oficiales())
+
+
+def ubicar(db: Session, latitud: float, longitud: float, distancia_maxima_km: float) -> Ubicado:
+    lat_min, lat_max, lon_min, lon_max = RECUADRO_COLOMBIA
+    en_recuadro = lat_min <= latitud <= lat_max and lon_min <= longitud <= lon_max
+    hay_limites = db.scalar(select(func.count()).select_from(LimiteMunicipio)) or 0
+    if hay_limites:
+        lat_d, lon_d = Decimal(str(latitud)), Decimal(str(longitud))
+        candidatos = db.scalars(
+            select(LimiteMunicipio).where(
+                LimiteMunicipio.lat_min <= lat_d,
+                LimiteMunicipio.lat_max >= lat_d,
+                LimiteMunicipio.lon_min <= lon_d,
+                LimiteMunicipio.lon_max >= lon_d,
+            )
+        )
+        for lim in candidatos:
+            if punto_en_geometria(longitud, latitud, lim.geometria):
+                return Ubicado(db.get(Municipio, lim.codigo), "limite_oficial", True, None)
+        return Ubicado(None, "fuera_de_cobertura", False, None)
+    if not en_recuadro:
+        return Ubicado(None, "fuera_de_cobertura", False, None)
+    codigo, distancia = min(
+        ((c, _distancia_km(latitud, longitud, la, lo)) for c, la, lo in _cabeceras()), key=lambda x: x[1]
+    )
+    if distancia > distancia_maxima_km:
+        return Ubicado(None, "fuera_de_cobertura", None, round(distancia, 1))
+    return Ubicado(db.get(Municipio, codigo), "cabecera_mas_cercana", None, round(distancia, 1))

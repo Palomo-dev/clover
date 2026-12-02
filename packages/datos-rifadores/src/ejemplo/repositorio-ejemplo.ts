@@ -3,7 +3,7 @@
  * Simula identidad, pasarela, póliza, subidas, chat (eco local), asistente y respuestas
  * automáticas. Nada sale del dispositivo.
  */
-import { calcularCupo } from '../sorteo';
+import { calcularCupo, LOTERIAS } from '../sorteo';
 import { ocultarContactos, validarArchivo } from '../validaciones';
 import { ErrorRepositorio } from '../repositorio';
 import type { BloqueNumeros, DatosRegistro, DocumentosIdentidad, MapaNumeros, RepositorioRifadores, ResultadoPago } from '../repositorio';
@@ -26,6 +26,8 @@ import type {
   Video,
 } from '../tipos';
 import * as D from './datos';
+import * as T from './transparencia';
+import type { DiaSorteo } from '../transparencia';
 
 export interface OpcionesEjemplo {
   /** Milisegundos de espera simulada en cada llamada (0 en pruebas). */
@@ -104,6 +106,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   const enviadas = opciones.sinCupo ? ['2026-11-10', '2026-11-24'] : ['2026-11-10'];
   let borrador: BorradorRifa | null = null;
   let subidos = 0;
+  let diaTracer: DiaSorteo = clonar(T.DIA_SORTEO_PREPARACION);
   const videos: Video[] = clonar(D.VIDEOS);
   const conversaciones: Conversacion[] = clonar(D.CONVERSACIONES);
   const mensajes: Mensaje[] = clonar(D.MENSAJES);
@@ -116,7 +119,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   const ahora = () => `${D.HOY}T09:41:00-05:00`;
 
   const buscarRifa = (id: string): Rifa => {
-    const r = rifas.find((x) => x.id === id) ?? (id === grande.id ? grande : undefined) ?? rifaPasada(id);
+    const r = rifas.find((x) => x.id === id) ?? (id === grande.id ? grande : undefined) ?? (id === T.RIFA_TRACER.id ? T.RIFA_TRACER : undefined) ?? rifaPasada(id);
     if (!r) throw new ErrorRepositorio('no-encontrado', 'No encontramos esa rifa.');
     return r;
   };
@@ -196,6 +199,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     guardarBorrador: (b) => {
       // Hora real del guardado (reloj de Bogotá); la fecha sigue siendo la del ejemplo.
     borrador = { ...clonar(b), actualizado: `${D.HOY}T${horaBogota()}:00-05:00` };
+      // Como la API (A-01): el cierre de ventas lo da el servidor para la fecha y la lotería elegidas.
+      const lot = LOTERIAS.find((l) => l.id === b.loteria);
+      if (b.fechaSorteo && lot) borrador.cierreVentas = D.cierreEjemplo(b.fechaSorteo, lot.hora);
+      else delete borrador.cierreVentas;
       return esperar(borrador);
     },
     descartarBorrador: () => {
@@ -228,6 +235,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         loteria: b.loteria ?? 'medellin',
         fechaSorteo: b.fechaSorteo ?? '',
         horaSorteo: '23:00',
+        ...(b.cierreVentas ? { cierreVentas: b.cierreVentas } : {}),
         ...(b.poliza ? { poliza: b.poliza } : {}),
         evidencias: b.evidencias,
         linea: [{ estado: 'En revisión', fecha: D.HOY, nota: 'Enviada' }],
@@ -318,6 +326,32 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       entrega = { rifaId, estado: 'Pendiente de validación', ...datos };
       return esperar(entrega);
     },
+    // ---- Transparencia del sorteo (TR2, TR3). Simulado: nada sale del dispositivo.
+    obtenerDiaSorteo: (rifaId) => esperar(rifaId === T.RIFA_TRACER.id ? clonar(diaTracer) : null),
+    pedirReprogramacion: (rifaId, propuesta) => {
+      if (rifaId !== T.RIFA_TRACER.id) return Promise.reject(new ErrorRepositorio('no-encontrado', 'Esta rifa no tiene un sorteo con número aleatorio.'));
+      const base = T.DIA_SORTEO_SIN_VENDER;
+      if (!base.reprogramacion) return Promise.reject(new ErrorRepositorio('invalido', 'No hay nada que reprogramar.'));
+      diaTracer = {
+        ...base,
+        reprogramacion: { ...base.reprogramacion, fechaPropuesta: propuesta.fecha, horaPropuesta: propuesta.hora, enviada: `${D.HOY}T${horaBogota()}:00-05:00` },
+      };
+      return esperar(clonar(diaTracer));
+    },
+    obtenerSello: (rifaId) => esperar(rifaId === T.SELLO_MOTO.rifaId ? clonar(T.SELLO_MOTO) : null),
+    reporteSellos: (rifaId) => {
+      if (rifaId !== T.SELLO_MOTO.rifaId) return esperar('numero,huella,estado,registro,fecha\n');
+      const s = T.SELLO_MOTO;
+      const filas = Array.from({ length: s.vendidos }, (_, i) => {
+        const numero = String(i).padStart(4, '0');
+        const estado = i < s.sellados ? 'sellado' : 'sellando';
+        // Huellas de marcador: el ejemplo no sella nada.
+        const huella = `ejemplo-${(i * 2654435761 >>> 0).toString(16).padStart(8, '0')}`;
+        return `${numero},${huella},${estado},${estado === 'sellado' ? 'registro público (ejemplo)' : ''},${estado === 'sellado' ? s.ultimoSello ?? '' : ''}`;
+      });
+      return esperar(['numero,huella,estado,registro,fecha', ...filas].join('\n') + '\n');
+    },
+    avisarSorteoAleatorio: () => esperar(undefined),
     obtenerLiquidacion: (rifaId) => esperar(rifaId === D.RIFA_MOTO.id ? D.LIQUIDACION_MOTO : null),
 
     // ---- Videos

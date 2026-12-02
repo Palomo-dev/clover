@@ -3,8 +3,8 @@
  * lateral de 480 px con el registro. Solo lectura: ninguna pieza cambia la bitácora.
  */
 import Link from "next/link";
-import type { DetalleRegistroBitacora, FilaBitacora, OrigenBitacora, TipoAccionBitacora } from "@/datos/tipos/dinero";
-import { TEXTO_ORIGEN, TEXTO_TIPO_ACCION } from "@/datos/tipos/dinero";
+import type { CodigoEventoUsuario, DetalleRegistroBitacora, FilaBitacora, OrigenBitacora, TipoAccionBitacora } from "@/datos/tipos/dinero";
+import { EVENTO_USUARIO, TEXTO_ORIGEN, TEXTO_TIPO_ACCION } from "@/datos/tipos/dinero";
 import type { Resultado } from "@/datos/tipos/comun";
 import type { Parametros } from "@/locales/cola";
 import { EnlaceFila } from "@/locales/cola";
@@ -13,7 +13,7 @@ import { Icono } from "@/locales/Icono";
 import { fechaHora } from "@/locales/formato";
 import { CamposFechas } from "./CamposFechas";
 import { ChipFiltro } from "./ChipFiltro";
-import { aDia, textosFiltroBitacora, urlLista, type FiltrosBitacoraUrl } from "./filtros";
+import { aDia, textoEvento, textosFiltroBitacora, urlLista, type FiltrosBitacoraUrl } from "./filtros";
 import { ConDatos, FilaDato } from "./piezas";
 
 /** Textos largos del filtro «Origen» (g2 §A10.3); la etiqueta de la fila usa el corto. */
@@ -30,6 +30,7 @@ export function FiltrosBitacora({ ruta, f }: { ruta: string; f: FiltrosBitacoraU
   const t = textosFiltroBitacora(f.filtro);
   const tipos = f.filtro.tipos ?? [];
   const origenes = f.filtro.origenes ?? [];
+  const eventos = f.filtro.eventos ?? [];
   const aplicar = (
     <button type="submit" className="cl-btn cl-btn--secundario px-g2-aplicar">
       Aplicar
@@ -75,6 +76,30 @@ export function FiltrosBitacora({ ruta, f }: { ruta: string; f: FiltrosBitacoraU
             <label key={k} className="cl-casilla">
               <input type="checkbox" name="origen" value={k} defaultChecked={origenes.includes(k)} />
               <span className="cl-casilla__texto">{ORIGEN_LARGO[k]}</span>
+            </label>
+          ))}
+        </fieldset>
+        {aplicar}
+      </ChipFiltro>
+      <ChipFiltro texto={t.codigo} activo={!!f.filtro.codigoUsuario} etiqueta="Filtrar por código de usuario">
+        <label className="cl-campo">
+          <span className="cl-campo__etiqueta">Código de usuario</span>
+          <span className="cl-entrada cl-entrada--mono">
+            <input name="usuario_codigo" defaultValue={f.filtro.codigoUsuario ?? ""} placeholder="US-104871" autoComplete="off" />
+          </span>
+          <span className="cl-campo__ayuda">Lo que hizo ese usuario de la app y lo que le pasó.</span>
+        </label>
+        {aplicar}
+      </ChipFiltro>
+      <ChipFiltro texto={t.eventos} activo={eventos.length > 0} etiqueta="Filtrar por evento">
+        <fieldset className="px-g2-opciones">
+          <legend className="cl-campo__etiqueta">Evento</legend>
+          {(Object.keys(EVENTO_USUARIO) as CodigoEventoUsuario[]).map((k) => (
+            <label key={k} className="cl-casilla">
+              <input type="checkbox" name="evento" value={k} defaultChecked={eventos.includes(k)} />
+              <span className="cl-casilla__texto">
+                <span className="cl-mono">{EVENTO_USUARIO[k].codigo}</span> · {EVENTO_USUARIO[k].texto}
+              </span>
             </label>
           ))}
         </fieldset>
@@ -153,12 +178,17 @@ export function TablaRegistros({
             </td>
             <td>
               {f.accion}
+              {f.evento && (
+                <span className="px-g2-sub-mono px-una-linea">
+                  {textoEvento(f.evento.codigo)} · {f.evento.usuario}
+                </span>
+              )}
               {f.rifa ? (
                 <span className="cl-tabla__sub px-una-linea">
                   <span className="cl-mono">{f.rifa.id}</span>
                   {f.rifa.nombre ? ` · ${f.rifa.nombre}` : ""}
                 </span>
-              ) : (
+              ) : f.evento ? null : (
                 <span className="cl-tabla__sub">—</span>
               )}
             </td>

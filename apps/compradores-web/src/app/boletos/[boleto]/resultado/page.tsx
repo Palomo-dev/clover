@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { ErrorDatos, fecha, fechaHora, hora, nombreLoteria, numeroGanador, type BoletoConRifa, type Reclamo, type ResultadoSorteo } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { Cargando, Esqueleto, Firma, Icono, Marco, Migas, Pagina } from '@/locales';
+import { EnlaceSorteo } from '@/locales/sorteo/enlace';
 import { ComoSeEligio, ErrorZona, EtiquetaBoleto, Modal, PremioMayorResaltado, useRequiereSesion } from '@/locales/f2';
 
 interface Datos {
@@ -126,8 +127,8 @@ function Resultado({ datos }: { datos: Datos }) {
   }
 
   const ganadorNum = numeroGanador(resultado.premioMayor, resultado.serie, rifa.reglaSorteo.cifrasQueCuentan, rifa.cifras);
-  const ordenados = [...mios].sort((a, b) => Number(b.boleto.numero === ganadorNum) - Number(a.boleto.numero === ganadorNum));
-  const ganadora = ordenados.find((m) => m.boleto.numero === ganadorNum);
+  const ordenados = [...mios].sort((a, b) => Number(esGanador(b, ganadorNum)) - Number(esGanador(a, ganadorNum)));
+  const ganadora = ordenados.find((m) => esGanador(m, ganadorNum));
   const gano = Boolean(ganadora);
   const varios = mios.length > 1;
 
@@ -179,6 +180,7 @@ function Resultado({ datos }: { datos: Datos }) {
             </div>
           </section>
 
+          <EnlaceSorteo rifaId={rifa.id} className="cw-s-enlaces--c11" />
           <section className="cw-f2-seccion" aria-label="Cómo se eligió">
             <h2 className="cl-h3">Cómo se eligió</h2>
             <ComoSeEligio resultado={resultado} rifa={rifa} />
@@ -277,6 +279,14 @@ function Resultado({ datos }: { datos: Datos }) {
   );
 }
 
+/**
+ * Ganador (norma, A-10): el estado G de la fuente si viene; si no, el número que coincide con el resultado.
+ * Los demás quedan «No ganador»: es el resultado del boleto (su número fue V, Vendido).
+ */
+function esGanador(m: BoletoConRifa, ganadorNum: string): boolean {
+  return m.boleto.estadoColjuegos === 'G' || m.boleto.numero === ganadorNum;
+}
+
 function TusNumeros({
   ordenados,
   ganadorNum,
@@ -292,7 +302,7 @@ function TusNumeros({
   rifaRifador: string;
   alEvidencia: () => void;
 }) {
-  const ganadora = ordenados.find((m) => m.boleto.numero === ganadorNum);
+  const ganadora = ordenados.find((m) => esGanador(m, ganadorNum));
   return (
     <div className="cw-f2-tarjeta">
       <h2 className="cl-h3">Tus números en esta rifa</h2>
@@ -302,7 +312,7 @@ function TusNumeros({
             <Icono nombre="check" tam={16} />
             {m.boleto.numero}
           </span>
-          <EtiquetaBoleto estado={m.boleto.numero === ganadorNum ? 'ganador' : 'no_ganador'} />
+          <EtiquetaBoleto estado={esGanador(m, ganadorNum) ? 'ganador' : 'no_ganador'} />
         </div>
       ))}
       {gano && ganadora ? (

@@ -8,7 +8,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { useState, useSyncExternalStore } from 'react';
+import { Fragment, useState, useSyncExternalStore } from 'react';
 import { MEDIOS_PAGO, fecha, nombreLoteria, pesos, type BoletoConRifa, type MedioPago } from '@clover/datos-compradores';
 import { Icono, Marco } from '@/locales';
 import { useConsulta, useDemo } from '@/datos/consulta';
@@ -16,6 +16,8 @@ import { ensayo, useSesion } from '@/datos/proveedor';
 import { AvisoFlotante, SimboloGirando, useMedia } from '@/locales/f1/comun';
 import { MenuContextual, useCompartir } from '@/locales/f1/capas';
 import { BoletoDigital, boletoPng, descargar } from '@/locales/f1/boleto';
+import { HuellaBoleto } from '@/locales/huella';
+import { EstadoTalon, FranjaSello, useSellos } from '@/locales/sorteo/sello';
 import { CLAVES, memoria, useGuardado, type PagoRecordado } from '@/locales/f1/memoria';
 
 function lista(nums: string[]): string {
@@ -80,6 +82,8 @@ export default function PaginaBoleto() {
   const medioQ = params.get('medio') as MedioPago | null;
   const medio = pago?.medio ?? (medioQ && medioQ in MEDIOS_PAGO ? medioQ : null);
   const total = boletos.reduce((s, b) => s + b.boleto.valor, 0);
+  // TC1 · Sello público de cada boleto (recién comprado suele estar «sellando»). Con sello, su huella reemplaza a la de A-09.
+  const sellos = useSellos(boletos.map((b) => b.boleto.id), consulta.estado === 'listo');
 
   const { compartir, dialogo } = useCompartir({
     titulo: 'Compartir tu boleto',
@@ -161,9 +165,15 @@ export default function PaginaBoleto() {
             : `Pagaste ${pesos(total)}${medio ? ` con ${MEDIOS_PAGO[medio]}` : ''} el ${fecha(pago?.fecha ?? primero.boleto.compradoEn)}.${comprador ? ` Te enviamos el comprobante a ${comprador.correo}.` : ''}`}
         </p>
         <div className="cw-f1-col cw-f1-boletos" style={{ marginTop: horizontal ? 40 : 24 }}>
-          {boletos.map((b) => (
-            <BoletoDigital key={b.boleto.id} boleto={b.boleto} rifa={b.rifa} vertical={!horizontal} ensayo={verEnsayo} />
-          ))}
+          {boletos.map((b) => {
+            const sello = sellos?.[b.boleto.id] ?? null;
+            return (
+              <Fragment key={b.boleto.id}>
+                <BoletoDigital boleto={b.boleto} rifa={b.rifa} vertical={!horizontal} ensayo={verEnsayo} talon={sello && <EstadoTalon sello={sello} />} />
+                {sello ? <FranjaSello sello={sello} boletoId={b.boleto.id} /> : <HuellaBoleto hash={b.boleto.hashBoleto} className="cw-f1-huella-c7" />}
+              </Fragment>
+            );
+          })}
         </div>
         <div className="cw-f1-fila cw-f1-c7-acciones">
           <MenuContextual

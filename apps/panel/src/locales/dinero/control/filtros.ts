@@ -5,10 +5,10 @@
  */
 import type { ClavePersona, EstadoRifa, IdRifa, IdUsuario, Loteria, Rol } from "@/datos/tipos/comun";
 import type {
-  CategoriaPremio, FiltroBitacoraTabla, FiltroFiscalizacion, ObjetoCambio, OrigenBitacora, PersonaConfigurada,
+  CategoriaPremio, CodigoEventoUsuario, FiltroBitacoraTabla, FiltroFiscalizacion, ObjetoCambio, OrigenBitacora, PersonaConfigurada,
   TipoAccionBitacora,
 } from "@/datos/tipos/dinero";
-import { TEXTO_ORIGEN, TEXTO_TIPO_ACCION } from "@/datos/tipos/dinero";
+import { EVENTO_USUARIO, TEXTO_ORIGEN, TEXTO_TIPO_ACCION } from "@/datos/tipos/dinero";
 import type { Parametros } from "@/locales/cola";
 
 /** Rango por omisión de la bitácora (A10 y la pestaña Bitácora de A12). */
@@ -100,6 +100,12 @@ export interface FiltrosBitacoraUrl {
 
 const TIPOS = Object.keys(TEXTO_TIPO_ACCION) as TipoAccionBitacora[];
 const ORIGENES = Object.keys(TEXTO_ORIGEN) as OrigenBitacora[];
+const EVENTOS = Object.keys(EVENTO_USUARIO) as CodigoEventoUsuario[];
+
+/** «EV-06 · Compra». */
+export function textoEvento(e: CodigoEventoUsuario): string {
+  return `${EVENTO_USUARIO[e].codigo} · ${EVENTO_USUARIO[e].texto}`;
+}
 
 export function filtrosBitacora(p: Parametros): FiltrosBitacoraUrl {
   const desde = aIso(uno(p, "desde")) ?? DESDE_BITACORA;
@@ -109,25 +115,35 @@ export function filtrosBitacora(p: Parametros): FiltrosBitacoraUrl {
   const busqueda = uno(p, "q");
   const tipos = todos(p, "tipo").filter((t): t is TipoAccionBitacora => (TIPOS as string[]).includes(t));
   const origenes = todos(p, "origen").filter((o): o is OrigenBitacora => (ORIGENES as string[]).includes(o));
+  // A-25: código de usuario de la app (US-…) y eventos por usuario (EV-01 a EV-08).
+  const codigo = uno(p, "usuario_codigo")?.toUpperCase().replace(/\s/g, "");
+  const codigoUsuario = codigo && /^US-\d+$/.test(codigo) ? (codigo as IdUsuario) : undefined;
+  const eventos = todos(p, "evento").filter((e): e is CodigoEventoUsuario => (EVENTOS as string[]).includes(e));
   const filtro: FiltrosBitacoraUrl["filtro"] = { desde, hasta };
+  if (codigoUsuario) filtro.codigoUsuario = codigoUsuario;
+  if (eventos.length) filtro.eventos = eventos;
   if (rifa) filtro.rifa = rifa as IdRifa;
   if (quien) filtro.quien = quien;
   if (busqueda) filtro.busqueda = busqueda;
   if (tipos.length) filtro.tipos = tipos;
   if (origenes.length) filtro.origenes = origenes;
   const pagina = Math.max(1, Math.floor(Number(uno(p, "pagina") ?? 1)) || 1);
-  const activos = !!(rifa || quien || busqueda || tipos.length || origenes.length || desde !== DESDE_BITACORA || hasta !== HASTA_BITACORA);
+  const activos = !!(rifa || quien || busqueda || tipos.length || origenes.length || codigoUsuario || eventos.length || desde !== DESDE_BITACORA || hasta !== HASTA_BITACORA);
   return { filtro, desde, hasta, pagina, activos };
 }
 
 /** Textos de los chips: «Rifa: Todas», «Tipo de acción: Desembolso», «Origen: 2». */
-export function textosFiltroBitacora(f: FiltrosBitacoraUrl["filtro"]): { rifa: string; usuario: string; tipos: string; origenes: string } {
+export function textosFiltroBitacora(f: FiltrosBitacoraUrl["filtro"]): {
+  rifa: string; usuario: string; tipos: string; origenes: string; codigo: string; eventos: string;
+} {
   const lista = (v: string[], todas: string) => (v.length === 0 ? todas : v.length === 1 ? (v[0] ?? todas) : String(v.length));
   return {
     rifa: `Rifa: ${f.rifa ?? "Todas"}`,
     usuario: `Usuario: ${f.quien ?? "Todos"}`,
     tipos: `Tipo de acción: ${lista((f.tipos ?? []).map((t) => TEXTO_TIPO_ACCION[t]), "Todas")}`,
     origenes: `Origen: ${lista((f.origenes ?? []).map((o) => TEXTO_ORIGEN[o]), "Todos")}`,
+    codigo: `Código de usuario: ${f.codigoUsuario ?? "Todos"}`,
+    eventos: `Evento: ${lista((f.eventos ?? []).map((e) => EVENTO_USUARIO[e].codigo), "Todos")}`,
   };
 }
 
@@ -136,7 +152,8 @@ export function resumenFiltrosBitacora(f: FiltrosBitacoraUrl["filtro"]): string 
   const t = textosFiltroBitacora(f);
   const todosLosTipos = (f.tipos ?? []).map((x) => TEXTO_TIPO_ACCION[x]).join(", ") || "Todas";
   const todosLosOrigenes = (f.origenes ?? []).map((x) => TEXTO_ORIGEN[x]).join(", ") || "Todos";
-  const extra = f.busqueda ? ` · Búsqueda: ${f.busqueda}` : "";
+  const eventos = (f.eventos ?? []).map(textoEvento).join(", ");
+  const extra = `${f.codigoUsuario ? ` · ${t.codigo}` : ""}${eventos ? ` · Evento: ${eventos}` : ""}${f.busqueda ? ` · Búsqueda: ${f.busqueda}` : ""}`;
   return `${t.rifa} · ${t.usuario} · Tipo de acción: ${todosLosTipos} · Origen: ${todosLosOrigenes}${extra}`;
 }
 
@@ -148,6 +165,8 @@ export function parametrosFiltroBitacora(f: FiltrosBitacoraUrl["filtro"]): [stri
   if (f.busqueda) r.push(["q", f.busqueda]);
   for (const t of f.tipos ?? []) r.push(["tipo", t]);
   for (const o of f.origenes ?? []) r.push(["origen", o]);
+  if (f.codigoUsuario) r.push(["usuario_codigo", f.codigoUsuario]);
+  for (const e of f.eventos ?? []) r.push(["evento", e]);
   return r;
 }
 
@@ -173,6 +192,16 @@ export const TEXTO_PESTANA_FISCAL: Record<PestanaFiscal, string> = {
   derechos: "Derechos",
   bitacora: "Bitácora",
 };
+
+/** TA4 · transparencia del sorteo (amplía A12, solo lectura). */
+export const PESTANAS_TRANSPARENCIA = ["sorteos", "sellos", "transmisiones"] as const;
+export type PestanaTransparencia = (typeof PESTANAS_TRANSPARENCIA)[number];
+export const TEXTO_PESTANA_TRANSPARENCIA: Record<PestanaTransparencia, string> = {
+  sorteos: "Sorteos y pruebas",
+  sellos: "Boletos sellados",
+  transmisiones: "Transmisiones",
+};
+export const esPestanaTransparencia = (x: string): x is PestanaTransparencia => (PESTANAS_TRANSPARENCIA as readonly string[]).includes(x);
 
 const LOTERIAS: Loteria[] = ["medellin", "manizales", "bogota", "boyaca"];
 
@@ -218,6 +247,7 @@ export function parametrosFiltroFiscal(f: FiltroFiscalizacion): [string, string]
 export function codificarObjeto(o: ObjetoCambio): string {
   if (o.tipo === "ajuste") return `ajuste:${o.clave}`;
   if (o.tipo === "loteria") return `loteria:${o.loteria}:${o.campo}`;
+  if (o.tipo === "ventas") return "ventas";
   return `tamano:${o.boletos}`;
 }
 
@@ -231,6 +261,7 @@ export function leerObjeto(texto: string | undefined): ObjetoCambio | undefined 
     return { tipo: "loteria", loteria: a as Loteria, campo };
   }
   if (tipo === "tamano" && a && /^\d+$/.test(a)) return { tipo: "tamano", boletos: Number(a) };
+  if (tipo === "ventas") return { tipo: "ventas" };
   return undefined;
 }
 

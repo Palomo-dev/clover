@@ -6,6 +6,7 @@ Contrato (estable; lo consume `social_mensajes` por el proveedor `relaciones`):
     RelacionesClover().puede_escribir(db, de, a)  -> bloqueos + «Quién puede escribirte» de `a`
     RelacionesClover().sigue_a(db, x, y)          -> x sigue a y
     RelacionesClover().usuario_suspendido(db, u)  -> sanción vigente de suspensión o expulsión (proveedor «sanciones»)
+    RelacionesClover().bloquear(db, de, a)        -> `de` bloquea a `a` (C29 «Bloquear también»); sin commit
 
 Ninguna de esas lecturas escribe ni hace commit. Las operaciones (seguir, bloquear, privacidad) hacen commit.
 """
@@ -27,6 +28,11 @@ from app.modulos.social_contenido.modelos import Bloqueo, PerfilSocial, QuienEsc
 
 _RE_ALIAS = re.compile(r"^[a-z0-9._]{3,20}$")
 TEXTO_ALIAS = "Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo."
+
+
+def frase(texto: str) -> str:
+    """Cierra con punto sin duplicarlo («… S.A.S.»)."""
+    return texto if texto.endswith(".") else texto + "."
 
 
 # ---- Lecturas puras (sin escribir) ---------------------------------------------------------------------------
@@ -102,6 +108,16 @@ class RelacionesClover:
 
     def usuario_suspendido(self, db: Session, usuario: uuid.UUID) -> bool:
         return usuario_suspendido(db, usuario)
+
+    def bloquear(self, db: Session, de: uuid.UUID, a: uuid.UUID) -> bool:
+        """El mismo bloqueo de `PUT /bloqueos/{codigo}` (C23), sin commit. False si no se puede."""
+        usuario, otro = db.get(Usuario, de), db.get(Usuario, a)
+        if not comun.activo(usuario) or not comun.activo(otro) or de == a:
+            return False
+        if otro.tiene_rol(*_ROLES_PANEL_NO_BLOQUEABLES):  # type: ignore[union-attr]
+            return False
+        _bloquear_par(db, usuario, otro)  # type: ignore[arg-type]
+        return True
 
 
 def texto_no_escribe(db: Session, perfil_alias: str, de: uuid.UUID | None, a: uuid.UUID) -> str | None:
@@ -225,7 +241,9 @@ def guardar_privacidad(db: Session, usuario: Usuario, datos: dict[str, Any]) -> 
         valor = str(datos["quien_escribe"])
         if valor not in {q.value for q in QuienEscribe}:
             raise ErrorClover(
-                "OPCION_INVALIDA", "Elige quién puede escribirte: todos, personas que sigo o nadie.", 422,
+                "OPCION_INVALIDA",
+                "Elige quién puede escribirte: todos, personas que sigo o nadie.",
+                422,
                 detalles={"campo": "quien_escribe"},
             )
         if valor != perfil.quien_escribe:
@@ -251,18 +269,22 @@ def seguir(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
         # No se revela el bloqueo: lo mismo que si no existiera.
         raise NoEncontrado(comun.PERFIL_NO_DISPONIBLE, "PERFIL_NO_DISPONIBLE")
     perfil_de(db, usuario.id)
-    nuevo = db.execute(
-        insert(Seguimiento).values(seguidor_id=usuario.id, seguido_id=otro.id).on_conflict_do_nothing()
-    ).rowcount
+    nuevo = (
+        db.execute(
+            insert(Seguimiento)
+            .values(seguidor_id=usuario.id, seguido_id=otro.id)
+            .on_conflict_do_nothing()
+            .returning(Seguimiento.seguidor_id)
+        ).first()
+        is not None
+    )
     if nuevo:
-        eventos.publicar(
-            db, "seguimiento.creado", {"seguidor_id": str(usuario.id), "seguido_id": str(otro.id)}
-        )
+        eventos.publicar(db, "seguimiento.creado", {"seguidor_id": str(usuario.id), "seguido_id": str(otro.id)})
     db.commit()
     return {
         "siguiendo": True,
         "seguidores": contar_seguidores(db, otro.id),
-        "mensaje": f"Ahora sigues a {nombre_visible(db, otro)}." if nuevo else None,
+        "mensaje": frase(f"Ahora sigues a {nombre_visible(db, otro)}") if nuevo else None,
     }
 
 
@@ -302,10 +324,24 @@ def bloquear(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
         raise ErrorClover("NO_A_TI_MISMO", "No puedes bloquearte a ti.", 422)
     if otro.tiene_rol(*_ROLES_PANEL_NO_BLOQUEABLES):
         raise ErrorClover("NO_SE_PUEDE_BLOQUEAR", "No puedes bloquear al equipo de Clover.", 422)
+    _bloquear_par(db, usuario, otro)
+    nombre = nombre_visible(db, otro)
+    db.commit()
+    return {"bloqueado": True, "mensaje": frase(f"Bloqueaste a {nombre}")}
+
+
+def _bloquear_par(db: Session, usuario: Usuario, otro: Usuario) -> bool:
+    """`usuario` bloquea a `otro` y se cortan los seguimientos. Sin commit. True si el bloqueo es nuevo."""
     perfil_de(db, usuario.id)
-    nuevo = db.execute(
-        insert(Bloqueo).values(bloqueador_id=usuario.id, bloqueado_id=otro.id).on_conflict_do_nothing()
-    ).rowcount
+    nuevo = (
+        db.execute(
+            insert(Bloqueo)
+            .values(bloqueador_id=usuario.id, bloqueado_id=otro.id)
+            .on_conflict_do_nothing()
+            .returning(Bloqueo.bloqueador_id)
+        ).first()
+        is not None
+    )
     # Al bloquear se cortan los seguimientos en las dos direcciones.
     db.execute(
         delete(Seguimiento).where(
@@ -315,29 +351,28 @@ def bloquear(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
             )
         )
     )
-    nombre = nombre_visible(db, otro)
     if nuevo:
         auditoria.registrar(db, "social.usuario_bloqueado", "usuario", otro.codigo, usuario, {})
-        eventos.publicar(
-            db, "usuario.bloqueado", {"bloqueador_id": str(usuario.id), "bloqueado_id": str(otro.id)}
-        )
-    db.commit()
-    return {"bloqueado": True, "mensaje": f"Bloqueaste a {nombre}."}
+        eventos.publicar(db, "usuario.bloqueado", {"bloqueador_id": str(usuario.id), "bloqueado_id": str(otro.id)})
+    return nuevo
 
 
 def desbloquear(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
     otro = comun.usuario_por_codigo(db, codigo)
-    hecho = db.execute(
-        delete(Bloqueo).where(Bloqueo.bloqueador_id == usuario.id, Bloqueo.bloqueado_id == otro.id)
-    ).rowcount
+    hecho = (
+        db.execute(
+            delete(Bloqueo)
+            .where(Bloqueo.bloqueador_id == usuario.id, Bloqueo.bloqueado_id == otro.id)
+            .returning(Bloqueo.bloqueador_id)
+        ).first()
+        is not None
+    )
     nombre = nombre_visible(db, otro)
     if hecho:
         auditoria.registrar(db, "social.usuario_desbloqueado", "usuario", otro.codigo, usuario, {})
-        eventos.publicar(
-            db, "usuario.desbloqueado", {"bloqueador_id": str(usuario.id), "bloqueado_id": str(otro.id)}
-        )
+        eventos.publicar(db, "usuario.desbloqueado", {"bloqueador_id": str(usuario.id), "bloqueado_id": str(otro.id)})
     db.commit()
-    return {"bloqueado": False, "mensaje": f"Desbloqueaste a {nombre}."}
+    return {"bloqueado": False, "mensaje": frase(f"Desbloqueaste a {nombre}")}
 
 
 _ROLES_PANEL_NO_BLOQUEABLES = (
@@ -350,8 +385,10 @@ _ROLES_PANEL_NO_BLOQUEABLES = (
 )
 
 
-def ids_bloqueados_con(db: Session, usuario_id: uuid.UUID) -> Any:
+def ids_bloqueados_con_sub(usuario_id: uuid.UUID) -> Any:
     """Subconsulta: ids con bloqueo en cualquier dirección con `usuario_id` (para excluir en listas)."""
-    return select(Bloqueo.bloqueado_id).where(Bloqueo.bloqueador_id == usuario_id).union(
-        select(Bloqueo.bloqueador_id).where(Bloqueo.bloqueado_id == usuario_id)
+    return (
+        select(Bloqueo.bloqueado_id)
+        .where(Bloqueo.bloqueador_id == usuario_id)
+        .union(select(Bloqueo.bloqueador_id).where(Bloqueo.bloqueado_id == usuario_id))
     )

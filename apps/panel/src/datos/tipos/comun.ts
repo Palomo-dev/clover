@@ -65,6 +65,10 @@ export type Permiso =
   | "rifas.ver" | "rifas.decidir" | "rifas.reabrir"
   | "autorizaciones.ver" | "autorizaciones.tramitar"
   | "sorteos.ver" | "sorteos.capturar" | "sorteos.confirmar" | "sorteos.corregir"
+  /** Transparencia del sorteo (TA1–TA3): armar con doble control y firmar el acta; nunca pedir el número. */
+  | "sorteos.armar" | "sorteos.firmar_acta"
+  | "transmision.ver" | "transmision.operar"
+  | "sellado.ver" | "sellado.reintentar"
   | "finanzas.ver" | "finanzas.pedir" | "finanzas.aprobar" | "finanzas.devolver"
   | "entregas.ver" | "entregas.cerrar"
   | "reclamos.ver" | "reclamos.resolver" | "reclamos.bloquear"
@@ -110,7 +114,9 @@ export type EstadoRifa =
   | "sorteada"
   | "premio_entregado"
   | "liquidada"
-  | "suspendida";
+  | "suspendida"
+  /** Cancelada con devolución a los compradores (en venta, con ventas cerradas o con ganador no vendido). */
+  | "cancelada";
 
 export type Loteria = "medellin" | "manizales" | "bogota" | "boyaca";
 export type ModoOperador = "simulado" | "aliado" | "propio";
@@ -158,6 +164,8 @@ export interface Rifa {
   vendidos: number;
   /** «Res. 0000 de 2026» cuando ya está autorizada. */
   autorizacion?: string;
+  /** Cómo se elige al ganador: con la lotería (`loteria`) o con número aleatorio (transparencia, TA1). */
+  tipoSorteo?: "loteria" | "aleatorio";
   creada?: FechaHora;
   /**
    * Resultado confirmado del sorteo. Lo escribe A6 (operación) al confirmar; lo leen
@@ -265,6 +273,7 @@ export type AccionDobleAprobacion =
   | "cambiar_loterias"
   | "habilitar_tamano"
   | "levantar_expulsion"
+  | "reanudar_ventas"
   | "expulsar_usuario";
 
 /** Umbral de los desembolsos que piden doble aprobación (COMUN §8.3). */
@@ -310,3 +319,30 @@ export type Resultado<T = undefined> =
 
 /** Pendientes por cola, para el menú lateral y el tablero. */
 export type Pendientes = Record<PantallaCola, number>;
+
+// ───────────────────────────── Parámetros (plazos y porcentajes) ─────────────────────────────
+
+/**
+ * Un parámetro de la operación, igual que `GET /parametros` de la API: ningún plazo ni
+ * porcentaje se escribe a mano en las pantallas; se leen de aquí con `repo.parametros()`.
+ * Porcentajes en puntos básicos (`_pb`: 100 = 1 %).
+ */
+export interface Parametro {
+  clave: string;
+  valor: number | string | boolean | string[];
+  fuente: "ley" | "supuesto";
+  /** Cómo se muestra: «1 día hábil antes», «1 %». */
+  texto?: string;
+  /** Norma que lo respalda: «Coljuegos 2025 §2, pp. 20–21». */
+  referencia?: string;
+  /** Último cambio (por ejemplo, quién suspendió las ventas, cuándo y por qué). */
+  cambio?: { quien: ClavePersona; cuando: FechaHora; motivo?: Motivo };
+}
+
+export type Parametros = Record<string, Parametro>;
+
+/** Festivo de Colombia (`GET /calendario/festivos`). */
+export interface Festivo {
+  fecha: Fecha;
+  nombre: string;
+}

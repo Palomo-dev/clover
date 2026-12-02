@@ -62,7 +62,7 @@ class FichaSalida(base.FichaSalida):
     ancho_numero: int | None = Field(default=None, description="Cifras con que se muestra un número: 0427 → 4")
     usa_serie: bool = Field(default=False, description="La regla del tamaño usa la serie del premio mayor")
     cifras_ganadoras: int | None = Field(default=None, description="Cifras del resultado que cuentan para ganar")
-    preguntas: int = Field(default=0, description="Preguntas de la rifa (C20; la capa social llega después)")
+    preguntas: int = Field(default=0, description="Preguntas visibles de la rifa (C20; 0 sin la capa social)")
     categoria_codigo: str | None = None
     grupo: str | None = None
 

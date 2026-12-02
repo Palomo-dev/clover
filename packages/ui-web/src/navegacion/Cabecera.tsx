@@ -3,6 +3,7 @@ import type { NombreLogo } from "@clover/tokens/logos";
 import { cx } from "../utilidades/cx";
 import { BotonIcono } from "../base/BotonIcono";
 import { Logo } from "../base/Logo";
+import { InsigniaVerificado } from "../base/InsigniaVerificado";
 
 export type VarianteCabecera = "logo" | "titulo" | "grande";
 
@@ -12,6 +13,8 @@ export interface CabeceraProps extends Omit<HTMLAttributes<HTMLElement>, "title"
   titulo?: string;
   /** Segunda línea del título en mono (variante «titulo»): «Moto Yamaha MT-03 2027». */
   subtitulo?: string;
+  /** Insignia de rifador verificado junto al título (cabecera del chat con un rifador). */
+  verificado?: boolean;
   /** Rótulo en mono sobre el título grande: «Boletos». */
   rotulo?: string;
   /** Muestra el botón de volver. */
@@ -37,6 +40,7 @@ export function Cabecera({
   variante = "titulo",
   titulo,
   subtitulo,
+  verificado,
   rotulo,
   alVolver,
   iconoVolver = "atras",
@@ -95,6 +99,7 @@ export function Cabecera({
       {titulo && (
         <h1 className="cl-cabecera__titulo">
           {titulo}
+          {verificado && <InsigniaVerificado tamano={16} decorativo={/verificad/i.test(subtitulo ?? "")} />}
           {subtitulo && <small>{subtitulo}</small>}
         </h1>
       )}

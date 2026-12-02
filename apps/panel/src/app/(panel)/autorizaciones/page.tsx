@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilaPlazoMinimo, FilasVenta } from "@/locales/operacion/coljuegos";
 import type { CSSProperties } from "react";
 import { obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Loteria, ModoOperador } from "@/datos/tipos/comun";
@@ -51,7 +52,7 @@ function textoPaso(f: FilaTramite): string {
   return f.paso === "esperando" && f.diasHabiles ? `Esperando · ${f.diasHabiles.transcurridos} de ${f.diasHabiles.total} días hábiles` : t[f.paso];
 }
 
-function nombreDoc(d: DocumentoTramite): string {
+function nombreDoc(d: DocumentoTramite, derechos = "14 %"): string {
   switch (d.codigo) {
     case "solicitud":
       return "Solicitud de autorización (la genera Clover)";
@@ -62,24 +63,24 @@ function nombreDoc(d: DocumentoTramite): string {
     case "poliza":
       return `Póliza N.º ${d.referencia ?? ""}`;
     case "derechos":
-      return `Comprobante de derechos 14 % · ${d.referencia ?? ""}${d.valor ? ` · ${pesos(d.valor)}` : ""}`;
+      return `Comprobante de derechos ${derechos} · ${d.referencia ?? ""}${d.valor ? ` · ${pesos(d.valor)}` : ""}`;
     case "certificado":
       return `Certificado de existencia y representación de ${d.referencia ?? ""}`;
   }
 }
 
-function Documentos({ docs }: { docs: DocumentoTramite[] }) {
+function Documentos({ docs, derechos }: { docs: DocumentoTramite[]; derechos?: string }) {
   return (
     <ul className="px-lista-docs">
       {docs.map((d) => (
         <li key={d.codigo}>
           <Icono nombre={d.listo ? "check" : "alerta"} className={d.listo ? "px-check" : undefined} />
           <span>
-            <ConMono texto={nombreDoc(d)} />
+            <ConMono texto={nombreDoc(d, derechos)} />
             {!d.listo && <span className="cl-oculto"> (falta)</span>}
           </span>
           {d.listo && (
-            <a className="px-enlace-pie" href="#" aria-label={`Ver ${nombreDoc(d)}`}>
+            <a className="px-enlace-pie" href="#" aria-label={`Ver ${nombreDoc(d, derechos)}`}>
               Ver
             </a>
           )}
@@ -106,6 +107,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A5", "autorizaciones.ver");
   const repo = obtenerRepositorio();
+  const parametros = await repo.parametros();
   const pestana = (param(p, "pestana") ?? "pendientes") as PestanaAutorizaciones;
   const cola = await repo.colaAutorizaciones(token, {
     pestana,
@@ -342,7 +344,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                       {d.documentos.filter((x) => x.listo).length} de {d.documentos.length} listos
                     </span>
                   </div>
-                  <Documentos docs={d.documentos} />
+                  <Documentos docs={d.documentos} derechos={parametros.derechos_explotacion_pb?.texto ?? "14 %"} />
                 </section>
                 <section className="px-bloque" aria-labelledby="a5-datos">
                   <h3 className="cl-cuerpo-fuerte" id="a5-datos">
@@ -387,6 +389,8 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                         <span className="cl-mono">15</span> días hábiles desde el radicado
                       </dd>
                     </div>
+                    {d.plazoMinimo && <FilaPlazoMinimo plazo={d.plazoMinimo} />}
+                    {d.venta && <FilasVenta venta={d.venta} parametros={parametros} />}
                   </dl>
                 </section>
                 {ofrece("radicar") && !ofrece("radicar")?.bloqueo && (
@@ -482,6 +486,17 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                     </dl>
                   </section>
                 )}
+                {(d.venta || d.plazoMinimo) && (
+                  <section className="px-bloque" aria-labelledby="a5-venta">
+                    <h3 className="cl-cuerpo-fuerte" id="a5-venta">
+                      Venta y plazos
+                    </h3>
+                    <dl className="cl-datos">
+                      {d.plazoMinimo && <FilaPlazoMinimo plazo={d.plazoMinimo} />}
+                      {d.venta && <FilasVenta venta={d.venta} parametros={parametros} />}
+                    </dl>
+                  </section>
+                )}
                 <section className="px-bloque" aria-labelledby="a5-tramite">
                   <h3 className="cl-cuerpo-fuerte" id="a5-tramite">
                     Trámite
@@ -492,7 +507,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                   <h3 className="cl-cuerpo-fuerte" id="a5-docs">
                     Documentos enviados
                   </h3>
-                  <Documentos docs={d.documentos} />
+                  <Documentos docs={d.documentos} derechos={parametros.derechos_explotacion_pb?.texto ?? "14 %"} />
                 </section>
               </>
             )}

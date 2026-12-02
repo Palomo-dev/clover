@@ -152,6 +152,15 @@ PLAN: list[tuple[str, str, str, str]] = [
     ("Notificaciones", "POST", "/usuarios/yo/dispositivos", "Registrar el token push"),
     ("Notificaciones", "DELETE", "/usuarios/yo/dispositivos/{token}", "Quitar el token push"),
     ("C16", "DELETE", "/usuarios/yo", "Eliminar la cuenta"),
+    # Registro del jugador (Coljuegos 2025 §3.3.2.1) y municipios DIVIPOLA
+    ("C5", "GET", "/municipios", "Buscar municipios DIVIPOLA (DANE)"),
+    ("C5", "GET", "/municipios/departamentos", "Departamentos DIVIPOLA"),
+    ("C5", "GET", "/municipios/ubicacion", "Municipio de una latitud y longitud"),
+    ("C5", "GET", "/municipios/{codigo}", "Un municipio por código DANE"),
+    ("C5", "GET", "/cuenta/jugador", "Mi registro de jugador"),
+    ("C5", "PUT", "/cuenta/jugador", "Guardar y confirmar mis datos de jugador"),
+    ("C5", "POST", "/cuenta/jugador/lecturas", "Leer el documento (escaneo)"),
+    ("C5", "POST", "/cuenta/jugador/confirmacion", "Confirmar que mis datos siguen iguales (12 meses)"),
 ]
 
 CONVENCIONES = """## Convenciones del contrato
@@ -187,6 +196,16 @@ def main() -> None:
     (DESTINO / "openapi.json").write_text(json.dumps(esquema, ensure_ascii=False, indent=2), encoding="utf-8")
 
     implementadas = {(m.upper(), ruta) for ruta, ops in esquema["paths"].items() for m in ops}
+    # Los WebSocket no salen en OpenAPI: se cuentan como «WS» desde los routers de los módulos activos.
+    from fastapi.routing import APIWebSocketRoute
+
+    implementadas |= {
+        ("WS", r.path)
+        for m in extensiones.activos()
+        for router in m.routers
+        for r in router.routes
+        if isinstance(r, APIWebSocketRoute)
+    }
     listos = sum(1 for _, m, r, _ in PLAN if (m, r) in implementadas)
     lineas = [
         "# Contrato de la API de Clover · estado",

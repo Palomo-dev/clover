@@ -15,7 +15,7 @@
  *   `solo_lectura`.
  */
 import type {
-  ClavePersona, EventoHistorial, FechaHora, IdRifa, IdUsuario, Pagina, Pendientes,
+  ClavePersona, EventoHistorial, FechaHora, Festivo, IdRifa, IdUsuario, Pagina, Parametros, Pendientes,
   Persona, Resultado, Rifa, Sesion, Usuario,
 } from "./tipos/comun";
 import type { RepositorioOperacion } from "./tipos/operacion";
@@ -69,13 +69,19 @@ export interface RepositorioComun {
   sesion(token: string): Promise<Sesion | null>;
   /**
    * Por qué ya no sirve una sesión que antes servía: «inactividad» si el servidor la
-   * cerró por falta de actividad (A1 lo avisa con /ingreso?motivo=inactividad); null si
-   * no se sabe o si la sesión sigue viva.
+   * cerró por falta de actividad (A1 lo avisa con /ingreso?motivo=inactividad);
+   * «reemplazada» si la misma persona abrió el panel en otro dispositivo (Coljuegos A-06,
+   * `401 SESION_REEMPLAZADA`; A1 lo avisa con /ingreso?motivo=reemplazada); null si no se
+   * sabe o si la sesión sigue viva.
    */
-  motivoCierre(token: string): Promise<"inactividad" | null>;
+  motivoCierre(token: string): Promise<"inactividad" | "reemplazada" | null>;
   salir(token: string): Promise<void>;
 
   equipo(): Promise<Persona[]>;
+  /** Plazos, porcentajes y reglas vigentes (`GET /parametros`). */
+  parametros(): Promise<Parametros>;
+  /** Festivos de Colombia para contar días hábiles (`GET /calendario/festivos`). */
+  festivos(): Promise<Festivo[]>;
   pendientes(): Promise<Pendientes>;
   rifa(id: IdRifa): Promise<Rifa | null>;
   usuario(id: IdUsuario): Promise<Usuario | null>;

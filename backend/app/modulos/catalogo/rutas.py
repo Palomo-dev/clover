@@ -38,6 +38,9 @@ class InfoEntorno(BaseModel):
     hora_servidor: datetime
     reloj_desplazado: bool
     version: str
+    ingreso_celular: bool = Field(
+        default=True, description="false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular"
+    )
 
 
 @router.get("/salud", tags=["Plataforma"], summary="Comprobación de vida")
@@ -62,6 +65,7 @@ def entorno() -> InfoEntorno:
         hora_servidor=reloj.ahora_bogota(),
         reloj_desplazado=reloj.desplazamiento() != timedelta(0),
         version=VERSION,
+        ingreso_celular=s.ingreso_celular,
     )
 
 
@@ -382,6 +386,9 @@ def buzon(
     canal: str = Query("correo"),
     db: Session = Depends(obtener_db),
 ) -> list[MensajeBuzon]:
+    if obtener_settings().ensayo_en_internet:
+        # Con la API en internet el buzón no existe (segunda barrera; la primera es el middleware de main.py).
+        raise NoEncontrado()
     destino_n = normalizar_destino(canal, destino)
     filas = db.scalars(
         select(MensajeSimulado)

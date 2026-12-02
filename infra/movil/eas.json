@@ -1,0 +1,41 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "22.14.0",
+      "env": {
+        "EXPO_PUBLIC_DATOS": "api",
+        "EXPO_PUBLIC_ENTORNO": "ensayo",
+        "EXPO_PUBLIC_API_URL": "https://api.DOMINIO"
+      }
+    },
+    "desarrollo": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_API_URL": "http://10.0.2.2:8000" }
+    },
+    "piloto": {
+      "extends": "base",
+      "channel": "piloto",
+      "autoIncrement": true,
+      "ios": { "resourceClass": "m-medium" },
+      "android": { "buildType": "app-bundle" }
+    }
+  },
+  "submit": {
+    "piloto": {
+      "ios": {
+        "ascAppId": "PENDIENTE_ID_DE_LA_APP_EN_APP_STORE_CONNECT",
+        "appleTeamId": "PENDIENTE_TEAM_ID"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
+  }
+}

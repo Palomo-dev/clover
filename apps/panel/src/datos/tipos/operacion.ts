@@ -33,7 +33,78 @@ export type RazonBloqueoOperacion =
   | "faltan_fuentes"
   | "fuera_de_horario"
   | "faltan_documentos"
-  | "lo_decide_otra_persona";
+  | "lo_decide_otra_persona"
+  /** A-16: el sorteo no da los días mínimos desde la solicitud o la radicación. */
+  | "plazo_minimo_sorteo";
+
+// ───────────────────────────── Coljuegos (bloque a de docs/coljuegos/PLAN.md) ─────────────────────────────
+
+/**
+ * A-01 y A-15: cuándo se vende una rifa. La venta empieza sola en la última de dos fechas
+ * (la pedida por el rifador, `fecha_inicio_venta`, y el cargue del acto administrativo) y
+ * cierra el día hábil anterior al sorteo, a la hora del sorteo (`cierreDeVentas`). El día
+ * del sorteo no se vende.
+ */
+export interface CalendarioVenta {
+  /** `fecha_inicio_venta`, registrada por el rifador. */
+  inicioPedido: FechaHora;
+  /** Cargue del acto administrativo (la autorización); vacío mientras no llegue. */
+  acto?: FechaHora;
+  /** La última de las dos; vacío mientras falte el acto. */
+  inicio?: FechaHora;
+  /** Día hábil anterior al sorteo, a la hora del sorteo. */
+  cierre: FechaHora;
+}
+
+/** A-16: «sorteo ≥ solicitud (o radicación) + días mínimos» (`dias_minimos_sorteo`). */
+export interface PlazoMinimoSorteo {
+  /** Fecha de la solicitud: el envío a revisión en A4; la radicación (o hoy, si aún no se radica) en A5. */
+  solicitud: FechaHora;
+  /** «solicitud» o «radicacion»: de dónde se cuenta. */
+  desde: "solicitud" | "radicacion";
+  sorteo: FechaHora;
+  dias: number;
+  minimo: number;
+  cumple: boolean;
+}
+
+/**
+ * A-10: estado de cada número de la rifa con el vocabulario de la norma (RQ-100).
+ * Códigos de Coljuegos: A, D, R, V, N y G.
+ */
+export type EstadoNumero = "autorizado" | "disponible" | "reservado" | "vendido" | "no_vendido" | "ganador";
+
+export const ESTADOS_NUMERO: { estado: EstadoNumero; codigo: "A" | "D" | "R" | "V" | "N" | "G"; texto: string }[] = [
+  { estado: "autorizado", codigo: "A", texto: "Autorizada" },
+  { estado: "disponible", codigo: "D", texto: "Disponible" },
+  { estado: "reservado", codigo: "R", texto: "Reservada" },
+  { estado: "vendido", codigo: "V", texto: "Vendida" },
+  { estado: "no_vendido", codigo: "N", texto: "No vendida" },
+  { estado: "ganador", codigo: "G", texto: "Ganadora" },
+];
+
+/** Cuántos números hay en cada estado (A4 y A6). Vacío en A4 mientras la rifa no está autorizada. */
+export type ConteoNumeros = Partial<Record<EstadoNumero, number>>;
+
+/** A-22: reporte de boletería al cierre de ventas (números con todas sus cifras). */
+export interface ReporteBoleteria {
+  generado: FechaHora;
+  vendidas: string[];
+  noVendidas: string[];
+  anuladas: string[];
+  /** Ruta del PDF, si la API lo ofrece; con datos de ejemplo solo hay CSV. */
+  pdf?: string;
+}
+
+/** A-20: trámite `solicitar_reprogramacion` ante el operador cuando el ganador no se vendió. */
+export interface Reprogramacion {
+  solicitada: Aprobacion;
+  /** Nueva fecha de sorteo pedida al operador. */
+  nuevaFecha: FechaHora;
+  loteria: Loteria;
+  /** Respuesta del operador; vacía mientras espera. */
+  respuesta?: { tipo: "aprobada" | "negada"; cuando: FechaHora; detalle?: string };
+}
 
 /**
  * Bloqueo de una acción para la persona de la sesión. `texto` es la frase que se
@@ -442,6 +513,8 @@ export interface DetalleRevision extends FilaRevision {
     sorteo: FechaHora;
     tamano: ReglaTamano;
     creada: FechaHora;
+    /** A-01 y A-15: sin acto todavía (la rifa está en revisión). */
+    venta?: CalendarioVenta;
   };
   premioDetalle: {
     /** Rótulos de los marcadores: «Foto 1 de 3 · caja sellada». */
@@ -503,7 +576,7 @@ export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
   { codigo: "serial_no_coincide", texto: "El serial no coincide con la factura o las fotos" },
   { codigo: "poliza_no_cubre", texto: "La póliza no cubre el valor del premio" },
   { codigo: "poliza_vence", texto: "La póliza vence antes de la entrega del premio" },
-  { codigo: "sorteo_30_dias", texto: "La fecha del sorteo está a 30 días o menos" },
+  { codigo: "sorteo_30_dias", texto: "El sorteo no da los días mínimos desde la solicitud" },
   { codigo: "faltan_derechos", texto: "Faltan los derechos del 14 % o no están conciliados" },
   { codigo: "fotos_insuficientes", texto: "Las fotos o la descripción del premio no alcanzan" },
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
@@ -681,6 +754,10 @@ export interface DetalleTramite extends FilaTramite {
   sugerencia?: Sugerencia;
   /** Lo registrado al cerrar el trámite. */
   registro?: Aprobacion & { respuesta: RespuestaARegistrar };
+  /** A-01 y A-15: el acto es el cargue de la autorización registrada. */
+  venta?: CalendarioVenta;
+  /** A-16: si no se cumple, radicar queda bloqueado (`plazo_minimo_sorteo`). */
+  plazoMinimo?: PlazoMinimoSorteo;
   historial: EventoDetalle[];
   acciones: AccionOfrecida<AccionTramite>[];
 }
@@ -739,6 +816,8 @@ export type FaltaSorteo =
   | { tipo: "capturar_fuentes"; faltan: (1 | 2)[] }
   | { tipo: "confirmar"; antes: FechaHora }
   | { tipo: "correccion"; aprobacion: 1 | 2 }
+  /** A-20: el número ganador no se vendió: «Próximo a reprogramar». */
+  | { tipo: "reprogramar"; respuesta: "esperando" | "aprobada" | "negada" }
   | { tipo: "nada" };
 
 export interface FilaSorteo {
@@ -823,6 +902,8 @@ export interface BoletoGanador {
   valor?: Pesos;
   /** false → «Ganadora por confirmar»; true → «Ganador». */
   confirmado: boolean;
+  /** A-20: false si el número no se vendió (la rifa queda «Próxima a reprogramar» al confirmar). */
+  vendido?: boolean;
 }
 
 /** «Separación de funciones»: quién aprobó, quién capturó y quién puede confirmar. */
@@ -882,6 +963,14 @@ export interface DetalleSorteo extends FilaSorteo {
   separacion: SeparacionSorteo;
   correccion?: CorreccionResultado;
   pedidoNuevaCaptura?: Aprobacion & { fuente: 1 | 2; nota: string };
+  /** A-01 y A-15. */
+  venta?: CalendarioVenta;
+  /** A-10. */
+  numeros?: ConteoNumeros;
+  /** A-22: existe desde el cierre de ventas. */
+  boleteria?: ReporteBoleteria;
+  /** A-20: solo si el ganador no se vendió. */
+  reprogramacion?: Reprogramacion;
   historial: EventoDetalle[];
   acciones: AccionOfrecida<AccionSorteo>[];
 }
@@ -916,6 +1005,196 @@ export const MOTIVOS_RECHAZO_CORRECCION: OpcionMotivo[] = [
   { codigo: "numero_no_coincide", texto: "El número capturado no coincide con la evidencia" },
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
 ];
+
+// ───────────────────────────── TA1 · Sorteo con número aleatorio · TA2 · Transmisión ─────────────────────────────
+
+/**
+ * Tipo de sorteo de una rifa (docs/coljuegos/PLAN-transparencia.md §2). Con `numero_aleatorio`
+ * el número lo pide el SISTEMA a la hora autorizada (nunca una persona) a un servicio de azar
+ * verificable; el ganador son las últimas cifras del número (`cifrasDe(boletos)`).
+ */
+export type TipoSorteo = "loteria" | "numero_aleatorio";
+
+/**
+ * Momento del sorteo con número aleatorio:
+ * - `por_armar`: nadie lo ha armado (TA1a sin persona 1);
+ * - `armado_1`: lo armó la persona 1, falta la 2 (TA1a);
+ * - `armado`: armado por las dos (TA1b); a la hora, el sistema envía la solicitud;
+ * - `esperando`: solicitud enviada, sin respuesta todavía (TA1c);
+ * - `resultado`: llegó el número con su prueba; falta o está el acta (TA1d);
+ * - `falla`: sin respuesta en el tiempo máximo (TA1e);
+ * - `suspendido`: se suspendió con doble control y se pidió reprogramar;
+ * - `detenido`: se detuvo antes de la hora con doble control.
+ */
+export type MomentoSorteoAleatorio = "por_armar" | "armado_1" | "armado" | "esperando" | "resultado" | "falla" | "suspendido" | "detenido";
+
+/** Fila de «Revisión antes de armar». Si alguna no está en orden, el sorteo no se arma. */
+export interface RevisionArmado {
+  codigo: "ventas" | "boleteria" | "lista" | "contrato" | "saldo" | "transmision" | "reloj";
+  que: string;
+  enOrden: boolean;
+  detalle: string;
+}
+
+/** Solicitud del número en la cadena de bloques (la envía el sistema). */
+export interface SolicitudAzar {
+  transaccion: string;
+  enviada: FechaHora;
+  bloque?: string;
+  confirmaciones: number;
+  confirmacionesRequeridas?: number;
+  contrato: string;
+  servicio: string;
+  /** Enlace al explorador de bloques. */
+  explorador: string;
+  /** Segundos de espera antes de abrir el procedimiento de falla. */
+  tiempoMaximoSegundos: number;
+}
+
+/** Respuesta del servicio de azar con la prueba verificada por el contrato. */
+export interface RespuestaAzar {
+  /** Número completo (decenas de cifras). */
+  numero: string;
+  transaccion: string;
+  llego: FechaHora;
+  pruebaVerificada: boolean;
+}
+
+export interface GanadorAleatorio {
+  /** Últimas `cifras` del número, con ceros a la izquierda. */
+  numero: string;
+  cifras: number;
+  vendido: boolean;
+  /** «Ana P.»: nombre corto público; vacío si no se vendió. */
+  comprador?: string;
+  marcado: FechaHora;
+}
+
+/** Opción del procedimiento de falla. «Reenviar la misma solicitud» es pregunta abierta (D-xx): no se ofrece. */
+export type OpcionFalla = "seguir_esperando" | "suspender_reprogramar";
+
+export interface DecisionFalla {
+  opcion: OpcionFalla;
+  motivo: Motivo;
+  primera: Aprobacion;
+  segunda?: Aprobacion;
+  /** Hasta cuándo se espera con «Seguir esperando». */
+  hasta?: FechaHora;
+}
+
+export type AccionSorteoAleatorio = "armar" | "aprobar_armado" | "detener" | "firmar_acta" | "proponer_falla" | "aprobar_falla";
+
+/** TA1 · detalle de un sorteo con número aleatorio. No hay acción para pedir, repetir ni elegir un número. */
+export interface SorteoAleatorio {
+  id: IdRifa;
+  nombre: string;
+  rifador: string;
+  autorizacion: string;
+  sorteo: FechaHora;
+  boletos: CantidadBoletos;
+  vendidos: number;
+  /** Cifras del ganador (`cifrasDe(boletos)`). */
+  cifras: number;
+  momento: MomentoSorteoAleatorio;
+  /** Límite para armar (5 minutos antes del sorteo). */
+  limiteArmado: FechaHora;
+  revision: RevisionArmado[];
+  listaSellada: { boletos: number; huella: string };
+  armo?: Aprobacion;
+  aprobo?: Aprobacion;
+  /** Quién aprobó la rifa en A4: no arma ni firma. */
+  aproboLaRifa: Aprobacion;
+  /** Personas que pueden ser la persona 2 (tienen `sorteos.armar`, no armaron ni aprobaron la rifa). */
+  puedenAprobar: ClavePersona[];
+  solicitud?: SolicitudAzar;
+  respuesta?: RespuestaAzar;
+  ganador?: GanadorAleatorio;
+  publicaciones: { donde: string; hora: FechaHora }[];
+  acta: { firmas: Aprobacion[]; requeridas: 2 };
+  falla?: {
+    desde: FechaHora;
+    yaPaso: { que: string; hora?: FechaHora; texto?: string }[];
+    decision?: DecisionFalla;
+  };
+  detencion?: { motivo: Motivo; primera: Aprobacion; segunda?: Aprobacion };
+  /** Monitor de la transmisión (lo que ven los compradores). */
+  transmision: { alAire: boolean; conectados?: number; senalesTexto: string; empieza: FechaHora };
+  pasos: PasoLineaTiempo[];
+  historial: EventoDetalle[];
+  acciones: AccionOfrecida<AccionSorteoAleatorio>[];
+}
+
+/** Fila corta para llegar a TA1 desde A6. */
+export interface FilaSorteoAleatorio {
+  id: IdRifa;
+  nombre: string;
+  sorteo: FechaHora;
+  momento: MomentoSorteoAleatorio;
+}
+
+export type EstadoSenal = "al_aire" | "en_espera" | "caida" | "lista";
+
+export interface SenalTransmision {
+  tipo: "principal" | "alterna";
+  nombre: string;
+  detalle: string;
+  estado: EstadoSenal;
+}
+
+/** Momento de la transmisión: prueba en el canal alterno, en vivo, o en vivo por la alterna. */
+export type MomentoTransmision = "prueba" | "en_vivo" | "alterna";
+
+export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_aviso" | "guardar_prueba";
+
+/** TA2 · transmisión del sorteo. Desde aquí no se puede escribir un número. */
+export interface Transmision {
+  id: IdRifa;
+  nombre: string;
+  autorizacion: string;
+  sorteo: FechaHora;
+  momento: MomentoTransmision;
+  alAireDesde?: FechaHora;
+  senales: SenalTransmision[];
+  datos: { audioVideo: string; retraso: string; portada: string; grabacion: string };
+  destinos: { destino: string; estado: "al_aire" | "caido" | "privado"; ahora: number }[];
+  audiencia: {
+    conectados: number;
+    unicos: number;
+    pico: number;
+    dispositivos: { nombre: string; porcentaje: number }[];
+    ubicaciones: { nombre: string; porcentaje: number }[];
+  };
+  /** Lo que muestra el monitor: «Esperando el número», el número recibido o la portada. */
+  monitor: { rotulo: string; texto: string; numero?: string };
+  fallas: { hora: FechaHora; que: string }[];
+  prueba?: {
+    cuando: FechaHora;
+    lista: { codigo: string; texto: string; ok: boolean }[];
+    notas?: string;
+    guardada?: Aprobacion;
+  };
+  acciones: AccionOfrecida<AccionTransmision>[];
+}
+
+export const MOTIVOS_FALLA_SORTEO: OpcionMotivo[] = [
+  { codigo: "sin_respuesta_red", texto: "Sin respuesta: red congestionada" },
+  { codigo: "servicio_caido", texto: "El servicio de azar reporta un incidente" },
+  { codigo: "saldo", texto: "La suscripción no tiene saldo" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+export const MOTIVOS_DETENER_SORTEO: OpcionMotivo[] = [
+  { codigo: "orden_autoridad", texto: "Orden de la autoridad" },
+  { codigo: "lista_con_error", texto: "La lista de vendidos tiene un error" },
+  { codigo: "transmision", texto: "No hay transmisión posible" },
+  { codigo: "otro", texto: "Otro motivo (descríbelo)" },
+];
+
+/** Lo que se guarda de la prueba del canal alterno (TA2c). */
+export interface DatosPruebaTransmision {
+  ok: string[];
+  notas: string;
+}
 
 // ───────────────────────────── Repositorio del grupo ─────────────────────────────
 
@@ -990,4 +1269,25 @@ export interface RepositorioOperacion {
     opciones: { nota: string; revisoEvidencias: boolean },
   ): Promise<Resultado<DobleAprobacion>>;
   rechazarCorreccionResultado(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<DobleAprobacion>>;
+
+  // TA1 · Sorteo con número aleatorio (sorteos.armar · sorteos.firmar_acta). Nadie pide, repite ni elige el número.
+  sorteosAleatorios(token: string): Promise<FilaSorteoAleatorio[]>;
+  detalleSorteoAleatorio(token: string, id: IdRifa): Promise<SorteoAleatorio | null>;
+  /** Persona 1: revisó la lista y arma. */
+  armarSorteo(token: string, id: IdRifa): Promise<Resultado<SorteoAleatorio>>;
+  /** Persona 2: otra persona, que no armó ni aprobó la rifa. */
+  aprobarArmado(token: string, id: IdRifa): Promise<Resultado<SorteoAleatorio>>;
+  /** Detener antes de la hora: dos personas y un motivo (la primera propone, la segunda confirma). */
+  detenerSorteo(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<SorteoAleatorio>>;
+  /** Firma del acta; dos firmas distintas, con la casilla «Vi el sorteo…». */
+  firmarActa(token: string, id: IdRifa, opciones: { vioElSorteo: boolean }): Promise<Resultado<SorteoAleatorio>>;
+  /** Procedimiento de falla (TA1e): propone la persona 1 con motivo; la persona 2 confirma. */
+  proponerFalla(token: string, id: IdRifa, opcion: OpcionFalla, motivo: Motivo): Promise<Resultado<SorteoAleatorio>>;
+  aprobarFalla(token: string, id: IdRifa): Promise<Resultado<SorteoAleatorio>>;
+
+  // TA2 · Transmisión (transmision.ver · transmision.operar)
+  transmision(token: string, id: IdRifa): Promise<Transmision | null>;
+  pasarSenalAlterna(token: string, id: IdRifa): Promise<Resultado<Transmision>>;
+  mostrarAvisoEnPantalla(token: string, id: IdRifa, texto: string): Promise<Resultado<Transmision>>;
+  guardarPruebaTransmision(token: string, id: IdRifa, datos: DatosPruebaTransmision): Promise<Resultado<Transmision>>;
 }

@@ -15,6 +15,9 @@ subir(db, usuario, proposito, nombre, origen, tamano) -> Archivo
     real (firma mágica), calcula SHA-256, lo guarda en el almacén con nombre del servidor y deja bitácora.
 obtener_visible(db, usuario, referencia) -> Archivo           (404 si no existe o no lo puede ver)
 abrir_contenido(db, usuario, referencia) -> (Archivo, flujo)   (bitácora si quien descarga no es el dueño)
+abrir_publico(db, referencia, propositos=None) -> (Archivo, flujo)
+    Para contenido que quien llama ya decidió que es público (videos y fotos de la capa social). Sin permisos;
+    nunca abre archivos sensibles ni de identidad; con `propositos`, solo esos. No hace commit.
 eliminar(db, usuario, referencia) -> None                      (solo el dueño; 409 si ya está en uso)
 
 Quién ve un archivo: su dueño; o alguien del panel con un rol que no sea de solo lectura; los de identidad
@@ -250,6 +253,22 @@ def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Arc
             flujo.close()
             raise
     return archivo, flujo
+
+
+def abrir_publico(
+    db: Session, referencia: str, propositos: set[str] | frozenset[str] | None = None
+) -> tuple[Archivo, BinaryIO]:
+    """Contenido de un archivo que quien llama YA decidió mostrar al público (video publicado, foto visible…).
+
+    Sin permisos de usuario ni bitácora: la decisión es de quien llama. Aun así, nunca abre un archivo sensible
+    ni de identidad, y si se pasan `propositos`, solo uno de esos (404 igual que si no existiera). No hace commit.
+    """
+    archivo = _vigente(db, referencia)
+    if archivo.sensible or archivo.proposito == PropositoArchivo.IDENTIDAD:
+        raise NoEncontrado(_NO_ENCONTRADO)
+    if propositos is not None and archivo.proposito not in propositos:
+        raise NoEncontrado(_NO_ENCONTRADO)
+    return archivo, almacen_actual().abrir(archivo.ruta_interna)
 
 
 def en_uso(db: Session, referencia: str) -> bool:

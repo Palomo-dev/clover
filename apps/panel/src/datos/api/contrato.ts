@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 226 · Rutas: 114
+ * Esquemas: 268 · Rutas: 180
  */
 
 export interface AccionesSalida {
@@ -48,6 +48,35 @@ export interface AccionTramiteSalida {
   tramite?: FilaTramite | null;
 }
 
+export interface Aceptacion {
+  /** Solo la ve el rifador, para esta entrega */
+  direccion?: string | null;
+}
+
+export interface AceptarConsentimiento {
+  correo: string;
+  version: string;
+  canal: "web_compradores" | "web_rifadores" | "movil_compradores" | "movil_rifadores" | "panel";
+}
+
+export interface ActaEntrada {
+  /** ISO con zona; por omisión, ahora */
+  entregado_en?: string | null;
+  lugar?: string | null;
+  serial?: string | null;
+  foto_premio_ref?: string | null;
+  foto_con_ganador_ref?: string | null;
+  tarjeta_propiedad_ref?: string | null;
+  autoriza_fotos?: boolean;
+  autoriza_publicar?: boolean;
+  firma_entrega_ref?: string | null;
+  firma_entrega_en?: string | null;
+  firma_recibe_ref?: string | null;
+  firma_recibe_en?: string | null;
+  declaracion_rifador_aceptada?: boolean;
+  cedula_vista_en_persona?: boolean;
+}
+
 export interface ActorEvento {
   id: string;
   codigo: string | null;
@@ -73,6 +102,40 @@ export interface app__modulos__catalogo__rutas__LoteriaSalida {
   primera_fecha_posible: string;
 }
 
+/** DecisionVerificacion */
+export interface app__modulos__dinero_entrega__rutas__DecisionVerificacion {
+  decision: "aprobar" | "rechazar";
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  nota?: string | null;
+}
+
+/**
+ * A3 · Aprobar o rechazar.
+ *
+ * - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
+ *   `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
+ *   5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
+ * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
+ *   queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
+ * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
+ *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ */
+export interface app__modulos__rifadores__esquemas__DecisionVerificacion {
+  decision: "aprobar" | "rechazar";
+  motivo_codigo?: string | null;
+  /** Primera ronda: nota del panel */
+  motivo?: string | null;
+  /** Nota interna: el rifador no la ve */
+  motivo_detalle?: string | null;
+  /** Por defecto true */
+  permitir_nuevo_intento?: boolean | null;
+  /** Al aprobar: por qué apruebas */
+  nota?: string | null;
+  /** Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona» */
+  confirma_revision?: boolean | null;
+}
+
 /** LoteriaSalida */
 export interface app__modulos__rifas__esquemas__LoteriaSalida {
   codigo: string;
@@ -85,6 +148,15 @@ export interface AprobacionCorreccion {
   nota?: string | null;
   /** Si llega en false, no se aprueba */
   reviso_evidencias?: boolean | null;
+}
+
+export interface AprobacionDinero {
+  /** «Revisé el desglose y la cuenta de destino.» (desembolsos) */
+  revisado?: boolean;
+  /** Obligatorio sobre el umbral (lista aprobar_desembolso) */
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  nota?: string | null;
 }
 
 /** Doble aprobación (`DobleAprobacion` del panel). `puedes_*` y `razon` son para quien consulta. */
@@ -192,6 +264,13 @@ export interface CambiosCuenta {
   intereses?: string[] | null;
 }
 
+export interface CampoLeidoSalida {
+  campo: string;
+  valor: string | null;
+  confianza: number;
+  fuente: "codigo_barras" | "zona_lectura_mecanica" | "texto_impreso" | "no_leido";
+}
+
 /** Captura reemplazada (por una nueva captura o por una corrección), tomada de la bitácora. */
 export interface CapturaAnterior {
   fuente: number;
@@ -255,6 +334,13 @@ export interface CategoriaSalida {
   referencia: string;
 }
 
+export interface Cierre {
+  /** «Revisé el acta, la declaración juramentada y la foto.» */
+  revisado: boolean;
+  /** Casillas de la lista de revisión */
+  revision?: Record<string, boolean>;
+}
+
 export interface CierreRifador {
   ventas_cerradas_en: string;
   emitidos: number;
@@ -311,6 +397,27 @@ export interface ConfirmacionContacto {
   codigo: string;
 }
 
+export interface Consentimiento {
+  version: string;
+  titulo: string;
+  texto: string;
+  /** true mientras el texto sea el borrador provisional */
+  pendiente_de_abogado: boolean;
+}
+
+export interface ConsentimientoDeCuenta {
+  version: string;
+  canal: string;
+  aceptado_en: string;
+  retirado_en: string | null;
+  vigente: boolean;
+}
+
+export interface ConsentimientoRegistrado {
+  registrado: boolean;
+  version: string;
+}
+
 export interface Conteos {
   emitidos: number;
   disponibles: number;
@@ -345,6 +452,20 @@ export interface ConteosSalida {
   porcentaje_vendido: number;
 }
 
+export interface ContracargoSimulado {
+  pago_referencia: string;
+  monto?: number | null;
+  numero?: number | null;
+  motivo?: string;
+  referencia_contracargo?: string | null;
+}
+
+export interface Contrapropuesta {
+  fecha: string;
+  franja: string;
+  comentario?: string | null;
+}
+
 /** Último pedido de corrección del sorteo (doble aprobación «sorteo.corregir»). */
 export interface CorreccionResumen {
   id: string;
@@ -354,6 +475,16 @@ export interface CorreccionResumen {
   pedida_en: string;
   motivo_codigo: string;
   motivo_detalle: string;
+}
+
+export interface CorreoPedido {
+  correo: string;
+}
+
+export interface CorteSimulado {
+  fecha?: string | null;
+  /** Referencias de pago que la pasarela cobró dos veces */
+  duplicados?: string[];
 }
 
 export interface CuentaBancariaRespuesta {
@@ -457,6 +588,60 @@ export interface DatosComprador {
   autoriza_datos: boolean;
 }
 
+/** Lo que la persona confirma. Todo lo que no venga se conserva como estaba. */
+export interface DatosJugadorEntrada {
+  tipo_documento?: "cc" | "ce" | "ppt" | "pasaporte" | null;
+  numero_documento?: string | null;
+  primer_nombre?: string | null;
+  segundo_nombre?: string | null;
+  primer_apellido?: string | null;
+  segundo_apellido?: string | null;
+  genero?: "femenino" | "masculino" | "otro" | null;
+  fecha_nacimiento?: string | null;
+  /** Código DANE */
+  nacimiento_municipio?: string | null;
+  /** Solo si nació fuera de Colombia */
+  nacimiento_pais?: string | null;
+  expedicion_fecha?: string | null;
+  expedicion_municipio?: string | null;
+  expedicion_pais?: string | null;
+  /** Cédula de extranjería y PPT */
+  vencimiento_documento?: string | null;
+  /** Por omisión, el de la cuenta */
+  correo?: string | null;
+  celular?: string | null;
+  /** Donde vive (código DANE) */
+  municipio?: string | null;
+  /** La de POST /cuenta/jugador/lecturas, si escaneó */
+  lectura_id?: string | null;
+  /** Campos que Clover propuso y la persona aceptó (p. ej. «municipio») */
+  confirmados?: string[];
+}
+
+export interface DatosJugadorSalida {
+  tipo_documento?: string | null;
+  /** Solo los últimos 4 dígitos */
+  numero_documento?: string | null;
+  primer_nombre?: string | null;
+  segundo_nombre?: string | null;
+  primer_apellido?: string | null;
+  segundo_apellido?: string | null;
+  genero?: string | null;
+  fecha_nacimiento?: string | null;
+  nacimiento_municipio?: string | null;
+  nacimiento_municipio_nombre?: string | null;
+  nacimiento_pais?: string | null;
+  expedicion_fecha?: string | null;
+  expedicion_municipio?: string | null;
+  expedicion_municipio_nombre?: string | null;
+  expedicion_pais?: string | null;
+  vencimiento_documento?: string | null;
+  correo?: string | null;
+  celular?: string | null;
+  municipio?: string | null;
+  municipio_nombre?: string | null;
+}
+
 /**
  * A4 · Aprobar, devolver o rechazar. El motivo es obligatorio al devolver o rechazar.
  *
@@ -481,30 +666,15 @@ export interface DecisionRespuesta {
   verificacion: VerificacionPanel;
 }
 
-/**
- * A3 · Aprobar o rechazar.
- *
- * - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
- *   `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
- *   5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
- * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
- *   queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
- * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
- *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
- */
-export interface DecisionVerificacion {
-  decision: "aprobar" | "rechazar";
-  motivo_codigo?: string | null;
-  /** Primera ronda: nota del panel */
-  motivo?: string | null;
-  /** Nota interna: el rifador no la ve */
-  motivo_detalle?: string | null;
-  /** Por defecto true */
-  permitir_nuevo_intento?: boolean | null;
-  /** Al aprobar: por qué apruebas */
-  nota?: string | null;
-  /** Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona» */
-  confirma_revision?: boolean | null;
+export interface Declaracion {
+  /** Referencia ARC-… de la declaración firmada (PDF, JPG o PNG) */
+  archivo_ref: string;
+}
+
+export interface DepartamentoSalida {
+  codigo: string;
+  nombre: string;
+  municipios: number;
 }
 
 /** A5 · Desistir del trámite (lista `desistir`): la rifa vuelve a «devuelta». */
@@ -617,6 +787,19 @@ export interface DocumentoRifador {
 export interface DocumentosRespuesta {
   items: DocumentoRifador[];
   total: number;
+}
+
+export interface EnvioVerificacion {
+  /** Referencia ARC-… (propósito «identidad») */
+  cedula_frente_ref?: string | null;
+  cedula_reverso_ref?: string | null;
+  selfie_ref?: string | null;
+  /** Sin autorización: verificación en persona el día de la entrega */
+  biometria_autorizada: boolean;
+  /** Solo ensayo: respuesta del proveedor simulado */
+  escenario?: "aprobada" | "en_revision" | "rechazada" | "no_coincide" | null;
+  /** Solo ensayo: motivo del rechazo simulado */
+  motivo_codigo?: string | null;
 }
 
 /** Formato único de error. `codigo` es estable; ver docs/api/ERRORES.md. */
@@ -860,6 +1043,11 @@ export interface FiltrosExportacion {
   q?: string | null;
 }
 
+export interface FotosDocumento {
+  /** Referencias ARC-… de POST /archivos con proposito=documento_registro (frente y, si hay, reverso) */
+  archivos: string[];
+}
+
 export interface FuentePublica {
   fuente: number;
   nombre_fuente: string;
@@ -993,6 +1181,8 @@ export interface InfoEntorno {
   hora_servidor: string;
   reloj_desplazado: boolean;
   version: string;
+  /** false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular */
+  ingreso_celular?: boolean;
 }
 
 export interface IngresoPanel {
@@ -1030,6 +1220,29 @@ export interface InsigniaPublica {
   /** «Activa» o «Inactiva» */
   etiqueta: string;
   explicacion: string;
+}
+
+export interface Invitado {
+  correo: string;
+  nota: string | null;
+  invitado_en: string;
+  retirado_en: string | null;
+  tiene_cuenta: boolean;
+  consentimiento_vigente: boolean;
+}
+
+export interface LecturaCorte {
+  fecha?: string | null;
+}
+
+export interface LecturaSalida {
+  /** Mándalo como lectura_id al guardar: así quedan marcados los datos leídos */
+  id: string;
+  lector: string;
+  campos: CampoLeidoSalida[];
+  /** Las fotos y lo leído se borran a esta hora o al confirmar */
+  se_borra_en: string;
+  nota: string;
 }
 
 export interface LiquidacionSalida {
@@ -1097,6 +1310,11 @@ export interface MisBoletos {
   mensaje_filtro: string | null;
 }
 
+export interface Motivo {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface MotivoAprobacion {
   codigo: string;
   texto: string | null;
@@ -1120,10 +1338,28 @@ export interface MotivoSalida {
   detalle_opcional: boolean;
 }
 
+export interface MunicipioSalida {
+  /** Código DIVIPOLA del DANE (5 dígitos) */
+  codigo: string;
+  nombre: string;
+  departamento_codigo: string;
+  departamento: string;
+  /** Municipio, Área no municipalizada o Isla */
+  tipo: string;
+  /** Cabecera municipal */
+  latitud: number;
+  longitud: number;
+}
+
 export interface NuevaCapturaPedida {
   pedida_en: string;
   pedida_por: PersonaPanel | null;
   nota: string | null;
+}
+
+export interface NuevoInvitado {
+  correo: string;
+  nota?: string | null;
 }
 
 export interface NumeroConEstado {
@@ -1203,6 +1439,12 @@ export interface NumerosSalida {
   regla_40: Regla40Salida | null;
 }
 
+export interface OrigenCampo {
+  origen: "documento" | "confirmado" | "manual";
+  /** codigo_barras | zona_lectura_mecanica | texto_impreso | cuenta | propuesta */
+  fuente: string | null;
+}
+
 /** Pagina[AprobacionSalida] */
 export interface Pagina_AprobacionSalida_ {
   items: AprobacionSalida[];
@@ -1233,6 +1475,15 @@ export interface Pagina_FilaTramite_ {
 /** Pagina[HistorialFila] */
 export interface Pagina_HistorialFila_ {
   items: HistorialFila[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+/** Pagina[MunicipioSalida] */
+export interface Pagina_MunicipioSalida_ {
+  items: MunicipioSalida[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -1401,6 +1652,10 @@ export interface PasoSegunda {
   nota?: string | null;
 }
 
+export interface Pausa {
+  motivo: string;
+}
+
 export interface PedidoAprobacion {
   accion: string;
   objeto_id: string;
@@ -1414,6 +1669,16 @@ export interface PedidoCorreccion {
   motivo_codigo?: string | null;
   motivo_detalle?: string | null;
   fuentes: SolicitudCaptura[];
+}
+
+export interface PedidoDevolucion {
+  tipo: "boleto" | "compradores_rifa" | "pago_sin_boleto" | "pago_previo_rifador";
+  rifa_codigo?: string | null;
+  boletos?: string[];
+  pago_referencia?: string | null;
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+  caso?: string | null;
 }
 
 export interface PedidoExportacion {
@@ -1599,6 +1864,16 @@ export interface Progreso {
   texto: string;
 }
 
+export interface Propuesta {
+  fecha: string;
+  franja?: string | null;
+  hora?: string | null;
+  lugar: string;
+  quien_entrega: string;
+  telefono: string;
+  comentario?: string | null;
+}
+
 export interface QueCorregir {
   titulo: string;
   texto: string;
@@ -1641,6 +1916,28 @@ export interface RechazoSalida {
   motivo_codigo: string | null;
   motivo_texto: string | null;
   motivo_detalle: string | null;
+}
+
+export interface Recibido {
+  /** «Recibí el premio nuevo, en su empaque y en buen estado.» */
+  confirmo: boolean;
+}
+
+export interface RegistroJugador {
+  /** Todos los datos obligatorios están */
+  registrado: boolean;
+  datos: DatosJugadorSalida | null;
+  /** Por campo: de dónde salió el valor */
+  origenes: Record<string, OrigenCampo>;
+  faltan: string[];
+  /** Última confirmación de la persona */
+  confirmado_en: string | null;
+  /** Hasta cuándo vale (jugador_actualizacion_meses) */
+  vence_actualizacion: string | null;
+  requiere_actualizacion: boolean;
+  dias_para_actualizar: number | null;
+  correo_cuenta: string | null;
+  puede_comprar: boolean;
 }
 
 export interface Regla {
@@ -1711,6 +2008,19 @@ export interface ReservaCreada {
   creada_en?: string | null;
 }
 
+export interface ResolucionContracargo {
+  resultado: "ganado" | "perdido";
+}
+
+export interface ResolucionNoVendido {
+  opcion: "sortear_de_nuevo" | "devolver_a_compradores";
+  nota?: string | null;
+}
+
+export interface RespuestaContracargo {
+  evidencias: string[];
+}
+
 export interface RespuestaEstimada {
   etiqueta: string;
   en: string;
@@ -1742,6 +2052,12 @@ export interface RespuestaSimuladaEntrada {
   registrar?: boolean;
 }
 
+export interface ResultadoBanco {
+  resultado?: "pagada" | "devuelta";
+  motivo?: string | null;
+  evento_id?: string | null;
+}
+
 /** C7 (pagada), C8 (pago fallido o reserva vencida) o «Estamos confirmando tu pago». */
 export interface ResultadoCompra {
   tipo: "boletos_emitidos" | "confirmando_pago" | "reserva_activa" | "pago_fallido" | "reserva_vencida" | "reserva_cancelada";
@@ -1759,6 +2075,11 @@ export interface ResultadoCompra {
   cobro_texto?: string | null;
   reclamo?: string | null;
   accion?: string | null;
+}
+
+export interface ResultadoDevolucion {
+  resultado?: "hecha" | "fallida";
+  motivo?: string | null;
 }
 
 export interface ResultadoNotificacion {
@@ -1831,6 +2152,16 @@ export interface ResumenCompra {
   boton: string;
 }
 
+export interface ResumenEnvios {
+  dia: string;
+  tope_diario: number;
+  enviados_hoy: number;
+  omitidos_hoy: number;
+  fallidos_hoy: number;
+  pendientes: number;
+  notificador: string;
+}
+
 export interface ResumenRifa {
   codigo: string;
   nombre: string | null;
@@ -1869,6 +2200,11 @@ export interface ResumenSalida {
   puede_pagar: boolean;
   motivo_no_puede: string | null;
   aviso_pago: string | null;
+}
+
+export interface Retiro {
+  retirados: number;
+  mensaje: string;
 }
 
 /** Todo lo de una rifa para su rifador: pasos R7 a R12 y estado de la revisión (R13). */
@@ -2146,6 +2482,8 @@ export interface SolicitudIngreso {
 /** C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar». */
 export interface SolicitudPago {
   medio: string;
+  /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
+  ubicacion?: UbicacionCompra | null;
 }
 
 /** R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto. */
@@ -2175,6 +2513,8 @@ export interface SolicitudRegistro {
 export interface SolicitudReserva {
   numeros?: number[];
   al_azar?: number;
+  /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
+  ubicacion?: UbicacionCompra | null;
 }
 
 /**
@@ -2410,6 +2750,27 @@ export interface TramiteSalida {
   respondido_en: string | null;
 }
 
+/** Dónde está la persona al comprar (Coljuegos 2025 §3.3.2.1). La da el dispositivo (GPS o red). */
+export interface UbicacionCompra {
+  latitud: number;
+  longitud: number;
+  /** Radio de precisión en metros */
+  precision_m?: number | null;
+  /** Hora del dispositivo al tomarla, con zona */
+  capturada_en?: string | null;
+}
+
+export interface UbicacionSalida {
+  municipio: MunicipioSalida | null;
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura */
+  metodo: string;
+  /** null = no se puede asegurar con el método aproximado */
+  en_colombia: boolean | null;
+  /** Distancia a la cabecera (método aproximado) */
+  distancia_km: number | null;
+  aproximado: boolean;
+}
+
 /** Lo que el propio usuario ve de sí mismo. El documento sale enmascarado, nunca completo. */
 export interface UsuarioPublico {
   id: string;
@@ -2567,11 +2928,17 @@ export interface Esquemas {
   AccionPanelSalida: AccionPanelSalida;
   AccionSalida: AccionSalida;
   AccionTramiteSalida: AccionTramiteSalida;
+  Aceptacion: Aceptacion;
+  AceptarConsentimiento: AceptarConsentimiento;
+  ActaEntrada: ActaEntrada;
   ActorEvento: ActorEvento;
   AjusteReloj: AjusteReloj;
   app__modulos__catalogo__rutas__LoteriaSalida: app__modulos__catalogo__rutas__LoteriaSalida;
+  app__modulos__dinero_entrega__rutas__DecisionVerificacion: app__modulos__dinero_entrega__rutas__DecisionVerificacion;
+  app__modulos__rifadores__esquemas__DecisionVerificacion: app__modulos__rifadores__esquemas__DecisionVerificacion;
   app__modulos__rifas__esquemas__LoteriaSalida: app__modulos__rifas__esquemas__LoteriaSalida;
   AprobacionCorreccion: AprobacionCorreccion;
+  AprobacionDinero: AprobacionDinero;
   AprobacionSalida: AprobacionSalida;
   ArchivoSalida: ArchivoSalida;
   AvisoInicio: AvisoInicio;
@@ -2581,11 +2948,13 @@ export interface Esquemas {
   BoletoGanadorPanel: BoletoGanadorPanel;
   BusquedaNumero: BusquedaNumero;
   CambiosCuenta: CambiosCuenta;
+  CampoLeidoSalida: CampoLeidoSalida;
   CapturaAnterior: CapturaAnterior;
   CapturaSalida: CapturaSalida;
   CatalogoCategorias: CatalogoCategorias;
   CatalogoSalida: CatalogoSalida;
   CategoriaSalida: CategoriaSalida;
+  Cierre: Cierre;
   CierreRifador: CierreRifador;
   CierreSalida: CierreSalida;
   CodigoEnviado: CodigoEnviado;
@@ -2593,10 +2962,17 @@ export interface Esquemas {
   ConceptoSimulacion: ConceptoSimulacion;
   ConfirmacionCompra: ConfirmacionCompra;
   ConfirmacionContacto: ConfirmacionContacto;
+  Consentimiento: Consentimiento;
+  ConsentimientoDeCuenta: ConsentimientoDeCuenta;
+  ConsentimientoRegistrado: ConsentimientoRegistrado;
   Conteos: Conteos;
   ConteosEnVivo: ConteosEnVivo;
   ConteosSalida: ConteosSalida;
+  ContracargoSimulado: ContracargoSimulado;
+  Contrapropuesta: Contrapropuesta;
   CorreccionResumen: CorreccionResumen;
+  CorreoPedido: CorreoPedido;
+  CorteSimulado: CorteSimulado;
   CuentaBancariaRespuesta: CuentaBancariaRespuesta;
   CuentaDestino: CuentaDestino;
   CuentaEliminada: CuentaEliminada;
@@ -2605,9 +2981,12 @@ export interface Esquemas {
   CupoSalida: CupoSalida;
   DatoComprobante: DatoComprobante;
   DatosComprador: DatosComprador;
+  DatosJugadorEntrada: DatosJugadorEntrada;
+  DatosJugadorSalida: DatosJugadorSalida;
   DecisionEntrada: DecisionEntrada;
   DecisionRespuesta: DecisionRespuesta;
-  DecisionVerificacion: DecisionVerificacion;
+  Declaracion: Declaracion;
+  DepartamentoSalida: DepartamentoSalida;
   DesistimientoEntrada: DesistimientoEntrada;
   DetalleBoleto: DetalleBoleto;
   DetalleError: DetalleError;
@@ -2620,6 +2999,7 @@ export interface Esquemas {
   DobleAprobacion: DobleAprobacion;
   DocumentoRifador: DocumentoRifador;
   DocumentosRespuesta: DocumentosRespuesta;
+  EnvioVerificacion: EnvioVerificacion;
   ErrorRespuesta: ErrorRespuesta;
   EscenarioSalida: EscenarioSalida;
   EstadoBoleto: EstadoBoleto;
@@ -2640,6 +3020,7 @@ export interface Esquemas {
   FilaPago: FilaPago;
   FilaTramite: FilaTramite;
   FiltrosExportacion: FiltrosExportacion;
+  FotosDocumento: FotosDocumento;
   FuentePublica: FuentePublica;
   GanadorEntrega: GanadorEntrega;
   GanadorRifador: GanadorRifador;
@@ -2657,15 +3038,21 @@ export interface Esquemas {
   InicioRespuesta: InicioRespuesta;
   Insignia: Insignia;
   InsigniaPublica: InsigniaPublica;
+  Invitado: Invitado;
+  LecturaCorte: LecturaCorte;
+  LecturaSalida: LecturaSalida;
   LiquidacionSalida: LiquidacionSalida;
   MatrizPermisos: MatrizPermisos;
   MedioPago: MedioPago;
   MensajeBuzon: MensajeBuzon;
   MisBoletos: MisBoletos;
+  Motivo: Motivo;
   MotivoAprobacion: MotivoAprobacion;
   MotivoRechazoRespuesta: MotivoRechazoRespuesta;
   MotivoSalida: MotivoSalida;
+  MunicipioSalida: MunicipioSalida;
   NuevaCapturaPedida: NuevaCapturaPedida;
+  NuevoInvitado: NuevoInvitado;
   NumeroConEstado: NumeroConEstado;
   NumeroPropio: NumeroPropio;
   NumerosAlAzar: NumerosAlAzar;
@@ -2673,10 +3060,12 @@ export interface Esquemas {
   NumerosEntrada: NumerosEntrada;
   NumerosRifa: NumerosRifa;
   NumerosSalida: NumerosSalida;
+  OrigenCampo: OrigenCampo;
   Pagina_AprobacionSalida_: Pagina_AprobacionSalida_;
   Pagina_EventoPanel_: Pagina_EventoPanel_;
   Pagina_FilaTramite_: Pagina_FilaTramite_;
   Pagina_HistorialFila_: Pagina_HistorialFila_;
+  Pagina_MunicipioSalida_: Pagina_MunicipioSalida_;
   Pagina_RifaFila_: Pagina_RifaFila_;
   Pagina_RifaPanelFila_: Pagina_RifaPanelFila_;
   Pagina_SorteoResumen_: Pagina_SorteoResumen_;
@@ -2696,8 +3085,10 @@ export interface Esquemas {
   PasoLineaTiempo: PasoLineaTiempo;
   PasoSalida: PasoSalida;
   PasoSegunda: PasoSegunda;
+  Pausa: Pausa;
   PedidoAprobacion: PedidoAprobacion;
   PedidoCorreccion: PedidoCorreccion;
+  PedidoDevolucion: PedidoDevolucion;
   PedidoExportacion: PedidoExportacion;
   PedidoNuevaCaptura: PedidoNuevaCaptura;
   Pendientes: Pendientes;
@@ -2714,12 +3105,15 @@ export interface Esquemas {
   PremioEntrada: PremioEntrada;
   PremioSalida: PremioSalida;
   Progreso: Progreso;
+  Propuesta: Propuesta;
   QueCorregir: QueCorregir;
   RadicacionEntrada: RadicacionEntrada;
   ReaperturaEntrada: ReaperturaEntrada;
   RechazoAprobacion: RechazoAprobacion;
   RechazoCorreccion: RechazoCorreccion;
   RechazoSalida: RechazoSalida;
+  Recibido: Recibido;
+  RegistroJugador: RegistroJugador;
   Regla: Regla;
   Regla40Salida: Regla40Salida;
   ReglaChequeo: ReglaChequeo;
@@ -2727,18 +3121,25 @@ export interface Esquemas {
   ReportePrevioRifador: ReportePrevioRifador;
   ReporteSalida: ReporteSalida;
   ReservaCreada: ReservaCreada;
+  ResolucionContracargo: ResolucionContracargo;
+  ResolucionNoVendido: ResolucionNoVendido;
+  RespuestaContracargo: RespuestaContracargo;
   RespuestaEstimada: RespuestaEstimada;
   RespuestaOperadorEntrada: RespuestaOperadorEntrada;
   RespuestaSimuladaEntrada: RespuestaSimuladaEntrada;
+  ResultadoBanco: ResultadoBanco;
   ResultadoCompra: ResultadoCompra;
+  ResultadoDevolucion: ResultadoDevolucion;
   ResultadoNotificacion: ResultadoNotificacion;
   ResultadoPublico: ResultadoPublico;
   ResultadoSimulado: ResultadoSimulado;
   ResultadoSorteoPublico: ResultadoSorteoPublico;
   ResumenCola: ResumenCola;
   ResumenCompra: ResumenCompra;
+  ResumenEnvios: ResumenEnvios;
   ResumenRifa: ResumenRifa;
   ResumenSalida: ResumenSalida;
+  Retiro: Retiro;
   RifaDetalle: RifaDetalle;
   RifadorFicha: RifadorFicha;
   RifadorPanel: RifadorPanel;
@@ -2780,6 +3181,8 @@ export interface Esquemas {
   TarjetaRifa: TarjetaRifa;
   TramitePanel: TramitePanel;
   TramiteSalida: TramiteSalida;
+  UbicacionCompra: UbicacionCompra;
+  UbicacionSalida: UbicacionSalida;
   UsuarioPublico: UsuarioPublico;
   VentaReciente: VentaReciente;
   VentasDia: VentasDia;
@@ -2794,6 +3197,8 @@ export interface Esquemas {
 /** Método y ruta de cada operación del contrato («GET /admin/rifas/{codigo}»). */
 export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /acceso/sesiones/actual",
+  "DELETE /admin/finanzas/desembolsos/{codigo}/retencion",
+  "DELETE /admin/finanzas/devoluciones/{codigo}/retencion",
   "DELETE /archivos/{referencia}",
   "DELETE /reservas/{reserva_id}",
   "DELETE /rifador/rifas/{codigo}",
@@ -2807,14 +3212,29 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/bitacora/eventos",
   "GET /admin/bitacora/eventos/{evento_id}",
   "GET /admin/bitacora/integridad",
+  "GET /admin/entregas",
+  "GET /admin/entregas/{codigo}",
   "GET /admin/equipo",
+  "GET /admin/finanzas/conciliacion",
+  "GET /admin/finanzas/conciliacion/{codigo}",
+  "GET /admin/finanzas/contracargos",
+  "GET /admin/finanzas/contracargos/{codigo}",
+  "GET /admin/finanzas/desembolsos",
+  "GET /admin/finanzas/desembolsos/{codigo}",
+  "GET /admin/finanzas/devoluciones",
+  "GET /admin/finanzas/devoluciones/{codigo}",
+  "GET /admin/finanzas/libro",
+  "GET /admin/finanzas/resumen",
   "GET /admin/motivos",
   "GET /admin/operador/modo",
   "GET /admin/operador/tramites",
   "GET /admin/pendientes",
   "GET /admin/permisos",
+  "GET /admin/piloto/envios",
+  "GET /admin/piloto/invitados",
   "GET /admin/rifas",
   "GET /admin/rifas/{codigo}",
+  "GET /admin/rifas/{codigo}/ganador-no-vendido",
   "GET /admin/rifas/{codigo}/liquidacion",
   "GET /admin/sorteos",
   "GET /admin/sorteos/calendario",
@@ -2828,13 +3248,22 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /calendario/festivos",
   "GET /categorias",
   "GET /categorias/catalogo",
+  "GET /cuenta/consentimientos",
+  "GET /cuenta/jugador",
   "GET /ensayo/buzon",
   "GET /ensayo/reloj",
   "GET /entorno",
   "GET /loterias",
   "GET /loterias/{codigo}/fechas",
+  "GET /municipios",
+  "GET /municipios/departamentos",
+  "GET /municipios/ubicacion",
+  "GET /municipios/{codigo}",
   "GET /pagos/{referencia}",
   "GET /parametros",
+  "GET /piloto/consentimiento",
+  "GET /premios",
+  "GET /premios/{boleto_id}",
   "GET /reservas/{reserva_id}",
   "GET /reservas/{reserva_id}/resultado",
   "GET /rifador/cuenta-bancaria",
@@ -2845,6 +3274,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/perfil-publico",
   "GET /rifador/rifas",
   "GET /rifador/rifas/{codigo}",
+  "GET /rifador/rifas/{codigo}/desembolso",
+  "GET /rifador/rifas/{codigo}/entrega",
   "GET /rifador/rifas/{codigo}/liquidacion",
   "GET /rifador/rifas/{codigo}/resumen",
   "GET /rifador/rifas/{codigo}/sorteo",
@@ -2878,9 +3309,31 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/aprobaciones/{ident}/cancelacion",
   "POST /admin/aprobaciones/{ident}/rechazo",
   "POST /admin/bitacora/exportaciones",
+  "POST /admin/entregas/{codigo}/cierre",
+  "POST /admin/entregas/{codigo}/correccion",
+  "POST /admin/entregas/{codigo}/incumplimiento",
+  "POST /admin/entregas/{codigo}/pausa",
+  "POST /admin/entregas/{codigo}/reanudacion",
+  "POST /admin/entregas/{codigo}/verificacion/decision",
+  "POST /admin/finanzas/conciliacion/{codigo}/cierre",
+  "POST /admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}",
+  "POST /admin/finanzas/contracargos/{codigo}/aceptacion",
+  "POST /admin/finanzas/contracargos/{codigo}/respuesta",
+  "POST /admin/finanzas/cortes",
+  "POST /admin/finanzas/desembolsos/{codigo}/aprobacion",
+  "POST /admin/finanzas/desembolsos/{codigo}/retencion",
+  "POST /admin/finanzas/desembolsos/{codigo}/solicitud",
+  "POST /admin/finanzas/devoluciones",
+  "POST /admin/finanzas/devoluciones/{codigo}/aprobacion",
+  "POST /admin/finanzas/devoluciones/{codigo}/reintento",
+  "POST /admin/finanzas/devoluciones/{codigo}/retencion",
+  "POST /admin/piloto/consentimientos/consulta",
+  "POST /admin/piloto/invitados",
+  "POST /admin/piloto/invitados/retiro",
   "POST /admin/rifas/{codigo}/cierre-ventas",
   "POST /admin/rifas/{codigo}/decision",
   "POST /admin/rifas/{codigo}/desistimiento",
+  "POST /admin/rifas/{codigo}/ganador-no-vendido/resolucion",
   "POST /admin/rifas/{codigo}/liquidacion",
   "POST /admin/rifas/{codigo}/radicacion",
   "POST /admin/rifas/{codigo}/reapertura",
@@ -2896,13 +3349,31 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/sorteos/{sorteo_id}/pedidos-captura",
   "POST /admin/verificaciones/{verificacion_id}/decision",
   "POST /archivos",
+  "POST /cuenta/consentimientos/retiro",
+  "POST /cuenta/jugador/confirmacion",
+  "POST /cuenta/jugador/lecturas",
+  "POST /dinero/avisos/banco",
+  "POST /dinero/avisos/pasarela",
+  "POST /ensayo/banco/{codigo}/resultado",
   "POST /ensayo/operador/{codigo}/respuesta",
+  "POST /ensayo/pasarela/contracargos",
+  "POST /ensayo/pasarela/contracargos/{codigo}/resultado",
+  "POST /ensayo/pasarela/corte",
+  "POST /ensayo/pasarela/devoluciones/{codigo}/resultado",
   "POST /ensayo/pasarela/{referencia}/resultado",
   "POST /pasarela/notificaciones",
+  "POST /piloto/consentimientos",
+  "POST /premios/{boleto_id}/entrega/aceptacion",
+  "POST /premios/{boleto_id}/entrega/contrapropuesta",
+  "POST /premios/{boleto_id}/recibido",
+  "POST /premios/{boleto_id}/verificacion",
   "POST /reservas/{reserva_id}/asociacion",
   "POST /reservas/{reserva_id}/pagos",
   "POST /rifador/registro",
   "POST /rifador/rifas",
+  "POST /rifador/rifas/{codigo}/entrega/aceptacion",
+  "POST /rifador/rifas/{codigo}/entrega/acta",
+  "POST /rifador/rifas/{codigo}/entrega/propuesta",
   "POST /rifador/rifas/{codigo}/evidencias",
   "POST /rifador/rifas/{codigo}/pago-previo",
   "POST /rifador/rifas/{codigo}/publicacion",
@@ -2913,8 +3384,11 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /usuarios/yo/contacto",
   "POST /usuarios/yo/contacto/confirmacion",
   "POST /usuarios/yo/dispositivos",
+  "PUT /cuenta/jugador",
   "PUT /ensayo/reloj",
+  "PUT /premios/{boleto_id}/declaracion",
   "PUT /rifador/cuenta-bancaria",
+  "PUT /rifador/rifas/{codigo}/entrega/declaracion-ganador",
   "PUT /rifador/rifas/{codigo}/numeros",
   "PUT /rifador/rifas/{codigo}/poliza",
   "PUT /rifador/rifas/{codigo}/premio",

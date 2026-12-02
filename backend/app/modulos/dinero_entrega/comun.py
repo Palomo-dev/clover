@@ -77,6 +77,27 @@ PARAMETROS: list[dict[str, Any]] = [
         "matrícula.",
     },
 ]
+# Norma de Coljuegos (docs/coljuegos/PLAN.md A-18 y A-19).
+PARAMETROS += [
+    {
+        "clave": "declaracion_plazo_dias_habiles",
+        "valor": 5,
+        "unidad": "días hábiles",
+        "fuente": "ley",
+        "referencia": "Decreto 1068 de 2015 art. 2.7.3.11 (modificado por el Decreto 1486 de 2024); Coljuegos, "
+        "requerimientos técnicos de rifas (abril de 2025) §3.3.4.1 p.38",
+        "descripcion": "Días hábiles, desde la entrega del premio, para presentar la declaración jurada del ganador. "
+        "Si se vence, el rifador no puede tramitar nuevas rifas.",
+    },
+    {
+        "clave": "codigo_verificacion_max_intentos",
+        "valor": 5,
+        "unidad": "intentos",
+        "fuente": "supuesto",
+        "referencia": "Seguridad del código único de verificación (Coljuegos §3.3.4 p.38 no fija intentos)",
+        "descripcion": "Intentos fallidos al digitar el código del ganador antes de bloquearlo.",
+    },
+]
 _DEFECTOS = {p["clave"]: p["valor"] for p in PARAMETROS}
 
 

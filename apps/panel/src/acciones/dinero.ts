@@ -233,6 +233,11 @@ export async function proponerCambioConfiguracion(_: EstadoAccion, fd: FormData)
   return correr(fd, "/configuracion", (r, t) => r.proponerCambioConfiguracion(t, { objeto, nuevo, vigenteDesde: texto(fd, "vigente"), motivo: motivo(fd) }));
 }
 
+/** A-14: suspende ya todas las ventas, con motivo (lista `suspender_ventas`). Reanudar va por `proponerCambioConfiguracion` con objeto «ventas». */
+export async function suspenderVentas(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/configuracion", (r, t) => r.suspenderVentas(t, motivo(fd)));
+}
+
 export async function aprobarCambioConfiguracion(_: EstadoAccion, fd: FormData) {
   // El texto de la casilla lo manda el formulario («Leí el comunicado…» o «Revisé el cambio y su motivo.»).
   const falta = sinCasilla(fd, "leido", `Marca «${texto(fd, "casilla_texto") || "Leí el comunicado de la pasarela."}»`);
@@ -268,4 +273,16 @@ export async function guardarConfiguracion(_: EstadoAccion, fd: FormData) {
     ...(matriz.length ? { matriz } : {}),
     ...(roles.length ? { roles } : {}),
   }));
+}
+
+// ───────────────────────────── TA3 · Sellado de boletos ─────────────────────────────
+
+/** «Reintentar ahora» un lote con falla (permiso sellado.reintentar). Queda en la bitácora. */
+export async function reintentarLote(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/sellado", (r, t) => r.reintentarLote(t, id(fd)));
+}
+
+/** «Marcar para revisión» un lote, con motivo (lista `revision_lote`). Queda en la bitácora. */
+export async function marcarLoteRevision(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/sellado", (r, t) => r.marcarLoteRevision(t, id(fd), motivo(fd)));
 }

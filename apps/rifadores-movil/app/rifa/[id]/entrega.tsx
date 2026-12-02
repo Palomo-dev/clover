@@ -2,6 +2,9 @@
  * R16 · Entrega del premio: coordinar con el ganador verificado, llenar el acta el día de la
  * entrega (permiso de fotos, fotos con la cámara, firmas, declaración jurada), registrarla con
  * `repo.registrarEntrega` y esperar la validación de Clover.
+ * Coljuegos 2025: el plazo de entrega sale de `reglas.plazoEntregaDias`; el de la declaración jurada, de
+ * `reglas.plazoDeclaracionDiasHabiles` desde el acta (A-19); los documentos del acta y la declaración aceptan solo lo
+ * que diga `LIMITES_ARCHIVO` (A-13: PDF). Las fotos tomadas con la cámara siguen como imagen (`foto_entrega`).
  * Variantes (`?variante=`): pendiente · propuesta · confirmada · en-curso · en-curso-lista ·
  * firma · registrada · validada · observaciones · cargando. `?seccion=fotos|declaracion|acta`.
  */
@@ -10,6 +13,7 @@ import {
   formatearFecha,
   sumarDias,
   tamanoDe,
+  textoArchivosPermitidos,
   type Conversacion,
   type FechaISO,
   type Liquidacion,
@@ -18,7 +22,6 @@ import {
   type Rifa,
   type Rifador,
 } from "@clover/datos-rifadores";
-import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
@@ -27,6 +30,7 @@ import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, Campo, Casilla, Hoja, Icono, Interruptor, Pantalla, Tarjeta, Texto } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { claro, espacio } from "@/tema";
+import { CargaDocumento, elegirDocumento } from "@/flujos/f6/archivos";
 import { ENTREGA_DISENO, ESCENA, GANADOR_EXTRA } from "@/flujos/f6/complementos";
 import { CajaIcono, ChipEstado, EncabezadoCierre, Esqueleto, FilaDato, Hueso, HuesosFilas, Marcador, PasosAvance, Toast, useConfirmar, useToast } from "@/flujos/f6/componentes";
 import { FIRMA_EJEMPLO, HojaFirma, TrazoFirma, type Firma } from "@/flujos/f6/firma";
@@ -36,6 +40,7 @@ import {
   faltantesActa,
   primerNombre,
   resumenFaltantes,
+  textoDiasHabiles,
   validarPropuesta,
   type CamposEntrega,
   type ErroresEntrega,
@@ -107,6 +112,8 @@ interface Datos {
 interface Foto {
   uri?: string;
   hora: string;
+  /** Nombre del archivo, si se eligió un documento en lugar de tomar la foto. */
+  archivo?: string;
 }
 
 type ClaveFoto = "premio" | "ganador" | "tarjeta";
@@ -128,7 +135,10 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
   const nombreGanador = ganador?.nombre ?? "";
   const laura = primerNombre(nombreGanador);
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
-  const limite: FechaISO = sumarDias(rifa.fechaSorteo, ENTREGA_DISENO.diasPlazo);
+  // Plazo del rifador para entregar (no el del ganador para reclamar): sale de las reglas, nunca escrito a mano.
+  const plazoEntrega = reglas.plazoEntregaDias;
+  const limite: FechaISO | undefined = plazoEntrega ? sumarDias(rifa.fechaSorteo, plazoEntrega) : undefined;
+  const plazoDeclaracion = textoDiasHabiles(reglas.plazoDeclaracionDiasHabiles);
   const representante = rifador.representante?.nombre ?? rifador.nombre;
   const fechaEntrega = ENTREGA_DISENO.fecha;
   const conversacion = conversaciones.find((c) => c.tipo === "comprador" && c.titulo === ganador?.alias);
@@ -160,6 +170,8 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
   );
   const [firmando, setFirmando] = useState<"entrega" | "recibe" | null>(variante === "firma" ? "recibe" : null);
   const [declaracion, setDeclaracion] = useState(variante === "en-curso-lista");
+  const [declaracionGanador, setDeclaracionGanador] = useState<string | undefined>();
+  const [errorTarjeta, setErrorTarjeta] = useState<string | undefined>();
   const [faltan, setFaltan] = useState<FaltaActa[]>([]);
   const [enviando, setEnviando] = useState(false);
   const confirmar = useConfirmar();
@@ -189,10 +201,17 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
     if (camara.estado === "concedido") void tomar(k);
     else if (camara.estado === "sin-pedir") setPrevia(k);
   };
+  // Documento del acta (A-13): solo lo que acepte `acta_entrega` (PDF).
   const elegirArchivo = async () => {
-    const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"] });
-    if (r.canceled) return;
-    setFotos((f) => ({ ...f, tarjeta: { uri: r.assets[0]?.mimeType?.startsWith("image/") ? r.assets[0]?.uri : undefined, hora: ENTREGA_DISENO.horaFotos } }));
+    const r = await elegirDocumento("acta_entrega");
+    if (!r) return;
+    if ("error" in r) {
+      setErrorTarjeta(r.error);
+      return;
+    }
+    setErrorTarjeta(undefined);
+    setFotos((f) => ({ ...f, tarjeta: { hora: ENTREGA_DISENO.horaFotos, archivo: r.nombre } }));
+    setFaltan((x) => x.filter((y) => y !== "tarjeta"));
   };
 
   const acta = {
@@ -342,7 +361,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
             keyboardType="numbers-and-punctuation"
             placeholder="DD/MM/AAAA"
             deshabilitado={estado !== "pendiente"}
-            ayuda={`Debe ser antes del ${formatearFecha(limite)}, ${ENTREGA_DISENO.diasPlazo} días después del sorteo.`}
+            ayuda={limite && plazoEntrega ? `Debe ser antes del ${formatearFecha(limite)}, ${plazoEntrega} días después del sorteo.` : undefined}
             error={errores.fecha}
             accesorio={<Icono nombre="fecha" tamano={20} color={claro.texto2} />}
           />
@@ -420,10 +439,17 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
                 foto={fotos[k]}
                 fecha={fechaEntrega}
                 negado={camara.estado === "negado"}
-                error={faltan.includes(k === "premio" ? "fotoPremio" : "tarjeta") && k !== "ganador" ? TEXTO_FALTA[k === "premio" ? "fotoPremio" : "tarjeta"] : undefined}
+                error={
+                  k === "tarjeta" && errorTarjeta
+                    ? errorTarjeta
+                    : faltan.includes(k === "premio" ? "fotoPremio" : "tarjeta") && k !== "ganador"
+                      ? TEXTO_FALTA[k === "premio" ? "fotoPremio" : "tarjeta"]
+                      : undefined
+                }
                 onTomar={() => pedirFoto(k)}
                 onQuitar={() => setFotos((f) => ({ ...f, [k]: undefined }))}
                 onArchivo={k === "tarjeta" ? () => void elegirArchivo() : undefined}
+                textoArchivo={k === "tarjeta" ? textoArchivosPermitidos("acta_entrega") : undefined}
               />
             ))}
           </View>
@@ -471,12 +497,27 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
             </Casilla>
             <FilaDato
               etiqueta={`Declaración jurada de ${laura}`}
-              valor={lista ? `Recibida ${fechaEntrega} · ${ENTREGA_DISENO.horaDeclaracionLaura}` : "Pendiente: la firma desde su app"}
+              valor={lista ? `Recibida ${fechaEntrega} · ${ENTREGA_DISENO.horaDeclaracionLaura}` : declaracionGanador ? "Subida por ti, en PDF" : "Pendiente: la firma desde su app"}
               apilado
               sans={!lista}
               gris
               linea={false}
             />
+            {!lista ? (
+              <>
+                <Texto nivel="pie" tono="secundario">
+                  {plazoDeclaracion
+                    ? `La declaración de ${laura} debe quedar en Clover a más tardar ${plazoDeclaracion} después del acta. Ella la firma desde su app; si la firmó en papel, súbela tú.`
+                    : `${laura} la firma desde su app. Si la firmó en papel, súbela tú.`}
+                </Texto>
+                <CargaDocumento
+                  proposito="declaracion_jurada"
+                  texto={`Subir la declaración de ${laura}`}
+                  archivo={declaracionGanador}
+                  onArchivo={setDeclaracionGanador}
+                />
+              </>
+            ) : null}
           </View>
         </>
       ) : null}
@@ -581,6 +622,7 @@ function CargaFoto({
   onTomar,
   onQuitar,
   onArchivo,
+  textoArchivo,
 }: {
   nombre: string;
   foto?: Foto;
@@ -590,6 +632,8 @@ function CargaFoto({
   onTomar: () => void;
   onQuitar: () => void;
   onArchivo?: () => void;
+  /** Lo que acepta el selector de archivos, dicho antes de elegir («Solo PDF, hasta 10 MB.»). */
+  textoArchivo?: string;
 }) {
   if (foto) {
     return (
@@ -598,7 +642,7 @@ function CargaFoto({
         <View style={{ flex: 1, gap: 2 }}>
           <Texto nivel="cuerpoFuerte">{nombre}</Texto>
           <Texto nivel="pie" mono tono="secundario">
-            {fecha} · {foto.hora}
+            {foto.archivo ?? `${fecha} · ${foto.hora}`}
           </Texto>
           <View style={{ flexDirection: "row", marginLeft: -espacio[2] }}>
             <Boton texto="Repetir" variante="texto" etiqueta={`Repetir: ${nombre}`} onPress={onTomar} />
@@ -615,7 +659,16 @@ function CargaFoto({
         <>
           <Texto>No tenemos permiso para usar tu cámara. Actívalo en Ajustes para tomar las fotos del acta.</Texto>
           <Boton texto="Abrir Ajustes" variante="secundario" icono="ajustes" onPress={() => void Linking.openSettings()} />
-          {onArchivo ? <Boton texto="Elegir un archivo" variante="texto" icono="adjuntar" onPress={onArchivo} /> : null}
+          {onArchivo ? (
+            <>
+              <Boton texto="Elegir un archivo" variante="texto" icono="adjuntar" etiqueta={`Elegir un archivo. ${textoArchivo ?? ""}`.trim()} onPress={onArchivo} />
+              {textoArchivo ? (
+                <Texto nivel="pie" tono="secundario">
+                  {textoArchivo}
+                </Texto>
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : (
         <Boton texto="Tomar foto" variante="secundario" icono="camara" etiqueta={`Tomar foto: ${nombre}`} onPress={onTomar} />

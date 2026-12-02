@@ -14,6 +14,7 @@ import type { Contexto } from "../contexto";
 import { EQUIPO } from "../equipo";
 import type { CasoInterno, EstadoDinero } from "./estado";
 import { emitirBoletoPagado } from "./finanzas";
+import { DATOS_COMPRADORES } from "./datos";
 import {
   bloqueoPorSesion, coincide, exigirMotivo, exito, falla, historialDe, ms, NO_ENCONTRADO, paginar, persona, registrar,
   rifaBreve, sumarHoras, usuarioBreve, type Falla,
@@ -81,6 +82,34 @@ export function casoDesdeEnlace(
   return id;
 }
 
+/**
+ * A-07 (RQ-215): al bloquearse un ingreso (códigos o contraseñas fallidos) soporte abre una
+ * alerta de «Ingreso bloqueado» que aparece en las alertas de A9. Con datos de ejemplo se
+ * llama por el enlace `ctx.enlaces.alertaIngresoBloqueado` (pedido a la sesión: llamarlo
+ * desde `ingresar` al bloquear); con la API, la crea el módulo de soporte (`sop_alertas`).
+ */
+export function alertaIngresoBloqueado(
+  ctx: Contexto, est: EstadoDinero,
+  d: { usuario?: IdUsuario; persona?: ClavePersona; canal: "app" | "panel"; motivo: string; intentos?: number },
+): IdCaso {
+  est.secuencia.cs += 1;
+  const id = `CS-${String(est.secuencia.cs).padStart(4, "0")}` as IdCaso;
+  const quien = d.persona ? `${d.persona} (panel)` : d.usuario ? (ctx.usuarios.get(d.usuario)?.alias ?? d.usuario) : "desconocido";
+  const r = registrar(ctx, est.extras, {
+    actor: { tipo: "sistema" }, accion: "Abrió una alerta de ingreso bloqueado", pantalla: "A9", usuario: d.usuario,
+    detalle: `${id} · ${quien} · ${d.motivo}`,
+    extra: { area: "Soporte", tipo: "caso_alerta", objetos: [id], historial: { "*": "Abrió la alerta de ingreso bloqueado" } },
+  });
+  const c: CasoInterno = {
+    id, tipo: "alerta", clase: "ingreso_bloqueado", asunto: "Ingreso bloqueado", estado: "abierto", origen: "sistema", riesgo: "medio",
+    participantes: d.usuario ? [{ usuario: d.usuario }] : [], recibido: r.cuando, vence: sumarHoras(r.cuando, 72), canal: d.canal,
+    ingreso: { canal: d.canal, motivo: d.motivo, cuando: r.cuando, ...(d.intentos !== undefined ? { intentos: d.intentos } : {}) },
+    cuentas: [], relacionados: d.persona ? [{ etiqueta: "Persona del panel", valor: d.persona }] : [],
+  };
+  est.casos.set(id, c);
+  return id;
+}
+
 export function crearReclamos(ctx: Contexto, est: EstadoDinero, crearDevolucion: CrearDevolucion): Metodos & { filaCaso(c: CasoInterno): FilaCaso } {
   const reg = (n: Parameters<typeof registrar>[2]) => registrar(ctx, est.extras, n);
   const alias = (id: IdUsuario) => ctx.usuarios.get(id)?.alias ?? id;
@@ -96,6 +125,8 @@ export function crearReclamos(ctx: Contexto, est: EstadoDinero, crearDevolucion:
     if (c.riesgo) f.riesgo = c.riesgo;
     if (c.confianza !== undefined) f.confianza = c.confianza;
     if (c.cierre) f.cerrado = c.cierre.cuando;
+    if (c.tipo === "alerta") f.clase = c.clase ?? "fraude";
+    if (c.ingreso) f.ingreso = { ...c.ingreso };
     return f;
   }
 
@@ -156,8 +187,14 @@ export function crearReclamos(ctx: Contexto, est: EstadoDinero, crearDevolucion:
       if (!c) return NO_ENCONTRADO("el caso");
       const permiso = c.tipo === "soporte" ? "reclamos.resolver" : "reclamos.bloquear";
       const cerrado: Bloqueo | null = c.estado === "cerrado" ? { razon: "estado" } : null;
+      const fila = filaCaso(c);
+      // A-05: registro del jugador de cada participante (documento con 4 dígitos, sin dirección).
+      fila.participantes = fila.participantes.map((p) => {
+        const datos = DATOS_COMPRADORES[p.usuario.id];
+        return datos ? { ...p, datos: { ...datos } } : p;
+      });
       const base: DetalleCasoBase = {
-        ...filaCaso(c),
+        ...fila,
         historial: historialDe(ctx, est.extras, [c.id]),
         acciones: {
           resolver: bloqueoPorSesion(s.sesion, permiso) ?? cerrado ?? true,
@@ -199,6 +236,7 @@ export function crearReclamos(ctx: Contexto, est: EstadoDinero, crearDevolucion:
           relacionados: (c.relacionados ?? []).map((x) => ({ ...x })),
         };
         if (c.entregaPausable) det.entregaPausable = c.entregaPausable;
+        if (c.ingreso) det.ingreso = { ...c.ingreso };
         if (c.decisionSugerida && c.estado !== "cerrado") det.decisionSugerida = { ...c.decisionSugerida };
       } else {
         det = {

@@ -13,7 +13,6 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearPesos,
-  horaCierreVentas,
   loteria as datosLoteria,
   type ReglasRifa,
   type Rifa,
@@ -26,8 +25,9 @@ import { MarcoEscritorio } from '@/locales/marcos';
 import { PanelAsistente } from '@/locales/panel-asistente';
 import { useVariante } from '@/locales/variante';
 import { Aviso, useAvisoBreve } from './asistente-pasos';
-import { M } from './comun';
+import { M, reglaCierre, textoCierre } from './comun';
 import { construirLinea, corteDe, type PasoLinea } from './linea';
+import { InsigniaVerificado } from '@clover/ui-web';
 
 function Chip({ estado }: { estado: PasoLinea['estado'] }) {
   if (estado === 'Con observaciones')
@@ -98,7 +98,7 @@ function Sello({ rifa }: { rifa: Rifa }) {
       <h3 className="w5-h4">Así verán tu sello de garantías</h3>
       {filas.map(([t, sub], i) => (
         <div key={i} className="w5-sello__fila">
-          <Icono nombre="check-circulo" tamano={20} />
+          {t === 'Rifador verificado' ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre="check-circulo" tamano={20} />}
           <div>
             <p>{t}</p>
             {sub ? <p className="w5-pie w5-mono w5-gris">{sub.replace('N.º ', 'N.º ')}</p> : null}
@@ -151,7 +151,7 @@ function Detalle({ actual, rifa, accion, chico }: { actual: PasoLinea; rifa: Rif
           </span>
           <p className="w5-fuerte">Factura de compra</p>
         </div>
-        <p>La foto no se lee: no se distinguen el número ni la fecha. Sube el PDF original o una foto nítida, con las cuatro esquinas a la vista.</p>
+        <p>No se lee: no se distinguen el número ni la fecha. Sube el PDF original, completo y legible.</p>
         <p className="w5-pie w5-gris">Lo demás está bien. No tienes que pagar de nuevo.</p>
         {accion}
       </div>
@@ -202,8 +202,10 @@ export function R13Revision({ id }: { id: string }) {
   const reglas: ReglasRifa | null = datos.estado === 'listo' ? datos.datos.reglas : null;
 
   const titulo = rifa?.titulo ?? '';
-  const cierre = rifa && reglas ? `${formatearFecha(rifa.fechaSorteo)} · ${horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo)}` : '';
-  const pasos = rifa ? construirLinea(rifa.linea, corteDe(rifa.linea, rifa.estado, variante), cierre) : [];
+  // A-01: el cierre de ventas lo da la rifa; si la API aún no lo trae, se dice la regla en palabras.
+  const cierre = rifa ? textoCierre(rifa.cierreVentas) : null;
+  const regla = reglas ? reglaCierre(reglas) : null;
+  const pasos = rifa ? construirLinea(rifa.linea, corteDe(rifa.linea, rifa.estado, variante), cierre ?? undefined) : [];
   const actual = pasos.find((p) => p.tipo === 'actual');
   const total =
     rifa && reglas
@@ -267,7 +269,7 @@ export function R13Revision({ id }: { id: string }) {
           <dl className="w5-dl w5-dl--una">
             <div>
               <dt>Cierre de ventas</dt>
-              <dd className="w5-dato">{cierre}</dd>
+              {cierre ? <dd className="w5-dato">{cierre}</dd> : <dd>{regla?.texto ?? '—'}</dd>}
             </div>
             <div>
               <dt>Sorteo</dt>
@@ -335,7 +337,7 @@ export function R13Revision({ id }: { id: string }) {
               {formatearCantidad(rifa.boletos)} boletos · {formatearPesos(rifa.precio)}
             </p>
             <Sello rifa={rifa} />
-            <p className="w5-pie w5-gris">Juega con responsabilidad · +18 · Aplican condiciones</p>
+            <p className="w5-pie w5-gris">Juega con responsabilidad · {reglas?.edadMinima ? `+${reglas.edadMinima} · ` : ''}Aplican condiciones</p>
           </div>
         </PanelDerecho>
       ) : null}

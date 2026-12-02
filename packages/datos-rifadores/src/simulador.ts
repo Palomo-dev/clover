@@ -8,6 +8,11 @@
  * - Pasarela: % de lo vendido, se descuenta de cada venta.
  * - Premio mínimo: % del total emitido.
  *
+ * - Gastos de administración (Coljuegos 2025, A-21): % de los derechos, solo si el parámetro existe.
+ * - Impuesto de timbre (A-21): % de los derechos cuando superan el umbral, solo si el parámetro existe.
+ *   Los dos siguen a los derechos: se pagan por adelantado sobre los derechos del total emitido y se
+ *   ajustan al cerrar sobre los derechos de lo vendido (supuesto hasta que la API publique su cálculo).
+ *
  * Los porcentajes SIEMPRE llegan como parámetro. Las cuentas se hacen en centésimas de
  * punto porcentual (2,9 % → 290) para no arrastrar errores de coma flotante.
  */
@@ -34,7 +39,19 @@ export interface Adelanto {
   derechos: Pesos;
   comision: Pesos;
   poliza: Pesos;
+  /** Solo si el parámetro existe (A-21). */
+  gastosAdministracion?: Pesos;
+  /** Solo si el parámetro existe y los derechos pasan el umbral (A-21). */
+  timbre?: Pesos;
   total: Pesos;
+}
+
+/** Gastos de administración y timbre sobre unos derechos, según los parámetros que haya (A-21). */
+export function cargosSobreDerechos(derechos: Pesos, porcentajes: Porcentajes): { gastosAdministracion?: Pesos; timbre?: Pesos } {
+  const r: { gastosAdministracion?: Pesos; timbre?: Pesos } = {};
+  if (porcentajes.gastosAdministracion) r.gastosAdministracion = aplicarPorcentaje(derechos, porcentajes.gastosAdministracion.valor);
+  if (porcentajes.timbre) r.timbre = derechos > porcentajes.timbre.umbral ? aplicarPorcentaje(derechos, porcentajes.timbre.valor) : 0;
+  return r;
 }
 
 export interface Escenario {
@@ -48,6 +65,9 @@ export interface Escenario {
   devolucionDerechos: Pesos;
   comisionAjustada: Pesos;
   devolucionComision: Pesos;
+  /** Gastos de administración y timbre ajustados a lo vendido, y lo que se devuelve (A-21; solo si hay parámetro). */
+  cargosAjustados?: { gastosAdministracion?: Pesos; timbre?: Pesos };
+  devolucionCargos?: Pesos;
   /** Lo que Clover le transfiere al cerrar. */
   desembolso: Pesos;
   /** Desembolso menos lo pagado por adelantado. */
@@ -82,7 +102,9 @@ export function calcularAdelanto(entrada: EntradaSimulador): Adelanto {
   const derechos = aplicarPorcentaje(total, porcentajes.derechos.valor);
   const comision = aplicarPorcentaje(total, porcentajes.comision.valor);
   const poliza = entrada.polizaPropia ? 0 : aplicarPorcentaje(entrada.valorPremio, porcentajes.poliza.valor);
-  return { derechos, comision, poliza, total: derechos + comision + poliza };
+  const cargos = cargosSobreDerechos(derechos, porcentajes);
+  const extra = (cargos.gastosAdministracion ?? 0) + (cargos.timbre ?? 0);
+  return { derechos, comision, poliza, ...cargos, total: derechos + comision + poliza + extra };
 }
 
 /** Escenario de cierre con `vendidos` boletos, dado lo pagado por adelantado. */
@@ -94,7 +116,12 @@ export function calcularEscenario(entrada: EntradaSimulador, vendidos: number, a
   const comisionAjustada = aplicarPorcentaje(ventas, porcentajes.comision.valor);
   const devolucionDerechos = adelanto.derechos - derechosAjustados;
   const devolucionComision = adelanto.comision - comisionAjustada;
-  const desembolso = ventas - pasarela + devolucionDerechos + devolucionComision;
+  const conCargos = adelanto.gastosAdministracion !== undefined || adelanto.timbre !== undefined;
+  const cargosAjustados = conCargos ? cargosSobreDerechos(derechosAjustados, porcentajes) : undefined;
+  const devolucionCargos = conCargos
+    ? (adelanto.gastosAdministracion ?? 0) + (adelanto.timbre ?? 0) - (cargosAjustados?.gastosAdministracion ?? 0) - (cargosAjustados?.timbre ?? 0)
+    : 0;
+  const desembolso = ventas - pasarela + devolucionDerechos + devolucionComision + devolucionCargos;
   const teQuedan = desembolso - adelanto.total;
   return {
     vendidos,
@@ -105,6 +132,7 @@ export function calcularEscenario(entrada: EntradaSimulador, vendidos: number, a
     devolucionDerechos,
     comisionAjustada,
     devolucionComision,
+    ...(cargosAjustados ? { cargosAjustados, devolucionCargos } : {}),
     desembolso,
     teQuedan,
     ganancia: teQuedan - entrada.valorPremio,

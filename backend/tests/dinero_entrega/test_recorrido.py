@@ -66,7 +66,9 @@ def test_recorrido_completo_ganador_a_desembolso(cliente, db):
     r = cliente.put(f"/premios/{boleto}/declaracion", headers=esc.laura.h, json={"archivo_ref": "declaracion.pdf"})
     assert r.status_code == 200 and r.json()["pasos"]["declaracion"] == "en_revision"
     a.ir_a(reloj.ahora() + timedelta(days=3))
-    r = cliente.post(f"/rifador/rifas/{rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.ACTA)
+    r = cliente.post(
+        f"/rifador/rifas/{rifa.codigo}/entrega/acta", headers=esc.rifador.h, json=a.con_codigo(cliente, esc)
+    )
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "Pendiente de validación" and r.json()["acta"]["numero"].startswith("AE-")
     r = cliente.post(f"/premios/{boleto}/recibido", headers=esc.laura.h, json={"confirmo": True})

@@ -4,6 +4,7 @@
  * historial. Diseño: diseno/panel/fuente/A13*.html.
  */
 import Link from "next/link";
+import { Verificado } from "@clover/ui-web";
 import type { CSSProperties } from "react";
 import { obtenerRepositorio } from "@/datos";
 import type { IdUsuario, IdVideo, Riesgo } from "@/datos/tipos/comun";
@@ -230,7 +231,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
                   <span className="cl-avatar cl-avatar--s cl-avatar--rifador" aria-hidden="true">{d.rifador.iniciales}</span>
                   <div>
                     <p className="cl-cuerpo-fuerte">{d.rifador.nombre}</p>
-                    {d.rifador.verificado && <span className="cl-verificado"><Icono nombre="verificado" tam={16} />Rifador verificado</span>}
+                    {d.rifador.verificado && <Verificado etiqueta="Rifador verificado" />}
                   </div>
                 </div>
                 <dl className="cl-datos">

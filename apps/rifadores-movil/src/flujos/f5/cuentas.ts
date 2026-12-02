@@ -5,6 +5,7 @@
  */
 import {
   avisoPremioMinimo,
+  capitalizar,
   cifrasEnPalabras,
   formatearBoleto,
   formatearCantidad,
@@ -70,12 +71,55 @@ export interface CuentasR8 {
   errorPrecio: string | null;
   adelanto: string;
   filasAdelanto: FilaCuenta[];
+  /** «Derechos y comisión se ajustan…», con los cargos de A-21 si las reglas los traen. */
+  notaAjuste: string;
   todo: { titulo: string; base: string; teQuedan: string; ganancia: string; filas: FilaCuenta[] };
   parcial: { titulo: string; base: string; teQuedan: string; ganancia: string; filas: FilaCuenta[] };
   anuncio: string;
 }
 
 const pct = formatearPorcentaje;
+
+/** «a, b y c» (o «e» delante de «i»). */
+function enumerar(lista: readonly string[]): string {
+  if (lista.length < 2) return lista[0] ?? "";
+  const ultimo = lista[lista.length - 1] ?? "";
+  return `${lista.slice(0, -1).join(", ")} ${/^h?i/i.test(ultimo) ? "e" : "y"} ${ultimo}`;
+}
+
+/** Lo que se ajusta a lo vendido al cerrar: derechos, comisión y, si las reglas los traen, los cargos de A-21. */
+export function conceptosAjustables(p: Porcentajes): string[] {
+  return ["derechos", "comisión", ...(p.gastosAdministracion ? ["gastos de administración"] : []), ...(p.timbre ? ["impuesto de timbre"] : [])];
+}
+
+/**
+ * Filas de gastos de administración e impuesto de timbre (A-21), solo si las reglas traen el porcentaje.
+ * `deTotal` es la base de los derechos en palabras («de los derechos» o «de $ 11.200.000 de derechos»).
+ */
+function filasCargos(p: Porcentajes, adelanto: ResultadoSimulador["adelanto"] | undefined, deDerechos: string, f: (n: number | undefined) => string): FilaCuenta[] {
+  const filas: FilaCuenta[] = [];
+  if (p.gastosAdministracion) {
+    filas.push({
+      concepto: "Gastos de administración",
+      origen: p.gastosAdministracion.origen,
+      base: `${pct(p.gastosAdministracion.valor)} ${deDerechos}`,
+      valor: f(adelanto?.gastosAdministracion),
+    });
+  }
+  if (p.timbre) {
+    const aplica = Boolean(adelanto?.timbre);
+    filas.push({
+      concepto: "Impuesto de timbre",
+      origen: p.timbre.origen,
+      base:
+        adelanto && !aplica
+          ? `No aplica: los derechos no superan ${formatearPesos(p.timbre.umbral)}`
+          : `${pct(p.timbre.valor)} ${deDerechos}, si superan ${formatearPesos(p.timbre.umbral)}`,
+      valor: f(adelanto?.timbre),
+    });
+  }
+  return filas;
+}
 
 /** Cuentas de R8 con los textos exactos de `f5.md`. `precio` o `valorPremio` vacíos dejan «—». */
 export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }: EntradaCuentas): CuentasR8 {
@@ -89,6 +133,33 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
   const precioTxt = precio ? formatearPesos(precio) : raya;
   const adelantoTotal = r?.adelanto.total ?? 0;
 
+  /** Devolución de gastos de administración y timbre al cerrar (A-21): lo pagado menos lo de los derechos ajustados. */
+  const devolucionesCargos = (e: NonNullable<ResultadoSimulador["siVendeTodo"]>): FilaCuenta[] => {
+    const a = r?.adelanto;
+    const aj = e.cargosAjustados;
+    if (!a || !aj) return [];
+    const filas: FilaCuenta[] = [];
+    if (p.gastosAdministracion && a.gastosAdministracion !== undefined) {
+      const ajustado = aj.gastosAdministracion ?? 0;
+      filas.push({
+        concepto: "Te devolvemos gastos de administración",
+        origen: p.gastosAdministracion.origen,
+        base: `Pagaste ${formatearPesos(a.gastosAdministracion)}; el ${pct(p.gastosAdministracion.valor)} de los derechos ajustados es ${formatearPesos(ajustado)}`,
+        valor: formatearPesos(a.gastosAdministracion - ajustado, { signo: true }),
+      });
+    }
+    if (p.timbre && a.timbre) {
+      const ajustado = aj.timbre ?? 0;
+      filas.push({
+        concepto: "Te devolvemos impuesto de timbre",
+        origen: p.timbre.origen,
+        base: `Pagaste ${formatearPesos(a.timbre)}; sobre los derechos ajustados es ${formatearPesos(ajustado)}`,
+        valor: formatearPesos(a.timbre - ajustado, { signo: true }),
+      });
+    }
+    return filas;
+  };
+
   const escenario = (cual: "todo" | "parcial") => {
     const e = cual === "todo" ? r?.siVendeTodo : r?.siVende60;
     const vendidos = e?.vendidos ?? Math.floor((boletos * (cual === "todo" ? 100 : reglas.escenarioParcial)) / 100);
@@ -97,8 +168,8 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
       ? [
           { concepto: "Ventas", base: `${formatearCantidad(vendidos)} boletos × ${precioTxt}`, valor: formatearPesos(e.ventas) },
           { concepto: "Pasarela de pagos", origen: p.pasarela.origen, base: `${pct(p.pasarela.valor)} de lo vendido`, valor: formatearPesos(-e.pasarela) },
-          ...(e.devolucionDerechos === 0 && e.devolucionComision === 0
-            ? [{ concepto: "Ajuste de derechos y comisión", base: "Ya pagaste lo justo", valor: formatearPesos(0) }]
+          ...(e.devolucionDerechos === 0 && e.devolucionComision === 0 && (e.devolucionCargos ?? 0) === 0
+            ? [{ concepto: `Ajuste de ${enumerar(conceptosAjustables(p))}`, base: "Ya pagaste lo justo", valor: formatearPesos(0) }]
             : [
                 {
                   concepto: "Te devolvemos derechos",
@@ -112,6 +183,7 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
                   base: `Pagaste ${formatearPesos(r?.adelanto.comision ?? 0)}; el ${pct(p.comision.valor)} de lo vendido es ${formatearPesos(e.comisionAjustada)}`,
                   valor: formatearPesos(e.devolucionComision, { signo: true }),
                 },
+                ...devolucionesCargos(e),
               ]),
           { concepto: "Te desembolsamos", valor: formatearPesos(e.desembolso), total: true },
           { concepto: "Pagaste por adelantado", valor: formatearPesos(-adelantoTotal) },
@@ -145,11 +217,13 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
     adelanto: f(r?.adelanto.total),
     filasAdelanto: [
       { concepto: "Derechos de explotación", origen: p.derechos.origen, base: `${pct(p.derechos.valor)} del total emitido`, valor: f(r?.adelanto.derechos) },
+      ...filasCargos(p, r?.adelanto, "de los derechos", f),
       { concepto: "Comisión Clover", origen: p.comision.origen, base: `${pct(p.comision.valor)} del total emitido`, valor: f(r?.adelanto.comision) },
       polizaPropia
         ? { concepto: "Póliza propia", base: "No la pagas en Clover", valor: formatearPesos(0) }
         : { concepto: "Póliza", origen: p.poliza.origen, base: `${pct(p.poliza.valor)} del valor del premio, con la aseguradora aliada`, valor: f(r?.adelanto.poliza) },
     ],
+    notaAjuste: `${capitalizar(enumerar(conceptosAjustables(p)))} se ajustan a lo que vendas al cerrar. La póliza no se devuelve.`,
     todo,
     parcial,
     anuncio: r
@@ -165,6 +239,7 @@ export function filasPagoR12(entrada: { boletos: number; precio: number; valorPr
   const total = formatearPesos(r.totalEmitido);
   const filas: FilaCuenta[] = [
     { concepto: "Derechos de explotación", origen: p.derechos.origen, base: `${pct(p.derechos.valor)} de ${total}`, valor: formatearPesos(r.adelanto.derechos) },
+    ...filasCargos(p, r.adelanto, `de ${formatearPesos(r.adelanto.derechos)} de derechos`, (n) => formatearPesos(n ?? 0)),
     { concepto: "Comisión Clover", origen: p.comision.origen, base: `${pct(p.comision.valor)} de ${total}`, valor: formatearPesos(r.adelanto.comision) },
     entrada.polizaPropia
       ? { concepto: "Póliza", base: "Póliza propia · No la pagas en Clover", valor: formatearPesos(0) }
@@ -175,5 +250,6 @@ export function filasPagoR12(entrada: { boletos: number; precio: number; valorPr
           valor: formatearPesos(r.adelanto.poliza),
         },
   ];
-  return { r, filas, total: formatearPesos(r.adelanto.total) };
+  const ajustables = enumerar(conceptosAjustables(p));
+  return { r, filas, total: formatearPesos(r.adelanto.total), notaAjuste: `Al cerrar las ventas, ajustamos ${ajustables} a lo que vendas y te devolvemos la diferencia. La póliza no se devuelve.` };
 }

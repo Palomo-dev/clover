@@ -1,5 +1,9 @@
 /* Ajustes propios del código (no existen en clover.css). Cada regla dice por qué. */
 
+/* Insignia de rifador verificado: colores fijos en el propio SVG (no hereda currentColor). */
+.cl-insignia-verificado{flex:none;display:inline-block;vertical-align:middle}
+.cl-cabecera__titulo .cl-insignia-verificado,.cl-lista__texto .cl-insignia-verificado{margin-left:4px;vertical-align:-2px}
+
 /* Texto solo para lectores de pantalla. */
 .cl-solo-lector{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 

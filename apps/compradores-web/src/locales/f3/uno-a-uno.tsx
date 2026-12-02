@@ -129,7 +129,7 @@ export function ChatUnoAUno({ conv, nueva }: { conv: Conversacion; nueva?: boole
           nombre={
             <>
               {conv.nombre}
-              {conv.verificado && <Insignia />}
+              {conv.verificado && <Insignia decorativo={esRifador} />}
             </>
           }
           subtitulo={esRifador ? <span className="cl-pie cl-texto-2">Rifador verificado</span> : undefined}

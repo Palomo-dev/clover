@@ -7,13 +7,20 @@ import { ETIQUETA_CASO, type FilaCaso } from "@/datos/tipos/dinero";
 import { EnlaceFila, urlCon, type Parametros } from "@/locales/cola";
 import { fecha, hora } from "@/locales/formato";
 import { ETIQUETA_RIESGO, EtiquetaG2 } from "../a8/piezas";
+import { textoCanal } from "../a8/coljuegos";
+
+/** Canal y motivo de una alerta de ingreso bloqueado (A-07), para su línea 2. */
+export type IngresoFila = { canal: "app" | "panel"; motivo: string };
 
 export function participantesTexto(f: FilaCaso): string {
   const alias = f.participantes.map((p) => p.usuario.alias);
   return f.tipo === "bloqueo" ? alias.join(" → ") : alias.join(" y ");
 }
 
-export function lineaCaso(f: FilaCaso): string {
+export function lineaCaso(f: FilaCaso, ingreso?: IngresoFila): string {
+  if (f.clase === "ingreso_bloqueado") {
+    return [f.id, ingreso ? textoCanal(ingreso.canal) : undefined, ingreso?.motivo ?? participantesTexto(f)].filter(Boolean).join(" · ");
+  }
   return [f.id, participantesTexto(f), f.rifa?.id].filter(Boolean).join(" · ");
 }
 
@@ -23,12 +30,15 @@ export function ColaReclamos({
   ruta,
   parametros,
   cerrados,
+  ingresos = {},
 }: {
   filas: FilaCaso[];
   elegida?: string;
   ruta: string;
   parametros: Parametros;
   cerrados: boolean;
+  /** Canal y motivo de las alertas de ingreso bloqueado de la página, por id. */
+  ingresos?: Record<string, IngresoFila>;
 }) {
   const conRiesgo = !cerrados && filas.some((f) => f.tipo !== "soporte");
   return (
@@ -55,7 +65,7 @@ export function ColaReclamos({
                   <EnlaceFila href={urlCon(ruta, parametros, { id: f.id, accion: undefined, usuario: undefined })}>
                     <span className="px-g2-nombre">{f.asunto}</span>
                   </EnlaceFila>
-                  <span className="px-g2-sub-mono px-una-linea">{lineaCaso(f)}</span>
+                  <span className="px-g2-sub-mono px-una-linea">{lineaCaso(f, ingresos[f.id])}</span>
                 </td>
                 {conRiesgo && f.riesgo ? (
                   <td className="px-g2-celda-etiqueta">

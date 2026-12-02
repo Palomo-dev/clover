@@ -10,6 +10,7 @@ import { Icono } from "@/locales/Icono";
 import { exigirPantalla } from "@/locales/sesion";
 import { ConMono, Etiq, EtiquetaEstado, NOMBRE_PERSONA, NOMBRE_PANTALLA, minuscula } from "@/locales/operacion/piezas";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
+import { AvisoVentasSuspendidas } from "@/locales/operacion/coljuegos";
 
 export const metadata = { title: "Tablero" };
 
@@ -64,7 +65,7 @@ function FilaCola({ c }: { c: ResumenCola }) {
   );
 }
 
-function SorteoHoy({ s }: { s: SorteoDelDia }) {
+function SorteoHoy({ s, ahora }: { s: SorteoDelDia; ahora: string }) {
   const pct = s.boletos > 0 ? (s.vendidos / s.boletos) * 100 : 0;
   return (
     <div className="px-sorteo-dia">
@@ -100,7 +101,8 @@ function SorteoHoy({ s }: { s: SorteoDelDia }) {
         </div>
       </div>
       <p className="px-texto-12">
-        Cierre de ventas <span className="cl-mono">{hora(s.cierreVentas)}</span> · Reporte previo antes de{" "}
+        {new Date(s.cierreVentas).getTime() <= new Date(ahora).getTime() ? "Ventas cerradas el" : "Cierre de ventas"}{" "}
+        <span className="cl-mono">{fechaHora(s.cierreVentas)}</span> · Reporte previo antes de{" "}
         <span className="cl-mono">{hora(s.reportePrevioAntes)}</span>
         <br />
         <span className="cl-texto-2">Capturan</span> {s.capturan.map((c) => NOMBRE_PERSONA[c]).join(" y ")}
@@ -188,7 +190,8 @@ function AlertaFila({ a, hrefDescartar }: { a: Alerta; hrefDescartar: string }) 
 export default async function Tablero({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
   const { token } = await exigirPantalla("A2", "tablero.ver");
-  const t = await obtenerRepositorio().tablero(token);
+  const repo = obtenerRepositorio();
+  const [t, parametros] = await Promise.all([repo.tablero(token), repo.parametros()]);
   if (!t) return null;
   const accion = param(p, "accion");
   const alerta = accion === "descartar" ? t.alertas.find((a) => a.id === param(p, "alerta")) : undefined;
@@ -200,6 +203,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="px-tablero">
+      <AvisoVentasSuspendidas parametros={parametros} />
       <div className="px-tablero__cabecera">
         <div className="px-titulo-cola">
           <h1 className="cl-h2">Tablero</h1>
@@ -312,7 +316,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
               </p>
             )}
             {hoy.map((s) => (
-              <SorteoHoy key={s.rifa} s={s} />
+              <SorteoHoy key={s.rifa} s={s} ahora={t.ahora} />
             ))}
             {anoche.map((s) => (
               <div key={s.rifa} className="px-bloque">

@@ -51,7 +51,40 @@ export const REGLAS: ReglasRifa = {
   umbralDobleAprobacion: 20_000_000,
   horasCierreAntesDelSorteo: 3,
   escenarioParcial: 60,
+  // Coljuegos 2025, abril (docs/coljuegos/PLAN.md, bloque a). Los gastos de administración y el timbre (A-21) no
+  // van aquí hasta que la API los publique, para que el simulador de ejemplo siga igual al de `POST /simulaciones`.
+  cierreVentas: { regla: 'dia_habil_anterior', origen: 'ley' },
+  diasRevisionEsperados: 0,
+  reservaMinutos: 10,
+  plazoReclamoPremio: { meses: 12, origen: 'ley' },
+  plazoEntregaDias: 30,
+  plazoDeclaracionDiasHabiles: 5,
+  verificacionDiasHabiles: 2,
+  verificacionVideollamadaDiasHabiles: 3,
+  verificacionHoraLimite: '18:00',
+  edadMinima: 18,
+  // TR1: en el ejemplo el sorteo con número aleatorio está disponible (sin costo definido: la fila no se muestra).
+  sorteoAleatorio: { disponible: true, horaDesde: '08:00', horaHasta: '22:00', redes: ['YouTube', 'Facebook'] },
 };
+
+/**
+ * Festivos de Colombia 2026 y 2027 para la fuente de ejemplo (con la API salen de `GET /calendario/festivos`).
+ * Solo los usa el repositorio de ejemplo para simular el cierre «día hábil anterior» de la API.
+ */
+export const FESTIVOS_EJEMPLO: readonly string[] = [
+  '2026-01-01', '2026-01-12', '2026-03-23', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-18', '2026-06-08', '2026-06-15',
+  '2026-06-29', '2026-07-20', '2026-08-07', '2026-08-17', '2026-10-12', '2026-11-02', '2026-11-16', '2026-12-08', '2026-12-25',
+  '2027-01-01', '2027-01-11', '2027-03-22', '2027-03-25', '2027-03-26', '2027-05-01', '2027-05-10', '2027-05-31', '2027-06-07',
+  '2027-07-05', '2027-07-20', '2027-08-07', '2027-08-16', '2027-10-18', '2027-11-01', '2027-11-15', '2027-12-08', '2027-12-25',
+];
+
+/** Lo que haría la API (A-01): el día hábil anterior al del sorteo, a la hora del sorteo. Solo para el ejemplo. */
+export function cierreEjemplo(fechaSorteo: string, horaSorteo: string): string {
+  const d = new Date(`${fechaSorteo}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() - 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || FESTIVOS_EJEMPLO.includes(d.toISOString().slice(0, 10)));
+  return `${d.toISOString().slice(0, 10)}T${horaSorteo}:00-05:00`;
+}
 
 export const RIFADOR: Rifador = {
   id: 'RD-00031',
@@ -130,6 +163,7 @@ export const RIFA_MOTO: Rifa = {
   loteria: 'medellin',
   fechaSorteo: '2027-01-15',
   horaSorteo: '23:00',
+  cierreVentas: cierreEjemplo('2027-01-15', '23:00'),
   autorizacion: 'Res. 0000 de 2026',
   poliza: { modo: 'aliada', numero: 'Póliza N.º 000000', valorAsegurado: 32_000_000, costo: 640_000, vigente: true },
   comprobanteDerechos: 'Comprobante N.º 000000',
@@ -175,6 +209,7 @@ export const RIFA_GRANDE: Rifa = {
   loteria: 'medellin',
   fechaSorteo: '2027-01-29',
   horaSorteo: '23:00',
+  cierreVentas: cierreEjemplo('2027-01-29', '23:00'),
   autorizacion: 'Res. 0000 de 2026',
   poliza: { modo: 'aliada', numero: 'Póliza N.º 000000', valorAsegurado: 90_000_000, costo: 1_800_000, vigente: true },
   comprobanteDerechos: 'Comprobante N.º 000000',
@@ -202,7 +237,7 @@ export const RESULTADO_GRANDE: ResultadoSorteo = {
   boletoGanador: 35427,
   vendido: true,
   ganador: { alias: 'laura.r', nombre: 'Laura Restrepo', ciudad: 'Medellín', verificado: '2027-02-01' },
-  cierreVentas: '2027-01-29T20:00:00-05:00',
+  cierreVentas: cierreEjemplo('2027-01-29', '23:00'),
   vendidosAlCierre: 72_400,
 };
 
@@ -261,7 +296,7 @@ export const RESULTADO_MOTO: ResultadoSorteo = {
   boletoGanador: 427,
   vendido: true,
   ganador: { alias: 'laura.r', nombre: 'Laura Restrepo', ciudad: 'Medellín', verificado: '2027-01-18' },
-  cierreVentas: '2027-01-15T20:00:00-05:00',
+  cierreVentas: cierreEjemplo('2027-01-15', '23:00'),
   vendidosAlCierre: 900,
 };
 
