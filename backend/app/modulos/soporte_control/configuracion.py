@@ -39,6 +39,7 @@ from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
 from app.modulos.internacional import servicio as internacional
+from app.modulos.juego_responsable import comun as juego
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.soporte_control import comun, escritura_nucleo
 from app.modulos.soporte_control.modelos import (
@@ -667,6 +668,7 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
             "fuente": p.fuente,
             "descripcion": p.descripcion,
             "pide_norma": p.fuente == "ley",
+            "rango": juego.rango(p.clave),
             "pendiente": pendiente_de(SeccionConfig.PARAMETRO, p.clave),
             "programado": programado_de(SeccionConfig.PARAMETRO, p.clave),
         }

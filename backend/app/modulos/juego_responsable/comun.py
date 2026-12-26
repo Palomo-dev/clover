@@ -170,6 +170,17 @@ def problema_de_valor(clave: str, valor: Any) -> str | None:
     return None
 
 
+def rango(clave: str) -> dict[str, int] | None:
+    """Entre cuánto y cuánto se puede poner una regla, para mostrarlo en Configuración."""
+    if clave in RANGOS:
+        desde, hasta = RANGOS[clave]
+        return {"cuantos": 1, "desde": desde, "hasta": hasta}
+    if clave in LISTAS:
+        cuantos, desde, hasta = LISTAS[clave]
+        return {"cuantos": cuantos, "desde": desde, "hasta": hasta}
+    return None
+
+
 def _miles(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 

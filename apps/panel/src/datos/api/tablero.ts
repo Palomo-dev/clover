@@ -36,6 +36,7 @@ function destino(accion: string, objeto: string, rifa: string | undefined): { or
   if (accion === "respaldo.comprar") return { origen: "RC", texto: "Abrir en Respaldos", ruta: `/respaldos?caso=${encodeURIComponent(objeto)}` };
   if (accion.startsWith("respaldo.")) return { origen: "RC", texto: "Abrir en Respaldos", ruta: accion.startsWith("respaldo.fondo") ? "/respaldos?pestana=fondo" : `/respaldos?id=${encodeURIComponent(objeto)}` };
   if (accion.startsWith("regalo.")) return { origen: "RG", texto: "Abrir en Regalos", ruta: `/regalos?id=${encodeURIComponent(objeto)}` };
+  if (accion.startsWith("autoexclusion.")) return { origen: "JR", texto: "Abrir en Juego responsable", ruta: "/juego" };
   if (accion.startsWith("revision")) return { origen: "RV", texto: "Abrir en Revisión automática", ruta: "/automatica" };
   if (accion.startsWith("configuracion.") || accion.startsWith("descubrir.")) return { origen: "A11", texto: "Abrir en Configuración", ruta: "/configuracion" };
   if (accion.startsWith("desembolso.")) return { origen: "A7", texto: "Abrir en Finanzas", ruta: `/finanzas?segmento=por_aprobar&id=${id}` };

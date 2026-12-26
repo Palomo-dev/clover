@@ -6,6 +6,11 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 26/12/2026 · Qué valores acepta cada regla de Tu control (P)
+
+Aditivo. `GET /admin/configuracion`: cada `parametros[]` suma `rango: {cuantos, desde, hasta} | null`. Solo lo traen las reglas `juego_*` con números;
+en las demás es `null`. `POST /admin/juego/pedidos/{id}/codigo` responde 422 `SIN_DESTINO_PARA_CODIGO` con un texto para el equipo.
+
 ## 26/12/2026 · Un solo premio mínimo (RM, RW, CM, CW, P)
 
 Migración `0043`. **No es aditivo:** el parámetro `verificada_premio_minimo_pb` ya no existe.

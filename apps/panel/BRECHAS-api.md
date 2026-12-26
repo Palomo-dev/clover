@@ -11,6 +11,8 @@ Lo de esta sección manda. Lo que sigue, desde «Rondas anteriores», es histori
 | `/automatica` | Resumen, áreas (también Fotos), mínimos, probar un mínimo, casos, muestra al azar, apagar, encender con dos personas | `/admin/revision-automatica/…` |
 | `/respaldos` | Casos, compra con dos personas, tope, póliza, fondo, anular, reporte en PDF y Excel | `/admin/respaldos/…` |
 | `/regalos` | Cola, detener, comprobar, resolver, pedir prueba, sancionar | `/admin/regalos/…` |
+| `/juego` | Resumen, autoexclusiones, ver datos con motivo, pedidos a soporte, compras por devolver, cuentas repetidas, regresos, informe y constancia | `/admin/juego/…` |
+| `/configuracion?pestana=juego` | Reglas de Tu control y montos de cada país; se proponen y los aprueba otra persona | `/admin/configuracion` (`parametros[].rango`), `/admin/aprobaciones` |
 | `/perfiles/videollamadas` | Agendar, aprobar, rechazar, no llegó | `/admin/videollamadas/…` |
 | `/finanzas/cuentas` y ficha de Perfiles | Confirmar o devolver la cuenta bancaria, con la certificación | `/admin/cuentas-bancarias/…` |
 | `/videos/fotos` | Publicar o rechazar fotos de grupos y novedades | `/admin/fotos/…` |
@@ -55,7 +57,7 @@ Nada abierto. Resueltos el 25/12/2026 (ver `docs/api/CAMBIOS.md`): la explicaci�
 
 ## Reglas nuevas del panel
 
-- Permisos `cuentas.confirmar` y `fotos.decidir` en `src/reglas/permisos.ts`. Los de `revision.*`, `respaldos.*`, `regalos.*` y `descubrir.*` solo llegan del servidor: con datos de ejemplo esas pantallas no salen en el menú.
+- Permisos `cuentas.confirmar` y `fotos.decidir` en `src/reglas/permisos.ts`. Los de `revision.*`, `respaldos.*`, `regalos.*`, `juego.*` y `descubrir.*` solo llegan del servidor: con datos de ejemplo esas pantallas no salen en el menú.
 - El código del boleto llega sin prefijo. El panel no lo agrega ni lo quita.
 - El número completo de un documento vuelve al diálogo, se oculta a los 30 segundos y no va en ninguna dirección.
 - Abrir un perfil queda en la bitácora; el historial del perfil no muestra esas consultas.

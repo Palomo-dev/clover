@@ -439,7 +439,12 @@ def _pedido_abierto(db: Session, pedido_id: uuid.UUID) -> tuple[PedidoExclusion,
 def codigo_pedido(db: Session, actor: Usuario, pedido_id: uuid.UUID, plazo: str) -> Json:
     p, u = _pedido_abierto(db, pedido_id)
     auditoria.registrar(db, "autoexclusion.codigo_pedido", "pedido_autoexclusion", p.id, actor, {"plazo": plazo})
-    enviado = servicio.enviar_codigo(db, u, plazo, por_soporte=True)
+    try:
+        enviado = servicio.enviar_codigo(db, u, plazo, por_soporte=True)
+    except ErrorClover as e:
+        if e.codigo != "SIN_DESTINO_PARA_CODIGO":
+            raise
+        raise ErrorClover(e.codigo, "Esa persona no tiene un correo ni un celular confirmado.", 422) from e
     return {"destino": enviado["destino"], "canal": enviado["canal"], "vence_en": enviado["vence_en"]}
 
 

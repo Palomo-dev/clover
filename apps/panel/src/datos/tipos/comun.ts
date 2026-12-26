@@ -30,8 +30,8 @@ export type IdReporte = `RP-${string}`;
 export type Pantalla =
   | "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "A7" | "A8"
   | "A9" | "A10" | "A11" | "A12" | "A13" | "A14" | "A15" | "A16"
-  /** Lo nuevo de 2026: revisión automática, respaldos y regalos. */
-  | "RV" | "RC" | "RG";
+  /** Lo nuevo de 2026: revisión automática, respaldos, regalos y juego responsable. */
+  | "RV" | "RC" | "RG" | "JR";
 
 /** Pantallas que son una cola con pendientes (llevan número en el menú). */
 export type PantallaCola = "A3" | "A4" | "A5" | "A6" | "A7" | "A8" | "A9" | "A13" | "A14" | "A15" | "A16";
@@ -85,6 +85,7 @@ export type Permiso =
   | "revision.ver" | "revision.apagar" | "revision.encender" | "revision.muestrear"
   | "respaldos.ver" | "respaldos.gestionar" | "respaldos.aprobar" | "respaldos.pagar"
   | "regalos.ver" | "regalos.gestionar"
+  | "juego.ver" | "juego.gestionar"
   | "descubrir.ver" | "descubrir.proponer" | "descubrir.aprobar"
   | "piloto.ver" | "piloto.invitar"
   | "cuentas.confirmar" | "fotos.decidir"

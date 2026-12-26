@@ -146,3 +146,24 @@ def test_las_reglas_se_cambian_en_configuracion_con_rango(cliente, db):
         assert "de 3 a 30" in str(getattr(e, "mensaje", e))
     else:
         raise AssertionError("Debió rechazar un día de espera")
+
+
+def test_la_configuracion_dice_que_valores_se_pueden_poner(cliente, db):
+    admin = Persona(*f.crear_admin(db))
+    parametros = {p["clave"]: p for p in bien(cliente.get("/admin/configuracion", headers=admin.h))["parametros"]}
+    assert parametros["juego_espera_subir_dias"]["rango"] == {"cuantos": 1, "desde": 3, "hasta": 30}
+    assert parametros["juego_botones_dia_mx"]["rango"]["cuantos"] == 4
+    assert parametros["juego_linea_ayuda"]["rango"] is None
+    assert parametros["comision_plataforma_pb"]["rango"] is None
+
+
+def test_los_casos_de_ejemplo_no_se_repiten(db):
+    from app.modulos.juego_responsable import semilla
+    from app.modulos.juego_responsable.modelos import Autoexclusion
+
+    u, _ = f.crear_usuario(db, ("cumplimiento",), "Valentina", "Ortiz")
+    u.usuario_panel = "vortiz"
+    db.commit()
+    assert "3 autoexclusiones" in semilla.ensayo(db)[0]  # sin rifas en venta no hay cobro tarde
+    assert "ya existen" in semilla.ensayo(db)[0]
+    assert len(db.scalars(select(Autoexclusion)).all()) == 3

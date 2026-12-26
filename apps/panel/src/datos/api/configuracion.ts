@@ -67,6 +67,7 @@ const FILAS_MATRIZ: [string, string, string][] = [
   ["sancionar", "Sancionar usuarios", "sanciones.decidir"],
   ["respaldos", "Atender los respaldos de Clover", "respaldos.gestionar"],
   ["regalos", "Resolver regalos", "regalos.gestionar"],
+  ["juego", "Atender juego responsable", "juego.gestionar"],
   ["revision", "Encender la revisión automática", "revision.encender"],
   ["bitacora", "Ver la bitácora", "bitacora.ver"],
   ["exportar", "Exportar reportes y bitácora", "bitacora.exportar"],
@@ -259,7 +260,8 @@ export function operacionesConfiguracion(n: Nucleo, alCambiar: () => void): Oper
         const [x, hist, v] = await Promise.all([leer(token), n.get(token, "/admin/configuracion/historial", { por_pagina: 20 }), n.get(token, "/admin/ventas/suspension")]);
         const nom = nombres(x);
         const reanudacion = obj(v.reanudacion);
-        const pendientes = [...(reanudacion ? [reanudacion] : []), ...lista(x.pendientes).filter((p) => p.codigo !== reanudacion?.codigo)];
+        // Los de «Tu control» salen en su pestaña, con su país.
+        const pendientes = [...(reanudacion ? [reanudacion] : []), ...lista(x.pendientes).filter((p) => p.codigo !== reanudacion?.codigo && !texto(p.objeto_id)?.startsWith("juego_"))];
         const pedidos = pendientes.map((p) => (p === reanudacion ? reanudacionDe(p, nom) : pedidoDe(p, nom)));
         const motivoVentas = obj(v.motivo);
         const segunda = obj(x.segunda_aprobacion);

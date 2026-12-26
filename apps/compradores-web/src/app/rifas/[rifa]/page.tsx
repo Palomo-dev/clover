@@ -499,7 +499,7 @@ export default function PaginaFicha() {
                 <AsiSaleElGanador rifa={rifa} cierre={!cerrada} />
                 <EnlaceSorteo rifaId={rifa.id} />
               </div>
-              {!cerrada && !otroPais && <RegalosDeLaRifa rifaId={rifa.id} />}
+              {!cerrada && !otroPais && !detenida && <RegalosDeLaRifa rifaId={rifa.id} />}
               <GarantiasFicha rifa={rifa} rifador={rifador} parametros={parametros} />
               <section className="cw-larifa__reglas" aria-labelledby="sec-reglas">
                 <TituloSeccion

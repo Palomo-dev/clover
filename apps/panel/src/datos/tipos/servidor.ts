@@ -208,6 +208,8 @@ export interface PedidoAprobacion {
   valor?: number;
   /** Lo que quedaría, con palabras: «Le gusta 40 · Cierra pronto 20». */
   cambio?: string;
+  /** Solo en las reglas de Tu control: lo que hay y lo que quedaría. */
+  regla?: { antes: ReglaJuego["valor"]; despues: ReglaJuego["valor"] };
   /** Solo en `derechos.registrar_giro`: lo que hay que comparar con el soporte. */
   giro?: GiroDerechos;
   pidio?: Aprobacion;
@@ -336,6 +338,168 @@ export interface RepositorioRegalos {
   levantarFrenoRegalo(token: string, codigo: string, ganador: string, motivo: Motivo): R;
 }
 
+// ───────────────────────────── Juego responsable ─────────────────────────────
+
+export type PlazoExclusion = "6_meses" | "1_ano" | "sin_fecha";
+export type SegmentoExclusiones = "activas" | "regresos" | "terminadas";
+export type EstadoIntentoCuenta = "frenado" | "por_revisar" | "verificacion_pedida" | "otra_persona" | "misma_persona";
+
+export interface ResumenJuego {
+  conLimite: number;
+  /** De quienes compraron en el mes. */
+  conLimitePorcentaje: number;
+  enPausa: number;
+  pausasMes: number;
+  autoexclusiones: number;
+  autoexclusionesMes: number;
+  frenadas: number;
+  limites: { periodo: "dia" | "semana" | "mes"; personas: number }[];
+  plazos: { plazo: PlazoExclusion; nombre: string; personas: number }[];
+  porSoporte: number;
+  conteos: { autoexclusiones: number; devoluciones: number; intentos: number; regresos: number; pedidos: number };
+  pendientes: { tipo: "devolucion" | "pedido" | "intento"; id: string; titulo: string; detalle: string; usuario: string; desde?: FechaHora; vence?: FechaHora }[];
+}
+
+/** Lleva el código del usuario, nunca su nombre ni su cédula. */
+export interface FilaExclusion {
+  codigo: string;
+  usuario: string;
+  estado: "activa" | "volviendo" | "terminada";
+  plazo: PlazoExclusion;
+  plazoTexto: string;
+  origen: string;
+  origenTexto: string;
+  aplicadaPor?: string;
+  desde: FechaHora;
+  /** Sin fecha: no viene. */
+  hasta?: FechaHora;
+  diasRestantes?: number;
+  cumplida: boolean;
+  /** Desde cuándo puede pedir volver. */
+  volverDesde?: FechaHora;
+  regreso?: { pedido?: FechaHora; desde?: FechaHora; hasta?: FechaHora; limite?: number; periodo?: string; moneda: string };
+  terminada?: FechaHora;
+}
+
+export interface DetalleExclusion extends FilaExclusion {
+  datos: { nombre?: string; documento?: string; correo?: string; celular?: string };
+  reservasLiberadas: number;
+  cobroTarde?: CobroTarde;
+  enPie: { porSortear: number; premios: number };
+  historia: { cuando: FechaHora; que: string }[];
+  consultas: { quien: string; motivo: string; cuando: FechaHora }[];
+  puede: boolean;
+}
+
+export interface DatosDePersona {
+  nombre?: string;
+  documento?: string;
+  correo?: string;
+  celular?: string;
+  hasta?: FechaHora;
+}
+
+export interface PedidoExclusion {
+  id: string;
+  usuario: string;
+  estado: "abierto" | "aplicado" | "descartado";
+  canal: string;
+  mensaje: string;
+  desdeLaCuenta: boolean;
+  codigoConfirmado?: FechaHora;
+  recibidoPor?: string;
+  recibido?: FechaHora;
+  vence?: FechaHora;
+  resueltoPor?: string;
+  resuelto?: FechaHora;
+  nota?: string;
+  pausaHasta?: FechaHora;
+  autoexclusion?: string;
+  plazos: { plazo: PlazoExclusion; nombre: string; hasta?: FechaHora }[];
+  puede: boolean;
+}
+
+export interface CobroTarde {
+  referencia: string;
+  usuario: string;
+  autoexclusion?: string;
+  rifa?: string;
+  premio?: string;
+  moneda: string;
+  sorteo?: FechaHora;
+  valor: number;
+  medio: string;
+  devuelto: boolean;
+  pagado?: FechaHora;
+  excluida?: FechaHora;
+  confirmado?: FechaHora;
+  devolucion?: { codigo: string; estado: string; pedida?: FechaHora };
+}
+
+export interface FilaIntento {
+  id: string;
+  coincide: "documento" | "celular";
+  titulo: string;
+  estado: EstadoIntentoCuenta;
+  veces: number;
+  usuario: string;
+  autoexclusion: string;
+  creado?: FechaHora;
+  vence?: FechaHora;
+}
+
+export interface CuentaComparada {
+  usuario: string;
+  documento?: string;
+  correo?: string;
+  celular?: string;
+  creada?: FechaHora;
+  compras: number;
+  comprado: number;
+}
+
+export interface DetalleIntento extends FilaIntento {
+  conAutoexclusion: CuentaComparada;
+  otraCuenta?: CuentaComparada;
+  verificacionPedida?: FechaHora;
+  documentoLeido?: FechaHora;
+  resueltoPor?: string;
+  resuelto?: FechaHora;
+  nota?: string;
+  puede: boolean;
+}
+
+/** Una regla de «Tu control» en Configuración. `pais`: vacío, rige para todos. */
+export interface ReglaJuego {
+  clave: string;
+  base: string;
+  pais?: string;
+  valor: number | number[] | string;
+  unidad: string;
+  rango?: { cuantos: number; desde: number; hasta: number };
+  pendiente: boolean;
+}
+
+export interface RepositorioJuego {
+  resumenJuego(token: string): R<ResumenJuego>;
+  autoexclusiones(token: string, f: FiltroCola & { segmento?: SegmentoExclusiones }): R<Pagina<FilaExclusion>>;
+  autoexclusion(token: string, codigo: string): R<DetalleExclusion>;
+  verDatosExclusion(token: string, codigo: string, motivo: Motivo): R<DatosDePersona>;
+  pedidosExclusion(token: string): R<PedidoExclusion[]>;
+  anotarPedidoExclusion(token: string, p: { usuario: string; canal: string; mensaje: string; desdeLaCuenta: boolean }): R<string>;
+  codigoPedidoExclusion(token: string, id: string, plazo: PlazoExclusion): R;
+  aplicarPedidoExclusion(token: string, id: string, p: { plazo: PlazoExclusion; codigo: string; explicacion: string; esLaPersona: boolean }): R<string>;
+  descartarPedidoExclusion(token: string, id: string, nota: string): R;
+  cobrosTarde(token: string, f: FiltroCola): R<Pagina<CobroTarde>>;
+  intentosCuenta(token: string, f: FiltroCola): R<Pagina<FilaIntento>>;
+  intentoCuenta(token: string, id: string): R<DetalleIntento>;
+  verificarIntento(token: string, id: string): R;
+  decidirIntento(token: string, id: string, decision: "otra_persona" | "misma_persona", nota: string): R;
+  constanciaExclusion(token: string, codigo: string): R<ArchivoExportado>;
+  informeJuego(token: string, f: { formato: "pdf" | "xlsx" | "csv"; desde: string; hasta: string; pais: string }): R<ArchivoExportado>;
+  reglasJuego(token: string): R<ReglaJuego[]>;
+}
+
 // ───────────────────────────── Pagos que salen solos ─────────────────────────────
 
 export interface PagoSolo {
@@ -455,7 +619,7 @@ export interface RepositorioPedidos {
   /** Dónde publica una lotería sus resultados. También pide dos personas. */
   proponerPaginaResultados(token: string, loteria: string, url: string, motivo: Motivo): R;
   /** Un parámetro por su clave del servidor (los mínimos `rev_…`, por ejemplo). */
-  proponerParametro(token: string, clave: string, valor: number | boolean | string, motivo: Motivo): R;
+  proponerParametro(token: string, clave: string, valor: number | boolean | string | number[], motivo: Motivo): R;
   actaAprobacion(token: string, codigo: string): R<ArchivoExportado>;
   /** Una de las listas de motivos del servidor. */
   motivos(token: string, lista: string): R<OpcionMotivo[]>;
@@ -787,6 +951,7 @@ export type RepositorioServidor = RepositorioAutomatica &
   RepositorioAvisosAutoridad &
   RepositorioRespaldos &
   RepositorioRegalos &
+  RepositorioJuego &
   RepositorioPagosSolos &
   RepositorioVideollamadas &
   RepositorioCuentasFotos &
@@ -802,7 +967,10 @@ export const OPERACIONES_SERVIDOR = [
   "llamarRifadorRespaldo", "cotizarRespaldo", "aprobarCompraRespaldo", "devolverCompraRespaldo", "citarRespaldo", "entregarRespaldo", "rifadorEntregoRespaldo",
   "cobrarRespaldo", "pedirTopeRespaldo", "rechazarTopeRespaldo", "revisarPolizaRespaldo", "anularRespaldo", "aportarFondoRespaldo", "reporteRespaldos", "colaRegalos",
   "metricasRegalos", "detalleRegalo", "comprobarRegalo", "detenerRegalo", "escribirRegalo", "ultimoPlazoRegalo", "resolverRegalo", "aceptarPruebaRegalo", "pedirPruebaRegalo",
-  "sancionarRegalo", "levantarFrenoRegalo", "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
+  "sancionarRegalo", "levantarFrenoRegalo",
+  "resumenJuego", "autoexclusiones", "autoexclusion", "verDatosExclusion", "pedidosExclusion", "anotarPedidoExclusion", "codigoPedidoExclusion", "aplicarPedidoExclusion",
+  "descartarPedidoExclusion", "cobrosTarde", "intentosCuenta", "intentoCuenta", "verificarIntento", "decidirIntento", "constanciaExclusion", "informeJuego", "reglasJuego",
+  "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
   "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos",

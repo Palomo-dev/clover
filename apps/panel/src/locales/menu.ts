@@ -32,6 +32,7 @@ export const MENU: ElementoMenu[] = [
   { pantalla: "A14", texto: "Reportes", ruta: "/reportes", icono: "reportar", cola: "A14", grupo: "Moderación" },
   { pantalla: "A15", texto: "Sanciones", ruta: "/sanciones", icono: "bloquear", cola: "A15", grupo: "Moderación" },
   { pantalla: "A16", texto: "Calidad del asistente", ruta: "/asistente", icono: "asistente", cola: "A16", grupo: "Moderación" },
+  { pantalla: "JR", texto: "Juego responsable", ruta: "/juego", icono: "reloj", grupo: "Moderación", permiso: "juego.ver" },
   { pantalla: "A10", texto: "Bitácora", ruta: "/bitacora", icono: "bitacora", grupo: "Control" },
   { pantalla: "A11", texto: "Configuración", ruta: "/configuracion", icono: "ajustes", grupo: "Control" },
   { pantalla: "A12", texto: "Fiscalización", ruta: "/fiscalizacion/rifas", icono: "auditar", grupo: "Control" },

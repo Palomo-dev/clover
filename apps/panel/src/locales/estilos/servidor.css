@@ -83,3 +83,19 @@
 @media (max-width:899px){.cl-panel-cabecera{flex-wrap:wrap}.cl-panel-cabecera__texto{flex-basis:240px}}
 .pn-nota.pn-tras-mensaje{margin-top:12px}
 @media (max-width:899px){.pn-escena__cabeza{flex-wrap:wrap}.pn-escena__cabeza > div:nth-child(2){flex-basis:calc(100% - 80px)}}
+
+/* Juego responsable: barras por plazo, los plazos de un pedido y las reglas de Configuración */
+.pn-juego__barras{display:grid;gap:14px;align-content:start;padding:20px}
+.pn-cuentas :is(th,td):first-child{padding-left:0}
+.pn-cuentas tr:last-child th{border-bottom:0}
+.pn-juego__barras .pn-tenue{margin:0}
+.pn-plazos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.pn-plazo{display:grid;gap:2px;height:100%;padding:12px 14px;border:1px solid var(--cl-borde);border-radius:14px;color:inherit;text-decoration:none}
+.pn-plazo span{color:var(--cl-texto-terciario);font-size:13px}
+.pn-plazo:hover{border-color:var(--cl-texto)}
+.pn-plazo[aria-current]{border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+@media (max-width:699px){.pn-plazos{grid-template-columns:minmax(0,1fr)}}
+.pn-tras-lista{margin:12px 0 0}
+.pn-reglas :is(th,td):first-child{width:38%}
+.pn-reglas :is(th,td):last-child{text-align:right}
+.pn-reglas__paises{padding:0 0 8px}

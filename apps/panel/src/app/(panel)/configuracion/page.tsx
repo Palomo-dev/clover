@@ -20,6 +20,8 @@ import { listaDe } from "@/locales/servidor/lista";
 import { PedidosPendientes } from "@/locales/servidor/automatica";
 import { DialogosPedido } from "@/locales/servidor/DialogosPedido";
 import { TablaPaises } from "@/locales/servidor/paises";
+import { DialogoRegla, SeccionReglasJuego } from "@/locales/servidor/ReglasJuego";
+import { pedidoEnPalabras, sePuedeCambiar } from "@/locales/servidor/juego-reglas";
 import { InterruptorUrl, TarjetaPorcentajes, type FilaAjuste } from "@/locales/dinero/control/ConfiguracionCliente";
 import { DialogoProponer, type PropsProponer } from "@/locales/dinero/control/DialogoProponer";
 import { Dos } from "@/locales/dinero/control/piezas";
@@ -38,8 +40,8 @@ const PESTANAS = [
   { codigo: "tamanos", texto: "Tamaños" },
   { codigo: "categorias", texto: "Categorías" },
   { codigo: "equipo", texto: "Equipo" },
-  // Solo con el servidor: los datos de ejemplo no tienen países.
-  ...(fuenteDeDatos() === "api" ? [{ codigo: "paises", texto: "Países" }] : []),
+  // Solo con el servidor: los datos de ejemplo no tienen países ni juego responsable.
+  ...(fuenteDeDatos() === "api" ? [{ codigo: "juego", texto: "Juego responsable" }, { codigo: "paises", texto: "Países" }] : []),
 ];
 /** Los que Finanzas y Cumplimiento pueden proponer. */
 const PORCENTAJES = ["derechos", "premio_minimo", "comision", "pasarela"];
@@ -108,6 +110,11 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
     conApi && pestana === "paises"
       ? await Promise.all([repo.correoAutoridad(token), repo.pedidosAprobacion(token, "configuracion.parametro"), repo.paises(token), repo.pedidosAprobacion(token, "configuracion.pais")])
       : [];
+  // Juego responsable: las reglas de «Tu control», con los montos de cada país.
+  const [reglas, pedidosParametro] = conApi ? await Promise.all([pestana === "juego" ? repo.reglasJuego(token) : null, repo.pedidosAprobacion(token, "configuracion.parametro")]) : [];
+  const pedidosJuego = pedidosParametro?.ok ? pedidosParametro.valor.filter((x) => x.objeto?.startsWith("juego_")).map(pedidoEnPalabras) : [];
+  const conJuego = (cambios: Record<string, string | undefined>) => urlCon(RUTA, { pestana: "juego", pais: uno(p, "pais") }, cambios);
+  const reglaElegida = accion === "regla" && cfg.acciones.proponer === true && reglas?.ok ? reglas.valor.find((x) => x.clave === uno(p, "regla") && sePuedeCambiar(x)) : undefined;
   const pais = accion === "pais" && correo?.ok && correo.valor.puede && paises?.ok ? paises.valor.find((x) => x.codigo === uno(p, "pais") && !x.pendiente) : undefined;
   // El único país abierto no se cierra; uno sin reglas no se abre.
   const cambiaEstado = pais && (pais.activo ? paises?.ok && paises.valor.filter((x) => x.activo).length > 1 : !pais.porQueNo);
@@ -150,7 +157,10 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
           ruta={RUTA}
           parametros={{}}
           actual={pestana}
-          pestanas={PESTANAS.map((x) => (x.codigo === "ventas" && pendientes.length ? { ...x, conteo: pendientes.length } : x))}
+          pestanas={PESTANAS.map((x) => {
+            const conteo = x.codigo === "ventas" ? pendientes.length : x.codigo === "juego" ? pedidosJuego.length : 0;
+            return conteo ? { ...x, conteo } : x;
+          })}
         />
       }
     >
@@ -191,6 +201,20 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                 {...(tienePermiso(sesion, "bitacora.ver") ? { hrefTodo: "/bitacora?tipo=configuracion" } : {})}
               />
             )}
+          </>
+        )}
+
+        {pestana === "juego" && reglas && (
+          <>
+            <PedidosPendientes pedidos={pedidosJuego} con={(a, extra = {}) => conJuego({ accion: a, ...extra })} />
+            <SeccionReglasJuego r={reglas} pais={uno(p, "pais")} puede={cfg.acciones.proponer === true} con={conJuego} ruta={RUTA} />
+            {reglaElegida && <DialogoRegla regla={reglaElegida} volver={conJuego({})} motivos={await listaDe(repo, token, "configuracion")} />}
+            <DialogosPedido
+              pedido={pedidosJuego.find((x) => x.codigo === uno(p, "pedido"))}
+              accion={accion}
+              volver={conJuego({})}
+              motivos={accion === "pedido-no" ? await listaDe(repo, token, "sop_rechazo_configuracion") : []}
+            />
           </>
         )}
 

@@ -105,7 +105,7 @@ describe('Al comprar', () => {
 
   it('si algunos sí alcanzan, los ofrece', async () => {
     poner('limites');
-    const rifa = await h.repo.rifa('moto-yamaha-mt03');
+    const { rifa } = await h.repo.rifa('moto-yamaha-mt03');
     const alLlevar = vi.fn();
     ver(
       <DialogoFreno

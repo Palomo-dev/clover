@@ -1,4 +1,5 @@
 /** El respaldo de Clover contra `/admin/respaldos`: la cola, cada caso con su compra, y el fondo. */
+import { valorDe } from "./juego";
 import type { Aprobacion, Fecha, IdRifa, IdUsuario } from "../tipos/comun";
 import type {
   ArchivoSubido, CasoRespaldo, DetalleRespaldo, EstadoCasoRespaldo, FilaRespaldo, GiroDerechos, LlamadaRespaldo, PedidoAprobacion, RepositorioPedidos, RepositorioRespaldos,
@@ -71,6 +72,7 @@ export function pedidoDe(x: J): PedidoAprobacion {
           ? escrito || "Queda vacío"
           : undefined,
     ),
+    ...(texto(x.objeto_id)?.startsWith("juego_") ? { regla: { antes: valorDe(datos.valor_anterior), despues: valorDe(datos.valor) } } : {}),
     ...si("giro", giro),
     ...(pidio ? { pidio } : {}),
     puedeAprobar: x.puedes_aprobar === true,

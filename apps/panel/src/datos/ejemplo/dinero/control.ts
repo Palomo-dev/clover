@@ -277,7 +277,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     return String(v);
   }
 
-  function validarValor(o: ObjetoCambio, v: ValorCambio, motivoCodigo: string): string | null {
+  function validarValor(o: ObjetoCambio, v: ValorCambio): string | null {
     if (o.tipo === "ajuste") {
       const a = est.config.ajustes.find((x) => x.clave === o.clave);
       if (!a) return "Ese ajuste no existe.";
@@ -647,7 +647,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       if (puede !== true) return falla("sin_permiso", "Tu rol no puede proponer este cambio.");
       const m = exigirMotivo(e.motivo, "configuracion");
       if (m) return m;
-      const error = validarValor(e.objeto, e.nuevo, e.motivo.codigo);
+      const error = validarValor(e.objeto, e.nuevo);
       if (error) return falla("estado_invalido", error);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(e.vigenteDesde) || e.vigenteDesde < hoy()) return falla("estado_invalido", "La fecha de vigencia no puede ser anterior a hoy.");
       if (pendienteDe(e.objeto)) return falla("estado_invalido", "Ya hay un cambio pendiente de segunda aprobación para este valor.");
