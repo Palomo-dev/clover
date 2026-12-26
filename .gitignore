@@ -55,3 +55,4 @@ apps/rifadores-movil/capturas/*/
 # Capturas de comparación del rediseño (cientos de MB): se regeneran con rediseno/capturar
 apps/*/rediseno/antes/
 apps/*/rediseno/despues/
+apps/*/rediseno/laminas/

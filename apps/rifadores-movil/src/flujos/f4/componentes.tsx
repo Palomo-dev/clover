@@ -274,18 +274,18 @@ export function HojaDocumento({ cual, onCerrar }: { cual: IdDocumento | null; on
 /* ---------- Código ---------- */
 
 /**
- * Seis casillas con un solo campo encima (pegar y autocompletar por SMS). La pieza compartida `CodigoVerificacion` no
+ * Las casillas (seis, o las que pida el servidor) con un solo campo encima (pegar y autocompletar por SMS). La pieza compartida `CodigoVerificacion` no
  * deja abrir el teclado sola ni volver a enfocar al regresar del correo, y no tiene el estado correcto.
  */
 export const CampoCodigo = forwardRef<
   ComponentRef<typeof TextInput>,
-  { valor: string; onCambiar: (v: string) => void; error?: boolean; exito?: boolean; deshabilitado?: boolean }
->(function CampoCodigo({ valor, onCambiar, error, exito, deshabilitado }, ref) {
+  { valor: string; onCambiar: (v: string) => void; cifras?: number; etiqueta?: string; error?: boolean; exito?: boolean; deshabilitado?: boolean }
+>(function CampoCodigo({ valor, onCambiar, cifras = 6, etiqueta = "Código de verificación", error, exito, deshabilitado }, ref) {
   const [foco, setFoco] = useState(false);
   return (
     <View>
       <View style={{ flexDirection: "row", gap: espacio[2] }} importantForAccessibility="no-hide-descendants" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
+        {Array.from({ length: cifras }, (_, i) => (
           <View
             key={i}
             style={[
@@ -304,19 +304,19 @@ export const CampoCodigo = forwardRef<
       <TextInput
         ref={ref}
         value={valor}
-        onChangeText={(t) => onCambiar(t.replace(/\D/g, "").slice(0, 6))}
+        onChangeText={(t) => onCambiar(t.replace(/\D/g, "").slice(0, cifras))}
         onFocus={() => setFoco(true)}
         onBlur={() => setFoco(false)}
         keyboardType="number-pad"
         inputMode="numeric"
         textContentType="oneTimeCode"
         autoComplete="sms-otp"
-        maxLength={6}
+        maxLength={cifras}
         autoFocus
         editable={!deshabilitado}
         caretHidden
-        accessibilityLabel="Código de verificación"
-        accessibilityHint="Seis cifras"
+        accessibilityLabel={etiqueta}
+        accessibilityHint={`${cifras} cifras`}
         aria-invalid={Boolean(error)}
         style={[StyleSheet.absoluteFill, { opacity: 0.011, color: "transparent" }]}
       />

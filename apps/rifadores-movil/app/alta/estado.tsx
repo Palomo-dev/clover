@@ -9,15 +9,15 @@ import { formatearFecha, formatearHora } from "@clover/datos-rifadores";
 import { InsigniaVerificado } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { View } from "react-native";
-import { useCarga } from "@/datos/repositorio";
+import { Linking, View } from "react-native";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Bloque, Boton, CifraMonumental, Enlace, Esqueleto, Etiqueta, Fila, Grupo, Pantalla, Pasos, Seccion, Tarjeta, Texto, Vacio, type PasoVisual } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { color, espacio, esquina } from "@/tema";
 import { CedulaDibujada, Silueta } from "@/flujos/f4/componentes";
 import { cambiarAlta, useAlta, type IdPaso } from "@/flujos/f4/estado";
-import { LINEA_VERIFICACION as L, MOTIVOS, type IdMotivo } from "@/flujos/f4/historia";
+import { LINEA_VERIFICACION as L, MOTIVOS, motivoDe, type IdMotivo } from "@/flujos/f4/historia";
 import { plazoCorto } from "@/flujos/f4/inicio";
 import { reiniciarPila } from "@/flujos/f4/navegar";
 import { PedirNotificaciones } from "@/flujos/f4/notificaciones";
@@ -33,13 +33,16 @@ export default function EstadoVerificacion() {
   const { perfil } = usePerfilAlta();
   const { setAltaHecha } = useApp();
   const notificaciones = usePermiso("notificaciones");
+  const enEjemplo = useRepositorio().origen === "ejemplo";
+  const reglas = useCarga((r) => r.obtenerReglas()).datos;
   const [ofrecer, setOfrecer] = useState(p.variante === "notificaciones");
 
   const forzada: Variante | null = VARIANTES.includes(p.variante as Variante) ? (p.variante as Variante) : p.variante === "notificaciones" ? "revision" : null;
+  const llamada = carga.estado === "listo" ? carga.datos?.videollamada : undefined;
   const deDatos: Variante | null =
     carga.estado !== "listo"
       ? null
-      : alta.videollamada
+      : (llamada ? llamada.estado !== "resuelta" && carga.datos?.estado === "En revisión manual" : enEjemplo && alta.videollamada)
         ? "videollamada"
         : carga.datos?.estado === "En revisión manual"
           ? "revision"
@@ -52,8 +55,18 @@ export default function EstadoVerificacion() {
   const cuando = (iso: string) => `${formatearFecha(iso)} · ${formatearHora(iso)}`;
   const fEnviada = real ? cuando(real.enviada) : L.enviada;
   const fResuelta = real?.resuelta ? cuando(real.resuelta) : null;
-  const motivo: IdMotivo =
-    p.motivo && p.motivo in MOTIVOS ? (p.motivo as IdMotivo) : forzada || carga.datos?.motivo?.includes("borrosa") ? "frente" : "reverso";
+  const deServidor = real ? motivoDe(real.motivo) : null;
+  const motivo: IdMotivo = p.motivo && p.motivo in MOTIVOS ? (p.motivo as IdMotivo) : (deServidor ?? "frente");
+  /** El servidor rechazó por algo que no está en la lista: se dice con sus palabras. */
+  const motivoSuelto = real?.motivo && !deServidor ? real.motivo : null;
+  const sinReintento = real?.puedeReintentar === false;
+  // De la videollamada ya agendada: la hora y, mientras dure, el enlace para entrar.
+  const agendada = llamada?.estado === "agendada" ? llamada.agendadaPara : undefined;
+  const enlace = agendada && llamada?.enlace && /^https:\/\//i.test(llamada.enlace) ? llamada.enlace : undefined;
+  const diasLlamada = reglas?.verificacionVideollamadaDiasHabiles ?? 3;
+  /** Minutos entre el envío y la aprobación, cuando la aprobó la revisión automática. */
+  const minutos = real?.resuelta ? Math.round((Date.parse(real.resuelta) - Date.parse(real.enviada)) / 60000) : null;
+  const sola = variante === "aprobada" && minutos !== null && minutos >= 0 && minutos <= 60;
 
   // Mientras espera, se ofrece una sola vez, y solo si el sistema aún no preguntó.
   const esperando = variante === "revision" || variante === "videollamada";
@@ -89,10 +102,17 @@ export default function EstadoVerificacion() {
 
   const corregir = () => {
     if (motivo === "camara") return router.replace("/alta/registro");
-    if (motivo === "vencida") return router.push("/cuenta/historial");
+    if (motivo === "vencida" || sinReintento) return router.push("/cuenta/historial?segmento=soporte");
     const paso: IdPaso = motivo;
-    cambiarAlta({ pasos: { frente: "lista", reverso: "lista", biometria: "lista", selfie: "lista", [paso]: "pendiente" } });
+    // El servidor recibe las tres fotos juntas: si ya no están en el celular, se toman todas de nuevo.
+    const quedan = alta.fotos;
+    cambiarAlta({
+      pasos: enEjemplo
+        ? { frente: "lista", reverso: "lista", biometria: "lista", selfie: "lista", [paso]: "pendiente" }
+        : { biometria: "pendiente", frente: quedan.frente && paso !== "frente" ? "lista" : "pendiente", reverso: quedan.reverso && paso !== "reverso" ? "lista" : "pendiente", selfie: "pendiente" },
+    });
     reiniciarPila("/alta/verificacion");
+    if (!enEjemplo) return;
     setTimeout(() => router.push(paso === "selfie" ? "/alta/verificacion/selfie" : `/alta/verificacion/cedula?cara=${paso as "frente" | "reverso"}`), 50);
   };
 
@@ -136,6 +156,20 @@ export default function EstadoVerificacion() {
     );
   }
 
+  // Con el servidor puede que todavía no haya enviado nada.
+  if (!forzada && !carga.datos) {
+    return (
+      <Pantalla cabecera={cabecera}>
+        <Vacio
+          icono="perfil"
+          titulo={"Aún no verificas\ntu identidad"}
+          texto="Son cuatro pasos y tarda unos 3 minutos. Ten a mano tu cédula original."
+          accion={<Boton texto="Verificar mi identidad" variante="compra" bloque onPress={() => router.replace("/alta/verificacion")} />}
+        />
+      </Pantalla>
+    );
+  }
+
   let contenido: ReactNode;
   let accion: ReactNode;
   let pasos: PasoVisual[];
@@ -143,8 +177,8 @@ export default function EstadoVerificacion() {
   if (variante === "aprobada") {
     pasos = [
       { titulo: "Datos enviados", fecha: fEnviada, estado: "hecho" },
-      { titulo: "Revisados por Clover", fecha: fResuelta ?? L.aprobada.revisada, estado: "hecho" },
-      { titulo: "Aprobada", fecha: fResuelta ?? L.aprobada.aprobada, estado: "hecho" },
+      ...(sola ? [{ titulo: "Comparamos tu cara con la cédula", estado: "hecho" as const }] : [{ titulo: "Revisados por Clover", fecha: fResuelta ?? L.aprobada.revisada, estado: "hecho" as const }]),
+      { titulo: sola ? "Identidad verificada" : "Aprobada", fecha: fResuelta ?? L.aprobada.aprobada, estado: "hecho" },
     ];
     contenido = (
       <>
@@ -153,10 +187,14 @@ export default function EstadoVerificacion() {
             <InsigniaVerificado tamano={40} tono="pino" decorativo />
           </View>
           <Texto nivel="h1" style={{ fontSize: 40, lineHeight: 42, marginTop: espacio[4] }}>
-            {"Identidad\nverificada"}
+            {sola ? (minutos === 0 ? "Listo en\nun momento" : `Listo en ${minutos}\n${minutos === 1 ? "minuto" : "minutos"}`) : "Identidad\nverificada"}
           </Texto>
           <Texto nivel="cuerpoFuerte" style={{ marginTop: espacio[2] }}>
-            {perfil.tipo === "natural" ? "Tu cuenta de rifador ya está verificada. Tu perfil muestra la insignia." : `${perfil.persona}, por ${perfil.titular} Tu perfil ya muestra la insignia.`}
+            {sola
+              ? perfil.tipo === "natural"
+                ? "Tu cédula y tu selfie coinciden."
+                : "Tu cédula, tu selfie y el certificado coinciden."
+              : perfil.tipo === "natural" ? "Tu cuenta de rifador ya está verificada. Tu perfil muestra la insignia." : `${perfil.persona}, por ${perfil.titular} Tu perfil ya muestra la insignia.`}
           </Texto>
         </Bloque>
         <Seccion titulo="Qué sigue">
@@ -174,7 +212,9 @@ export default function EstadoVerificacion() {
     pasos = video
       ? [
           { titulo: "Videollamada pedida", fecha: fEnviada, estado: "hecho" },
-          { titulo: "Por agendar", texto: correo ? "Revisa tu correo" : "Revisa tus mensajes", estado: "actual" },
+          agendada
+            ? { titulo: "Videollamada agendada", fecha: cuando(agendada), estado: "actual" }
+            : { titulo: "Por agendar", texto: correo ? "Revisa tu correo" : "Revisa tus mensajes", estado: "actual" },
           { titulo: "Respuesta", estado: "pendiente" },
         ]
       : [
@@ -186,16 +226,20 @@ export default function EstadoVerificacion() {
       <>
         <View style={{ gap: 18 }}>
           <Bloque tono="menta" style={{ padding: espacio[5] }}>
-            {video ? (
-              <CifraMonumental tono="verde" etiqueta="Videollamada por agendar" valor="3 días hábiles" detalle="Como máximo" />
+            {agendada ? (
+              <CifraMonumental tono="verde" etiqueta="Tu videollamada es el" valor={plazoCorto(agendada)} detalle="Dura unos 10 minutos" />
+            ) : video ? (
+              <CifraMonumental tono="verde" etiqueta="Videollamada por agendar" valor={`${diasLlamada} días hábiles`} detalle={llamada ? `Como máximo, hasta el ${cuando(llamada.agendarAntesDe)}` : "Como máximo"} />
             ) : (
               <CifraMonumental tono="verde" etiqueta="Estamos revisando tus datos" valor={plazoCorto(real?.respuestaEstimada?.en ?? L.revision.limite)} detalle="Respuesta a más tardar" />
             )}
           </Bloque>
           <Texto>
-            {video
+            {agendada
+              ? `Ten a mano tu cédula original y busca un lugar con luz. ${enlace ? "Entra a la hora acordada con el botón de abajo." : `El enlace te llega a ${perfil.contacto}.`}`
+              : video
               ? `Te escribimos a ${perfil.contacto} para acordar la hora.`
-              : `Normalmente es en menos de 1 día hábil. Te avisamos aquí y por ${correo ? "correo" : "SMS"}. Para enviar una rifa a revisión necesitas esta respuesta.`}
+              : `${real?.respuestaEstimada?.pie || `Normalmente es en menos de 1 día hábil. Te avisamos aquí y por ${correo ? "correo" : "SMS"}.`} Para enviar una rifa a revisión necesitas esta respuesta.`}
           </Texto>
         </View>
         <Seccion titulo="Mientras tanto">
@@ -225,11 +269,15 @@ export default function EstadoVerificacion() {
     accion = (
       <View style={{ flexDirection: "row", gap: 10 }}>
         <Boton texto="Ir al inicio" variante="secundario" onPress={irAlInicio} style={{ flex: 1 }} />
-        <Boton texto="Continuar" variante="compra" onPress={registrarCuenta} style={{ flex: 1 }} />
+        {enlace ? (
+          <Boton texto="Entrar" etiqueta="Entrar a la videollamada" icono="video" variante="compra" onPress={() => void Linking.openURL(enlace).catch(() => undefined)} style={{ flex: 1 }} />
+        ) : (
+          <Boton texto="Continuar" variante="compra" onPress={registrarCuenta} style={{ flex: 1 }} />
+        )}
       </View>
     );
   } else {
-    const m = MOTIVOS[motivo];
+    const m = motivoSuelto ? { ...MOTIVOS.frente, titulo: "Hay que corregir\nalgo", motivo: motivoSuelto, pasos: ["Toma de nuevo las fotos con buena luz", "Revisa que se lean todos los datos"], boton: "Verificar de nuevo" } : MOTIVOS[motivo];
     pasos = [
       { titulo: "Datos enviados", fecha: fEnviada, estado: "hecho" },
       { titulo: "Revisados por Clover", fecha: fResuelta ?? L.rechazada.revisada, estado: "hecho" },
@@ -245,7 +293,7 @@ export default function EstadoVerificacion() {
             </Texto>
             <Texto style={{ marginTop: 6 }}>{m.motivo}</Texto>
           </View>
-          {motivo === "camara" || motivo === "vencida" ? null : (
+          {motivo === "camara" || motivo === "vencida" || motivoSuelto ? null : (
             <View
               accessible
               accessibilityRole="image"
@@ -273,13 +321,17 @@ export default function EstadoVerificacion() {
             </View>
           ))}
           <Texto nivel="pie" tono="secundario">
-            Lo demás quedó bien. Puedes corregir y reenviar las veces que necesites.
+            {sinReintento
+              ? "Para seguir, habla con una persona de Clover."
+              : enEjemplo
+                ? "Lo demás quedó bien. Puedes corregir y reenviar las veces que necesites."
+                : "Puedes corregir y reenviar las veces que necesites."}
           </Texto>
-          <Enlace onPress={() => router.push("/cuenta/historial")}>¿Crees que es un error? Escríbenos</Enlace>
+          <Enlace onPress={() => router.push("/cuenta/historial?segmento=soporte")}>¿Crees que es un error? Escríbenos</Enlace>
         </Seccion>
       </>
     );
-    accion = <Boton texto={m.boton} variante="compra" bloque onPress={corregir} />;
+    accion = <Boton texto={sinReintento ? "Hablar con soporte" : m.boton} variante="compra" bloque onPress={corregir} />;
   }
 
   return (

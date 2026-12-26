@@ -25,11 +25,24 @@ import { revisarArchivo, tiposSelector } from "@/flujos/f5/coljuegos";
 import { MESES_VIGENCIA_POLIZA, horaLocal, sumarMeses } from "@/flujos/f5/datos";
 import { OpcionTipo } from "@/flujos/f5/TipoSorteo";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
+import { comboEjemplo } from "@/flujos/combo/ejemplo";
+import { GarantiaCombo } from "@/flujos/combo/GarantiaCombo";
 
 type Opcion = "aliada" | "propia";
 type Errores = Partial<Record<"opcion" | "pdf" | "aseguradora" | "numero" | "valor" | "vigencia", string>>;
 
-export default function PolizaR11() {
+/** Un combo sin pago previo lo respalda Clover; lo demás lleva la póliza de una aseguradora. */
+export default function Garantia() {
+  const { variante, desde } = useParametrosF5();
+  const { borrador, reglas } = useBorrador();
+  const deCombo = variante?.startsWith("combo");
+  useSembrar(deCombo ? variante : undefined, ({ ejemplo }) => ejemplo(comboEjemplo(variante === "combo-chico" ? "chico" : "listo")));
+  if (deCombo && !borrador?.combo) return <MarcoPaso paso="garantia"><Cargando /></MarcoPaso>;
+  if (borrador?.combo && (deCombo || reglas?.porcentajes.sinPagoPrevio)) return <GarantiaCombo desde={desde} />;
+  return <PolizaR11 />;
+}
+
+function PolizaR11() {
   const repo = useRepositorio();
   const { variante, desde } = useParametrosF5();
   const { borrador, reglas, hoy, cambiar, guardar } = useBorrador();
@@ -100,7 +113,7 @@ export default function PolizaR11() {
 
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={5} scrollRef={scroll}>
+      <MarcoPaso paso="garantia" scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -201,8 +214,8 @@ export default function PolizaR11() {
   const hasta = vigenciaMinima ? formatearFecha(vigenciaMinima) : "—";
 
   return (
-    <MarcoPaso paso={5} scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }}>
-      <Encabezado titulo="Póliza del premio" bajada="La póliza respalda que el ganador reciba su premio." />
+    <MarcoPaso paso="garantia" scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }}>
+      <Encabezado titulo={borrador.combo ? "Quién respalda\nla entrega" : "Póliza del premio"} bajada={borrador.combo ? "Es una de las cinco garantías de tu rifa." : "La póliza respalda que quien gane reciba su premio."} />
 
       <Bloque tono="menta" style={{ padding: 20, gap: 6 }}>
         <Texto nivel="pieFuerte" tono="verde">

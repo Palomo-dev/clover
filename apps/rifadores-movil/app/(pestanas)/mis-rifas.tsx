@@ -16,7 +16,7 @@ import { useApp } from "@/estado/app";
 import { Boton, dibujoCategoria, ErrorCarga, Esqueleto, Fila, FotoPremio, Grupo, MiniaturaPremio, Pantalla, Progreso, SelloGarantias, Tarjeta, Texto, Vacio, type TonoMiniatura } from "@/locales";
 import { claro, espacio, radio } from "@/tema";
 import { elegirVariante, porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
-import { rutaPaso } from "@/navegacion/HojaCrear";
+import { avanceDeBorrador } from "@/flujos/f5/pasos";
 
 const VARIANTES = ["normal", "vacio", "estados", "aleatorio", "cargando"] as const;
 
@@ -31,7 +31,6 @@ const GRUPOS: { titulo: string; estados: EstadoRifa[] }[] = [
 
 /** Qué sigue en cada estado, y el color de su miniatura. */
 const SIGUE: Partial<Record<EstadoRifa, { texto: string; tono: TonoMiniatura }>> = {
-  Borrador: { texto: "Termina de armarla", tono: "menta" },
   "Con observaciones": { texto: "Corrige lo que te pedimos", tono: "menta" },
   Autorizada: { texto: "Ya la puedes publicar", tono: "menta" },
   Aprobada: { texto: "Ya la puedes publicar", tono: "menta" },
@@ -92,8 +91,9 @@ export default function MisRifas() {
   }
   // Solo para revisar TR2 con los datos de ejemplo: la rifa con número aleatorio no está en `listarRifas`.
   if (variante === "aleatorio" && !rifas.some((r) => r.id === RIFA_TRACER.id)) rifas = [...rifas, RIFA_TRACER];
-  // El borrador del asistente se guarda aparte: si la lista no lo trae, va de primero en «Te toca a ti».
-  const suelto = variante !== "vacio" && borrador && !rifas.some((r) => r.id === borrador.id || r.estado === "Borrador") ? borrador : null;
+  // El borrador va con su propia fila, que dice en qué paso quedó y vuelve ahí. El asistente retoma uno solo.
+  const suelto = variante === "vacio" ? null : borrador;
+  rifas = rifas.filter((r) => r.estado !== "Borrador");
 
   if (rifas.length === 0 && !suelto) {
     return (
@@ -141,7 +141,7 @@ export default function MisRifas() {
           <Fila
             icono="historial"
             titulo="Historial"
-            detalle={`${formatearCantidad(rifador.rifasRealizadas)} rifas realizadas · ${formatearCantidad(rifador.premiosEntregados)} premios entregados`}
+            detalle={`${formatearCantidad(rifador.rifasRealizadas)} ${rifador.rifasRealizadas === 1 ? "rifa realizada" : "rifas realizadas"} · ${formatearCantidad(rifador.premiosEntregados)} ${rifador.premiosEntregados === 1 ? "premio entregado" : "premios entregados"}`}
             onPress={() => router.push("/cuenta/historial")}
           />
         </Grupo>
@@ -194,12 +194,12 @@ function FilaRifa({ rifa }: { rifa: Rifa }) {
   const aleatorio = rifa.tipoSorteo === "aleatorio";
   const ruta = aleatorio && (rifa.estado === "Ventas cerradas" || rifa.estado === "Sorteada" || rifa.estado === "Ganador no vendido") ? `/rifa/${rifa.id}/sorteo` : rutaDeRifa(rifa.id, rifa.estado);
   const sigue = SIGUE[rifa.estado];
-  const cuando = aleatorio ? `En vivo el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo}` : `Sortea el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo}`;
+  const cuando = () => (aleatorio ? `En vivo el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo}` : `Sortea el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo}`);
   return (
     <FilaPremio
       titulo={rifa.titulo}
       estado={rifa.estado}
-      detalle={sigue?.texto ?? cuando}
+      detalle={sigue?.texto ?? cuando()}
       tono={sigue?.tono ?? "menta"}
       categoria={rifa.premio.categoria}
       onPress={() => router.push(ruta as Href)}
@@ -208,14 +208,15 @@ function FilaRifa({ rifa }: { rifa: Rifa }) {
 }
 
 function FilaBorrador({ borrador }: { borrador: BorradorRifa }) {
+  const avance = avanceDeBorrador(borrador);
   return (
     <FilaPremio
       titulo={borrador.premio.nombre || "Tu rifa"}
       estado="Borrador"
-      detalle={`Sigue en el paso ${borrador.paso} de 6`}
+      detalle={`Sigue en el paso ${avance.numero} de ${avance.total}`}
       tono="menta"
       categoria={borrador.premio.categoria}
-      onPress={() => router.push(rutaPaso(borrador.paso ?? 1))}
+      onPress={() => router.push(avance.ruta)}
     />
   );
 }

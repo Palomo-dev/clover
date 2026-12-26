@@ -86,7 +86,7 @@ export function HojaDosFormas({
   minimos: number;
   costo?: Pesos;
 }) {
-  const loteria = [...(topeLoteria ? [`Hasta ${formatearCantidad(topeLoteria)} boletos`] : []), "Fechas de esa lotería", "Tú registras el resultado", "Sin costo extra"];
+  const loteria = [...(topeLoteria ? [`Hasta ${formatearCantidad(topeLoteria)} boletos`] : []), "Fechas de esa lotería", "Clover registra el resultado", "Sin costo extra"];
   const azar = [
     ...(topeAzar ? [`Hasta ${formatearCantidad(topeAzar)} boletos`] : []),
     "El día que quieras",

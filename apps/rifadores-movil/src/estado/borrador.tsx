@@ -3,7 +3,7 @@
  * (`guardarBorrador`), así que salir y volver (o cerrar la app de ejemplo) no pierde lo hecho.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { BorradorRifa, ReglasRifa } from "@clover/datos-rifadores";
+import { ErrorRepositorio, conPlan, type BorradorRifa, type PlanPremios, type ReglasRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { sembrarDesdeBorrador } from "@/flujos/f5/almacen";
 
@@ -16,8 +16,16 @@ interface EstadoBorrador {
   guardando: boolean;
   /** Último error al guardar (se muestra como aviso; el borrador sigue en el dispositivo). */
   errorGuardado: string | null;
+  /** No se pudo traer el borrador o las reglas: la pantalla lo dice y deja reintentar. */
+  errorCarga: boolean;
+  recargar: () => void;
   /** Guarda ya (al pasar de paso o salir). */
   guardar: () => Promise<void>;
+  /** Un cambio del combo (premios, orden, gastos, papeles), que se guarda al instante. Devuelve qué falló, o `null`. */
+  enCombo: (fn: (repo: RepositorioRifadores, rifaId: string) => Promise<PlanPremios>) => Promise<string | null>;
+  /** «Un solo premio» o «Un combo»: `true`, ya se eligió; `false`, volvió a la pregunta; `null`, según el borrador. */
+  tipoElegido: boolean | null;
+  elegirTipo: (elegido: boolean | null) => void;
   descartar: () => Promise<void>;
 }
 
@@ -35,7 +43,7 @@ const nuevo = (): BorradorRifa => ({
   actualizado: new Date().toISOString(),
 });
 
-export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy: string }) {
+export function ProveedorBorrador({ children, hoy: hoyInicial }: { children: ReactNode; hoy: string }) {
   const repo = useRepositorio();
   const [borrador, setBorrador] = useState<BorradorRifa | null>(null);
   const [reglas, setReglas] = useState<ReglasRifa | null>(null);
@@ -43,22 +51,43 @@ export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy:
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const pendiente = useRef<ReturnType<typeof setTimeout> | null>(null);
   const actual = useRef<BorradorRifa | null>(null);
+  const [hoy, setHoy] = useState(hoyInicial);
+  const [errorCarga, setErrorCarga] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
+  const [tipoElegido, elegirTipo] = useState<boolean | null>(null);
+  /** El id con el que el borrador está en el repositorio, si está. */
+  const enRepo = useRef<string | null>(null);
+  const error = useRef<string | null>(null);
+
+  const poner = useCallback((b: BorradorRifa) => {
+    actual.current = b;
+    setBorrador(b);
+  }, []);
 
   useEffect(() => {
     let vivo = true;
-    void Promise.all([repo.obtenerBorrador(), repo.obtenerReglas()]).then(([b, r]) => {
+    // Con la API, «hoy» es el del servidor: contra él se validan el cupo del mes y los días del sorteo.
+    const sesion = repo.origen === "api" ? repo.obtenerSesion() : Promise.resolve(null);
+    Promise.all([repo.obtenerBorrador(), repo.obtenerReglas(), sesion]).then(([b, r, s]) => {
       if (!vivo) return;
+      if (s?.hoy) setHoy(s.hoy);
+      enRepo.current = b?.id ?? null;
       const inicial = b ?? nuevo();
       // Con la API los archivos del borrador ya están arriba: sus referencias llenan el asistente.
       if (b && repo.origen === "api") sembrarDesdeBorrador(b);
       actual.current = inicial;
       setBorrador(inicial);
       setReglas(r);
-    });
+    }, () => vivo && setErrorCarga(true));
     return () => {
       vivo = false;
     };
-  }, [repo]);
+  }, [repo, vuelta]);
+
+  const recargar = useCallback(() => {
+    setErrorCarga(false);
+    setVuelta((n) => n + 1);
+  }, []);
 
   /** Los guardados van en fila: así el primero crea la rifa en la API y los siguientes usan su código. */
   const cola = useRef<Promise<void>>(Promise.resolve());
@@ -70,51 +99,67 @@ export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy:
       if (!actual.current) return;
       setGuardando(true);
       try {
-        const guardado = await repo.guardarBorrador({ ...actual.current, actualizado: new Date().toISOString() });
-        // La API asigna el código (RF-…) al crear el borrador: se adopta para no crear otro en el siguiente guardado.
-        if (actual.current && guardado.id && guardado.id !== actual.current.id) {
-          const conId = { ...actual.current, id: guardado.id };
-          actual.current = conId;
-          setBorrador((b) => (b ? { ...b, id: guardado.id } : conId));
+        const enviado = actual.current;
+        const guardado = await repo.guardarBorrador({ ...enviado, actualizado: new Date().toISOString() });
+        enRepo.current = guardado.id;
+        const ahora = actual.current;
+        if (ahora === enviado) poner(guardado);
+        else {
+          // Cambió algo mientras se guardaba: no se pisa. Se adoptan el código que puso la API (RF-…) y el cierre de
+          // ventas, que lo calcula el servidor, si sigue siendo para el mismo sorteo.
+          const mismo = ahora.fechaSorteo === guardado.fechaSorteo && ahora.loteria === guardado.loteria && ahora.tipoSorteo === guardado.tipoSorteo && ahora.horaSorteo === guardado.horaSorteo;
+          poner({ ...ahora, id: guardado.id, actualizado: guardado.actualizado, cierreVentas: mismo ? guardado.cierreVentas : undefined });
         }
-        // Coljuegos (A-01): la API devuelve el cierre de ventas para la fecha y lotería elegidas; la app no lo calcula.
-        const mismoSorteo = (b: BorradorRifa) => b.fechaSorteo === guardado.fechaSorteo && b.loteria === guardado.loteria;
-        if (actual.current && mismoSorteo(actual.current) && actual.current.cierreVentas !== guardado.cierreVentas) {
-          const cierre = guardado.cierreVentas;
-          actual.current = { ...actual.current, cierreVentas: cierre };
-          setBorrador((b) => (b && mismoSorteo(b) ? { ...b, cierreVentas: cierre } : b));
-        }
+        error.current = null;
         setErrorGuardado(null);
       } catch (e) {
         // No se lanza: un rechazo de la API no debe tumbar la pantalla. Se avisa y se reintenta al siguiente cambio.
-        setErrorGuardado(e instanceof Error ? e.message : "No pudimos guardar el borrador.");
+        error.current = e instanceof ErrorRepositorio && e.codigo !== "red" && e.message ? e.message : "No pudimos guardar los últimos cambios.";
+        setErrorGuardado(error.current);
       } finally {
         setGuardando(false);
       }
     };
     cola.current = cola.current.then(paso, paso);
     return cola.current;
-  }, [repo]);
+  }, [repo, poner]);
+
+  const enCombo = useCallback<EstadoBorrador["enCombo"]>(
+    async (fn) => {
+      const sinGuardar = "No pudimos guardar el borrador. Revisa tu conexión e intenta de nuevo.";
+      if (!actual.current) return sinGuardar;
+      // Primero queda guardado lo escrito: el plan del combo cuelga de la rifa que ya está en el servidor.
+      if (pendiente.current || enRepo.current !== actual.current.id) await guardar();
+      if (enRepo.current !== actual.current.id) return error.current ?? sinGuardar;
+      setGuardando(true);
+      try {
+        const plan = await fn(repo, actual.current.id);
+        poner(conPlan(actual.current, plan));
+        return null;
+      } catch (e) {
+        return e instanceof ErrorRepositorio && e.codigo !== "red" && e.message ? e.message : "No pudimos guardar el cambio. Revisa tu conexión e intenta de nuevo.";
+      } finally {
+        setGuardando(false);
+      }
+    },
+    [guardar, poner, repo],
+  );
 
   const cambiar = useCallback(
     (cambios: Partial<BorradorRifa>) => {
-      setBorrador((b) => {
-        const siguiente = { ...(b ?? nuevo()), ...cambios };
-        actual.current = siguiente;
-        return siguiente;
-      });
+      poner({ ...(actual.current ?? nuevo()), ...cambios });
       if (pendiente.current) clearTimeout(pendiente.current);
       pendiente.current = setTimeout(() => void guardar(), 600);
     },
-    [guardar],
+    [guardar, poner],
   );
 
   const descartar = useCallback(async () => {
     await repo.descartarBorrador();
-    const b = nuevo();
-    actual.current = b;
-    setBorrador(b);
-  }, [repo]);
+    enRepo.current = null;
+    elegirTipo(null);
+    poner(nuevo());
+  }, [repo, poner]);
 
   useEffect(
     () => () => {
@@ -124,8 +169,8 @@ export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy:
   );
 
   const valor = useMemo(
-    () => ({ borrador, reglas, hoy, cambiar, guardando, errorGuardado, guardar, descartar }),
-    [borrador, reglas, hoy, cambiar, guardando, errorGuardado, guardar, descartar],
+    () => ({ borrador, reglas, hoy, cambiar, guardando, errorGuardado, guardar, descartar, errorCarga, recargar, enCombo, tipoElegido, elegirTipo }),
+    [borrador, reglas, hoy, cambiar, guardando, errorGuardado, guardar, descartar, errorCarga, recargar, enCombo, tipoElegido],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

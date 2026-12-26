@@ -78,6 +78,7 @@ export const RECORRIDO_F4: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R5", nombre: "Cuenta bancaria · leyendo", ruta: "/cuenta/datos-bancarios?desde=alta&variante=leyendo" },
   { codigo: "R5", nombre: "Cuenta bancaria · elige tu banco", ruta: "/cuenta/datos-bancarios?desde=alta&variante=bancos" },
   { codigo: "R5", nombre: "Cuenta bancaria · guardando", ruta: "/cuenta/datos-bancarios?desde=alta&variante=guardando" },
+  { codigo: "R5+", nombre: "Datos bancarios · Código al celular", ruta: "/cuenta/datos-bancarios?desde=alta&variante=codigo-sms" },
   { codigo: "R5", nombre: "Cuenta bancaria · guardada", ruta: "/cuenta/datos-bancarios?desde=alta&variante=exito" },
   { codigo: "R5", nombre: "Cuenta bancaria · error de red", ruta: "/cuenta/datos-bancarios?desde=alta&variante=error-red" },
   { codigo: "R5", nombre: "Cuenta bancaria · «Lo hago después»", ruta: "/cuenta/datos-bancarios?desde=alta&variante=despues" },

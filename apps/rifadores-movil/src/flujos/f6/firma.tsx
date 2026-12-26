@@ -7,6 +7,7 @@ import { PanResponder, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Boton, Enlace, Pantalla, Texto } from "@/locales";
 import { claro, color, espacio, esquina, sombra } from "@/tema";
+import { firmaSirve } from "./firmaPng";
 
 export interface Firma {
   trazos: string[];
@@ -72,6 +73,8 @@ export function PantallaFirma({ nombre, papel, onCerrar, onGuardar }: { nombre: 
   });
 
   const vacia = trazos.length === 0;
+  // Un toque no es una firma.
+  const sirve = firmaSirve(trazos);
 
   return (
     <Pantalla
@@ -81,7 +84,7 @@ export function PantallaFirma({ nombre, papel, onCerrar, onGuardar }: { nombre: 
         acciones: vacia ? undefined : <Enlace onPress={() => setTrazos([])}>Borrar</Enlace>,
       }}
       scrollProps={{ scrollEnabled: false }}
-      accion={<Boton texto="Usar esta firma" variante="compra" bloque deshabilitado={vacia} onPress={() => onGuardar({ trazos, ancho, alto: ALTO })} />}
+      accion={<Boton texto="Usar esta firma" variante="compra" bloque deshabilitado={!sirve} onPress={() => onGuardar({ trazos, ancho, alto: ALTO })} />}
     >
       <View style={[esquina.tarjeta, sombra.tarjeta, estilos.papel]}>
         <View

@@ -22,7 +22,7 @@ export function crearRepositorio(opciones: OpcionesEjemplo = {}): RepositorioRif
     if (api) return api;
     console.warn("La implementación de API aún no existe en @clover/datos-rifadores; se usan los datos de ejemplo.");
   }
-  return crearRepositorioEjemplo({ latencia: 250, ensayo: configuracion.ensayo, ...opciones });
+  return crearRepositorioEjemplo({ latencia: 250, ensayo: configuracion.ensayo, completo: true, ...opciones });
 }
 
 const Contexto = createContext<RepositorioRifadores | null>(null);

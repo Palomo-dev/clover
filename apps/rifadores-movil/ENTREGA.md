@@ -1,5 +1,25 @@
 # Clover · Rifadores · App móvil (código) — entrega
 
+## Segunda tanda · persona A · 26/12/2026
+
+Quien rifa puede hacer todo el camino desde esta app contra el servidor: registro con código, verificación, cuenta con código, rifa sencilla o combo, firma del respaldo, publicación, ventas, sorteo, entrega con acta firmada y liquidación. El inventario por tablero está en `PLAN.md` y lo que falta en el servidor, en `BRECHAS-api.md`. Donde esta sección y lo que sigue no coincidan, manda esta.
+
+- **Sesión cifrada:** `src/datos/token.ts` guarda el token con `expo-secure-store` (solo con el teléfono desbloqueado y sin pasar a otro equipo). Si el almacén falla, la sesión dura mientras la app esté abierta. En web sigue en `localStorage`. Cerrar sesión avisa al servidor, borra el token y los borradores de actas.
+- **Cuenta bancaria:** `POST /rifador/cuenta-bancaria/codigo` y después se guarda; el código solo sirve para esa cuenta.
+- **Respaldo:** publicar sin firmar lleva al compromiso. Se firma con código y recién ahí se publica.
+- **Acta:** permisos, fotos, firmas y declaraciones. La firma dibujada se convierte en PNG en `src/flujos/f6/firmaPng.ts`, sin otra librería. El borrador queda en archivos privados de la app, sin el código de quien ganó.
+- **Documentos:** `src/datos/documentos.ts` baja el archivo con la sesión y abre la hoja de compartir (`expo-file-system`, `expo-sharing`).
+- **Librerías nuevas:** `expo-secure-store`, `expo-file-system` y `expo-sharing`, con `npx expo install`.
+- **Paquetes:** en `datos-rifadores`, `faltaEnEntrega`, lugar, combo, compra mínima, revisión y `cerrarSesion`; en `ui-movil`, `Qr` y `modulosQr`. Solo se agregó.
+
+**Comprobado.** Recorrido en Expo para web a 390 de ancho contra una API y una base propias: una rifa sencilla y un combo de punta a punta, incluidos un código errado, una rifa devuelta, un acta devuelta y un pago devuelto por el banco. `tsc`, eslint y pruebas en verde.
+
+**Solo se comprueba en un celular:** el almacén cifrado, la cámara, el borrador del acta después de cerrar la app, la hoja de compartir, los permisos del sistema, la firma con el dedo, el lector de pantalla y la letra grande. Tampoco se leyó el QR con una cámara.
+
+---
+
+## Primera entrega
+
 Fecha: 01/12/2026. Carpeta: `C:\Users\USUARIO\clover\apps\rifadores-movil`. Expo SDK 58, React Native 0.88.1, React 19.3.0, expo-router 58, TypeScript 6.0 estricto. Diseño de origen: `diseno/rifa/` (f4.md … f7.md, COMUN.md y las mesas `p/R01.html` … `R28.html`).
 
 ## Qué quedó
@@ -11,7 +31,7 @@ Fecha: 01/12/2026. Carpeta: `C:\Users\USUARIO\clover\apps\rifadores-movil`. Expo
 - **Vender y cerrar (R14–R18):** panel en vivo, mapa de números por niveles con buscador, sorteo y ganador, entrega con fotos y firma con el dedo, liquidación ($ 71.672.000) e historial.
 - **Videos, mensajes y asistente (R19–R28):** perfil público, subir video (cámara, galería y vista previa con expo-video), mis videos, bandeja, chat con teléfonos y enlaces de pago ocultos y su aviso, sugerencias de la IA marcadas, canal, grupos, preguntas, asistente y respuestas automáticas siempre marcados.
 - **Permisos del sistema** con sus tres momentos (pantalla previa propia → diálogo del sistema → concedido o negado con «Abrir Ajustes»): cámara (R3, R10, R16, R20), micrófono (R20), fotos (R7, R19, R20), notificaciones (R4, R22). En web el diálogo del sistema se simula.
-- **Datos:** todo pasa por `RepositorioRifadores` de `@clover/datos-rifadores`; `EXPO_PUBLIC_DATOS=ejemplo|api` elige la implementación (`src/datos/repositorio.tsx`). Con `api` usa `crearRepositorioApi` del paquete contra `EXPO_PUBLIC_API_URL` (token en `localStorage` en web, en memoria en el teléfono; `EXPO_PUBLIC_CORREO_ENSAYO` opcional para entrar solo en ensayo). Por defecto (`.env`), `ejemplo`.
+- **Datos:** todo pasa por `RepositorioRifadores` de `@clover/datos-rifadores`; `EXPO_PUBLIC_DATOS=ejemplo|api` elige la implementación (`src/datos/repositorio.tsx`). Con `api` usa `crearRepositorioApi` del paquete contra `EXPO_PUBLIC_API_URL` (token cifrado en el teléfono y en `localStorage` en web; `EXPO_PUBLIC_CORREO_ENSAYO` opcional para entrar solo en ensayo). Por defecto (`.env`), `ejemplo`.
 - **Banda de ensayo** «Entorno de ensayo · Ninguna compra es real» cuando `EXPO_PUBLIC_ENTORNO` no es `produccion`.
 
 ## Cambio de regla respecto a mi diseño: tamaños de rifa
@@ -58,7 +78,7 @@ Lo que los constructores echaron en falta y resolvieron local: hoja inferior sin
 
 ## Brechas con la API
 
-En `BRECHAS-api.md`. En corto: el alta y crear rifa ya corren contra la API de punta a punta; falta que el borrador guarde fotos, video y archivos (al recargar se pierden en la pantalla), poder borrar un borrador, elegir entre varios borradores y el comprobante descargable. Mensajes, canal, grupos, preguntas, videos, asistente, respuestas automáticas, entrega, historial y soporte siguen con datos de ejemplo porque la API aún no los tiene.
+En `BRECHAS-api.md`, reescrito el 26/12/2026 con lo que sigue vigente.
 
 ## Transparencia del sorteo (diseño aprobado `diseno/sorteo/`, plan `docs/coljuegos/PLAN-transparencia.md`)
 
@@ -113,7 +133,6 @@ Aprobado por el usuario el 01/12/2026. El escudo de mis mesas ya no marca al rif
 ## Lo que difiere del diseño o quedó débil
 
 - Las rutas R13 a R17 están fuera de las pestañas, así que no muestran la barra inferior (en el diseño, R14 la muestra).
-- Fecha y hora de la entrega (R16) son campos de texto: no hay selector nativo de fecha instalado.
 - Compartir (R14) manda solo el texto de la pieza, no la imagen.
 - R3.4 no sube el brillo de la pantalla (no hay módulo de brillo instalado).
 - Los documentos legales (Términos, Política, Cómo cuidamos tus datos) abren una hoja que dice que aún no están publicados.

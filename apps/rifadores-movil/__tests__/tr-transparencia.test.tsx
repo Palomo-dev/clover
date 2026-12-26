@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { HOY_CREACION, REGLAS, crearRepositorioEjemplo, type ReglasRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { SELLO_MOTO_DEMORADOS } from "@clover/datos-rifadores/ejemplo";
+import * as Sharing from "expo-sharing";
 import { Share } from "react-native";
 import type { ReactNode } from "react";
 import { ProveedorRepositorio } from "@/datos/repositorio";
@@ -18,6 +19,20 @@ import SorteoRifa from "../app/rifa/[id]/sorteo";
 jest.setTimeout(60_000);
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- mock oficial de la librería
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: "file:///cache" },
+  File: class {
+    exists = false;
+    uri: string;
+    constructor(carpeta: string, nombre: string) {
+      this.uri = `${carpeta}/${nombre}`;
+    }
+    create() {}
+    write() {}
+    delete() {}
+  },
+}));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 
 let mockParametros: Record<string, string> = {};
@@ -227,9 +242,9 @@ describe("TR2 · día del sorteo", () => {
     mockParametros = { id: "RF-00231", variante: "sin-vender" };
     await montar(<SorteoRifa />, repo);
     expect((await screen.findAllByText("86203")).length).toBeGreaterThan(0);
-    expect(screen.getByText(/la rifa queda «Próximo a reprogramar»/)).toBeTruthy();
+    expect(screen.getByText(/no se vendió, así que no hay ganador en este intento\./)).toBeTruthy();
     expect(screen.getByLabelText("Fecha elegida: viernes 12 de febrero de 2027")).toBeTruthy();
-    expect(screen.getByLabelText("Boletos que siguen: 71.904")).toBeTruthy();
+    expect(screen.getByText(/^Vuelven a participar los 71\.904 boletos vendidos\./)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("dia-2027-02-19"));
     await fireEvent.changeText(screen.getByLabelText("Hora"), "19:00");
     await fireEvent.press(screen.getByRole("button", { name: "Enviar la solicitud" }));
@@ -268,7 +283,20 @@ describe("TR2 · día del sorteo", () => {
 
 // ---------------------------------------------------------------- TR3
 
+/** En las pruebas no hay lector de archivos del sistema. */
+class LectorFalso {
+  result = "data:text/csv;base64,bnVtZXJv";
+  onload: (() => void) | null = null;
+  readAsDataURL() {
+    setTimeout(() => this.onload?.(), 0);
+  }
+}
+
 describe("TR3 · sello de los boletos", () => {
+  beforeAll(() => {
+    (globalThis as unknown as { FileReader: unknown }).FileReader = LectorFalso;
+  });
+
   it("textos", () => {
     expect(textoDemorados(1)).toBe("1 boleto con sello demorado");
     expect(textoDemorados(2)).toBe("2 boletos con sello demorado");
@@ -287,21 +315,22 @@ describe("TR3 · sello de los boletos", () => {
     await fireEvent.press(screen.getByText("Detalle técnico"));
     expect(await screen.findByLabelText("Sellados: 634")).toBeTruthy();
     expect(screen.getByLabelText("En camino: 6")).toBeTruthy();
-    expect(screen.getByLabelText("Con sello demorado: 0")).toBeTruthy();
+    expect(screen.getByLabelText("Demorados: 0")).toBeTruthy();
     expect(screen.getByLabelText("Último sello: 30/11/2026 · 23:58")).toBeTruthy();
   });
 
-  it("el reporte de sellos (CSV) se comparte en el teléfono", async () => {
-    const compartir = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+  it("el reporte de sellos (CSV) lo da el servidor y abre la hoja del sistema", async () => {
+    const compartir = Sharing.shareAsync as jest.Mock;
+    const repo: RepositorioRifadores = { ...crearRepositorioEjemplo(), origen: "api" };
+    const descargar = jest.spyOn(repo, "descargarDocumento").mockResolvedValue({ nombre: "clover-sellos-rf-00142.csv", tipo: "text/csv", contenido: new Blob(["numero,codigo,huella"]) });
     mockParametros = { id: "RF-00142" };
-    await montar(<Sello />);
+    await montar(<Sello />, repo);
     await fireEvent.press(await screen.findByText("Detalle técnico"));
     await fireEvent.press(await screen.findByText(/^Descargar el reporte/));
     await waitFor(() => expect(compartir).toHaveBeenCalled());
-    const mensaje = (compartir.mock.calls[0]?.[0] as { message: string }).message;
-    expect(mensaje.split("\n")[0]).toBe("numero,huella,estado,registro,fecha");
-    expect(mensaje.trim().split("\n")).toHaveLength(641);
-    compartir.mockRestore();
+    expect(descargar).toHaveBeenCalledWith({ clave: "sellos", rifaId: "RF-00142", formato: "csv" });
+    expect(compartir.mock.calls[0]?.[0]).toContain("clover-sellos-rf-00142.csv");
+    expect(compartir.mock.calls[0]?.[1]).toMatchObject({ mimeType: "text/csv" });
   });
 
   it("con demorados: aviso arriba, lista con intento y próximo, y las horas de revisión de los datos", async () => {
@@ -309,12 +338,12 @@ describe("TR3 · sello de los boletos", () => {
     jest.spyOn(repo, "obtenerSello").mockResolvedValue({ ...SELLO_MOTO_DEMORADOS, horasRevision: 48 });
     mockParametros = { id: "RF-00142" };
     await montar(<Sello />, repo);
-    expect(await screen.findByText("2 boletos con sello demorado")).toBeTruthy();
+    expect(await screen.findByText("2 boletos se demoran en sellarse")).toBeTruthy();
     expect(screen.getByLabelText("Boletos sellados: 632 de 640")).toBeTruthy();
     expect(screen.getByText("6 en camino y 2 demorados.")).toBeTruthy();
-    expect(screen.getByLabelText("Boleto 0611: intento 3 de 6. El próximo a las 02:10.")).toBeTruthy();
-    expect(screen.getByLabelText("Boleto 0612: intento 3 de 6. El próximo a las 02:10.")).toBeTruthy();
-    expect(screen.getByText("Si en 48 horas siguen sin sello, los revisa el equipo de Clover y te avisamos. El sorteo no se mueve por esto.")).toBeTruthy();
+    expect(screen.getByLabelText("Boleto 0611: intento 3 de 6. Vuelve a intentar a las 02:10.")).toBeTruthy();
+    expect(screen.getByLabelText("Boleto 0612: intento 3 de 6. Vuelve a intentar a las 02:10.")).toBeTruthy();
+    expect(screen.getByText("Si en 48 horas siguen sin sello, los revisa el equipo de Clover.")).toBeTruthy();
   });
 
   it("R14 muestra «N de M sellados» y lleva al sello", async () => {

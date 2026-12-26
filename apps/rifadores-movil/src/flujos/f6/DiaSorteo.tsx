@@ -49,7 +49,7 @@ import {
 import { claro, color, conLuz, espacio, margen, negativo, radio } from "@/tema";
 import { leerHoraTexto } from "@/flujos/f5/tipo-sorteo";
 import { BloqueGanador, NumeroSuelto } from "./ganador";
-import { elegirVariante } from "./logica";
+import { elegirVariante, urlDe } from "./logica";
 import { FilasDato, PastillaEnlace, Silueta, useAviso, useCargaViva, useCuentaRegresiva, type Paso } from "./partes";
 
 const VARIANTES = ["datos", "preparacion", "en-vivo", "ganador", "sin-vender", "sin-vender-enviada", "cargando", "error"] as const;
@@ -118,7 +118,7 @@ export function pasosDia(pasos: DiaSorteo["preparacion"], fechaSorteo: string, s
 const aPasos = (pasos: PasoDia[]): Paso[] => pasos.map((p) => ({ titulo: p.titulo, estado: p.estado, fecha: p.detalle, texto: p.nota }));
 
 const compartirSorteo = (dia: DiaSorteo) =>
-  void Share.share({ message: `Mira en vivo el sorteo «${dia.titulo}», el ${formatearFecha(dia.fecha)} a las ${dia.hora}: https://${dia.enlace}`, title: dia.titulo });
+  void Share.share({ message: `Mira en vivo el sorteo «${dia.titulo}», el ${formatearFecha(dia.fecha)} a las ${dia.hora}: ${urlDe(dia.enlace)}`, title: dia.titulo });
 
 // ---------------------------------------------------------------- Pantalla
 
@@ -140,14 +140,18 @@ export function DiaSorteoAleatorio({ id, variante: param }: { id: string; varian
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState<DiaSorteo | null>(null);
 
-  // En vivo se actualiza solo cada 5 segundos (supuesto), salvo en las variantes de revisión.
+  // En vivo se actualiza solo cada 5 segundos (supuesto). Antes, desde un minuto antes de la hora: así pasa a «en vivo» sin salir.
   const { recargar } = carga;
-  const estadoDatos = carga.estado === "listo" ? carga.datos.datos.dia?.estado : undefined;
+  const diaLeido = carga.estado === "listo" ? carga.datos.datos.dia : null;
+  const estadoDatos = diaLeido?.estado;
+  const inicia = diaLeido ? Date.parse(diaLeido.instante) : NaN;
   useEffect(() => {
-    if (variante !== "datos" || estadoDatos !== "en_vivo") return;
-    const t = setInterval(recargar, 5000);
+    if (variante !== "datos" || (estadoDatos !== "en_vivo" && estadoDatos !== "preparacion")) return;
+    const t = setInterval(() => {
+      if (estadoDatos === "en_vivo" || Date.now() > inicia - 60_000) recargar();
+    }, 5000);
     return () => clearInterval(t);
-  }, [variante, estadoDatos, recargar]);
+  }, [variante, estadoDatos, inicia, recargar]);
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace(`/rifa/${id}/panel`));
 
@@ -238,7 +242,7 @@ function Preparacion({ escenaForzada, ...c }: Comun & { escenaForzada: boolean }
   const redes = dia.redes.length > 1 ? `${dia.redes.slice(0, -1).join(", ")} y ${dia.redes[dia.redes.length - 1]}` : (dia.redes[0] ?? "");
 
   const copiar = async () => {
-    await Clipboard.setStringAsync(`https://${dia.enlace}`);
+    await Clipboard.setStringAsync(urlDe(dia.enlace));
     c.avisar("Enlace copiado.");
   };
 
@@ -250,7 +254,7 @@ function Preparacion({ escenaForzada, ...c }: Comun & { escenaForzada: boolean }
       accion={
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Boton texto="Ver la transmisión" icono="reproducir" bloque onPress={() => void Linking.openURL(`https://${dia.enlace}`)} etiqueta="Ver la transmisión en la página del sorteo" />
+            <Boton texto="Ver la transmisión" icono="reproducir" bloque onPress={() => void Linking.openURL(urlDe(dia.enlace))} etiqueta="Ver la transmisión en la página del sorteo" />
           </View>
           <BotonIcono icono="compartir" etiqueta="Compartir el enlace del sorteo" relleno onPress={() => compartirSorteo(dia)} />
         </View>
@@ -399,7 +403,7 @@ function ConGanador(c: Comun) {
         boleto={r.numero}
         definitivo
         nombre={r.ganador ? `${r.ganador.nombre} · ${r.ganador.ciudad}` : "Boleto vendido"}
-        detalle="No tienes que registrar nada: el sistema ya guardó el ganador y la prueba."
+        detalle="No tienes que registrar nada: el resultado y su prueba ya quedaron guardados."
       />
       <Seccion titulo="Lo que sigue" style={{ marginTop: espacio[2] }}>
         <Tarjeta>
@@ -424,7 +428,7 @@ function ConGanador(c: Comun) {
             texto="Compartir la prueba"
             icono="compartir"
             bloque
-            onPress={() => void Share.share({ title: dia.titulo, message: `Sorteo · ${dia.titulo}: boleto ganador ${r.numero}. Número al azar ${r.numeroAlAzar}, registrado el ${registrado}. Prueba: ${r.prueba}. https://${dia.enlace}` })}
+            onPress={() => void Share.share({ title: dia.titulo, message: `Sorteo · ${dia.titulo}: boleto ganador ${r.numero}. Número al azar ${r.numeroAlAzar}, registrado el ${registrado}. Prueba: ${r.prueba}. ${urlDe(dia.enlace)}` })}
           />
         }
       >
@@ -444,7 +448,7 @@ function ConGanador(c: Comun) {
 
 // ---------------------------------------------------------------- TR2e · Sin vender: proponer una nueva fecha
 
-function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: ReglasRifa | null; enviando: boolean; onEnviar: (p: { fecha: string; hora: string }) => Promise<void> }) {
+export function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: ReglasRifa | null; enviando: boolean; onEnviar: (p: { fecha: string; hora: string }) => Promise<void> }) {
   const { dia } = c;
   const r = dia.resultado;
   const rep = dia.reprogramacion;
@@ -477,8 +481,7 @@ function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: Regla
             filas={[
               { concepto: "Fecha propuesta", valor: `${formatearFecha(rep.fechaPropuesta)} · ${rep.horaPropuesta}` },
               { concepto: "Motivo", valor: rep.motivo },
-              { concepto: "Soporte", valor: rep.soporte },
-              { concepto: "Boletos que siguen", valor: formatearCantidad(rep.boletosQueSiguen) },
+              { concepto: "Vuelven a participar", valor: formatearCantidad(rep.boletosQueSiguen) },
               { concepto: "Enviada", valor: `${formatearFecha(enviada)} · ${formatearHora(enviada)}` },
             ]}
           />
@@ -505,7 +508,7 @@ function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: Regla
   return (
     <Pantalla cabecera={cabecera} encima={c.aviso} accion={<Boton texto="Enviar la solicitud" variante="compra" bloque cargando={enviando} onPress={enviar} />}>
       <NumeroSuelto rotulo="Salió el número" numero={r.numero} titulo="Propón una nueva fecha">
-        {`El ${r.numero} no se vendió, así que no hay ganador en este intento y la rifa queda «Próximo a reprogramar». ${autorizada ? "Con tu propuesta se le pide a la autoridad la nueva fecha; puede responder con otra." : "Clover revisa la fecha que propongas."}`}
+        {`El ${r.numero} no se vendió, así que no hay ganador en este intento. ${autorizada ? "Con tu propuesta se le pide a la autoridad la nueva fecha; puede responder con otra." : "Clover revisa la fecha que propongas."}`}
       </NumeroSuelto>
 
       <View style={{ gap: espacio[2] }}>
@@ -539,15 +542,9 @@ function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: Regla
       />
 
       {rep ? (
-        <Tarjeta style={{ paddingVertical: espacio[1] }}>
-          <FilasDato
-            filas={[
-              { concepto: "Motivo", valor: rep.motivo },
-              { concepto: "Soporte", valor: rep.soporte },
-              { concepto: "Boletos que siguen", valor: formatearCantidad(rep.boletosQueSiguen) },
-            ]}
-          />
-        </Tarjeta>
+        <Texto nivel="pie" tono="secundario">
+          {`${rep.boletosQueSiguen === 1 ? "Vuelve a participar el boleto vendido" : `Vuelven a participar los ${formatearCantidad(rep.boletosQueSiguen)} boletos vendidos`}. ${autorizada ? "La autoridad" : "Clover"} puede proponerte otra fecha.`}
+        </Texto>
       ) : null}
       <Enlace onPress={() => router.push("/cuenta/historial?segmento=soporte" as Href)}>Hablar con soporte</Enlace>
     </Pantalla>

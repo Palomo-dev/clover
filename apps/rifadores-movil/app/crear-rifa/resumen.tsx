@@ -20,6 +20,20 @@ import { Animated, Easing, Modal, Share, StyleSheet, View, type ScrollViewInstan
 import {
   ErrorRepositorio,
   buscarTamano,
+  conArticulo,
+  deEse,
+  errorMinimo,
+  faltaEnPremio,
+  maximoMinimo,
+  nombreCorto,
+  papelesListos,
+  plazosDe,
+  porCompra,
+  quienesCompran,
+  textoLugar,
+  topesCombo,
+  topesMinima,
+  unir,
   capitalizar,
   cifrasEnPalabras,
   cifrasGanadoras,
@@ -33,6 +47,7 @@ import {
   loteria as datosLoteria,
   mesEnPalabras,
   type BorradorRifa,
+  type ReglasRifa,
   type Rifa,
   type TamanoRifa,
 } from "@clover/datos-rifadores";
@@ -79,48 +94,67 @@ import { diasAntesDelSorteo, textoCierreVentas, useCierreBorrador } from "@/fluj
 import { SIN_PAGO_PREVIO, filasPagoR12 } from "@/flujos/f5/cuentas";
 import { COMPROBANTE, MEDIOS_PAGO, MESES_VIGENCIA_POLIZA, horaLocal, soloNumero, sumarMeses, type MedioPago } from "@/flujos/f5/datos";
 import { diaHoraValidos } from "@/flujos/f5/tipo-sorteo";
+import { pasosDe, rutaPaso, type ClavePaso } from "@/flujos/f5/pasos";
+import { comboEjemplo } from "@/flujos/combo/ejemplo";
+import { MosaicoCombo } from "@/flujos/combo/piezas";
+import { useBajar } from "@/datos/documentos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
 
 type Fase = "resumen" | "pasarela" | "pagando" | "enviado" | "pendiente" | "rechazado" | "sin-respuesta";
-type RutaPaso = "premio" | "numeros" | "sorteo" | "evidencias" | "poliza";
 type Simulado = "aprobado" | "pendiente" | "rechazado";
 
 const ICONO_MEDIO: Record<MedioPago, NombreIcono> = { PSE: "banco", "Tarjeta débito o crédito": "tarjeta", Nequi: "celular", Daviplata: "celular" };
 
 interface Falta {
   titulo: string;
-  paso: number;
-  nombre: string;
-  ruta: RutaPaso;
+  paso: ClavePaso | "gastos";
   icono: NombreIcono;
 }
 
 /** Lo que falta en el borrador para poder enviarlo, en el orden de los pasos. Sin pago previo no se pide póliza. */
-function loQueFalta(b: BorradorRifa, sinPoliza: boolean): Falta[] {
-  const premio = (titulo: string): Falta => ({ titulo, paso: 1, nombre: "Premio", ruta: "premio", icono: "premio" });
-  const numeros = (titulo: string): Falta => ({ titulo, paso: 2, nombre: "Números", ruta: "numeros", icono: "boleto" });
-  const sorteo = (titulo: string): Falta => ({ titulo, paso: 3, nombre: "Sorteo", ruta: "sorteo", icono: "fecha" });
-  const evidencia: Record<string, { titulo: string; icono: NombreIcono }> = {
-    factura: { titulo: "Sube la factura", icono: "factura" },
-    serial: { titulo: "Sube la foto del serial", icono: "documento" },
-    propiedad: { titulo: "Sube la prueba de propiedad", icono: "documento" },
-  };
+function loQueFalta(b: BorradorRifa, reglas: ReglasRifa): Falta[] {
   const faltan: Falta[] = [];
-  if (!b.premio.nombre) faltan.push(premio("Escribe el nombre del premio"));
-  if (!b.premio.valor) faltan.push(premio("Escribe el valor del premio"));
-  if (!b.boletos) faltan.push(numeros("Elige cuántos boletos"));
-  if (!b.precio) faltan.push(numeros("Escribe el precio del boleto"));
-  if (b.tipoSorteo !== "aleatorio" && !b.loteria) faltan.push(sorteo("Elige la lotería"));
-  if (!b.fechaSorteo) faltan.push(sorteo("Elige la fecha del sorteo"));
-  if (b.tipoSorteo === "aleatorio" && b.fechaSorteo && !b.horaSorteo) faltan.push(sorteo("Escribe la hora del sorteo"));
-  for (const id of ["factura", "serial", "propiedad"] as const) {
-    const e = b.evidencias.find((x) => x.id === id);
-    const datos = evidencia[id];
-    if ((!e || e.estado === "Pendiente") && datos) faltan.push({ ...datos, paso: 4, nombre: "Evidencias", ruta: "evidencias" });
+  const falta = (paso: Falta["paso"], icono: NombreIcono, titulo: string) => faltan.push({ paso, icono, titulo });
+  const plan = b.combo;
+  if (plan) {
+    const { minimo } = topesCombo(reglas, plan);
+    if (plan.premios.length < minimo) falta("premio", "premio", `Agrega al menos ${minimo} premios`);
+    for (const p of plan.premios) {
+      const que = faltaEnPremio(p);
+      if (que) falta("premio", "premio", `Completa ${conArticulo(p)}: ${que}`);
+    }
+    if (!plan.gastos?.quienPaga) falta("gastos", "finanzas", "Elige quién paga los gastos");
+  } else {
+    if (!b.premio.nombre) falta("premio", "premio", "Escribe el nombre del premio");
+    if (!b.premio.valor) falta("premio", "premio", "Escribe el valor del premio");
   }
-  if (!b.poliza && !sinPoliza) faltan.push({ titulo: "Elige la póliza", paso: 5, nombre: "Póliza", ruta: "poliza", icono: "poliza" });
+  if (!b.boletos) falta("numeros", "boleto", "Elige cuántos boletos");
+  if (!b.precio) falta("numeros", "boleto", "Escribe el precio del boleto");
+  const minimo = b.compraMinima?.cantidad ?? 1;
+  const topes = topesMinima(reglas);
+  if (minimo > 1 && b.precio && maximoMinimo(b.precio, topes) >= 2 && errorMinimo(minimo, b.precio, topes)) falta("numeros", "boleto", "Cambia la compra mínima");
+  if (!b.lugar) falta("donde", "ubicacion", "Elige dónde se vende");
+  if (b.tipoSorteo !== "aleatorio" && !b.loteria) falta("sorteo", "fecha", "Elige la lotería");
+  if (!b.fechaSorteo) falta("sorteo", "fecha", "Elige la fecha del sorteo");
+  if (b.tipoSorteo === "aleatorio" && b.fechaSorteo && !b.horaSorteo) falta("sorteo", "fecha", "Escribe la hora del sorteo");
+  if (plan) {
+    for (const p of plan.premios) if (!papelesListos(p)) falta("evidencias", "documento", `Sube los papeles ${deEse(p)}`);
+  } else {
+    const pruebas = [
+      ["factura", "factura", "Sube la factura"],
+      ["serial", "documento", "Sube la foto del serial"],
+      ["propiedad", "documento", "Sube la prueba de propiedad"],
+    ] as const;
+    for (const [id, icono, titulo] of pruebas) {
+      const e = b.evidencias.find((x) => x.id === id);
+      if (!e || e.estado === "Pendiente") falta("evidencias", icono, titulo);
+    }
+  }
+  if (!b.poliza && !reglas.porcentajes.sinPagoPrevio) falta("garantia", "poliza", "Elige la póliza");
   return faltan;
 }
+
+const LUGAR_EJEMPLO: BorradorRifa["lugar"] = { tipo: "departamento", codigos: ["05"], lugares: [{ codigo: "05", nombre: "Antioquia", departamento: "Antioquia" }] };
 
 export default function Resumen() {
   const { variante } = useParametrosF5();
@@ -131,6 +165,7 @@ export default function Resumen() {
   const inicio = useCarga((r) => r.obtenerInicio(), []);
   const cuenta = useCarga((r) => r.obtenerRifador(), []);
   const aviso = useAvisoBreve();
+  const descarga = useBajar();
   const { salir, dialogo } = useSalirAsistente();
   const scroll = useRef<ScrollViewInstance | null>(null);
   const { registrar, irA } = useIrAError(scroll);
@@ -148,7 +183,7 @@ export default function Resumen() {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
   useSembrar(variante, ({ reglas: r, ejemplo }) => {
-    ejemplo();
+    ejemplo(variante?.startsWith("combo") ? { ...comboEjemplo("listo"), loteria: "medellin" } : { lugar: LUGAR_EJEMPLO });
     const marcar = () => setCasillas({ veraz: true, reglamento: true });
     switch (variante) {
       case "hoja-pago":
@@ -174,16 +209,16 @@ export default function Resumen() {
         marcar();
         return setFechaInvalidaForzada(true);
       case "faltan":
-        return ejemplo({ fechaSorteo: undefined, evidencias: [] });
+        return ejemplo({ fechaSorteo: undefined, evidencias: [], lugar: LUGAR_EJEMPLO });
       case "poliza-propia":
-        ejemplo({ poliza: { modo: "propia", numero: "000000", valorAsegurado: 32_000_000, costo: 0, vigente: true } });
+        ejemplo({ lugar: LUGAR_EJEMPLO, poliza: { modo: "propia", numero: "000000", valorAsegurado: 32_000_000, costo: 0, vigente: true } });
         cambiarF5({ polizaPropia: { aseguradora: "Aseguradora (marcador)", numero: "000000", vigenteHasta: "2027-05-15" }, cotizacionElegida: false });
         return marcar();
       case "sin-marcar":
         setCasillas({ veraz: true, reglamento: false });
         return setErroresCasillas(true);
       case "aleatorio":
-        ejemplo({ tipoSorteo: "aleatorio", loteria: undefined, fechaSorteo: "2027-02-05", horaSorteo: "20:00" });
+        ejemplo({ lugar: LUGAR_EJEMPLO, tipoSorteo: "aleatorio", loteria: undefined, fechaSorteo: "2027-02-05", horaSorteo: "20:00" });
         return marcar();
       default:
         return marcar();
@@ -195,7 +230,7 @@ export default function Resumen() {
 
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={6} scrollRef={scroll}>
+      <MarcoPaso paso="resumen" scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -240,15 +275,23 @@ export default function Resumen() {
   const conPunto = nombreRifador.endsWith(".") ? nombreRifador : `${nombreRifador}.`;
   const hastaPoliza = propia && f5.polizaPropia.vigenteHasta ? formatearFecha(f5.polizaPropia.vigenteHasta) : fecha ? formatearFecha(sumarMeses(fecha, MESES_VIGENCIA_POLIZA)) : null;
   const marcadas = casillas.veraz && casillas.reglamento;
-  const faltan = loQueFalta(borrador, sinPago);
+  const faltan = loQueFalta(borrador, reglas);
   const cumpleMinimo = pago.r.cumplePremioMinimo;
   const minimo = formatearPorcentaje(reglas.porcentajes.premioMinimo.valor);
   /** Sin cupo o con la fecha vencida no se puede pagar: se deja solo lo que ayuda a resolverlo. */
   const estado = sinCupo ? "sin-cupo" : faltan.length > 0 ? "faltan" : !fechaValida ? "fecha" : !cumpleMinimo ? "minimo" : "listo";
   const corto = estado === "sin-cupo" || estado === "fecha";
 
-  const editar = (ruta: RutaPaso) =>
-    router.push({ pathname: `/crear-rifa/${ruta}`, params: { desde: "resumen" } });
+  const plan = borrador.combo;
+  const pasos = pasosDe({ combo: Boolean(plan), sinPago });
+  /** «Paso 3 de 7 · Dónde se vende». Los gastos son parte del paso 2. */
+  const nombrePaso = (paso: Falta["paso"]) => {
+    const i = pasos.findIndex((x) => x.clave === (paso === "gastos" ? "numeros" : paso));
+    return `Paso ${i + 1} · ${paso === "gastos" ? "Gastos" : paso === "premio" && plan ? "Combo" : (pasos[i]?.nombre ?? "")}`;
+  };
+  const editar = (paso: Falta["paso"]) => router.push({ pathname: paso === "gastos" ? "/crear-rifa/gastos" : rutaPaso(paso), params: { desde: "resumen" } });
+  const conMinimo = (borrador.compraMinima?.cantidad ?? 1) > 1 && precio && maximoMinimo(precio, topesMinima(reglas)) >= 2 ? (borrador.compraMinima?.cantidad ?? 1) : 1;
+  const largos = plan?.premios.filter((x) => x.tipo === "vivienda") ?? [];
 
   const pagar = () => {
     if (!marcadas) {
@@ -416,7 +459,7 @@ export default function Resumen() {
     estado === "sin-cupo" ? (
       <Boton texto="Guardar y salir" bloque onPress={() => void salir()} />
     ) : estado === "faltan" && primera ? (
-      <Boton texto="Completar lo que falta" variante="compra" bloque onPress={() => editar(primera.ruta)} />
+      <Boton texto="Completar lo que falta" variante="compra" bloque onPress={() => editar(primera.paso)} />
     ) : estado === "fecha" ? (
       <Boton texto="Elegir otra fecha" variante="compra" bloque onPress={() => editar("sorteo")} />
     ) : estado === "minimo" ? (
@@ -435,11 +478,11 @@ export default function Resumen() {
   const diaSorteo = fecha ? `${capitalizar(formatearFechaConDia(fecha))}${hora ? ` · ${hora}` : ""}` : "Sin fecha";
   const textoSinVender = aleatorio
     ? "Si el número cae en un boleto sin vender, eliges una nueva fecha y Clover la aprueba."
-    : "Si el número cae en un boleto sin vender, no hay ganador en ese intento: eliges una nueva fecha y Clover la aprueba.";
+    : "Si el número cae en un boleto sin vender, no hay ganador en ese intento: se sortea de nuevo entre los boletos vendidos.";
 
   return (
     <MarcoPaso
-      paso={6}
+      paso="resumen"
       barra={barra}
       scrollRef={scroll}
       encima={
@@ -458,14 +501,14 @@ export default function Resumen() {
       ) : null}
       {estado === "fecha" ? <TarjetaAviso icono="fecha" error titulo="La fecha del sorteo ya está muy cerca" texto="Necesitamos tiempo para revisar tu rifa. Elige otra." /> : null}
       {estado === "minimo" ? (
-        <TarjetaAviso icono="alerta" error titulo={`El premio no llega al mínimo del ${minimo}`} texto="Baja el precio o la cantidad de boletos, o cambia el valor del premio." />
+        <TarjetaAviso icono="alerta" error titulo={plan ? `Los premios no llegan al mínimo del ${minimo}` : `El premio no llega al mínimo del ${minimo}`} texto={plan ? "Baja el precio o la cantidad de boletos, o agrega otro premio." : "Baja el precio o la cantidad de boletos, o cambia el valor del premio."} />
       ) : null}
       {estado === "faltan" ? (
         <Tarjeta style={{ gap: espacio[1], padding: 18 }}>
           <Texto nivel="h2">{faltan.length === 1 ? "Te falta una cosa para enviarla" : `Te faltan ${faltan.length} cosas para enviarla`}</Texto>
           <Lista suelta>
             {faltan.map((f) => (
-              <Fila key={f.titulo} icono={f.icono} titulo={f.titulo} detalle={`Paso ${f.paso} · ${f.nombre}`} onPress={() => editar(f.ruta)} />
+              <Fila key={f.titulo} icono={f.icono} titulo={f.titulo} detalle={nombrePaso(f.paso)} onPress={() => editar(f.paso)} />
             ))}
           </Lista>
         </Tarjeta>
@@ -512,18 +555,20 @@ export default function Resumen() {
 
       <View style={{ gap: espacio[3] }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <MiniaturaPremio lado={72} categoria={f5.categoriaTexto ?? p.categoria} imagen={f5.fotos[0]?.uri} />
+          {plan ? <MosaicoCombo premios={plan.premios} alto={72} style={{ width: 72 }} /> : <MiniaturaPremio lado={72} categoria={p.categoria} imagen={f5.fotos[0]?.uri} />}
           <View style={{ flex: 1, gap: 2 }}>
             <Texto nivel="h3" accessibilityRole="text">
               {p.nombre ?? "Sin nombre"}
             </Texto>
             <Texto nivel="pie" tono="secundario">
-              {sinCortar(`Premio de ${formatearPesos(valor)}`)}
+              {sinCortar(plan ? `${plan.premios.length} ${plan.premios.length === 1 ? "premio" : "premios"} por ${formatearPesos(plan.suma)}` : `Premio de ${formatearPesos(valor)}`)}
             </Texto>
-            <Texto nivel="pie" tono="secundario">
-              {p.fotos ?? 0} {p.fotos === 1 ? "foto" : "fotos"}
-              {p.tieneVideo ? " y 1 video" : ""}
-            </Texto>
+            {plan ? null : (
+              <Texto nivel="pie" tono="secundario">
+                {p.fotos ?? 0} {p.fotos === 1 ? "foto" : "fotos"}
+                {p.tieneVideo ? " y 1 video" : ""}
+              </Texto>
+            )}
           </View>
           <Editar que="premio" onPress={() => editar("premio")} />
         </View>
@@ -532,18 +577,29 @@ export default function Resumen() {
           <Dato etiqueta="Números y precio" valor={sinCortar(`${formatearCantidad(boletos)} boletos a ${formatearPesos(precio)}`)} onEditar={() => editar("numeros")}>
             <Linea>{sinCortar(`Total emitido ${formatearPesos(pago.r.totalEmitido)}`)}</Linea>
             {tamano ? <Linea>{`Del ${formatearBoleto(0, tamano.cifras)} al ${formatearBoleto(boletos - 1, tamano.cifras)}`}</Linea> : null}
-            {cumpleMinimo ? <Linea>{`El premio cumple el mínimo del ${minimo}`}</Linea> : <ErrorCampo texto={`El premio no cumple el mínimo del ${minimo}.`} />}
+            {conMinimo > 1 ? <Linea>{sinCortar(`Desde ${formatearCantidad(conMinimo)} boletos · ${porCompra(conMinimo, precio)}`)}</Linea> : null}
+            {cumpleMinimo ? <Linea>{plan ? `Los premios cumplen el mínimo del ${minimo}` : `El premio cumple el mínimo del ${minimo}`}</Linea> : <ErrorCampo texto={plan ? `Los premios no cumplen el mínimo del ${minimo}.` : `El premio no cumple el mínimo del ${minimo}.`} />}
           </Dato>
+          <Dato etiqueta="Dónde se vende" valor={borrador.lugar ? textoLugar(borrador.lugar) : "Sin elegir"} onEditar={() => editar("donde")} />
           <Dato etiqueta="Sorteo" valor={diaSorteo} onEditar={() => editar("sorteo")}>
             <Linea>{aleatorio ? "Número al azar en vivo" : (lot?.nombre ?? "Sin lotería")}</Linea>
             {ganador ? <Linea>{ganador}</Linea> : null}
             {fecha ? <Linea>{cierre.valor ? `Ventas hasta el ${cierre.valor}` : cierre.detalle}</Linea> : null}
           </Dato>
-          <Dato etiqueta="Evidencias" valor={`${evidenciasListas} de 3 pruebas listas`} onEditar={() => editar("evidencias")} />
+          {plan ? <Dato etiqueta="Gastos e impuesto" valor={plan.gastos?.quienPaga ? (plan.gastos.quienPaga === "rifador" ? "Los pagas tú" : "Los paga quien gane") : "Sin elegir"} onEditar={() => editar("gastos")} /> : null}
+          {plan ? <Dato etiqueta="Papeles" valor={`${plan.premios.filter(papelesListos).length} de ${plan.premios.length} premios con todo listo`} onEditar={() => editar("evidencias")} /> : null}
+          {plan?.premios.length ? (
+            <Dato etiqueta="Entrega" valor={plazosDe(plan.premios)} onEditar={() => editar("garantia")}>
+              {largos[0] ? <Linea>{`${largos.length > 1 ? "Las viviendas tardan" : `${conArticulo(largos[0]).replace(/^./, (c) => c.toUpperCase())} tarda`} más por la escritura`}</Linea> : null}
+            </Dato>
+          ) : null}
+          {plan ? null : (
+            <Dato etiqueta="Evidencias" valor={`${evidenciasListas} de 3 pruebas listas`} onEditar={() => editar("evidencias")} />
+          )}
           {sinPago ? null : <Dato
             etiqueta="Póliza"
             valor={!borrador.poliza ? "Sin elegir" : propia ? `Póliza propia · ${f5.polizaPropia.aseguradora || "Aseguradora"}` : "Aseguradora aliada"}
-            onEditar={() => editar("poliza")}
+            onEditar={() => editar("garantia")}
           >
             {borrador.poliza ? (
               <Linea>
@@ -586,7 +642,7 @@ export default function Resumen() {
 
       {corto ? null : (
         <>
-          <Nota texto="Esta rifa no tiene todavía autorización de operador. Clover revisa tu identidad, la factura, el serial y la prueba de propiedad. Los compradores verán «Verificada por Clover»." />
+          <Nota texto="Esta rifa no tiene todavía autorización de operador. Clover revisa tu identidad y los papeles del premio. Los compradores verán «Verificada por Clover»." />
 
           <Lista>
             <Fila icono="documento" titulo="Reglamento de tu rifa" onPress={() => setHoja("reglamento")} />
@@ -595,7 +651,9 @@ export default function Resumen() {
 
           <View onLayout={registrar("casillas")} style={{ gap: espacio[1] }}>
             <Casilla marcada={casillas.veraz} onCambiar={(v) => setCasillas((c) => ({ ...c, veraz: v }))}>
-              {`Confirmo que la información y los documentos son verdaderos, y que el premio es nuevo y está a nombre de ${conPunto}`}
+              {plan
+                ? `Los ${plan.premios.length} premios ${largos.length ? "" : "son nuevos, "}están a nombre de ${conPunto.replace(/\.$/, "")} y no cambiarán después de publicar.`
+                : `Confirmo que la información y los documentos son verdaderos, y que el premio es nuevo y está a nombre de ${conPunto}`}
             </Casilla>
             <Casilla marcada={casillas.reglamento} onCambiar={(v) => setCasillas((c) => ({ ...c, reglamento: v }))}>
               Leí y acepto el reglamento y los términos.
@@ -634,16 +692,21 @@ export default function Resumen() {
 
       <Hoja visible={hoja === "reglamento"} onCerrar={() => setHoja(null)} titulo="Reglamento de tu rifa" accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
         <Regla titulo="Quién rifa">{cuenta.datos?.nit ? `${nombreRifador}, NIT ${cuenta.datos.nit}.` : conPunto}</Regla>
-        <Regla titulo="Qué se rifa">{p.nombre ? sinCortar(`${p.nombre}, premio nuevo de ${formatearPesos(valor)}.`) : "El premio que registres."}</Regla>
+        <Regla titulo="Qué se rifa">{p.nombre ? sinCortar(plan ? `${p.nombre}: ${unir(plan.premios.map((x) => x.nombre || nombreCorto(x)))}, por ${formatearPesos(valor)}. Todo para una sola persona.` : `${p.nombre}, premio nuevo de ${formatearPesos(valor)}.`) : "El premio que registres."}</Regla>
         <Regla titulo="Cómo se gana">
           {ganador && fecha ? `${ganador}${aleatorio ? "" : `, ${lot?.nombre ?? "lotería"}`}, el ${formatearFecha(fecha)}.` : "Con el número del sorteo que elijas."}
         </Regla>
         <Regla titulo="Si cae en un boleto sin vender">No hay ganador en ese intento. Se propone una nueva fecha y Clover la aprueba.</Regla>
-        <Regla titulo="Quién puede jugar">Mayores de 18 años.</Regla>
+        <Regla titulo="Quién puede jugar">{borrador.lugar ? `${quienesCompran(borrador.lugar)}, desde los 18 años.` : "Mayores de 18 años."}</Regla>
+        {conMinimo > 1 ? <Regla titulo="Compra mínima">{sinCortar(`Cada compra es desde ${formatearCantidad(conMinimo)} boletos. Si quedan menos, se pueden llevar los que queden.`)}</Regla> : null}
       </Hoja>
 
       <Hoja visible={hoja === "terminos"} onCerrar={() => setHoja(null)} titulo="Términos para rifadores" accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
-        <Texto tono="secundario">Texto de los términos para rifadores (marcador). Lo publica Clover antes de abrir las ventas.</Texto>
+        <View style={{ gap: espacio[3] }}>
+          <Texto>Son las reglas de Clover para quien rifa: lo que revisamos, lo que cobramos y lo que pasa si no entregas.</Texto>
+          <Boton variante="secundario" icono="descargar" texto="Descargar en PDF" cargando={descarga.bajando !== null} onPress={() => void descarga.bajar("terminos", () => repo.descargarDocumento({ clave: "terminos_rifadores" }))} style={{ alignSelf: "flex-start" }} />
+          {descarga.fallo ? <ErrorCampo texto={descarga.fallo} /> : null}
+        </View>
       </Hoja>
 
       <HojaPasarela

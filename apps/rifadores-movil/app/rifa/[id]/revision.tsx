@@ -10,21 +10,35 @@
  * Variantes: en-revision, observaciones, corregida, radicada, autorizada, aprobada, hoja-publicar, publicando,
  * error-publicar, publicada, vista-previa, cargando, sin-conexion.
  */
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Modal, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ErrorRepositorio,
+  aprobados,
+  calcularAdelanto,
+  conArticulo,
+  construirLinea,
+  devueltos,
   formatearCantidad,
   formatearFecha,
   formatearPesos,
+  lineaCombo,
   loteria as datosLoteria,
-  simular,
-  type HitoRevision,
+  textoCorregir,
+  textoLugar,
+  textoObservacion,
+  unir,
+  vistaDe,
+  type PasoRevision,
+  type PlanPremios,
   type ReglasRifa,
+  type Respaldo,
   type Rifa,
+  type VistaRevision,
 } from "@clover/datos-rifadores";
+import { useBajar } from "@/datos/documentos";
+import { codigoServidor, mensajeServidor } from "@/datos/errores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import {
   AvisoSinRed,
@@ -48,50 +62,29 @@ import {
   Separador,
   Tarjeta,
   Texto,
+  TituloGrande,
   Vidrio,
   dibujoCategoria,
   type NombreIcono,
 } from "@/locales";
 import { claro, color, espacio, esquina, margen, radio } from "@/tema";
 import { FilaPago, Nota, sinCortar, useAvisoBreve } from "@/flujos/f5/componentes";
-import { COMPROBANTE, POLIZA_NUMERO, RESOLUCION, soloNumero } from "@/flujos/f5/datos";
-import { cierreDeVentas, type CierreVentas } from "@/flujos/f6/logica";
+import { MosaicoCombo, PremiosRevisados } from "@/flujos/combo/piezas";
+import { soloNumero } from "@/flujos/f5/datos";
+import { cierreDeVentas, urlDe } from "@/flujos/f6/logica";
+import { detalleRespaldo, pendienteDe } from "@/flujos/respaldo/logica";
 
 const SIN_PUBLICAR = "Tu rifa sigue aprobada y nada cambió. Revisa tu conexión e intenta de nuevo.";
 const SIN_AUTORIZACION = "Esta rifa no tiene todavía autorización de operador.";
 
 type Paso = Parameters<typeof Pasos>[0]["pasos"][number];
-type HojaAbierta = null | "menu" | "publicar" | "comprobante" | "resolucion";
+type HojaAbierta = null | "menu" | "publicar" | "comprobante" | "resolucion" | { premio: string };
 
-type Vista = "en-revision" | "observaciones" | "corregida" | "radicada" | "autorizada" | "en-venta" | "cerrada";
-
-const VISTAS: readonly Vista[] = ["en-revision", "observaciones", "corregida", "radicada", "autorizada", "en-venta"];
-
-/** Vista que corresponde al estado de la rifa y a su línea de hitos. */
-function vistaDeRifa(r: Rifa): Vista {
-  const corregida = r.linea.some((h) => h.nota === "Corregida");
-  switch (r.estado) {
-    case "En revisión":
-      return corregida ? "corregida" : "en-revision";
-    case "Con observaciones":
-      return "observaciones";
-    case "Radicada":
-      return "radicada";
-    case "Autorizada":
-    case "Aprobada":
-      return "autorizada";
-    case "Rechazada":
-    case "Cancelada":
-      return "cerrada";
-    case "Borrador":
-      return "en-revision";
-    default:
-      return "en-venta";
-  }
-}
+/** `?variante=` con el nombre de una vista. «autorizada» sirve para las del botón de publicar. */
+const DE_APROBADA = ["hoja-publicar", "publicando", "error-publicar", "vista-previa"];
 
 export default function Revision() {
-  const p = useLocalSearchParams<{ id: string; variante?: string; aviso?: string }>();
+  const p = useLocalSearchParams<{ id: string; variante?: string; aviso?: string; publicar?: string }>();
   const id = String(p.id ?? "");
   const variante = typeof p.variante === "string" ? p.variante : undefined;
   const repo = useRepositorio();
@@ -99,8 +92,11 @@ export default function Revision() {
   const inicio = useCarga((r) => r.obtenerInicio(), []);
   const cuenta = useCarga((r) => r.obtenerRifador(), []);
   const reglas = useCarga((r) => r.obtenerReglas(), []).datos;
+  // Las rifas anteriores al respaldo no lo tienen, y sin él la revisión se ve igual.
+  const cargaRespaldo = useCarga((r) => r.obtenerRespaldo(id).catch(() => null), [id]);
+  const { bajando, fallo: falloDescarga, bajar, olvidarFallo } = useBajar();
   const aviso = useAvisoBreve();
-  const [hoja, setHoja] = useState<HojaAbierta>(variante && ["hoja-publicar", "publicando", "error-publicar"].includes(variante) ? "publicar" : null);
+  const [hoja, setHoja] = useState<HojaAbierta>(variante && ["hoja-publicar", "publicando", "error-publicar"].includes(variante) ? "publicar" : p.publicar === "1" ? "publicar" : null);
   const [previa, setPrevia] = useState(variante === "vista-previa");
   const [publicando, setPublicando] = useState(variante === "publicando");
   const [errorPublicar, setErrorPublicar] = useState<string | null>(variante === "error-publicar" ? SIN_PUBLICAR : null);
@@ -136,14 +132,29 @@ export default function Revision() {
     );
   }
 
-  const deAprobada = ["aprobada", "hoja-publicar", "publicando", "error-publicar", "vista-previa"];
-  const forzada = VISTAS.find((v) => v === variante) ?? (variante && deAprobada.includes(variante) ? "autorizada" : sinConexion ? "en-revision" : undefined);
-  const vista: Vista = forzada ?? vistaDeRifa(rifa);
-  const conObservaciones = forzada ? ["corregida", "radicada", "autorizada"].includes(forzada) : rifa.linea.some((h) => h.estado === "Con observaciones");
+  // Un borrador todavía no se ha enviado: se retoma desde Mis rifas.
+  if (rifa.estado === "Borrador" && !variante) return <Redirect href="/mis-rifas" />;
+
+  const vista: VistaRevision = vistaDe(rifa, variante && DE_APROBADA.includes(variante) ? "autorizada" : sinConexion ? "en-revision" : variante);
+  const respaldo = vista === "cerrada" ? null : (cargaRespaldo.datos ?? null);
+  const falta = pendienteDe(respaldo);
+  const plan = rifa.combo;
+  const conDevueltos = vista === "observaciones" && plan ? devueltos(plan) : [];
   const cierre = reglas ? cierreDeVentas(rifa, reglas) : null;
 
   const adelanto = adelantoDe(rifa, reglas);
+  const conceptos = rifa.poliza?.modo === "propia" ? "Derechos y comisión" : "Derechos, comisión y póliza";
 
+  const irAlRespaldo = (paso?: "compromiso" | "tope" | "persona") => {
+    setHoja(null);
+    router.push({ pathname: "/rifa/[id]/respaldo", params: { id, ...(paso ? { paso } : {}) } });
+  };
+  /** Publicar pide antes la firma del respaldo: sin ella el servidor no la publica. */
+  const pedirPublicar = () => {
+    if (falta === "firma") return irAlRespaldo("compromiso");
+    if (falta === "tope") return irAlRespaldo(respaldo?.topePedido ? "persona" : "tope");
+    setHoja("publicar");
+  };
   const publicar = async () => {
     setPublicando(true);
     setErrorPublicar(null);
@@ -152,8 +163,10 @@ export default function Revision() {
       setHoja(null);
       setPublicada(true);
     } catch (e) {
-      // El servidor dice qué falta (por ejemplo, firmar el respaldo del premio).
-      setErrorPublicar(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : SIN_PUBLICAR);
+      const codigo = codigoServidor(e);
+      if (codigo === "RESPALDO_SIN_FIRMAR") return irAlRespaldo("compromiso");
+      if (codigo === "RESPALDO_SUPERA_TOPE") return irAlRespaldo("tope");
+      setErrorPublicar(mensajeServidor(e) ?? SIN_PUBLICAR);
     } finally {
       setPublicando(false);
     }
@@ -161,7 +174,7 @@ export default function Revision() {
   const irAlPanel = () => router.replace({ pathname: "/rifa/[id]/panel", params: { id } });
   const soporte = () => {
     setHoja(null);
-    router.push("/mensajes");
+    router.push("/cuenta/historial?segmento=soporte");
   };
 
   if (publicada) {
@@ -170,13 +183,14 @@ export default function Revision() {
 
   const barra =
     vista === "observaciones" ? (
-      <Boton texto="Corregir" variante="compra" bloque onPress={() => router.push({ pathname: "/crear-rifa/evidencias", params: { modo: "correccion", rifa: id } })} />
-    ) : vista === "autorizada" ? (
-      <Boton texto="Publicar rifa" bloque onPress={() => setHoja("publicar")} />
+      <Boton texto={conDevueltos[0] ? textoCorregir(conDevueltos[0]) : "Corregir"} variante="compra" bloque onPress={() => router.push({ pathname: "/crear-rifa/evidencias", params: { modo: "correccion", rifa: id } })} />
+    ) : vista === "autorizada" && falta === "poliza" ? undefined : vista === "autorizada" ? (
+      <Boton texto={falta === "tope" ? "Resolver el respaldo" : "Publicar rifa"} bloque onPress={pedirPublicar} />
     ) : vista === "en-venta" ? (
       <Boton texto="Ver el panel de ventas" bloque onPress={irAlPanel} />
     ) : undefined;
 
+  const elegido = typeof hoja === "object" && hoja ? plan?.premios.find((x) => x.id === hoja.premio) : undefined;
   const cupo = inicio.datos?.cupo ?? null;
   const restantes = cupo ? cupo.maximo - cupo.usadas : null;
 
@@ -184,7 +198,10 @@ export default function Revision() {
     <Pantalla
       cabecera={{ titulo: "Tu rifa", atras: volver, acciones: <BotonIcono relleno icono="mas-opciones" etiqueta="Más opciones" onPress={() => setHoja("menu")} /> }}
       accion={barra}
-      onActualizar={carga.recargar}
+      onActualizar={() => {
+        carga.recargar();
+        cargaRespaldo.recargar();
+      }}
       actualizando={carga.actualizando}
       encima={aviso.nodo}
     >
@@ -198,34 +215,42 @@ export default function Revision() {
             {sinCortar(`${formatearCantidad(rifa.boletos)} boletos a ${formatearPesos(rifa.precio)}`)}
           </Texto>
           <Texto nivel="pie" tono="secundario">
-            Sortea el {formatearFecha(rifa.fechaSorteo)}
+            {textoLugar(rifa.lugar)} · Sortea el {formatearFecha(rifa.fechaSorteo)}
           </Texto>
         </View>
       </View>
 
       {sinConexion ? <AvisoSinRed texto="Sin conexión. Es el último estado que tenemos." onReintentar={carga.recargar} /> : null}
 
-      <Estado rifa={rifa} vista={vista} onPrevia={() => setPrevia(true)} />
+      <Estado rifa={rifa} vista={vista} falta={falta} onPrevia={() => setPrevia(true)} />
 
-      <Seccion titulo="Cómo va">
+      {plan && (conDevueltos.length > 0 || vista === "en-revision" || vista === "corregida") ? (
+        <PremiosRevisados
+          plan={plan}
+          onPremio={(x) => (x.estado === "devuelto" ? router.push({ pathname: "/crear-rifa/evidencias", params: { modo: "correccion", rifa: id, premio: x.id } }) : setHoja({ premio: x.id }))}
+        />
+      ) : null}
+
+      <Seccion titulo={conDevueltos.length > 0 ? "Lo que falta para publicar" : "Cómo va"}>
         <Tarjeta>
-          <Pasos pasos={armarPasos(rifa, vista, conObservaciones, cierre, () => setHoja("resolucion"))} />
+          <Pasos pasos={aPasos(conDevueltos.length > 0 && plan ? lineaCombo(rifa, plan) : construirLinea(rifa, vista), () => setHoja("resolucion"))} />
         </Tarjeta>
       </Seccion>
 
       {vista === "autorizada" ? (
         <Seccion titulo="Lo que verán los compradores">
-          <Garantias rifa={rifa} onResolucion={() => setHoja("resolucion")} />
+          <Garantias rifa={rifa} respaldo={respaldo} rifador={cuenta.datos?.nombre} onResolucion={() => setHoja("resolucion")} onComprobante={() => setHoja("comprobante")} onRespaldo={() => irAlRespaldo()} />
         </Seccion>
       ) : null}
 
       <View style={{ gap: espacio[3] }}>
         <Lista>
+          {respaldo && vista !== "autorizada" ? <Fila icono="poliza" titulo="Respaldo de entrega" detalle={detalleRespaldo(respaldo)} onPress={() => irAlRespaldo()} /> : null}
           {adelanto > 0 ? <Fila
             icono="derechos-pagados"
-            titulo={sinCortar(`Pagaste ${formatearPesos(adelantoDe(rifa, reglas))}`)}
-            detalle={`${formatearFecha(rifa.enviada ?? rifa.creada)} · ${soloNumero(rifa.comprobanteDerechos ?? COMPROBANTE).replace(" ", "\u00A0")}`}
-            etiqueta={`Pagaste ${formatearPesos(adelantoDe(rifa, reglas))}, ver el comprobante`}
+            titulo={sinCortar(`Pagaste ${formatearPesos(adelanto)}`)}
+            detalle={`${formatearFecha(rifa.enviada ?? rifa.creada)} · ${conceptos}`}
+            etiqueta={`Pagaste ${formatearPesos(adelanto)}, ver el comprobante`}
             onPress={() => setHoja("comprobante")}
           /> : null}
           <Fila icono="mensajes" titulo="¿Dudas? Escríbenos" onPress={soporte} />
@@ -284,13 +309,14 @@ export default function Revision() {
           <>
             <View>
               <FilaPago etiqueta="Boletos" valor={`${formatearCantidad(rifa.boletos)} a ${formatearPesos(rifa.precio)}`} />
+              <FilaPago etiqueta="Se vende en" valor={textoLugar(rifa.lugar)} />
               {cierre ? <FilaPago etiqueta="Cierran las ventas" valor={`${formatearFecha(cierre.fecha)} · ${cierre.hora}`} /> : null}
               <FilaPago etiqueta="Sorteo" valor={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`} />
-              <FilaPago etiqueta="Con" valor={datosLoteria(rifa.loteria).nombre} linea={false} />
+              <FilaPago etiqueta="Con" valor={rifa.tipoSorteo === "aleatorio" ? "Número al azar en vivo" : datosLoteria(rifa.loteria).nombre} linea={false} />
             </View>
             <Nota texto={rifa.autorizacion ? `Los compradores verán «5 garantías» con el número ${rifa.autorizacion}.` : `${SIN_AUTORIZACION} Los compradores verán «Verificada por Clover».`} />
             <Texto nivel="pie" tono="secundario">
-              Saldrá en Descubrir y en Rifas, y se abren las ventas. Después de publicarla no puedes cambiar el premio, el precio ni la fecha.
+              Después de publicarla no puedes cambiar el premio, el precio, la fecha ni dónde se vende.
             </Texto>
           </>
         )}
@@ -298,34 +324,52 @@ export default function Revision() {
 
       <Hoja
         visible={hoja === "comprobante"}
-        onCerrar={() => setHoja(null)}
+        onCerrar={() => {
+          setHoja(null);
+          olvidarFallo();
+        }}
         titulo="Comprobante"
         accion={
           <Boton
-            texto="Descargar comprobante"
+            texto="Descargar PDF"
             icono="descargar"
+            cargando={bajando !== null}
             bloque
             onPress={() =>
-              void Share.share({
-                message: `Comprobante ${soloNumero(rifa.comprobanteDerechos ?? COMPROBANTE)} · Valor ${formatearPesos(adelantoDe(rifa, reglas))} · Fecha ${formatearFecha(rifa.enviada ?? rifa.creada)} · ${rifa.titulo}`,
-              }).catch(() => undefined)
+              repo.origen === "ejemplo"
+                ? void Share.share({ message: `Comprobante de tu rifa ${rifa.titulo} · ${formatearPesos(adelanto)} · ${formatearFecha(rifa.enviada ?? rifa.creada)}` }).catch(() => undefined)
+                : void bajar("comprobante", () => repo.descargarDocumento({ clave: "comprobante_publicacion", rifaId: rifa.id }))
             }
           />
         }
       >
         <View>
-          <FilaPago etiqueta="Pagaste" valor={formatearPesos(adelantoDe(rifa, reglas))} grande />
-          <FilaPago etiqueta="Fecha" valor={formatearFecha(rifa.enviada ?? rifa.creada)} />
-          <FilaPago etiqueta="Comprobante" valor={soloNumero(rifa.comprobanteDerechos ?? COMPROBANTE)} linea={false} />
+          <FilaPago etiqueta="Pagaste" valor={formatearPesos(adelanto)} grande />
+          <FilaPago etiqueta="Concepto" valor={conceptos} />
+          <FilaPago etiqueta="Fecha" valor={formatearFecha(rifa.enviada ?? rifa.creada)} linea={Boolean(rifa.comprobanteDerechos)} />
+          {rifa.comprobanteDerechos ? <FilaPago etiqueta="Comprobante" valor={soloNumero(rifa.comprobanteDerechos)} linea={false} /> : null}
         </View>
-        <Texto nivel="pie" tono="secundario">
-          {rifa.poliza?.modo === "propia" ? "Derechos de explotación y comisión de Clover." : "Derechos de explotación, comisión de Clover y póliza."}
-        </Texto>
+        {falloDescarga ? (
+          <Texto accessibilityRole="alert" tono="error">
+            {falloDescarga}
+          </Texto>
+        ) : null}
       </Hoja>
 
       <Hoja visible={hoja === "resolucion"} onCerrar={() => setHoja(null)} titulo="Autorización del operador" accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
-        <Texto nivel="h2">{rifa.autorizacion ?? RESOLUCION}</Texto>
-        <Texto tono="secundario">El operador autorizó la rifa «{rifa.titulo}». El documento de la resolución lo entrega el operador (marcador).</Texto>
+        {rifa.autorizacion ? <Texto nivel="h2">{rifa.autorizacion}</Texto> : null}
+        <Texto tono="secundario">El operador autorizó la rifa «{rifa.titulo}». El documento de la resolución lo entrega el operador.</Texto>
+      </Hoja>
+
+      <Hoja visible={elegido !== undefined} onCerrar={() => setHoja(null)} titulo={elegido?.nombre ?? ""} accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
+        {elegido ? (
+          <Lista suelta>
+            <Fila icono="etiqueta" titulo={sinCortar(formatearPesos(elegido.valor))} detalle="El valor que escribiste" />
+            {elegido.pruebas.map((x) => (
+              <Fila key={x.tipo} icono="documento" titulo={x.nombre} detalle={elegido.estado === "aprobado" ? "Aprobado" : "En revisión"} />
+            ))}
+          </Lista>
+        ) : null}
       </Hoja>
 
       <VistaPrevia visible={previa} onCerrar={() => setPrevia(false)} rifa={rifa} rifador={cuenta.datos ? `${cuenta.datos.nombre} · ${cuenta.datos.ciudad}` : null} />
@@ -334,7 +378,7 @@ export default function Revision() {
 }
 
 /** El bloque que dice en qué va la rifa. */
-function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia: () => void }) {
+function Estado({ rifa, vista, falta, onPrevia }: { rifa: Rifa; vista: VistaRevision; falta: ReturnType<typeof pendienteDe>; onPrevia: () => void }) {
   if (vista === "cerrada") {
     const motivo = [...rifa.linea].reverse().find((h) => h.nota)?.nota;
     return (
@@ -347,7 +391,9 @@ function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia:
     );
   }
   if (vista === "observaciones") {
-    const obs = [...rifa.linea].reverse().find((h) => h.estado === "Con observaciones");
+    const verificada = rifa.nivelGarantias === "verificada";
+    if (rifa.combo && devueltos(rifa.combo).length > 0) return <EstadoCombo plan={rifa.combo} verificada={verificada} />;
+    const obs = textoObservacion(rifa);
     return (
       <Tarjeta style={{ padding: 18, gap: espacio[2] }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -356,9 +402,9 @@ function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia:
             Qué corregir
           </Texto>
         </View>
-        <Texto>{obs?.nota ?? "La factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original que te dio el vendedor."}{rifa.nivelGarantias === "verificada" ? "" : " Lo demás está bien y no tienes que pagar de nuevo."}</Texto>
+        <Texto>{`${obs.texto} ${verificada ? "Lo demás está bien." : "Lo demás está bien y no tienes que pagar de nuevo."}`.trim()}</Texto>
         <Texto nivel="pie" tono="secundario">
-          Equipo de Clover{obs ? ` · ${formatearFecha(obs.fecha)}` : ""}
+          Equipo de Clover{obs.fecha ? ` · ${obs.fecha}` : ""}
         </Texto>
       </Tarjeta>
     );
@@ -368,9 +414,21 @@ function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia:
     return (
       <Bloque tono="trebol" style={{ padding: 20, gap: espacio[2] }}>
         <Texto nivel="h1" accessibilityRole="header">
-          {venta ? "Tu rifa está en venta" : rifa.autorizacion ? "El operador autorizó tu\u00A0rifa" : "Clover aprobó tu\u00A0rifa"}
+          {venta ? "Tu rifa está en venta" : rifa.autorizacion ? "Tu rifa está autorizada" : "Clover aprobó tu\u00A0rifa"}
         </Texto>
-        <Texto nivel="cuerpoFuerte">{venta ? "Está publicada y ya se puede comprar." : "Ya puedes publicarla. Desde ese momento se puede comprar."}</Texto>
+        <Texto nivel="cuerpoFuerte">
+          {venta
+            ? "Está publicada y ya se puede comprar."
+            : falta === "firma"
+              ? "Falta tu firma en el respaldo de entrega. Después la publicas."
+              : falta === "poliza"
+                ? "Estamos revisando tu póliza. Te avisamos y la publicas."
+                : falta === "tope"
+                  ? "Falta resolver el respaldo de entrega. Después la publicas."
+                  : rifa.autorizacion
+                    ? "Ya puedes publicarla. Los compradores verán las cinco garantías."
+                    : "Ya puedes publicarla. Desde ese momento se puede comprar."}
+        </Texto>
         <Enlace onPress={onPrevia}>Ver cómo la verán</Enlace>
       </Bloque>
     );
@@ -378,7 +436,7 @@ function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia:
   const textos: Record<"en-revision" | "corregida" | "radicada", { titulo: string; texto: string }> = {
     "en-revision": { titulo: "La estamos revisando", texto: `El equipo de Clover revisa tu identidad, el premio${rifa.nivelGarantias === "verificada" ? " y las evidencias" : ", las evidencias y la póliza"}. Si falta algo, te avisamos aquí y por correo.` },
     corregida: { titulo: "Recibimos tu corrección", texto: "La revisamos y te avisamos aquí y por correo." },
-    radicada: { titulo: "Esperamos al operador", texto: "Clover presentó tu rifa al operador para que la autorice. Te avisamos apenas responda." },
+    radicada: { titulo: "Esperamos la autorización", texto: "Clover ya presentó tu rifa ante el operador. Te avisamos aquí y por correo cuando responda." },
   };
   const t = textos[vista];
   return (
@@ -397,96 +455,45 @@ function Estado({ rifa, vista, onPrevia }: { rifa: Rifa; vista: Vista; onPrevia:
 function adelantoDe(r: Rifa, reglas: ReglasRifa | undefined): number {
   // Una «Verificada por Clover» se envía sin pagar nada: no hay comprobante que mostrar.
   if (!reglas || r.nivelGarantias === "verificada") return 0;
-  return simular({ boletos: r.boletos, precio: r.precio, valorPremio: r.premio.valor, polizaPropia: r.poliza?.modo === "propia", porcentajes: reglas.porcentajes }).adelanto.total;
+  return calcularAdelanto({ boletos: r.boletos, precio: r.precio, valorPremio: r.premio.valor, polizaPropia: r.poliza?.modo === "propia", porcentajes: reglas.porcentajes }).total;
 }
 
-function fechaDe(linea: HitoRevision[], f: (h: HitoRevision) => boolean): string | undefined {
-  const h = linea.find(f);
-  return h ? formatearFecha(h.fecha) : undefined;
+/** «Cómo va» del paquete en la línea de pasos de la app. */
+function aPasos(pasos: PasoRevision[], onResolucion: () => void): Paso[] {
+  return pasos.map((x) => ({
+    titulo: x.titulo,
+    estado: x.tipo,
+    ...(x.detalles[0] ? { fecha: x.detalles[0] } : {}),
+    ...(x.detalles[1] ? { texto: x.detalles.slice(1).join(" · ") } : {}),
+    ...(x.resolucion ? { accion: <Enlace onPress={onResolucion}>Ver la autorización</Enlace> } : {}),
+  }));
 }
 
-/** Los pasos de «Cómo va». Los del operador salen solo si la rifa va por ese camino. */
-function armarPasos(r: Rifa, vista: Vista, conObs: boolean, cierreVentas: CierreVentas | null, onResolucion: () => void): Paso[] {
-  const enviada = fechaDe(r.linea, (h) => h.nota === "Enviada") ?? formatearFecha(r.enviada ?? r.creada);
-  const observada = fechaDe(r.linea, (h) => h.estado === "Con observaciones") ?? enviada;
-  const corregida = fechaDe(r.linea, (h) => h.nota === "Corregida") ?? observada;
-  const radicada = fechaDe(r.linea, (h) => h.estado === "Radicada");
-  const autorizada = fechaDe(r.linea, (h) => h.estado === "Autorizada" || h.estado === "Aprobada");
-  const enVenta = fechaDe(r.linea, (h) => h.estado === "En venta");
-  const notaObs = r.linea.find((h) => h.estado === "Con observaciones")?.nota;
-  // Coljuegos (A-01): el cierre lo da la rifa (día hábil anterior al sorteo); la app no lo calcula.
-  const hasta = cierreVentas ? `, hasta el ${formatearFecha(cierreVentas.fecha)} a las ${cierreVentas.hora}` : "";
-
-  const pasos: Paso[] = [{ titulo: "Enviada", estado: "hecho", fecha: enviada }];
-  const aprobadaPendiente: Paso = { titulo: "Aprobada por Clover", estado: "pendiente" };
-  const ventaPendiente: Paso = { titulo: "En venta", estado: "pendiente" };
-
-  if (vista === "en-revision") {
-    return [
-      ...pasos,
-      { titulo: "En revisión", estado: "actual", texto: `Desde el ${enviada}` },
-      { ...aprobadaPendiente, texto: "Cuando la aprobemos, la publicas" },
-      { ...ventaPendiente, texto: `Cuando la publiques${hasta}` },
-    ];
-  }
-  if (vista === "cerrada") {
-    const fin = r.linea.find((h) => h.estado === r.estado);
-    return [...pasos, { titulo: r.estado === "Cancelada" ? "Cancelada" : "No aprobada", estado: "observacion", ...(fin ? { fecha: formatearFecha(fin.fecha) } : {}), ...(fin?.nota ? { texto: fin.nota } : {}) }];
-  }
-  if (vista === "observaciones") {
-    return [
-      ...pasos,
-      { titulo: "En revisión", estado: "hecho", fecha: enviada },
-      { titulo: "Con observaciones", estado: "observacion", fecha: observada, texto: "Corrige la factura para seguir" },
-      aprobadaPendiente,
-      ventaPendiente,
-    ];
-  }
-
-  if (conObs) pasos.push({ titulo: "Con observaciones", estado: "hecho", fecha: `Resuelta el ${corregida}`, ...(notaObs ? { texto: notaObs } : {}) });
-  if (vista === "corregida") {
-    return [...pasos, { titulo: "Corregida", estado: "actual", fecha: corregida, texto: "La estamos revisando otra vez" }, aprobadaPendiente, ventaPendiente];
-  }
-
-  const conOperador = vista === "radicada" || Boolean(r.autorizacion);
-  const finRevision = (conOperador ? radicada : autorizada) ?? corregida;
-  pasos.push({ titulo: "En revisión", estado: "hecho", texto: `Terminó el ${finRevision}` });
-  if (vista === "radicada") {
-    return [
-      ...pasos,
-      { titulo: "Radicada ante el operador", estado: "actual", ...(radicada ? { fecha: radicada } : {}), texto: "Esperamos su respuesta" },
-      { titulo: "Autorizada", estado: "pendiente", texto: "Recibes el número de autorización" },
-      ventaPendiente,
-    ];
-  }
-  if (conOperador) {
-    pasos.push({ titulo: "Radicada ante el operador", estado: "hecho", ...(radicada ? { fecha: radicada } : {}) });
-    pasos.push({
-      titulo: "Autorizada",
-      estado: "hecho",
-      fecha: [autorizada, r.autorizacion].filter(Boolean).join(" · "),
-      accion: <Enlace onPress={onResolucion}>Ver la resolución</Enlace>,
-    });
-  } else {
-    pasos.push({ titulo: "Aprobada por Clover", estado: "hecho", ...(autorizada ? { fecha: autorizada } : {}) });
-  }
-  pasos.push(
-    vista === "en-venta"
-      ? { titulo: "En venta", estado: "actual", ...(enVenta ? { fecha: enVenta } : {}), texto: "Tu rifa está publicada y vendiendo" }
-      : { titulo: "En venta", estado: "actual", texto: `Cuando la publiques${hasta}` },
+/** El bloque de arriba cuando hay premios del combo por corregir. */
+function EstadoCombo({ plan, verificada }: { plan: PlanPremios; verificada: boolean }) {
+  const mal = unir(devueltos(plan).map(conArticulo));
+  const bien = aprobados(plan).length;
+  return (
+    <TituloGrande detalle={`${bien ? `Solo falta que corrijas ${mal}. Lo demás ya quedó.` : `Corrige ${mal}.`}${verificada ? "" : " No tienes que pagar de nuevo."}`}>
+      {bien ? `Ya revisamos ${bien} de ${plan.premios.length}` : "Hay algo que corregir"}
+    </TituloGrande>
   );
-  return pasos;
 }
 
 /** Las garantías tal como las ven los compradores: cinco con número, o «Verificada por Clover» con su aclaración. */
-function Garantias({ rifa, onResolucion }: { rifa: Rifa; onResolucion: () => void }) {
+function Garantias({ rifa, respaldo, rifador, onResolucion, onComprobante, onRespaldo }: { rifa: Rifa; respaldo: Respaldo | null; rifador?: string; onResolucion: () => void; onComprobante: () => void; onRespaldo: () => void }) {
   const cinco = Boolean(rifa.autorizacion);
+  const poliza = rifa.poliza?.vigente ? rifa.poliza : undefined;
   const filas: { titulo: string; detalle?: string; icono: NombreIcono; onPress?: () => void }[] = [
-    { titulo: "Rifador verificado", icono: "perfil" },
-    { titulo: "Premio verificado", detalle: "Factura, serial y prueba de propiedad", icono: "premio" },
-    ...(cinco ? [{ titulo: "Autorizada", detalle: rifa.autorizacion, icono: "autorizacion" as const, onPress: onResolucion }] : []),
-    ...(rifa.poliza?.vigente ? [{ titulo: "Póliza vigente", detalle: soloNumero(rifa.poliza.numero ?? POLIZA_NUMERO), icono: "poliza" as const }] : []),
-    ...(cinco ? [{ titulo: "Derechos pagados", detalle: soloNumero(rifa.comprobanteDerechos ?? COMPROBANTE), icono: "derechos-pagados" as const }] : []),
+    { titulo: "Rifador verificado", ...(rifador ? { detalle: rifador } : {}), icono: "perfil" },
+    { titulo: rifa.combo ? "Premios verificados" : "Premio verificado", detalle: "Clover revisó los papeles", icono: "premio" },
+    ...(cinco ? [{ titulo: "Rifa autorizada", detalle: rifa.autorizacion, icono: "autorizacion" as const, onPress: onResolucion }] : []),
+    ...(poliza
+      ? [{ titulo: "Póliza vigente", detalle: sinCortar([poliza.numero ? soloNumero(poliza.numero) : "", `Por ${formatearPesos(poliza.valorAsegurado)}`].filter(Boolean).join(" · ")), icono: "poliza" as const }]
+      : respaldo
+        ? [{ titulo: "Entrega respaldada por Clover", detalle: pendienteDe(respaldo) === "firma" ? "Firma tu compromiso" : detalleRespaldo(respaldo), icono: "poliza" as const, onPress: onRespaldo }]
+        : []),
+    ...(cinco ? [{ titulo: "Derechos pagados", ...(rifa.comprobanteDerechos ? { detalle: soloNumero(rifa.comprobanteDerechos) } : {}), icono: "derechos-pagados" as const, onPress: onComprobante }] : []),
   ];
   return (
     <Tarjeta style={{ gap: espacio[1] }}>
@@ -519,7 +526,7 @@ function Publicada({ rifa, onCerrar, onPanel }: { rifa: Rifa; onCerrar: () => vo
             texto="Compartir mi rifa"
             icono="compartir"
             bloque
-            onPress={() => void Share.share({ message: rifa.enlace ? `${rifa.titulo} · https://${rifa.enlace.replace(/^https?:\/\//, "")}` : rifa.titulo }).catch(() => undefined)}
+            onPress={() => void Share.share({ message: rifa.enlace ? `${rifa.titulo} · ${urlDe(rifa.enlace)}` : rifa.titulo }).catch(() => undefined)}
           />
           <Boton texto="Ver el panel de ventas" variante="secundario" bloque onPress={onPanel} />
         </>
@@ -533,11 +540,11 @@ function Publicada({ rifa, onCerrar, onPanel }: { rifa: Rifa; onCerrar: () => vo
           </Texto>
           <Texto nivel="cuerpoFuerte">Compártela para que lleguen los primeros compradores.</Texto>
         </Bloque>
-        <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} alt={rifa.titulo} style={[{ aspectRatio: undefined, height: 210 }, esquina.tarjeta]} />
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={210} /> : <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} alt={rifa.titulo} style={[{ aspectRatio: undefined, height: 210 }, esquina.tarjeta]} />}
         <View style={{ gap: 2, marginTop: espacio[1] }}>
           <Texto nivel="h2">{rifa.titulo}</Texto>
           <Texto nivel="pie" tono="secundario">
-            {sinCortar(`${formatearCantidad(rifa.boletos)} boletos a ${formatearPesos(rifa.precio)}`)}
+            {sinCortar(`${formatearCantidad(rifa.boletos)} boletos a ${formatearPesos(rifa.precio)}`)} · {textoLugar(rifa.lugar)}
           </Texto>
           <Texto nivel="pie" tono="secundario">
             Sortea el {formatearFecha(rifa.fechaSorteo)}

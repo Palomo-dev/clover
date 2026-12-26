@@ -108,6 +108,7 @@ export { enBogota };
 /** Operaciones que hoy salen de la API. */
 export const OPERACIONES_API = [
   'obtenerSesion',
+  'cerrarSesion',
   'obtenerReglas',
   'obtenerCategorias',
   'subirArchivo',
@@ -669,6 +670,7 @@ export function rifaDesdeDetalle(d: C.RifaDetalle, conteo: { vendidos: number; r
   if (d.numero_autorizacion) rifa.autorizacion = d.numero_autorizacion;
   if (d.enviada_en) rifa.enviada = enBogota(d.enviada_en).fecha;
   if (d.pago_previo?.comprobante_derechos) rifa.comprobanteDerechos = d.pago_previo.comprobante_derechos;
+  if (d.pago_previo?.derechos) rifa.derechosPagados = d.pago_previo.derechos;
   if (d.poliza.modo === 'aliada' || d.poliza.modo === 'propia') {
     rifa.poliza = {
       modo: d.poliza.modo,
@@ -775,6 +777,7 @@ export function cuentaDesdeApi(c: C.CuentaBancariaRespuesta): CuentaBancaria {
     verificada: c.confirmada,
     ...(desde ? { pagosSolosDesde: desde } : {}),
     ...(c.espera_texto ? { esperaTexto: c.espera_texto } : {}),
+    ...(c.estado === 'devuelta' ? { devuelta: { motivo: c.motivo_devolucion ?? '', ...(c.devuelta_en ? { en: enBogota(c.devuelta_en).instante } : {}) } } : {}),
   };
 }
 
@@ -1359,7 +1362,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
         guardar(s.token);
         reemplazada = false;
       } catch (e) {
-        if (e instanceof ErrorApi && e.codigo === 'invalido') return { valido: false };
+        if (e instanceof ErrorApi && e.codigo === 'invalido') {
+          const quedan = e.detalles.intentos_restantes;
+          return { valido: false, codigoApi: e.codigoApi, mensaje: e.message, ...(typeof quedan === 'number' ? { intentosRestantes: quedan } : {}) };
+        }
         throw e;
       }
       // Con la sesión abierta, el certificado de Cámara se sube y va su referencia en el registro.

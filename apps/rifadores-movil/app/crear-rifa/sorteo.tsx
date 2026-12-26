@@ -190,7 +190,7 @@ export default function Sorteo() {
 
   if (!borrador || !reglas || !opciones) {
     return (
-      <MarcoPaso paso={3} scrollRef={scroll}>
+      <MarcoPaso paso="sorteo" scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -321,7 +321,7 @@ export default function Sorteo() {
 
   return (
     <MarcoPaso
-      paso={3}
+      paso="sorteo"
       scrollRef={scroll}
       siguiente={tipo ? { texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente } : { texto: "Cambiar la cantidad", onPress: cambiarCantidad }}
       encima={aviso.nodo}
@@ -337,7 +337,7 @@ export default function Sorteo() {
             elegida={tipo === "loteria"}
             apagada={!opciones.loteria}
             onPress={() => elegirTipo("loteria")}
-            puntos={["Gana el que coincide con las últimas cifras", "La lotería lo juega y lo transmite", "Tú registras el número y el enlace del resultado"]}
+            puntos={["Gana el que coincide con las últimas cifras", "La lotería lo juega y lo transmite", "Clover registra el número desde dos fuentes"]}
             motivo={opciones.loteria ? undefined : `No disponible para ${formatearCantidad(boletos)} boletos: el premio mayor tiene ${cifrasPremioMayor(reglas)} cifras.`}
           >
             {opciones.loteria && tipo !== "loteria" ? verFormas : null}
@@ -374,7 +374,7 @@ export default function Sorteo() {
           ) : null}
         </View>
         <Texto nivel="pie" tono="secundario">
-          Si el número cae en un boleto sin vender, no hay ganador en ese intento: eliges una nueva fecha y Clover la aprueba.
+          {`Si el número cae en un boleto sin vender, no hay ganador en ese intento: ${tipo === "aleatorio" ? "eliges una nueva fecha y Clover la aprueba." : "se sortea de nuevo entre los boletos vendidos."}`}
         </Texto>
       </View>
 

@@ -137,7 +137,7 @@ describe("R8 · vista del simulador", () => {
 
   it("si incumple el 30 % oculta las cuentas y dice cuánto falta", async () => {
     await render(<CuentasR8Vista c={cuentasR8({ ...moto, precio: 120_000 })} reglas={REGLAS} onVerCalculo={() => undefined} />);
-    expect(screen.getByText("No cumple. Faltan $ 4.000.000 de valor de premio.")).toBeTruthy();
+    expect(screen.getByText("No cumple. Faltan $ 4.000.000 de valor en el premio.")).toBeTruthy();
     expect(screen.getByText("$ 36.000.000")).toBeTruthy();
     expect(screen.queryByText(/18\.240\.000/)).toBeNull();
     expect(screen.queryByText("Pagas ahora")).toBeNull();

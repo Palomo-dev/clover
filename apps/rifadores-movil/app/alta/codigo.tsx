@@ -1,23 +1,29 @@
 /**
  * R2.1 · Código de verificación: seis casillas con un solo campo encima (pegar y autocompletar por SMS), reenvío con
  * cuenta regresiva, tres intentos. Lo usan el registro y quien ingresa a su cuenta (`?modo=ingreso`, que sigue a Inicio).
- * `?variante=` vacio (por defecto) · lleno · error · validando · sin-intentos · vencido · reenviado · celular · exito · error-red
+ * `?variante=` vacio (por defecto) · lleno · error · validando · sin-intentos · vencido · reenviado · celular · exito ·
+ * error-red · sin-cuenta · no-registro
  * `?reenviar=45` segundos para pedir otro código (los devuelve `repo.registrar`).
  */
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Vibration, View, type TextInputInstance } from "react-native";
+import { codigoServidor, mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { AvisoEmergente, Boton, Enlace, Icono, Pantalla, Texto, TituloGrande } from "@/locales";
 import { claro, espacio } from "@/tema";
 import { AvisoRed, CampoCodigo, ErrorLinea } from "@/flujos/f4/componentes";
-import { useAlta } from "@/flujos/f4/estado";
+import { cambiarAlta, useAlta } from "@/flujos/f4/estado";
 import { CELULAR_EJEMPLO, CORREO_EJEMPLO } from "@/flujos/f4/historia";
 import { atrasO, reiniciarPila } from "@/flujos/f4/navegar";
 import { reloj } from "@/flujos/f4/validar";
 
-type Estado = "escribiendo" | "validando" | "error" | "sin-intentos" | "vencido" | "exito" | "error-red";
+/**
+ * `sin-cuenta`: el código sirvió, pero ese contacto no tiene cuenta de rifador. `no-registro`: el código sirvió y el
+ * servidor no aceptó los datos del registro.
+ */
+type Estado = "escribiendo" | "validando" | "error" | "sin-intentos" | "vencido" | "exito" | "error-red" | "sin-cuenta" | "no-registro";
 
 /** `+57 300 000 0000` → `+57 300 *** 0000`. */
 const taparCelular = (c: string) => c.replace(/(\d{3}) \d{3} (\d{4})$/, "$1 *** $2");
@@ -26,14 +32,14 @@ const INTENTOS = 3;
 /** Vigencia del código y bloqueo tras tres intentos (supuestos de f4.md): 10 minutos. */
 const VIGENCIA = 600;
 
-const ESTADOS: Record<string, Estado> = { error: "error", validando: "validando", "sin-intentos": "sin-intentos", vencido: "vencido", exito: "exito", "error-red": "error-red" };
+const ESTADOS: Record<string, Estado> = { error: "error", validando: "validando", "sin-intentos": "sin-intentos", vencido: "vencido", exito: "exito", "error-red": "error-red", "sin-cuenta": "sin-cuenta", "no-registro": "no-registro" };
 const ESCRITO: Record<string, string> = { lleno: "481027", validando: "481027", exito: "481027", "error-red": "481027", error: "481072" };
 
 export default function Codigo() {
   const { variante = "", reenviar, modo } = useLocalSearchParams<{ variante?: string; reenviar?: string; modo?: string }>();
   const repo = useRepositorio();
   const { setAltaHecha } = useApp();
-  const { registro, ingreso } = useAlta();
+  const { registro, ingreso, avisoRegistro } = useAlta();
   const ingresando = modo === "ingreso";
   const origen = ingresando ? ingreso : registro;
   const celular = variante === "celular" || origen?.medio === "celular";
@@ -47,7 +53,9 @@ export default function Codigo() {
   const [vigencia, setVigencia] = useState(variante === "vencido" ? 0 : VIGENCIA);
   const [bloqueo, setBloqueo] = useState(variante === "sin-intentos" ? VIGENCIA : 0);
   const [reenviado, setReenviado] = useState(variante === "reenviado");
-  const [errorReenvio, setErrorReenvio] = useState(false);
+  const [errorReenvio, setErrorReenvio] = useState<string | null>(null);
+  /** Lo que dijo el servidor de este código. */
+  const [mensaje, setMensaje] = useState<string | null>(variante === "no-registro" ? "Esta cédula ya tiene una cuenta de rifador. Ingresa con esa cuenta o escríbenos." : null);
   const [pidiendo, setPidiendo] = useState(false);
   const campo = useRef<TextInputInstance>(null);
 
@@ -83,15 +91,22 @@ export default function Codigo() {
       if (valor.length < 6) return;
       Keyboard.dismiss();
       setEstado("validando");
-      let valido: boolean;
+      setMensaje(null);
+      let r: Awaited<ReturnType<typeof repo.verificarCodigo>>;
       try {
-        ({ valido } = await repo.verificarCodigo(valor));
-      } catch {
+        r = await repo.verificarCodigo(valor);
+      } catch (e) {
+        const texto = mensajeServidor(e);
         // Sin red no se gasta un intento: el código sigue escrito.
-        setEstado("error-red");
-        return;
+        if (!texto) return setEstado("error-red");
+        setMensaje(texto);
+        if (codigoServidor(e) === "DEMASIADOS_INTENTOS") {
+          setBloqueo(VIGENCIA);
+          return setEstado("sin-intentos");
+        }
+        return setEstado(ingresando && /REQUERID/.test(codigoServidor(e)) ? "sin-cuenta" : "no-registro");
       }
-      if (valido) {
+      if (r.valido) {
         setEstado("exito");
         Vibration.vibrate(20);
         setTimeout(() => {
@@ -101,7 +116,11 @@ export default function Codigo() {
         return;
       }
       Vibration.vibrate([0, 30, 60, 30]);
-      const quedan = intentos - 1;
+      if (r.codigoApi === "CODIGO_VENCIDO" || r.codigoApi === "CODIGO_INEXISTENTE") {
+        setMensaje(r.mensaje ?? null);
+        return setEstado("vencido");
+      }
+      const quedan = r.intentosRestantes ?? intentos - 1;
       setIntentos(quedan);
       if (quedan <= 0) {
         setEstado("sin-intentos");
@@ -112,7 +131,7 @@ export default function Codigo() {
   );
 
   const pedirOtro = async () => {
-    setErrorReenvio(false);
+    setErrorReenvio(null);
     setPidiendo(true);
     try {
       const r = await repo.reenviarCodigo();
@@ -122,16 +141,25 @@ export default function Codigo() {
       setVigencia(VIGENCIA);
       setBloqueo(0);
       setParaReenviar(r.segundosParaReenviar);
+      setMensaje(null);
       setReenviado(true);
       campo.current?.focus();
-    } catch {
-      setErrorReenvio(true);
+    } catch (e) {
+      setErrorReenvio(mensajeServidor(e) ?? "No pudimos enviarte otro código. Revisa tu conexión.");
     } finally {
       setPidiendo(false);
     }
   };
 
   const agotado = estado === "sin-intentos";
+  const parado = estado === "sin-cuenta" || estado === "no-registro";
+
+  /** El código abrió una sesión sin cuenta de rifador: se cierra y se crea la cuenta con ese contacto. */
+  const crearCuenta = () => {
+    void repo.cerrarSesion();
+    cambiarAlta({ ingreso: null });
+    router.replace("/alta/registro");
+  };
   const soporte = <Enlace centrado onPress={() => router.push("/cuenta/historial")}>Hablar con soporte</Enlace>;
   const pedirNuevo = (variante: "compra" | "secundario") => (
     <Boton texto="Pedir un código nuevo" variante={variante} deshabilitado={agotado && bloqueo > 0} cargando={pidiendo} bloque onPress={() => void pedirOtro()} />
@@ -141,6 +169,10 @@ export default function Codigo() {
       {pedirNuevo("secundario")}
       <View style={{ alignItems: "center", paddingVertical: espacio[2] }}>{soporte}</View>
     </>
+  ) : estado === "sin-cuenta" ? (
+    <Boton texto="Crear mi cuenta" variante="compra" bloque onPress={crearCuenta} />
+  ) : estado === "no-registro" ? (
+    <Boton texto="Corregir mis datos" variante="compra" bloque onPress={() => atrasO(ingresando ? "/alta/ingresar" : "/alta/registro")} />
   ) : estado === "vencido" ? (
     pedirNuevo("compra")
   ) : estado === "validando" ? (
@@ -167,7 +199,7 @@ export default function Codigo() {
         valor={codigo}
         error={estado === "error" || estado === "vencido" || agotado}
         exito={estado === "exito"}
-        deshabilitado={estado === "validando" || estado === "exito" || agotado || estado === "vencido"}
+        deshabilitado={estado === "validando" || estado === "exito" || agotado || parado || estado === "vencido"}
         onCambiar={(v) => {
           setCodigo(v);
           if (estado === "error" || estado === "error-red") setEstado("escribiendo");
@@ -186,9 +218,16 @@ export default function Codigo() {
         ) : null}
         {estado === "error" ? <ErrorLinea>{`El código no coincide. Te ${intentos === 1 ? "queda 1 intento" : `quedan ${intentos} intentos`}.`}</ErrorLinea> : null}
         {agotado ? <ErrorLinea>{bloqueo > 0 ? `Superaste los intentos. Pide un código nuevo en ${reloj(bloqueo)}.` : "Superaste los intentos. Ya puedes pedir un código nuevo."}</ErrorLinea> : null}
-        {estado === "vencido" ? <ErrorLinea>Este código venció. Pide uno nuevo.</ErrorLinea> : null}
+        {estado === "vencido" ? <ErrorLinea>{mensaje ?? "Este código venció. Pide uno nuevo."}</ErrorLinea> : null}
+        {estado === "sin-cuenta" ? <ErrorLinea>{`Aún no hay una cuenta de rifador con ${celular ? "este celular" : "este correo"}.`}</ErrorLinea> : null}
+        {estado === "no-registro" ? <ErrorLinea>{mensaje ?? "No pudimos crear tu cuenta con esos datos."}</ErrorLinea> : null}
         {estado === "error-red" ? <AvisoRed>No pudimos verificar el código. Revisa tu conexión: sigue escrito.</AvisoRed> : null}
-        {errorReenvio ? <AvisoRed>No pudimos enviarte otro código. Revisa tu conexión.</AvisoRed> : null}
+        {!ingresando && avisoRegistro && estado === "escribiendo" ? (
+          <Texto nivel="pie" tono="secundario">
+            {avisoRegistro}
+          </Texto>
+        ) : null}
+        {errorReenvio ? <AvisoRed>{errorReenvio}</AvisoRed> : null}
         {estado === "escribiendo" || estado === "error" || estado === "validando" ? (
           <>
             {estado === "error" ? null : (

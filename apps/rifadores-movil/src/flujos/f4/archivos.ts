@@ -30,8 +30,8 @@ export function textoTamano(bytes: number): string {
   return kb < 1024 ? `${Math.max(1, Math.round(kb))} KB` : `${(kb / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
-/** «PDF · 420 KB · expedido el 27/02/2025». */
-export function detalleArchivo(a: { nombre: string; expedido: string; tamano?: number }, expedido = "expedido"): string {
+/** «PDF · 420 KB»; en el ejemplo, también «expedido el 27/02/2025». */
+export function detalleArchivo(a: { nombre: string; expedido?: string; tamano?: number }, expedido = "expedido"): string {
   const tipo = a.nombre.includes(".") ? a.nombre.split(".").pop()?.toUpperCase() : undefined;
-  return [tipo, a.tamano ? textoTamano(a.tamano) : undefined, `${expedido} el ${a.expedido}`].filter(Boolean).join(" · ");
+  return [tipo, a.tamano ? textoTamano(a.tamano) : undefined, a.expedido ? `${expedido} el ${a.expedido}` : undefined].filter(Boolean).join(" · ");
 }

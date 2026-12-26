@@ -80,3 +80,15 @@ export const RIFA_EN_REVISION = { titulo: "Moto Honda XR190L 2027", enviada: "20
 
 /** R6 · Vacío: el día en que terminó el alta. */
 export const HOY_ALTA = "2025-03-03";
+
+/** Cómo reconocer el motivo en el texto que escribe quien revisa (los mismos motivos del panel A3). */
+const CLAVES: [RegExp, IdMotivo][] = [
+  [/reverso/i, "reverso"],
+  [/frente|borrosa/i, "frente"],
+  [/selfie/i, "selfie"],
+  [/c[aá]mara de comercio|representante/i, "camara"],
+  [/vencida|reportada/i, "vencida"],
+];
+
+/** El motivo de R4 para un texto del servidor, o `null` si no es de la lista: entonces se muestra tal cual. */
+export const motivoDe = (texto?: string): IdMotivo | null => (texto ? (CLAVES.find(([re]) => re.test(texto))?.[1] ?? null) : null);

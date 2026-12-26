@@ -3,14 +3,20 @@
  * `?desde=alta` (paso 3 de 3; sigue a R6 y marca el alta como hecha) · `?desde=inicio` (tarea de R6)
  * · sin `desde` (Perfil): si ya hay cuenta, la muestra con «Cambiar cuenta»; si no, el formulario.
  * `?variante=` vacio (por defecto) · normal · errores · titular · numero · certificacion-numero · vencida · ilegible ·
- * archivo · leyendo · guardando · exito · error-red · despues · bancos · salir · natural · adjuntar · cambiar (desde Perfil)
+ * archivo · leyendo · guardando · exito · error-red · despues · despues-enviado · bancos · salir · natural · adjuntar ·
+ * codigo · codigo-incorrecto · codigo-vencido · codigo-agotado · codigo-sms · codigo-red · cambiar y devuelta (desde Perfil)
+ *
+ * Guardar: se sube la certificación, el servidor revisa la cuenta y manda un código que solo sirve para esos datos
+ * (`pedirCodigoCuenta`); con el código se guarda (`guardarCuentaBancaria`). Si algo cambia, se pide otro.
  */
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import type { CuentaBancaria } from "@clover/datos-rifadores";
+import type { CanalCodigo, CodigoEnviado, CuentaBancaria, RecordatorioCuenta } from "@clover/datos-rifadores";
+import { campoServidor, codigoServidor, mensajeServidor } from "@/datos/errores";
+import { subirAlServidor } from "@/datos/subir";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import {
@@ -19,6 +25,8 @@ import {
   Buscador,
   CajaIcono,
   Campo,
+  Enlace,
+  ErrorCarga,
   Esqueleto,
   Etiqueta,
   Fila,
@@ -36,11 +44,12 @@ import { usePermiso } from "@/permisos";
 import { claro, color, espacio, medida, radio } from "@/tema";
 import { useAnclas } from "@/flujos/f4/anclas";
 import { errorArchivo as errorDelArchivo, detalleArchivo, textoPermitidos, tiposSelector } from "@/flujos/f4/archivos";
+import { aDonde, CajaCodigo, useCodigo } from "@/flujos/f4/codigo";
 import { AvisoRed, ErrorLinea, FilaRadio, HojaOrigen, Nota, TarjetaArchivo, type OrigenArchivo } from "@/flujos/f4/componentes";
 import { cambiarAlta, type ArchivoCargado } from "@/flujos/f4/estado";
 import { BANCOS, EXPEDICION } from "@/flujos/f4/historia";
 import { reiniciarPila } from "@/flujos/f4/navegar";
-import { conPunto, usePerfilAlta, type PerfilAlta } from "@/flujos/f4/perfil";
+import { conPunto, documentoTitular, usePerfilAlta, type PerfilAlta } from "@/flujos/f4/perfil";
 import { formatearCuenta, soloDigitos, validarCuentaAlta, type CampoCuenta, type FormularioCuenta } from "@/flujos/f4/validar";
 
 type ErrorCertificacion = "titular" | "numero" | "vencida" | "ilegible" | "archivo";
@@ -70,7 +79,7 @@ export default function DatosBancarios() {
   const [cambiando, setCambiando] = useState(false);
 
   // Desde Perfil, con una cuenta ya registrada, primero se ve la cuenta.
-  const dePerfil = !desde && (!variante || variante === "cambiar") && !cambiando;
+  const dePerfil = !desde && (!variante || variante === "cambiar" || variante === "devuelta") && !cambiando;
   if (dePerfil && rifador.estado === "cargando") {
     return (
       <Pantalla cabecera={{ titulo: "Cuenta bancaria" }}>
@@ -81,7 +90,15 @@ export default function DatosBancarios() {
       </Pantalla>
     );
   }
-  const cuenta = dePerfil ? rifador.datos?.cuentaBancaria : undefined;
+  if (dePerfil && rifador.estado === "error") {
+    return (
+      <Pantalla cabecera={{ titulo: "Cuenta bancaria" }}>
+        <ErrorCarga titulo="No pudimos cargar tu cuenta" onReintentar={rifador.reintentar} />
+      </Pantalla>
+    );
+  }
+  const registrada = dePerfil ? rifador.datos?.cuentaBancaria : undefined;
+  const cuenta = registrada && variante === "devuelta" ? { ...registrada, verificada: false, devuelta: { motivo: "La certificación está a nombre de otra persona. Sube una de una cuenta a tu nombre." } } : registrada;
   return cuenta ? <TuCuenta cuenta={cuenta} hojaAbierta={variante === "cambiar"} onCambiar={() => setCambiando(true)} /> : <Formulario desde={desde} variante={variante} />;
 }
 
@@ -91,12 +108,22 @@ function TuCuenta({ cuenta, hojaAbierta, onCambiar }: { cuenta: CuentaBancaria; 
   const { perfil } = usePerfilAlta();
   const [hoja, setHoja] = useState(hojaAbierta);
   return (
-    <Pantalla cabecera={{ titulo: "Cuenta bancaria" }} accion={<Boton texto="Cambiar cuenta" variante="secundario" bloque onPress={() => setHoja(true)} />}>
+    <Pantalla cabecera={{ titulo: "Cuenta bancaria" }} accion={
+        cuenta.devuelta ? (
+          <Boton texto="Corregir mi cuenta" variante="compra" bloque onPress={onCambiar} />
+        ) : (
+          <Boton texto="Cambiar cuenta" variante="secundario" bloque onPress={() => setHoja(true)} />
+        )
+      }>
       <TituloGrande>Tu cuenta</TituloGrande>
       <Tarjeta style={{ padding: espacio[5], gap: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <CajaIcono icono="banco" tamanoIcono={20} />
-          <Etiqueta tipo={cuenta.verificada ? "exito" : "pendiente"} icono={cuenta.verificada ? "check" : "reloj"} texto={cuenta.verificada ? "Confirmada" : "Por confirmar"} />
+          {cuenta.devuelta ? (
+            <Etiqueta tipo="alerta" icono="alerta" texto="Hay que corregirla" />
+          ) : (
+            <Etiqueta tipo={cuenta.verificada ? "exito" : "pendiente"} icono={cuenta.verificada ? "check" : "reloj"} texto={cuenta.verificada ? "Confirmada" : "Por confirmar"} />
+          )}
         </View>
         <Texto nivel="h1" accessibilityRole="text" accessibilityLabel={`Termina en ${cuenta.terminaEn}`} style={{ fontSize: 30, lineHeight: 36, marginTop: 18 }}>
           •••• {cuenta.terminaEn}
@@ -105,10 +132,12 @@ function TuCuenta({ cuenta, hojaAbierta, onCambiar }: { cuenta: CuentaBancaria; 
           {cuenta.banco} · {cuenta.tipo}
         </Texto>
         <Texto nivel="pie" tono="secundario">
-          {cuenta.titular} · {perfil.tipo === "natural" ? "C.C." : "NIT"} {cuenta.documentoTitular}
+          {cuenta.titular} · {documentoTitular({ ...perfil, documento: cuenta.documentoTitular || perfil.documento })}
         </Texto>
       </Tarjeta>
+      {cuenta.devuelta ? <ErrorLinea>{cuenta.devuelta.motivo || "No pudimos pagarte en esta cuenta. Registra otra para recibir tus desembolsos."}</ErrorLinea> : null}
       <Nota>Aquí te llega el desembolso de cada rifa, después de entregar el premio.</Nota>
+      {cuenta.esperaTexto && !cuenta.devuelta ? <Nota icono="reloj">{cuenta.esperaTexto}</Nota> : null}
       <Hoja
         visible={hoja}
         onCerrar={() => setHoja(false)}
@@ -128,7 +157,7 @@ function TuCuenta({ cuenta, hojaAbierta, onCambiar }: { cuenta: CuentaBancaria; 
           </>
         }
       >
-        <Texto>Por seguridad te pedimos una certificación nueva, a nombre del mismo titular. Cuando la guardes, reemplaza a la cuenta actual.</Texto>
+        <Texto>Por seguridad te pedimos una certificación nueva, a nombre del mismo titular, y un código. Cuando la guardes, reemplaza a la cuenta actual.</Texto>
       </Hoja>
     </Pantalla>
   );
@@ -155,9 +184,16 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   const [guardando, setGuardando] = useState(variante === "guardando");
   const [exito, setExito] = useState(variante === "exito");
   const [errorRed, setErrorRed] = useState(variante === "error-red");
+  /** Lo que respondió el servidor al revisar la cuenta. */
+  const [motivo, setMotivo] = useState<string | null>(null);
+  const [mensajeCert, setMensajeCert] = useState<string | null>(null);
+  const [envio, setEnvio] = useState<CodigoEnviado | null>(() => envioDeVariante(variante));
+  const [guardada, setGuardada] = useState<CuentaBancaria | null>(null);
+  const [recordado, setRecordado] = useState<RecordatorioCuenta | null>(variante === "despues-enviado" ? RECORDATORIO_EJEMPLO : null);
+  const [recordando, setRecordando] = useState(false);
   const [hojaOrigen, setHojaOrigen] = useState(variante === "adjuntar");
   const [hojaBancos, setHojaBancos] = useState(variante === "bancos");
-  const [hojaDespues, setHojaDespues] = useState(variante === "despues");
+  const [hojaDespues, setHojaDespues] = useState(variante === "despues" || variante === "despues-enviado");
   const [hojaSalir, setHojaSalir] = useState(variante === "salir");
   const salida = useRef<null | (() => void)>(null);
   const permitirSalir = useRef(false);
@@ -180,9 +216,34 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
     });
   }, [navigation, sucio, exito]);
 
-  // La subida y la lectura de la certificación (titular, número y fecha) son simuladas: coincide.
+  // Con el servidor se sube de una vez; en el ejemplo, se simula.
+  const enServidor = repo.origen === "api";
   useEffect(() => {
     if (!subiendo || variante === "leyendo") return;
+    if (enServidor) {
+      let vivo = true;
+      const avance = setInterval(() => setProgreso((p) => Math.min(90, p + 15)), 250);
+      subirAlServidor(repo, "certificacion_bancaria", { uri: subiendo.uri ?? "", nombre: subiendo.nombre, tipo: subiendo.tipo ?? null })
+        .then(
+          (referencia) => {
+            if (!vivo) return;
+            setArchivo({ ...subiendo, referencia });
+          },
+          (e: unknown) => {
+            if (!vivo) return;
+            setMensajeCert(mensajeServidor(e) ?? "No pudimos subir el archivo. Revisa tu conexión e intenta de nuevo.");
+            setErrorCert("archivo");
+          },
+        )
+        .finally(() => {
+          clearInterval(avance);
+          if (vivo) setSubiendo(null);
+        });
+      return () => {
+        vivo = false;
+        clearInterval(avance);
+      };
+    }
     const avance = setInterval(() => setProgreso((p) => Math.min(100, p + 12)), 130);
     const fin = setTimeout(() => {
       setArchivo(subiendo);
@@ -192,7 +253,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       clearInterval(avance);
       clearTimeout(fin);
     };
-  }, [subiendo, variante]);
+  }, [subiendo, variante, enServidor, repo]);
 
   const cambiar = (c: Partial<FormularioCuenta>) => {
     setF((v) => ({ ...v, ...c }));
@@ -201,8 +262,11 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
     if (c.numero !== undefined && errorCert === "numero") setErrorCert(null);
   };
 
-  const ponerArchivo = (a: ArchivoCargado) => {
+  const ponerArchivo = (elegido: ArchivoCargado) => {
+    // Nadie lee el archivo en el celular: la fecha de expedición solo sale en el ejemplo.
+    const a = enServidor ? elegido : { ...elegido, expedido: EXPEDICION.certificacionBancaria };
     setErrorCert(null);
+    setMensajeCert(null);
     setArchivo(null);
     setProgreso(0);
     setSubiendo(a);
@@ -220,19 +284,22 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("certificacion_bancaria"), copyToCacheDirectory: true });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      if (errorDelArchivo("certificacion_bancaria", a)) return setErrorCert("archivo");
-      return ponerArchivo({ nombre: a.name, expedido: EXPEDICION.certificacionBancaria, tamano: a.size, uri: a.uri });
+      if (errorDelArchivo("certificacion_bancaria", a)) {
+        setMensajeCert(null);
+        return setErrorCert("archivo");
+      }
+      return ponerArchivo({ nombre: a.name, tamano: a.size, uri: a.uri, tipo: a.mimeType });
     }
     if (o === "fotos") {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      return ponerArchivo({ nombre: a.fileName ?? "certificacion-bancaria.jpg", expedido: EXPEDICION.certificacionBancaria, tamano: a.fileSize, uri: a.uri });
+      return ponerArchivo({ nombre: a.fileName ?? "certificacion-bancaria.jpg", tamano: a.fileSize, uri: a.uri, tipo: a.mimeType });
     }
     if (camara.estado !== "concedido") return router.push("/alta/verificacion/permiso?destino=certificacion");
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
     if (r.canceled || !r.assets[0]) return;
-    ponerArchivo({ nombre: "certificacion-bancaria.jpg", expedido: EXPEDICION.certificacionBancaria, uri: r.assets[0].uri });
+    ponerArchivo({ nombre: "certificacion-bancaria.jpg", uri: r.assets[0].uri, tipo: r.assets[0].mimeType });
   };
 
   const terminar = () => {
@@ -246,6 +313,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
 
   const guardar = async () => {
     setErrorRed(false);
+    setMotivo(null);
     const e = validarCuentaAlta({ ...f, certificacion: archivo !== null });
     if (subiendo) e.certificacion = "Espera a que termine de subir la certificación.";
     setErrores(e);
@@ -256,20 +324,52 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
     }
     setGuardando(true);
     try {
-      await repo.guardarCuentaBancaria({
-        banco: f.banco,
-        tipo: f.tipo as "Ahorros" | "Corriente",
-        titular: perfil.titular,
-        documentoTitular: perfil.documento,
-        numero: soloDigitos(f.numero),
-      });
-      cambiarAlta({ cuentaPendiente: false });
-      setExito(true);
-    } catch {
-      setErrorRed(true);
-      scroll.current?.scrollTo({ y: 0, animated: true });
+      const codigo = await pedirCodigo();
+      if (codigo) setEnvio(codigo);
+      else await escribirCuenta();
+    } catch (err) {
+      const mensaje = mensajeServidor(err);
+      const campo = CAMPO_API[campoServidor(err)];
+      if (!mensaje) setErrorRed(true);
+      else if (campo === "certificacion") {
+        setMensajeCert(mensaje);
+        setErrorCert(codigoServidor(err) === "TITULAR_NO_COINCIDE" ? "titular" : "archivo");
+      } else if (campo) setErrores({ [campo]: mensaje });
+      else setMotivo(mensaje);
+      scroll.current?.scrollTo({ y: Math.max(0, (campo ? y(campo) : 0) - espacio[4]), animated: true });
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const datos = () => ({
+    banco: f.banco,
+    tipo: f.tipo as "Ahorros" | "Corriente",
+    titular: perfil.titular,
+    documentoTitular: perfil.documento,
+    numero: soloDigitos(f.numero),
+    ...(archivo ? { certificacion: archivo.referencia ?? archivo.nombre } : {}),
+  });
+  const pedirCodigo = (canal?: CanalCodigo) => repo.pedirCodigoCuenta(datos(), canal);
+  const escribirCuenta = async (codigo?: string) => {
+    setGuardada(await repo.guardarCuentaBancaria({ ...datos(), ...(codigo ? { codigo } : {}) }));
+    cambiarAlta({ cuentaPendiente: false });
+    setEnvio(null);
+    setExito(true);
+  };
+
+  /** «Lo hago después»: el servidor le manda el enlace para cuando tenga la certificación. */
+  const dejarParaDespues = async () => {
+    setRecordando(true);
+    cambiarAlta({ cuentaPendiente: true });
+    try {
+      setRecordado(await repo.recordarCuentaBancaria());
+    } catch {
+      // El recordatorio es un favor: si no sale, igual puede seguir. Queda como tarea en Inicio.
+      setHojaDespues(false);
+      terminar();
+    } finally {
+      setRecordando(false);
     }
   };
 
@@ -283,11 +383,24 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
             <Icono nombre="check" tamano={48} color={color.sobreProtagonista} />
           </CajaIcono>
           <View style={{ marginTop: espacio[5], marginBottom: espacio[6] }}>
-            <TituloGrande detalle={`${f.banco} · ${f.tipo} · termina en ${ultimas}. La confirmamos en máximo 1 día hábil.`}>Cuenta guardada</TituloGrande>
+            <TituloGrande detalle={`${f.banco} · ${f.tipo} · termina en ${ultimas}. ${guardada?.esperaTexto ?? (guardada?.verificada ? "Ya quedó confirmada." : "La confirmamos en máximo 1 día hábil.")}`}>Cuenta guardada</TituloGrande>
           </View>
           <Boton texto={enAlta ? "Ir al inicio" : "Volver"} bloque onPress={terminar} />
         </View>
       </Pantalla>
+    );
+  }
+
+  if (envio) {
+    return (
+      <PasoCodigo
+        envio={envio}
+        cuenta={{ banco: f.banco, tipo: f.tipo, ultimas }}
+        armado={variante?.startsWith("codigo-") ? variante.slice(7) : undefined}
+        pedir={async (canal) => (await pedirCodigo(canal)) ?? envio}
+        usar={escribirCuenta}
+        onCorregir={() => setEnvio(null)}
+      />
     );
   }
 
@@ -313,7 +426,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
           {otraCertificacion ? (
             <Boton texto="Subir otra certificación" variante="compra" bloque onPress={abrirCarga} />
           ) : (
-            <Boton texto={guardando ? "Guardando…" : errorRed ? "Reintentar" : "Guardar"} variante="compra" cargando={guardando} bloque onPress={() => void guardar()} />
+            <Boton texto={guardando ? "Enviando código…" : errorRed ? "Reintentar" : "Guardar"} variante="compra" cargando={guardando} bloque onPress={() => void guardar()} />
           )}
           {enAlta ? <Boton texto="Lo hago después" variante="secundario" deshabilitado={guardando} bloque onPress={() => setHojaDespues(true)} /> : null}
         </>
@@ -321,13 +434,14 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
     >
       <TituloGrande detalle="Aquí te desembolsamos lo recaudado, después de entregar el premio.">{"¿Dónde te\nenviamos la plata?"}</TituloGrande>
       {errorRed ? <AvisoRed>No pudimos guardar tu cuenta. Lo que escribiste sigue aquí.</AvisoRed> : null}
+      {motivo ? <ErrorLinea>{motivo}</ErrorLinea> : null}
 
-      <View accessible accessibilityLabel={`Titular de la cuenta: ${perfil.titular}, ${natural ? "C.C." : "NIT"} ${perfil.documento}. No se puede cambiar.`}>
+      <View accessible accessibilityLabel={`Titular de la cuenta: ${perfil.titular}, ${documentoTitular(perfil)}. No se puede cambiar.`}>
         <Grupo>
           <Fila
             icono={natural ? "perfil" : "empresa"}
             titulo={perfil.titular}
-            detalle={`Titular · ${natural ? "C.C." : "NIT"} ${perfil.documento}`}
+            detalle={`Titular · ${documentoTitular(perfil)}`}
             derecha={<Icono nombre="candado" tamano={20} color={claro.textoTerciario} />}
           />
         </Grupo>
@@ -338,7 +452,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
         {subiendo ? (
           <TarjetaArchivo estado="leyendo" titulo={subiendo.nombre} detalle={progreso < 100 ? `Subiendo, ${progreso} %` : "Leyendo la certificación…"} progreso={progreso} onAccion={cancelarSubida} />
         ) : errorCert ? (
-          <TarjetaArchivo estado="error" titulo={archivo?.nombre ?? "Ese archivo no sirve"} detalle={textoErrorCert[errorCert]} accion="Cambiar" onAccion={abrirCarga} />
+          <TarjetaArchivo estado="error" titulo={archivo?.nombre ?? "Ese archivo no sirve"} detalle={mensajeCert ?? textoErrorCert[errorCert]} accion="Cambiar" onAccion={abrirCarga} />
         ) : archivo ? (
           <TarjetaArchivo estado="lista" titulo={archivo.nombre} detalle={detalleArchivo(archivo, "expedida")} accion="Cambiar" onAccion={abrirCarga} />
         ) : errores.certificacion ? (
@@ -404,7 +518,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       </View>
 
       <Texto nivel="pie" tono="secundario">
-        La revisamos en máximo 1 día hábil. Para cambiarla después te pedimos otra certificación.
+        La revisamos en máximo 1 día hábil. Para cambiarla después te pedimos un código y otra certificación.
       </Texto>
 
       <HojaOrigen
@@ -426,25 +540,21 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       />
       <Hoja
         visible={hojaDespues}
-        onCerrar={() => setHojaDespues(false)}
-        titulo="¿Lo dejas para después?"
+        onCerrar={() => (recordado ? terminar() : setHojaDespues(false))}
+        titulo={recordado ? "Te lo recordamos" : "¿Lo dejas para después?"}
         accion={
-          <>
-            <Boton texto="Seguir aquí" variante="compra" bloque onPress={() => setHojaDespues(false)} />
-            <Boton
-              texto="Dejarla para después"
-              variante="secundario"
-              bloque
-              onPress={() => {
-                setHojaDespues(false);
-                cambiarAlta({ cuentaPendiente: true });
-                terminar();
-              }}
-            />
-          </>
+          recordado ? (
+            <Boton texto="Ir al inicio" bloque onPress={terminar} />
+          ) : (
+            <>
+              <Boton texto="Seguir aquí" variante="compra" deshabilitado={recordando} bloque onPress={() => setHojaDespues(false)} />
+              <Boton texto="Dejarla para después" variante="secundario" cargando={recordando} bloque onPress={() => void dejarParaDespues()} />
+            </>
+          )
         }
       >
-        <Texto>Puedes crear tu rifa sin esto. La necesitamos antes de tu primer desembolso.</Texto>
+        <Texto>{recordado ? recordado.texto : "Puedes crear tu rifa sin esto. La necesitamos antes de tu primer desembolso."}</Texto>
+        {recordado?.enviadoA ? <Texto style={{ marginTop: espacio[2] }}>Lo enviamos a {recordado.enviadoA}.</Texto> : null}
       </Hoja>
       <Hoja
         visible={hojaSalir}
@@ -469,6 +579,69 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       >
         <Texto>Lo que escribiste se borra.</Texto>
       </Hoja>
+    </Pantalla>
+  );
+}
+
+/** Los campos con error del servidor, por su nombre en el contrato. */
+const CAMPO_API: Record<string, CampoCuenta | undefined> = { banco: "banco", tipo: "tipo", numero: "numero", numero_confirmacion: "confirmacion", certificacion_ref: "certificacion" };
+
+const RECORDATORIO_EJEMPLO: RecordatorioCuenta = { enviadoA: "an***@ejemplo.com", texto: "Te enviamos el enlace para registrarla cuando tengas el certificado." };
+const ENVIO_EJEMPLO: CodigoEnviado = { enviadoA: "an***@ejemplo.com", canal: "correo", otrosCanales: ["celular"], cifras: 6, segundosParaReenviar: 45 };
+/** `?variante=codigo`, `codigo-incorrecto`, `codigo-sms`…: el paso del código sin llenar antes el formulario. */
+const envioDeVariante = (variante = ""): CodigoEnviado | null =>
+  !/^codigo(-|$)/.test(variante) ? null : variante === "codigo-sms" ? { ...ENVIO_EJEMPLO, enviadoA: "*** 0000", canal: "celular", otrosCanales: ["correo"] } : ENVIO_EJEMPLO;
+
+/** El código que autoriza justo esta cuenta. Cambiar un dato devuelve al formulario y pide otro. */
+function PasoCodigo({
+  envio,
+  cuenta,
+  armado,
+  pedir,
+  usar,
+  onCorregir,
+}: {
+  envio: CodigoEnviado;
+  cuenta: { banco: string; tipo: string; ultimas: string };
+  armado?: string;
+  pedir: (canal?: CanalCodigo) => Promise<CodigoEnviado>;
+  usar: (codigo: string) => Promise<void>;
+  onCorregir: () => void;
+}) {
+  const c = useCodigo({ enviado: envio, pedir, usar, armado });
+  return (
+    <Pantalla
+      cabecera={{ titulo: "Cuenta bancaria", atras: onCorregir }}
+      accion={
+        c.pideOtro ? (
+          <Boton texto="Pedir un código nuevo" variante="compra" cargando={c.pidiendo} bloque onPress={() => void c.reenviar()} />
+        ) : (
+          <Boton
+            texto={c.verificando ? "Guardando…" : c.fallo?.tipo === "red" ? "Reintentar" : "Guardar la cuenta"}
+            variante="compra"
+            cargando={c.verificando}
+            deshabilitado={!c.completo || c.fallo?.tipo === "no-coincide"}
+            bloque
+            onPress={() => void c.verificar()}
+          />
+        )
+      }
+    >
+      <TituloGrande detalle={aDonde(c.envio)}>Confirma que eres tú</TituloGrande>
+      <Grupo>
+        <Fila
+          icono="banco"
+          titulo={`${cuenta.banco} · ${cuenta.tipo}`}
+          detalle={`Termina en ${cuenta.ultimas}`}
+          derecha={
+            <Enlace enFila etiqueta="Cambiar los datos de la cuenta" onPress={onCorregir}>
+              Cambiar
+            </Enlace>
+          }
+        />
+      </Grupo>
+      <CajaCodigo c={c} etiqueta="Código para guardar la cuenta" />
+      <Nota icono="candado">El código solo sirve para esta cuenta. No lo compartas con nadie: Clover nunca te lo pide.</Nota>
     </Pantalla>
   );
 }

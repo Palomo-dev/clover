@@ -7,6 +7,7 @@
 import {
   calcularCupo,
   diasEntre,
+  faltaEnEntrega,
   formatearCantidad,
   formatearFecha,
   formatearPesos,
@@ -18,7 +19,7 @@ import {
 import { router, useLocalSearchParams, useNavigation, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
-import { useCarga } from "@/datos/repositorio";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import {
   AvisoSinRed,
   Bloque,
@@ -47,10 +48,9 @@ import {
 import { usePermiso } from "@/permisos";
 import { claro, color, espacio, esquina, radio } from "@/tema";
 import { cambiarAlta, useAlta } from "@/flujos/f4/estado";
-import { HOY_ALTA, LINEA_VERIFICACION, MOTIVOS, RIFA_EN_REVISION } from "@/flujos/f4/historia";
-import { fechaSaludo, textoCupo } from "@/flujos/f4/inicio";
+import { HOY_ALTA, LINEA_VERIFICACION, MOTIVOS, motivoDe, RIFA_EN_REVISION } from "@/flujos/f4/historia";
+import { EN_CURSO, fechaSaludo, nombreSaludo, pasosDeRifas, textoCupo } from "@/flujos/f4/inicio";
 import { PedirNotificaciones } from "@/flujos/f4/notificaciones";
-import { nombreCorto } from "@/flujos/f4/perfil";
 import { porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
 
 const VARIANTES = [
@@ -106,11 +106,17 @@ export default function Inicio() {
       r.listarRifas(),
       r.obtenerRifador(),
       r.obtenerVerificacion(),
-      r.listarPreguntas(),
-      r.listarVideos(),
+      // Las preguntas y los videos son de apoyo: si fallan, el inicio se ve igual.
+      r.listarPreguntas().catch(() => []),
+      r.listarVideos().catch(() => []),
     ]);
-    return { resumen, rifas, rifador, verificacion, preguntas, videos, hora: horaAhora() };
+    // Con el servidor, el paso de una rifa sorteada depende de su entrega.
+    const sorteadas = r.origen === "api" ? rifas.filter((x) => x.estado === "Sorteada") : [];
+    const hoy = resumen?.hoy ?? fechaCelular();
+    const entregas = new Map(await Promise.all(sorteadas.map(async (x) => [x.id, faltaEnEntrega(await r.obtenerEntrega(x.id).catch(() => null), hoy)] as const)));
+    return { resumen, rifas, rifador, verificacion, preguntas, videos, entregas, hora: horaAhora() };
   });
+  const enEjemplo = useRepositorio().origen === "ejemplo";
   const alta = useAlta();
   const notificaciones = usePermiso("notificaciones");
   const navigation = useNavigation();
@@ -155,7 +161,7 @@ export default function Inicio() {
     return (
       <Pantalla cabecera={cabecera} contenidoStyle={{ gap: 18 }}>
         {datos ? (
-          <Saludo nombre={datos.rifador.nombre} hoy={datos.resumen?.hoy} />
+          <Saludo nombre={nombreSaludo(datos.rifador)} hoy={datos.resumen?.hoy} />
         ) : (
           <View style={{ gap: espacio[2], paddingVertical: 6 }}>
             <Esqueleto alto={30} ancho="80%" />
@@ -200,24 +206,31 @@ export default function Inicio() {
           ? "rechazada"
           : variante
             ? null
-            : alta.videollamada || verificacion?.estado === "En revisión manual"
+            : (enEjemplo && alta.videollamada) || verificacion?.estado === "En revisión manual"
               ? "en-revision"
               : verificacion?.estado === "Rechazada"
                 ? "rechazada"
-                : alta.verificacionAMedias
+                : enEjemplo
+                  ? alta.verificacionAMedias
+                    ? "a-medias"
+                    : null
+                  : // En el servidor, sin verificación enviada no se puede mandar ninguna rifa.
+                    !verificacion && !rifador.verificado
                   ? "a-medias"
                   : null;
   // En las variantes de la verificación, la cuenta es nueva: todavía no hay rifas.
   const nueva = variante === "vacio" || variante === "verificacion-pendiente" || variante === "verificacion-en-revision" || variante === "verificacion-rechazada";
 
   /* ----- Rifas, ventas y cupo ----- */
-  const activas = nueva ? [] : (resumen?.rifasActivas ?? datos.rifas.filter((r) => r.estado === "En venta"));
+  // El servidor cuenta como activas también las que están en revisión o por entregar: aquí solo las que venden.
+  const activas = nueva ? [] : (resumen?.rifasActivas ?? datos.rifas).filter((r) => r.estado === "En venta");
+  const enCurso = nueva ? [] : datos.rifas.filter((r) => EN_CURSO.includes(r.estado));
   const primera = activas[0];
   const enRevision: Rifa | null = sinCupoForzado && primera ? { ...primera, id: "RF-00151", titulo: RIFA_EN_REVISION.titulo, estado: "En revisión", enviada: RIFA_EN_REVISION.enviada } : null;
   // Sin el resumen del día, la fecha es la del celular.
   const hoy = nueva ? HOY_ALTA : (resumen?.hoy ?? fechaCelular());
   const ventas = variante === "sin-ventas" ? { boletos: 0, recaudo: 0 } : resumen?.ventasHoy;
-  const sinRifas = nueva || (activas.length === 0 && rifador.rifasRealizadas === 0 && datos.rifas.every((r) => r.estado === "Borrador"));
+  const sinRifas = nueva || (activas.length + enCurso.length === 0 && rifador.rifasRealizadas === 0 && datos.rifas.every((r) => r.estado === "Borrador"));
 
   const cupo = (() => {
     if (!resumen) return null;
@@ -241,11 +254,14 @@ export default function Inicio() {
         }
       : null;
   const hechos = variante === "verificacion-pendiente" && !alta.verificacionAMedias ? 2 : Object.values(alta.pasos).filter((e) => e === "lista").length;
-  const motivo = MOTIVOS[verificacion?.motivo && !verificacion.motivo.includes("borrosa") && !variante ? "reverso" : "frente"];
+  const deServidor = !variante && verificacion?.motivo ? motivoDe(verificacion.motivo) : "frente";
+  const motivo = deServidor ? MOTIVOS[deServidor] : { corto: verificacion?.motivo ?? "", botonCorto: "Corregir" };
 
+  const deRifas = pasosDeRifas(enCurso, datos.entregas).map(({ rifa, ...p }): Paso => ({ ...p, ruta: (rifa.estado === "Sorteada" ? `/rifa/${rifa.id}/entrega` : rutaDeRifa(rifa.id, rifa.estado)) as Href }));
   let paso: Paso | null = null;
+  let otros: Paso[] = deRifas;
   if (verif === "rechazada") {
-    paso = { icono: "alerta", titulo: "Corrige tu verificación", detalle: motivo.corto, boton: motivo.botonCorto, avanza: true, ruta: "/alta/estado?variante=rechazada" };
+    paso = { icono: "alerta", titulo: "Corrige tu verificación", detalle: motivo.corto, boton: motivo.botonCorto, avanza: true, ruta: variante ? "/alta/estado?variante=rechazada" : "/alta/estado" };
   } else if (verif === "a-medias") {
     const faltan = 4 - hechos;
     paso = {
@@ -261,10 +277,12 @@ export default function Inicio() {
     paso = {
       icono: "reloj",
       titulo: "Estamos revisando tu identidad",
-      detalle: `Respuesta a más tardar el ${limite && !variante ? formatearFecha(limite) : LINEA_VERIFICACION.revision.limiteDia}`,
+      detalle: limite && !variante ? `Respuesta a más tardar el ${formatearFecha(limite)}` : enEjemplo ? `Respuesta a más tardar el ${LINEA_VERIFICACION.revision.limiteDia}` : "Te avisamos apenas haya respuesta",
       boton: "Ver estado",
       ruta: "/alta/estado",
     };
+  } else if (deRifas[0]) {
+    [paso, ...otros] = [deRifas[0], ...deRifas.slice(1)];
   } else if (ventas && ventas.boletos === 0 && primera) {
     paso = { icono: "compartir", titulo: "Comparte tu rifa", detalle: "Es lo que más ayuda a vender", boton: "Compartir", ruta: `/rifa/${primera.id}/panel` as Href };
   } else if (resumen) {
@@ -274,8 +292,10 @@ export default function Inicio() {
   /* ----- Pendientes ----- */
   const pendientes: Tarea[] = [];
   if (!nueva) {
+    pendientes.push(...otros);
     if (responder && paso !== responder) pendientes.push(responder);
-    if (alta.cuentaPendiente && !verif) pendientes.push(CUENTA);
+    if (rifador.cuentaBancaria?.devuelta) pendientes.push({ icono: "alerta", titulo: "Corrige tu cuenta bancaria", detalle: "Sin ella no podemos pagarte", ruta: "/cuenta/datos-bancarios" });
+    else if ((alta.cuentaPendiente || (!enEjemplo && !rifador.cuentaBancaria)) && !verif) pendientes.push(CUENTA);
     const sinLeer = resumen?.mensajesSinLeer ?? 0;
     if (sinLeer > 0) pendientes.push({ icono: "mensajes", titulo: sinLeer === 1 ? "1 mensaje sin leer" : `${formatearCantidad(sinLeer)} mensajes sin leer`, ruta: "/mensajes" });
     videos
@@ -309,7 +329,7 @@ export default function Inicio() {
     >
       <View style={{ gap: espacio[3] }}>
         <View style={{ marginBottom: 6 }}>
-          <Saludo nombre={rifador.nombre} hoy={hoy} actualizado={actualizado} />
+          <Saludo nombre={nombreSaludo(rifador)} hoy={hoy} actualizado={actualizado} />
         </View>
 
         {variante === "sin-conexion" || carga.estado === "error" ? (
@@ -422,7 +442,21 @@ export default function Inicio() {
               />
             </Grupo>
           ) : null}
-          {activas.length === 0 ? <Texto tono="secundario">Ahora no tienes rifas en venta.</Texto> : null}
+          {enCurso.length > 0 ? (
+            <Grupo>
+              {enCurso.map((r) => (
+                <Fila
+                  key={r.id}
+                  izquierda={<MiniaturaPremio categoria={r.premio.categoria} tono="pino" />}
+                  marca
+                  titulo={r.titulo}
+                  detalle={r.estado === "En revisión" && r.enviada ? `En revisión, enviada el ${formatearFecha(r.enviada)}` : r.estado}
+                  onPress={() => router.push(rutaDeRifa(r.id, r.estado) as Href)}
+                />
+              ))}
+            </Grupo>
+          ) : null}
+          {activas.length + enCurso.length === 0 ? <Texto tono="secundario">Ahora no tienes rifas en venta.</Texto> : null}
         </Seccion>
       )}
 
@@ -451,7 +485,7 @@ export default function Inicio() {
 function Saludo({ nombre, hoy, actualizado }: { nombre: string; hoy?: string; actualizado?: string | null }) {
   return (
     <View>
-      <Texto nivel="h1">Hola, {nombreCorto(nombre)}</Texto>
+      <Texto nivel="h1">Hola, {nombre}</Texto>
       {hoy || actualizado ? (
         <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
           {[hoy ? fechaSaludo(hoy) : null, actualizado ? `Actualizado ${actualizado}` : null].filter(Boolean).join(" · ")}

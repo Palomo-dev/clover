@@ -11,6 +11,7 @@ export { CuadriculaNumeros, type CuadriculaNumerosProps, type NumeroCuadricula }
 export { LeyendaNumeros, type LeyendaNumerosProps } from "./LeyendaNumeros";
 /* Sueltas, para el reproductor de Descubrir: oculta la información y atiende sus propios gestos. */
 export { AccionVideo, CompraVideo, SeguirVideo, SOMBRA_TEXTO, Video, VeloVideo, type AccionLateral, type VideoProps } from "./Video";
+export { Qr, type QrProps } from "./Qr";
 export { QrMarcador, type QrMarcadorProps } from "./QrMarcador";
 export { CantidadBoletos, NumerosElegidos, type CantidadBoletosProps, type NumerosElegidosProps } from "./CantidadBoletos";
 export { ListaPremios, BloqueCombo, type ListaPremiosProps, type BloqueComboProps, type PremioCombo } from "./Premios";

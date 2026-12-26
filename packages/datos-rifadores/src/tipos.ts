@@ -183,6 +183,8 @@ export interface CuentaBancaria {
   pagosSolosDesde?: InstanteISO;
   /** «Por seguridad, los pagos automáticos a esta cuenta empiezan el 07/12/2026. Antes, los aprueba una persona.» */
   esperaTexto?: string;
+  /** Clover o el banco la devolvió: qué hay que corregir. Hasta entonces no se le puede pagar. */
+  devuelta?: { motivo: string; en?: InstanteISO };
 }
 
 /** Lo que se revisa de R2 antes de mandar el código. No dice si ya existe una cuenta. */
@@ -467,6 +469,8 @@ export interface Rifa {
   autorizacion?: string;
   poliza?: Poliza;
   comprobanteDerechos?: string;
+  /** Lo que se pagó de derechos por adelantado; solo en rifas autorizadas. */
+  derechosPagados?: Pesos;
   evidencias: Evidencia[];
   linea: HitoRevision[];
   creada: FechaISO;

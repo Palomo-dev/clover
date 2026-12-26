@@ -63,6 +63,23 @@ beforeEach(() => {
 jest.setTimeout(60_000);
 
 describe("flujo 6 · pantallas", () => {
+  it("con la API, mientras se confirma el resultado no inventa cuáles son las fuentes ni cómo van", async () => {
+    const base = crearRepositorioEjemplo();
+    const rifa = await base.obtenerRifa("RF-00142");
+    const repo: RepositorioRifadores = {
+      ...base,
+      origen: "api",
+      obtenerRifa: () => Promise.resolve({ ...rifa, estado: "Ventas cerradas", fechaSorteo: "2026-01-09" }),
+      obtenerResultado: () => Promise.resolve(null),
+    };
+    mockParametros = { id: "RF-00142" };
+    await montar(<Sorteo />, repo);
+    expect(await screen.findByText("Estamos confirmando el resultado")).toBeTruthy();
+    expect(screen.getByText("La registra una persona de Clover")).toBeTruthy();
+    expect(screen.queryByText("Consultando…")).toBeNull();
+    expect(screen.queryByText(/Sitio web/)).toBeNull();
+  });
+
   it("Mis rifas abre el panel de la rifa en venta", async () => {
     await montar(<MisRifas />);
     const fila = await screen.findByLabelText(/Moto Yamaha MT-03 2027, En venta/);
@@ -70,16 +87,15 @@ describe("flujo 6 · pantallas", () => {
     expect(mockEmpujar).toHaveBeenCalledWith("/rifa/RF-00142/panel");
   });
 
-  it("R14 pinta las ventas en vivo y la cuenta regresiva", async () => {
+  it("R14 pinta las ventas en vivo y cuándo cierran", async () => {
     mockParametros = { id: "RF-00142" };
     await montar(<Panel />);
     expect(await screen.findByLabelText("64 % vendido: 640 de 1.000 vendidos")).toBeTruthy();
     expect(screen.getByText("$ 51.200.000")).toBeTruthy();
     expect(screen.getByText("Hoy: 38 boletos · $ 3.040.000")).toBeTruthy();
-    // La cuenta corre con el reloj real desde 45 días 13:19:00 (cierre del 14/01/2027 a las 23:00 que da la rifa).
-    expect(screen.getByText(/^45 días 13:1\d:\d\d$/)).toBeTruthy();
     // A-01: día hábil anterior, sin «horas antes».
-    expect(screen.getByLabelText(/Las ventas cierran el día hábil anterior al sorteo: el 14\/01\/2027 a las 23:00\. Después ya no se puede comprar\.$/)).toBeTruthy();
+    expect(screen.getByText("Cierran las ventas")).toBeTruthy();
+    expect(screen.getByText("14/01/2027 · 23:00, el día hábil anterior al sorteo")).toBeTruthy();
     expect(screen.queryByText(/horas antes/)).toBeNull();
     expect(screen.getByText("Un reservado vuelve a quedar disponible si no se paga en 10 minutos.")).toBeTruthy();
     // La moto es «Verificada por Clover»: ni derechos pagados ni autorización.
@@ -90,7 +106,7 @@ describe("flujo 6 · pantallas", () => {
   it("R14 de una rifa con cinco garantías muestra el comprobante de los derechos", async () => {
     mockParametros = { id: "RF-00142" };
     await montar(<Panel />, crearRepositorioEjemplo({ cincoGarantias: true }));
-    expect(await screen.findByText("$ 11.200.000 · Comprobante N.º 000000")).toBeTruthy();
+    expect(await screen.findByText("$ 11.200.000 · N.º 000000")).toBeTruthy();
   });
 
   it("R14 tiene el mapa por bloques y el enlace en sus pestañas", async () => {
@@ -113,7 +129,7 @@ describe("flujo 6 · pantallas", () => {
   it("R14 sin ventas muestra el estado vacío de compradores", async () => {
     mockParametros = { id: "RF-00142", variante: "sin-ventas" };
     await montar(<Panel />);
-    expect(await screen.findByText(/^54 días 13:1\d:\d\d$/)).toBeTruthy();
+    expect(await screen.findByText("Tu rifa ya está en venta")).toBeTruthy();
     await fireEvent.press(screen.getByRole("tab", { name: "Compradores" }));
     expect(screen.getByText("Aún no tienes compradores")).toBeTruthy();
   });
@@ -121,7 +137,8 @@ describe("flujo 6 · pantallas", () => {
   it("R14 con las ventas cerradas dice la fecha de cierre de la rifa", async () => {
     mockParametros = { id: "RF-00142", variante: "cerradas" };
     await montar(<Panel />);
-    expect(await screen.findByText("Cerró el 14/01/2027 · 23:00")).toBeTruthy();
+    expect(await screen.findByText("14/01 · 23:00")).toBeTruthy();
+    expect(screen.getByText("100 boletos sin vender no participan")).toBeTruthy();
     expect(screen.queryByText(/horas antes/)).toBeNull();
   });
 
@@ -137,7 +154,7 @@ describe("flujo 6 · pantallas", () => {
     mockParametros = { id: "RF-00142", variante: "verificado" };
     await montar(<Sorteo />);
     expect(await screen.findByLabelText(/^Ganó el boleto 0427\. Laura Restrepo\./)).toBeTruthy();
-    expect(screen.getByText("Cuentan las últimas tres cifras: 427.")).toBeTruthy();
+    expect(screen.getByText(/^Cuentan las últimas tres cifras: 427\./)).toBeTruthy();
     await fireEvent.press(screen.getByText("Cómo se elige al ganador"));
     expect(await screen.findByText("El ganador es el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 15/01/2027.")).toBeTruthy();
   });
@@ -146,21 +163,22 @@ describe("flujo 6 · pantallas", () => {
     mockParametros = { id: "RF-00142", variante: "cerradas" };
     await montar(<Sorteo />, crearRepositorioEjemplo({ cincoGarantias: true }));
     expect(await screen.findByLabelText("Se cerraron las ventas, hecho, 14/01/2027 · 23:00")).toBeTruthy();
-    expect(screen.getByText("14/01/2027 · 23:05")).toBeTruthy();
-    expect(screen.getByText("14/01/2027 · 23:12")).toBeTruthy();
+    expect(screen.getByText("900 vendidos, 100 sin vender")).toBeTruthy();
+    expect(screen.getByText("Los 100 boletos sin vender no participan en el sorteo.")).toBeTruthy();
   });
 
   it("R15 dice el plazo del ganador para reclamar desde las reglas", async () => {
-    mockParametros = { id: "RF-00142", variante: "verificado" };
+    mockParametros = { id: "RF-00142", variante: "resultado" };
     await montar(<Sorteo />, await repoCon({ plazoReclamoPremio: { dias: 365, origen: "ley" } }));
-    expect(await screen.findByText("Quien ganó tiene 365 días desde el sorteo para reclamar el premio.")).toBeTruthy();
+    expect(await screen.findByText(/Tiene hasta el 15\/01\/2028 para reclamar el premio\./)).toBeTruthy();
   });
 
-  it("R15 con el número ganador sin vender queda «Próximo a reprogramar»", async () => {
+  it("R15 con el número sin vender dice que no hubo ganador y propone otra fecha", async () => {
     mockParametros = { id: "RF-00142", variante: "sin-vender" };
     await montar(<Sorteo />, crearRepositorioEjemplo({ cincoGarantias: true }));
-    expect(await screen.findByText(/La rifa queda «Próximo a reprogramar»/)).toBeTruthy();
-    expect(screen.getByText(/Clover le pide al operador una nueva fecha de sorteo para los 900 boletos vendidos/)).toBeTruthy();
+    expect(await screen.findByText("Nadie tenía ese boleto")).toBeTruthy();
+    expect(screen.getByText("No hay ganador en este intento. Tu rifa sigue y los 900 boletos vendidos vuelven a participar.")).toBeTruthy();
+    expect(screen.getByText("Proponer una fecha")).toBeTruthy();
     expect(screen.queryByText(/se sortea de nuevo/)).toBeNull();
     expect(screen.queryByText("Coordinar la entrega")).toBeNull();
   });
@@ -178,7 +196,7 @@ describe("flujo 6 · pantallas", () => {
     const espia = jest.spyOn(repo, "registrarEntrega");
     await montar(<Entrega />, repo);
     await pasar("Seguir con las fotos", "Seguir con las firmas", "Seguir", "Registrar la entrega");
-    expect(screen.getByText("Te faltan 5 datos para registrar la entrega.")).toBeTruthy();
+    expect(screen.getByText("Te faltan 5 cosas")).toBeTruthy();
     expect(espia).not.toHaveBeenCalled();
     // Cada cosa que falta lleva a su paso, y allá se señala.
     await pasar("Ver lo que falta");
@@ -196,7 +214,7 @@ describe("flujo 6 · pantallas", () => {
     mockParametros = { id: "RF-00142", variante: "en-curso", seccion: "declaracion" };
     await montar(<Entrega />, await repoCon({ plazoDeclaracionDiasHabiles: 7 }));
     expect(
-      await screen.findByText("La declaración de Laura debe quedar en Clover a más tardar 7 días hábiles después del acta. Ella la firma desde su app; si la firmó en papel, súbela tú."),
+      await screen.findByText(/Puedes subirla después, hasta 7 días hábiles después del acta\.$/),
     ).toBeTruthy();
     expect(screen.getAllByText("Solo PDF, hasta 10 MB.").length).toBeGreaterThan(0);
 
@@ -208,7 +226,7 @@ describe("flujo 6 · pantallas", () => {
     elegirArchivo.mockResolvedValueOnce({ canceled: false, assets: [{ name: "declaracion-laura.pdf", uri: "file:///d.pdf", mimeType: "application/pdf", size: 2048 }] });
     await fireEvent.press(screen.getByText("Subir el PDF"));
     expect(await screen.findByText("declaracion-laura.pdf")).toBeTruthy();
-    expect(screen.getByText("Subida por ti, en PDF")).toBeTruthy();
+    expect(screen.getByLabelText("Cambiar la declaración de Laura, en PDF")).toBeTruthy();
     expect(screen.queryByText("Este archivo no es PDF. Sube un archivo PDF.")).toBeNull();
   });
 
@@ -230,7 +248,7 @@ describe("flujo 6 · pantallas", () => {
     await montar(<PantallaLiquidacion />, crearRepositorioEjemplo({ cincoGarantias: true }));
     expect((await screen.findAllByText("$ 71.672.000")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Transferido").length).toBeGreaterThan(0);
-    expect(screen.getByText("Con doble aprobación, por ser más de $ 20.000.000.")).toBeTruthy();
+    expect(screen.getByText("La revisan dos personas, por ser más de $ 20.000.000")).toBeTruthy();
     expect(screen.getByText("$ 21.432.000")).toBeTruthy();
     // Sin gastos de administración ni timbre en las reglas, el desglose queda igual.
     expect(screen.queryByText("Gastos de administración")).toBeNull();

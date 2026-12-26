@@ -7,10 +7,14 @@ import { formatearCantidad } from "@clover/datos-rifadores";
 import { router, type Href } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { useCarga } from "@/datos/repositorio";
+import { olvidarSesionApi } from "@/datos/api";
+import { borrarActas } from "@/flujos/f6/borradorActa";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Avatar, Boton, Dialogo, ErrorCarga, Esqueleto, Fila, Grupo, LineaResponsable, Pantalla, Seccion, Texto, type NombreIcono } from "@/locales";
 import { espacio } from "@/tema";
+import { reiniciarAlta } from "@/flujos/f4/estado";
+import { reiniciarF5 } from "@/flujos/f5/almacen";
 import { paraAvatar } from "@/flujos/f7/perfil";
 
 interface FilaPerfil {
@@ -24,6 +28,7 @@ const plural = (n: number, uno: string, varios: string) => `${formatearCantidad(
 
 export default function Perfil() {
   const { setAltaHecha } = useApp();
+  const repo = useRepositorio();
   const [saliendo, setSaliendo] = useState(false);
   const rifador = useCarga((r) => r.obtenerRifador());
   // Los detalles de las filas son de apoyo: si fallan, la fila sale sin ellos.
@@ -34,6 +39,13 @@ export default function Perfil() {
 
   const cerrarSesion = () => {
     setSaliendo(false);
+    // El servidor la anula si hay conexión; el token de este celular se borra siempre.
+    // Ninguna firma ni foto de un acta a medias se queda en el celular.
+    borrarActas();
+    void repo.cerrarSesion().catch(() => undefined);
+    if (repo.origen === "api") olvidarSesionApi();
+    reiniciarAlta();
+    reiniciarF5();
     setAltaHecha(false);
     router.replace("/alta/bienvenida");
   };

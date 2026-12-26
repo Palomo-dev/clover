@@ -2,11 +2,13 @@
  * Piezas del flujo 6 (R14 a R17) que se arman con las compartidas: el encabezado de la rifa, las cuatro pestañas del
  * panel, la píldora del enlace, el aviso emergente con su reloj, la cuenta regresiva y las filas de un desglose.
  */
-import { formatearFecha, formatearPesos, type RepositorioRifadores, type Rifa } from "@clover/datos-rifadores";
+import { formatearFecha, formatearPesos, type PedidoDescarga, type RepositorioRifadores, type Rifa } from "@clover/datos-rifadores";
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { BackHandler, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { useBajar } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { AvisoEmergente, Boton, Esqueleto, Icono, MiniaturaPremio, Texto, type NombreIcono, type Pasos, type TonoMiniatura } from "@/locales";
+import { MosaicoCombo } from "@/flujos/combo/piezas";
 import { claro, color, espacio, radio, sombra } from "@/tema";
 
 // ---------------------------------------------------------------- La rifa, arriba
@@ -15,7 +17,7 @@ import { claro, color, espacio, radio, sombra } from "@/tema";
 export function EncabezadoRifa({ rifa, estado, detalle, tono = "pino", lado = 64 }: { rifa: Rifa; estado?: string; detalle?: string; tono?: TonoMiniatura; lado?: number }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      <MiniaturaPremio categoria={rifa.premio.categoria} tono={tono} lado={lado} />
+      {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={lado} style={{ width: lado }} /> : <MiniaturaPremio categoria={rifa.premio.categoria} tono={tono} lado={lado} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="h3">{rifa.titulo}</Texto>
         <Texto nivel="pie" tono="secundario">
@@ -74,25 +76,38 @@ export function PastillaEnlace({ enlace, onCopiar }: { enlace: string; onCopiar:
 
 // ---------------------------------------------------------------- Aviso emergente
 
-/** «Enlace copiado.» por tres segundos. `aviso` va en `encima` de `Pantalla`. */
-export function useAviso(): { aviso: ReactNode; avisar: (texto: string, icono?: NombreIcono) => void; avisarDescarga: (texto: string) => void } {
-  const api = useRepositorio().origen === "api";
+type Avisar = (texto: string, icono?: NombreIcono) => void;
+
+/**
+ * «Enlace copiado.» por unos segundos. `aviso` va en `encima` de `Pantalla`. `descargar` baja un documento del servidor
+ * y abre la hoja del sistema; con los datos de ejemplo no hay archivo y solo sale `textoEjemplo`.
+ */
+export function useAviso(): { aviso: ReactNode; avisar: Avisar; descargar: (pedido: PedidoDescarga, textoEjemplo: string) => Promise<void>; bajando: string | null } {
+  const repo = useRepositorio();
   const [dicho, setDicho] = useState<{ texto: string; icono: NombreIcono } | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const avisar = useCallback((texto: string, icono: NombreIcono = "check") => {
+  const { bajando, bajar } = useBajar();
+  const avisar = useCallback<Avisar>((texto, icono = "check") => {
     if (reloj.current) clearTimeout(reloj.current);
     setDicho({ texto, icono });
-    reloj.current = setTimeout(() => setDicho(null), 3000);
+    // Lo que salió mal se deja más tiempo: hay que alcanzar a leerlo.
+    reloj.current = setTimeout(() => setDicho(null), icono === "alerta" ? 6000 : 3000);
   }, []);
-  // El celular todavía no guarda archivos: con la API no se dice que algo se descargó.
-  const avisarDescarga = useCallback((texto: string) => (api ? avisar("Por ahora se descarga entrando a Clover desde el navegador.", "info") : avisar(texto)), [api, avisar]);
+  const descargar = useCallback(
+    async (pedido: PedidoDescarga, textoEjemplo: string) => {
+      if (repo.origen === "ejemplo") return avisar(textoEjemplo);
+      const fallo = await bajar(pedido.clave, () => repo.descargarDocumento(pedido));
+      if (fallo) avisar(fallo, "alerta");
+    },
+    [repo, avisar, bajar],
+  );
   useEffect(
     () => () => {
       if (reloj.current) clearTimeout(reloj.current);
     },
     [],
   );
-  return { aviso: <AvisoEmergente visible={Boolean(dicho)} texto={dicho?.texto ?? ""} icono={dicho?.icono} />, avisar, avisarDescarga };
+  return { aviso: <AvisoEmergente visible={Boolean(dicho)} texto={dicho?.texto ?? ""} icono={dicho?.icono} />, avisar, descargar, bajando };
 }
 
 /** Un paso de la línea de tiempo compartida. */
@@ -199,8 +214,8 @@ export function FilasDato({ filas, style }: { filas: { concepto: string; valor: 
   );
 }
 
-/** Que «$» no quede al final de un renglón y la cifra en el siguiente. */
-export const sinCorte = (texto: string) => texto.replace(/([$+−-]) (?=[$\d])/g, "$1\u00a0");
+/** Que «$» no quede al final de un renglón y la cifra en el siguiente, ni se parta «RF-00142». Los enlaces no se tocan. */
+export const sinCorte = (texto: string) => texto.replace(/([$+−-]) (?=[$\d])/g, "$1\u00a0").replace(/(^|\s)(R[FC])-(?=\d)/g, "$1$2\u2011");
 
 /** Nota con ícono a la izquierda, sin caja. */
 export function Nota({ icono = "info", children }: { icono?: NombreIcono; children: string }) {

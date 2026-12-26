@@ -3,7 +3,6 @@ import { ENLACES, ESCENA } from "@/flujos/f6/complementos";
 import {
   cierreDeVentas,
   desglosarLiquidacion,
-  detalleCierre,
   faltantesActa,
   formatearCuenta,
   leerNumeroBuscado,
@@ -12,11 +11,9 @@ import {
   nivelesMapa,
   nombreParcial,
   partirPremioMayor,
-  reglaCorta,
   resumenFaltantes,
   rutaDeRifa,
   segundosEntre,
-  textoCierre,
   textoCuentan,
   textoDiasHabiles,
   textoPlazoReclamo,
@@ -32,7 +29,7 @@ describe("flujo 6 · lógica", () => {
   it("abre cada rifa de Mis rifas en la pantalla de su estado", () => {
     expect(rutaDeRifa("RF-1", "En revisión")).toBe("/rifa/RF-1/revision");
     expect(rutaDeRifa("RF-1", "En venta")).toBe("/rifa/RF-1/panel");
-    expect(rutaDeRifa("RF-1", "Ventas cerradas")).toBe("/rifa/RF-1/sorteo?variante=cerradas");
+    expect(rutaDeRifa("RF-1", "Ventas cerradas")).toBe("/rifa/RF-1/sorteo");
     expect(rutaDeRifa("RF-1", "Sorteada")).toBe("/rifa/RF-1/sorteo");
     expect(rutaDeRifa("RF-1", "Premio entregado")).toBe("/rifa/RF-1/entrega");
     expect(rutaDeRifa("RF-1", "Liquidada")).toBe("/rifa/RF-1/liquidacion");
@@ -52,8 +49,8 @@ describe("flujo 6 · lógica", () => {
     const rifa = { fechaSorteo: "2027-01-15", horaSorteo: "23:00", cierreVentas: "2027-01-14T23:00:00-05:00" };
     const nueva = { ...REGLAS, cierreVentas: { regla: "dia_habil_anterior" as const, origen: "ley" as const } };
     const c = cierreDeVentas(rifa, nueva)!;
-    expect(textoCierre(c)).toBe("Las ventas cierran el día hábil anterior al sorteo: el 14/01/2027 a las 23:00. Después ya no se puede comprar.");
-    expect(textoCierre(c)).not.toMatch(/horas antes/);
+    expect(c).toMatchObject({ fecha: "2027-01-14", hora: "23:00", regla: "dia_habil_anterior" });
+    expect(c.horas).toBeUndefined();
     // Sin fecha de la API y con la regla nueva, la app no la inventa.
     expect(cierreDeVentas({ ...rifa, cierreVentas: undefined }, nueva)).toBeNull();
     // Del resultado, si la rifa no la trae.
@@ -62,7 +59,7 @@ describe("flujo 6 · lógica", () => {
     const vieja = { ...REGLAS, cierreVentas: { regla: "horas_antes" as const, origen: "supuesto" as const }, horasCierreAntesDelSorteo: 3 };
     const v = cierreDeVentas({ ...rifa, cierreVentas: undefined }, vieja)!;
     expect(v.instante).toBe("2027-01-15T20:00:00-05:00");
-    expect(textoCierre(v)).toBe("Las ventas cierran el 15/01/2027 a las 20:00, tres horas antes del sorteo. Después ya no se puede comprar.");
+    expect(v).toMatchObject({ hora: "20:00", horas: 3 });
   });
 
   it("A-02 y A-19 · plazos leídos de las reglas", () => {
@@ -103,17 +100,12 @@ describe("flujo 6 · lógica", () => {
     expect(g.ganador).toBe("35427");
     expect(g.serie).toEqual({ gris: "12", cuentan: "3" });
     expect(explicarGanador({ numero: "5427", serie: "123" }, grande)).toContain("35427");
-    expect(reglaCorta(mil)).toBe("Ganan las últimas tres cifras del premio mayor.");
     expect(nombreParcial("Laura Restrepo")).toBe("Laura R.");
   });
 
   it("junta los números seguidos en la vista de lista", () => {
     expect(tramosDe([401, 402, 404], 4)).toBe("0401 a 0402, 0404");
     expect(tramosDe([], 4)).toBe("");
-  });
-
-  it("dice el cierre en una fila, con la regla que traiga la rifa", () => {
-    expect(detalleCierre({ instante: "2027-01-14T23:00:00-05:00", fecha: "2027-01-14", hora: "23:00", regla: "dia_habil_anterior" })).toBe("14/01/2027 · 23:00, el día hábil anterior al sorteo. Después ya no se puede comprar.");
   });
 
   it("«Verificada por Clover»: la comisión se descuenta y no hay derechos, adelanto ni póliza", async () => {
@@ -180,31 +172,29 @@ describe("flujo 6 · lógica", () => {
     expect(validarPropuesta({ ...bien, fecha: "10/01/2027" }, "2027-01-18", "2027-02-14").fecha).toBe("Elige una fecha a partir de hoy.");
     expect(validarPropuesta({ ...bien, fecha: "20/02/2027" }, "2027-01-18", "2027-02-14").fecha).toBe("La fecha debe ser antes del 14/02/2027.");
     expect(validarPropuesta({ ...bien, lugar: "Cali" }, "2027-01-18", "2027-02-14").lugar).toBe("Escribe la dirección completa, con ciudad.");
-    expect(validarPropuesta({ ...bien, quien: "" }, "2027-01-18", "2027-02-14").quien).toBe("Escribe quién va a entregar el premio.");
-    expect(validarPropuesta({ ...bien, telefono: "123" }, "2027-01-18", "2027-02-14").telefono).toBe("Escribe un teléfono de 10 cifras.");
+    expect(validarPropuesta({ ...bien, quien: "" }, "2027-01-18", "2027-02-14").quien).toBe("Escribe quién entrega.");
+    expect(validarPropuesta({ ...bien, telefono: "123" }, "2027-01-18", "2027-02-14").telefono).toBe("El teléfono tiene 10 números.");
   });
 
   it("cuenta lo que le falta al acta", () => {
-    const f = faltantesActa({ fotoPremio: true, tarjeta: true, firmaEntrega: true, firmaRecibe: false, declaracion: false });
+    const f = faltantesActa({ fotoPremio: true, tarjeta: true, firmaEntrega: true, firmaRecibe: false, declaracion: false, codigo: true });
     expect(f).toEqual(["firmaRecibe", "declaracion"]);
-    expect(resumenFaltantes(f.length)).toBe("Te faltan 2 datos para registrar la entrega.");
+    expect(resumenFaltantes(f.length)).toBe("Te faltan 2 cosas");
+    expect(resumenFaltantes(1)).toBe("Te falta 1 cosa");
   });
 
   it("arma el mensaje para compartir exacto", () => {
     expect(
       mensajeCompartir({
-        rifador: "Motos del Valle S.A.S.",
         premio: "Moto Yamaha MT-03 2027",
-        boletos: 1000,
         precio: 80_000,
         fechaSorteo: "2027-01-15",
-        horaSorteo: "23:00",
         loteria: "Lotería de Medellín",
         autorizacion: "Res. 0000 de 2026",
         enlace: ENLACES["RF-00142"]!,
       }),
     ).toBe(
-      "En Motos del Valle rifamos una Moto Yamaha MT-03 2027. 1.000 boletos a $\u00a080.000. Sorteo el 15/01/2027 a las 23:00 con la Lotería de Medellín. Rifa autorizada: Res. 0000 de 2026. Compra tu boleto aquí: clover.co/r/mdv-mt03-2027 · Juega con responsabilidad · +18 · Aplican condiciones",
+      ["Estoy rifando una Moto Yamaha MT-03 2027.", "Boleto: $\u00a080.000", "Sorteo: 15/01/2027, Lotería de Medellín", "Rifa autorizada: Res. 0000 de 2026.", "clover.co/r/mdv-mt03-2027", "", "Juega con responsabilidad · +18 · Aplican condiciones"].join("\n"),
     );
   });
 

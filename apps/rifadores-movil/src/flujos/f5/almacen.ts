@@ -5,8 +5,8 @@
  * repositorio» en el informe del flujo 5).
  */
 import { useSyncExternalStore } from "react";
-import { Platform } from "react-native";
 import { ErrorRepositorio, type BorradorRifa, type PropositoArchivo, type RepositorioRifadores } from "@clover/datos-rifadores";
+import { subirAlServidor } from "@/datos/subir";
 import { LECTURA_FACTURA, MB, type MedioPago } from "./datos";
 
 export type EstadoCarga = "vacia" | "subiendo" | "lista" | "error-formato" | "error-tamano" | "ilegible" | "error-video-largo" | "error-video-horizontal";
@@ -145,15 +145,7 @@ export function sembrarDesdeBorrador(b: BorradorRifa) {
   });
 }
 
-const TIPOS: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
-
-/** Sube el archivo al servidor y devuelve su referencia. */
-export async function subirAlServidor(repo: Pick<RepositorioRifadores, "subirArchivo">, proposito: PropositoArchivo, archivo: { uri: string; nombre: string; tipo?: string | null }): Promise<string> {
-  const type = archivo.tipo || TIPOS[archivo.nombre.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream";
-  // En la versión de navegador de Expo la dirección es `blob:` y se manda el contenido; en el celular, la dirección del archivo.
-  const contenido = Platform.OS === "web" ? await (await fetch(archivo.uri)).blob() : { uri: archivo.uri, name: archivo.nombre, type };
-  return (await repo.subirArchivo(proposito, contenido, archivo.nombre)).referencia;
-}
+export { subirAlServidor };
 
 /**
  * Sube un archivo elegido: con la API, al servidor (queda su referencia); con el ejemplo, simulado.

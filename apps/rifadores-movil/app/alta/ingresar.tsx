@@ -5,6 +5,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { Boton, Campo, Enlace, Pantalla, Segmentado, TituloGrande } from "@/locales";
 import { espacio } from "@/tema";
@@ -35,8 +36,10 @@ export default function Ingresar() {
       const r = await repo.registrar({ tipoPersona: "juridica", contacto, medio });
       cambiarAlta({ ingreso: { medio, contacto } });
       router.push(`/alta/codigo?modo=ingreso&reenviar=${r.segundosParaReenviar}`);
-    } catch {
-      setRed(true);
+    } catch (err) {
+      const mensaje = mensajeServidor(err);
+      if (mensaje) setError(mensaje);
+      else setRed(true);
     } finally {
       setEnviando(false);
     }

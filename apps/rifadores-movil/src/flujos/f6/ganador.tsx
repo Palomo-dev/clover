@@ -120,7 +120,6 @@ export function HojaComoSeElige({
   tamano,
   loteria,
   fecha,
-  operador,
   resultado,
 }: {
   visible: boolean;
@@ -129,8 +128,6 @@ export function HojaComoSeElige({
   loteria: IdLoteria;
   /** Fecha del sorteo, ya escrita: «15/01/2027». */
   fecha: string;
-  /** La rifa tiene operador autorizado: a él se le pide la nueva fecha. */
-  operador: boolean;
   resultado?: { numero: string; serie?: string };
 }) {
   const r = resultado ?? EJEMPLO;
@@ -154,7 +151,7 @@ export function HojaComoSeElige({
           </Texto>
         </View>
         <Texto nivel="pie" tono="secundario">
-          Si el número ganador no se vendió, la rifa queda «Próximo a reprogramar»: {operador ? "Clover le pide al operador una nueva fecha" : "Clover fija una nueva fecha"} de sorteo para los boletos vendidos.
+          Si cae en un boleto sin vender, no hay ganador en ese intento. Los boletos vendidos vuelven a participar en otra fecha.
         </Texto>
       </View>
     </Hoja>

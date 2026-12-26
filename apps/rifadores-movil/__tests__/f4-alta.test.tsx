@@ -135,11 +135,11 @@ describe("R2 · Registro", () => {
     );
   });
 
-  it("si la cuenta ya existe, ofrece ingresar", async () => {
+  it("un rechazo del servidor se dice tal cual, sin afirmar que el correo tiene cuenta", async () => {
     await pintar(<Registro />, { variante: "error-red" }, { registrar: () => Promise.reject(new ErrorRepositorio("invalido", "Ya existe")) });
     await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText("Este correo ya tiene una cuenta.")).toBeTruthy();
-    expect(screen.getByText("Ingresar con este correo")).toBeTruthy();
+    expect(await screen.findByText("Ya existe")).toBeTruthy();
+    expect(screen.queryByText(/ya tiene una cuenta/)).toBeNull();
   });
 });
 
@@ -264,7 +264,7 @@ describe("R4 · Estado de la verificación", () => {
   it("En revisión manual por videollamada", async () => {
     await pintar(<Estado />, { variante: "videollamada" });
     expect(await screen.findByText("3 días hábiles")).toBeTruthy();
-    expect(screen.getByText(/Te escribimos a andres\.gomez@ejemplo\.com para acordar la hora\./)).toBeTruthy();
+    expect(screen.getByText(/Te escribimos a \S+@\S+ para acordar la hora\./)).toBeTruthy();
   });
 
   it("Rechazada: motivo y botón de cada caso del catálogo", async () => {

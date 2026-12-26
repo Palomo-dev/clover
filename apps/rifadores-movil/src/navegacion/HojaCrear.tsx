@@ -9,6 +9,7 @@ import type { BorradorRifa, ResumenInicio } from "@clover/datos-rifadores";
 import { formatearFecha } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { avanceDeBorrador } from "@/flujos/f5/pasos";
 import { Boton, CajaIcono, Dialogo, FotoPremio, Hoja, Icono, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio, esquina } from "@/tema";
 
@@ -93,11 +94,11 @@ export function HojaCrear() {
               <View style={{ flex: 1 }}>
                 <Texto nivel="h3">{borrador.premio.nombre || "Tu rifa"}</Texto>
                 <Texto nivel="pie" tono="secundario">
-                  Quedó en el paso {borrador.paso} de 6 · {formatearFecha(borrador.actualizado)}
+                  Quedó en el paso {avanceDeBorrador(borrador).numero} de {avanceDeBorrador(borrador).total} · {formatearFecha(borrador.actualizado)}
                 </Texto>
               </View>
             </View>
-            <Boton texto="Seguir con el borrador" variante="compra" bloque onPress={() => ir(rutaPaso(borrador.paso ?? 1))} />
+            <Boton texto="Seguir con el borrador" variante="compra" bloque onPress={() => ir(avanceDeBorrador(borrador).ruta)} />
             <Boton texto="Empezar otra rifa" variante="secundario" bloque onPress={() => setBorrar(true)} />
             {video}
           </View>
@@ -120,7 +121,7 @@ export function HojaCrear() {
           peligro: true,
           onPress: () => void repo.descartarBorrador().then(() => ir("/crear-rifa/premio")),
         }}
-        cancelar={{ texto: "Seguir con el borrador", onPress: () => ir(rutaPaso(borrador?.paso ?? 1)) }}
+        cancelar={{ texto: "Seguir con el borrador", onPress: () => ir(borrador ? avanceDeBorrador(borrador).ruta : "/crear-rifa/premio") }}
         onCerrar={() => setBorrar(false)}
       />
     </>
@@ -148,9 +149,4 @@ function Opcion({ icono, titulo, detalle, onPress }: { icono: NombreIcono; titul
       <Icono nombre="adelante" tamano={20} color={claro.textoTerciario} />
     </Pressable>
   );
-}
-
-export function rutaPaso(paso: number) {
-  const rutas = ["/crear-rifa/premio", "/crear-rifa/numeros", "/crear-rifa/sorteo", "/crear-rifa/evidencias", "/crear-rifa/poliza", "/crear-rifa/resumen"] as const;
-  return rutas[Math.min(Math.max(paso, 1), 6) - 1] ?? rutas[0];
 }

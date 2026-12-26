@@ -9,6 +9,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Bloque, Boton, Pantalla, ProveedorTema, Texto, TituloGrande } from "@/locales";
+import { useRepositorio } from "@/datos/repositorio";
 import { usePermiso } from "@/permisos";
 import { tomarFoto, useHayCamara, VistaCamara } from "@/flujos/f4/camara";
 import { Consejos, OvaloSelfie, PanelError, PantallaCamara, Silueta } from "@/flujos/f4/componentes";
@@ -27,6 +28,8 @@ const MOTIVOS: Record<string, { titulo: string; texto: string }> = {
   oscuro: { titulo: "Está muy oscuro", texto: "Ponte frente a una ventana o una lámpara." },
 };
 
+const SIN_FOTO = { titulo: "No pudimos tomar la selfie", texto: "Revisa que la cámara esté libre y vuelve a intentar." };
+
 export default function Selfie() {
   const p = useLocalSearchParams<{ variante?: string; paso?: string; motivo?: string; intentos?: string }>();
   const inicial: Fase = p.variante === "capturando" || p.variante === "error" || p.variante === "lista" ? p.variante : "antes";
@@ -34,6 +37,7 @@ export default function Selfie() {
   const [fallidos, setFallidos] = useState(Number(p.intentos) || (inicial === "error" ? 1 : 0));
   const camara = usePermiso("camara");
   const { fotos } = useAlta();
+  const enServidor = useRepositorio().origen === "api";
 
   const empezar = () => {
     if (camara.estado === "concedido") setFase("capturando");
@@ -47,6 +51,10 @@ export default function Selfie() {
         onCerrar={volverAlResumen}
         onTerminar={(uri) => {
           if (uri) cambiarAlta((e) => ({ fotos: { ...e.fotos, selfie: uri } }));
+          else if (enServidor) {
+            setFallidos((n) => n + 1);
+            return setFase("error");
+          }
           // Prueba de vida simulada: con `?motivo=` falla; si no, queda lista.
           if (p.motivo) {
             setFallidos((n) => n + 1);
@@ -68,7 +76,7 @@ export default function Selfie() {
           </OvaloSelfie>
         }
         mensaje="Ya tenemos tu selfie"
-        detalle="Se ve clara y es en vivo"
+        detalle={enServidor ? "Al enviarla la comparamos con tu cédula" : "Se ve clara y es en vivo"}
         pie={
           <View style={{ flexDirection: "row", gap: 10 }}>
             <ProveedorTema nombre="claro">
@@ -91,7 +99,7 @@ export default function Selfie() {
   }
 
   if (fase === "error") {
-    const m = MOTIVOS[p.motivo ?? "vivo"] ?? VIVO;
+    const m = enServidor && !p.motivo ? SIN_FOTO : (MOTIVOS[p.motivo ?? "vivo"] ?? VIVO);
     const muchas = fallidos >= 3;
     return (
       <PantallaCamara
@@ -187,7 +195,7 @@ function Captura({ pasoFijo, onCerrar, onTerminar }: { pasoFijo?: number; onCerr
         </OvaloSelfie>
       }
       mensaje={procesando ? "Un momento…" : INSTRUCCIONES[paso - 1]}
-      detalle={procesando ? "Estamos revisando tu selfie" : `Paso ${paso} de 4`}
+      detalle={procesando ? "Estamos tomando tu selfie" : `Paso ${paso} de 4`}
       pie={
         <Texto nivel="rotulo" centrado style={{ opacity: 0.7 }}>
           La cámara avanza sola

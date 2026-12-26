@@ -123,3 +123,26 @@ Verificación de identidad (R3–R4), pasarela (R12), póliza (R11), chat con ec
 ## Reglas que se cumplen en todas
 
 «boleto»; porcentajes con marca ley/supuesto; teléfonos y enlaces de pago ocultos con aviso; banda «Entorno de ensayo · Ninguna compra es real» cuando `EXPO_PUBLIC_ENTORNO=ensayo`; español de Colombia, tuteando; `accessibilityRole`/`accessibilityLabel` en todo lo tocable, objetivos de 48 px; números en Geist Mono sin abreviar; verde ≤ 10 %.
+
+## Segunda tanda · persona A · crear, vender y cobrar (26/12/2026)
+
+Manda el tablero móvil aprobado (`rifa26`). «Servidor» quiere decir recorrido y visto en Expo para web contra la API real; «ejemplo», solo con los datos de ejemplo y sus pruebas.
+
+| Tableros | Dónde está | Estado | En qué difiere del tablero |
+| --- | --- | --- | --- |
+| Bienvenida, Registro*, Codigo*, Ingresar | `app/alta/{bienvenida,registro,codigo}.tsx` | Servidor (persona natural) | Al ingresar no se dice si un correo ya tiene cuenta hasta escribir el código |
+| Cedula*, Selfie*, Biometria*, Verificacion*, Estado* | `app/alta/verificacion/`, `app/alta/estado.tsx` | Servidor, con cámara simulada | — |
+| Videollamada, SesionOtra | `app/alta/verificacion/videollamada.tsx`, `src/navegacion/AvisoSesion.tsx` | Ejemplo | «Tu sesión venció» usa la misma hoja y sí se vio con el servidor |
+| Cuenta* | `app/cuenta/datos-bancarios.tsx` | Servidor | El titular se confirma con el documento registrado; la lista de bancos es de la app |
+| Premio*, Numeros*, Minimo*, Territorio*, Sorteo* (elegir), Evidencias*, Resumen* | `app/crear-rifa/`, `src/flujos/f5/` | Servidor | «Clover registra el número desde dos fuentes» en vez de «Tú registras…» |
+| MinimoCambiar, MinimoQuitar | `app/rifa/[id]/panel.tsx` | Ejemplo | El servidor no tiene ruta: con la API la fila solo se lee |
+| Combo* | `src/flujos/combo/`, `src/flujos/f6/entregaCombo.ts` | Servidor (celular y moto) | Vivienda y carro, solo en ejemplo |
+| Respaldo*, Revision*, GPublicar | `app/rifa/[id]/{respaldo,revision}.tsx` | Servidor (firma, publicar, activo y cerrado) | Póliza propia, tope y caso en uso: ejemplo |
+| G* (cinco garantías) | las mismas pantallas | Servidor: panel, revisión, respaldo y comprobantes | Crear una autorizada y su pago previo: ejemplo |
+| Panel*, Numero*, Sello* | `app/rifa/[id]/{panel,sello}.tsx` | Servidor | Compras, departamentos y premio favorito no salen: el servidor no los trae |
+| Sorteo* (resultado), Dia* | `app/rifa/[id]/sorteo.tsx`, `src/flujos/f6/DiaSorteo.tsx` | Servidor: lotería con ganador; azar en vivo, sin vender y solicitud | «Primera fuente» y «Segunda fuente», sin nombre |
+| Entrega*, Acta* | `app/rifa/[id]/entrega.tsx`, `src/flujos/f6/{EntregaServidor,ActaPasos,firmaPng}` | Servidor | Con el servidor la factura o la tarjeta de propiedad va en PDF, y se pide el código de quien ganó |
+| Liq*, Liquidacion | `app/rifa/[id]/liquidacion.tsx`, `src/flujos/f6/pago.ts` | Servidor | LiqAuto: ejemplo |
+| IdentidadAuto | `app/alta/estado.tsx` | Ejemplo | — |
+
+Cada estado se abre desde Perfil → «Recorrido de pantallas». Queda para la persona B: regalos, avisos, idioma y país, textos legales, perfil e historial, soporte, videos, mensajes, canal, grupos, preguntas, asistente y respuestas automáticas.

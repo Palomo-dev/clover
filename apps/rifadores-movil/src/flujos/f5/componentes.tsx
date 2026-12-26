@@ -18,6 +18,7 @@ import {
   CajaIcono,
   ChipOrigen,
   Enlace,
+  ErrorCarga,
   Hoja,
   Icono,
   Pantalla,
@@ -32,16 +33,7 @@ import { claro, color, esquina, espacio, margen, medida, radio, sombra } from "@
 import type { ArchivoLocal } from "./almacen";
 import type { FilaCuenta } from "./cuentas";
 import { formatearTamano, horaLocal } from "./datos";
-
-export const NOMBRES_PASO = ["Premio", "Números y precio", "Sorteo", "Evidencias", "Póliza", "Revisa y paga"] as const;
-export const RUTAS_PASO = [
-  "/crear-rifa/premio",
-  "/crear-rifa/numeros",
-  "/crear-rifa/sorteo",
-  "/crear-rifa/evidencias",
-  "/crear-rifa/poliza",
-  "/crear-rifa/resumen",
-] as const;
+import { pasosDe, type ClavePaso } from "./pasos";
 
 /** El signo y la cifra no se separan al cortar el renglón. */
 export const sinCortar = (t: string) => t.replace(/\$ (?=\d)/g, "$\u00A0");
@@ -334,8 +326,12 @@ export function useSalirAsistente() {
 }
 
 export interface PropsMarcoPaso {
-  /** 1 a 6; `null` en modo corrección (sin barra de pasos). */
-  paso: number | null;
+  /** `null` en modo corrección (sin barra de pasos). */
+  paso: ClavePaso | null;
+  /** Nombre del paso en la barra, si no es el suyo («Combo»). */
+  nombrePaso?: string;
+  /** Cuenta los pasos como si fuera un combo (o no), antes de guardarlo. */
+  combo?: boolean;
   titulo?: string;
   children: ReactNode;
   /** Contenido del dock. Si no se da, «Siguiente». */
@@ -349,14 +345,15 @@ export interface PropsMarcoPaso {
   encima?: ReactNode;
 }
 
-/** Marco común de los seis pasos: cabecera, barra de pasos con el guardado, contenido y dock. */
-export function MarcoPaso({ paso, titulo = "Crear rifa", children, barra, siguiente, onAtras, sinGuardar, scrollRef, encima }: PropsMarcoPaso) {
+/** Marco común de los pasos: cabecera, barra de pasos con el guardado, contenido y dock. */
+export function MarcoPaso({ paso, nombrePaso, combo, titulo = "Crear rifa", children, barra, siguiente, onAtras, sinGuardar, scrollRef, encima }: PropsMarcoPaso) {
   const linea = useLineaGuardado();
   const { salir, dialogo } = useSalirAsistente();
-  // Una «Verificada por Clover» se envía sin póliza y sin pago: son cinco pasos.
-  const sinPago = useBorrador().reglas?.porcentajes.sinPagoPrevio === true;
-  const atras = onAtras ?? (() => (router.canGoBack() ? router.back() : router.replace(RUTAS_PASO[Math.max(0, (paso ?? 2) - 2)] ?? "/crear-rifa/premio")));
-  const primero = paso === 1;
+  const { borrador, reglas, errorCarga, recargar } = useBorrador();
+  const pasos = pasosDe({ combo: combo ?? Boolean(borrador?.combo), sinPago: reglas?.porcentajes.sinPagoPrevio === true });
+  const lugar = pasos.findIndex((p) => p.clave === paso);
+  const atras = onAtras ?? (() => (router.canGoBack() ? router.back() : router.replace(pasos[Math.max(0, lugar - 1)]?.ruta ?? "/crear-rifa/premio")));
+  const primero = paso === "premio" && !onAtras;
   const accion =
     barra ??
     (siguiente ? (
@@ -384,8 +381,8 @@ export function MarcoPaso({ paso, titulo = "Crear rifa", children, barra, siguie
         ),
         acciones: sinGuardar || primero ? undefined : <Enlace onPress={() => void salir()}>Guardar y salir</Enlace>,
       }}
-      bajoCabecera={paso !== null ? <BarraPasos actual={sinPago && paso === 6 ? 5 : paso} total={sinPago ? 5 : 6} nombre={sinPago && paso === 6 ? "Revisa y envía" : (NOMBRES_PASO[paso - 1] ?? "")} derecha={linea} /> : undefined}
-      accion={accion}
+      bajoCabecera={paso !== null && !errorCarga ? <BarraPasos actual={lugar + 1} total={pasos.length} nombre={nombrePaso ?? pasos[lugar]?.nombre ?? ""} derecha={linea} /> : undefined}
+      accion={errorCarga ? undefined : accion}
       encima={
         <>
           {encima}
@@ -394,7 +391,7 @@ export function MarcoPaso({ paso, titulo = "Crear rifa", children, barra, siguie
       }
       scrollProps={scrollRef ? { ref: scrollRef } : undefined}
     >
-      {children}
+      {errorCarga ? <ErrorCarga titulo="No pudimos abrir tu rifa" onReintentar={recargar} /> : children}
     </Pantalla>
   );
 }
@@ -407,7 +404,7 @@ export function Encabezado({ titulo, bajada, derecha }: { titulo: string; bajada
       <TituloGrande detalle={bajada} derecha={derecha}>
         {titulo}
       </TituloGrande>
-      {errorGuardado ? <AvisoSinRed texto="No pudimos guardar los últimos cambios." onReintentar={() => void guardar()} /> : null}
+      {errorGuardado ? <AvisoSinRed texto={errorGuardado} onReintentar={() => void guardar()} /> : null}
     </View>
   );
 }

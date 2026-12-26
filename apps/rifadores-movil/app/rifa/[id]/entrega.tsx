@@ -1,95 +1,40 @@
 /**
- * R16 · Entrega del premio: coordinar con el ganador verificado, llenar el acta el día de la entrega, registrarla con
- * `repo.registrarEntrega` y esperar la validación de Clover. El acta va en cuatro pasos (permisos, fotos, firmas y
- * declaraciones); nada bloquea el paso siguiente y al registrar se dice qué falta y a dónde ir.
- * Coljuegos 2025: el plazo de entrega sale de `reglas.plazoEntregaDias`; el de la declaración jurada, de
- * `reglas.plazoDeclaracionDiasHabiles` desde el acta (A-19); los documentos del acta y la declaración aceptan solo lo
- * que diga `LIMITES_ARCHIVO` (A-13: PDF). Las fotos tomadas con la cámara siguen como imagen (`foto_entrega`).
+ * R16 · Entrega del premio: coordinar con quien ganó, llenar el acta el día de la entrega, registrarla y esperar la
+ * validación de Clover. Con el servidor y en los combos manda `EntregaServidor`: la etapa sale de la entrega. Lo de aquí
+ * es la rifa sencilla con los datos de ejemplo, que recorre los tableros.
+ * Coljuegos 2025: el plazo de entrega sale de `reglas.plazoEntregaDias`; el de la declaración, de
+ * `reglas.plazoDeclaracionDiasHabiles` desde el acta (A-19); los documentos aceptan solo lo que diga `LIMITES_ARCHIVO`.
  * Variantes (`?variante=`): pendiente · propuesta · confirmada · en-curso · en-curso-lista ·
  * firma · registrada · validada · observaciones · cargando. `?seccion=acta|fotos|firmas|declaracion` abre ese paso
- * del acta; ya registrada, `acta` abre sus fotos y firmas.
+ * del acta; ya registrada, `acta` abre sus fotos y firmas. `?premio=` abre la entrega de un premio del combo.
  */
-import {
-  formatearFecha,
-  numeroBoleto,
-  sumarDias,
-  tamanoDe,
-  textoArchivosPermitidos,
-  type Conversacion,
-  type FechaISO,
-  type Liquidacion,
-  type ReglasRifa,
-  type ResultadoSorteo,
-  type Rifa,
-  type Rifador,
-} from "@clover/datos-rifadores";
-import * as ImagePicker from "expo-image-picker";
+import { formatearFecha, numeroBoleto, sumarDias, tamanoDe, type Conversacion, type FechaISO, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type Rifa, type Rifador } from "@clover/datos-rifadores";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useState } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import {
-  BarraPasos,
-  Bloque,
-  Boton,
-  Campo,
-  Casilla,
-  Dialogo,
-  ErrorCarga,
-  Fila,
-  Grupo,
-  Hoja,
-  Icono,
-  Interruptor,
-  Pantalla,
-  Pasos,
-  PermisoPrevio,
-  Seccion,
-  Tarjeta,
-  Texto,
-  TituloGrande,
-  type NombreIcono,
-} from "@/locales";
-import { usePermiso } from "@/permisos";
+import { BarraPasos, Bloque, Boton, Campo, ErrorCarga, Fila, Grupo, Icono, Interruptor, Pantalla, Pasos, Seccion, Tarjeta, Texto, TituloGrande } from "@/locales";
 import { claro, espacio } from "@/tema";
 import { EntregaServidor } from "@/flujos/f6/EntregaServidor";
-import { BloqueCita, FilaFoto, HojaActa, SinCamara, TarjetaFirma, TarjetaPersona, type Firmado, type Foto } from "@/flujos/f6/acta";
-import { CargaDocumento, elegirDocumento } from "@/flujos/f6/archivos";
+import { ActaPasos, papelTexto, type TextosActa } from "@/flujos/f6/ActaPasos";
+import { BloqueCita, HojaActa, TarjetaPersona, type Firmado } from "@/flujos/f6/acta";
+import { ACTA_VACIA, useActa, type BorradorActa, type FotoActa } from "@/flujos/f6/borradorActa";
+import { CampoFecha, CampoHora } from "@/flujos/f6/CampoFecha";
 import { ENTREGA_DISENO, ESCENA, GANADOR_EXTRA } from "@/flujos/f6/complementos";
-import { FIRMA_EJEMPLO, PantallaFirma } from "@/flujos/f6/firma";
-import {
-  TEXTO_FALTA,
-  elegirVariante,
-  faltantesActa,
-  primerNombre,
-  resumenFaltantes,
-  textoDiasHabiles,
-  validarPropuesta,
-  type CamposEntrega,
-  type ErroresEntrega,
-  type FaltaActa,
-} from "@/flujos/f6/logica";
-import { FilasDato, Silueta, useAtras, useAviso } from "@/flujos/f6/partes";
+import { FIRMA_EJEMPLO } from "@/flujos/f6/firma";
+import { elegirVariante, primerNombre, textoDiasHabiles, validarPropuesta, type CamposEntrega, type ErroresEntrega } from "@/flujos/f6/logica";
+import { FilasDato, Silueta, useAviso } from "@/flujos/f6/partes";
 
 const VARIANTES = ["pendiente", "propuesta", "confirmada", "en-curso", "en-curso-lista", "firma", "registrada", "validada", "observaciones", "cargando"] as const;
 type Variante = (typeof VARIANTES)[number];
 type Estado = Exclude<Variante, "en-curso-lista" | "firma" | "cargando">;
 
 const PASOS = ["Coordinar", "Entregar", "Registrar", "Validación de Clover"];
-const PASOS_ACTA = ["Permisos", "Fotos", "Firmas", "Declaraciones"];
 const PASO_DE: Record<string, number> = { acta: 0, fotos: 1, firmas: 2, declaracion: 3 };
 
-/** A qué paso del acta lleva cada cosa que falta, y con qué ícono. */
-const LUGAR_FALTA: Record<FaltaActa, { paso: number; icono: NombreIcono }> = {
-  fotoPremio: { paso: 1, icono: "camara" },
-  tarjeta: { paso: 1, icono: "camara" },
-  firmaEntrega: { paso: 2, icono: "firma" },
-  firmaRecibe: { paso: 2, icono: "firma" },
-  declaracion: { paso: 3, icono: "documento" },
-};
-
 export default function EntregaPremio() {
-  const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
+  const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string; premio?: string }>();
+  const premioId = params.premio || undefined;
   const id = params.id ?? "RF-00142";
   const api = useRepositorio().origen === "api";
   const datos = useCarga(
@@ -99,13 +44,14 @@ export default function EntregaPremio() {
         repo.obtenerRifador(),
         repo.obtenerReglas(),
         repo.obtenerResultado(id),
-        repo.obtenerEntrega(id),
-        repo.obtenerLiquidacion(id),
-        repo.listarConversaciones(),
+        repo.obtenerEntrega(id, premioId),
+        // Ni la liquidación ni los mensajes hacen falta para entregar: si fallan, la entrega se abre igual.
+        repo.obtenerLiquidacion(id).catch(() => null),
+        repo.listarConversaciones().catch((): Conversacion[] => []),
       ]);
       return { rifa, rifador, reglas, resultado, entrega, liquidacion, conversaciones };
     },
-    [id],
+    [id, premioId],
   );
   const porDefecto: Variante =
     datos.estado !== "listo" ? "pendiente" : datos.datos.entrega.estado === "Validada" ? "validada" : datos.datos.entrega.estado === "Pendiente de validación" ? "registrada" : "pendiente";
@@ -125,8 +71,8 @@ export default function EntregaPremio() {
       </Pantalla>
     );
   }
-  // Con la API, sin guion: la fecha, la persona y el estado son los del servidor.
-  if (api) return <EntregaServidor key={id} datos={datos.datos} onRecargar={datos.recargar} />;
+  // Sin guion: la fecha, la persona y el estado son los de la entrega.
+  if (api || datos.datos.entrega.combo) return <EntregaServidor key={`${id}-${premioId ?? ""}`} datos={datos.datos} premioId={premioId} actualizando={datos.actualizando} onRecargar={datos.recargar} />;
   return <Contenido key={variante} variante={variante} seccion={params.seccion} datos={datos.datos} />;
 }
 
@@ -139,7 +85,18 @@ interface Datos {
   conversaciones: Conversacion[];
 }
 
-type ClaveFoto = "premio" | "ganador" | "tarjeta";
+const FOTO: FotoActa = { nombre: "foto.jpg", hora: ENTREGA_DISENO.horaFotos, estado: "lista" };
+const firmaDe = (quien: "entrega" | "recibe"): Firmado => ({ firma: FIRMA_EJEMPLO, hora: quien === "entrega" ? ENTREGA_DISENO.horaFirmaEntrega : ENTREGA_DISENO.horaFirmaRecibe });
+
+/** El acta llena de los tableros. */
+const actaDeMuestra = ({ corrige, sinFirma }: { corrige: boolean; sinFirma: boolean }): BorradorActa => ({
+  ...ACTA_VACIA,
+  permisoFotos: true,
+  fotos: { premio: FOTO, ganador: FOTO, ...(corrige ? {} : { tarjeta: FOTO }) },
+  firmas: { entrega: firmaDe("entrega"), ...(sinFirma ? {} : { recibe: firmaDe("recibe") }) },
+  declaro: !sinFirma,
+  guardado: "09:41",
+});
 
 function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?: string; datos: Datos }) {
   const repo = useRepositorio();
@@ -176,86 +133,34 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
   };
 
   // En curso: acta. Con observaciones, lo que ya estaba bien sigue puesto y solo se repite lo que pidió Clover.
-  const fotoLista: Foto = { hora: ENTREGA_DISENO.horaFotos };
-  const firmaDe = (quien: "entrega" | "recibe"): Firmado => ({ firma: FIRMA_EJEMPLO, hora: quien === "entrega" ? ENTREGA_DISENO.horaFirmaEntrega : ENTREGA_DISENO.horaFirmaRecibe });
   const corrige = variante === "observaciones";
-  const [permisoFotos, setPermisoFotos] = useState(lista || corrige);
-  const [permisoPublicar, setPermisoPublicar] = useState(false);
+  const [sembrada] = useState<BorradorActa | undefined>(() => (lista || corrige ? actaDeMuestra({ corrige, sinFirma: variante === "firma" }) : variante === "en-curso" ? ACTA_VACIA : undefined));
+  const acta = useActa(rifa.id, sembrada);
   const [mostrarPerfil, setMostrarPerfil] = useState(true);
-  const [fotos, setFotos] = useState<Partial<Record<ClaveFoto, Foto>>>(lista ? { premio: fotoLista, ganador: fotoLista, tarjeta: fotoLista } : corrige ? { premio: fotoLista, ganador: fotoLista } : {});
-  const [firmas, setFirmas] = useState<{ entrega?: Firmado; recibe?: Firmado }>(
-    lista || corrige ? { entrega: firmaDe("entrega"), ...(variante === "firma" ? {} : { recibe: firmaDe("recibe") }) } : {},
-  );
-  const [firmando, setFirmando] = useState<"entrega" | "recibe" | null>(variante === "firma" ? "recibe" : null);
-  const [declaracion, setDeclaracion] = useState(variante === "en-curso-lista" || corrige);
-  const [declaracionGanador, setDeclaracionGanador] = useState<string | undefined>();
-  const [errorTarjeta, setErrorTarjeta] = useState<string | undefined>();
-  /** Ya intentó registrar: desde ahí se señala lo que falta. */
-  const [intento, setIntento] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [enviando, setEnviando] = useState(false);
   const [verActa, setVerActa] = useState(seccion === "acta" && variante !== "en-curso");
-  const camara = usePermiso("camara");
-  const [previa, setPrevia] = useState<ClaveFoto | null>(null);
-  const { aviso, avisar } = useAviso();
+  const { aviso, descargar, bajando } = useAviso();
 
-  const tomar = async (k: ClaveFoto) => {
-    let uri: string | undefined;
-    if (Platform.OS !== "web") {
-      const r = await ImagePicker.launchCameraAsync({ quality: 0.6 });
-      if (r.canceled) return;
-      uri = r.assets[0]?.uri;
-    }
-    setFotos((f) => ({ ...f, [k]: { uri, hora: ENTREGA_DISENO.horaFotos } }));
-  };
-  const pedirFoto = (k: ClaveFoto) => {
-    if (camara.estado === "concedido") void tomar(k);
-    else if (camara.estado === "sin-pedir") setPrevia(k);
-  };
-  // Documento del acta (A-13): solo lo que acepte `acta_entrega` (PDF).
-  const elegirArchivo = async () => {
-    const r = await elegirDocumento("acta_entrega");
-    if (!r) return;
-    if ("error" in r) {
-      setErrorTarjeta(r.error);
-      return;
-    }
-    setErrorTarjeta(undefined);
-    setFotos((f) => ({ ...f, tarjeta: { hora: ENTREGA_DISENO.horaFotos, archivo: r.nombre } }));
-  };
-
-  const faltan = intento
-    ? faltantesActa({
-        fotoPremio: Boolean(fotos.premio),
-        tarjeta: Boolean(fotos.tarjeta),
-        firmaEntrega: Boolean(firmas.entrega),
-        firmaRecibe: Boolean(firmas.recibe),
-        declaracion,
-      })
-    : [];
-  const textoFaltante = (k: FaltaActa) => (faltan.includes(k) ? TEXTO_FALTA[k] : undefined);
-
-  const pedirRegistro = () => {
-    setIntento(true);
-    const completa = fotos.premio && fotos.tarjeta && firmas.entrega && firmas.recibe && declaracion;
-    if (completa) setConfirmando(true);
+  const vehiculo = Boolean(rifa.evidencias.find((x) => x.id === "serial")?.datos?.vin) || /moto|carro|veh[ií]culo/i.test(rifa.premio.categoria);
+  const t: TextosActa = {
+    corto: laura,
+    ganador: nombreGanador,
+    documento: `C.C. terminada en ${GANADOR_EXTRA.cedulaTerminaEn}`,
+    entrega: representante,
+    empresa: rifador.nombre,
+    nit: `NIT ${rifador.nit}`,
+    premioCorto: "el premio",
+    premio: rifa.premio.nombre,
+    vehiculo,
+    serial: ENTREGA_DISENO.serial,
+    rifaId: rifa.id,
+    nivel: rifa.autorizacion ? `5 garantías · ${rifa.autorizacion}` : "Verificada por Clover",
+    fecha: fechaEntrega,
+    ciudad: "Cali",
+    plazo: plazoDeclaracion ? `hasta ${plazoDeclaracion} después del acta` : "",
   };
   const registrar = async () => {
-    setConfirmando(false);
-    setEnviando(true);
-    try {
-      await repo.registrarEntrega(rifa.id, {
-        fecha: "2027-01-22",
-        lugar: campos.lugar,
-        acta: "acta-entrega.pdf",
-        declaracion: "declaracion-jurada.pdf",
-      });
-      setEstado("registrada");
-    } catch {
-      avisar("No pudimos registrar la entrega. Intenta de nuevo.", "alerta");
-    } finally {
-      setEnviando(false);
-    }
+    await repo.registrarEntrega(rifa.id, { fecha: "2027-01-22", lugar: campos.lugar, acta: "acta-entrega.pdf", declaracion: "declaracion-jurada.pdf" });
+    setEstado("registrada");
   };
 
   const enviarPropuesta = () => {
@@ -264,10 +169,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
     if (Object.keys(e).length === 0) setEstado("propuesta");
   };
 
-  const enActa = estado === "en-curso";
-  const salirDelActa = () => (inicial === "en-curso" ? (router.canGoBack() ? router.back() : router.replace(`/rifa/${rifa.id}/panel` as Href)) : setEstado(inicial));
-  const pasoAtras = () => (firmando ? setFirmando(null) : paso > 0 ? setPaso(paso - 1) : salirDelActa());
-  useAtras(enActa, pasoAtras);
+  const salirDelActa = () => (inicial === "en-curso" ? (router.canGoBack() ? router.back() : router.replace(`/rifa/${rifa.id}/panel` as Href)) : setEstado(inicial === "pendiente" ? "confirmada" : inicial));
 
   const persona = ganador ? (
     <TarjetaPersona
@@ -282,206 +184,9 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
     />
   ) : null;
 
-  const datosActa = [
-    { concepto: "Premio", valor: rifa.premio.nombre },
-    { concepto: "Serial", valor: ENTREGA_DISENO.serial },
-    { concepto: "Rifa", valor: rifa.id, detalle: rifa.autorizacion ?? "Verificada por Clover" },
-  ];
   const barra = (n: number) => <BarraPasos actual={n} total={PASOS.length} nombre={PASOS[n - 1] ?? ""} />;
 
-  // ---------------------------------------------------------------- Firmar, a pantalla completa
-  if (firmando) {
-    const k = firmando;
-    return (
-      <PantallaFirma
-        key={k}
-        nombre={k === "entrega" ? representante : nombreGanador}
-        papel={k === "entrega" ? `Entrega el premio · ${rifador.nombre}` : `Recibe el premio · C.C. terminada en ${GANADOR_EXTRA.cedulaTerminaEn}`}
-        onCerrar={() => setFirmando(null)}
-        onGuardar={(firma) => {
-          setFirmas((x) => ({ ...x, [k]: { ...firmaDe(k), firma } }));
-          setFirmando(null);
-        }}
-      />
-    );
-  }
-
-  // ---------------------------------------------------------------- El acta, paso a paso
-  if (enActa) {
-    const claves: ClaveFoto[] = ["premio", ...(permisoFotos ? (["ganador"] as const) : []), "tarjeta"];
-    const TEXTOS: Record<ClaveFoto, { nombre: string; detalle: string }> = {
-      premio: { nombre: "El premio", detalle: "Completo y con buena luz" },
-      ganador: { nombre: `${laura} con el premio`, detalle: "Te dio permiso" },
-      tarjeta: { nombre: "Tarjeta de propiedad", detalle: `O el trámite de matrícula, a nombre de ${laura}` },
-    };
-    const primera = faltan[0];
-    const accion =
-      paso < 3 ? (
-        <Boton texto={paso === 0 ? "Seguir con las fotos" : paso === 1 ? "Seguir con las firmas" : "Seguir"} variante="compra" bloque onPress={() => setPaso(paso + 1)} />
-      ) : primera && LUGAR_FALTA[primera].paso !== 3 ? (
-        <Boton texto="Ver lo que falta" bloque onPress={() => setPaso(LUGAR_FALTA[primera].paso)} />
-      ) : (
-        <Boton texto="Registrar la entrega" variante="compra" bloque cargando={enviando} onPress={pedirRegistro} />
-      );
-    return (
-      <Pantalla
-        key={`acta-${paso}`}
-        cabecera={{ titulo: "Haz el acta", atras: pasoAtras }}
-        bajoCabecera={<BarraPasos actual={paso + 1} total={4} nombre={PASOS_ACTA[paso] ?? ""} />}
-        accion={accion}
-        encima={aviso}
-      >
-        {paso === 0 ? (
-          <>
-            <TituloGrande detalle="Pídele permiso antes de tomar las fotos. Si no autoriza, toma solo la foto del premio.">{`Permisos de ${laura}`}</TituloGrande>
-            <View style={{ gap: espacio[3] }}>
-              <Casilla marcada={permisoFotos} onCambiar={setPermisoFotos}>
-                {`${laura} autorizó tomar fotos de la entrega para el acta.`}
-              </Casilla>
-              <Casilla marcada={permisoPublicar} onCambiar={setPermisoPublicar}>
-                {`${laura} autorizó publicar esas fotos en tu perfil.`}
-              </Casilla>
-            </View>
-            <Tarjeta style={{ paddingVertical: espacio[1] }}>
-              <FilasDato filas={[...datosActa, { concepto: "Entrega", valor: `${fechaEntrega} · ${ENTREGA_DISENO.hora}`, detalle: ENTREGA_DISENO.lugar }]} />
-            </Tarjeta>
-          </>
-        ) : null}
-
-        {paso === 1 ? (
-          <>
-            <TituloGrande>Fotos de la entrega</TituloGrande>
-            {camara.estado === "negado" ? <SinCamara /> : null}
-            <View style={{ gap: 10 }}>
-              <Tarjeta style={{ paddingVertical: espacio[1], gap: 0 }}>
-                {claves.map((k, i) => (
-                  <FilaFoto
-                    key={k}
-                    {...TEXTOS[k]}
-                    linea={i > 0}
-                    foto={fotos[k]}
-                    fecha={fechaEntrega}
-                    negado={camara.estado === "negado"}
-                    error={k === "premio" ? textoFaltante("fotoPremio") : k === "tarjeta" ? (errorTarjeta ?? textoFaltante("tarjeta")) : undefined}
-                    onTomar={() => pedirFoto(k)}
-                    onQuitar={() => setFotos((f) => ({ ...f, [k]: undefined }))}
-                    onArchivo={k === "tarjeta" ? () => void elegirArchivo() : undefined}
-                    textoArchivo={k === "tarjeta" ? textoArchivosPermitidos("acta_entrega") : undefined}
-                  />
-                ))}
-              </Tarjeta>
-              <Texto nivel="pie" tono="secundario">
-                {claves.filter((k) => fotos[k]).length} de {claves.length} fotos listas
-                {permisoFotos ? "" : `. ${laura} no ha dado permiso para salir en las fotos`}
-              </Texto>
-            </View>
-          </>
-        ) : null}
-
-        {paso === 2 ? (
-          <>
-            <TituloGrande detalle="Cada quien firma en tu celular.">Firmas</TituloGrande>
-            <View style={{ gap: 10 }}>
-              <TarjetaFirma
-                titulo="Firma de quien entrega"
-                nombre={representante}
-                papel={`En nombre de ${rifador.nombre}`}
-                firmado={firmas.entrega}
-                fecha={fechaEntrega}
-                error={textoFaltante("firmaEntrega")}
-                onFirmar={() => setFirmando("entrega")}
-              />
-              <TarjetaFirma
-                titulo="Firma de quien recibe"
-                nombre={nombreGanador}
-                papel="Recibe el premio"
-                firmado={firmas.recibe}
-                fecha={fechaEntrega}
-                error={textoFaltante("firmaRecibe")}
-                onFirmar={() => setFirmando("recibe")}
-              />
-            </View>
-          </>
-        ) : null}
-
-        {paso === 3 ? (
-          <>
-            {faltan.length > 0 ? (
-              <View accessibilityLiveRegion="polite">
-                <Tarjeta style={{ gap: espacio[1], paddingBottom: espacio[1] }}>
-                  <Texto nivel="h3">{resumenFaltantes(faltan.length)}</Texto>
-                  <View>
-                    {faltan.map((k, i) => (
-                      <Fila key={k} linea={i < faltan.length - 1} icono={LUGAR_FALTA[k].icono} titulo={TEXTO_FALTA[k]} onPress={LUGAR_FALTA[k].paso === 3 ? undefined : () => setPaso(LUGAR_FALTA[k].paso)} />
-                    ))}
-                  </View>
-                </Tarjeta>
-              </View>
-            ) : null}
-            <TituloGrande>Declaraciones</TituloGrande>
-            <Texto>
-              Yo, {representante}, representante legal de {rifador.nombre}, NIT {rifador.nit}, declaro bajo la gravedad de juramento que el {fechaEntrega} entregué a {nombreGanador}, C.C. terminada en{" "}
-              {GANADOR_EXTRA.cedulaTerminaEn}, el premio {rifa.premio.nombre} de la rifa {rifa.autorizacion ? `autorizada con la ${rifa.autorizacion}` : rifa.id}, nuevo y a su nombre, y que los datos de esta acta son
-              ciertos.
-            </Texto>
-            <Casilla marcada={declaracion} onCambiar={setDeclaracion} error={textoFaltante("declaracion")}>
-              Leí la declaración y la firmo como representante legal.
-            </Casilla>
-            <Seccion titulo={`Declaración de ${laura}`} style={{ marginTop: espacio[2] }}>
-              {lista || corrige ? (
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <Icono nombre="check" tamano={20} color={claro.textoVerde} />
-                  <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
-                    Recibida {fechaEntrega} · {ENTREGA_DISENO.horaDeclaracionLaura}
-                  </Texto>
-                </View>
-              ) : (
-                <>
-                  <Texto nivel="pieFuerte">{declaracionGanador ? "Subida por ti, en PDF" : "Pendiente: la firma desde su app"}</Texto>
-                  <Texto nivel="pie" tono="secundario">
-                    {plazoDeclaracion
-                      ? `La declaración de ${laura} debe quedar en Clover a más tardar ${plazoDeclaracion} después del acta. Ella la firma desde su app; si la firmó en papel, súbela tú.`
-                      : `${laura} la firma desde su app. Si la firmó en papel, súbela tú.`}
-                  </Texto>
-                  <CargaDocumento proposito="declaracion_jurada" texto="Subir el PDF" etiqueta={`Subir la declaración de ${laura}`} archivo={declaracionGanador} onArchivo={setDeclaracionGanador} />
-                </>
-              )}
-            </Seccion>
-          </>
-        ) : null}
-
-        <Dialogo
-          visible={confirmando}
-          titulo="¿Registrar la entrega?"
-          texto="Después no podrás cambiar el acta. Clover la revisa antes de liberar tu desembolso."
-          confirmar={{ texto: "Registrar la entrega", onPress: () => void registrar() }}
-          cancelar={{ texto: "Revisar otra vez", onPress: () => setConfirmando(false) }}
-        />
-        <Hoja
-          visible={previa !== null}
-          onCerrar={() => setPrevia(null)}
-          accion={
-            <>
-              <Boton
-                texto="Continuar"
-                bloque
-                onPress={async () => {
-                  const k = previa;
-                  setPrevia(null);
-                  const r = await camara.pedir();
-                  if (r === "concedido" && k) void tomar(k);
-                }}
-              />
-              <Boton texto="Ahora no" variante="secundario" bloque onPress={() => setPrevia(null)} />
-            </>
-          }
-        >
-          <PermisoPrevio icono="camara" titulo="Clover necesita tu cámara" texto="La usamos para tomar las fotos del acta de entrega. Las fotos se guardan con la fecha y la hora en que las tomas." />
-        </Hoja>
-        {camara.dialogo}
-      </Pantalla>
-    );
-  }
+  if (estado === "en-curso") return <ActaPasos t={t} b={acta.b} cambiar={acta.cambiar} pasoInicial={paso} intentoInicial={corrige} firmandoInicial={variante === "firma" ? "recibe" : null} onSalir={salirDelActa} onRegistrar={registrar} />;
 
   // ---------------------------------------------------------------- Coordinar
   if (estado === "pendiente") {
@@ -492,22 +197,12 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
         bajoCabecera={barra(1)}
         accion={<Boton texto="Enviar la propuesta" variante="compra" etiqueta={`Enviar la propuesta a ${laura}`} bloque onPress={enviarPropuesta} />}
       >
-        <TituloGrande detalle={`Propón cuándo y dónde le entregas el premio. ${laura} confirma desde su app.`}>{`Coordina con ${laura}`}</TituloGrande>
+        <TituloGrande detalle={`Propón cuándo y dónde le entregas el premio.`}>{`Coordina con ${laura}`}</TituloGrande>
         {persona}
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "flex-start" }}>
-            <Campo
-              etiqueta="Fecha"
-              value={campos.fecha}
-              onChangeText={cambiar("fecha")}
-              mono
-              keyboardType="numbers-and-punctuation"
-              placeholder="DD/MM/AAAA"
-              error={errores.fecha}
-              accesorio={<Icono nombre="fecha" tamano={20} />}
-              style={{ flex: 1.15 }}
-            />
-            <Campo etiqueta="Hora" value={campos.hora} onChangeText={cambiar("hora")} mono keyboardType="numbers-and-punctuation" placeholder="HH:MM" error={errores.hora} accesorio={<Icono nombre="reloj" tamano={20} />} style={{ flex: 1 }} />
+            <CampoFecha etiqueta="Fecha" valor={campos.fecha} onCambiar={cambiar("fecha")} error={errores.fecha} minimo={ESCENA.propuesta} maximo={limite} style={{ flex: 1.15 }} />
+            <CampoHora valor={campos.hora} onCambiar={cambiar("hora")} error={errores.hora} style={{ flex: 1 }} />
           </View>
           {limite && plazoEntrega && !errores.fecha ? (
             <Texto nivel="rotulo" tono="secundario">
@@ -534,8 +229,8 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
         <TituloGrande
           detalle={
             confirmada
-              ? `Confirmó el ${formatearFecha(ESCENA.confirmada)}. Lleva el premio, los papeles y tu celular con batería.`
-              : `Enviaste la propuesta el ${formatearFecha(ESCENA.propuesta)}. Te avisamos cuando confirme.`
+              ? "Lleva el premio, los papeles y tu celular con batería."
+              : "Te avisamos cuando confirme o te proponga otra hora."
           }
         >
           {confirmada ? `${laura} confirmó` : `Esperamos a ${laura}`}
@@ -543,11 +238,11 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
         <BloqueCita rotulo={confirmada ? "Se ven el" : "Le propusiste"} fecha={campos.fecha} hora={campos.hora} lugar={campos.lugar} quien={campos.quien} />
         {persona}
         {confirmada ? (
-          <Seccion titulo="Ese día" detalle={`Llena el acta el día de la entrega, con ${laura} presente.`}>
+          <Seccion titulo="Ese día">
             <Tarjeta>
               <Pasos
                 pasos={[
-                  { titulo: "Pides permiso y tomas las fotos", estado: "actual" },
+                  { titulo: "Pide permiso y toma las fotos", estado: "actual" },
                   { titulo: "Firman los dos en tu celular", estado: "pendiente" },
                   { titulo: "Registras la entrega", texto: "Antes de irte", estado: "pendiente" },
                 ]}
@@ -562,6 +257,12 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
   }
 
   // ---------------------------------------------------------------- Registrada, validada o con observaciones
+  const fotosActa = [
+    { nombre: "El premio", foto: acta.b.fotos.premio },
+    // Sin permiso de quien ganó no hay foto con la persona.
+    ...(inicial !== "en-curso" || (acta.b.permisoFotos && acta.b.fotos.ganador) ? [{ nombre: `${laura} con el premio`, foto: acta.b.fotos.ganador }] : []),
+    { nombre: papelTexto(t), foto: acta.b.fotos.tarjeta },
+  ];
   const validado = liquidacion?.linea.find((l) => l.estado === "Aprobado")?.fecha;
   return (
     <Pantalla
@@ -570,7 +271,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
       bajoCabecera={barra(estado === "observaciones" ? 3 : 4)}
       encima={aviso}
       contenidoStyle={{ gap: 14 }}
-      accion={estado === "observaciones" ? <Boton texto="Corregir el acta" variante="compra" bloque onPress={() => (setPaso(1), setIntento(true), setEstado("en-curso"))} /> : undefined}
+      accion={estado === "observaciones" ? <Boton texto="Corregir el acta" variante="compra" bloque onPress={() => (setPaso(1), setEstado("en-curso"))} /> : undefined}
     >
       {estado === "registrada" ? (
         <Bloque tono="menta" style={{ gap: espacio[2] }}>
@@ -578,7 +279,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
             Clover está revisando tu acta
           </Texto>
           <Texto nivel="cuerpoFuerte" tono="verde">
-            Te avisamos en hasta {ENTREGA_DISENO.diasRevision} días hábiles.
+            {`Te avisamos en máximo ${textoDiasHabiles(reglas.revisionActaDiasHabiles ?? ENTREGA_DISENO.diasRevision)}.`}
           </Texto>
         </Bloque>
       ) : estado === "validada" ? (
@@ -586,7 +287,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
           <Texto nivel="h1" style={{ fontSize: 42, lineHeight: 46 }}>
             Premio entregado
           </Texto>
-          <Texto nivel="cuerpoFuerte">Clover validó el acta{validado ? ` el ${formatearFecha(validado)}` : ""}. Ya aprobamos tu desembolso.</Texto>
+          <Texto nivel="cuerpoFuerte">Clover validó el acta{validado ? ` el ${formatearFecha(validado)}` : ""}. Ya estamos preparando tu desembolso.</Texto>
           <View style={{ marginTop: espacio[3] }}>
             <Boton texto="Ver la liquidación" bloque onPress={() => router.push(`/rifa/${rifa.id}/liquidacion`)} />
           </View>
@@ -599,46 +300,43 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
               Corrige una foto
             </Texto>
           </View>
-          <Texto>Clover revisó tu acta y pide una foto más clara de la tarjeta de propiedad.</Texto>
+          <Texto>{`En la tarjeta de propiedad no se alcanza a leer el nombre de ${laura}.`}</Texto>
+          <Texto nivel="pie" tono="secundario">
+            Equipo de Clover · 23/01/2027 · 11:10
+          </Texto>
         </Tarjeta>
       )}
 
       {estado === "validada" ? (
         <Tarjeta style={{ paddingVertical: espacio[1] }}>
-          <Interruptor etiqueta="Mostrar en mi perfil" detalle="Las fotos de esta entrega" activo={mostrarPerfil} onCambiar={setMostrarPerfil} />
+          <Interruptor etiqueta="Mostrar en mi perfil" detalle={`Sale el premio, sin el nombre de ${laura}`} activo={mostrarPerfil} onCambiar={setMostrarPerfil} />
         </Tarjeta>
       ) : null}
 
       <Tarjeta style={{ paddingVertical: espacio[1] }}>
         <FilasDato
           filas={[
-            ...datosActa,
+            { concepto: "Premio", valor: rifa.premio.nombre },
             { concepto: "Recibió", valor: nombreGanador },
             { concepto: "Entregó", valor: representante },
-            { concepto: "Entrega", valor: `${fechaEntrega} · ${ENTREGA_DISENO.hora}` },
-            { concepto: "Registrada", valor: `${fechaEntrega} · ${ENTREGA_DISENO.horaRegistro}` },
+            { concepto: "Fecha", valor: `${fechaEntrega} · ${ENTREGA_DISENO.horaRegistro}` },
           ]}
         />
       </Tarjeta>
       <Grupo>
-        <Fila icono="firma" titulo="Fotos y firmas" detalle="Y las dos declaraciones" onPress={() => setVerActa(true)} />
+        <Fila icono="firma" titulo="Fotos y firmas" detalle={`${fotosActa.length} fotos · 2 firmas`} onPress={() => setVerActa(true)} />
       </Grupo>
-      <Boton texto="Descargar el acta" etiqueta="Descargar el acta (PDF)" variante="secundario" icono="descargar" bloque onPress={() => avisar("Acta descargada en tus archivos.")} />
+      <Boton texto="Descargar el acta" etiqueta="Descargar el acta (PDF)" variante="secundario" icono="descargar" bloque cargando={bajando === "acta_entrega"} onPress={() => void descargar({ clave: "acta_entrega", rifaId: rifa.id }, "Acta descargada en tus archivos.")} />
       {persona}
 
       <HojaActa
         visible={verActa}
         onCerrar={() => setVerActa(false)}
         fecha={fechaEntrega}
-        fotos={[
-          { nombre: "El premio", foto: fotos.premio },
-          // Sin permiso de quien ganó no hay foto con la persona.
-          ...(inicial !== "en-curso" || (permisoFotos && fotos.ganador) ? [{ nombre: `${laura} con el premio`, foto: fotos.ganador }] : []),
-          { nombre: "Tarjeta de propiedad", foto: fotos.tarjeta },
-        ]}
+        fotos={fotosActa}
         firmas={[
-          { titulo: "Firma de quien entrega", nombre: representante, papel: `En nombre de ${rifador.nombre}`, firmado: firmas.entrega ?? firmaDe("entrega") },
-          { titulo: "Firma de quien recibe", nombre: nombreGanador, papel: "Recibe el premio", firmado: firmas.recibe ?? firmaDe("recibe") },
+          { titulo: `Firma de ${representante}`, nombre: representante, papel: `En nombre de ${rifador.nombre}`, firmado: acta.b.firmas.entrega ?? firmaDe("entrega") },
+          { titulo: `Firma de ${nombreGanador}`, nombre: nombreGanador, papel: "Recibe el premio", firmado: acta.b.firmas.recibe ?? firmaDe("recibe") },
         ]}
         declaraciones={[
           { concepto: "Tu declaración", valor: `${fechaEntrega} · ${ENTREGA_DISENO.horaDeclaracionPropia}` },

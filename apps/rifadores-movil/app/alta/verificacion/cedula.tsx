@@ -10,6 +10,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Vibration, View } from "react-native";
 import { Bloque, Boton, BotonIcono, Enlace, Icono, Pantalla, ProveedorTema, Texto, TituloGrande } from "@/locales";
+import { useRepositorio } from "@/datos/repositorio";
 import { usePermiso } from "@/permisos";
 import { color, espacio } from "@/tema";
 import { subirCaraDesdeFotos } from "@/flujos/f4/acciones";
@@ -29,6 +30,7 @@ const BORROSA = { titulo: "La foto salió borrosa", texto: "Apoya los codos y es
 function motivos(cara: Cara): Record<string, { titulo: string; texto: string }> {
   return {
     borrosa: BORROSA,
+    "sin-foto": { titulo: "No pudimos tomar la foto", texto: "Revisa que la cámara esté libre, o súbela desde tus fotos." },
     esquinas: { titulo: "Faltan esquinas", texto: "Aleja un poco el celular hasta ver las cuatro." },
     reflejo: { titulo: "Hay un reflejo", texto: "Inclina un poco la cédula para que se lean los datos." },
     oscura: { titulo: "Está muy oscura", texto: "Busca más luz o acércate a una ventana." },
@@ -49,6 +51,8 @@ export default function Cedula() {
   const camara = usePermiso("camara");
   const alta = useAlta();
   const { perfil } = usePerfilAlta();
+  // Con el servidor nadie lee la foto en el celular: la toma la persona y ella misma la revisa.
+  const enServidor = useRepositorio().origen === "api";
   const frente = cara === "frente";
   const titulo = frente ? "Cédula: frente" : "Cédula: reverso";
 
@@ -63,6 +67,10 @@ export default function Cedula() {
 
   const alCapturar = (uri: string | null) => {
     if (uri) cambiarAlta((e) => ({ fotos: { ...e.fotos, [cara]: uri } }));
+    else if (enServidor) {
+      setMotivo("sin-foto");
+      return setFase("error");
+    }
     // Lectura simulada: con `?motivo=` se ve el error; si no, la foto se lee bien.
     if (p.motivo) {
       setMotivo(p.motivo);
@@ -78,6 +86,7 @@ export default function Cedula() {
         titulo={titulo}
         detectadaFija={inicial === "detectada" && fase === "detectada"}
         inicial={fase}
+        automatica={!enServidor}
         onCerrar={volverAlResumen}
         onCapturar={alCapturar}
         onSubir={() => void subir()}
@@ -132,8 +141,16 @@ export default function Cedula() {
         titulo={titulo}
         onCerrar={volverAlResumen}
         guia={foto ? <FotoCedula uri={foto} /> : <CedulaDibujada cara={cara} />}
-        mensaje="Se lee bien"
-        detalle={frente ? `Leímos: ${perfil.persona} · C.C. ${perfil.cedula}` : "Se ve completo el código de barras"}
+        mensaje={enServidor ? "¿Se lee bien?" : "Se lee bien"}
+        detalle={
+          enServidor
+            ? frente
+              ? "Que se vean tus datos y las cuatro esquinas"
+              : "Que se vea completo el código de barras"
+            : frente
+              ? `Leímos: ${perfil.persona} · C.C. ${perfil.cedula}`
+              : "Se ve completo el código de barras"
+        }
         pie={
           <View style={{ flexDirection: "row", gap: 10 }}>
             <ProveedorTema nombre="claro">
@@ -210,6 +227,7 @@ function Captura({
   titulo,
   inicial,
   detectadaFija,
+  automatica,
   onCerrar,
   onCapturar,
   onSubir,
@@ -218,6 +236,8 @@ function Captura({
   titulo: string;
   inicial: "capturando" | "detectada";
   detectadaFija: boolean;
+  /** Encuadre y disparo solos, simulados: solo en el ejemplo. */
+  automatica: boolean;
   onCerrar: () => void;
   onCapturar: (uri: string | null) => void;
   onSubir: () => void;
@@ -244,7 +264,7 @@ function Captura({
 
   // Detección y captura automática simuladas: busca, «Quieto, ya casi…», captura.
   useEffect(() => {
-    if (detectadaFija) return;
+    if (detectadaFija || !automatica) return;
     const t1 = setTimeout(() => setDetectada(true), 1800);
     const t2 = setTimeout(() => void capturar(), 3200);
     return () => {
@@ -252,7 +272,7 @@ function Captura({
       clearTimeout(t2);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detectadaFija]);
+  }, [detectadaFija, automatica]);
 
   return (
     <PantallaCamara
@@ -269,7 +289,7 @@ function Captura({
         <GuiaCedula detectada={detectada}>{simulada && detectada ? <CedulaDibujada cara={cara} ancho={306} /> : null}</GuiaCedula>
       }
       mensaje={detectada ? "Quieto, ya casi…" : cara === "frente" ? "Encuadra el frente de tu cédula" : "Ahora, el reverso"}
-      detalle={detectada ? "La foto se toma sola" : cara === "frente" ? "Buscando las cuatro esquinas…" : "El lado del código de barras"}
+      detalle={detectada ? "La foto se toma sola" : cara === "reverso" ? "El lado del código de barras" : automatica ? "Buscando las cuatro esquinas…" : "Que se vean las cuatro esquinas"}
       pie={
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Pressable onPress={onSubir} accessibilityRole="button" accessibilityLabel="Subir desde Fotos" style={{ width: 72, minHeight: 48, alignItems: "center", justifyContent: "center", gap: espacio[1] }}>

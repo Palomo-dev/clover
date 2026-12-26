@@ -17,7 +17,7 @@ import { useCarga } from "@/datos/repositorio";
 import { Boton, BotonIcono, Enlace, Esqueleto, Hoja, Icono, Lista, Pantalla, Separador, Tarjeta, Texto } from "@/locales";
 import { claro, color, conLuz, espacio, esquina, radio, sombra } from "@/tema";
 import type { CompradorPanel } from "./complementos";
-import { bloqueDe, etiquetaBloque, horaLiberacion, leerNumeroBuscado, nivelesMapa, rangoBloque, tramosDe } from "./logica";
+import { bloqueDe, etiquetaBloque, leerNumeroBuscado, nivelesMapa, rangoBloque, tramosDe } from "./logica";
 import { useAtras } from "./partes";
 
 export interface Conteo {
@@ -42,7 +42,6 @@ export interface DatosNumeros {
   cerrado?: boolean;
   /** Boleto ganador, si ya se sorteó. */
   ganador?: number;
-  horaEscena: string;
   fechaEscena: string;
   minutosReserva?: number;
   compradores: CompradorPanel[];
@@ -494,7 +493,7 @@ function HojaNumero({ d, numero, estado, onCerrar }: { d: DatosNumeros; numero: 
     libre: "Todavía está a la venta",
     "no-vendido": "No participa en el sorteo",
     reservado: "Lo están pagando",
-    vendido: compra ? (compra.cuando ?? `${formatearFecha(d.fechaEscena)} · ${compra.hora}`) : undefined,
+    vendido: compra ? (compra.cuando ?? `${formatearFecha(d.fechaEscena)} · ${compra.hora}`) : alias ? undefined : "Participa en el sorteo",
     ganador: "Salió en el sorteo",
   };
   const charla = listo?.charla;
@@ -518,17 +517,17 @@ function HojaNumero({ d, numero, estado, onCerrar }: { d: DatosNumeros; numero: 
             ) : null}
           </View>
         </View>
-        {vendido && (alias || datos.estado === "listo") ? (
+        {vendido && alias ? (
           <Lista suelta>
-            <View style={estilos.dato} accessible accessibilityLabel={`Comprador: ${alias ?? "sin alias"}`}>
+            <View style={estilos.dato} accessible accessibilityLabel={`Comprador: ${alias}`}>
               <Texto>Comprador</Texto>
-              <Texto nivel="dato">{alias ?? "Sin alias"}</Texto>
+              <Texto nivel="dato">{alias}</Texto>
             </View>
           </Lista>
         ) : null}
         {celda === "reservado" ? (
           <Texto>
-            {d.minutosReserva ? `Se libera si no se paga en ${d.minutosReserva} minutos, a las ${horaLiberacion(numero, d.horaEscena)}.` : `Si no se paga, se libera a las ${horaLiberacion(numero, d.horaEscena)}.`}
+            {d.minutosReserva ? `Se libera si no se paga en ${d.minutosReserva} minutos.` : "Se libera si no se paga a tiempo."}
           </Texto>
         ) : null}
       </View>

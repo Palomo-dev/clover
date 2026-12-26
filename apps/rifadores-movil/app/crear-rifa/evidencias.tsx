@@ -14,14 +14,14 @@
  */
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { ErrorRepositorio, agruparMiles, formatearFecha, formatearPesos, textoArchivosPermitidos, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
-import { Boton, Campo, Cargando, Enlace, Fila, Hoja, Icono, Lista, Logo, Seccion, Separador, Tarjeta, Texto } from "@/locales";
+import { Boton, Campo, Cargando, Enlace, ErrorCarga, Fila, Hoja, Icono, Lista, Logo, Pantalla, Seccion, Separador, Tarjeta, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
 import { archivoLista, cambiarF5, nuevoIdArchivo, subir, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
 import { CamaraDocumento } from "@/flujos/f5/CamaraDocumento";
@@ -29,6 +29,9 @@ import { admiteImagenes, revisarArchivo, tiposSelector } from "@/flujos/f5/colju
 import { Archivo, Encabezado, MarcoPaso, PantallaPermiso, TarjetaDocumento, sinCortar, useAvisoBreve, useIrAError } from "@/flujos/f5/componentes";
 import { LECTURA_FACTURA, LIMITES, MB, horaLocal } from "@/flujos/f5/datos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
+import { comboEjemplo } from "@/flujos/combo/ejemplo";
+import { CorregirCombo } from "@/flujos/combo/CorregirCombo";
+import { EvidenciasCombo } from "@/flujos/combo/EvidenciasCombo";
 import { IconoSorteo } from "@/flujos/f6/iconos-sorteo";
 
 type IdDoc = Exclude<IdCarga, "poliza">;
@@ -45,7 +48,25 @@ const PROPOSITO: Record<IdDoc, PropositoArchivo> = { factura: "evidencia", chasi
 const OTRO_COMPRADOR = "Comercializadora (marcador)";
 const sinPermisoDeGaleria = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version >= 33;
 
+/** El premio, sus papeles si es un combo, o la corrección de lo que devolvió el equipo. */
 export default function Evidencias() {
+  const { variante, desde, modo, rifa: rifaId } = useParametrosF5();
+  const { premio } = useLocalSearchParams<{ premio?: string }>();
+  const { borrador, hoy } = useBorrador();
+  const deCombo = variante?.startsWith("combo");
+  useSembrar(deCombo ? variante : undefined, ({ ejemplo }) => ejemplo(comboEjemplo(variante === "combo-listas" ? "listo" : undefined)));
+  const corrige = useCarga(async (r) => (modo === "correccion" && rifaId ? Promise.all([r.obtenerRifa(rifaId), r.obtenerRifador()]) : null), [modo, rifaId]);
+  if (modo === "correccion" && rifaId) {
+    const volver = () => (router.canGoBack() ? router.back() : router.replace({ pathname: "/rifa/[id]/revision", params: { id: rifaId } }));
+    if (!corrige.datos) return <Pantalla cabecera={{ titulo: "Corregir", atras: volver }}>{corrige.error ? <ErrorCarga onReintentar={corrige.recargar} /> : <Cargando />}</Pantalla>;
+    const [suya, rifador] = corrige.datos;
+    if (suya.combo) return <CorregirCombo rifa={suya} plan={suya.combo} titular={rifador.nombre} hoy={hoy} premioId={premio} />;
+  } else if (borrador?.combo) return <EvidenciasCombo desde={desde} />;
+  if (deCombo) return <MarcoPaso paso="evidencias"><Cargando /></MarcoPaso>;
+  return <EvidenciasDelPremio />;
+}
+
+function EvidenciasDelPremio() {
   const { variante, desde, modo, rifa: rifaId } = useParametrosF5();
   const correccion = modo === "correccion";
   const repo = useRepositorio();
@@ -196,7 +217,7 @@ export default function Evidencias() {
 
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={correccion ? null : 4} scrollRef={scroll}>
+      <MarcoPaso paso={correccion ? null : "evidencias"} scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -489,7 +510,7 @@ export default function Evidencias() {
   }
 
   return (
-    <MarcoPaso paso={4} scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }} encima={aviso.nodo}>
+    <MarcoPaso paso="evidencias" scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }} encima={aviso.nodo}>
       <Encabezado titulo="Pruebas del premio" bajada="Con esto el equipo de Clover verifica, uno por uno, que el premio es nuevo y es tuyo." />
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${listas} de 3 pruebas listas`}>

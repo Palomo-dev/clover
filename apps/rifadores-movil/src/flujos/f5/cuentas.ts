@@ -12,6 +12,7 @@ import {
   formatearPesos,
   formatearPorcentaje,
   simular,
+  type BorradorRifa,
   type Porcentajes,
   type ReglasRifa,
   type ResultadoSimulador,
@@ -23,6 +24,8 @@ export interface EntradaCuentas {
   precio: number | undefined;
   valorPremio: number | undefined;
   polizaPropia?: boolean;
+  /** Un combo: cuántos premios lleva y el impuesto de quien gane, si lo paga quien rifa. */
+  combo?: { premios: number; impuesto: number };
   reglas: ReglasRifa;
 }
 
@@ -46,14 +49,14 @@ export function ayudaCantidad(t: TamanoRifa): string {
   return `${rango} Gana ${serie} con las ${cifrasEnPalabras(r.cifrasNumero)} del premio mayor.`;
 }
 
-export function ayudaPrecio(valorPremio: number | undefined, boletos: number, porcentajes: Porcentajes): string {
+export function ayudaPrecio(valorPremio: number | undefined, boletos: number, porcentajes: Porcentajes, que: "premio" | "combo" = "premio"): string {
   if (!valorPremio) return "En pesos, sin centavos.";
-  return `Con ${formatearCantidad(boletos)} boletos, el máximo para tu premio es ${formatearPesos(precioMaximo(valorPremio, boletos, porcentajes))}.`;
+  return `Con ${formatearCantidad(boletos)} boletos, el máximo para tu ${que} es ${formatearPesos(precioMaximo(valorPremio, boletos, porcentajes))}.`;
 }
 
 /** El mismo límite, dicho como error cuando lo que se cambió fue la cantidad. */
-export function errorCantidad(valorPremio: number, boletos: number, porcentajes: Porcentajes): string {
-  return `Con ${formatearCantidad(boletos)} boletos, el precio máximo para tu premio es ${formatearPesos(precioMaximo(valorPremio, boletos, porcentajes))}.`;
+export function errorCantidad(valorPremio: number, boletos: number, porcentajes: Porcentajes, que: "premio" | "combo" = "premio"): string {
+  return `Con ${formatearCantidad(boletos)} boletos, el precio máximo para tu ${que} es ${formatearPesos(precioMaximo(valorPremio, boletos, porcentajes))}.`;
 }
 
 export interface FilaCuenta {
@@ -81,6 +84,8 @@ export interface CuentasR8 {
   filasAdelanto: FilaCuenta[];
   /** «Derechos y comisión se ajustan…», con los cargos de A-21 si las reglas los traen. */
   notaAjuste: string;
+  /** En un combo, lo que ya está descontado de «Te quedan». */
+  despuesDe: string | null;
   todo: { titulo: string; base: string; teQuedan: string; ganancia: string; filas: FilaCuenta[] };
   parcial: { titulo: string; base: string; teQuedan: string; ganancia: string; filas: FilaCuenta[] };
   anuncio: string;
@@ -132,8 +137,19 @@ function filasCargos(p: Porcentajes, adelanto: ResultadoSimulador["adelanto"] | 
   return filas;
 }
 
+/** Las cuentas de un borrador: en un combo manda la suma de los premios. */
+export const cuentasDe = (b: BorradorRifa, boletos: number, reglas: ReglasRifa): CuentasR8 =>
+  cuentasR8({
+    boletos,
+    precio: b.precio,
+    valorPremio: b.premio.valor,
+    polizaPropia: b.poliza?.modo === "propia",
+    reglas,
+    ...(b.combo ? { combo: { premios: b.combo.premios.length, impuesto: b.combo.gastos?.quienPaga === "rifador" ? b.combo.gastos.impuesto : 0 } } : {}),
+  });
+
 /** Cuentas de R8 con los textos exactos de `f5.md`. `precio` o `valorPremio` vacíos dejan «—». */
-export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }: EntradaCuentas): CuentasR8 {
+export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, combo, reglas }: EntradaCuentas): CuentasR8 {
   const p = reglas.porcentajes;
   const listas = Boolean(precio && precio > 0 && valorPremio && valorPremio > 0);
   const r = listas
@@ -216,6 +232,23 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
           { concepto: "Ganancia estimada", valor: formatearPesos(e.ganancia), total: true },
         ]
       : [];
+    // En un combo, «Te quedan» ya va sin los premios ni el impuesto que paga quien rifa.
+    if (combo && e) {
+      const quedan = e.ganancia - combo.impuesto;
+      return {
+        titulo,
+        base: `${formatearCantidad(vendidos)} boletos · ${f(e.ventas)}`,
+        teQuedan: formatearPesos(quedan),
+        ganancia: formatearPesos(quedan),
+        filas: [
+          ...filas.filter((x) => x.grupo === "entra" || x.grupo === "sale"),
+          { concepto: combo.premios === 1 ? "El premio" : `Los ${combo.premios} premios`, grupo: "sale" as const, valor: formatearPesos(-(valorPremio ?? 0)) },
+          ...(combo.impuesto ? [{ concepto: "Impuesto de quien gane", grupo: "sale" as const, base: `${Math.round((combo.impuesto * 100) / (valorPremio || 1))} % · porcentaje por confirmar`, valor: formatearPesos(-combo.impuesto) }] : []),
+          ...(adelantoTotal && !p.sinPagoPrevio ? [{ concepto: "Lo que pagaste ahora", grupo: "sale" as const, valor: formatearPesos(-adelantoTotal) }] : []),
+          { concepto: "Te quedan", grupo: "cierre" as const, valor: formatearPesos(quedan), total: true },
+        ],
+      };
+    }
     return {
       titulo,
       base: `${formatearCantidad(vendidos)} boletos · ${f(e?.ventas)}`,
@@ -237,7 +270,7 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
     cumple,
     justo: Boolean(r && r.cumplePremioMinimo && r.premioMinimo === valorPremio),
     falta: r ? formatearPesos(r.faltaAlPremio) : raya,
-    errorPrecio: r && valorPremio ? avisoPremioMinimo(r, valorPremio, (n) => formatearPesos(n)) : null,
+    errorPrecio: r && valorPremio && combo && !r.cumplePremioMinimo ? `Con este precio, los premios deben sumar al menos ${formatearPesos(r.premioMinimo)}.` : r && valorPremio ? avisoPremioMinimo(r, valorPremio, (n) => formatearPesos(n)) : null,
     adelanto: f(r?.adelanto.total),
     // «Verificada por Clover»: no hay nada que pagar antes, así que el bloque «Pagas ahora» no sale.
     filasAdelanto: p.sinPagoPrevio ? [] : [
@@ -249,6 +282,9 @@ export function cuentasR8({ boletos, precio, valorPremio, polizaPropia, reglas }
         : { concepto: "Póliza", origen: p.poliza.origen, base: `${pct(p.poliza.valor)} del valor del premio, con la aseguradora aliada`, valor: f(r?.adelanto.poliza) },
     ],
     notaAjuste: p.sinPagoPrevio ? SIN_PAGO_PREVIO : `${capitalizar(enumerar(conceptosAjustables(p)))} se ajustan a lo que vendas al cerrar. La póliza no se devuelve.`,
+    despuesDe: combo
+      ? `Después de ${enumerar(["premios", ...(p.sinPagoPrevio ? ["comisión"] : ["derechos", "comisión", ...(polizaPropia ? [] : ["póliza"])]), ...(combo.impuesto ? ["impuesto del ganador"] : [])])}`
+      : null,
     todo,
     parcial,
     anuncio: r

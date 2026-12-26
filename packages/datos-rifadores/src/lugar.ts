@@ -1,5 +1,5 @@
 /** Dónde se vende una rifa: nombres, textos y a quién le corresponde autorizarla. Los mismos textos del servidor. */
-import type { LugarVenta } from './tipos';
+import type { LugarVenta, Municipio } from './tipos';
 
 const EN_MINUSCULA = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y']);
 
@@ -51,3 +51,49 @@ export function quienAutoriza(l: Pick<LugarVenta, 'tipo' | 'lugares'> | undefine
   if (l.tipo === 'municipio' && lugares.length === 1) return `la Alcaldía de ${lugares[0]?.nombre ?? ''}`;
   return `la entidad de juegos de ${departamentos[0] ?? ''}`;
 }
+
+// ---- Elegir dónde se vende
+
+type TipoLugar = LugarVenta['tipo'];
+type Lugares = NonNullable<LugarVenta['lugares']>;
+
+/** Lo que se está eligiendo. Pasa a `borrador.lugar` cuando está completo. */
+export interface EleccionLugar {
+  opcion: TipoLugar | null;
+  municipio: Municipio | null;
+  departamentos: Lugares;
+  /** `null`: el departamento completo. */
+  municipios: Municipio[] | null;
+}
+
+const aMunicipio = (x: Lugares[number]): Municipio => ({ codigo: x.codigo, nombre: x.nombre, departamentoCodigo: x.codigo.slice(0, 2), departamento: x.departamento });
+const aLugar = (m: Municipio): Lugares[number] => ({ codigo: m.codigo, nombre: m.nombre, departamento: m.departamento });
+
+export function eleccionDe(l: LugarVenta | undefined): EleccionLugar {
+  const base: EleccionLugar = { opcion: l?.tipo ?? null, municipio: null, departamentos: [], municipios: null };
+  const lugares = l?.lugares ?? [];
+  const primero = lugares[0];
+  if (!l || !primero || l.tipo === 'pais') return base;
+  if (l.tipo === 'departamento') return { ...base, departamentos: lugares };
+  if (lugares.length === 1) return { ...base, municipio: aMunicipio(primero) };
+  return { ...base, opcion: 'departamento', departamentos: [{ codigo: primero.codigo.slice(0, 2), nombre: primero.departamento, departamento: primero.departamento }], municipios: lugares.map(aMunicipio) };
+}
+
+/** El lugar listo para guardar, o qué falta elegir. */
+export function lugarDe(e: EleccionLugar): { lugar: LugarVenta } | { falta: 'opcion' | 'municipio' | 'departamento' | 'municipios' } {
+  const de = (tipo: TipoLugar, lugares: Lugares): { lugar: LugarVenta } => ({ lugar: { tipo, codigos: lugares.map((x) => x.codigo), lugares } });
+  if (!e.opcion) return { falta: 'opcion' };
+  if (e.opcion === 'pais') return { lugar: { tipo: 'pais', codigos: [] } };
+  if (e.opcion === 'municipio') return e.municipio ? de('municipio', [aLugar(e.municipio)]) : { falta: 'municipio' };
+  if (!e.departamentos.length) return { falta: 'departamento' };
+  if (!e.municipios) return de('departamento', e.departamentos);
+  return e.municipios.length ? de('municipio', e.municipios.map(aLugar)) : { falta: 'municipios' };
+}
+
+/** Lo que se dice cuando falta elegir algo. */
+export const FALTA_LUGAR = {
+  opcion: 'Elige dónde se vende tu rifa.',
+  municipio: 'Sin el municipio no podemos seguir.',
+  departamento: 'Sin el departamento no podemos seguir.',
+  municipios: 'Agrega al menos un municipio.',
+} as const;

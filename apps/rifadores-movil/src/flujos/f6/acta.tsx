@@ -5,16 +5,10 @@
 import { Image, Linking, StyleSheet, View } from "react-native";
 import { Avatar, Bloque, Boton, BotonIcono, CajaIcono, CifraMonumental, Enlace, Hoja, Icono, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio, esquina } from "@/tema";
+import type { FotoActa } from "./borradorActa";
 import { TrazoFirma, type Firma } from "./firma";
 import { leerFecha } from "./logica";
 import { FilasDato } from "./partes";
-
-export interface Foto {
-  uri?: string;
-  hora: string;
-  /** Nombre del archivo, si se eligió un documento en lugar de tomar la foto. */
-  archivo?: string;
-}
 
 export interface Firmado {
   firma: Firma;
@@ -58,97 +52,74 @@ export function fechaCorta(fecha: string): string {
   return `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1] ?? ""}`;
 }
 
-export function BloqueCita({ rotulo, fecha, hora, lugar, quien }: { rotulo: string; fecha: string; hora: string; lugar: string; quien: string }) {
+export function BloqueCita({ rotulo, fecha, hora, lugar, quien, comentario }: { rotulo: string; fecha: string; hora: string; lugar: string; quien: string; comentario?: string }) {
   return (
-    <Bloque tono="menta" style={{ gap: 0 }} accessible accessibilityLabel={`${rotulo} ${fecha} a las ${hora}. ${lugar}. Entrega ${quien}`}>
+    <Bloque tono="menta" style={{ gap: 0 }} accessible accessibilityLabel={[`${rotulo} ${fecha}${hora ? ` a las ${hora}` : ""}`, lugar, quien ? `Entrega ${quien}` : "", comentario ?? ""].filter(Boolean).join(". ")}>
       <Texto nivel="pieFuerte" tono="verde">
         {rotulo}
       </Texto>
-      <CifraMonumental valor={`${fechaCorta(fecha)} · ${hora}`} tono="verde" />
-      <Texto nivel="cuerpoFuerte" tono="verde">
-        {lugar}
-      </Texto>
-      <Texto nivel="cuerpoFuerte" tono="verde">
-        Entrega {quien}
-      </Texto>
+      <CifraMonumental valor={[fechaCorta(fecha), hora].filter(Boolean).join(" · ")} tono="verde" />
+      {lugar ? (
+        <Texto nivel="cuerpoFuerte" tono="verde">
+          {lugar}
+        </Texto>
+      ) : null}
+      {quien ? (
+        <Texto nivel="cuerpoFuerte" tono="verde">
+          Entrega {quien}
+        </Texto>
+      ) : null}
+      {comentario ? (
+        <Texto nivel="cuerpo" tono="verde">
+          «{comentario}»
+        </Texto>
+      ) : null}
     </Bloque>
   );
 }
 
 // ---------------------------------------------------------------- Fotos
 
-function Mini({ foto, nombre }: { foto?: Foto; nombre: string }) {
-  if (foto?.uri) return <Image source={{ uri: foto.uri }} style={[esquina.chica, estilos.mini]} accessibilityLabel={nombre} />;
+function Mini({ foto, nombre }: { foto?: FotoActa; nombre: string }) {
+  if (foto?.uri && !foto.documento) return <Image source={{ uri: foto.uri }} style={[esquina.chica, estilos.mini]} accessibilityLabel={nombre} />;
   return (
     <View style={[esquina.chica, estilos.mini, { backgroundColor: color.energia }]}>
-      <Icono nombre={foto ? (foto.archivo ? "documento" : "imagen") : "camara"} tamano={24} color={color.sobreEnergia} />
+      <Icono nombre={foto ? (foto.documento ? "documento" : "imagen") : "camara"} tamano={24} color={color.sobreEnergia} />
     </View>
   );
 }
 
-export function FilaFoto({
-  nombre,
-  detalle,
-  foto,
-  fecha,
-  negado,
-  error,
-  linea,
-  onTomar,
-  onQuitar,
-  onArchivo,
-  textoArchivo,
-}: {
-  nombre: string;
-  detalle: string;
-  foto?: Foto;
-  fecha: string;
-  /** Sin permiso de cámara: solo queda subir el archivo, si se puede. */
-  negado: boolean;
-  error?: string;
-  linea: boolean;
-  onTomar: () => void;
-  onQuitar: () => void;
-  onArchivo?: () => void;
-  /** Lo que acepta el selector de archivos, dicho antes de elegir («Solo PDF, hasta 10 MB.»). */
-  textoArchivo?: string;
-}) {
+/** Una foto del acta: tomarla, ver si ya subió y repetirla. */
+export function FilaFoto({ nombre, detalle, foto, error, linea, onAgregar, onQuitar }: { nombre: string; detalle: string; foto?: FotoActa; error?: string; linea: boolean; onAgregar: () => void; onQuitar?: () => void }) {
+  const fallo = foto?.estado === "error" ? (foto.mensaje ?? "No pudimos subirla. Repítela.") : error;
   return (
     <View style={[estilos.fila, linea && estilos.linea]}>
       <Mini foto={foto} nombre={nombre} />
       <View style={{ flex: 1, gap: 2 }}>
         <Texto nivel="cuerpoFuerte">{nombre}</Texto>
-        <Texto nivel="pie" tono="secundario">
-          {foto ? (foto.archivo ?? `${fecha} · ${foto.hora}`) : detalle}
+        <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
+          {foto?.estado === "subiendo" ? "Subiendo…" : foto ? (foto.documento ? foto.nombre : `Lista · ${foto.hora}`) : detalle}
         </Texto>
-        {foto ? (
-          <View style={{ flexDirection: "row", gap: espacio[5] }}>
-            <Enlace etiqueta={`Repetir: ${nombre}`} onPress={onTomar}>
-              Repetir
-            </Enlace>
-            <Enlace etiqueta={`Quitar: ${nombre}`} onPress={onQuitar}>
-              Quitar
-            </Enlace>
-          </View>
-        ) : onArchivo ? (
-          <>
-            <Enlace etiqueta={`Elegir un archivo: ${nombre}. ${textoArchivo ?? ""}`.trim()} onPress={onArchivo}>
-              Elegir un archivo
-            </Enlace>
-            {textoArchivo ? (
-              <Texto nivel="pie" tono="secundario">
-                {textoArchivo}
-              </Texto>
-            ) : null}
-          </>
+        {foto && onQuitar ? (
+          <Enlace etiqueta={`Quitar: ${nombre}`} onPress={onQuitar}>
+            Quitar
+          </Enlace>
         ) : null}
-        {error ? (
+        {fallo ? (
           <Texto nivel="pieFuerte" tono="error" accessibilityLiveRegion="polite">
-            {error}
+            {fallo}
           </Texto>
         ) : null}
       </View>
-      {foto || negado ? null : <BotonIcono icono="mas" etiqueta={`Tomar foto: ${nombre}`} onPress={onTomar} />}
+      {foto ? (
+        foto.estado === "subiendo" ? null : (
+          <Enlace etiqueta={`Repetir: ${nombre}`} onPress={onAgregar}>
+            Repetir
+          </Enlace>
+        )
+      ) : (
+        <BotonIcono icono="mas" etiqueta={`Agregar: ${nombre}`} onPress={onAgregar} />
+      )}
     </View>
   );
 }
@@ -218,18 +189,18 @@ export function HojaActa({
 }: {
   visible: boolean;
   onCerrar: () => void;
-  fotos: { nombre: string; foto?: Foto }[];
+  fotos: { nombre: string; foto?: FotoActa }[];
   firmas: { titulo: string; nombre: string; papel: string; firmado: Firmado }[];
   declaraciones: { concepto: string; valor: string }[];
   fecha: string;
 }) {
   return (
-    <Hoja visible={visible} onCerrar={onCerrar} titulo="Fotos, firmas y declaraciones">
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="Fotos y firmas">
       <View style={{ gap: espacio[4] }}>
         <View style={{ flexDirection: "row", gap: espacio[3] }}>
           {fotos.map((f) => (
             <View key={f.nombre} style={{ flex: 1, gap: 6 }} accessible accessibilityLabel={`Foto: ${f.nombre}`}>
-              <Mini foto={f.foto ?? { hora: "" }} nombre={f.nombre} />
+              <Mini foto={f.foto ?? { nombre: "", hora: "", estado: "lista" }} nombre={f.nombre} />
               <Texto nivel="pie" tono="secundario">
                 {f.nombre}
               </Texto>

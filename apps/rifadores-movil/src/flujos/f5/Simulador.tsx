@@ -3,7 +3,7 @@
  * cuentas por grupos, la hoja «Cómo se calcula» y la barra sobre el teclado. Recibe las cuentas ya armadas
  * (`cuentasR8`). El `Simulador` de `@clover/ui-movil` no modela el adelanto, los ajustes ni la póliza.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { formatearPorcentaje, type ReglasRifa } from "@clover/datos-rifadores";
 import { Bloque, Boton, Enlace, Hoja, Icono, Segmentado, Separador, Tarjeta, Texto } from "@/locales";
@@ -16,13 +16,22 @@ type Escenario = "todo" | "parcial";
 const NOTA_PORCENTAJES = "Los boletos que no se vendan no participan. Son estimaciones con porcentajes de ejemplo.";
 
 /** Total emitido y premio mínimo, con la barra que muestra si el premio alcanza. */
-export function TarjetaRegla({ c, reglas, valorPremio, calculando }: { c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean }) {
+export function TarjetaRegla({ c, reglas, valorPremio, calculando, combo }: { c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; combo?: boolean }) {
   const pm = formatearPorcentaje(reglas.porcentajes.premioMinimo.valor);
   const minimo = c.r?.premioMinimo ?? 0;
   // La marca del mínimo va al 80 % de la barra: así se ve cuánto sobra o cuánto falta.
   const lleno = minimo > 0 && valorPremio ? Math.max(4, Math.min(98, (valorPremio / minimo) * 80)) : 0;
   const mal = !c.cumple && !calculando;
-  const estado = calculando ? "Calculando…" : c.cumple ? (c.justo ? "Cumple. Tu premio está justo en el mínimo." : "Cumple. Tu premio supera el mínimo.") : `No cumple. Faltan ${c.falta} de valor de premio.`;
+  const elPremio = combo ? "Tu combo" : "Tu premio";
+  const estado = calculando
+    ? "Calculando…"
+    : c.cumple
+      ? c.justo
+        ? `Cumple. ${elPremio} está justo en el mínimo.`
+        : `Cumple. ${elPremio} supera el mínimo.`
+      : combo
+        ? `No cumple. Faltan ${c.falta} en premios.`
+        : `No cumple. Faltan ${c.falta} de valor en el premio.`;
   return (
     <Tarjeta style={{ padding: 18 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3] }}>
@@ -91,12 +100,13 @@ export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: Cuentas
           {e.teQuedan}
         </Texto>
         <Texto nivel="pieFuerte" tono="verde">
-          {e.base}
+          {c.despuesDe ?? e.base}
         </Texto>
         <View style={estilos.linea} />
         <Texto nivel="pie" tono="verde">
           {otro.titulo}, te quedan {otro.teQuedan}
         </Texto>
+        {c.despuesDe ? null : (
         <Texto nivel="pie" tono="verde">
           Ganancia estimada{" "}
           <Texto nivel="pie" mono tono="verde">
@@ -104,6 +114,7 @@ export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: Cuentas
           </Texto>
           , después del premio
         </Texto>
+        )}
       </View>
     </Bloque>
   );
@@ -162,13 +173,14 @@ function LasCuentas({ c, escenario, onVerCalculo }: { c: CuentasR8; escenario: E
 }
 
 /** Todo lo que va bajo el precio: la regla y, si se cumple, el bloque Menta con las cuentas. */
-export function CuentasR8Vista({ c, reglas, valorPremio, calculando, onVerCalculo }: { c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; onVerCalculo: (e: Escenario) => void }) {
+export function CuentasR8Vista({ c, reglas, valorPremio, calculando, onVerCalculo, combo, bajoRegla }: { combo?: boolean; /** Compra mínima o «Cómo lo arreglas», entre la regla y las cuentas. */ bajoRegla?: ReactNode; c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; onVerCalculo: (e: Escenario) => void }) {
   const [escenario, setEscenario] = useState<Escenario>("todo");
   if (!c.listas) return null;
   return (
     <>
-      <TarjetaRegla c={c} reglas={reglas} valorPremio={valorPremio} calculando={calculando} />
-      {!c.cumple ? (
+      <TarjetaRegla c={c} reglas={reglas} valorPremio={valorPremio} calculando={calculando} combo={combo} />
+      {bajoRegla}
+      {!c.cumple && combo ? null : !c.cumple ? (
         <Tarjeta style={{ alignItems: "center", gap: 4, paddingVertical: 20 }}>
           <Texto nivel="h3" centrado>
             Las cuentas aparecen cuando cumplas la regla del {formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}

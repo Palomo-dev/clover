@@ -270,12 +270,14 @@ export function Dialogo({ visible, titulo, texto, children, confirmar, cancelar,
 }
 
 /** Aviso negro que flota encima del dock o de la barra. Va en `encima` de `Pantalla`. */
-export function AvisoEmergente({ texto, icono, visible }: { texto: string; icono?: NombreIcono; visible: boolean }) {
+export function AvisoEmergente({ texto, icono, visible, accion, alCerrar }: { texto: string; icono?: NombreIcono; visible: boolean; accion?: ReactNode; alCerrar?: () => void }) {
   const hueco = useHuecoInferior();
   if (!visible) return null;
   return (
-    <View pointerEvents="none" style={{ position: "absolute", left: margen, right: margen, bottom: hueco + espacio[3] }}>
-      <Notificacion icono={icono}>{texto}</Notificacion>
+    <View pointerEvents={accion || alCerrar ? "box-none" : "none"} style={{ position: "absolute", left: margen, right: margen, bottom: hueco + espacio[3] }}>
+      <Notificacion icono={icono} accion={accion} alCerrar={alCerrar}>
+        {texto}
+      </Notificacion>
     </View>
   );
 }

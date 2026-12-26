@@ -51,7 +51,7 @@ describe("flujo 5 · pantallas", () => {
   it("R8 incumple el 30 % con $ 120.000 y no muestra las cuentas", async () => {
     mockParametros = { variante: "incumple" };
     await montar(<Numeros />);
-    expect(await screen.findByText("No cumple. Faltan $ 4.000.000 de valor de premio.")).toBeTruthy();
+    expect(await screen.findByText("No cumple. Faltan $ 4.000.000 de valor en el premio.")).toBeTruthy();
     expect(screen.getByText("Las cuentas aparecen cuando cumplas la regla del 30 %")).toBeTruthy();
     expect(screen.queryByText("Las cuentas")).toBeNull();
     expect(screen.queryByLabelText("Siguiente")).toBeNull();
@@ -109,7 +109,7 @@ describe("flujo 5 · pantallas", () => {
     mockParametros = { id: "RF-00142", variante: "en-revision" };
     await montar(<Revision />);
     expect(await screen.findByText("La estamos revisando")).toBeTruthy();
-    expect(screen.getByLabelText("En revisión, en curso. Desde el 10/11/2026")).toBeTruthy();
+    expect(screen.getByLabelText("En revisión, en curso, Desde el 10/11/2026")).toBeTruthy();
     expect(screen.getByText("El equipo de Clover revisa tu identidad, el premio y las evidencias. Si falta algo, te avisamos aquí y por correo.")).toBeTruthy();
     expect(screen.getByText("Cuando la publiques, hasta el 14/01/2027 a las 23:00")).toBeTruthy();
   });
@@ -130,7 +130,7 @@ describe("flujo 5 · pantallas", () => {
     expect(screen.getByText("Pedimos la factura legible.")).toBeTruthy();
     expect(screen.queryByText("Esta rifa no tiene todavía autorización de operador.")).toBeNull();
     await fireEvent.press(screen.getByText("Publicar rifa"));
-    expect(await screen.findByText(/Saldrá en Descubrir y en Rifas, y se abren las ventas\./)).toBeTruthy();
+    expect(await screen.findByText(/^Después de publicarla no puedes cambiar el premio/)).toBeTruthy();
     expect(screen.getByLabelText("Boletos: 1.000 a $ 80.000")).toBeTruthy();
     await act(async () => {
       await fireEvent.press(screen.getByText("Publicar ahora"));

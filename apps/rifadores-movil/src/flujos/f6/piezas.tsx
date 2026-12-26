@@ -1,12 +1,18 @@
 /**
- * Piezas para compartir de R14: historia (9:16), publicación (4:5), mensaje de texto y código QR. Se arman con los
- * datos de la rifa. El nivel de garantías y la línea de juego responsable son fijos.
+ * Piezas para compartir de R14: historia (9:16), publicación (4:5), mensaje de texto y código QR. La historia y la
+ * publicación se dibujan en SVG: lo que se ve es la misma imagen que se comparte. El nivel de garantías y la línea de
+ * juego responsable son fijos.
  */
 import { formatearFecha, formatearPesos } from "@clover/datos-rifadores";
-import { InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from "@clover/ui-movil";
+import { familiaPara, Qr, TEXTO_NIVEL } from "@clover/ui-movil";
+import { colorear, ilustraciones, type NodoIlustracion } from "@clover/tokens/categorias";
+import { insigniaVerificado } from "@clover/tokens/insignia";
+import { createElement, type ComponentType, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
-import { Bloque, dibujoCategoria, FotoPremio, Tarjeta, Texto } from "@/locales";
+import Svg, { Circle, G, Path, Rect, Text as TextoSvg } from "react-native-svg";
+import { dibujoCategoria, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio, esquina } from "@/tema";
+import { urlDe } from "./logica";
 import { sinCorte } from "./partes";
 
 export type TipoPieza = "historia" | "publicacion" | "mensaje" | "qr";
@@ -16,72 +22,122 @@ export interface DatosPieza {
   categoria: string;
   precio: number;
   fechaSorteo: string;
-  horaSorteo: string;
   loteria: string;
-  /** «Ganan las últimas tres cifras del premio mayor.» */
-  reglaCorta: string;
   autorizacion?: string;
-  rifador: string;
   enlace: string;
   mensaje: string;
 }
 
-export const PIEZAS: { tipo: TipoPieza; nombre: string; medida?: string; compartir: string }[] = [
-  { tipo: "historia", nombre: "Historia", medida: "1080 × 1920", compartir: "Compartir la historia" },
-  { tipo: "publicacion", nombre: "Publicación", medida: "1080 × 1350", compartir: "Compartir la publicación" },
+export const PIEZAS: { tipo: TipoPieza; nombre: string; compartir: string }[] = [
+  { tipo: "historia", nombre: "Historia", compartir: "Compartir la historia" },
+  { tipo: "publicacion", nombre: "Publicación", compartir: "Compartir la publicación" },
   { tipo: "mensaje", nombre: "Mensaje", compartir: "Compartir el mensaje" },
   { tipo: "qr", nombre: "QR", compartir: "Compartir el código" },
 ];
 
+/** Tamaño en pantalla y la imagen que sale: 1080 × 1920 y 1080 × 1350. */
+const MEDIDAS = {
+  historia: { ancho: 252, alto: 448, foto: 222, imagen: { width: 1080, height: 1920 } },
+  publicacion: { ancho: 300, alto: 375, foto: 187, imagen: { width: 1080, height: 1350 } },
+} as const;
+
 const RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones";
 
-/** Foto arriba y datos en negro sobre Trébol. Las dos medidas cambian el alto y cuánto cuentan. */
-function PiezaVisual({ d, tipo }: { d: DatosPieza; tipo: "historia" | "publicacion" }) {
-  const historia = tipo === "historia";
+/** Parte un texto en renglones de hasta `maximo` letras; lo que no cabe termina en «…». */
+export function renglones(texto: string, maximo: number, cuantos = 2): string[] {
+  const lineas: string[] = [];
+  for (const palabra of texto.trim().split(/\s+/)) {
+    const ultima = lineas[lineas.length - 1];
+    if (ultima !== undefined && `${ultima} ${palabra}`.length <= maximo) lineas[lineas.length - 1] = `${ultima} ${palabra}`;
+    else lineas.push(palabra);
+  }
+  if (lineas.length <= cuantos) return lineas;
+  const visibles = lineas.slice(0, cuantos);
+  visibles[cuantos - 1] = `${(visibles[cuantos - 1] ?? "").slice(0, maximo - 1)}…`;
+  return visibles;
+}
+
+const COMPONENTES = { g: G, path: Path, circle: Circle, rect: Rect } as unknown as Record<NodoIlustracion["tipo"], ComponentType<Record<string, unknown>>>;
+const COLORES = { tinta: color.estructura, acento: color.protagonista, fondo: color.lienzo };
+const pintar = (nodos: readonly NodoIlustracion[]): ReactNode[] => nodos.map((n, i) => createElement(COMPONENTES[n.tipo], { key: i, ...colorear(n, COLORES) }, n.hijos ? pintar(n.hijos) : undefined));
+
+/** Dibujo del premio arriba y datos en negro sobre Trébol. */
+function PiezaVisual({ d, tipo, dibujo }: { d: DatosPieza; tipo: "historia" | "publicacion"; dibujo: RefObject<Svg | null> }) {
+  const { ancho, alto, foto } = MEDIDAS[tipo];
+  const categoria = dibujoCategoria(d.categoria);
+  const largo = d.premio.length > 34;
+  const titulo = renglones(d.premio, largo ? (tipo === "historia" ? 21 : 26) : tipo === "historia" ? 16 : 20);
+  const alturaTitulo = largo ? 23 : 27;
+  const yTitulo = foto + 34;
+  const yPrecio = yTitulo + alturaTitulo * (titulo.length - 1) + 28;
+  const legal = tipo === "historia" ? ["Juega con responsabilidad · +18 · Aplican", "condiciones"] : [RESPONSABLE];
+  const yLegal = alto - 18 - (legal.length - 1) * 14;
+  const lado = foto * 0.62;
+  const inter = familiaPara(600);
+  const marca = familiaPara(800, true);
   return (
-    <Bloque
-      tono="trebol"
+    <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`${historia ? "Historia" : "Publicación"} de ${d.premio}: ${formatearPesos(d.precio)} el boleto, sortea el ${formatearFecha(d.fechaSorteo)} con ${d.loteria}. ${RESPONSABLE}`}
-      style={[estilos.visual, historia ? { width: 264, height: 469 } : { width: 312, height: 390 }]}
+      accessibilityLabel={`${tipo === "historia" ? "Historia" : "Publicación"} de ${d.premio}: ${formatearPesos(d.precio)} el boleto, sortea el ${formatearFecha(d.fechaSorteo)} con ${d.loteria}. ${RESPONSABLE}`}
+      // La imagen que se comparte va sin recortar; las esquinas redondas son solo de la vista.
+      style={{ width: ancho, height: alto, overflow: "hidden", borderRadius: 24, borderTopRightRadius: 0 }}
     >
-      <FotoPremio categoria={dibujoCategoria(d.categoria)} style={{ height: historia ? 208 : 172, aspectRatio: undefined, borderRadius: 0, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
-      <View style={estilos.datos}>
-        <Texto nivel="h2" accessibilityRole="text" numberOfLines={2} style={{ fontSize: 24, lineHeight: 27 }}>
-          {d.premio}
-        </Texto>
-        <Texto nivel="h3" accessibilityRole="text" style={{ marginTop: 6, fontSize: 18 }}>
-          {formatearPesos(d.precio)} el boleto
-        </Texto>
-        <Texto nivel="rotulo" style={estilos.apoyo}>
-          Sortea el {formatearFecha(d.fechaSorteo)} · {d.horaSorteo}
-        </Texto>
-        {historia ? (
-          <Texto nivel="rotulo" style={estilos.apoyo}>
-            {d.loteria}. {d.reglaCorta}
-          </Texto>
-        ) : null}
-        <View style={{ flex: 1, minHeight: espacio[2] }} />
-        <Texto nivel="rotulo" numberOfLines={1} style={estilos.apoyo}>
-          Rifa de {d.rifador}
-        </Texto>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <InsigniaVerificado tamano={16} decorativo tono="pino" />
-          <Texto nivel="rotulo" numberOfLines={1} style={[estilos.apoyo, { flex: 1 }]}>
+      <Svg ref={dibujo} width={ancho} height={alto} viewBox={`0 0 ${ancho} ${alto}`}>
+        <G>
+          <Rect x={0} y={0} width={ancho} height={alto} fill={color.protagonista} />
+          <Rect x={0} y={0} width={ancho} height={foto} fill={color.energia} />
+          {categoria ? <G transform={`translate(${(ancho - lado) / 2} ${(foto - lado) / 2}) scale(${lado / 48})`}>{pintar(ilustraciones[categoria])}</G> : null}
+          {titulo.map((t, i) => (
+            <TextoSvg key={i} x={16} y={yTitulo + alturaTitulo * i} fontFamily={marca} fontWeight="800" fontSize={largo ? 20 : 24} letterSpacing={-0.6} fill={color.sobreProtagonista}>
+              {t}
+            </TextoSvg>
+          ))}
+          <TextoSvg x={16} y={yPrecio} fontFamily={marca} fontWeight="800" fontSize={18} fill={color.sobreProtagonista}>
+            {`${formatearPesos(d.precio)} el boleto`}
+          </TextoSvg>
+          <TextoSvg x={16} y={yPrecio + 21} fontFamily={inter} fontWeight="600" fontSize={13} fill={color.sobreProtagonista}>
+            {`Sortea el ${formatearFecha(d.fechaSorteo)}`}
+          </TextoSvg>
+          <TextoSvg x={16} y={yPrecio + 39} fontFamily={inter} fontWeight="600" fontSize={13} fill={color.sobreProtagonista}>
+            {d.enlace}
+          </TextoSvg>
+          <G transform={`translate(15 ${yLegal - 34}) scale(0.68)`}>
+            <Path d={insigniaVerificado.silueta} fill={color.sobreProtagonista} />
+            <Path d={insigniaVerificado.chulo} fill="none" stroke={color.protagonista} strokeWidth={insigniaVerificado.grosorChulo} strokeLinecap="round" strokeLinejoin="round" />
+          </G>
+          <TextoSvg x={36} y={yLegal - 21} fontFamily={inter} fontWeight="600" fontSize={12} fill={color.sobreProtagonista}>
             {d.autorizacion ? `${TEXTO_NIVEL.cinco} · ${d.autorizacion}` : TEXTO_NIVEL.verificada}
-          </Texto>
-        </View>
-        <Texto nivel="rotulo" style={[estilos.apoyo, { fontSize: 11, lineHeight: 14, marginTop: 4 }]}>
-          {RESPONSABLE}
-        </Texto>
-      </View>
-    </Bloque>
+          </TextoSvg>
+          {legal.map((t, i) => (
+            <TextoSvg key={t} x={16} y={yLegal + i * 14} fontFamily={inter} fontWeight="600" fontSize={10.5} fill={color.sobreProtagonista}>
+              {t}
+            </TextoSvg>
+          ))}
+        </G>
+      </Svg>
+    </View>
   );
 }
 
+/** La imagen de la pieza en PNG (base64), con la medida de cada red. */
+export function imagenDe(dibujo: RefObject<Svg | null>, tipo: Exclude<TipoPieza, "mensaje">): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const svg = dibujo.current;
+    if (!svg) return rechazar(new Error("La pieza todavía no está dibujada"));
+    const limite = setTimeout(() => rechazar(new Error("La imagen se demoró demasiado")), 8000);
+    svg.toDataURL(
+      (base64) => {
+        clearTimeout(limite);
+        resolver(base64);
+      },
+      tipo === "qr" ? { width: 1024, height: 1024 } : MEDIDAS[tipo].imagen,
+    );
+  });
+}
+
 /** La pieza elegida, centrada. */
-export function Pieza({ tipo, d }: { tipo: TipoPieza; d: DatosPieza }) {
+export function Pieza({ tipo, d, dibujo }: { tipo: TipoPieza; d: DatosPieza; dibujo: RefObject<Svg | null> }) {
   if (tipo === "mensaje") {
     return (
       <Tarjeta style={{ padding: 18 }}>
@@ -93,7 +149,7 @@ export function Pieza({ tipo, d }: { tipo: TipoPieza; d: DatosPieza }) {
     return (
       <Tarjeta style={{ padding: 22, alignItems: "center", alignSelf: "center", gap: espacio[1] }}>
         <View style={estilos.marcoQr}>
-          <QrMarcador tamano={190} />
+          <Qr valor={urlDe(d.enlace)} tamano={190} etiqueta={`Código QR de ${d.premio}. Abre ${d.enlace}`} dibujo={dibujo} />
         </View>
         <Texto nivel="h3" accessibilityRole="text" centrado style={{ marginTop: espacio[3] }}>
           {d.premio}
@@ -101,22 +157,16 @@ export function Pieza({ tipo, d }: { tipo: TipoPieza; d: DatosPieza }) {
         <Texto nivel="pie" tono="secundario" centrado>
           {d.enlace}
         </Texto>
-        <Texto nivel="datoPie" tono="secundario" centrado style={{ maxWidth: 220 }}>
-          {RESPONSABLE}
-        </Texto>
       </Tarjeta>
     );
   }
   return (
     <View style={{ alignItems: "center" }}>
-      <PiezaVisual d={d} tipo={tipo} />
+      <PiezaVisual d={d} tipo={tipo} dibujo={dibujo} />
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  visual: { padding: 0, gap: 0 },
-  datos: { flex: 1, paddingHorizontal: espacio[4], paddingTop: 14, paddingBottom: 14 },
-  apoyo: { color: color.sobreProtagonista },
   marcoQr: { ...esquina.tarjeta, borderTopRightRadius: 20, padding: espacio[3], borderWidth: 1, borderColor: claro.borde },
 });

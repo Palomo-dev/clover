@@ -9,9 +9,11 @@ import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, Platform, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
-import { ErrorRepositorio, type TipoPersona } from "@clover/datos-rifadores";
+import type { DatosRegistro, TipoPersona } from "@clover/datos-rifadores";
+import { mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { BarraPasos, Boton, Campo, Casilla, Enlace, Fila, Grupo, Pantalla, Segmentado, Texto, TituloGrande } from "@/locales";
+import { contenidoParaSubir } from "@/datos/subir";
 import { usePermiso } from "@/permisos";
 import { espacio } from "@/tema";
 import { detalleArchivo, errorArchivo as errorDelArchivo, textoPermitidos, tiposSelector } from "@/flujos/f4/archivos";
@@ -129,6 +131,8 @@ export default function Registro() {
   const [documento, setDocumento] = useState<IdDocumento | null>(null);
   const [cargando, setCargando] = useState(variante === "cargando");
   const [errorRed, setErrorRed] = useState(variante === "error-red");
+  /** Lo que respondió el servidor y no es de un solo campo. */
+  const [motivo, setMotivo] = useState<string | null>(null);
   const [existente, setExistente] = useState(variante === "cuenta-existente");
   const [nitRegistrado, setNitRegistrado] = useState(variante === "nit-registrado");
 
@@ -153,6 +157,7 @@ export default function Registro() {
   const irAlPaso = (n: PasoRegistro) => {
     setErrores({});
     setErrorRed(false);
+    setMotivo(null);
     setPaso(n);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
@@ -181,8 +186,9 @@ export default function Registro() {
     router.push("/alta/ingresar");
   };
 
+  // Nadie lee el archivo en el celular: la fecha de expedición solo sale en el ejemplo.
   const ponerCertificado = (a: ArchivoCargado) => {
-    setCertificado(a);
+    setCertificado(repo.origen === "ejemplo" ? { ...a, expedido: EXPEDICION.certificado } : a);
     setErrorArchivo(null);
     cambiar({ certificado: true });
   };
@@ -195,14 +201,13 @@ export default function Registro() {
       const a = r.assets[0];
       const error = errorDelArchivo("certificado_camara", a);
       if (error) return setErrorArchivo(error);
-      // La lectura del certificado (fecha de expedición) es simulada.
-      return ponerCertificado({ nombre: a.name, expedido: EXPEDICION.certificado, tamano: a.size, uri: a.uri });
+      return ponerCertificado({ nombre: a.name, tamano: a.size, uri: a.uri, tipo: a.mimeType });
     }
     if (o === "fotos") {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      return ponerCertificado({ nombre: a.fileName ?? "certificado.jpg", expedido: EXPEDICION.certificado, tamano: a.fileSize, uri: a.uri });
+      return ponerCertificado({ nombre: a.fileName ?? "certificado.jpg", tamano: a.fileSize, uri: a.uri, tipo: a.mimeType });
     }
     if (camara.estado !== "concedido") {
       router.push("/alta/verificacion/permiso?destino=certificado");
@@ -210,7 +215,7 @@ export default function Registro() {
     }
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
     if (r.canceled || !r.assets[0]) return;
-    ponerCertificado({ nombre: "certificado-camara.jpg", expedido: EXPEDICION.certificado, uri: r.assets[0].uri });
+    ponerCertificado({ nombre: "certificado-camara.jpg", uri: r.assets[0].uri, tipo: r.assets[0].mimeType });
   };
 
   /** Muestra los errores y sube al primero, en la pantalla donde esté. */
@@ -226,6 +231,7 @@ export default function Registro() {
 
   const continuar = async () => {
     setErrorRed(false);
+    setMotivo(null);
     const e = paso === 3 ? validarRegistro(f) : erroresDelPaso(f, paso);
     if (errorArchivo && juridica && paso !== 1) e.certificado = errorArchivo;
     if (mostrarErrores(e)) return;
@@ -243,11 +249,27 @@ export default function Registro() {
             representante: f.representante.trim(),
             cedulaRepresentante: f.cedulaRepresentante,
             ...(certificado ? { certificado: certificado.nombre } : {}),
+            ...(certificado?.uri ? { certificadoArchivo: await contenidoParaSubir({ uri: certificado.uri, nombre: certificado.nombre, tipo: certificado.tipo ?? null }) } : {}),
           }
         : { ...declaraciones, nombre: f.nombreCompleto.trim(), cedula: f.cedula };
-      const r = await repo.registrar({ tipoPersona: f.tipo as TipoPersona, contacto, medio: f.medio, persona });
+      const datos: DatosRegistro = { tipoPersona: f.tipo as TipoPersona, contacto, medio: f.medio, persona };
+      // Primero se revisan los datos: si algo no sirve se corrige aquí, sin gastar un código ni perder lo escrito.
+      const revision = await repo.revisarRegistro(datos);
+      if (!revision.puedeSeguir) {
+        const propios: Partial<Record<CampoRegistro, string>> = {};
+        for (const c of revision.campos) {
+          if (c.campo === "nit") propios.nit = c.mensaje;
+          else if (c.campo === "cedula") propios[juridica ? "cedulaRepresentante" : "cedula"] = c.mensaje;
+          else if (c.campo === "destino") propios.contacto = c.mensaje;
+          else setMotivo(c.mensaje);
+        }
+        mostrarErrores(propios);
+        return;
+      }
+      const r = await repo.registrar(datos);
       cambiarAlta({
         ingreso: null,
+        avisoRegistro: revision.aviso,
         registro: {
           medio: f.medio,
           contacto,
@@ -261,10 +283,10 @@ export default function Registro() {
       });
       router.push(`/alta/codigo?reenviar=${r.segundosParaReenviar}`);
     } catch (err) {
-      if (err instanceof ErrorRepositorio && err.codigo === "invalido") {
-        setExistente(true);
-        irAlPaso(1);
-      } else setErrorRed(true);
+      // Nunca se dice si el correo ya tiene cuenta: el mensaje es el del servidor.
+      const mensaje = mensajeServidor(err);
+      if (mensaje) setMotivo(mensaje);
+      else setErrorRed(true);
     } finally {
       setCargando(false);
     }
@@ -472,6 +494,7 @@ export default function Registro() {
         <>
           <TituloGrande>Revisa y acepta</TituloGrande>
           {errorRed ? <AvisoRed>No pudimos enviar el código. Tus datos siguen aquí.</AvisoRed> : null}
+          {motivo ? <ErrorLinea>{motivo}</ErrorLinea> : null}
           <Grupo>
             <Fila
               icono="mensajes"

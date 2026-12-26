@@ -30,7 +30,7 @@ def test_recorrido_completo_ganador_a_desembolso(cliente, db):
     # R16 · El rifador no puede coordinar antes de la verificación.
     r = a.proponer(cliente, esc)
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "COORDINACION_NO_DISPONIBLE"
-    assert "verifique al ganador" in r.json()["error"]["mensaje"]
+    assert "verifique a quien ganó" in r.json()["error"]["mensaje"]
     vista = cliente.get(f"/rifador/rifas/{rifa.codigo}/entrega", headers=esc.rifador.h).json()
     assert vista["ganador"]["nombre_completo"] is None and vista["puede_proponer"] is False
 

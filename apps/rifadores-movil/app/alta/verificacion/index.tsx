@@ -1,17 +1,19 @@
 /**
  * R3.0 · Verificación de identidad: resumen de los cuatro pasos. No se devuelve al código (ya se validó): volver y
- * «Más tarde» abren la hoja «¿Terminas después?». La verificación es simulada.
+ * «Más tarde» abren la hoja «¿Terminas después?». Al enviar, las fotos se suben al servidor.
  * `?variante=` pendiente (por defecto: lo que haya en el dispositivo) · listo · error-foto ·
  * enviando · error-envio · salir · natural
  */
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { BackHandler, Platform, View } from "react-native";
+import { mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { BarraPasos, Bloque, Boton, Enlace, Fila, Grupo, Hoja, Pantalla, Texto, TituloGrande, type NombreIcono } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
-import { AvisoRed, CajaEstado, HojaDocumento } from "@/flujos/f4/componentes";
+import { enviarIdentidad } from "@/flujos/f4/acciones";
+import { AvisoRed, CajaEstado, ErrorLinea, HojaDocumento } from "@/flujos/f4/componentes";
 import { cambiarAlta, useAlta, type EstadoPaso, type IdPaso } from "@/flujos/f4/estado";
 import { reiniciarPila } from "@/flujos/f4/navegar";
 import { usePerfilAlta } from "@/flujos/f4/perfil";
@@ -33,6 +35,7 @@ export default function ResumenVerificacion() {
   const { perfil } = usePerfilAlta();
   const [enviando, setEnviando] = useState(variante === "enviando");
   const [errorEnvio, setErrorEnvio] = useState(variante === "error-envio");
+  const [motivo, setMotivo] = useState<string | null>(null);
   const [salir, setSalir] = useState(variante === "salir");
   const [documento, setDocumento] = useState(false);
 
@@ -59,18 +62,15 @@ export default function ResumenVerificacion() {
 
   const enviar = async () => {
     setErrorEnvio(false);
+    setMotivo(null);
     setEnviando(true);
     try {
-      await repo.enviarIdentidad({
-        frente: alta.fotos.frente ?? "frente-local",
-        reverso: alta.fotos.reverso ?? "reverso-local",
-        selfie: alta.fotos.selfie ?? "selfie-local",
-        autorizaBiometricos: true,
-      });
+      await enviarIdentidad(repo);
       cambiarAlta({ verificacionAMedias: false, videollamada: false });
       reiniciarPila("/alta/estado");
-    } catch {
+    } catch (e) {
       setEnviando(false);
+      setMotivo(mensajeServidor(e));
       setErrorEnvio(true);
     }
   };
@@ -113,7 +113,7 @@ export default function ResumenVerificacion() {
       contenidoStyle={{ gap: 14 }}
     >
       <View style={{ marginBottom: espacio[1] }}>
-        <TituloGrande detalle={natural ? "Lo haces una sola vez. Tarda unos 3 minutos." : `${perfil.persona}, por ${perfil.titular}`}>
+        <TituloGrande detalle={natural ? "Lo haces una sola vez. Tarda unos 3 minutos." : [perfil.persona, perfil.titular && `por ${perfil.titular}`].filter(Boolean).join(", ")}>
           {natural ? "Verifica tu identidad" : "Verifica al\nrepresentante legal"}
         </TituloGrande>
       </View>
@@ -173,7 +173,7 @@ export default function ResumenVerificacion() {
         })}
       </Grupo>
 
-      {errorEnvio ? <AvisoRed>No pudimos enviar tus fotos. Revisa tu conexión.</AvisoRed> : null}
+      {errorEnvio ? motivo ? <ErrorLinea>{motivo}</ErrorLinea> : <AvisoRed>No pudimos enviar tus fotos. Revisa tu conexión.</AvisoRed> : null}
       <Texto nivel="pie" tono="secundario">
         Tus fotos viajan cifradas y solo se usan para verificarte.
       </Texto>

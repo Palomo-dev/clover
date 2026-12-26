@@ -170,7 +170,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
   revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
   registrar(datos: DatosRegistro): Promise<{ codigoEnviadoA: string; segundosParaReenviar: number }>;
-  verificarCodigo(codigo: string): Promise<{ valido: boolean }>;
+  /** Si no vale, `codigoApi` y `mensaje` dicen por qué (no coincide, venció, no hay ninguno) e `intentosRestantes` cuántos quedan. */
+  verificarCodigo(codigo: string): Promise<{ valido: boolean; codigoApi?: string; mensaje?: string; intentosRestantes?: number }>;
   reenviarCodigo(): Promise<{ segundosParaReenviar: number }>;
   enviarIdentidad(documentos: DocumentosIdentidad): Promise<Verificacion>;
   obtenerVerificacion(): Promise<Verificacion | null>;
