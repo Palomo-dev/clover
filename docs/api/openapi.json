@@ -5493,6 +5493,119 @@
         }
       }
     },
+    "/rifador/cuenta-bancaria/bancos": {
+      "get": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "Los bancos que se pueden elegir para recibir los pagos (R5)",
+        "operationId": "bancos_rifador_cuenta_bancaria_bancos_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Bancos Rifador Cuenta Bancaria Bancos Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/cuenta-bancaria": {
       "put": {
         "tags": [
@@ -9975,6 +10088,134 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/RifaDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rifador/rifas/{codigo}/compra-minima": {
+      "put": {
+        "tags": [
+          "Rifas · rifador"
+        ],
+        "summary": "Bajar o quitar la compra mínima con la rifa en venta: nunca sube",
+        "operationId": "compra_minima_rifador_rifas__codigo__compra_minima_put",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompraMinimaEntrada"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -85547,6 +85788,22 @@
         ],
         "title": "CompraAlRifador"
       },
+      "CompraMinimaEntrada": {
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Cantidad",
+            "description": "El mínimo nuevo, menor que el de ahora. 1: se quita"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cantidad"
+        ],
+        "title": "CompraMinimaEntrada",
+        "description": "Bajar la compra mínima con la rifa en venta."
+      },
       "CompraMinimaSalida": {
         "properties": {
           "cantidad": {
@@ -99788,7 +100045,7 @@
           "plazo_dias": {
             "type": "integer",
             "title": "Plazo Dias",
-            "description": "Días para entregarlo desde que lo reclaman"
+            "description": "Días para entregarlo desde que se verifica a quien ganó"
           }
         },
         "type": "object",

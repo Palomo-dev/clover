@@ -99,7 +99,7 @@ export interface PremioRifa {
   fotos?: string[];
   /** «Se entrega en 15 días hábiles». */
   entregaTexto?: string;
-  /** Días para entregarlo después del sorteo: 30, o 90 si es una vivienda. */
+  /** Días para entregarlo desde que Clover verifica a quien ganó: 30, o 90 si es una vivienda. */
   entregaDias?: number;
   tipo?: 'vivienda' | 'vehiculo' | 'articulo';
   /** Lo propio de cada tipo, listo para mostrar: «Área · 48 m²», «Color · Blanco». */

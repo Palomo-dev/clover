@@ -274,7 +274,12 @@ def test_si_cambia_un_texto_legal_sube_la_version():
             "terminos": "77342d6912b2c77c",
             "terminos-rifadores": "cface0a8d9b6638c",
             "politica-datos": "67568315df25ad98",
-        }
+        },
+        "2026-12-26": {
+            "terminos": "878b792cc8ae56ca",
+            "terminos-rifadores": "3fa32af23c9c35f0",
+            "politica-datos": "67568315df25ad98",
+        },
     }
     actuales = {f["clave"]: f["huella"][:16] for f in filas_base() if f["idioma"] == "es"}
     assert publicadas.get(legales.VERSION.isoformat()) == actuales, (
@@ -299,8 +304,8 @@ def test_queda_que_version_acepto_cada_persona(cliente, db):
     assert cliente.put("/usuarios/yo/datos", headers=h, json=DATOS).status_code == 200
     r = cliente.get("/usuarios/yo/textos-legales", headers=h).json()
     assert {(a["clave"], a["idioma"], a["version"]) for a in r["aceptados"]} == {
-        ("terminos", "en", "2026-12-01"),
-        ("politica-datos", "en", "2026-12-01"),
+        ("terminos", "en", legales.VERSION.isoformat()),
+        ("politica-datos", "en", legales.VERSION.isoformat()),
     }
     assert r["pendientes"] == [] and all(a["aceptado_en"] for a in r["aceptados"])
     # Repetir el paso no duplica ni cambia la fecha.

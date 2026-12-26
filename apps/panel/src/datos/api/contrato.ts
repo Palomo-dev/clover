@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 480 · Rutas: 570
+ * Esquemas: 481 · Rutas: 572
  */
 
 export interface AbrirConversacion {
@@ -841,6 +841,12 @@ export interface CompradorDelChat {
 export interface CompradorPanel {
   codigo: string;
   alias: string | null;
+}
+
+/** Bajar la compra mínima con la rifa en venta. */
+export interface CompraMinimaEntrada {
+  /** El mínimo nuevo, menor que el de ahora. 1: se quita */
+  cantidad: number;
 }
 
 /** La compra mínima y sus topes, con el texto listo para mostrar. */
@@ -3501,7 +3507,7 @@ export interface PremioPlan {
   chequeo: ReglaPremio[];
   /** Todas sus reglas cumplen o se aceptaron */
   cumple: boolean;
-  /** Días para entregarlo desde que lo reclaman */
+  /** Días para entregarlo desde que se verifica a quien ganó */
   plazo_dias: number;
 }
 
@@ -5246,6 +5252,7 @@ export interface Esquemas {
   CompraAlRifador: CompraAlRifador;
   CompradorDelChat: CompradorDelChat;
   CompradorPanel: CompradorPanel;
+  CompraMinimaEntrada: CompraMinimaEntrada;
   CompraMinimaSalida: CompraMinimaSalida;
   ComprasPersona: ComprasPersona;
   ComprobacionEntrada: ComprobacionEntrada;
@@ -5880,6 +5887,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /respaldos/{codigo}",
   "GET /respaldos/{codigo}/documento.pdf",
   "GET /rifador/cuenta-bancaria",
+  "GET /rifador/cuenta-bancaria/bancos",
   "GET /rifador/documentos",
   "GET /rifador/extracto",
   "GET /rifador/extracto.{formato}",
@@ -6249,6 +6257,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /rifador/cuenta-bancaria",
   "PUT /rifador/preguntas/{codigo}/respuesta",
   "PUT /rifador/regalos/{codigo}/fecha",
+  "PUT /rifador/rifas/{codigo}/compra-minima",
   "PUT /rifador/rifas/{codigo}/entrega/declaracion-ganador",
   "PUT /rifador/rifas/{codigo}/entrega/vivienda/{paso}",
   "PUT /rifador/rifas/{codigo}/gastos",

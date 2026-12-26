@@ -174,7 +174,7 @@ class PremioPlan(PremioBreve):
     puede_editar: bool
     chequeo: list[ReglaPremio]
     cumple: bool = Field(description="Todas sus reglas cumplen o se aceptaron")
-    plazo_dias: int = Field(description="Días para entregarlo desde que lo reclaman")
+    plazo_dias: int = Field(description="Días para entregarlo desde que se verifica a quien ganó")
 
 
 class GastoFila(BaseModel):

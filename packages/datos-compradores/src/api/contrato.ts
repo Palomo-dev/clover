@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 480 esquemas · 630 operaciones (603 «listo») · 0 rutas pendientes
+ * 481 esquemas · 632 operaciones (603 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -606,6 +606,12 @@ export interface CompraAlRifador {
   pagado: number;
   /** Fecha y hora ISO 8601. */
   primera_compra_en: string;
+}
+
+/** Bajar la compra mínima con la rifa en venta. */
+export interface CompraMinimaEntrada {
+  /** El mínimo nuevo, menor que el de ahora. 1: se quita. */
+  cantidad: number;
 }
 
 /** La compra mínima y sus topes, con el texto listo para mostrar. */
@@ -3374,7 +3380,7 @@ export interface PremioPlan {
   chequeo: ReglaPremio[];
   /** Todas sus reglas cumplen o se aceptaron. */
   cumple: boolean;
-  /** Días para entregarlo desde que lo reclaman. */
+  /** Días para entregarlo desde que se verifica a quien ganó. */
   plazo_dias: number;
 }
 
@@ -5824,6 +5830,16 @@ export interface Operaciones {
     cuerpo: never;
     salida: RecordatorioBanco;
   };
+  /** Los bancos que se pueden elegir para recibir los pagos (R5) · fuera_del_plan */
+  'GET /rifador/cuenta-bancaria/bancos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: string[];
+  };
   /** Mi cuenta bancaria activa, con el número enmascarado (R5) · R5 · listo */
   'GET /rifador/cuenta-bancaria': {
     ruta: never;
@@ -6287,6 +6303,18 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: never;
+    salida: RifaDetalle;
+  };
+  /** Bajar o quitar la compra mínima con la rifa en venta: nunca sube · fuera_del_plan */
+  'PUT /rifador/rifas/{codigo}/compra-minima': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CompraMinimaEntrada;
     salida: RifaDetalle;
   };
   /** Simulador de números y precio: regla del premio mínimo, pago previo y lo que te queda (R8) · R8 · listo */
@@ -13456,6 +13484,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/verificacion/videollamada': { metodo: 'POST', ruta: '/rifador/verificacion/videollamada', operacion: 'pedir_videollamada_rifador_verificacion_videollamada_post', estado: 'listo', exitos: [201], cuerpoRequerido: false },
   'POST /rifador/cuenta-bancaria/codigo': { metodo: 'POST', ruta: '/rifador/cuenta-bancaria/codigo', operacion: 'pedir_codigo_cuenta_rifador_cuenta_bancaria_codigo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /rifador/cuenta-bancaria/recordatorio': { metodo: 'POST', ruta: '/rifador/cuenta-bancaria/recordatorio', operacion: 'recordar_cuenta_rifador_cuenta_bancaria_recordatorio_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/cuenta-bancaria/bancos': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria/bancos', operacion: 'bancos_rifador_cuenta_bancaria_bancos_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/cuenta-bancaria': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria', operacion: 'ver_cuenta_rifador_cuenta_bancaria_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifador/cuenta-bancaria': { metodo: 'PUT', ruta: '/rifador/cuenta-bancaria', operacion: 'guardar_cuenta_rifador_cuenta_bancaria_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/inicio': { metodo: 'GET', ruta: '/rifador/inicio', operacion: 'inicio_rifador_inicio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -13492,6 +13521,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/rifas/{codigo}/envio': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/envio', operacion: 'envio_rifador_rifas__codigo__envio_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/reenvio': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/reenvio', operacion: 'reenvio_rifador_rifas__codigo__reenvio_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /rifador/rifas/{codigo}/publicacion': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/publicacion', operacion: 'publicacion_rifador_rifas__codigo__publicacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/rifas/{codigo}/compra-minima': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/compra-minima', operacion: 'compra_minima_rifador_rifas__codigo__compra_minima_put', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'POST /simulaciones': { metodo: 'POST', ruta: '/simulaciones', operacion: 'simulacion_simulaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/rifas': { metodo: 'GET', ruta: '/admin/rifas', operacion: 'cola_panel_admin_rifas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/tramites': { metodo: 'GET', ruta: '/admin/tramites', operacion: 'cola_tramites_admin_tramites_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

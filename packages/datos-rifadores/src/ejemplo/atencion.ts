@@ -142,6 +142,7 @@ export function crearAtencionEjemplo({ esperar, intentar, nuevoId, rifador, conv
       return esperar(undefined);
     },
 
+    leerFotoPerfil: () => Promise.reject(noEsta('esa foto', 'FOTO_NO_ENCONTRADA')),
     leerFotoGrupo: (id) =>
       intentar(() => {
         const f = fotos.get(id);

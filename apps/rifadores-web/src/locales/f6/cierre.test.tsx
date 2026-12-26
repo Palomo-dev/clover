@@ -107,8 +107,8 @@ describe('R15 · Sorteo con lotería', () => {
     expect(resultado.textContent).toContain('Lotería de Medellín');
     expect(resultado.textContent).toMatch(/Cuentan las 3 últimas cifras: 427\. Clover ya le avisó al ganador/);
     expect(screen.getByRole('link', { name: 'Coordinar la entrega' }).getAttribute('href')).toBe('/rifas/RF-00142/entrega');
-    // El plazo de entrega sale de reglas.plazoEntregaDias (30): 15/01/2027 + 30 días.
-    expect(screen.getByText('Entrega el premio antes del 14/02/2027, 30 días después del sorteo.')).toBeTruthy();
+    // El plazo de entrega sale de reglas.plazoEntregaDias (30).
+    expect(screen.getByText('Tienes 30 días para entregar el premio, desde que Clover verificó a quien ganó.')).toBeTruthy();
     // Nada del día del sorteo con número al azar.
     expect(screen.queryByText(/No tienes que registrar nada/)).toBeNull();
   });
@@ -401,7 +401,7 @@ describe('R16 · Entrega del premio', () => {
     ruta.query = 'estado=pendiente-vacia';
     montarCon({ ...crearRepositorioEjemplo(), obtenerReglas: async () => ({ ...REGLAS, plazoEntregaDias: 20 }) }, <EntregaPremio />);
     const form = await screen.findByRole('form', { name: 'Datos de la entrega' });
-    expect(form.textContent).toContain('Antes del 04/02/2027, 20 días después del sorteo.');
+    expect(form.textContent).toContain('Antes del 04/02/2027, 20 días desde que Clover verificó a quien ganó.');
     fireEvent.submit(form);
     for (const t of ['Elige la fecha.', 'Elige la hora.', 'Escribe el lugar.', 'Escribe quién entrega.', 'El teléfono tiene 10 números.']) expect(within(form).getByText(t)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText('Fecha'), { target: { value: '31/02/2027' } });

@@ -177,6 +177,15 @@ def problema_compra_minima(params: Parametros, precio: int | None, minima: int) 
     return f"La compra mínima llega hasta {maximo} boletos."
 
 
+def imei_valido(texto: str) -> bool:
+    """15 cifras y la última es de control (Luhn). Se puede escribir con espacios o guiones."""
+    cifras = texto.replace(" ", "").replace("-", "")
+    if len(cifras) != 15 or not (cifras.isascii() and cifras.isdigit()) or len(set(cifras)) == 1:
+        return False
+    dobles = (int(c) * (2 if i % 2 else 1) for i, c in enumerate(reversed(cifras)))
+    return sum(d - 9 if d > 9 else d for d in dobles) % 10 == 0
+
+
 def compra_minima_vigente(minima: int, disponibles: int) -> int:
     """Si quedan menos boletos que el mínimo, se venden sueltos."""
     return minima if disponibles >= minima else 1

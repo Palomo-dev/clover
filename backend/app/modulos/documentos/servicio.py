@@ -28,7 +28,7 @@ from app.modulos.documentos import armar
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
-from app.modulos.rifas import catalogo_publico
+from app.modulos.rifas import catalogo_publico, premios
 from app.modulos.rifas.modelos import PremioRifa, Rifa
 from app.modulos.sorteos.modelos import CapturaResultado, EstadoSorteo, ReporteVentas, ResultadoSorteo, Sorteo
 
@@ -429,6 +429,7 @@ def _de_entrega(
     assert b is not None and gana is not None
     cedula = (armar.documento if para == "ganador" else armar.terminado)(gana.tipo_documento, gana.numero_documento)
     entrega = e.quien_entrega or d.representante or d.rifador
+    es_rifador = premios.normalizar(entrega) == premios.normalizar(d.rifador)
     ficha = datos.Entrega(
         acta=acta.numero if acta else e.codigo,
         premio=f"{premio.nombre}. {premio.detalle}" if premio.detalle else premio.nombre,
@@ -436,7 +437,7 @@ def _de_entrega(
         recibe=b.titular_nombre,
         recibe_documento=cedula,
         entrega=entrega,
-        entrega_documento=d.identificacion if entrega == d.rifador else f"Documento: {armar.SIN_DATO.lower()}",
+        entrega_documento=d.identificacion if es_rifador else f"Documento: {armar.SIN_DATO.lower()}",
         cuando=acta.entregado_en if acta else None,
         lugar=acta.lugar if acta else "",
         boleto=armar.numero(db, r, b.numero),

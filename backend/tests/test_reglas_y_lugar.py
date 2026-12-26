@@ -170,6 +170,42 @@ def test_la_compra_minima_no_cambia_despues_de_enviar(cliente, db):
         assert r.status_code == 409 and _error(r)["codigo"] == "RIFA_NO_EDITABLE"
 
 
+def test_con_la_rifa_en_venta_el_minimo_solo_baja(cliente, db):
+    rifador, token = crear_rifador(db)
+    h = cabeceras(token)
+    rifa = crear_rifa(db, rifador, estado="en_venta", precio=2_000, valor_premio=1_000_000, compra_minima=5)
+    url = f"/rifador/rifas/{rifa.codigo}/compra-minima"
+    for igual_o_mas in (5, 6):
+        r = cliente.put(url, headers=h, json={"cantidad": igual_o_mas})
+        assert r.status_code == 422 and _error(r)["codigo"] == "COMPRA_MINIMA_SOLO_BAJA"
+    assert cliente.put(url, headers=h, json={"cantidad": 0}).status_code == 422
+    r = cliente.put(url, headers=h, json={"cantidad": 2})
+    assert r.status_code == 200 and r.json()["numeros"]["compra_minima"] == 2, r.text
+    assert cliente.get(f"/rifas/{rifa.codigo}/numeros").json()["compra_minima_vigente"] == 2
+    r = cliente.put(url, headers=h, json={"cantidad": 1})
+    assert r.json()["numeros"]["compra_minima_detalle"]["texto"] == "Sin compra mínima"
+    _, ajeno = crear_rifador(db, "Otra Empresa S.A.S.")
+    assert cliente.put(url, headers=cabeceras(ajeno), json={"cantidad": 1}).status_code == 404
+    guardada = crear_rifa(db, rifador, estado="en_revision", precio=2_000, valor_premio=1_000_000, compra_minima=5)
+    r = cliente.put(f"/rifador/rifas/{guardada.codigo}/compra-minima", headers=h, json={"cantidad": 2})
+    assert r.status_code == 409 and _error(r)["codigo"] == "COMPRA_MINIMA_SIN_VENTA"
+
+
+@pytest.mark.parametrize(
+    ("imei", "sirve"),
+    [
+        ("356789104512346", True),
+        ("35 678910 451234-6", True),
+        ("356789104512345", False),  # la última cifra no cuadra
+        ("35678910451234", False),
+        ("000000000000000", False),
+        ("35678910451234A", False),
+    ],
+)
+def test_imei(imei, sirve):
+    assert reglas.imei_valido(imei) is sirve
+
+
 def test_comprar_menos_del_minimo_no_se_puede(cliente, db):
     rifador, _ = crear_rifador(db)
     rifa = crear_rifa(db, rifador, precio=2_000, valor_premio=1_000_000, compra_minima=5)

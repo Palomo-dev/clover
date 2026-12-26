@@ -14,6 +14,7 @@ from app.core.db import nueva_sesion
 from app.modulos.acceso.modelos import CodigoAcceso, MensajeSimulado, Rol, Usuario, UsuarioRol
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.avisos.modelos import Aviso
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifadores import recordatorio_banco
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, VideollamadaIdentidad
 from tests.fabricas import (
@@ -576,3 +577,12 @@ def test_confirmar_cuentas_tiene_permiso_propio(cliente, db, por_confirmar):
     assert r.status_code == 403
     db.expire_all()
     assert db.get(CuentaBancaria, cuenta_id).confirmada is False
+
+
+def test_la_lista_de_bancos_sale_de_los_parametros(cliente, db):
+    _, token = crear_rifador(db)
+    ruta = "/rifador/cuenta-bancaria/bancos"
+    assert cliente.get(ruta).status_code == 401
+    db.get(Parametro, "cuenta_bancos").valor = ["Zeta Ejemplo", "Ábaco Ejemplo", "banco Ejemplo"]
+    db.commit()
+    assert cliente.get(ruta, headers=cabeceras(token)).json() == ["Ábaco Ejemplo", "banco Ejemplo", "Zeta Ejemplo"]

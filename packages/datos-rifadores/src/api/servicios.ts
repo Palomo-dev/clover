@@ -56,6 +56,7 @@ export const OPERACIONES_SERVICIOS = [
   'guardarPreferenciasAvisos',
   'ajustarConversacion',
   'leerFotoMensaje',
+  'leerFotoPerfil',
   'leerFotoGrupo',
   'listarArchivadas',
   'obtenerFichaComprador',

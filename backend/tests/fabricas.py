@@ -396,7 +396,7 @@ CELULAR = {
     "nombre": "iPhone 17",
     "categoria": "Celulares",
     "valor": 4_100_000,
-    "serial": {"imei": "356789104512345"},
+    "serial": {"imei": "356789104512346"},
 }
 CARRO = {
     "nombre": "Renault Kwid 2027",

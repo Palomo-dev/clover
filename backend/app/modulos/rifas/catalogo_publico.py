@@ -349,13 +349,14 @@ def _texto_plazos(db: Session, params: Any, rifa: Rifa) -> str:
     if rifa.es_combo:
         lista = premios.de_rifa(db, rifa.id)
         return (
-            f"Tienes {plazo} desde el sorteo para reclamarlos. Cada premio tiene su plazo desde que los reclamas: "
+            f"Tienes {plazo} desde el sorteo para reclamarlos. Cada premio tiene su plazo desde que verificamos "
+            f"tu identidad: "
             f"{premios.texto_entrega(db, lista)}"
         )
     dias = catalogo.dias_de_entrega(db, rifa.categoria)
     return (
-        f"Tienes {plazo} desde el sorteo para reclamarlo. Desde que lo reclamas, el rifador tiene {dias} días para "
-        "entregarlo."
+        f"Tienes {plazo} desde el sorteo para reclamarlo. Desde que verificamos tu identidad, "
+        f"el rifador tiene {dias} días para entregarlo."
     )
 
 

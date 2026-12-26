@@ -622,6 +622,7 @@ Además, implementados fuera del plan:
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
+- `GET /rifador/cuenta-bancaria/bancos`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/cuentas-bancarias/{cuenta_id}/decision`
 - `POST /admin/rifas/{codigo}/asignacion`
@@ -637,6 +638,7 @@ Además, implementados fuera del plan:
 - `POST /rifador/rifas/{codigo}/envio`
 - `POST /rifador/rifas/{codigo}/premios`
 - `POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias`
+- `PUT /rifador/rifas/{codigo}/compra-minima`
 - `PUT /rifador/rifas/{codigo}/gastos`
 - `PUT /rifador/rifas/{codigo}/modo-premio`
 - `PUT /rifador/rifas/{codigo}/premios/orden`

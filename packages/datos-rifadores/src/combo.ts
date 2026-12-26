@@ -44,7 +44,7 @@ export function tonoPremio(p: Nombrable): 'menta' | 'pino' | 'tinta' | 'trebol' 
   return 'menta';
 }
 
-/** Días para entregarlo desde el sorteo. */
+/** Días para entregarlo desde que Clover verifica a quien ganó. */
 export const plazoDe = (p: Pick<PremioCombo, 'tipo' | 'plazoDias'>) => p.plazoDias ?? (p.tipo === 'vivienda' ? 90 : 30);
 /** «30 y 90 días». */
 export const plazosDe = (premios: readonly PremioCombo[]) => `${unir([...new Set(premios.map(plazoDe))].sort((a, b) => a - b).map(String))} días`;

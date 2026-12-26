@@ -89,7 +89,7 @@ export interface ReglasRifa {
   reservaMinutos?: number;
   /** Plazo del ganador para reclamar el premio (A-02: un año). En meses si la API lo da así; si no, en días. */
   plazoReclamoPremio?: { meses?: number; dias?: number; origen: OrigenParametro };
-  /** Plazo del rifador para entregar el premio, en días desde el sorteo. */
+  /** Plazo del rifador para entregar el premio, en días desde que Clover verifica a quien ganó. */
   plazoEntregaDias?: number;
   /** Días hábiles para subir la declaración jurada después del acta (A-19: 5). */
   plazoDeclaracionDiasHabiles?: number;

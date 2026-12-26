@@ -161,7 +161,7 @@ def test_un_combo_de_principio_a_fin_en_verificada(cliente, db, h, andrea) -> No
     assert publica["es_combo"] and publica["valor_premio"] == 10_200_000
     assert all(x["revisado"] and x["papeles_revisados"] for x in publica["premios"])
     texto = cliente.get(f"/rifas/{codigo}").text
-    for privado in ("NEV4001122", "356789104512345", "FE-1"):
+    for privado in ("NEV4001122", "356789104512346", "FE-1"):
         assert privado not in texto, "un serial o una factura no salen al público"
     db.expire_all()
     estados = db.scalars(
@@ -424,7 +424,9 @@ def test_quien_puede_tocar_los_premios(cliente, db, h, andrea) -> None:
         ):
             assert r.status_code in (401, 403, 404), r.text
     # Un premio de otra rifa no se alcanza desde la propia.
-    otra, _ = armar(cliente, ajeno, [con(TELEVISOR, serial={"serial": "ZX99"}), con(CELULAR, serial={"imei": "77112"})])
+    otra, _ = armar(
+        cliente, ajeno, [con(TELEVISOR, serial={"serial": "ZX99"}), con(CELULAR, serial={"imei": "990000000077117"})]
+    )
     error(cliente.delete(f"/rifador/rifas/{otra}/premios/{ids[0]}", headers=ajeno), 404, "PREMIO_NO_ENCONTRADO")
     error(cliente.delete(f"{url}/premios/no-es-un-id", headers=h), 404, "PREMIO_NO_ENCONTRADO")
     bien(enviar(cliente, h, codigo))
@@ -600,11 +602,20 @@ def test_agregar_a_la_vez_no_pasa_de_cinco(cliente, app, db, h) -> None:
 
 
 @verificada
+def test_un_imei_mal_escrito_no_entra(cliente, h) -> None:
+    codigo, ids = armar(cliente, h, [NEVERA, CELULAR])
+    papel = next(p for p in papeles_de(CELULAR) if p["tipo"] == "serial")
+    url = f"/rifador/rifas/{codigo}/premios/{ids[1]}/evidencias"
+    malo = {**papel, "datos": {"imei": "356789104512345"}}
+    error(cliente.post(url, headers=h, json=malo), 422, "IMEI_INVALIDO")
+
+
+@verificada
 def test_dos_rifas_con_el_mismo_serial_enviadas_a_la_vez(cliente, app, db) -> None:
     casos = []
-    for i in range(2):
+    for imei in ("356789104512353", "356789104512361"):
         h = cabeceras(f.crear_rifador(db)[1])
-        codigo, _ = armar(cliente, h, [NEVERA, con(CELULAR, serial={"imei": f"35678910451{i}"})])
+        codigo, _ = armar(cliente, h, [NEVERA, con(CELULAR, serial={"imei": imei})])
         casos.append((h, codigo))
     rs = _a_la_vez(app, [lambda c, h=h, codigo=codigo: enviar(c, h, codigo) for h, codigo in casos])
     assert sorted(r.status_code for r in rs) == [200, 422], [r.text for r in rs]

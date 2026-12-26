@@ -42,7 +42,7 @@ import { ENTREGA_ESCENA, HORA_ESCENA, RESULTADO_ESCENA } from './datos-locales';
 import { bajarPdf } from './pdf';
 import { descargar } from '@/datos/descargas';
 import { ahoraEnColombia, Acciones, CargandoRifa, Datos, diaDe, ErrorRifa, fechaYHora, Fila, Filas, LineaPasos, MarcoRifa, plural } from './piezas-sorteo';
-import { diasEntre, quienResponde } from './entrega-combo';
+import { quienResponde } from './entrega-combo';
 import { EntregaVivienda, ListaEntregas, pasoVivienda } from './entrega-combo-paginas';
 import { fechaDeTexto, normalizarFecha } from './fecha-texto';
 import { horaDeTexto, normalizarHora } from './proponer-fecha';
@@ -355,7 +355,8 @@ function Pantalla({
   const conEscena = escena && !ge;
   const ciudad = ge?.ciudad || g?.ciudad || 'Ciudad por confirmar';
   const vence = (premio?.vence ?? (escena ? undefined : d.entrega.vence))?.slice(0, 10);
-  const dias = vence ? diasEntre(rifa.fechaSorteo, vence) : reglas.plazoEntregaDias;
+  // El plazo corre desde que Clover verifica a quien ganó, no desde el sorteo.
+  const dias = reglas.plazoEntregaDias;
   const limitePlan = vence ?? (dias !== undefined ? sumarDias(rifa.fechaSorteo, dias) : undefined);
   // Con el plazo vencido todavía se puede entregar: el servidor recibe una fecha cercana y ahí ya no hay tope que mostrar.
   const vencio = !escena && limitePlan && dia > limitePlan ? limitePlan : undefined;
@@ -454,7 +455,7 @@ function Pantalla({
     <section aria-label="Lo que sigue">
       <h2 className="rw-h2">Lo que sigue</h2>
       <Filas>
-        {limite && dias !== undefined ? <Fila icono="reloj" titulo={`Tienes hasta el ${formatearFecha(limite)}`} detalle={`${plural(dias, 'día', 'días')} después del sorteo`} /> : null}
+        {limite && dias !== undefined ? <Fila icono="reloj" titulo={`Tienes hasta el ${formatearFecha(limite)}`} detalle={`${plural(dias, 'día', 'días')} desde que Clover verificó a quien ganó`} /> : null}
         {vencio && etapa !== 'registrada' ? <Fila icono="alerta" titulo={`Tenías hasta el ${formatearFecha(vencio)}`} detalle="Entrégalo cuanto antes" /> : null}
         <Fila icono="candado" titulo="La plata sigue guardada" detalle={combo ? `Sale cuando estén los ${combo.total}` : 'Se libera cuando Clover valide el acta'} {...(etapa === 'registrada' ? { href: `/rifas/${encodeURIComponent(rifa.id)}/liquidacion` } : {})} />
       </Filas>
@@ -826,7 +827,7 @@ function Propuesta({
             </div>
             {limite && dias !== undefined ? (
               <p className="rw-form__ayuda">
-                {incluido ? 'Hasta el' : 'Antes del'} {formatearFecha(limite)}, {plural(dias, 'día', 'días')} después del sorteo.
+                {incluido ? 'Hasta el' : 'Antes del'} {formatearFecha(limite)}, {plural(dias, 'día', 'días')} desde que Clover verificó a quien ganó.
               </p>
             ) : null}
           </div>

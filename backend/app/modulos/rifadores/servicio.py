@@ -828,6 +828,11 @@ class _CuentaValida:
         return huella_con_secreto(f"{self.huella_numero}:{self.tipo}", obtener_settings().secreto_app)
 
 
+def bancos(db: Session) -> list[str]:
+    """La lista para elegir el banco, por orden alfabético. La cambia el equipo desde los parámetros."""
+    return sorted(catalogo.parametro(db, "cuenta_bancos", []), key=_comparable)
+
+
 def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos: dict[str, Any]) -> _CuentaValida:
     juridica = perfil.tipo_persona == TipoPersona.JURIDICA
     banco = re.sub(r"\s+", " ", datos.get("banco") or "").strip()

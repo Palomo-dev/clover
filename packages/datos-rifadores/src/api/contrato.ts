@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 570 rutas · 480 esquemas
+// Clover API 0.1.0 · 572 rutas · 481 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -647,6 +647,12 @@ export interface CompradorDelChat {
 export interface CompradorPanel {
   codigo: string;
   alias: string | null;
+}
+
+/** Bajar la compra mínima con la rifa en venta. */
+export interface CompraMinimaEntrada {
+  /** El mínimo nuevo, menor que el de ahora. 1: se quita */
+  cantidad: number;
 }
 
 /** La compra mínima y sus topes, con el texto listo para mostrar. */
@@ -3410,7 +3416,7 @@ export interface PremioPlan {
   chequeo: ReglaPremio[];
   /** Todas sus reglas cumplen o se aceptaron */
   cumple: boolean;
-  /** Días para entregarlo desde que lo reclaman */
+  /** Días para entregarlo desde que se verifica a quien ganó */
   plazo_dias: number;
 }
 
@@ -5132,6 +5138,7 @@ export const RUTAS = {
   "POST /rifador/verificacion/videollamada": "EstadoVerificacionRespuesta",
   "POST /rifador/cuenta-bancaria/codigo": "CodigoCuentaEnviado",
   "POST /rifador/cuenta-bancaria/recordatorio": "RecordatorioBanco",
+  "GET /rifador/cuenta-bancaria/bancos": "string[]",
   "PUT /rifador/cuenta-bancaria": "CuentaBancariaRespuesta",
   "GET /rifador/cuenta-bancaria": "CuentaBancariaRespuesta",
   "GET /rifador/inicio": "InicioRespuesta",
@@ -5168,6 +5175,7 @@ export const RUTAS = {
   "POST /rifador/rifas/{codigo}/envio": "RifaDetalle",
   "POST /rifador/rifas/{codigo}/reenvio": "RifaDetalle",
   "POST /rifador/rifas/{codigo}/publicacion": "RifaDetalle",
+  "PUT /rifador/rifas/{codigo}/compra-minima": "RifaDetalle",
   "POST /simulaciones": "SimulacionSalida",
   "GET /admin/rifas": "Pagina_RifaPanelFila_",
   "GET /admin/tramites": "Pagina_FilaTramite_",

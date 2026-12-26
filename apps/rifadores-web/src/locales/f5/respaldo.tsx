@@ -141,7 +141,7 @@ export function LadoRespaldo({ respaldo: r, alVerCompromiso }: { respaldo: Respa
       <section>
         <h2>Cuándo se usa</h2>
         <ul className="rw-c-tarjeta rw-r-lista">
-          <Fila icono="reloj" titulo={`Si pasan ${r.diasEntrega} días sin entrega`} detalle="Contados desde el sorteo" />
+          <Fila icono="reloj" titulo={`Si pasan ${r.diasEntrega} días sin entrega`} detalle="Contados desde que Clover verifica a quien ganó" />
           <Fila icono="premio" titulo="Quien ganó recibe el mismo premio" detalle="O uno equivalente, de igual valor" />
         </ul>
       </section>

@@ -96,6 +96,10 @@ export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subi
       await conSesion(`${rutaRifa(rifaId)}/canal/novedades/${encodeURIComponent(novedadId)}`, { method: 'DELETE' });
     },
 
+    leerFotoPerfil: async () => {
+      const { codigo } = await conSesion<{ codigo: string }>('/usuarios/yo');
+      return (await protegida(() => pedirCrudo(`/perfiles/${encodeURIComponent(codigo)}/foto`, { headers: { Accept: 'image/*' } }))).blob();
+    },
     leerFotoGrupo: async (id) => (await protegida(() => pedirCrudo(`${grupo(id)}/foto`, { headers: { Accept: 'image/*' } }))).blob(),
     listarMiembrosGrupo: async (id, q) => {
       const r = await conSesion<{ items: (PersonaApi & { rol: MiembroGrupo['rol']; es_yo: boolean; puedo_quitar: boolean })[] }>(conBusqueda(`${grupo(id)}/miembros`, q));

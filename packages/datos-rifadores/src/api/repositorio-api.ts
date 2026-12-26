@@ -111,6 +111,7 @@ export const OPERACIONES_API = [
   'cerrarSesion',
   'obtenerReglas',
   'obtenerCategorias',
+  'listarBancos',
   'subirArchivo',
   'registrar',
   'verificarCodigo',
@@ -131,6 +132,7 @@ export const OPERACIONES_API = [
   'obtenerRifa',
   'corregirRifa',
   'publicarRifa',
+  'bajarCompraMinima',
   'obtenerVentas',
   'listarVentasRecientes',
   'obtenerMapa',
@@ -1344,6 +1346,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       categoriasCache.catch(() => (categoriasCache = null));
       return categoriasCache;
     },
+    listarBancos: () => conSesion<string[]>('/rifador/cuenta-bancaria/bancos'),
     subirArchivo: (proposito, archivo, nombre) => subir(proposito, archivo, nombre),
 
     // ---- Alta
@@ -1626,8 +1629,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       return (await pedir<C.Pagina_MunicipioSalida_>(`/municipios?${q}`)).items.map(municipioDesdeApi);
     },
     listarDepartamentos: async () => (await pedir<C.DepartamentoSalida[]>('/municipios/departamentos')).map(departamentoDesdeApi),
-    // El servidor congela el mínimo al enviar la rifa: no hay ruta para bajarlo en venta.
-    bajarCompraMinima: noDisponible('Todavía no puedes cambiar el mínimo de una rifa en venta.'),
+    bajarCompraMinima: async (id, cantidad) => {
+      await conSesion(`${rutaRifa(id)}/compra-minima`, { method: 'PUT', json: { cantidad } });
+      return rifa(id);
+    },
 
     // ---- Combos
     cambiarModoPremio: (id, esCombo) => cambiarPlan(id, `/modo-premio`, 'PUT', { es_combo: esCombo }),

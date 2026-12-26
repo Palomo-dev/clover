@@ -59,7 +59,7 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Prizes and delivery",
-                    "The organizer delivers the prize within 30 days at most, with a signed record. You have one year "
+                    "The organizer delivers the prize within 30 days of Clover verifying the winner, with a signed record. You have one year "
                     "from the draw to claim it. Prizes are subject to the occasional gains tax. Nobody may ask you for "
                     "money to deliver a prize.",
                 ),
@@ -140,7 +140,7 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Delivery",
-                    "You have 30 days to deliver the prize, with a record, photos and signatures. Any expenses you "
+                    "You have 30 days from when Clover verifies the winner to deliver the prize, with a record, photos and signatures. Any expenses you "
                     "advertised as included are on you.",
                 ),
                 (
@@ -275,7 +275,7 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Prêmios e entregas",
-                    "O organizador entrega o prêmio em no máximo 30 dias, com ata e assinaturas. Você tem um ano desde o "
+                    "O organizador entrega o prêmio em no máximo 30 dias depois que a Clover verifica quem ganhou, com ata e assinaturas. Você tem um ano desde o "
                     "sorteio para resgatá-lo. Os prêmios pagam o imposto de ganho ocasional. Ninguém pode pedir dinheiro "
                     "para entregar um prêmio a você.",
                 ),
@@ -356,7 +356,7 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Entrega",
-                    "Você tem 30 dias para entregar o prêmio, com ata, fotos e assinaturas. Os gastos que você anunciou "
+                    "Você tem 30 dias para entregar o prêmio depois que a Clover verifica quem ganhou, com ata, fotos e assinaturas. Os gastos que você anunciou "
                     "como incluídos ficam por sua conta.",
                 ),
                 (

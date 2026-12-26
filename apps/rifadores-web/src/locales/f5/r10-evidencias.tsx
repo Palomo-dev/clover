@@ -226,7 +226,7 @@ function R10Asistente({ variante }: { variante: string }) {
       evidencias: x.evidencias.map((e) => {
         if (e.id !== id) return e;
         if (!referencia || (id === 'serial' && !serialCompleto(s))) return { ...e, archivo: undefined, estado: 'Pendiente' as const };
-        return { ...e, archivo: referencia, estado: 'Cargada' as const, ...(id === 'serial' ? { datos: esMoto ? { vin: s.numero, numero_motor: s.motor.trim() } : { serial: s.numero.trim() } } : {}) };
+        return { ...e, archivo: referencia, estado: 'Cargada' as const, ...(id === 'serial' ? { datos: esMoto ? { vin: s.numero, numero_motor: s.motor.trim() } : { [categoria === 'Celulares' ? 'imei' : 'serial']: s.numero.trim() } } : {}) };
       }),
     }));
 

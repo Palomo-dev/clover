@@ -118,6 +118,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `COMPRA_ANULADA` | Los boletos de esta compra se anularon: ya no tiene comprobante de compra. | documentos |  |
 | `COMPRA_MINIMA` | En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago)}).  | boletos | en, pt |
 | `COMPRA_MINIMA_INVALIDA` |  | rifas |  |
+| `COMPRA_MINIMA_SIN_VENTA` | La compra mínima se baja mientras la rifa está en venta. | rifas |  |
+| `COMPRA_MINIMA_SOLO_BAJA` | Con la rifa en venta, el mínimo solo puede bajar. | rifas |  |
 | `COMPRA_NO_POR_APROBAR` | Esta compra ya no espera la segunda aprobación. | respaldo |  |
 | `COMPRA_SIN_BOLETOS` | Este pago todavía no tiene boletos. | documentos |  |
 | `COMPROBACIONES_INCOMPLETAS` | Confirma cada comprobación del rifador y del premio antes de aprobar. | rifas |  |
@@ -315,6 +317,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `HORA_PASADA` | Elige una hora que todavía no haya pasado. | rifadores |  |
 | `IDIOMA_NO_DISPONIBLE` | Elige un idioma de la lista: español, inglés o portugués. | internacional | en, pt |
 | `ID_CLIENTE_REPETIDO` | Ese identificador ya se usó en otra conversación. | social_mensajes |  |
+| `IMEI_INVALIDO` | Ese IMEI no es válido. Son 15 números: marca *#06# en el celular y cópialo. | rifas |  |
 | `INFORMACION_LIMITE` | Ya agregaste información {maximo} veces. Con eso resolvemos tu caso. | regalos |  |
 | `INFORMACION_REQUERIDA` | Escribe algo o agrega una foto. | regalos |  |
 | `INGRESO_CON_CONTRASENA` | Al panel se entra con usuario, contraseña y código. Usa la pantalla de ingreso del panel. | acceso |  |

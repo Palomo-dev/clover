@@ -24,7 +24,7 @@ from tests.fabricas import APARTAMENTO, CARRO, CELULAR, NEVERA, TELEVISOR
 SERIAL = {
     NEVERA["nombre"]: "NEV4001122",
     TELEVISOR["nombre"]: "TV65889911",
-    CELULAR["nombre"]: "356789104512345",
+    CELULAR["nombre"]: "356789104512346",
     CARRO["nombre"]: "93YRBB00XTJ123456",
 }
 

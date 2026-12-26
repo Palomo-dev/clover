@@ -135,6 +135,12 @@ class EnvioEntrada(BaseModel):
     acepta_reglamento: bool
 
 
+class CompraMinimaEntrada(BaseModel):
+    """Bajar la compra mínima con la rifa en venta."""
+
+    cantidad: int = Field(ge=1, description="El mínimo nuevo, menor que el de ahora. 1: se quita")
+
+
 class DecisionEntrada(BaseModel):
     """A4 · Aprobar, devolver o rechazar. El motivo es obligatorio al devolver o rechazar.
 

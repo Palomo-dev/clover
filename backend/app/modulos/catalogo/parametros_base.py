@@ -434,6 +434,14 @@ PARAMETROS_BASE.extend(
             "descripcion": "Máximo de códigos para autorizar la cuenta bancaria que se pueden pedir en 24 horas.",
         },
         {
+            "clave": "cuenta_bancos",
+            "valor": ["Banco Ejemplo", "Banco de Ejemplo Dos", "Cooperativa de Ejemplo"],
+            "unidad": "bancos",
+            "fuente": SUPUESTO,
+            "referencia": "Nombres de muestra: se reemplazan por la lista real antes de abrir",
+            "descripcion": "Bancos que un rifador puede elegir para recibir sus pagos.",
+        },
+        {
             "clave": "banco_recordatorio_dias",
             "valor": 3,
             "unidad": "días",

@@ -371,7 +371,7 @@ describe('repositorio de la API (respuestas grabadas)', () => {
 
   it('lo que la API aún no trae avisa que no está; nunca sale un dato del ejemplo', async () => {
     const { repo } = nuevo();
-    expect(operacionesSinRuta(repo)).toEqual(['bajarCompraMinima', 'registrarEntrega', 'avisarSorteoAleatorio']);
+    expect(operacionesSinRuta(repo)).toEqual(['registrarEntrega', 'avisarSorteoAleatorio']);
     await expect(repo.avisarSorteoAleatorio()).rejects.toMatchObject({ codigo: 'no-disponible' });
     await expect(repo.registrarEntrega('RF-00142', { fecha: '2027-01-20', lugar: 'Cali', acta: 'acta.pdf', declaracion: 'declaracion.pdf' })).rejects.toMatchObject({ codigo: 'no-disponible' });
     // La API de mentira no tiene estas rutas: tiene que llegar el error, no la lista del ejemplo.

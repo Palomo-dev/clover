@@ -1483,6 +1483,11 @@ def validar_datos_evidencia(tipo: str, datos: dict[str, Any], perfil: PerfilRifa
             raise ErrorClover("FALTA_SERIAL", "Escribe el número de serie del premio.", 422)
         if vin and len(vin) != 17:
             raise ErrorClover("VIN_INVALIDO", f"El número de chasis tiene 17 caracteres. Llevas {len(vin)}.", 422)
+        imei = str(datos.get("imei") or "").strip()
+        if imei and not reglas.imei_valido(imei):
+            raise ErrorClover(
+                "IMEI_INVALIDO", "Ese IMEI no es válido. Son 15 números: marca *#06# en el celular y cópialo.", 422
+            )
 
 
 def agregar_evidencia(db: Session, rifa: Rifa, tipo: str, archivo_ref: str, datos: dict[str, Any]) -> EvidenciaRifa:
@@ -1950,6 +1955,21 @@ def publicar(db: Session, rifa: Rifa, actor: Usuario) -> Rifa:
     rifa.publicada_en = ahora
     ciclo.cambiar_estado(db, rifa, E.EN_VENTA, actor, "Publicada por el rifador")
     respaldos.activar(db, rifa, actor)
+    db.commit()
+    return rifa
+
+
+def bajar_compra_minima(db: Session, rifa: Rifa, cantidad: int, actor: Usuario) -> Rifa:
+    """Con la rifa en venta el mínimo solo baja (1 lo quita): nunca sube, ya hay gente que compró así."""
+    if rifa.estado != E.EN_VENTA or (rifa.cierre_ventas_en and rifa.cierre_ventas_en <= reloj.ahora()):
+        raise Conflicto("COMPRA_MINIMA_SIN_VENTA", "La compra mínima se baja mientras la rifa está en venta.")
+    antes = rifa.compra_minima
+    if cantidad >= antes:
+        raise ErrorClover("COMPRA_MINIMA_SOLO_BAJA", "Con la rifa en venta, el mínimo solo puede bajar.", 422)
+    rifa.compra_minima = cantidad
+    tocar(rifa)
+    cambio = {"antes": antes, "ahora": cantidad}
+    auditoria.registrar(db, "rifa.compra_minima_bajada", "rifa", rifa.codigo, actor, cambio)
     db.commit()
     return rifa
 

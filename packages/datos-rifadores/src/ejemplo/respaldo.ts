@@ -88,7 +88,7 @@ export function crearRespaldosEjemplo(rifador: string): RespaldosEjemplo {
       cubreHasta: rifa.premio.valor,
       diasEntrega: 30,
       compromiso: {
-        texto: `${rifador} se obliga a entregar ${rifa.premio.nombre} de la rifa ${rifa.id} en máximo 30 días después del sorteo. Si no lo hace, autoriza a Clover S.A.S. a comprarlo, hasta ${formatearPesos(rifa.premio.valor)}, con la plata de las ventas y a cobrarle la diferencia, si la hay.`,
+        texto: `${rifador} se obliga a entregar ${rifa.premio.nombre} de la rifa ${rifa.id} en máximo 30 días desde que Clover verifique a quien ganó. Si no lo hace, autoriza a Clover S.A.S. a comprarlo, hasta ${formatearPesos(rifa.premio.valor)}, con la plata de las ventas y a cobrarle la diferencia, si la hay.`,
         ...(firmado ? { firmado, firmante: rifador } : {}),
       },
       puedeFirmar: !firmado && !superado,

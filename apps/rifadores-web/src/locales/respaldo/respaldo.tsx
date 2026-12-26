@@ -209,7 +209,7 @@ function DeDondeSale({ rifa, respaldo, alVer }: { rifa: Rifa; respaldo: Respaldo
         </ul>
         <h2 className="rw-g-t2 rw-g-t2--aire">Cuándo se usa</h2>
         <ul className="rw-g-filas">
-          <Fila icono="reloj" titulo={`Si pasan ${respaldo.certificado?.diasEntrega ?? 30} días sin entrega`} apoyo="Contados desde el sorteo" />
+          <Fila icono="reloj" titulo={`Si pasan ${respaldo.certificado?.diasEntrega ?? 30} días sin entrega`} apoyo="Contados desde que Clover verifica a quien ganó" />
           <Fila icono="regalo" titulo="Quien ganó recibe el mismo premio" apoyo="O uno equivalente, de igual valor" />
         </ul>
       </section>

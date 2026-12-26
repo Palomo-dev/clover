@@ -37,8 +37,7 @@ export function MinimaPanel({ rifa, disponibles, vista, alAvisar, alCambiar }: {
   // Con menos boletos que el mínimo, los últimos se venden sueltos.
   if (cantidad > 1 && disponibles > 0 && disponibles < cantidad)
     return <FilaMinima cantidad={1} precio={rifa.precio} titulo="Se venden sueltos" detalle={`${disponibles === 1 ? 'Queda 1' : `Quedan ${formatearCantidad(disponibles)}`}, menos que tu mínimo de ${formatearCantidad(cantidad)}`} />;
-  // La API todavía no deja bajarlo con la rifa en venta: la fila solo lo muestra.
-  const seCambia = cantidad > 1 && disponibles > 0 && repo.origen === 'ejemplo';
+  const seCambia = cantidad > 1 && disponibles > 0;
   const bajar = async (n: number) => {
     try {
       const r = await repo.bajarCompraMinima(rifa.id, n);

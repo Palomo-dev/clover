@@ -29,7 +29,7 @@ import { conArticulo, enMayuscula, nombreCorto } from '../f5/combo';
 import { DibujoPremio } from '../f5/combo-piezas';
 import { SubirPdf, type ArchivoActa } from './acta-piezas';
 import { primerNombre } from './comunes';
-import { detallePremio, diasEntre, enOrden, etiquetaPremio, horaCorta, loQueSigue, plazosPorDia, quienResponde, rutaPremio } from './entrega-combo';
+import { detallePremio, enOrden, etiquetaPremio, horaCorta, loQueSigue, plazosPorDia, quienResponde, rutaPremio } from './entrega-combo';
 import { fechaDeTexto, normalizarFecha } from './fecha-texto';
 import { Acciones, diaDe, Fila, Filas, LineaPasos, type PasoLinea } from './piezas-sorteo';
 import { horaDeTexto, normalizarHora } from './proponer-fecha';
@@ -61,7 +61,7 @@ export function ListaEntregas({ rifa, entrega, resultado, reglas, quien, escena,
   const pasosAtraso: PasoLinea[] = !atraso || !vencio
     ? []
     : [
-        { titulo: `Pasaron los ${diasEntre(rifa.fechaSorteo, vencio)} días`, detalle: formatearFecha(vencio), estado: 'hecho' },
+        { titulo: 'Se acabó el plazo de entrega', detalle: formatearFecha(vencio), estado: 'hecho' },
         ...(escena
           ? ([
               { titulo: `${corto} pidió que respondiera ${responde}`, detalle: formatearFecha(sumarDias(vencio, 1)), estado: 'hecho' },
@@ -321,7 +321,7 @@ export function EntregaVivienda({ rifa, premio, entrega, quien, escena, dialogo,
           <Filas className={enMenta ? 'rw-aire-20' : ''}>
             {enMenta ? null : v.queLlevar.map((x, i) => <Fila key={x.titulo} icono={i ? 'documento' : 'perfil'} titulo={x.titulo} detalle={x.detalle} />)}
             {!enMenta && v.gastos ? <Fila icono="finanzas" titulo="Gastos de la escritura" detalle={v.gastos.replace(/\.$/, '')} /> : null}
-            {enMenta && limite ? <Fila icono="reloj" titulo={`Máximo el ${formatearFecha(limite)}`} detalle={`${diasEntre(rifa.fechaSorteo, limite)} días después del sorteo`} /> : null}
+            {enMenta && limite ? <Fila icono="reloj" titulo={`Máximo el ${formatearFecha(limite)}`} detalle="El plazo corre desde que Clover verificó a quien ganó" /> : null}
             <Fila icono={enMenta ? 'perfil' : 'mensajes'} titulo={enMenta ? quien.nombre : `Escribirle a ${corto}`} detalle={enMenta ? 'Ya firmó la escritura' : undefined} href={quien.chat} />
           </Filas>
         </div>

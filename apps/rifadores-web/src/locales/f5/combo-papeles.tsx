@@ -435,7 +435,7 @@ export function FichaDelPremio({ premio }: { premio: PremioCombo }) {
             titulo: premio.tipo === 'vivienda' ? textoSitio(premio.datos) || premio.nombre : detalleDe(premio),
             detalle: premio.tipo === 'vivienda' ? (premio.detalle ?? '') : incluyeDe(premio.datos) || premio.nombre,
           },
-          { icono: 'fecha', titulo: `${plazoDe(premio)} días para entregarlo`, detalle: premio.tipo === 'vivienda' ? 'Por la escritura y el registro' : 'Desde el sorteo' },
+          { icono: 'fecha', titulo: `${plazoDe(premio)} días para entregarlo`, detalle: premio.tipo === 'vivienda' ? 'Por la escritura y el registro' : 'Desde que se verifica a quien ganó' },
         ]}
       />
     </section>

@@ -160,6 +160,15 @@ def recordar_cuenta(usuario: Usuario = Depends(solo_rifador), db: Session = Depe
     return RecordatorioBanco(**recordatorio_banco.pedir(db, usuario))
 
 
+@router.get(
+    "/rifador/cuenta-bancaria/bancos",
+    response_model=list[str],
+    summary="Los bancos que se pueden elegir para recibir los pagos (R5)",
+)
+def bancos(_: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> list[str]:
+    return servicio.bancos(db)
+
+
 @router.put(
     "/rifador/cuenta-bancaria",
     response_model=CuentaBancariaRespuesta,

@@ -95,6 +95,9 @@ export interface ServiciosAtencion {
   /** `NOVEDAD_NO_SE_BORRA`: la rifa ya terminó. */
   borrarNovedad(rifaId: string, novedadId: string): Promise<void>;
 
+  /** La foto del perfil público de quien está en la sesión. `FOTO_NO_ENCONTRADA` si no tiene. */
+  leerFotoPerfil(): Promise<Blob>;
+
   // ---- Grupos
   leerFotoGrupo(grupoId: string): Promise<Blob>;
   listarMiembrosGrupo(grupoId: string, buscar?: string): Promise<MiembroGrupo[]>;

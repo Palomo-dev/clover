@@ -162,6 +162,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   obtenerReglas(): Promise<ReglasRifa>;
   /** Lista única de categorías (`GET /categorias/catalogo`). */
   obtenerCategorias(): Promise<Categoria[]>;
+  /** Bancos para recibir los pagos, por orden alfabético. La lista la cambia el equipo de Clover. */
+  listarBancos(): Promise<string[]>;
   /**
    * Sube un archivo y devuelve su referencia, que es lo que se guarda en la rifa, la cuenta o el perfil.
    * Errores con el mensaje de la API: tipo (`TIPO_NO_PERMITIDO`) y tamaño (`ARCHIVO_DEMASIADO_GRANDE`).
@@ -225,7 +227,7 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Busca por nombre, sin tildes ni mayúsculas. `departamento`: código de 2 cifras. */
   buscarMunicipios(texto: string, departamento?: string): Promise<Municipio[]>;
   listarDepartamentos(): Promise<Departamento[]>;
-  /** Con la rifa en venta el mínimo solo baja. `1` lo quita. La API todavía no lo ofrece. */
+  /** Con la rifa en venta el mínimo solo baja. `1` lo quita. */
   bajarCompraMinima(rifaId: string, cantidad: number): Promise<Rifa>;
 
   // ---- Combos: varios premios en una rifa. Cada cambio devuelve el plan completo.

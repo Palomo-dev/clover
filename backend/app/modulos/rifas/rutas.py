@@ -27,6 +27,7 @@ from app.modulos.rifas import ciclo, servicio, tramites
 from app.modulos.rifas.esquemas import (
     AccionPanelSalida,
     AccionTramiteSalida,
+    CompraMinimaEntrada,
     DecisionEntrada,
     DesistimientoEntrada,
     EnvioEntrada,
@@ -292,6 +293,23 @@ def publicacion(
 ) -> dict[str, Any]:
     rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
     servicio.publicar(db, rifa, usuario)
+    return _detalle(db, codigo)
+
+
+@router.put(
+    "/rifador/rifas/{codigo}/compra-minima",
+    response_model=RifaDetalle,
+    tags=RIFADOR,
+    summary="Bajar o quitar la compra mínima con la rifa en venta: nunca sube",
+)
+def compra_minima(
+    codigo: str,
+    cuerpo: CompraMinimaEntrada,
+    usuario: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
+    servicio.bajar_compra_minima(db, rifa, cuerpo.cantidad, usuario)
     return _detalle(db, codigo)
 
 

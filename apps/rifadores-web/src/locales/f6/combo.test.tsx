@@ -173,17 +173,14 @@ describe('Panel · compra mínima', () => {
     expect(promedioCompra(10, 0)).toBe('0');
   });
 
-  it('con menos boletos que el mínimo se venden sueltos, y con la API no se ofrece bajarlo', async () => {
+  it('con menos boletos que el mínimo se venden sueltos, y si alcanzan se puede bajar, también con la API', async () => {
     const repo = completo();
     const rifa = { ...(await repo.obtenerRifa('RF-00142')), precio: 2_000, compraMinima: { cantidad: 5 } } as Awaited<ReturnType<RepositorioRifadores['obtenerRifa']>>;
     const props = { rifa, vista: '', alAvisar: vi.fn(), alCambiar: vi.fn() };
     const { unmount } = montar(<MinimaPanel {...props} disponibles={3} />, repo);
     expect(screen.getByText('Se venden sueltos')).toBeTruthy();
     unmount();
-    const api = montar(<MinimaPanel {...props} disponibles={500} />, { ...repo, origen: 'api' });
-    expect(screen.queryByRole('button')).toBeNull();
-    api.unmount();
-    montar(<MinimaPanel {...props} disponibles={500} />, repo);
+    montar(<MinimaPanel {...props} disponibles={500} />, { ...repo, origen: 'api' });
     expect(screen.getByRole('button')).toBeTruthy();
   });
 });

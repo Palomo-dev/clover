@@ -52,7 +52,7 @@ def plazo_reclamo(db: Session, fecha_sorteo: datetime) -> datetime:
 
 
 def plazo_entrega(db: Session, desde: datetime, categoria: str | None = None) -> datetime:
-    """Plazo del rifador para entregar, desde que el ganador reclama: `plazo_entrega_dias`, o
+    """Plazo del rifador para entregar, desde que se verifica a quien ganó: `plazo_entrega_dias`, o
     `plazo_entrega_vivienda_dias` si el premio es una vivienda."""
     return fin_del_dia(desde + timedelta(days=catalogo.dias_de_entrega(db, categoria)))
 

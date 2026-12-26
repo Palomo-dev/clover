@@ -194,7 +194,7 @@ PARAMETROS_NUEVOS: list[dict[str, Any]] = [
         "unidad": "días",
         "fuente": "supuesto",
         "referencia": "Decisión del usuario, 24/12/2026: escritura y registro toman más que los 30 días",
-        "descripcion": "Plazo para entregar el premio cuando es una vivienda, desde que el ganador reclama.",
+        "descripcion": "Plazo para entregar el premio cuando es una vivienda, desde que se verifica a quien ganó.",
     },
     {
         "clave": "plazo_reclamo_premio_meses",

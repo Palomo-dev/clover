@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { textoArchivosPermitidos, validarArchivo, validarCuenta, type CanalCodigo, type CodigoEnviado, type CuentaBancaria, type RecordatorioCuenta, type Rifador, BANCOS, ErrorRepositorio } from '@clover/datos-rifadores';
+import { textoArchivosPermitidos, validarArchivo, validarCuenta, type CanalCodigo, type CodigoEnviado, type CuentaBancaria, type RecordatorioCuenta, type Rifador, ErrorRepositorio } from '@clover/datos-rifadores';
 import { Boton, Campo as CampoForma, Entrada, Etiqueta, Icono, Selector } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo, Encabezado, EstadoCentrado, EstadoErrorCarga, Migas } from '@/locales/kit';
@@ -252,7 +252,8 @@ function documentoDe(r: Rifador): string {
 
 function CamposBanco({ rifador, b, salida }: { rifador: Rifador; b: Banco; salida: ReactNode }) {
   const { f, errores, titular, leyendo, guardando, errorRed, motivo, archivo, cambiar, guardar } = b;
-  const bancos = Array.from(new Set([...BANCOS, rifador.cuentaBancaria?.banco, f.banco].filter((x): x is string => !!x)));
+  const lista = useDatos((r) => r.listarBancos(), []);
+  const bancos = Array.from(new Set([...(lista.estado === 'listo' ? lista.datos : []), rifador.cuentaBancaria?.banco, f.banco].filter((x): x is string => !!x)));
   const juridica = rifador.tipoPersona === 'juridica';
   const cambiarArchivo = (texto: string) => (
     <EnlaceAlta alPresionar={archivo.abrir} etiqueta={`${texto} la certificación`}>

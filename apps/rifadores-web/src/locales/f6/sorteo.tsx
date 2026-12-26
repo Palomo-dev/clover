@@ -493,7 +493,7 @@ function ConResultado({ ctx, resultado, alProponer }: { ctx: Contexto; resultado
             </p>
             {dias !== undefined ? (
               <p className="rw-nota rw-aire-8">
-                Entrega el premio antes del {formatearFecha(sumarDias(rifa.fechaSorteo, dias))}, {plural(dias, 'día', 'días')} después del sorteo.
+                Tienes {plural(dias, 'día', 'días')} para entregar el premio, desde que Clover verificó a quien ganó.
               </p>
             ) : null}
             <Acciones>

@@ -421,7 +421,7 @@ CATEGORIA_VIVIENDA = "vivienda"
 
 
 def dias_de_entrega(db: Session, categoria_premio: str | None) -> int:
-    """Días que tiene el rifador para entregar el premio desde que lo reclaman. La vivienda lleva más (escritura y
+    """Días que tiene el rifador para entregarlo desde que se verifica a quien ganó. La vivienda lleva más (escritura y
     registro). `categoria_premio`: el nombre o el código, como la guarda la rifa."""
     params = parametros(db)
     valor = (categoria_premio or "").strip().lower()

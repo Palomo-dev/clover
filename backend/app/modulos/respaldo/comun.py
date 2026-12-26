@@ -8,12 +8,11 @@ from app.modulos.catalogo import servicio as catalogo
 
 NOMBRE = "Respaldo de entrega Clover"
 QUIEN_RESPONDE = "Clover S.A.S."
-VERSION_COMPROMISO = "2026-12"
+VERSION_COMPROMISO = "2026-12b"  # b: el plazo corre desde que Clover verifica a quien ganó
 COMPROMISO = (
-    "{rifador} se obliga a entregar {premio} de la rifa {rifa} en máximo {dias} días después del sorteo. Si no lo "
-    "hace, "
-    "autoriza a Clover S.A.S. a comprarlo, hasta {valor}, con la plata de las ventas y a cobrarle la diferencia, si "
-    "la hay."
+    "{rifador} se obliga a entregar {premio} de la rifa {rifa} en máximo {dias} días desde que Clover "
+    "verifique a quien ganó. Si no lo hace, autoriza a Clover S.A.S. a comprarlo, hasta "
+    "{valor}, con la plata de las ventas y a cobrarle la diferencia, si la hay."
 )
 NO_ES_SEGURO = "No es un seguro ni una póliza: es un compromiso de Clover S.A.S."
 

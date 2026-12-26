@@ -107,7 +107,8 @@ def reglamento(r: Rifa, version: date) -> bytes:
             ),
             (
                 "Entrega del premio",
-                f"El rifador lo entrega en un máximo de {r.entrega_dias} días después del sorteo, con acta, fotos y firmas. Quien gana "
+                f"El rifador lo entrega en un máximo de {r.entrega_dias} días desde que Clover verifica a quien "
+                f"ganó, con acta, fotos y firmas. Quien gana "
                 f"presenta su documento original. Tiene hasta el {fecha(r.vence)} para reclamarlo.",
             ),
             (

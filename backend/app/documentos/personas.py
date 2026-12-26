@@ -393,7 +393,11 @@ def respaldo(r: Rifa, emitido: date, estado: str = "Activo") -> bytes:
     doc.poner(
         Pasos(
             [
-                ("Sale el resultado", f"El rifador tiene {r.entrega_dias} días para entregar el premio.", True),
+                (
+                    "Clover verifica a quien ganó",
+                    f"Desde ese día el rifador tiene {r.entrega_dias} días para entregar el premio.",
+                    True,
+                ),
                 ("Si no entrega", "Clover revisa el caso y le escribe a quien ganó.", True),
                 (
                     "Clover responde",
@@ -508,7 +512,7 @@ def acta_resultado(
         Aviso(
             (
                 f"Quien ganó tiene hasta el {fecha(r.vence)} para reclamar el premio. El rifador debe entregarlo en "
-                f"{r.entrega_dias} días."
+                f"{r.entrega_dias} días desde que Clover verifica a quien ganó."
             )
             if vendido
             else "La rifa se sortea otra vez entre los boletos vendidos, con el siguiente sorteo de la misma lotería.",

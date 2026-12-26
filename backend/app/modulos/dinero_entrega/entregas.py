@@ -2261,8 +2261,8 @@ def listar_panel(
         ),
         "plazo_dias": dias,
         "plazo_vivienda_dias": dias_vivienda,
-        "plazo_texto": f"Plazo: {dias} días ({dias_vivienda} si es vivienda) desde que el ganador reclama; el plazo "
-        "del ganador para reclamar se cuenta desde el sorteo",
+        "plazo_texto": f"Plazo: {dias} días ({dias_vivienda} si es vivienda) desde que se verifica a quien ganó; el "
+        "plazo del ganador para reclamar se cuenta desde el sorteo",
     }
     return {"resumen": resumen, "filas": pagina, "total": total}
 

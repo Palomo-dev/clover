@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 
 from app.core import reloj
-from app.modulos.dinero_entrega.modelos import Desembolso
+from app.modulos.dinero_entrega.modelos import Desembolso, Entrega
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifas import reglas
 from app.modulos.sorteos.modelos import Liquidacion
@@ -125,6 +125,12 @@ def test_acta_de_entrega_sin_el_documento_de_quien_gano(cliente, db, textos):
     t = leer(textos)
     assert "Laura Restrepo" in t and "•••• 4821" in t and "1000004821" not in t
     assert dinero.ACTA["serial"] in t and "Carrera 1 # 2-3" not in t  # ni la dirección que dio quien ganó
+    assert "Documento: sin registrar" in t  # entrega otra persona: de ella no hay documento
+    entrega = db.scalar(select(Entrega).where(Entrega.rifa_id == esc.rifa.id))
+    entrega.quien_entrega = "motos del valle s.a.s"  # el mismo rifador, escrito a mano
+    db.commit()
+    baja(cliente, ruta, esc.rifador.h)
+    assert "Documento: sin registrar" not in leer(textos)
     _, otro = crear_rifador(db, "Otra Empresa S.A.S.")
     falla(cliente, ruta, 404, "RIFA_NO_ENCONTRADA", cabeceras(otro))
     falla(cliente, ruta, 403, "SIN_PERMISO", esc.laura.h)

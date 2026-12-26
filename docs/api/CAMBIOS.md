@@ -6,6 +6,21 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 26/12/2026 · Plazo de entrega, IMEI, bancos y compra mínima en venta (RM, RW)
+
+Sin migración. Aditivo, salvo lo marcado con ⚠.
+
+- `PUT /rifador/rifas/{codigo}/compra-minima` · `{cantidad}`. Con la rifa en venta el mínimo solo baja; `1` lo quita. Responde la rifa.
+  422 `COMPRA_MINIMA_SOLO_BAJA`; 409 `COMPRA_MINIMA_SIN_VENTA`. Queda en la auditoría.
+- `GET /rifador/cuenta-bancaria/bancos` · lista de nombres por orden alfabético. Sale del parámetro `cuenta_bancos`, que hoy tiene
+  nombres de muestra: **hay que poner los reales antes de abrir**. En una base que ya existe entra con `python -m scripts.migrar`.
+- ⚠ `POST …/evidencias` y `POST …/premios/{id}/evidencias`: si `datos` trae `imei`, tiene que ser válido (422 `IMEI_INVALIDO`). En un
+  celular las apps mandan `imei`, no `serial`.
+- El compromiso del respaldo (versión `2026-12b`) y el reglamento dicen que el plazo de entrega corre **desde que Clover verifica a quien
+  ganó**, que es como ya contaba `vence`. Los compromisos firmados antes conservan su texto.
+- Los términos (español, inglés y portugués) dicen lo mismo y suben a la versión `2026-12-26`. Siguen siendo borrador.
+- El acta en PDF trae el documento del rifador cuando es quien entrega, aunque su nombre esté escrito sin tildes o en minúsculas.
+
 ## 25/12/2026 · Cierre del servidor: giro de derechos, extracto y lo que salió al recorrer las webs
 
 Migración `0039`. Aditivo, salvo lo marcado con ⚠.

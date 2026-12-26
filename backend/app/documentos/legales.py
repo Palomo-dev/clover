@@ -12,7 +12,7 @@ from app.documentos.plantilla import Documento
 
 EN_REVISION = True
 # La versión que hoy muestra Clover. Si cambia un punto, sube: hay personas que aceptaron la anterior.
-VERSION = date(2026, 12, 1)
+VERSION = date(2026, 12, 26)
 
 COMPRADORES_CORTO = [
     ("Solo mayores de 18", "Y con tus datos reales."),
@@ -55,7 +55,7 @@ COMPRADORES = [
     ),
     (
         "Premios y entregas",
-        "El rifador entrega el premio en un máximo de 30 días, con acta y firmas. Tienes un año desde el sorteo para "
+        "El rifador entrega el premio en un máximo de 30 días desde que Clover verifica a quien ganó, con acta y firmas. Tienes un año desde el sorteo para "
         "reclamarlo. Los premios pagan el impuesto de ganancia ocasional. Nadie puede pedirte dinero para entregarte un premio.",
     ),
     (
@@ -120,7 +120,7 @@ RIFADORES = [
     ),
     (
         "Entrega",
-        "Tienes 30 días para entregar el premio, con acta, fotos y firmas. Los gastos que anunciaste como incluidos van por tu "
+        "Tienes 30 días para entregar el premio desde que Clover verifica a quien ganó, con acta, fotos y firmas. Los gastos que anunciaste como incluidos van por tu "
         "cuenta.",
     ),
     (
