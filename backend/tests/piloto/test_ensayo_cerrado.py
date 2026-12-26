@@ -19,6 +19,7 @@ from tests.fabricas import cabeceras, crear_usuario
 @pytest.fixture
 def internet(monkeypatch):  # type: ignore[no-untyped-def]
     monkeypatch.setenv("CLOVER_NOTIFICADOR", "correo")
+    monkeypatch.setenv("CLOVER_CORREO_PROVEEDOR", "resend")
     monkeypatch.setenv("CLOVER_RESEND_API_KEY", "re_PRUEBA_sin_uso_00000000")
     monkeypatch.setenv("CLOVER_CORREO_REMITENTE", "Clover <hola@clover.test>")
     monkeypatch.setattr(configuracion, "verificar_arranque", lambda: None)  # se prueba aparte

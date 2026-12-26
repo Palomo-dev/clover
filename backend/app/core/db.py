@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import BigInteger, DateTime, MetaData, create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import obtener_settings
@@ -54,11 +54,12 @@ def motor() -> Engine:
     return _motor
 
 
-def nueva_sesion() -> Session:
+def nueva_sesion(conexion: Connection | None = None) -> Session:
+    """Con `conexion`, la sesión no la suelta entre un commit y otro (los trabajos guardan ahí su candado)."""
     if _fabrica is None:
         configurar_motor()
     assert _fabrica is not None
-    return _fabrica()
+    return _fabrica() if conexion is None else _fabrica(bind=conexion)
 
 
 def obtener_db() -> Iterator[Session]:

@@ -1,105 +1,96 @@
 /**
  * R3.3 · Autorización de datos biométricos: pantalla propia, separada de los términos de R2.
- * «Prefiero no autorizarlo» abre la hoja de videollamada.
- * `?variante=` sin-marcar (por defecto) · marcada · hoja
+ * «Prefiero no autorizarlo» lleva a la videollamada.
+ * `?variante=` sin-marcar (por defecto) · falta (tocó sin marcar) · marcada
  */
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Boton, Casilla, Cifra, Fuerte, Pantalla, Texto } from "@/locales";
-import { color, esquina, espacio } from "@/tema";
-import { pedirVideollamada } from "@/flujos/f4/acciones";
-import { Enlace, HojaDocumento, HojaVideollamada, ListaIconos } from "@/flujos/f4/componentes";
+import { useEffect, useRef, useState } from "react";
+import { View, type ScrollViewInstance } from "react-native";
+import { Boton, Casilla, Enlace, Icono, Pantalla, Texto, TituloGrande, type NombreIcono } from "@/locales";
+import { claro, espacio } from "@/tema";
+import { ErrorLinea, HojaDocumento } from "@/flujos/f4/componentes";
 import { marcarPaso, useAlta } from "@/flujos/f4/estado";
 import { volverAlResumen } from "@/flujos/f4/navegar";
+
+const PUNTOS: [NombreIcono, string, string][] = [
+  ["perfil", "Para qué", "Comparar tu selfie con la foto de tu cédula."],
+  ["verificado", "Quién la ve", "Clover y su proveedor de verificación."],
+  ["reloj", "Cuánto tiempo", "90 días. Después la borramos."],
+  ["documento", "Tus derechos", "Puedes consultarla, corregirla o pedir que la borremos."],
+];
 
 export default function Biometria() {
   const { variante } = useLocalSearchParams<{ variante?: string }>();
   const { pasos } = useAlta();
   const [marcada, setMarcada] = useState(variante === "marcada" || pasos.biometria === "lista");
-  const [hoja, setHoja] = useState(variante === "hoja");
+  const [falta, setFalta] = useState(variante === "falta");
   const [documento, setDocumento] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+
+  // El aviso queda debajo de la casilla: se sube para que el dock no lo tape.
+  useEffect(() => {
+    if (!falta) return;
+    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
+    return () => clearTimeout(t);
+  }, [falta]);
 
   const autorizar = () => {
+    if (!marcada) return setFalta(true);
     marcarPaso("biometria", "lista");
     router.replace("/alta/verificacion/selfie");
   };
 
   return (
     <Pantalla
-      cabecera={{ cerrar: volverAlResumen, titulo: "Autorización", subtitulo: "3 de 4" }}
+      cabecera={{ atras: volverAlResumen, titulo: "Datos biométricos", acciones: <Cuenta texto="3 de 4" /> }}
+      scrollProps={{ ref: scroll }}
       accion={
         <>
-          {!marcada ? (
-            <Texto nivel="pie" tono="secundario">
-              Marca la casilla para autorizar.
-            </Texto>
-          ) : null}
-          <Boton texto="Autorizar y seguir" deshabilitado={!marcada} bloque onPress={autorizar} />
-          <Boton texto="Prefiero no autorizarlo" variante="secundario" bloque onPress={() => setHoja(true)} />
+          <Boton texto="Autorizar y seguir" variante="compra" bloque onPress={autorizar} />
+          <Boton texto="Prefiero no autorizarlo" variante="secundario" bloque onPress={() => router.push("/alta/verificacion/videollamada?desde=biometria")} />
         </>
       }
     >
-      <View style={{ gap: espacio[2] }}>
-        <Texto nivel="h2">Tu cara, solo para verificarte</Texto>
-        <Texto>
-          Vamos a comparar tu selfie con la foto de tu cédula para confirmar que eres tú. Tu imagen facial es un dato sensible, por eso
-          te pedimos permiso aparte.
-        </Texto>
+      <TituloGrande detalle="La foto de tu cara es un dato sensible. Por eso te pedimos permiso aparte.">{"Tu cara, solo\npara verificarte"}</TituloGrande>
+      <View>
+        {PUNTOS.map(([icono, titulo, texto]) => (
+          <View key={titulo} style={{ flexDirection: "row", gap: 14, paddingVertical: espacio[3] }}>
+            <Icono nombre={icono} tamano={24} color={claro.textoSecundario} />
+            <View style={{ flex: 1 }}>
+              <Texto nivel="h3">{titulo}</Texto>
+              <Texto nivel="pie" tono="secundario">
+                {texto}
+              </Texto>
+            </View>
+          </View>
+        ))}
       </View>
-      <ListaIconos
-        tamano={20}
-        items={[
-          {
-            icono: "verificado",
-            texto: (
-              <Texto>
-                <Fuerte>Para qué:</Fuerte> verificar tu identidad y evitar que alguien rife con tu nombre.
-              </Texto>
-            ),
-          },
-          {
-            icono: "usuarios",
-            texto: (
-              <Texto>
-                <Fuerte>Quién:</Fuerte> Clover y su proveedor de verificación, que no puede usarla para nada más.
-              </Texto>
-            ),
-          },
-          {
-            icono: "reloj",
-            texto: (
-              <Texto>
-                <Fuerte>Cuánto tiempo:</Fuerte> borramos las imágenes a los <Cifra>90</Cifra> días; guardamos solo el resultado.
-              </Texto>
-            ),
-          },
-          {
-            icono: "candado",
-            texto: (
-              <Texto>
-                <Fuerte>Tus derechos:</Fuerte> consultar, corregir o retirar este permiso en Perfil, Privacidad.
-              </Texto>
-            ),
-          },
-        ]}
-      />
-      <Texto nivel="pie" tono="secundario">
-        No es obligatorio autorizarlo. Si no lo haces, te verificamos por videollamada.
-      </Texto>
-      <View style={estilos.consentimiento}>
-        <Casilla marcada={marcada} onCambiar={setMarcada} etiqueta="Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.">
+      <Texto nivel="cuerpoFuerte">No es obligatorio. Si no lo autorizas, te verificamos por videollamada.</Texto>
+      <View style={{ gap: espacio[2] }}>
+        <Casilla
+          marcada={marcada}
+          onCambiar={(v) => {
+            setMarcada(v);
+            setFalta(false);
+          }}
+          etiqueta="Autorizo a Clover a tratar mi imagen facial para verificar mi identidad."
+        >
           Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.
         </Casilla>
+        <View style={{ paddingLeft: 36, gap: espacio[3] }}>
+          {falta && !marcada ? <ErrorLinea>Marca la casilla para autorizar.</ErrorLinea> : null}
+          <Enlace onPress={() => setDocumento(true)}>Lee la autorización completa</Enlace>
+        </View>
       </View>
-      <Enlace texto="Lee la autorización completa" onPress={() => setDocumento(true)} />
-
-      <HojaVideollamada visible={hoja} onCerrar={() => setHoja(false)} onPedir={pedirVideollamada} />
-      <HojaDocumento titulo="Autorización de datos biométricos" visible={documento} onCerrar={() => setDocumento(false)} />
+      <HojaDocumento cual={documento ? "biometria" : null} onCerrar={() => setDocumento(false)} />
     </Pantalla>
   );
 }
 
-const estilos = StyleSheet.create({
-  consentimiento: { ...esquina.m, borderWidth: 1, borderColor: color.neutro[300], paddingHorizontal: espacio[4], paddingVertical: espacio[1] },
-});
+function Cuenta({ texto }: { texto: string }) {
+  return (
+    <Texto nivel="pieFuerte" tono="secundario">
+      {texto}
+    </Texto>
+  );
+}

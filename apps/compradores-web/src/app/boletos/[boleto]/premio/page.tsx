@@ -1,184 +1,139 @@
 'use client';
 
 /**
- * C12 · Ganaste (`/boletos/[boleto]/premio`). Proceso del ganador: columna de 4 con los pasos y panel de 7
- * con el plazo, el aviso antifraude y la acción del paso en curso. `?reclamo=` fuerza una variante para revisar.
+ * C12 · Reclamar el premio (tableros Premio, PremioDos, PremioListo, PremioVencido, SinPremio y los de tableta).
+ * `?reclamo=` fuerza una variante para revisarla.
  */
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
-import { ErrorDatos, fecha, pesos, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
-import { useConsulta } from '@/datos/consulta';
-import { Marco, Migas, Pagina } from '@/locales';
+import { useSearchParams } from 'next/navigation';
+import { fecha } from '@clover/datos-compradores';
+import { Icono, Migas, Pagina } from '@/locales';
+import { Columnas, EstadoCentrado } from '@/locales/kit';
 import {
-  Aviso,
-  ColumnaProceso,
-  ErrorZona,
-  EsqueletoProceso,
-  SinPremio,
-  esSinPremio,
-  Verificado,
+  EnlacesPremio,
+  Franja,
+  PantallaPremio,
+  PasosPremio,
+  TarjetaPremio,
   diasHasta,
+  enlaceReclamoPremio,
+  mayuscula,
+  premioCorto,
+  pronombrePremio,
   reclamoDemo,
+  segunPremio,
   useAhora,
-  useRequiereSesion,
   variantePremio,
+  type DatosPremio,
 } from '@/locales/f2';
+import { EntregaCombo } from '@/locales/compra2026/entrega-combo';
 
 export default function PaginaPremio() {
-  const conSesion = useRequiereSesion();
-  const { boleto: id } = useParams<{ boleto: string }>();
-  const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
-    async (repo) => {
-      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
-      const actual = await repo.boleto(id);
-      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
-      return { actual, reclamo: await repo.reclamo(id) };
-    },
-    [id, conSesion],
-  );
   return (
-    <Marco activa="boletos" celular={{ titulo: 'Tu premio', atras: `/boletos/${id}` }}>
-      <Pagina className="cw-f2-pagina--migas cw-f2-c12">
-        {consulta.estado === 'listo' ? (
-          <Premio actual={consulta.datos.actual} reclamoReal={consulta.datos.reclamo} />
-        ) : (
-          <>
-            <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Tu premio' }]} />
-            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
-              <div className="cw-f2-zona-error">
-                <SinPremio boletoId={id} />
-              </div>
-            ) : consulta.estado === 'error' ? (
-              <div className="cw-f2-zona-error">
-                <ErrorZona titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
-              </div>
-            ) : (
-              <EsqueletoProceso />
-            )}
-          </>
-        )}
-      </Pagina>
-    </Marco>
+    <PantallaPremio titulo="Tu premio" hoja="Reclamar">
+      {(datos) => <Premio datos={datos} />}
+    </PantallaPremio>
   );
 }
 
-function Premio({ actual, reclamoReal }: { actual: BoletoConRifa; reclamoReal: Reclamo }) {
+function Premio({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const ahora = useAhora();
-  const reclamo = reclamoDemo(reclamoReal, params.get('reclamo'));
-  const { boleto, rifa, rifador } = actual;
+  const reclamo = reclamoDemo(datos.reclamo, params.get('reclamo'));
+  const { boleto, rifa, rifador } = datos.actual;
+  if (!ahora) return null;
+
   const base = `/boletos/${boleto.id}/premio`;
-  const variante = ahora ? variantePremio(reclamo, ahora) : null;
-  const dias = ahora ? diasHasta(reclamo.plazo, ahora) : null;
-  const reclamoHref = `/perfil/cuenta/reclamo?tipo=entrega&boleto=${boleto.id}`;
+  const variante = variantePremio(reclamo, ahora);
+  const dias = diasHasta(reclamo.plazo, ahora);
+  const plazo = fecha(reclamo.plazo);
+  const premio = premioCorto(rifa);
+  const suyo = segunPremio(rifa, 'tuyo');
+  const lo = pronombrePremio(rifa);
 
-  const accion = (() => {
-    switch (variante) {
-      case 'inicial':
-        return { texto: 'Empezar', href: `${base}/identidad` };
-      case 'revision':
-        return { texto: 'Ver el estado', href: `${base}/identidad` };
-      case 'rechazado':
-        return { texto: 'Corregir mi verificación', href: `${base}/identidad` };
-      case 'propuesta':
-        return { texto: 'Revisar la propuesta', href: `${base}/entrega` };
-      case 'coordinar':
-        return { texto: 'Coordinar la entrega', href: `${base}/entrega` };
-      case 'declaracion':
-        return { texto: 'Ver la entrega', href: `${base}/entrega` };
-      case 'completo':
-        return { texto: 'Ver el acta de entrega', href: `${base}/entrega` };
-      case 'vencido':
-        return { texto: 'Abrir un reclamo', href: reclamoHref };
-      default:
-        return null;
-    }
-  })();
+  // Con la identidad lista, un combo se recibe premio por premio.
+  if (reclamo.combo && reclamo.pasos.identidad === 'hecho') return <EntregaCombo key={boleto.id} datos={{ ...datos, reclamo }} />;
 
-  const plazoVisible = variante === 'inicial' || variante === 'revision' || variante === 'rechazado';
-
-  return (
-    <>
-      <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: rifa.nombre, href: `/boletos/${boleto.id}` }, { texto: 'Tu premio' }]} />
-      <div className="cw-reticula cw-f2-proceso-reticula">
-        <ColumnaProceso
-          rifa={rifa}
-          rifador={rifador}
-          reclamo={reclamo}
-          pantalla="premio"
-          ayuda={
+  if (variante === 'vencido')
+    return (
+      <Pagina className="cw-llena">
+        <EstadoCentrado
+          tono="aviso"
+          icono="reloj"
+          titulo="Se venció el plazo"
+          texto={`El plazo para reclamar ${premio} terminó el ${plazo}. Si tuviste un problema para hacerlo, cuéntanos y lo revisamos.`}
+          acciones={
             <>
-              <Link className="cl-btn cl-btn--texto" href={`/mensajes/asistente?pregunta=${encodeURIComponent('¿Cómo reclamo mi premio?')}`}>
-                Preguntas sobre tu premio
-              </Link>
-              <Link className="cl-btn cl-btn--texto" href={reclamoHref}>
+              <Link className="cl-btn" href={enlaceReclamoPremio(boleto.id)}>
                 Abrir un reclamo
+              </Link>
+              <Link className="cl-btn cl-btn--secundario" href="/boletos">
+                Volver a mis boletos
               </Link>
             </>
           }
         />
-        <section className="cw-f2-panel" aria-label="Tu premio">
-          <h1 className="cl-h1" style={{ maxWidth: 588 }}>
-            Ganaste. Ahora reclama tu premio.
-          </h1>
-          <dl className="cl-datos cw-f2-datos-2" style={{ marginTop: 24 }}>
-            <div>
-              <dt>Valor del premio</dt>
-              <dd className="cl-dato">{pesos(rifa.valorPremio)}</dd>
-            </div>
-            <div>
-              <dt>Tu boleto</dt>
-              <dd className="cl-dato">{boleto.numero}</dd>
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <dt>Rifador</dt>
-              <dd className="cw-f2-dd-fila">
-                {rifador.nombre} {rifador.verificado && <Verificado />}
-              </dd>
-            </div>
-          </dl>
+      </Pagina>
+    );
 
-          {variante === 'completo' && reclamo.entrega && (
-            <Aviso tipo="exito" className="cw-f2-aviso-690" style={{ marginTop: 32 }}>
-              <p>
-                Premio entregado el <span className="cl-mono">{fecha(reclamo.entrega.fecha)}</span>. Guardamos el acta y tu declaración en tu cuenta.
-              </p>
-            </Aviso>
-          )}
-          {variante === 'vencido' && (
-            <Aviso className="cw-f2-aviso-690" style={{ marginTop: 32 }}>
-              <p>
-                El plazo para reclamar venció el <span className="cl-mono">{fecha(reclamo.plazo)}</span>.
-              </p>
-              <p>Si crees que es un error o tuviste un problema para reclamar, abre un reclamo y lo revisamos.</p>
-            </Aviso>
-          )}
-          {plazoVisible && dias !== null && (
-            <Aviso icono="reloj" className="cw-f2-aviso-690" style={{ marginTop: 32 }}>
-              {dias <= 5 ? (
-                <p>
-                  Te quedan <span className="cl-mono">{dias}</span> días para verificar tu identidad: hasta el <span className="cl-mono">{fecha(reclamo.plazo)}</span>.
-                </p>
-              ) : (
-                <p>
-                  Tienes hasta el <span className="cl-mono">{fecha(reclamo.plazo)}</span> para verificar tu identidad. Te quedan{' '}
-                  <span className="cl-mono">{dias}</span> días.
-                </p>
-              )}
-            </Aviso>
-          )}
-          <Aviso icono="candado" className="cw-f2-aviso-690" style={{ marginTop: plazoVisible || variante === 'completo' || variante === 'vencido' ? 16 : 32 }}>
-            <p>Reclamar tu premio no tiene costo. Nadie de Clover ni del rifador te va a pedir dinero, claves ni códigos para entregártelo.</p>
-          </Aviso>
-          {accion && (
-            <div style={{ marginTop: 32 }}>
-              <Link className="cl-btn cw-f2-btn-200" href={accion.href}>
-                {accion.texto}
-              </Link>
-            </div>
-          )}
+  const casi = `Ya casi es ${suyo}`;
+  // Dos plazos distintos: el tuyo para reclamar y, con la identidad lista, el del rifador para entregar.
+  const hasta = reclamo.venceEntrega ? ` ${rifador.nombre} tiene hasta el ${fecha(reclamo.venceEntrega)} para entregárte${lo}.` : '';
+  const { titulo, texto, accion } = {
+    inicial: { titulo: reclamo.combo ? `Son tuyos los ${reclamo.combo.total}. Ahora reclámalos` : `Es ${suyo}. Ahora reclám${lo === 'la' ? 'ala' : 'alo'}`, texto: `Son tres pasos. Hazlo antes del ${plazo}.`, accion: { texto: 'Verificar mi identidad', href: `${base}/identidad` } },
+    revision: { titulo: casi, texto: 'Estamos revisando tus fotos. Después acuerdas la entrega.', accion: { texto: 'Ver el estado', href: `${base}/identidad` } },
+    rechazado: { titulo: 'Falta una foto clara', texto: `Repítela y seguimos. Hazlo antes del ${plazo}.`, accion: { texto: 'Corregir mi verificación', href: `${base}/identidad` } },
+    propuesta: { titulo: casi, texto: `Verificamos tu identidad. Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Revisar la propuesta', href: `${base}/entrega` } },
+    coordinar: { titulo: casi, texto: `Verificamos tu identidad. Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Coordinar la entrega', href: `${base}/entrega` } },
+    declaracion: { titulo: casi, texto: `Ya acordaste la entrega. Firma la declaración el día que ${lo} recibas.`, accion: { texto: 'Ver la entrega', href: `${base}/entrega` } },
+    completo: {
+      titulo: `${mayuscula(premio)} ya es ${suyo}`,
+      texto: `${reclamo.entrega ? `${segunPremio(rifa, 'Entregado')} el ${fecha(reclamo.entrega.fecha)}. ` : ''}Guardamos el acta y tu declaración.`,
+      accion: null,
+    },
+  }[variante];
+  const conPlazo = variante === 'inicial' || variante === 'revision' || variante === 'rechazado';
+
+  return (
+    <Pagina>
+      <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: boleto.numero, href: `/boletos/${boleto.id}` }, { texto: 'Reclamar' }]} />
+      <Columnas
+        className="cw-premio"
+        etiquetaLateral="Tu premio"
+        lateral={
+          <>
+            <TarjetaPremio rifa={rifa} rifador={rifador} />
+            <p className="cw-premio__costo">
+              <Icono nombre="verificado" tam={20} />
+              <span>Reclamar no tiene costo. Nadie de Clover ni del rifador te va a pedir dinero, claves ni códigos.</span>
+            </p>
+            <EnlacesPremio boletoId={boleto.id} conRespaldo={Boolean(rifa.garantias.respaldo) && reclamo.pasos.identidad === 'hecho' && !reclamo.entrega?.recibido} />
+          </>
+        }
+      >
+        <section className="cw-premio__bloque cl-bloque--trebol">
+          <p className="cw-premio__numero">
+            <span className="cl-oculto">Boleto ganador </span>
+            {boleto.numero}
+          </p>
+          <div>
+            <h1>{titulo}</h1>
+            <p>{texto}</p>
+          </div>
         </section>
-      </div>
-    </>
+        {conPlazo && (
+          <Franja icono="reloj" tono={reclamo.plazoPorVencer || dias <= 7 ? 'ambar' : 'blanco'} className="cw-premio__plazo">
+            {dias === 0 ? 'Hoy es el último día para reclamar' : `Te ${dias === 1 ? 'queda 1 día' : `quedan ${dias} días`} para reclamar`}
+          </Franja>
+        )}
+        {variante === 'completo' && (
+          <Link className="cl-btn cl-btn--bloque cw-premio__acta" href={`${base}/entrega`}>
+            <Icono nombre="documento" />
+            Ver el acta de entrega
+          </Link>
+        )}
+        <PasosPremio reclamo={reclamo} rifa={rifa} rifador={rifador} variante={variante} accion={accion} />
+      </Columnas>
+    </Pagina>
   );
 }

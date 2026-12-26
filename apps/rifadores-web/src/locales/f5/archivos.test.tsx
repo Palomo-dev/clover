@@ -48,6 +48,17 @@ const MENSAJE_SOLO_PDF = 'Este archivo no es PDF. Sube un archivo PDF.';
 const MENSAJE_TIPO_EVIDENCIA = MENSAJE_SOLO_PDF;
 
 describe('R7 · categorías desde el repositorio', () => {
+  const buscarCategoria = () => document.getElementById('r7-categoria') as HTMLButtonElement;
+  /** El campo «Categoría», cuando ya se puede tocar. */
+  async function botonCategoria(): Promise<HTMLButtonElement> {
+    await waitFor(() => expect(buscarCategoria()?.disabled).toBe(false), { timeout: 4000 });
+    return buscarCategoria();
+  }
+  async function abrirCategorias(): Promise<HTMLElement> {
+    fireEvent.click(await botonCategoria());
+    return screen.findByRole('dialog', { name: 'Categoría' });
+  }
+
   it('arma el selector con obtenerCategorias: solo las disponibles y «por validar» con su marca', async () => {
     nav.ruta = '/crear/premio';
     const base = crearRepositorioEjemplo();
@@ -58,24 +69,30 @@ describe('R7 · categorías desde el repositorio', () => {
     ];
     const obtenerCategorias = vi.fn(async () => lista);
     montar(<R7Premio />, { ...base, obtenerCategorias });
-    const select = (await screen.findByLabelText('Categoría')) as HTMLSelectElement;
-    await waitFor(() => expect(select.disabled).toBe(false));
+    const boton = await botonCategoria();
     expect(obtenerCategorias).toHaveBeenCalled();
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Elige una categoría', 'Motos', 'Viajes · por validar']);
     // El borrador del ejemplo es la moto: la categoría se muestra tal cual.
-    await waitFor(() => expect(select.value).toBe('Motos'));
-    fireEvent.change(select, { target: { value: 'Viajes' } });
-    expect(select.value).toBe('Viajes');
+    await waitFor(() => expect(boton.textContent).toContain('Motos'));
+    const d = await abrirCategorias();
+    expect(within(d).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Motos', 'Viajes · por validar']);
+    expect(within(d).getByRole<HTMLInputElement>('radio', { name: 'Motos' }).checked).toBe(true);
+    fireEvent.click(within(d).getByRole('radio', { name: /Viajes/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Categoría' })).toBeNull());
+    expect((await botonCategoria()).textContent).toContain('Viajes');
     expect(leerBorrador().premio.categoria).toBe('Viajes');
   });
 
-  it('con la fuente de ejemplo trae la lista única de la API (11 categorías)', async () => {
+  it('con la fuente de ejemplo trae la lista única de la API (12 categorías, con vivienda)', async () => {
     nav.ruta = '/crear/premio';
     montar(<R7Premio />);
-    const select = (await screen.findByLabelText('Categoría')) as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(12));
-    expect([...select.options].map((o) => o.textContent)).toContain('Computadores y tecnología');
-    expect([...select.options].map((o) => o.textContent)).toContain('Viajes · por validar');
+    await botonCategoria();
+    const nombres = within(await abrirCategorias())
+      .getAllByRole('radio')
+      .map((r) => r.closest('label')?.textContent);
+    expect(nombres).toHaveLength(12);
+    expect(nombres).toContain('Vivienda');
+    expect(nombres).toContain('Computadores y tecnología');
+    expect(nombres).toContain('Viajes · por validar');
   });
 
   it('si no carga, lo dice sin rojo y deja reintentar', async () => {
@@ -88,16 +105,16 @@ describe('R7 · categorías desde el repositorio', () => {
     });
     montar(<R7Premio />, { ...base, obtenerCategorias });
     expect(await screen.findByText('No pudimos cargar las categorías.', { exact: false })).toBeTruthy();
-    expect((screen.getByLabelText('Categoría') as HTMLSelectElement).disabled).toBe(true);
+    expect(buscarCategoria().disabled).toBe(true);
     falla = false;
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await waitFor(() => expect((screen.getByLabelText('Categoría') as HTMLSelectElement).disabled).toBe(false));
+    await botonCategoria();
   });
 
   it('R12 muestra el nombre de la categoría tal cual', async () => {
     nav.ruta = '/crear/resumen';
     montar(<R12Resumen />);
-    expect(await screen.findByText('Motos ·', { exact: false })).toBeTruthy();
+    expect(await screen.findByText('· Motos', { exact: false })).toBeTruthy();
   });
 });
 
@@ -116,20 +133,18 @@ describe('R7 · fotos y video se suben con subirArchivo', () => {
     expect(subirArchivo).toHaveBeenCalledWith('foto_premio', expect.any(File), 'moto-lado.jpg');
     expect(leerBorrador().premio.fotos).toBe(6);
     expect(screen.queryByText('Subiendo… Falta 1 foto.')).toBeNull();
-    // Fuente de ejemplo: la subida es simulada y así se dice.
-    expect(screen.getByText('Subida de ejemplo: el archivo no sale de tu equipo.')).toBeTruthy();
   });
 
-  it('un archivo que no es foto muestra el mensaje de la API y no se sube', async () => {
+  it('un archivo que no es foto dice cuáles sirven y no se sube', async () => {
     nav.ruta = '/crear/premio';
     const base = crearRepositorioEjemplo();
     const subirArchivo = vi.fn(base.subirArchivo);
     montar(<R7Premio />, { ...base, subirArchivo });
     const entrada = await screen.findByLabelText('Elegir fotos del premio');
     fireEvent.change(entrada, { target: { files: [archivo('notas.txt', 'text/plain')] } });
-    expect(await screen.findByText('Este archivo no es JPG, PNG o WEBP. Sube un archivo JPG, PNG o WEBP.')).toBeTruthy();
+    expect(await screen.findByText('no es JPG, PNG ni WEBP. Elige otra.', { exact: false })).toBeTruthy();
     expect(subirArchivo).not.toHaveBeenCalled();
-    expect(leerBorrador().premio.fotosRef).toBeUndefined();
+    expect(leerBorrador().premio.fotosRef ?? []).toEqual([]);
   });
 
   it('si la API rechaza el video, se ve su mensaje y el borrador no guarda la referencia', async () => {
@@ -162,9 +177,9 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
     nav.ruta = '/crear/evidencias';
     nav.params = '';
     montar(<R10Evidencias />);
-    const cambiar = await screen.findByLabelText('Cambiar archivo');
+    const cambiar = await screen.findByLabelText('Cambiar factura de compra', { selector: 'input' });
     fireEvent.change(cambiar, { target: { files: [archivo('factura-nueva.pdf', 'application/pdf')] } });
-    expect(screen.getAllByText('Subiendo…').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Subiendo…', { exact: false }).length).toBeGreaterThan(0);
     await waitFor(() => expect(leerBorrador().evidencias.find((e) => e.id === 'factura')).toMatchObject({ archivo: 'ARC-EJEMPLO0001', estado: 'Cargada' }));
     expect(screen.getByText('factura-nueva.pdf')).toBeTruthy();
   });
@@ -172,11 +187,11 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
   it('un .txt muestra el mensaje de la API (fuente de ejemplo) en rojo', async () => {
     nav.ruta = '/crear/evidencias';
     montar(<R10Evidencias />);
-    const cambiar = await screen.findByLabelText('Cambiar archivo');
+    const cambiar = await screen.findByLabelText('Cambiar factura de compra', { selector: 'input' });
     fireEvent.change(cambiar, { target: { files: [archivo('factura.txt', 'text/plain')] } });
     const alerta = await screen.findByRole('alert');
     expect(alerta.textContent).toBe(MENSAJE_TIPO_EVIDENCIA);
-    expect(alerta.classList.contains('w5-error')).toBe(true);
+    expect(!!alerta.closest('.is-mal')).toBe(true);
   });
 
   it('solo PDF (A-13): un .jpg se rechaza con el mensaje de la API y no se sube', async () => {
@@ -185,7 +200,7 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
     const base = crearRepositorioEjemplo();
     const subirArchivo = vi.fn(base.subirArchivo);
     montar(<R10Evidencias />, { ...base, subirArchivo });
-    const cambiar = await screen.findByLabelText('Cambiar archivo');
+    const cambiar = await screen.findByLabelText('Cambiar factura de compra', { selector: 'input' });
     expect(cambiar.getAttribute('accept')).toBe('application/pdf,.pdf');
     fireEvent.change(cambiar, { target: { files: [archivo('factura.jpg', 'image/jpeg')] } });
     expect((await screen.findByRole('alert')).textContent).toBe(MENSAJE_SOLO_PDF);
@@ -201,7 +216,7 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
     // La API revisa por el contenido: un «PDF» que no lo es.
     const subirArchivo = vi.fn(() => Promise.reject(new ErrorRepositorio('invalido', MENSAJE_TIPO_EVIDENCIA, 'TIPO_NO_PERMITIDO')));
     montar(<R10Evidencias />, { ...base, subirArchivo });
-    const cambiar = await screen.findByLabelText('Cambiar archivo');
+    const cambiar = await screen.findByLabelText('Cambiar factura de compra', { selector: 'input' });
     fireEvent.change(cambiar, { target: { files: [archivo('factura.pdf', 'application/pdf')] } });
     expect((await screen.findByRole('alert')).textContent).toBe(MENSAJE_TIPO_EVIDENCIA);
     const factura = leerBorrador().evidencias.find((e) => e.id === 'factura');
@@ -211,28 +226,34 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
 });
 
 describe('R11 · póliza propia', () => {
+  /** Un borrador guardado que aún no tiene póliza (el del ejemplo ya trae una). */
+  async function sinPoliza(): Promise<RepositorioRifadores> {
+    const repo = crearRepositorioEjemplo();
+    await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { nombre: 'Moto', valor: 32_000_000 }, loteria: 'medellin', fechaSorteo: '2027-01-15' });
+    return repo;
+  }
+
   it('sube el PDF y guarda poliza.documentoRef', async () => {
     nav.ruta = '/crear/poliza';
     nav.params = '';
-    montar(<R11Poliza />);
+    montar(<R11Poliza />, await sinPoliza());
     fireEvent.click(await screen.findByRole('radio', { name: /Subir una póliza propia/ }));
-    // El ejemplo trae un marcador a medias: se quita y se sube uno nuevo.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    const entrada = screen.getByLabelText('Póliza en PDF');
+    expect(screen.queryByRole('button', { name: 'Cancelar la subida: póliza en PDF' })).toBeNull();
+    const entrada = screen.getByLabelText('Subir póliza en PDF');
     fireEvent.change(entrada, { target: { files: [archivo('poliza.pdf', 'application/pdf')] } });
     expect(screen.getByText('Subiendo…', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancelar la subida: póliza en PDF' })).toBeTruthy();
     await waitFor(() => expect(leerBorrador().poliza?.documentoRef).toBe('ARC-EJEMPLO0001'));
   });
 
   it('solo PDF (A-13): un .jpg se rechaza con el mensaje de la API y no se sube', async () => {
     nav.ruta = '/crear/poliza';
     nav.params = '';
-    const base = crearRepositorioEjemplo();
+    const base = await sinPoliza();
     const subirArchivo = vi.fn(base.subirArchivo);
     montar(<R11Poliza />, { ...base, subirArchivo });
     fireEvent.click(await screen.findByRole('radio', { name: /Subir una póliza propia/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    const entrada = screen.getByLabelText('Póliza en PDF');
+    const entrada = screen.getByLabelText('Subir póliza en PDF');
     expect(entrada.getAttribute('accept')).toBe('application/pdf,.pdf');
     expect(document.body.textContent).toContain('Solo PDF, hasta 10 MB.');
     fireEvent.change(entrada, { target: { files: [archivo('poliza.jpg', 'image/jpeg')] } });
@@ -257,9 +278,15 @@ describe('Descartar el borrador', () => {
     await act(async () => {
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Empezar otra rifa' }));
     });
+    // Se confirma antes de borrar.
+    expect(descartarBorrador).not.toHaveBeenCalled();
+    const confirmar = await screen.findByRole('dialog', { name: '¿Empezar otra rifa?' });
+    await act(async () => {
+      fireEvent.click(within(confirmar).getByRole('button', { name: 'Borrar y empezar' }));
+    });
     expect(descartarBorrador).toHaveBeenCalled();
-    expect((await within(dialogo).findByRole('alert')).textContent).toBe(mensaje);
-    expect(screen.getByRole('dialog', { name: 'Tienes una rifa sin terminar' })).toBeTruthy();
+    expect((await within(confirmar).findByRole('alert')).textContent).toBe(mensaje);
+    expect(screen.getByRole('dialog', { name: '¿Empezar otra rifa?' })).toBeTruthy();
     expect(leerBorrador().premio.nombre).toBe('Moto de prueba');
     expect(await base.obtenerBorrador()).not.toBeNull();
   });
@@ -271,7 +298,8 @@ describe('Descartar el borrador', () => {
     montar(<R7Premio />, base);
     const dialogo = await screen.findByRole('dialog', { name: 'Tienes una rifa sin terminar' });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Empezar otra rifa' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tienes una rifa sin terminar' })).toBeNull());
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '¿Empezar otra rifa?' })).getByRole('button', { name: 'Borrar y empezar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(leerBorrador().premio.nombre).toBeUndefined();
     expect(await base.obtenerBorrador()).toBeNull();
   });

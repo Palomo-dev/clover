@@ -10,6 +10,7 @@ Acciones registradas en la doble aprobación (en `registrar_acciones`, llamado d
 | configuracion.categoria    | código        | configuracion.editar     | configuracion.aprobar   |
 | configuracion.permiso      | rol           | configuracion.editar     | configuracion.aprobar   |
 | configuracion.rol_persona  | código US-…   | configuracion.editar     | configuracion.aprobar   |
+| configuracion.pais         | código ISO    | configuracion.proponer   | configuracion.aprobar   |
 
 Contrato:
     pedir_cambio(db, actor, datos) -> Aprobacion            # hace commit (lo hace aprobaciones.pedir)
@@ -26,8 +27,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, proveedores, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.idiomas import IDIOMAS
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import ROLES_PANEL, PermisoRol, Usuario, UsuarioRol
@@ -36,6 +38,7 @@ from app.modulos.aprobaciones.configuracion import validar_valor
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
+from app.modulos.internacional import servicio as internacional
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.soporte_control import comun, escritura_nucleo
 from app.modulos.soporte_control.modelos import (
@@ -56,6 +59,7 @@ ACCIONES = {
     SeccionConfig.CATEGORIA: ("configuracion.categoria", "categoria", "configuracion.editar"),
     SeccionConfig.PERMISO: ("configuracion.permiso", "rol", "configuracion.editar"),
     SeccionConfig.ROL_PERSONA: ("configuracion.rol_persona", "usuario", "configuracion.editar"),
+    SeccionConfig.PAIS: ("configuracion.pais", "pais", "configuracion.proponer"),
 }
 SECCION_DE_ACCION = {accion: seccion for seccion, (accion, _, _) in ACCIONES.items()}
 TITULOS = {
@@ -65,6 +69,7 @@ TITULOS = {
     SeccionConfig.CATEGORIA: "Habilitar, quitar o agregar una categoría de premio",
     SeccionConfig.PERMISO: "Dar o quitar un permiso a un rol",
     SeccionConfig.ROL_PERSONA: "Cambiar el rol de una persona del equipo",
+    SeccionConfig.PAIS: "Cambiar los datos de un país",
 }
 
 ROLES_ASIGNABLES = ["operaciones", "finanzas", "moderacion", "cumplimiento", "superadministrador", "fiscalizacion"]
@@ -91,6 +96,7 @@ CATEGORIAS_PROHIBIDAS = [
 ]
 _SLUG = re.compile(r"^[a-z][a-z0-9_-]{2,39}$")
 _HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_URL_SEGURA = re.compile(r"^https://[^\s/?#@:]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)
 
 
 def _error(codigo: str, mensaje: str, **detalles: Any) -> ErrorClover:
@@ -147,6 +153,15 @@ def _validar_loteria(db: Session, codigo: str, cambio: dict[str, Any], _m: str |
         if not isinstance(cambio["habilitada"], bool):
             raise _error("VALOR_INVALIDO", "«habilitada» es sí o no (true o false).", campo="habilitada")
         nuevo["habilitada"] = cambio["habilitada"]
+    if "resultados_url" in cambio:
+        url = str(cambio["resultados_url"] or "").strip()
+        if url and not _URL_SEGURA.match(url):
+            raise _error(
+                "ENLACE_INVALIDO",
+                "Escribe la dirección completa de la página de resultados: empieza por https://.",
+                campo="resultados_url",
+            )
+        nuevo["resultados_url"] = url or None
     if lot is None and not {"nombre", "dia_semana", "hora_sorteo"} <= set(nuevo):
         raise _error(
             "LOTERIA_INCOMPLETA",
@@ -155,7 +170,7 @@ def _validar_loteria(db: Session, codigo: str, cambio: dict[str, Any], _m: str |
         )
     antes = escritura_nucleo.foto_loteria(lot)
     if not nuevo or (antes is not None and all(antes.get(k) == v for k, v in nuevo.items())):
-        raise _error("SIN_CAMBIOS", "No hay cambios en la lotería.", codigo=codigo)
+        raise _error("SIN_CAMBIOS", "No hay cambios en la lotería.", loteria=codigo)
     return {"cambio": nuevo, "antes": antes, "nueva": lot is None}
 
 
@@ -203,7 +218,7 @@ def _validar_categoria(db: Session, codigo: str, cambio: dict[str, Any], _m: str
             "nueva": True,
         }
     if c.estado == estado:
-        raise _error("SIN_CAMBIOS", "La categoría ya está en ese estado.", codigo=codigo)
+        raise _error("SIN_CAMBIOS", "La categoría ya está en ese estado.", categoria=codigo)
     return {"cambio": {"estado": estado}, "antes": escritura_nucleo.foto_categoria(c), "nueva": False}
 
 
@@ -247,6 +262,48 @@ def _validar_rol_persona(db: Session, codigo: str, cambio: dict[str, Any], _m: s
     return {"rol": rol, "antes": actuales, "usuario_id": str(u.id)}
 
 
+def _validar_pais(db: Session, codigo: str, cambio: dict[str, Any], _m: str | None) -> dict[str, Any]:
+    p = escritura_nucleo.pais(db, codigo)
+    sobran = sorted(set(cambio) - {"autoridad", "idioma_legal", "activo"})
+    if sobran:
+        raise _error("CAMBIO_INVALIDO", "De un país cambian la autoridad, el idioma legal y el estado.", campos=sobran)
+    nuevo: dict[str, Any] = {}
+    if "autoridad" in cambio:
+        nombre = str(cambio["autoridad"] or "").strip()
+        if not 3 <= len(nombre) <= 80:
+            raise _error("CAMBIO_INVALIDO", "Escribe el nombre de la autoridad (3 a 80 caracteres).", campo="autoridad")
+        nuevo["autoridad"] = nombre
+    if "idioma_legal" in cambio:
+        idioma = cambio["idioma_legal"]
+        if idioma not in IDIOMAS:
+            raise _error("CAMBIO_INVALIDO", "Elige español, inglés o portugués.", campo="idioma_legal")
+        faltan = internacional.textos_que_faltan(db, p, idioma)
+        if faltan:
+            raise _error(
+                "CAMBIO_INVALIDO",
+                "Faltan los textos legales de este país en ese idioma.",
+                campo="idioma_legal",
+                faltan=faltan,
+            )
+        nuevo["idioma_legal"] = idioma
+    if "activo" in cambio:
+        activo = cambio["activo"]
+        if not isinstance(activo, bool):
+            raise _error("CAMBIO_INVALIDO", "Di si el país queda abierto (true) o cerrado (false).", campo="activo")
+        if activo and codigo not in internacional.CON_REGLAS:
+            raise Conflicto("PAIS_SIN_REGLAS", internacional.SIN_REGLAS, detalles={"pais": codigo})
+        if not activo and p.activo and [x.codigo for x in internacional.paises(db) if x.activo] == [codigo]:
+            raise Conflicto(
+                "UNICO_PAIS_ABIERTO",
+                "Es el único país abierto y no se puede cerrar. Para parar las compras, suspende las ventas.",
+            )
+        nuevo["activo"] = activo
+    antes = escritura_nucleo.foto_pais(p)
+    if all(antes[k] == v for k, v in nuevo.items()):
+        raise _error("SIN_CAMBIOS", "No hay cambios en el país.", pais=codigo)
+    return {"cambio": nuevo, "antes": antes}
+
+
 VALIDADORES = {
     SeccionConfig.PARAMETRO: _validar_parametro,
     SeccionConfig.LOTERIA: _validar_loteria,
@@ -254,12 +311,13 @@ VALIDADORES = {
     SeccionConfig.CATEGORIA: _validar_categoria,
     SeccionConfig.PERMISO: _validar_permiso,
     SeccionConfig.ROL_PERSONA: _validar_rol_persona,
+    SeccionConfig.PAIS: _validar_pais,
 }
 
 
 def _normalizar_objeto(seccion: str, objeto: str) -> str:
     objeto = (objeto or "").strip()
-    return objeto.upper() if seccion == SeccionConfig.ROL_PERSONA else objeto.lower()
+    return objeto.upper() if seccion in (SeccionConfig.ROL_PERSONA, SeccionConfig.PAIS) else objeto.lower()
 
 
 # ---- Pedir (primera aprobación) --------------------------------------------------------------------------
@@ -344,6 +402,11 @@ def _aplicar(db: Session, seccion: str, objeto: str, datos: dict[str, Any]) -> t
         if permisos.roles_panel(u) != datos.get("antes"):
             raise Conflicto("CAMBIO_ENTRE_TANTO", "El rol de la persona cambió después de este pedido.")
         return escritura_nucleo.cambiar_rol_persona(db, u, datos["rol"], {str(r) for r in ROLES_PANEL})
+    if seccion == SeccionConfig.PAIS:
+        if escritura_nucleo.foto_pais(escritura_nucleo.pais(db, objeto, bloquear=True)) != datos.get("antes"):
+            raise Conflicto("CAMBIO_ENTRE_TANTO", "El país cambió después de este pedido. Pide uno nuevo.")
+        _validar_pais(db, objeto, datos["cambio"], None)  # lo que se podía al pedir pudo cambiar
+        return escritura_nucleo.cambiar_pais(db, objeto, datos["cambio"])
     raise _error("SECCION_INVALIDA", "Sección desconocida.")
 
 
@@ -431,6 +494,7 @@ def _marcar_aplicado(db: Session, cambio: SopCambioConfig, antes: Any, despues: 
         },
         actor_rol=None if actor else "sistema",
     )
+    eventos.publicar(db, "configuracion.cambio_aplicado", {"seccion": cambio.seccion, "objeto": cambio.objeto})
 
 
 def trabajo_aplicar_programados(db: Session) -> int:
@@ -554,6 +618,14 @@ def historial(db: Session, seccion: str | None, pag: Paginacion) -> tuple[list[d
     return [_salida_cambio(db, c, personas) for c in filas], total
 
 
+def aviso_sin_segunda(db: Session, ap: Aprobacion) -> str | None:
+    """Texto si nadie distinto de quien propuso (ni la persona a quien le cambian el rol) puede aprobar el pedido."""
+    fuera = {str(ap.pedida_por), (ap.datos or {}).get("usuario_id")}
+    if any(str(u.id) not in fuera for u in permisos.personas_con(db, "configuracion.aprobar")):
+        return None
+    return "El cambio queda esperando: nadie más del equipo lo puede aprobar. Asigna el rol a otra persona."
+
+
 def vista(db: Session, lector: Usuario) -> dict[str, Any]:
     por_loteria = _rifas_abiertas_por(db, Rifa.loteria_codigo)
     por_tamano = _rifas_abiertas_por(db, Rifa.cantidad_boletos)
@@ -580,6 +652,7 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
             "dia_texto": DIAS[lot.dia_semana],
             "hora_sorteo": lot.hora_sorteo.strftime("%H:%M"),
             "habilitada": lot.habilitada,
+            "resultados_url": lot.resultados_url,
             "rifas_abiertas": por_loteria.get(lot.codigo, 0),
             "pendiente": pendiente_de(SeccionConfig.LOTERIA, lot.codigo),
             "programado": programado_de(SeccionConfig.LOTERIA, lot.codigo),
@@ -634,6 +707,23 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
         }
         for u in sorted(_personas(db, equipo_ids).values(), key=comun.nombre)
     ]
+    autoridad = proveedores.obtener("autoridad")
+    paises = [
+        {
+            "codigo": p.codigo,
+            "nombre": p.nombre,
+            "moneda": p.moneda,
+            "idioma_legal": p.idioma_legal,
+            "activo": p.activo,
+            "autoridad": p.autoridad,
+            "correo_autoridad": autoridad.correo(db) if p.codigo == "CO" else None,
+            "avisos_guardados": autoridad.avisos_guardados(db) if p.codigo == "CO" else None,
+            "se_puede_abrir": p.codigo in internacional.CON_REGLAS,
+            "por_que_no": None if p.codigo in internacional.CON_REGLAS else internacional.SIN_REGLAS,
+            "pendiente": pendiente_de(SeccionConfig.PAIS, p.codigo),
+        }
+        for p in internacional.paises(db)
+    ]
     ultimo = db.scalar(select(func.max(SopCambioConfig.aplicado_en)))
     return {
         "vigente_desde": ultimo,
@@ -646,6 +736,8 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
         "categorias_prohibidas": CATEGORIAS_PROHIBIDAS,
         "matriz": permisos.matriz(db),
         "equipo": equipo,
+        "paises": paises,
+        "segunda_aprobacion": permisos.segunda_aprobacion(db),
         "roles_asignables": ROLES_ASIGNABLES,
         "puedes": {
             "proponer": permisos.puede(db, lector, "configuracion.proponer"),

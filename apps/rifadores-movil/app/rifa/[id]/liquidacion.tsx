@@ -1,35 +1,25 @@
 /**
- * R17 · Liquidación: cuánto le desembolsa Clover al rifador, cifra por cifra, y en qué va el
- * pago (doble aprobación por encima del umbral de las reglas). Cifras de
+ * R17 · Liquidación: cuánto le desembolsa Clover al rifador, en qué va el pago (doble aprobación por encima del
+ * umbral de las reglas) y la cuenta, grupo por grupo, con su fórmula y el origen de cada porcentaje. Cifras de
  * `repo.obtenerLiquidacion`, porcentajes de `repo.obtenerReglas` (nunca fijos).
  * Variantes (`?variante=`): transferido · revision · aprobado · devuelto · comprobante ·
- * cargando · error. `?seccion=desglose|resultado|estado` baja hasta esa parte.
+ * cargando · error. `?seccion=desglose` abre los grupos y baja hasta la cuenta; `resultado|estado` bajan a esa parte.
  */
 import { formatearCantidad, formatearFecha, formatearPesos, type EstadoDesembolso } from "@clover/datos-rifadores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
-import { StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
-import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, BotonIcono, ChipOrigen, Hoja, Pantalla, Separador, Tarjeta, Texto } from "@/locales";
-import { color, espacio } from "@/tema";
+import { Pressable, StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { Aviso, Bloque, Boton, ChipOrigen, CifraMonumental, Enlace, ErrorCarga, Fila, Grupo, Hoja, Icono, Pantalla, Pasos, Seccion, Tarjeta, Texto } from "@/locales";
+import { claro, espacio } from "@/tema";
 import { COMPROBANTE } from "@/flujos/f6/complementos";
-import {
-  ChipEstado,
-  EncabezadoCierre,
-  Esqueleto,
-  FilaDato,
-  Hueso,
-  HuesosFilas,
-  LineaTiempo,
-  Rotulo,
-  Toast,
-  useToast,
-  type PasoLinea,
-} from "@/flujos/f6/componentes";
-import { desglosarLiquidacion, elegirVariante } from "@/flujos/f6/logica";
+import { desglosarLiquidacion, elegirVariante, type GrupoLiquidacion } from "@/flujos/f6/logica";
+import { EncabezadoRifa, FilasDato, Silueta, sinCorte, useAviso, type Paso } from "@/flujos/f6/partes";
 
 const VARIANTES = ["transferido", "revision", "aprobado", "devuelto", "comprobante", "cargando", "error"] as const;
 type Variante = (typeof VARIANTES)[number];
+
+const SOPORTE = "/cuenta/historial?segmento=soporte";
 
 export default function LiquidacionRifa() {
   const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
@@ -51,39 +41,27 @@ export default function LiquidacionRifa() {
   const porDefecto: Variante = ultimo === "Transferido" ? "transferido" : ultimo === "Aprobado" ? "aprobado" : "revision";
   const variante = elegirVariante(params.variante, VARIANTES, porDefecto);
   const [comprobante, setComprobante] = useState(variante === "comprobante");
-  const toast = useToast();
+  const [abiertos, setAbiertos] = useState<string[] | "todos">(params.seccion === "desglose" ? "todos" : []);
+  const { aviso, avisarDescarga } = useAviso();
+  const api = useRepositorio().origen === "api";
   const scroll = useRef<ScrollViewInstance>(null);
   const bajar = (s: string) => (y: number) => {
     if (params.seccion === s) setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - espacio[2]), animated: false }), 50);
   };
 
-  const cabecera = {
-    titulo: "Liquidación",
-    acciones: <BotonIcono icono="descargar" etiqueta="Descargar la liquidación en PDF" onPress={() => toast.mostrar("Descargamos la liquidación en PDF")} />,
-  };
+  const cabecera = { titulo: "Liquidación" };
 
   if (variante === "error" || datos.estado === "error" || (datos.estado === "listo" && !datos.datos.liquidacion)) {
     return (
       <Pantalla cabecera={cabecera}>
-        <Aviso
-          icono="alerta"
-          texto="No pudimos cargar tu liquidación. Revisa tu conexión."
-          accion={<Boton texto="Reintentar" variante="texto" onPress={datos.reintentar} style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }} />}
-        />
+        <ErrorCarga titulo="No pudimos cargar tu liquidación" mensaje="Revisa tu conexión e intenta de nuevo. Tu plata sigue segura en Clover." onReintentar={datos.reintentar} />
       </Pantalla>
     );
   }
   if (variante === "cargando" || datos.estado === "cargando") {
     return (
       <Pantalla cabecera={cabecera}>
-        <Esqueleto>
-          <Hueso ancho="70%" alto={24} />
-          <Tarjeta>
-            <Hueso ancho="40%" />
-            <Hueso ancho="80%" alto={40} />
-          </Tarjeta>
-          <HuesosFilas n={12} alto={20} />
-        </Esqueleto>
+        <Silueta etiqueta="Cargando tu liquidación" filas={4} />
       </Pantalla>
     );
   }
@@ -93,176 +71,222 @@ export default function LiquidacionRifa() {
   if (!l) return null;
   const d = desglosarLiquidacion(l, rifa, reglas.porcentajes);
   const vendidos = resultado?.vendidosAlCierre ?? Math.round(l.ventas / rifa.precio);
-  const fecha = (e: EstadoDesembolso) => l.linea.find((x) => x.estado === e)?.fecha;
+  const fecha = (e: EstadoDesembolso) => {
+    const f = l.linea.find((x) => x.estado === e)?.fecha;
+    return f ? formatearFecha(f) : undefined;
+  };
   const registrada = fecha("Entrega registrada");
   const aprobado = fecha("Aprobado");
   const transferido = fecha("Transferido");
   const transferidoHecho = variante === "transferido" || variante === "comprobante";
-  const aprobadoHecho = transferidoHecho || variante === "aprobado" || variante === "devuelto";
+  const devuelto = variante === "devuelto";
+  const aprobadoHecho = transferidoHecho || variante === "aprobado" || devuelto;
+  const destino = l.cuentaDestino ?? rifador.cuentaBancaria;
+  const titular = destino?.titular ?? rifador.nombre;
+  const cuenta = `${destino?.banco ? `${destino.banco}, cuenta` : "Cuenta"} terminada en ${l.cuentaTerminaEn}`;
 
-  const pasos: PasoLinea[] = [
-    { titulo: "Entrega registrada", detalle: registrada ? formatearFecha(registrada) : undefined, estado: "hecho" },
-    { titulo: "En revisión", detalle: registrada ? `Desde el ${formatearFecha(registrada)}` : undefined, estado: aprobadoHecho ? "hecho" : "actual" },
+  const pasos: Paso[] = [
+    { titulo: "Entrega registrada", fecha: registrada, estado: "hecho" },
     {
-      titulo: "Aprobado",
-      detalle: aprobadoHecho && aprobado ? formatearFecha(aprobado) : undefined,
-      nota: aprobadoHecho && l.dobleAprobacion ? `Con doble aprobación, por ser más de ${formatearPesos(reglas.umbralDobleAprobacion)}.` : undefined,
-      estado: aprobadoHecho ? "hecho" : "pendiente",
+      titulo: "En revisión",
+      fecha: registrada ? `Desde el ${registrada}` : undefined,
+      texto: aprobadoHecho ? undefined : "Liberamos tu desembolso cuando Clover valide la entrega del premio.",
+      estado: aprobadoHecho ? "hecho" : "actual",
     },
     {
+      titulo: "Aprobado",
+      fecha: aprobadoHecho ? aprobado : undefined,
+      texto: l.dobleAprobacion ? `${aprobadoHecho ? "Con doble aprobación" : "Necesita doble aprobación"}, por ser más de ${sinCorte(formatearPesos(reglas.umbralDobleAprobacion))}.` : undefined,
+      estado: aprobadoHecho ? "hecho" : "pendiente",
+    },
+    ...(devuelto ? [{ titulo: "El banco la devolvió", texto: `La cuenta terminada en ${l.cuentaTerminaEn} no la recibió.`, estado: "observacion" } satisfies Paso] : []),
+    {
       titulo: "Transferido",
-      detalle: transferidoHecho && transferido
-        ? `${formatearFecha(transferido)} · Cuenta terminada en ${l.cuentaTerminaEn}`
-        : variante === "aprobado" && transferido
-          ? `Programado para el ${formatearFecha(transferido)}`
-          : variante === "devuelto"
-            ? "Devuelto por el banco"
-            : undefined,
-      estado: transferidoHecho ? "hecho" : variante === "aprobado" || variante === "devuelto" ? "actual" : "pendiente",
+      fecha: transferidoHecho ? transferido : variante === "aprobado" && transferido ? `Programado para el ${transferido}` : devuelto ? "Cuando corrijas la cuenta" : undefined,
+      estado: transferidoHecho ? "hecho" : variante === "aprobado" ? "actual" : "pendiente",
     },
   ];
 
-  const chip =
-    transferidoHecho ? (
-      <ChipEstado texto="Transferido" tipo="exito" />
-    ) : (
-      <ChipEstado texto={variante === "aprobado" ? "Aprobado" : variante === "devuelto" ? "Pago devuelto" : "En revisión"} />
-    );
-
-  const accion =
-    variante === "devuelto" ? (
-      <>
-        <Toast texto={toast.texto} />
-        <Boton texto="Revisar datos bancarios" bloque onPress={() => router.push("/cuenta/datos-bancarios")} />
-      </>
-    ) : (
-      <>
-        <Toast texto={toast.texto} />
-        {!transferidoHecho ? (
-          <Texto nivel="pie" tono="secundario" centrado>
-            El comprobante aparece cuando hagamos la transferencia.
-          </Texto>
-        ) : null}
-        <Boton texto="Ver comprobante" bloque deshabilitado={!transferidoHecho} onPress={() => setComprobante(true)} />
-      </>
-    );
+  const abierto = (g: GrupoLiquidacion) => abiertos === "todos" || abiertos.includes(g.titulo);
+  const todosAbiertos = d.grupos.every(abierto);
+  const alternar = (g: GrupoLiquidacion) => {
+    const lista = d.grupos.filter(abierto).map((x) => x.titulo);
+    setAbiertos(lista.includes(g.titulo) ? lista.filter((t) => t !== g.titulo) : [...lista, g.titulo]);
+  };
 
   return (
-    <Pantalla cabecera={cabecera} accion={accion} scrollProps={{ ref: scroll } as ScrollViewProps}>
-      <EncabezadoCierre
-        titulo={rifa.titulo}
-        chip={chip}
-        linea={
-          <Texto tono="secundario">
-            <Texto mono tono="secundario">{formatearCantidad(vendidos)}</Texto> de <Texto mono tono="secundario">{formatearCantidad(rifa.boletos)}</Texto> boletos vendidos · Sorteo{" "}
-            <Texto mono tono="secundario">{formatearFecha(rifa.fechaSorteo)}</Texto>
+    <Pantalla
+      cabecera={cabecera}
+      encima={aviso}
+      scrollProps={{ ref: scroll } as ScrollViewProps}
+      accion={
+        devuelto ? (
+          <Boton texto="Revisar datos bancarios" variante="compra" bloque onPress={() => router.push("/cuenta/datos-bancarios")} />
+        ) : transferidoHecho ? (
+          <Boton texto="Ver comprobante" bloque onPress={() => setComprobante(true)} />
+        ) : undefined
+      }
+    >
+      <View style={{ gap: espacio[4] }}>
+        <EncabezadoRifa rifa={rifa} lado={44} detalle={`${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos · Sorteo ${formatearFecha(rifa.fechaSorteo)}`} />
+        <Bloque tono={transferidoHecho ? "trebol" : "menta"} style={{ gap: 2 }}>
+          <Texto nivel="pieFuerte" tono={transferidoHecho ? "primario" : "verde"}>
+            {transferidoHecho ? "Te desembolsamos" : "Te vamos a desembolsar"}
           </Texto>
-        }
-      />
+          <CifraMonumental valor={formatearPesos(l.desembolso)} tono={transferidoHecho ? "normal" : "verde"} />
+          {(devuelto ? ["La plata sigue segura en Clover"] : [cuenta, titular, transferidoHecho ? transferido : variante === "aprobado" && transferido ? `Llega el ${transferido}` : undefined]).map((t) =>
+            t ? (
+              <Texto key={t} nivel="cuerpoFuerte" tono={transferidoHecho ? "primario" : "verde"}>
+                {t}
+              </Texto>
+            ) : null,
+          )}
+        </Bloque>
+        {devuelto ? (
+          <Tarjeta style={{ gap: espacio[1] }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Icono nombre="alerta" tamano={24} color={claro.alertaTexto} />
+              <Texto nivel="h3" tono="error" style={{ flex: 1 }}>
+                Tu banco devolvió la transferencia
+              </Texto>
+            </View>
+            <Texto tono="secundario">Iba a la cuenta terminada en {l.cuentaTerminaEn}. Revisa tus datos bancarios y la volvemos a enviar.</Texto>
+          </Tarjeta>
+        ) : null}
+        {d.cuadra ? null : (
+          <Aviso
+            icono="info"
+            texto="Estamos revisando esta cuenta. Escríbenos si tienes dudas."
+            accion={
+              <Enlace etiqueta="Escribir a soporte" onPress={() => router.push(SOPORTE)}>
+                Escribir
+              </Enlace>
+            }
+          />
+        )}
+      </View>
 
-      {variante === "revision" ? <Aviso icono="reloj" texto="Liberamos tu desembolso cuando Clover valide la entrega del premio." /> : null}
-      {variante === "devuelto" ? (
-        <Aviso icono="alerta" texto={`El banco devolvió la transferencia a la cuenta terminada en ${l.cuentaTerminaEn}. Revisa tus datos bancarios y la volvemos a enviar.`} />
-      ) : null}
-
-      <Tarjeta>
-        <Texto nivel="pie">{transferidoHecho ? "Te desembolsamos" : "Te vamos a desembolsar"}</Texto>
-        <Texto nivel="h1" mono adjustsFontSizeToFit numberOfLines={1}>
-          {formatearPesos(l.desembolso)}
-        </Texto>
-        <Texto tono="secundario">
-          A la cuenta terminada en <Texto mono tono="secundario">{l.cuentaTerminaEn}</Texto> · {rifador.cuentaBancaria?.titular ?? rifador.nombre}
-        </Texto>
-      </Tarjeta>
+      <View onLayout={(e) => bajar("estado")(e.nativeEvent.layout.y)}>
+        <Seccion titulo="Cómo va">
+          <Tarjeta>
+            <Pasos pasos={pasos} />
+          </Tarjeta>
+        </Seccion>
+      </View>
 
       <View onLayout={(e) => bajar("desglose")(e.nativeEvent.layout.y)}>
-        <Tarjeta style={{ gap: 0 }}>
-          {d.grupos.map((g, gi) => (
-            <View key={g.titulo} style={{ paddingTop: gi === 0 ? 0 : espacio[4] }}>
-              <View style={estilos.subtitulo}>
-                <Rotulo>{g.titulo}</Rotulo>
-                {g.origen ? <ChipOrigen origen={g.origen} /> : null}
+        <Seccion
+          titulo="La cuenta"
+          accion={
+            <Enlace enFila onPress={() => setAbiertos(todosAbiertos ? [] : "todos")}>
+              {todosAbiertos ? "Cerrar los grupos" : "Ver todo"}
+            </Enlace>
+          }
+        >
+          <Tarjeta style={{ gap: 0, paddingVertical: espacio[1] }}>
+            {d.grupos.map((g) => (
+              <GrupoCuenta key={g.titulo} grupo={g} abierto={abierto(g)} onAlternar={() => alternar(g)} origenPasarela={d.origenPasarela} />
+            ))}
+            <View style={{ paddingVertical: espacio[4], gap: 2 }} accessible accessibilityLabel={`${d.total.concepto}: ${d.total.valor}. ${d.total.formula ?? ""}`}>
+              <View style={estilos.fila}>
+                <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
+                  {d.total.concepto}
+                </Texto>
+                <Texto nivel="h3">{d.total.valor}</Texto>
               </View>
-              {g.filas.map((f, i) => (
-                <FilaDato
-                  key={f.concepto}
-                  etiqueta={f.concepto}
-                  formula={f.formula}
-                  valor={f.valor}
-                  linea={i < g.filas.length - 1}
-                  extra={g.titulo === "Ventas" && f.concepto === "Pasarela de pagos" ? <ChipOrigen origen={d.origenPasarela} /> : undefined}
-                />
-              ))}
+              <Texto nivel="pie" tono="secundario">
+                {sinCorte(d.total.formula ?? "")}
+              </Texto>
             </View>
-          ))}
-          <View style={estilos.total}>
-            <FilaDato etiqueta={d.total.concepto} valor={d.total.valor} formula={d.total.formula} fuerte linea={false} />
-          </View>
-          <Texto nivel="pie" tono="secundario">
-            Porcentajes de ejemplo. Los valores finales los confirma Clover.
-          </Texto>
-        </Tarjeta>
+          </Tarjeta>
+        </Seccion>
       </View>
 
       <View onLayout={(e) => bajar("resultado")(e.nativeEvent.layout.y)}>
-        <Tarjeta style={{ gap: 0 }}>
-          <Texto nivel="h3">Tu resultado de la rifa</Texto>
-          {d.resultado.map((f, i) => (
-            <View key={f.concepto + i}>
-              {f.concepto === "Neto después del premio" ? <View style={{ height: 1, backgroundColor: color.tinta }} /> : null}
-              <FilaDato etiqueta={f.concepto} formula={f.formula} valor={f.valor} fuerte={f.fuerte} linea={i < d.resultado.length - 2} />
-            </View>
-          ))}
-          <View style={{ gap: espacio[2], paddingTop: espacio[3] }}>
+        <Seccion titulo="Tu resultado">
+          <Tarjeta style={{ paddingVertical: espacio[1] }}>
+            <FilasDato filas={d.resultado.map((f, i) => ({ concepto: i === d.resultado.length - 1 ? "Te queda" : f.concepto, valor: f.valor, detalle: f.formula, fuerte: f.fuerte }))} />
+          </Tarjeta>
+          <View style={{ gap: espacio[2] }}>
+            {d.poliza.valor > 0 ? (
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: espacio[2] }}>
+                <Texto nivel="pie" tono="secundario" style={{ flexShrink: 1 }}>
+                  La póliza ({d.poliza.porcentaje} del valor del premio) no se devuelve.
+                </Texto>
+                <ChipOrigen origen={d.poliza.origen} />
+              </View>
+            ) : null}
             <Texto nivel="pie" tono="secundario">
-              La póliza (<Texto nivel="pie" mono tono="secundario">{d.poliza.porcentaje}</Texto> del valor del premio) no se devuelve.
-            </Texto>
-            <ChipOrigen origen={d.poliza.origen} />
-            <Texto nivel="pie" tono="secundario">
-              Este resultado es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa.
+              Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo: los valores finales los confirma Clover.
             </Texto>
           </View>
-        </Tarjeta>
+        </Seccion>
       </View>
 
-      <View style={{ gap: espacio[4] }} onLayout={(e) => bajar("estado")(e.nativeEvent.layout.y)}>
-        <Texto nivel="h3">Estado del desembolso</Texto>
-        <LineaTiempo pasos={pasos} />
-      </View>
-
-      <Boton
-        texto="¿Algo no cuadra? Escríbenos"
-        variante="texto"
-        onPress={() => router.push("/cuenta/historial?segmento=soporte")}
-        style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }}
-      />
+      <Grupo>
+        <Fila icono="descargar" titulo="Descargar en PDF" onPress={() => avisarDescarga("Liquidación descargada en tus archivos.")} />
+        <Fila icono="mensajes" titulo="¿Algo no cuadra? Escríbenos" onPress={() => router.push(SOPORTE)} />
+      </Grupo>
 
       <Hoja
         visible={comprobante}
         onCerrar={() => setComprobante(false)}
-        titulo="Comprobante de transferencia"
-        accion={
-          <>
-            <Boton texto="Descargar (PDF)" icono="descargar" bloque onPress={() => (setComprobante(false), toast.mostrar("Descargamos el comprobante en PDF"))} />
-            <Boton texto="Cerrar" variante="texto" onPress={() => setComprobante(false)} />
-          </>
-        }
+        titulo="Comprobante"
+        accion={<Boton texto="Descargar PDF" icono="descargar" bloque onPress={() => (setComprobante(false), avisarDescarga("Comprobante descargado en tus archivos."))} />}
       >
-        <View>
-          <FilaDato etiqueta="Fecha" valor={transferido ? formatearFecha(transferido) : ""} />
-          <FilaDato etiqueta="Valor" valor={formatearPesos(l.desembolso)} />
-          <FilaDato etiqueta="Titular" valor={rifador.cuentaBancaria?.titular ?? rifador.nombre} sans />
-          {rifador.nit ? <FilaDato etiqueta="NIT" valor={rifador.nit} /> : null}
-          <FilaDato etiqueta="Cuenta" valor={`${COMPROBANTE.tipoCuenta} terminada en ${l.cuentaTerminaEn}`} />
-          <FilaDato etiqueta="Referencia" valor={COMPROBANTE.referencia} linea={false} />
-        </View>
-        <Separador />
+        <FilasDato
+          filas={[
+            { concepto: "Valor", valor: formatearPesos(l.desembolso), fuerte: true },
+            { concepto: "Fecha", valor: transferido ?? "" },
+            ...(destino?.banco ? [{ concepto: "Banco", valor: destino.banco }] : []),
+            { concepto: "Cuenta", valor: `${destino?.tipo ?? (api ? "Cuenta" : COMPROBANTE.tipoCuenta)} terminada en ${l.cuentaTerminaEn}` },
+            { concepto: "Titular", valor: titular },
+            ...(rifador.nit ? [{ concepto: "NIT", valor: rifador.nit }] : []),
+            ...(api ? [] : [{ concepto: "Referencia", valor: COMPROBANTE.referencia }]),
+          ]}
+        />
       </Hoja>
     </Pantalla>
   );
 }
 
+/** Un grupo de la cuenta: cerrado muestra lo que suma; abierto, cada renglón con su fórmula y su origen. */
+function GrupoCuenta({ grupo, abierto, onAlternar, origenPasarela }: { grupo: GrupoLiquidacion; abierto: boolean; onAlternar: () => void; origenPasarela: "ley" | "supuesto" }) {
+  return (
+    <View style={estilos.grupo}>
+      <Pressable role="button" accessibilityRole="button" accessibilityState={{ expanded: abierto }} aria-expanded={abierto} accessibilityLabel={`${grupo.titulo}: ${grupo.neto}`} onPress={onAlternar} style={[estilos.fila, { minHeight: 56 }]}>
+        <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
+          {grupo.titulo}
+        </Texto>
+        <Texto nivel="dato">{grupo.neto}</Texto>
+        <Icono nombre={abierto ? "arriba" : "abajo"} tamano={20} color={claro.textoTerciario} />
+      </Pressable>
+      {abierto ? (
+        <View style={{ gap: espacio[3], paddingBottom: espacio[4] }}>
+          {grupo.origen ? <ChipOrigen origen={grupo.origen} /> : null}
+          {grupo.filas.map((f) => (
+            <View key={f.concepto} style={{ gap: 2 }}>
+              <View style={estilos.fila} accessible accessibilityLabel={`${f.concepto}: ${f.valor}${f.formula ? `. ${f.formula}` : ""}`}>
+                <View style={{ flex: 1 }}>
+                  <Texto nivel="pieFuerte">{f.concepto}</Texto>
+                  {f.formula ? (
+                    <Texto nivel="pie" tono="secundario">
+                      {sinCorte(f.formula)}
+                    </Texto>
+                  ) : null}
+                </View>
+                <Texto nivel="pieFuerte">{f.valor}</Texto>
+              </View>
+              {f.concepto === "Pasarela de pagos" ? <ChipOrigen origen={origenPasarela} /> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const estilos = StyleSheet.create({
-  subtitulo: { flexDirection: "row", alignItems: "center", gap: espacio[2], paddingBottom: espacio[1] },
-  total: { borderTopWidth: 1, borderTopColor: color.tinta, marginTop: espacio[2], marginBottom: espacio[2] },
+  fila: { flexDirection: "row", alignItems: "center", gap: espacio[2] },
+  grupo: { borderBottomWidth: 1, borderBottomColor: claro.borde },
 });

@@ -6,7 +6,9 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app.core import proveedores, reloj
+from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.dinero_entrega import entregas
+from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import Entrega, VerificacionGanador
 from tests.dinero_entrega import ayudas as a
 from tests.fabricas import crear_usuario
@@ -194,6 +196,13 @@ def test_correccion_del_acta_y_cierre_sin_declaracion(cliente, db):
     )
     assert len(db.scalars(select(entregas.Acta)).all()) == 2
     assert a.cerrar_entrega(cliente, esc)["estado"] == "cerrada"
+    # En el perfil público del rifador: cuándo y en qué ciudad. Nunca la dirección ni quién ganó.
+    codigo = cliente.get("/rifas/" + esc.rifa.codigo).json()["rifador"]["id"]
+    r = cliente.get(f"/rifadores/{codigo}/entregas")
+    assert r.status_code == 200, r.text
+    entrega = r.json()["items"][0]
+    assert entrega["ciudad"] == "Cali" and entrega["entregada_en"] and entrega["entregas"][0]["ciudad"] == "Cali"
+    assert "Calle" not in r.text
 
 
 def test_plazo_vencido_y_caso_de_incumplimiento(cliente, db):
@@ -314,3 +323,125 @@ def test_identidad_del_ganador_se_purga_a_los_seis_meses(cliente, db):
     assert v.selfie_ref is None and v.cedula_frente_ref is None and v.referencia_proveedor is None
     assert v.datos_purgados_en is not None and v.resultado == "aprobada"
     assert entregas.trabajo_purgar_identidad(db) == 0
+
+
+def _contrapropuesta(cliente, esc, boleto, dias=3, **extra):
+    fecha = (reloj.hoy_bogota() + timedelta(days=dias)).isoformat()
+    return cliente.post(
+        f"/premios/{boleto}/entrega/contrapropuesta",
+        headers=esc.laura.h,
+        json={"fecha": fecha, "franja": "09:00-12:00", **extra},
+    )
+
+
+def test_con_un_solo_error_la_propuesta_dice_cual(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    a.verificar(cliente, esc, boleto)
+    r = a.proponer(cliente, esc, fecha="2099-01-01")
+    assert r.status_code == 422 and r.json()["error"]["mensaje"].startswith("La fecha debe ser antes del ")
+    r = a.proponer(cliente, esc, fecha="2099-01-01", telefono="300")
+    assert r.json()["error"]["mensaje"] == "Revisa 2 datos para enviar la propuesta."
+
+
+def _aceptar_rifador(cliente, esc, **datos):
+    return cliente.post(
+        f"/rifador/rifas/{esc.rifa.codigo}/entrega/aceptacion", headers=esc.rifador.h, json=datos or None
+    )
+
+
+def test_quien_gana_propone_la_fecha_primero_y_el_rifador_acepta(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    # Sin identidad verificada todavía no.
+    r = _contrapropuesta(cliente, esc, boleto)
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "COORDINACION_NO_DISPONIBLE"
+    a.verificar(cliente, esc, boleto)
+    assert cliente.get(f"/premios/{boleto}", headers=esc.laura.h).json()["puede_proponer"] is True
+    r = _contrapropuesta(cliente, esc, boleto, direccion="Carrera 1 # 2-3, Cali")
+    assert r.status_code == 200, r.text
+    assert r.json()["puede_proponer"] is False
+    # Repetirla no manda otra.
+    r = _contrapropuesta(cliente, esc, boleto)
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "PROPUESTA_ENVIADA"
+    # El rifador todavía no ha dicho quién entrega: al aceptar lo dice. La dirección ya la dio quien ganó.
+    vista = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/entrega", headers=esc.rifador.h).json()
+    assert vista["faltan_para_aceptar"] == ["quien_entrega", "telefono"]
+    r = _aceptar_rifador(cliente, esc)
+    assert r.status_code == 422 and r.json()["error"]["codigo"] == "PROPUESTA_INVALIDA"
+    assert {c["campo"] for c in r.json()["error"]["detalles"]["campos"]} == {"quien_entrega", "telefono"}
+    r = _aceptar_rifador(
+        cliente, esc, lugar="Calle 10 # 5-20, Cali", quien_entrega="Andrés Gómez", telefono="3001234567"
+    )
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    e = db.scalar(select(Entrega))
+    assert e.estado == "agendada" and e.propuesta_lugar == "Calle 10 # 5-20, Cali"
+    assert e.telefono_entrega == "3001234567" and e.direccion_ganador == "Carrera 1 # 2-3, Cali"
+    r = _contrapropuesta(cliente, esc, boleto)
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "COORDINACION_NO_DISPONIBLE"
+
+
+def test_el_rifador_contesta_con_otra_fecha_a_la_de_quien_gana(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    a.verificar(cliente, esc, boleto)
+    assert _contrapropuesta(cliente, esc, boleto).status_code == 200
+    assert a.proponer(cliente, esc, dias=5).status_code == 200
+    # Quien ganó puede volver a proponer, y ahora el rifador acepta sin repetir sus datos (cuerpo vacío, como antes).
+    assert _contrapropuesta(cliente, esc, boleto, dias=6).status_code == 200
+    r = _aceptar_rifador(cliente, esc)
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    e = db.scalar(select(Entrega))
+    assert e.estado == "agendada" and e.propuesta_fecha == reloj.hoy_bogota() + timedelta(days=6)
+
+
+def test_cada_plazo_del_premio_tiene_su_nombre(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    antes = cliente.get(f"/premios/{boleto}", headers=esc.laura.h).json()
+    assert antes["vence_reclamo"] == antes["plazo"] and antes["vence_entrega"] is None
+    a.verificar(cliente, esc, boleto)
+    despues = cliente.get(f"/premios/{boleto}", headers=esc.laura.h).json()
+    assert despues["vence_reclamo"] == antes["vence_reclamo"]
+    db.expire_all()
+    assert despues["vence_entrega"] == iso(db.scalar(select(Entrega)).vence_en)
+    assert despues["vence_entrega"] < despues["vence_reclamo"]
+
+
+def test_el_incumplimiento_abre_un_caso_en_reclamos_una_sola_vez(cliente, db):
+    esc, _ = _listo(cliente, db)
+    url = f"/admin/entregas/{esc.rifa.codigo}/incumplimiento"
+    cuerpo = {"motivo_codigo": "entrega_vencida", "motivo_detalle": "No subió el acta a tiempo."}
+    assert cliente.post(url, headers=esc.eq.camila.h, json=cuerpo).status_code == 403
+    r = cliente.post(url, headers=esc.eq.andrea.h, json=cuerpo)
+    assert r.status_code == 200, r.text
+    caso = r.json()["incumplimiento"]["caso"]
+    ficha = cliente.get(f"/admin/casos/{caso}", headers=esc.eq.andrea.h)
+    assert ficha.status_code == 200, ficha.text
+    assert esc.rifa.codigo in ficha.text and "No subió el acta a tiempo." in ficha.text
+    antes = cliente.get("/admin/casos?pestana=soporte", headers=esc.eq.andrea.h).json()["total"]
+    r = cliente.post(url, headers=esc.eq.andrea.h, json=cuerpo)
+    assert r.status_code == 200 and r.json()["incumplimiento"]["caso"] == caso and caso in r.json()["mensaje"]
+    assert cliente.get("/admin/casos?pestana=soporte", headers=esc.eq.andrea.h).json()["total"] == antes
+    eventos_ = db.scalars(select(EventoAuditoria).where(EventoAuditoria.accion == "entrega.incumplimiento")).all()
+    assert len(eventos_) == 1 and eventos_[0].datos["caso"] == caso
+
+
+def test_escribirle_al_rifador_desde_la_entrega(cliente, db):
+    esc, _ = _listo(cliente, db)
+    url = f"/admin/entregas/{esc.rifa.codigo}/mensajes"
+    texto = "Cuéntanos cuándo entregas el premio."
+    for quien in (esc.eq.camila, esc.eq.fiscal, esc.rifador):
+        assert cliente.post(url, headers=quien.h, json={"texto": texto}).status_code == 403
+    for malo, codigo in (("   ", "MENSAJE_VACIO"), ("x" * 2001, "TEXTO_MUY_LARGO")):
+        r = cliente.post(url, headers=esc.eq.andrea.h, json={"texto": malo})
+        assert r.status_code == 422 and r.json()["error"]["codigo"] == codigo, r.text
+    r = cliente.post(url, headers=esc.eq.andrea.h, json={"texto": f"  {texto} "})
+    assert r.status_code == 201, r.text
+    assert [m["texto"] for m in r.json()["mensajes"]] == [texto]
+    assert any(texto in str(p) for p in (r.json()["mensajes"], r.json().get("historial")))
+    r = cliente.post(url, headers=esc.eq.andrea.h, json={"texto": texto})
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "MENSAJE_REPETIDO"
+    vista = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/entrega", headers=esc.rifador.h).json()
+    assert [m["texto"] for m in vista["mensajes_de_clover"]] == [texto]
+    assert "Gómez" not in str(vista["mensajes_de_clover"])
+    assert texto in cliente.get("/avisos?app=rifadores", headers=esc.rifador.h).text
+    assert texto not in cliente.get("/avisos", headers=esc.laura.h).text

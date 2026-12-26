@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -47,5 +47,36 @@ describe("CodigoVerificacion", () => {
     await userEvent.click(cifras[0]!);
     await userEvent.paste("12-34 56");
     expect(cifras.map((c) => (c as HTMLInputElement).value).join("")).toBe("123456");
+  });
+
+  it("volver a escribir la misma cifra también avanza", async () => {
+    render(<Prueba />);
+    const cifras = screen.getAllByRole("textbox");
+    await userEvent.click(cifras[0]!);
+    await userEvent.keyboard("4");
+    await userEvent.click(cifras[0]!);
+    await userEvent.keyboard("48");
+    expect(cifras.map((c) => (c as HTMLInputElement).value).join("")).toBe("48");
+  });
+
+  it("el autocompletado llena todo desde la primera casilla", () => {
+    render(<Prueba />);
+    const cifras = screen.getAllByRole("textbox");
+    fireEvent.change(cifras[0]!, { target: { value: "123456" } });
+    expect(cifras.map((c) => (c as HTMLInputElement).value).join("")).toBe("123456");
+  });
+
+  it("después de un código errado, escribir empieza de nuevo y no envía hasta completarlo", async () => {
+    const alCompletar = vi.fn();
+    function Errado() {
+      const [v, setV] = useState("111111");
+      return <CodigoVerificacion error={v === "111111"} valor={v} alCambiar={setV} alCompletar={alCompletar} />;
+    }
+    render(<Errado />);
+    await userEvent.click(screen.getAllByRole("textbox")[0]!);
+    await userEvent.keyboard("12345");
+    expect(alCompletar).not.toHaveBeenCalled();
+    await userEvent.keyboard("6");
+    expect(alCompletar).toHaveBeenCalledExactlyOnceWith("123456");
   });
 });

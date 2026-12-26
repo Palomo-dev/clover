@@ -23,7 +23,7 @@ let medio: MedioPago | null = null;
 let pistaVista = false;
 let silenciado = false;
 const selecciones = new Map<string, { numeros: string[]; hasta: number }>();
-const ultimosPagos = new Map<string, { medio: MedioPago; fecha: string }>();
+const ultimosPagos = new Map<string, { medio: MedioPago; fecha: string; referencia?: string }>();
 
 export const compra = {
   enCurso: (): ReservaEnCurso | null => enCurso,
@@ -42,8 +42,8 @@ export const compra = {
     medio = m;
   },
 
-  registrarPago(reservaId: string, m: MedioPago, fecha: string) {
-    ultimosPagos.set(reservaId, { medio: m, fecha });
+  registrarPago(reservaId: string, m: MedioPago, fecha: string, referencia?: string) {
+    ultimosPagos.set(reservaId, { medio: m, fecha, ...(referencia ? { referencia } : {}) });
   },
   pago: (reservaId: string) => ultimosPagos.get(reservaId) ?? null,
 

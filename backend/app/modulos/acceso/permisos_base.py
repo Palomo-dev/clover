@@ -23,7 +23,13 @@ VER_COLAS = [
     "bitacora.ver",
     "configuracion.ver",
 ]
-OPERAR_RIFAS = ["perfiles.decidir", "rifas.decidir", "rifas.reabrir", "autorizaciones.tramitar"]
+OPERAR_RIFAS = [
+    "perfiles.decidir",
+    "perfiles.ver_documento",
+    "rifas.decidir",
+    "rifas.reabrir",
+    "autorizaciones.tramitar",
+]
 RESOLVER_CASOS = ["reclamos.resolver", "reclamos.bloquear"]
 MODERAR = ["videos.decidir", "reportes.sancionar", "asistente.corregir"]
 SANCIONAR = ["reportes.sancionar", "sanciones.decidir", "sanciones.expulsar"]
@@ -54,6 +60,7 @@ PERMISOS_POR_ROL: dict[str, list[str]] = {
         "finanzas.pedir",
         "finanzas.aprobar",
         "finanzas.devolver",
+        "cuentas.confirmar",
         "entregas.ver",
         "reclamos.ver",
         "bitacora.ver",
@@ -94,7 +101,7 @@ PERMISOS_POR_ROL: dict[str, list[str]] = {
         OPERAR_RIFAS,
         RESOLVER_CASOS,
         ["sorteos.capturar", "sorteos.confirmar", "sorteos.corregir", "entregas.cerrar"],
-        ["finanzas.pedir", "finanzas.aprobar", "finanzas.devolver"],
+        ["finanzas.pedir", "finanzas.aprobar", "finanzas.devolver", "cuentas.confirmar"],
         MODERAR,
         SANCIONAR,
         [

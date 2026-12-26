@@ -88,7 +88,8 @@ sin registro de acceso (el núcleo ya registra sin IP ni consulta).
 ## Lo que el usuario debe hacer, en orden
 
 1. Comprar el dominio (ideal con DNS en Cloudflare).
-2. En Resend: agregar el dominio, crear sus registros DNS, esperar «Verified», crear la llave de solo envío.
+2. En Amazon SES (24/12/2026: reemplaza a Resend, que prohíbe juegos de azar): crear la identidad del dominio, sus
+   registros DNS, esperar «Verified» y pedir *Production access*. No lleva llave.
 3. En Cloudflare R2: balde privado `clover-piloto` y token solo para ese balde.
 4. Pedir al abogado el texto de autorización (y lo de datos fuera de Colombia).
 5. Decidir D1 (cómo se aprueba un pago simulado) con la directora.

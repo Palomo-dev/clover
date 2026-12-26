@@ -17,9 +17,9 @@ from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_contenido import relaciones, videos
+from app.modulos.social_contenido import gustos, reconocimiento, relaciones, videos
 from app.modulos.social_contenido.adaptador_video import PROPOSITO_VIDEO
-from app.modulos.social_contenido.modelos import EstadoVideo, Pregunta, Seguimiento, Video
+from app.modulos.social_contenido.modelos import EstadoVideo, Guardado, Pregunta, Seguimiento, TipoSenal, Video
 
 # MP4 mínimo (cabecera «ftyp isom»): en ensayo no se reproduce, solo prueba el camino completo.
 MP4_ENSAYO = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00\x00\x00\x08free" + b"\x00" * 1024
@@ -57,7 +57,7 @@ def _video(db: Session, rifa: Rifa, texto: str, estado: str, horas_atras: int) -
         vence_en=recibido + timedelta(hours=24),
         publicado_en=recibido + timedelta(hours=1) if estado == EstadoVideo.PUBLICADO else None,
         decidido_en=recibido + timedelta(hours=1) if estado == EstadoVideo.PUBLICADO else None,
-        historial=[{"en": recibido.isoformat(), "actor": "Semilla de ensayo", "texto": "Envió el video a revisión"}],
+        historial=[{"en": recibido.isoformat(), "actor": "Clover", "texto": "Envió el video a revisión"}],
     )
     db.add(v)
     db.flush()
@@ -93,11 +93,22 @@ def ensayo(db: Session) -> list[str]:
             _video(db, rifa, "Aquí gana seguro el que se anima. ¡Últimos boletos!", EstadoVideo.EN_REVISION, 2)
             creados += 1
     lineas.append(f"Videos creados: {creados} (en {len(rifas)} rifas en venta)")
+    # Con el analizador simulado: los premios de cada video ya reconocidos y cuánta gente se interesa en cada rifa.
+    vistos = reconocimiento.reconocer_pendientes(db)
+    lineas.append(f"Premios reconocidos en {vistos} videos; {gustos.tomar_pulso(db)} rifas con interés reciente")
 
     laura = _usuario(db, "laura@ejemplo.com")
     if laura is not None:
         relaciones.perfil_de(db, laura.id)
         if rifas:
+            # Guardó el primer video: con eso «Lo que te gusta» tiene algo que mostrar.
+            guardado = db.scalar(
+                select(Video).where(Video.rifa_id == rifas[0].id, Video.estado == EstadoVideo.PUBLICADO)
+            )
+            if guardado is not None:
+                fila = {"usuario_id": laura.id, "video_id": guardado.id, "guardado_en": reloj.ahora()}
+                db.execute(insert(Guardado).values(**fila).on_conflict_do_nothing())
+                gustos.al_hacer(db, laura.id, TipoSenal.GUARDADO, guardado.id, rifas[0].id)
             db.execute(
                 insert(Seguimiento)
                 .values(seguidor_id=laura.id, seguido_id=rifas[0].rifador_id)

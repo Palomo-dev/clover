@@ -1,6 +1,5 @@
 """La autoridad ve todo en solo lectura; al escribir recibe 403 SOLO_LECTURA. Verificado en el servidor."""
 
-
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -30,8 +29,14 @@ def test_la_autoridad_lee_todo(db: Session, cliente: TestClient) -> None:
     ):
         r = cliente.get(ruta, headers=h)
         assert r.status_code == 200, (ruta, r.text)
+    fila = cliente.get("/admin/transparencia/autoridad/boletos", headers=h).json()["boletos"][0]
+    assert fila["rifa_nombre"] == e.rifa.nombre_premio
     csv = cliente.get("/admin/transparencia/autoridad/boletos-blockchain.csv", headers=h).text
-    assert csv.splitlines()[0].startswith("id,id_blockchain,fecha_firma_blockchain,registro_anchor,id_anchor")
+    assert (
+        csv.lstrip("\ufeff")
+        .splitlines()[0]
+        .startswith("id,id_blockchain,fecha_firma_blockchain,registro_anchor,id_anchor")
+    )
     vista = cliente.get(f"/admin/transparencia/sorteos/{c}", headers=h).json()
     assert vista["acciones"]["pedir_numero"] is False
 

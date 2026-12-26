@@ -52,6 +52,7 @@ py -3.12 -m venv .venv
 ```
 
    Para borrar todo y volver a la historia inicial: `.\.venv\Scripts\python -m scripts.sembrar --reiniciar`.
+   Borra y recrea el esquema. Solo funciona con una base de este computador, nunca en producción ni con la API en internet.
 
 6. Arrancar la API:
 

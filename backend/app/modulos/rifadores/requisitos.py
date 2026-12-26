@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import proveedores
 from app.modulos.rifadores.modelos import CuentaBancaria, EstadoVerificacion, PerfilRifador
 
 
@@ -39,4 +40,9 @@ def requisitos_para_enviar(db: Session, rifador_id: uuid.UUID) -> list[Faltante]
         faltan.append(
             Faltante("SIN_CUENTA_BANCARIA", "Registra tu cuenta bancaria antes de enviar la rifa a revisión.")
         )
+    elif cuenta.devuelta_en is not None:
+        faltan.append(
+            Faltante("CUENTA_BANCARIA_DEVUELTA", "Corrige tu cuenta bancaria antes de enviar la rifa a revisión.")
+        )
+    faltan += [Faltante(f["codigo"], f["mensaje"]) for f in proveedores.frenos(db, rifador_id)]
     return faltan

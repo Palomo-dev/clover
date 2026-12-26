@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { crearRepositorio } from '../index';
-import { crearRepositorioApi } from '../api';
 import type { EstadoNumero, Numero } from '../tipos';
 import { DURACION_RESERVA_MS } from '../logica/reserva';
 import { ETIQUETA_ASISTENTE, NOMBRE_ASISTENTE, guionAsistente, respuestaPorDefecto } from './social';
@@ -402,16 +401,28 @@ describe('crearRepositorio', () => {
     expect(crearRepositorio().modo).toBe('ejemplo');
   });
 
-  it('sin respaldo, lo que la API no ofrece falla con no_implementado', async () => {
-    const api = crearRepositorioApi({ baseUrl: 'http://localhost:8000' });
-    expect(api.modo).toBe('api');
-    await expect(api.descubrir()).rejects.toMatchObject({ codigo: 'no_implementado', message: 'Falta en la API: descubrir' });
-  });
-
-  it('con modo api usa la API con el de ejemplo como respaldo', () => {
+  it('con modo api usa la API y nunca datos de ejemplo', async () => {
     const api = crearRepositorio({ modo: 'api', baseUrl: 'http://localhost:8000' });
     expect(api.modo).toBe('api');
-    expect((api as { faltantes?: string[] }).faltantes).toContain('descubrir');
+    expect((api as { faltantes?: string[] }).faltantes).toEqual([]);
+  });
+});
+
+describe('comunidad y grupos', () => {
+  it('sigue a compradores, pide entrar por enlace y administra el grupo', async () => {
+    const { repo } = conReloj();
+    await repo.seguir('andres-m', true);
+    expect((await repo.seguidos()).map((p) => p.id)).toContain('andres-m');
+    expect((await repo.comunidad()).personas.some((p) => p.id === 'tienda-motos-ya')).toBe(false);
+    expect((await repo.buscarEnComunidad('car')).personas.map((p) => p.alias)).toEqual(['caro.g']);
+    const g = await repo.grupoPorEnlace('M3D4L');
+    expect(g.estado).toBe('miembro');
+    await repo.quitarMiembro(g.id, 'caro-g');
+    expect((await repo.grupo(g.id)).miembros.map((m) => m.id)).not.toContain('caro-g');
+    await repo.salirDeGrupo(g.id);
+    expect((await repo.unirseAGrupo(g.id, 'M3D4L')).estado).toBe('solicitado');
+    expect(await repo.privacidad()).toMatchObject({ mostrarCiudad: false, mostrarGrupos: false, mostrarRifas: false });
+    expect((await repo.entregasDeRifador('motos-del-valle')).length).toBeGreaterThan(0);
   });
 });
 
@@ -477,6 +488,9 @@ describe('cuenta, reclamos y verificador (última tanda)', () => {
     expect(detalle.mensajes.map((m) => m.autor)).toEqual(['yo', 'soporte']);
     const { id } = await repo.abrirReclamo('Cobro', 'Me cobraron dos veces el mismo boleto de la moto.', MOTO);
     expect((await repo.reclamoCuenta(id)).mensajes[0]?.texto).toContain('dos veces');
+    expect((await repo.escribirEnReclamo(id, 'Fue el 28 de noviembre.')).mensajes).toHaveLength(2);
+    expect((await repo.cerrarReclamo(id)).estado).toBe('cerrado');
+    await expect(repo.escribirEnReclamo(id, 'Otra cosa')).rejects.toThrow('ya está cerrado');
   });
 });
 

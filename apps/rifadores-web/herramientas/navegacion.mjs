@@ -2,10 +2,11 @@
 // Prueba de navegación por anchos (Edge sin interfaz por CDP, sin dependencias).
 // Uso: node herramientas/navegacion.mjs [http://localhost:3102]   (o: npm run prueba:navegacion)
 // Para cada pantalla y ancho exige una navegación visible y utilizable:
-//   · al menos 4 enlaces visibles, dentro de la ventana y sin nada encima (elementFromPoint);
-//   · franja: «Abrir menú» abre el panel, Escape lo cierra y el foco vuelve al botón;
-//   · escritorio (≥ 1200): «Cerrar menú» contrae a la franja, «Abrir menú» la vuelve a abrir y se recuerda;
-//   · celular (< 768): barra de 5 pestañas y el contenido no queda debajo de ella.
+//   · al menos 4 opciones visibles, dentro de la ventana y sin nada encima (elementFromPoint), en una sola navegación;
+//   · el menú del perfil abre, Escape lo cierra y el foco vuelve al botón;
+//   · menú (≥ 1024): se contrae, se vuelve a abrir y se recuerda;
+//   · barra (768 a 1023) y pestañas (< 768, cinco): el contenido no queda debajo;
+//   · en crear rifa, que no lleva menú: la firma o «Paso anterior», y «Guardar y salir».
 // Sale con código 1 si algo falla.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -69,52 +70,46 @@ const REVISAR = `(async () => {
     const arriba = document.elementFromPoint(x, y);
     return !!arriba && (arriba === el || el.contains(arriba));
   };
-  const navs = [...document.querySelectorAll('.r-nav-completo, .r-nav-riel, .r-tabbar')].filter(visible);
-  const usables = navs.map((n) => ({ n, enlaces: [...n.querySelectorAll('a[href]')].filter(usable) })).filter((x) => x.enlaces.length >= 4);
+  // En crear no hay menú: basta con la firma, los pasos y «Guardar y salir».
+  if (document.querySelector('.rw-pasos')) {
+    const falta = ['.rw-pasos__firma, .rw-pasos__atras', '.rw-pasos__salida'].filter((q) => ![...document.querySelectorAll(q)].some(usable));
+    return { ok: !falta.length, detalle: 'pasos' + (falta.length ? ': no se puede usar ' + falta.join('; ') : '') };
+  }
+  const navs = [...document.querySelectorAll('.rw-lado, .rw-barra-tableta, .rw-barra-celular')].filter(visible);
+  const usables = navs.map((n) => ({ n, enlaces: [...n.querySelectorAll('a[href], button')].filter(usable) })).filter((x) => x.enlaces.length >= 4);
   if (!usables.length) return { ok: false, detalle: 'sin navegación visible y utilizable' };
-  const tipo = usables[0].n.classList.contains('r-tabbar') ? 'pestañas' : usables[0].n.classList.contains('r-nav-riel') ? 'franja' : 'menú';
+  const nav = usables[0].n;
+  const tipo = nav.classList.contains('rw-lado') ? 'menú' : nav.classList.contains('rw-barra-tableta') ? 'barra' : 'pestañas';
   const fallas = [];
-  const sinNombre = usables[0].enlaces.filter((a) => !(a.getAttribute('aria-label') || a.textContent.trim()));
-  if (sinNombre.length) fallas.push('enlaces sin nombre accesible');
-
-  if (tipo === 'franja') {
-    const b = document.querySelector('.r-nav-riel .r-riel-boton');
-    if (!usable(b) || b.getAttribute('aria-label') !== 'Abrir menú' || b.getAttribute('aria-expanded') !== 'false') fallas.push('franja sin botón «Abrir menú» utilizable');
+  if (usables.length > 1) fallas.push('hay dos navegaciones a la vez');
+  if (usables[0].enlaces.some((a) => !(a.getAttribute('aria-label') || a.textContent.trim()))) fallas.push('enlaces sin nombre accesible');
+  const perfil = [...document.querySelectorAll('.rw-sup__perfil')].find(usable);
+  if (!perfil) fallas.push('no se puede abrir el menú del perfil');
+  else {
+    perfil.focus(); perfil.click(); await dormir(400);
+    const menu = [...document.querySelectorAll('.rw-pop')].find(visible);
+    if (!menu) fallas.push('el menú del perfil no abre');
     else {
-      b.focus(); b.click(); await dormir(400);
-      const panel = document.querySelector('.r-panel-menu');
-      if (!visible(panel)) fallas.push('«Abrir menú» no abre el panel');
-      else {
-        const enlacesPanel = [...panel.querySelectorAll('a[href]')].filter(usable).length;
-        if (enlacesPanel < 8) fallas.push('panel con pocos enlaces utilizables (' + enlacesPanel + ')');
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await dormir(400);
-        if (document.querySelector('.r-panel-menu')) fallas.push('Escape no cierra el panel');
-        if (document.activeElement !== b) fallas.push('el foco no vuelve a «Abrir menú»');
-      }
+      if ([...menu.querySelectorAll('a[href], button')].filter(visible).length < 5) fallas.push('menú del perfil con pocas opciones');
+      if (menu.getBoundingClientRect().right > innerWidth + 1 || menu.getBoundingClientRect().left < 0) fallas.push('el menú del perfil se sale de la ventana');
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await dormir(400);
+      if ([...document.querySelectorAll('.rw-pop')].some(visible)) fallas.push('Escape no cierra el menú del perfil');
+      if (document.activeElement !== perfil) fallas.push('el foco no vuelve al botón del perfil');
     }
   }
   if (tipo === 'menú') {
-    const cerrar = document.querySelector('.r-nav-completo .r-boton-menu');
-    if (!usable(cerrar) || cerrar.getAttribute('aria-label') !== 'Cerrar menú') fallas.push('menú sin botón «Cerrar menú» utilizable');
-    else {
-      cerrar.click(); await dormir(500);
-      const riel = document.querySelector('.r-nav-riel');
-      if (visible(document.querySelector('.r-nav-completo')) || !visible(riel)) fallas.push('«Cerrar menú» no contrae a la franja');
-      if (localStorage.getItem('clover-rifadores-menu-contraido') !== '1') fallas.push('no recuerda el menú contraído');
-      const abrir = riel?.querySelector('.r-riel-boton');
-      abrir?.click(); await dormir(500);
-      if (!visible(document.querySelector('.r-nav-completo'))) fallas.push('«Abrir menú» no vuelve a abrir el menú');
-      if (localStorage.getItem('clover-rifadores-menu-contraido') !== '0') fallas.push('no recuerda el menú abierto');
+    const boton = () => [...nav.querySelectorAll('button')].filter((b) => /menú/.test(b.getAttribute('aria-label') || b.textContent)).find(usable);
+    const inicial = nav.classList.contains('is-contraido');
+    for (const esperado of [!inicial, inicial]) {
+      boton()?.click(); await dormir(500);
+      if (nav.classList.contains('is-contraido') !== esperado) fallas.push(esperado ? 'el menú no se contrae' : 'el menú no se abre');
+      if (localStorage.getItem('clover-rifadores-menu-contraido') !== (esperado ? '1' : '0')) fallas.push('no recuerda cómo quedó el menú');
     }
-  }
-  if (tipo === 'pestañas') {
-    const tab = usables[0].n;
-    if (usables[0].enlaces.length !== 5) fallas.push('la barra no tiene 5 pestañas utilizables');
-    const alto = tab.getBoundingClientRect().height;
-    const relleno = parseFloat(getComputedStyle(document.querySelector('.w-mesa')).paddingBottom);
+  } else {
+    if (tipo === 'pestañas' && usables[0].enlaces.length !== 5) fallas.push('la barra no tiene 5 pestañas utilizables');
+    const alto = innerHeight - nav.getBoundingClientRect().top;
+    const relleno = parseFloat(getComputedStyle(document.querySelector('.rw-sitio__cuerpo')).paddingBottom);
     if (relleno + 1 < alto) fallas.push('el contenido queda debajo de la barra (relleno ' + relleno + ' < ' + alto + ')');
-    const menu = document.querySelector('.w-cabecera-movil .r-boton-menu');
-    if (!usable(menu)) fallas.push('cabecera de celular sin «Abrir menú»');
   }
   return { ok: !fallas.length, detalle: tipo + (fallas.length ? ': ' + fallas.join('; ') : '') };
 })()`;

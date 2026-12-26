@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo import ventas
 
 REF = "Supuesto de soporte_control (docs: backend/app/modulos/soporte_control/PLAN.md). Validar con legal y operación."
 
@@ -63,11 +64,12 @@ PARAMETROS: list[dict[str, Any]] = [
     },
     {
         "clave": P_REGLA_COMPRA,
-        "valor": {"ventana_minutos": 10, "boletos": 30},
+        "valor": {"ventana_minutos": 10, "boletos": 100, "compras": 2},
         "unidad": "boletos",
         "fuente": "supuesto",
         "referencia": REF,
-        "descripcion": "Alerta de compra masiva: muchos boletos de una cuenta en una rifa en pocos minutos.",
+        "descripcion": "Alerta de compra masiva: varias compras de una persona (`compras` o más) que suman más de "
+        "`boletos` en la ventana. Una sola compra no la abre.",
     },
     {
         "clave": P_EXPORTACION_MESES,
@@ -77,7 +79,25 @@ PARAMETROS: list[dict[str, Any]] = [
         "referencia": "Diseño A10 y A12: «Máximo 12 meses por exportación». " + REF,
         "descripcion": "Rango máximo de fechas de una exportación de fiscalización o de la bitácora.",
     },
+    {
+        "clave": ventas.CLAVE,
+        "valor": False,
+        "unidad": "sí/no",
+        "fuente": "supuesto",
+        "referencia": "Decisión de producto, 25/12/2026: poder parar las compras ante una falla o una orden.",
+        "descripcion": "Si las ventas están suspendidas: nadie reserva ni empieza un pago. Se cambia desde «Suspender "
+        "ventas», no como los demás.",
+    },
 ]
+
+# Suspender es urgente: una persona, ya mismo. Reanudar lo aprueba otra.
+PERMISOS = {
+    "operaciones": ["ventas.suspender"],
+    "finanzas": ["ventas.suspender"],
+    "cumplimiento": ["ventas.suspender", "ventas.reanudar"],
+    "superadministrador": ["ventas.suspender", "ventas.reanudar"],
+    "administrador": ["ventas.suspender", "ventas.reanudar"],
+}
 
 # Listas propias (prefijo sop_). La opción «otro» de las seis listas del núcleo de A9 y A11 de abajo la agregó la
 # integradora en el núcleo (`catalogo/motivos_base.LISTAS_A9_A11_CON_OTRO`, 01/12/2026, pedido 8 de INTEGRAR.md);
@@ -118,6 +138,15 @@ MOTIVOS: list[dict[str, Any]] = [
     _m("sop_rechazo_configuracion", "valor_equivocado", "El valor o la fecha no son los correctos", 3),
     _m("sop_rechazo_configuracion", "no_es_momento", "No es el momento: afecta rifas en curso", 4),
     {**_OTRO, "lista": "sop_rechazo_configuracion"},
+    _m("suspender_ventas", "orden_autoridad", "Orden de la autoridad", 1),
+    _m("suspender_ventas", "falla_operador", "Falla del sistema del operador", 2),
+    _m("suspender_ventas", "falla_pasarela", "Falla de la pasarela de pagos", 3),
+    _m("suspender_ventas", "incidente_seguridad", "Incidente de seguridad", 4),
+    {**_OTRO, "lista": "suspender_ventas"},
+    _m("reanudar_ventas", "falla_resuelta", "La falla se resolvió", 1),
+    _m("reanudar_ventas", "autorizacion_autoridad", "La autoridad lo permitió", 2),
+    _m("reanudar_ventas", "incidente_cerrado", "El incidente se cerró", 3),
+    {**_OTRO, "lista": "reanudar_ventas"},
 ]
 
 

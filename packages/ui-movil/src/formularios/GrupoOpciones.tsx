@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
-import { Texto } from "../base/Texto";
+import { espacio } from "@clover/tokens";
+import { ContextoOpcionTarjeta } from "./contextoOpciones";
+import { EtiquetaCampo } from "./EtiquetaCampo";
 
 export interface GrupoOpcionesProps {
   /** Pregunta del grupo: visible y nombre accesible del radiogroup. */
@@ -10,14 +12,18 @@ export interface GrupoOpcionesProps {
   testID?: string;
 }
 
-/** Grupo de botones de radio (role=radiogroup) con su etiqueta en estilo «Pie y etiquetas». */
+/** Grupo de botones de radio (role=radiogroup) con su etiqueta. Cada Opcion va en su tarjeta chica. */
 export function GrupoOpciones({ etiqueta, children, style, testID }: GrupoOpcionesProps) {
   return (
-    <View testID={testID} role="radiogroup" aria-label={etiqueta} accessibilityLabel={etiqueta} style={[{ gap: 0 }, style]}>
-      <Texto nivel="pie" importantForAccessibility="no" accessibilityElementsHidden>
-        {etiqueta}
-      </Texto>
-      {children}
+    <View
+      testID={testID}
+      role="radiogroup"
+      aria-label={etiqueta}
+      accessibilityLabel={etiqueta}
+      style={[{ gap: espacio[2] }, style]}
+    >
+      <EtiquetaCampo>{etiqueta}</EtiquetaCampo>
+      <ContextoOpcionTarjeta.Provider value>{children}</ContextoOpcionTarjeta.Provider>
     </View>
   );
 }

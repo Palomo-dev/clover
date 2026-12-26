@@ -24,7 +24,7 @@ describe('C31 · Compra guiada en el chat', () => {
     );
     // El asistente siempre se identifica como inteligencia artificial.
     expect(screen.getAllByText('Inteligencia artificial').length).toBeGreaterThan(0);
-    await screen.findByText('El asistente es una inteligencia artificial y puede equivocarse.');
+    await screen.findByText('Es una inteligencia artificial y puede equivocarse');
 
     const campo = await screen.findByLabelText('Pregúntale al asistente', undefined, espera);
     fireEvent.change(campo, { target: { value: 'Quiero uno al azar' } });

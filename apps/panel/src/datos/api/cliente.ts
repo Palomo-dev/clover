@@ -8,6 +8,7 @@
  *   (docs/api/ESTADO.md). El `codigo` (MAYÚSCULAS) se traduce a `CodigoError` del panel
  *   y el `mensaje` (en español, tuteando) se muestra tal cual.
  */
+import { nombreDeCabecera } from "../archivos";
 import type { CodigoError, Resultado } from "../tipos/comun";
 
 export function urlBase(): string {
@@ -116,12 +117,29 @@ export function leerError(estado: number, cuerpo: unknown): ErrorApi {
 export interface OpcionesPedido {
   token?: string;
   cuerpo?: unknown;
-  consulta?: Record<string, string | number | boolean | undefined | null>;
+  /** Una lista repite el nombre (`tipo=entrega&tipo=sorteo`). */
+  consulta?: Record<string, string | number | boolean | readonly string[] | undefined | null>;
+  /** Para subir archivos: va como multipart y sin `Content-Type` (lo pone `fetch` con su separador). */
+  formulario?: FormData;
+}
+
+/** Un archivo tal como lo mandó el servidor: bytes intactos y lo que dicen sus cabeceras. */
+export interface ArchivoBajado {
+  bytes: Uint8Array<ArrayBuffer>;
+  tipo: string;
+  /** De `Content-Disposition`. */
+  nombre?: string;
+  /** `X-Huella`, `X-Filas` y `X-Exportacion`, si vinieron. */
+  huella?: string;
+  filas?: number;
+  exportacion?: string;
 }
 
 export interface ClienteApi {
   readonly base: string;
   pedir<T>(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<T>;
+  /** Para PDF, Excel y CSV: nunca pasa por texto. */
+  bajar(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<ArchivoBajado>;
 }
 
 export interface OpcionesCliente {
@@ -133,31 +151,54 @@ export interface OpcionesCliente {
 export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
   const base = (opciones.base ?? urlBase()).replace(/\/$/, "");
   const hacer: typeof fetch = opciones.fetch ?? ((entrada, init) => fetch(entrada, init));
+  async function enviar(metodo: Metodo, ruta: string, acepta: string, o: OpcionesPedido): Promise<Response> {
+    const url = new URL(base + ruta);
+    for (const [k, v] of Object.entries(o.consulta ?? {})) {
+      if (Array.isArray(v)) v.forEach((x: string) => url.searchParams.append(k, x));
+      else if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+    }
+    const pedirUna = () =>
+      hacer(url, {
+        method: metodo,
+        headers: {
+          Accept: acepta,
+          ...(o.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
+        },
+        body: o.formulario ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
+        cache: "no-store",
+      });
+    try {
+      // Una lectura que se corta se repite una vez. Lo que escribe nunca se repite solo.
+      return await (metodo === "GET" ? pedirUna().catch(pedirUna) : pedirUna());
+    } catch {
+      throw new ErrorApi(0, "red", MENSAJE_RED);
+    }
+  }
   return {
     base,
-    async pedir<T>(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<T> {
-      const url = new URL(base + ruta);
-      for (const [k, v] of Object.entries(o.consulta ?? {})) {
-        if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
-      }
-      let res: Response;
+    async bajar(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<ArchivoBajado> {
+      const res = await enviar(metodo, ruta, "*/*", o);
+      if (!res.ok) throw leerError(res.status, await res.json().catch(() => undefined));
+      let bytes: Uint8Array<ArrayBuffer>;
       try {
-        res = await hacer(url, {
-          method: metodo,
-          headers: {
-            Accept: "application/json",
-            ...(o.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
-            ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
-          },
-          body: o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined,
-          cache: "no-store",
-        });
+        bytes = new Uint8Array(await res.arrayBuffer());
       } catch {
-        throw new ErrorApi(0, "red", MENSAJE_RED);
+        throw new ErrorApi(0, "red", MENSAJE_RED); // se cortó a mitad de la descarga
       }
+      const filas = res.headers.get("x-filas");
+      return {
+        bytes,
+        tipo: res.headers.get("content-type") ?? "application/octet-stream",
+        nombre: nombreDeCabecera(res.headers.get("content-disposition")),
+        huella: res.headers.get("x-huella") || undefined,
+        filas: filas && /^\d+$/.test(filas) ? Number(filas) : undefined,
+        exportacion: res.headers.get("x-exportacion") || undefined,
+      };
+    },
+    async pedir<T>(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<T> {
+      const res = await enviar(metodo, ruta, "application/json", o);
       const texto = res.status === 204 ? "" : await res.text();
-      const tipo = res.headers.get("content-type") ?? "";
-      if (res.ok && texto && !tipo.includes("json") && !/^\s*[[{"]/.test(texto)) return texto as T;
       let cuerpo: unknown;
       try {
         cuerpo = texto ? JSON.parse(texto) : undefined;
@@ -176,9 +217,26 @@ export function pedir<T>(metodo: Metodo, ruta: string, opciones: OpcionesPedido 
   return crearCliente().pedir<T>(metodo, ruta, opciones);
 }
 
+/** Errores de un campo que llegan sin `detalles.campo`. */
+const CAMPO_DE: Record<string, string> = {
+  EQUIVALENTE_VALE_MENOS: "valor_comercial",
+  EXPLICA_EL_EQUIVALENTE: "por_que",
+  COTIZACION_SUPERA_RESPALDO: "valor",
+  REFERENCIA_REPETIDA: "referencia",
+  FECHA_INVALIDA: "fecha",
+  HORA_FUERA_DE_FRANJA: "hora",
+  ACTO_REQUERIDO: "acto",
+  REVISION_FRENADA: "explicacion",
+};
+
 /** Un error (de la API o inesperado) como `Resultado` fallido. */
 export function comoFallo(e: unknown): Extract<Resultado, { ok: false }> {
-  if (e instanceof ErrorApi) return { ok: false, error: e.codigo, mensaje: e.message };
+  if (e instanceof ErrorApi) {
+    const campo = typeof e.detalles.campo === "string" ? e.detalles.campo : CAMPO_DE[e.codigoApi];
+    return { ok: false, error: e.codigo, mensaje: e.message, ...(campo ? { campo } : {}) };
+  }
+  // No es una respuesta de la API: es un dato que el adaptador no esperaba. Queda en el registro del servidor de Next.
+  console.error(e);
   return { ok: false, error: "red", mensaje: MENSAJE_GENERICO };
 }
 

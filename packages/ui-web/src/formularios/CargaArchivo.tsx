@@ -15,7 +15,7 @@ export interface CargaArchivoProps extends HTMLAttributes<HTMLDivElement> {
   estado?: EstadoCarga;
   /** Nombre del archivo subido (estado «listo»): «factura_yamaha_mt03.pdf». */
   nombreArchivo?: string;
-  /** Datos del archivo en estado «listo», en mono: «1,2 MB · subido 28/11/2026». */
+  /** Datos del archivo en estado «listo», «1,2 MB · subido 28/11/2026». */
   detalleArchivo?: string;
   /** Qué falló y cómo arreglarlo (estado «error»). */
   error?: string;
@@ -50,12 +50,12 @@ export function CargaArchivo({
   if (estado === "listo" && nombreArchivo) {
     return (
       <div className={cx("cl-archivo", className)} {...resto}>
-        <span className="cl-icono-caja">
+        <span className="cl-icono-caja cl-icono-caja--verde">
           <Icono nombre={icono === "cedula" ? "documento" : icono} />
         </span>
         <div style={{ minWidth: 0 }}>
           <p className="cl-archivo__nombre">{nombreArchivo}</p>
-          {detalleArchivo && <p className="cl-pie cl-texto-2">{detalleArchivo}</p>}
+          {detalleArchivo && <p className="cl-compacto cl-texto-2">{detalleArchivo}</p>}
         </div>
         {alEliminar && <BotonIcono icono="eliminar" etiqueta={`Eliminar ${nombreArchivo}`} onClick={alEliminar} />}
       </div>
@@ -64,9 +64,11 @@ export function CargaArchivo({
   const cargando = estado === "cargando";
   return (
     <div className={cx("cl-carga", className)} aria-busy={cargando || undefined} {...resto}>
-      <Icono nombre={icono} tamano={32} />
+      <span className="cl-icono-caja cl-icono-caja--verde">
+        <Icono nombre={icono} />
+      </span>
       <strong>{titulo}</strong>
-      {ayuda && <span className="cl-pie">{ayuda}</span>}
+      {ayuda && <span className="cl-compacto">{ayuda}</span>}
       {estado === "error" && error && (
         <span className="cl-campo__error" role="alert">
           <Icono nombre="alerta" tamano={16} />

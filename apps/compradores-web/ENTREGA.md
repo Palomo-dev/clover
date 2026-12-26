@@ -2,6 +2,19 @@
 
 01/12/2026 · sesión de la web de compradores. Next.js 16.4.6 con TypeScript, en el puerto **3101**. Sin commits ni despliegues.
 
+## Recorrido con el servidor real (25/12/2026)
+
+Compra, premio, respaldo, regalos, comunidad y cuenta, con clics contra la API real a 1440; la compra también a 768 y 390. Lo del rifador y del panel se hizo por la API. Lo que falta está en `BRECHAS-api.md` §9, y esa sección reemplaza lo que «Qué falta» decía de lo social y del premio.
+
+- **Conectado:** quitar «Avísame cuando abran», proponer la fecha primero, plazos de reclamo y de entrega por separado, respaldo por premio y `ENTREGA_CERRADA`.
+- **Corregido de paso:**
+  - «Subirla» abre la declaración ahí mismo, también en un combo; una foto se convierte a PDF.
+  - El respaldo solo dice «igual o mejor» si vale lo mismo o más.
+  - Un regalo con Clover no dice que se venció un plazo que sigue corriendo.
+  - Sin rifas y sin filtros, `/rifas` ya no le echa la culpa a los filtros.
+  - Tu gente, Comunidad, Privacidad y el enlace de grupo esperan la sesión: pedían los datos dos veces y la lista se borraba un instante. Era la causa de que `gente.test.tsx` fallara a ratos.
+- **Pruebas nuevas:** `locales/compra2026/recorrido.test.tsx`, `locales/f2/foto-a-pdf.test.ts` y casos en `entrega`, `registro` y `gente`.
+
 ## Para la app móvil (cambios del paquete en la segunda ronda)
 
 La interfaz de `@clover/datos-compradores` solo creció: métodos nuevos, campos opcionales y uniones ampliadas. La app móvil compila sin tocarla (`tsc` sin errores y jest 82 de 82, medido después de los cambios). Hay comportamientos que conviene que conozca:

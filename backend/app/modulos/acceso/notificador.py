@@ -32,7 +32,7 @@ class NotificadorSinProveedor:
 
 
 def notificador() -> Notificador:
-    """`CLOVER_NOTIFICADOR=correo` → correo real (Resend, con la política del piloto); si no, buzón simulado fuera de
+    """`CLOVER_NOTIFICADOR=correo` → correo real (Amazon SES, con política del piloto); si no, buzón simulado fuera de
     producción y error claro en producción."""
     s = obtener_settings()
     if s.notificador == "correo":

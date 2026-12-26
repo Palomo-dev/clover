@@ -1,5 +1,5 @@
 // Genera los datos de íconos y logos de Clover, compartidos por web y React Native.
-//   diseno/clover/iconos.svg  -> src/iconos.generado.ts  (88 íconos como árbol de nodos)
+//   diseno/clover/iconos.svg  -> src/iconos.generado.ts  (99 íconos como árbol de nodos)
 //   diseno/marca/logo/*.svg   -> src/logos.generado.ts   (SVG original, tal cual) y logos/*.svg
 // Los logos no se redibujan: se guarda el archivo original byte a byte.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } from "node:fs";
@@ -51,7 +51,7 @@ for (const m of sprite.matchAll(/<symbol id="cl-i-([a-z0-9-]+)" viewBox="([^"]+)
   iconos[m[1]] = { viewBox: m[2], nodos: nodos(m[3]) };
 }
 const nombres = Object.keys(iconos);
-if (nombres.length !== 88) throw new Error(`Esperaba 88 íconos y encontré ${nombres.length}`);
+if (nombres.length !== 99) throw new Error(`Esperaba 99 íconos y encontré ${nombres.length}`);
 const OFICIALES = ["boleto", "balota", "sorteo", "premio", "fecha", "ganador", "verificado", "compartir"];
 
 writeFileSync(
@@ -67,7 +67,7 @@ export interface DatosIcono {
   nodos: readonly NodoIcono[];
 }
 
-/** Los 88 íconos de Clover (8 oficiales del manual + 80 del sistema). Color: currentColor. */
+/** Los 99 íconos de Clover (8 oficiales del manual + 91 del sistema). Color: currentColor. */
 export const nombresIcono = ${JSON.stringify(nombres)} as const;
 export type NombreIcono = (typeof nombresIcono)[number];
 

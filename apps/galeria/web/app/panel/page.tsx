@@ -4,22 +4,28 @@ import { useState, type ReactNode } from "react";
 import {
   Acciones,
   AreaPanel,
+  BarraLote,
   Boton,
+  Buscador,
+  CabeceraPanel,
   Campo,
   Cifra,
   ColaPanel,
   Datos,
   Detalle,
   Documentos,
-  Entrada,
   Etiqueta,
+  FilaCola,
   GraficaBarras,
-  Icono,
+  ListaReglas,
   MenuLateral,
   MesaPanel,
   Paginacion,
+  Pestanas,
+  SeccionDetalle,
   Selector,
   SoloLectura,
+  SugerenciaAsistente,
   Tabla,
   formatoPesos,
   type ColumnaTabla,
@@ -94,112 +100,161 @@ const RIFA_INICIAL: Rifa = rifas[0] ?? (() => {
   throw new Error("Faltan las rifas de ejemplo");
 })();
 
+const vence: Record<string, [string, string, boolean?]> = {
+  "RF-0001": ["Venció ayer", "Andrea Gómez", true],
+  "RF-0002": ["Hoy, 16:00", "Andrea Gómez"],
+  "RF-0003": ["Mañana", "Sin asignar"],
+  "RF-0004": ["En 2 días", "Julián Torres"],
+  "RF-0005": ["En 3 días", "Sin asignar"],
+};
+
 function MesaRevision() {
   const [activa, setActiva] = useState("rifas");
+  const [contraido, setContraido] = useState(false);
   const [elegida, setElegida] = useState<Rifa>(RIFA_INICIAL);
   const [motivo, setMotivo] = useState("serial");
+  const [busca, setBusca] = useState("");
+  const [estado, setEstado] = useState<"revision" | "observaciones" | "aprobadas">("revision");
 
   return (
     <MesaPanel
-      etiqueta="A4 Revisión de rifas"
+      etiqueta="Revisión de rifas"
       menu={
         <MenuLateral
           secciones={secciones}
           activa={activa}
           alCambiar={setActiva}
-          usuario={{ nombre: "Andrea Mejía", rol: "Revisora de rifas" }}
+          contraido={contraido}
+          alContraer={setContraido}
+          usuario={{ nombre: "Andrea Gómez", rol: "Operaciones" }}
+          alSalir={() => {}}
         />
       }
     >
       <AreaPanel
-        detalle={
-          <Detalle
-            referencia={`${elegida.clave} · ${elegida.rifador}`}
-            titulo={elegida.titulo}
-            estado={
+        cabecera={
+          <CabeceraPanel
+            titulo="Revisión de rifas"
+            marcas={
               <>
-                <Etiqueta tono="alerta" icono="alerta">Riesgo alto</Etiqueta>
-                <Etiqueta tono="pendiente">En revisión</Etiqueta>
+                <Etiqueta tono="activa">14 por revisar</Etiqueta>
+                <Etiqueta tono="neutra">3 vencen hoy</Etiqueta>
               </>
             }
             acciones={
-              <Acciones
-                campo={
-                  <Campo etiqueta="Motivo (obligatorio para devolver o rechazar)">
-                    <Selector
-                      valor={motivo}
-                      alCambiar={setMotivo}
-                      opciones={[
-                        { valor: "serial", etiqueta: "Falta el serial en la factura" },
-                        { valor: "factura", etiqueta: "La factura no está a nombre del rifador" },
-                        { valor: "premio", etiqueta: "El premio no llega al 40 % del total" },
-                      ]}
-                    />
-                  </Campo>
-                }
-              >
-                <Boton>Aprobar</Boton>
-                <Boton variante="secundario">Devolver</Boton>
-                <Boton variante="secundario">Rechazar</Boton>
-              </Acciones>
-            }
-          >
-            <div className="cl-aviso cl-aviso--alerta">
-              <Icono nombre="asistente" />
-              <p>
-                <b>El asistente marcó esta rifa.</b> La factura no muestra el serial del motor.
-              </p>
-            </div>
-            <Datos
-              filas={[
-                { etiqueta: "Valor del premio", valor: "$ 32.000.000", mono: true },
-                { etiqueta: "Total de boletos", valor: "$ 80.000.000", mono: true },
-                { etiqueta: "Premio / total", valor: "40 %", mono: true },
-                { etiqueta: "Derechos (14 %)", valor: "$ 11.200.000", mono: true },
-                { etiqueta: "Sorteo", valor: "15/01/2027 23:00", mono: true },
-                { etiqueta: "Lotería", valor: "Lotería de Medellín" },
-              ]}
-            />
-            <div className="cl-seccion">
-              <h3 className="cl-cuerpo-fuerte">Evidencias</h3>
-              <Documentos
-                items={[
-                  { clave: "factura", nombre: "Factura", icono: "factura", alAbrir: () => {} },
-                  { clave: "fotos", nombre: "Fotos (6)", icono: "imagen", alAbrir: () => {} },
-                  { clave: "poliza", nombre: "Póliza", icono: "poliza", alAbrir: () => {} },
-                ]}
-              />
-            </div>
-          </Detalle>
-        }
-      >
-        <ColaPanel
-          rotulo="Cola"
-          titulo="Revisión de rifas"
-          acciones={
-            <>
-              <span className="cl-dato cl-texto-2">14 pendientes</span>
-              <Boton variante="secundario" icono="descargar">
+              <Boton compacto variante="secundario" icono="descargar">
                 Exportar
               </Boton>
-            </>
-          }
-          herramientas={
+            }
+            alertas={5}
+            alVerAlertas={() => {}}
+          />
+        }
+        pestanas={
+          <Pestanas
+            etiqueta="Estado"
+            activa={estado}
+            alCambiar={setEstado}
+            pestanas={[
+              { clave: "revision", etiqueta: "Por revisar" },
+              { clave: "observaciones", etiqueta: "Con observaciones" },
+              { clave: "aprobadas", etiqueta: "Aprobadas" },
+            ]}
+          />
+        }
+        cola={
+          <ColaPanel
+            etiqueta="Rifas por revisar"
+            herramientas={<Buscador etiqueta="Buscar rifa o código" valor={busca} alCambiar={setBusca} alFiltrar={() => {}} filtros={1} />}
+            rotulos={["Rifa", "Vence"]}
+            pie={<Paginacion texto="1 a 5 de 14" alSiguiente={() => {}} />}
+          >
+            {rifas.map((r) => (
+              <FilaCola
+                key={r.clave}
+                titulo={r.titulo}
+                detalle={`${r.clave} · ${r.rifador}`}
+                dato={vence[r.clave]?.[0]}
+                datoDetalle={vence[r.clave]?.[1]}
+                vencida={vence[r.clave]?.[2]}
+                elegida={r.clave === elegida.clave}
+                alElegir={() => setElegida(r)}
+              />
+            ))}
+          </ColaPanel>
+        }
+      >
+        <Detalle
+          titulo={elegida.titulo}
+          referencia={`${elegida.clave} · ${elegida.rifador}`}
+          vence={{ etiqueta: "Vence", valor: vence[elegida.clave]?.[0] ?? "" }}
+          estado={
             <>
-              <Entrada tipo="buscar" icono="buscar" placeholder="Buscar rifa o código" aria-label="Buscar rifa o código" />
-              <button type="button" className="cl-chip" aria-pressed="true">Riesgo primero</button>
-              <button type="button" className="cl-chip" aria-pressed="false">Motos</button>
-              <button type="button" className="cl-chip" aria-pressed="false">Con observaciones</button>
-              <button type="button" className="cl-chip">
-                <Icono nombre="filtro" tamano={16} />
-                Más filtros
-              </button>
+              <Etiqueta tono="pendiente">En revisión</Etiqueta>
+              <Etiqueta tono="alerta">Riesgo alto</Etiqueta>
             </>
           }
-          pie={<Paginacion texto="1–5 de 14" alSiguiente={() => {}} />}
+          acciones={
+            <Acciones
+              responsable="Responsable: Andrea Gómez"
+              campo={
+                <Campo etiqueta="Motivo (obligatorio para devolver o rechazar)">
+                  <Selector
+                    valor={motivo}
+                    alCambiar={setMotivo}
+                    opciones={[
+                      { valor: "serial", etiqueta: "Falta el serial en la factura" },
+                      { valor: "factura", etiqueta: "La factura no está a nombre del rifador" },
+                      { valor: "premio", etiqueta: "El premio no llega al 40 % del total" },
+                    ]}
+                  />
+                </Campo>
+              }
+            >
+              <Boton variante="texto">Rechazar</Boton>
+              <Boton variante="secundario">Devolver</Boton>
+              <Boton>Aprobar</Boton>
+            </Acciones>
+          }
         >
-          <Tabla etiqueta="Rifas por revisar" columnas={columnas} filas={rifas} seleccionada={elegida.clave} alElegir={setElegida} />
-        </ColaPanel>
+          <SeccionDetalle>
+            <Cifra etiqueta="Premio frente al total de boletos" valor="40 %" detalle="Mínimo 40 %: $ 32.000.000 de $ 80.000.000" medida={{ valor: 40, limite: 40 }} />
+          </SeccionDetalle>
+          <SeccionDetalle titulo="Reglas">
+            <ListaReglas
+              reglas={[
+                { clave: "premio", texto: "El premio vale al menos el 40 %", detalle: "Comparado con el total de boletos", estado: "cumple" },
+                { clave: "serial", texto: "La factura muestra el serial del motor", detalle: "No aparece en la página 1 ni en la 2", estado: "no-cumple" },
+                { clave: "derechos", texto: "Derechos pagados", detalle: "Se pagan al autorizar la rifa", estado: "falta" },
+              ]}
+            />
+          </SeccionDetalle>
+          <SeccionDetalle>
+            <SugerenciaAsistente titulo="Pedir la factura completa" confianza={82}>
+              <p>La factura no muestra el serial del motor. Sin él no se puede comprobar que sea la misma moto.</p>
+            </SugerenciaAsistente>
+          </SeccionDetalle>
+          <SeccionDetalle titulo="Datos">
+            <Datos
+              filas={[
+                { etiqueta: "Boletos", valor: "1.000 de $ 80.000", mono: true },
+                { etiqueta: "Derechos (14 %)", valor: "$ 11.200.000", mono: true },
+                { etiqueta: "Dónde se vende", valor: "Solo Medellín" },
+                { etiqueta: "Sorteo", valor: "15/01/2027, 23:00", mono: true },
+                { etiqueta: "Lotería", valor: "Lotería de Medellín" },
+                { etiqueta: "Compra mínima", valor: "Sin mínimo" },
+              ]}
+            />
+          </SeccionDetalle>
+          <SeccionDetalle titulo="Documentos">
+            <Documentos
+              items={[
+                { clave: "factura", nombre: "Factura", detalle: "PDF, 2 páginas", icono: "factura", alAbrir: () => {} },
+                { clave: "fotos", nombre: "Fotos", detalle: "6", icono: "imagen", alAbrir: () => {} },
+              ]}
+            />
+          </SeccionDetalle>
+        </Detalle>
       </AreaPanel>
     </MesaPanel>
   );
@@ -211,14 +266,21 @@ function MesaTablero() {
       etiqueta="A2 Tablero"
       menu={<MenuLateral secciones={secciones} activa="tablero" usuario={{ nombre: "Andrea Gómez", rol: "Operaciones" }} />}
     >
-      <div className="g-tablero">
-        <div className="cl-panel-cabecera g-tablero__cabecera">
-          <div className="cl-pila">
-            <h1 className="cl-h2">Tablero</h1>
-            <p className="cl-dato cl-texto-2">Viernes 04/12/2026 · 10:42 · 159 pendientes en 11 colas · 37 vencen hoy</p>
-          </div>
-          <Boton variante="texto">Actualizar</Boton>
-        </div>
+      <AreaPanel
+        cabecera={
+          <CabeceraPanel
+            titulo="Tablero"
+            descripcion="Viernes 04/12/2026, 10:42"
+            acciones={
+              <Boton compacto variante="secundario">
+                Actualizar
+              </Boton>
+            }
+            alertas={5}
+            alVerAlertas={() => {}}
+          />
+        }
+      >
         <div className="g-tablero__cifras">
           <Cifra valor="159" etiqueta="Pendientes" detalle="en 11 colas" />
           <Cifra valor="37" etiqueta="Vencen hoy" detalle="el primero a las 10:55" />
@@ -263,7 +325,15 @@ function MesaTablero() {
             />
           </section>
         </div>
-      </div>
+        <BarraLote texto="2 cambios sin guardar">
+          <Boton compacto variante="texto">
+            Descartar
+          </Boton>
+          <Boton compacto variante="compra">
+            Guardar
+          </Boton>
+        </BarraLote>
+      </AreaPanel>
     </MesaPanel>
   );
 }
@@ -296,44 +366,27 @@ function MesaFiscalizacion() {
       menu={
         <MenuLateral
           secciones={seccionesFiscal}
+          apariencia="autoridad"
           activa="rifas"
-          encabezado={<SoloLectura />}
           usuario={{ nombre: "fiscal.01", iniciales: "F1", rol: "Fiscalización · solo lectura" }}
         />
       }
     >
       <AreaPanel
-        detalle={
-          <Detalle
-            referencia="RF-00144 · Electro Antioquia S.A.S."
-            titulo={"Televisor LG OLED 65\""}
-            estado={
-              <>
-                <Etiqueta tono="exito" icono="check">Premio entregado</Etiqueta>
-                <SoloLectura />
-              </>
+        cabecera={
+          <CabeceraPanel
+            titulo="Rifas"
+            marcas={<SoloLectura />}
+            descripcion="Datos al 04/12/2026, 10:42"
+            acciones={
+              <Boton compacto icono="descargar">
+                Exportar reporte
+              </Boton>
             }
-          >
-            <Datos
-              filas={[
-                { etiqueta: "Autorización", valor: "Res. 0000 de 2026" },
-                { etiqueta: "Lotería", valor: "Lotería de Medellín" },
-                { etiqueta: "Fecha del sorteo", valor: "27/11/2026 23:00", mono: true },
-                { etiqueta: "Valor del boleto", valor: "$ 25.000", mono: true },
-                { etiqueta: "Premio", valor: "$ 10.990.000", mono: true, nota: "43,96 % del total emitido" },
-                { etiqueta: "Póliza", valor: "Vigente hasta 27/01/2027" },
-              ]}
-            />
-          </Detalle>
+          />
         }
       >
-        <ColaPanel
-          rotulo="Rifas"
-          titulo="Fiscalización"
-          resumen="Datos al 04/12/2026 10:42 · 13 rifas autorizadas · Ventas $ 131.450.000"
-          acciones={<Boton icono="descargar">Exportar reporte</Boton>}
-          pie={<Paginacion texto="Mostrando 2 de 13 rifas · Página 1 de 7" alSiguiente={() => {}} />}
-        >
+        <div className="g-fiscal">
           <Tabla
             etiqueta="Rifas autorizadas"
             columnas={columnasFiscal}
@@ -341,7 +394,29 @@ function MesaFiscalizacion() {
             seleccionada={elegida}
             alElegir={(f) => setElegida(f.clave)}
           />
-        </ColaPanel>
+          <Detalle
+            titulo={"Televisor LG OLED 65\""}
+            referencia="RF-00144 · Electro Antioquia S.A.S."
+            estado={
+              <Etiqueta tono="exito" icono="check">
+                Premio entregado
+              </Etiqueta>
+            }
+          >
+            <SeccionDetalle titulo="Datos">
+            <Datos
+              filas={[
+                { etiqueta: "Autorización", valor: "Res. 0000 de 2026" },
+                { etiqueta: "Lotería", valor: "Lotería de Medellín" },
+                { etiqueta: "Fecha del sorteo", valor: "27/11/2026 23:00", mono: true },
+                { etiqueta: "Valor del boleto", valor: "$ 25.000", mono: true },
+                { etiqueta: "Premio", valor: "$ 10.990.000", mono: true, nota: "43,96 % del total emitido" },
+                { etiqueta: "Entrega respaldada", valor: "Hasta $ 10.990.000" },
+              ]}
+            />
+            </SeccionDetalle>
+          </Detalle>
+        </div>
       </AreaPanel>
     </MesaPanel>
   );
@@ -354,8 +429,7 @@ export default function PaginaPanel() {
         <header>
           <h2 className="cl-h2">Panel de administración</h2>
           <p>
-            Mesa de 1440 × 900. Menú lateral, cola con su detalle y barra de acciones fija abajo. Elige una fila con clic o con
-            las flechas y Enter.
+            Mesa de 1440 × 900. Menú que se contrae, cola con su detalle y decisión al pie.
           </p>
         </header>
         <p className="g-clases">
@@ -370,7 +444,7 @@ export default function PaginaPanel() {
       <section className="g-sec" id="tablero">
         <header>
           <h2 className="cl-h2">Tablero</h2>
-          <p>A2. Cifras del tablero, gráfica de ventas con la barra de hoy resaltada y colas resumidas, sin detalle.</p>
+          <p>Cifras, ventas por día con la de hoy resaltada, colas resumidas y la barra de cambios sin guardar.</p>
         </header>
         <p className="g-clases">
           <code>Cifra</code> · <code>GraficaBarras</code> · <code>Tabla</code> sin envoltura
@@ -383,7 +457,7 @@ export default function PaginaPanel() {
       <section className="g-sec" id="fiscalizacion">
         <header>
           <h2 className="cl-h2">Fiscalización</h2>
-          <p>A12. La autoridad ve todo con «Solo lectura» y sin barra de acciones.</p>
+          <p>La autoridad ve todo con el menú claro, «Solo lectura» y sin acciones.</p>
         </header>
         <p className="g-clases">
           <code>SoloLectura</code> · <code>Detalle</code> sin <code>Acciones</code>

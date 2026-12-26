@@ -1,15 +1,10 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ErrorCarga } from "@/locales/bloques";
+import { ErrorCola } from "@/locales/estados";
 
-/** TA3 · Error de carga (ERR-503) con «Reintentar» a la misma URL. */
+/** Reintenta en la misma URL: conserva la pestaña y los filtros. */
 export default function ErrorSellado() {
   const ruta = usePathname();
   const q = useSearchParams().toString();
-  return (
-    <div className="px-ta3-vacio">
-      <h1 className="cl-oculto">Sellado de boletos</h1>
-      <ErrorCarga que="los lotes de sellado" hrefReintentar={q ? `${ruta}?${q}` : ruta} />
-    </div>
-  );
+  return <ErrorCola titulo="Sellado de boletos" que="los lotes de sellado" ruta={q ? `${ruta}?${q}` : ruta} />;
 }

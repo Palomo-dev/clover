@@ -14,6 +14,8 @@ export interface ArchivoCargado {
   nombre: string;
   /** Fecha de expedición leída del archivo (simulada), `DD/MM/AAAA`. */
   expedido: string;
+  /** En bytes. */
+  tamano?: number;
   uri?: string;
 }
 
@@ -32,6 +34,8 @@ export interface RegistroAlta {
 
 export interface EstadoAlta {
   registro: RegistroAlta | null;
+  /** Quien ya tiene cuenta y pidió el código para ingresar: a dónde se le envió. */
+  ingreso: Pick<RegistroAlta, "medio" | "contacto"> | null;
   pasos: Record<IdPaso, EstadoPaso>;
   /** URI local de cada captura (nunca sale del dispositivo en el ejemplo). */
   fotos: Partial<Record<"frente" | "reverso" | "selfie", string>>;
@@ -41,7 +45,7 @@ export interface EstadoAlta {
   verificacionAMedias: boolean;
   /** Eligió «Lo hago después» en R5. */
   cuentaPendiente: boolean;
-  /** Ya se ofreció el permiso de notificaciones en R4 (hoja). */
+  /** Ya se ofreció el permiso de notificaciones en R4 (pantalla completa). */
   notifOfrecidaEnEstado: boolean;
   /** Ya se ofreció (o se descartó) la tarjeta de notificaciones en R6. */
   notifOfrecidaEnInicio: boolean;
@@ -51,6 +55,7 @@ export interface EstadoAlta {
 
 const inicial = (): EstadoAlta => ({
   registro: null,
+  ingreso: null,
   pasos: { frente: "pendiente", reverso: "pendiente", biometria: "pendiente", selfie: "pendiente" },
   fotos: {},
   videollamada: false,

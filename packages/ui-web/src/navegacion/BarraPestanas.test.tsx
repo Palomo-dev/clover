@@ -7,7 +7,8 @@ describe("BarraPestanas", () => {
   it("compradores: cinco pestañas con la activa en aria-current", () => {
     render(<BarraPestanas conjunto="compradores" activa="rifas" insignias={{ mensajes: 3 }} />);
     const nav = screen.getByRole("navigation", { name: "Principal" });
-    expect(nav).toHaveClass("cl-tabbar");
+    expect(nav).toHaveClass("cl-tabbar", "cl-vidrio", "cl-vidrio--claro", "cl-vidrio--pildora");
+    expect(nav).not.toHaveClass("cl-tabbar--fija");
     const botones = screen.getAllByRole("button");
     expect(botones.map((b) => b.textContent)).toEqual([
       "Descubrir",
@@ -30,16 +31,17 @@ describe("BarraPestanas", () => {
     expect(alCambiar).toHaveBeenCalledWith("crear");
   });
 
-  it("con enlaces son <a> y en negativo cambia la clase", () => {
+  it("con enlaces son <a> y en negativo pasa a vidrio oscuro", () => {
     render(
       <BarraPestanas
         conjunto="compradores"
         activa="descubrir"
         negativo
+        fija
         enlaces={{ descubrir: "/", rifas: "/rifas", boletos: "/boletos", mensajes: "/mensajes", perfil: "/perfil" }}
       />,
     );
-    expect(screen.getByRole("navigation")).toHaveClass("cl-tabbar--negativo");
+    expect(screen.getByRole("navigation")).toHaveClass("cl-tabbar--negativo", "cl-vidrio--oscuro", "cl-tabbar--fija");
     expect(screen.getByRole("link", { name: "Descubrir" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Rifas" })).toHaveAttribute("href", "/rifas");
   });

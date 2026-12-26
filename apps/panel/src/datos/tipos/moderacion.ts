@@ -18,6 +18,7 @@ import type {
   FiltroCola, IdCaso, IdReporte, IdRifa, IdUsuario, IdVideo, Loteria, Motivo, OpcionMotivo, Pagina, Pesos,
   Resultado, Riesgo, Sugerencia, TipoUsuario,
 } from "./comun";
+import type { RevisionAutomatica } from "./automatica";
 
 // ───────────────────────────── Ids propios (g3 «Decisiones propias» 2) ─────────────────────────────
 
@@ -67,6 +68,13 @@ export const MOTIVOS_REPORTE: OpcionMotivo[] = [
   { codigo: "enganoso", texto: "Contenido engañoso" },
   { codigo: "spam", texto: "Spam" },
   { codigo: "otro", texto: "Otro" },
+  // Los que elige la persona en las apps (lista `reporte_usuario` del servidor).
+  { codigo: "pago_por_fuera", texto: "Pide pagar o hablar por fuera de Clover" },
+  { codigo: "sexual_violento", texto: "Contenido sexual o violento" },
+  { codigo: "menores", texto: "Se dirige a menores de edad" },
+  { codigo: "datos_contacto", texto: "Comparte datos de contacto" },
+  { codigo: "video_no_coincide", texto: "El video no coincide con la rifa" },
+  { codigo: "compras_por_fuera", texto: "Organiza compras por fuera de Clover" },
 ];
 
 /** A14 y A15 · Sancionar, cerrar un grupo, expulsar (y la segunda aprobación de una expulsión). */
@@ -310,9 +318,11 @@ export interface FichaGrupo {
 // ───────────────────────────── A13 · Moderación de videos ─────────────────────────────
 
 export type PestanaVideos = "por_revisar" | "aprobados" | "rechazados" | "todos";
-export type EstadoVideo = "por_revisar" | "aprobado" | "rechazado";
+/** `retirado`: estuvo publicado y el equipo o el sistema lo sacó. */
+export type EstadoVideo = "por_revisar" | "aprobado" | "rechazado" | "retirado";
 
-export type CodigoChequeoVideo = "autorizacion" | "en_venta" | "promesas" | "efectivo" | "adultos";
+/** Un video trae `autorizacion` o `sello`, según el nivel de su rifa. */
+export type CodigoChequeoVideo = "autorizacion" | "sello" | "en_venta" | "promesas" | "efectivo" | "adultos";
 
 /** Los cinco chequeos, en el orden de la tabla, y el texto del filtro «Chequeo». */
 export const CHEQUEOS_VIDEO: { codigo: CodigoChequeoVideo; texto: string; filtro: string }[] = [
@@ -321,6 +331,18 @@ export const CHEQUEOS_VIDEO: { codigo: CodigoChequeoVideo; texto: string; filtro
   { codigo: "promesas", texto: "Sin promesas de ganar", filtro: "Promesa de ganar" },
   { codigo: "efectivo", texto: "Sin dinero en efectivo", filtro: "Dinero en efectivo" },
   { codigo: "adultos", texto: "Solo adultos", filtro: "Posible menor de edad" },
+];
+
+/** Los que el servidor sabe filtrar. El primero junta el número de las autorizadas y el sello de las Verificadas. */
+export const FILTROS_CHEQUEO_API: { codigo: string; filtro: string }[] = [
+  { codigo: "autorizacion", filtro: "Autorización o sello no coincide" },
+  { codigo: "sello", filtro: "Sello no coincide" },
+  { codigo: "en_venta", filtro: "Rifa no está en venta" },
+  { codigo: "promesas", filtro: "Promesa de ganar" },
+  { codigo: "escasez", filtro: "Escasez falsa" },
+  { codigo: "fecha_y_precio", filtro: "Sin fecha ni precio" },
+  { codigo: "efectivo", filtro: "Dinero en efectivo" },
+  { codigo: "adultos", filtro: "Posible menor de edad" },
 ];
 
 /** Etiqueta de un hallazgo en la transcripción o el texto en pantalla. */
@@ -342,7 +364,7 @@ export interface FiltroVideos extends FiltroCola {
   pestana?: PestanaVideos;
   riesgo?: Riesgo;
   /** Chequeo que no cumple. */
-  chequeo?: CodigoChequeoVideo;
+  chequeo?: string;
   rifador?: IdUsuario;
 }
 
@@ -422,8 +444,9 @@ export interface RifadorDelVideo {
   nombre: string;
   iniciales: string;
   verificado: boolean;
-  rifasRealizadas: number;
-  premiosEntregados: number;
+  /** Sin dato, no se muestra. */
+  rifasRealizadas?: number;
+  premiosEntregados?: number;
   videosPublicados: number;
   /** «Videos rechazados en 90 días», con su motivo principal (código de MOTIVOS_RECHAZO_VIDEO). */
   rechazados90: { id: IdVideo; cuando: FechaHora; motivo: string }[];
@@ -452,10 +475,16 @@ export interface DetalleVideo {
   fotogramas: { inicio: number; hallazgo: boolean }[];
   rifa: RifaDelVideo;
   rifador: RifadorDelVideo;
-  chequeos: Chequeo<CodigoChequeoVideo>[];
-  sugerencia: SugerenciaModeracion;
+  chequeos: Chequeo<string>[];
+  sugerencia: SugerenciaModeracion | null;
   transcripcion: LineaTranscripcion[];
   /** Confianza de la transcripción cuando quedó incompleta (VD-00316: 58 %). */
+  /** Lo que dice el video sin marcas de tiempo, cuando el análisis solo entrega el texto. */
+  transcripcionTexto?: string;
+  /** Ruta del archivo en el panel, para verlo de verdad. */
+  archivo?: string;
+  /** Lo que encontró la revisión automática. */
+  revision?: RevisionAutomatica;
   transcripcionIncompleta?: number;
   textoEnPantalla: TextoEnPantalla[];
   historial: EventoModeracion[];
@@ -463,6 +492,8 @@ export interface DetalleVideo {
   borrador?: BorradorDecision;
   /** Decisión tomada (pestañas «Aprobados» y «Rechazados»). */
   decision?: { quien: ClavePersona; cuando: FechaHora; motivo?: MotivoModeracion };
+  /** Solo en un video retirado: quién lo sacó y por qué. `decision` sigue siendo quién lo publicó. */
+  retiro?: { origen: "rifador" | "sistema" | "moderacion"; texto: string; motivo?: string; quien?: ClavePersona; cuando: FechaHora };
 }
 
 // ───────────────────────────── A14 · Reportes ─────────────────────────────
@@ -529,8 +560,17 @@ export interface ReporteIndividual {
 }
 
 /** Lo reportado, según el tipo. Siempre trae la ficha de la persona responsable. */
+/** Una pregunta pública de una rifa. Se puede ocultar sin sancionar a quien la hizo. */
+export interface PreguntaReportada {
+  codigo: string;
+  texto: string;
+  respuesta?: string;
+  oculta: boolean;
+  rifa?: IdRifa;
+}
+
 export type ObjetivoReporte =
-  | { tipo: "mensaje"; usuario: FichaUsuarioModeracion }
+  | { tipo: "mensaje"; usuario: FichaUsuarioModeracion; pregunta?: PreguntaReportada }
   | { tipo: "perfil"; usuario: FichaUsuarioModeracion; perfil: { nombreMostrado: string; descripcion: FragmentoMensaje[] } }
   | {
       tipo: "video";
@@ -559,6 +599,8 @@ export interface DetalleReporte {
   responsable?: Responsable;
   bloqueo?: BloqueoRevision;
   objetivo: ObjetivoReporte;
+  /** Hay una conversación completa que se puede leer (mensaje, conversación, grupo o canal). */
+  conConversacion?: boolean;
   /** «El mensaje en su conversación» o «Los mensajes en el grupo». */
   hilo?: Hilo;
   reportantes: ReporteIndividual[];
@@ -573,7 +615,7 @@ export interface DetalleReporte {
     /** Expulsión del responsable esperando la segunda aprobación (A14 · grupo). */
     expulsionEnCurso?: { id: IdSancion; preventivaDesde: FechaHora };
   };
-  sugerencia: SugerenciaModeracion;
+  sugerencia: SugerenciaModeracion | null;
   historial: EventoModeracion[];
   /** Borrador del diálogo «Sancionar», con la sanción que propone el asistente. */
   borrador?: BorradorDecision & { sancion?: SancionPedida };
@@ -617,7 +659,7 @@ export type EstadoSancion = "vigente" | "apelada" | "pendiente_segunda" | "recha
 
 export type PestanaSanciones = "pendientes" | "advertidos" | "suspendidos" | "expulsados" | "levantadas";
 
-/** Doble aprobación de moderación: la común con `accion` «expulsar_usuario» o «levantar_expulsion». */
+/** Doble aprobación de moderación: la común con `accion` «expulsar_usuario», «levantar_expulsion» o «advertir_usuario». */
 export type DobleAprobacionModeracion = DobleAprobacion;
 
 export interface Sancion {
@@ -677,7 +719,7 @@ export interface Apelacion {
   numero: number;
   texto: string;
   estado: "por_resolver" | "confirmada" | "levantada" | "cambiada";
-  respuesta?: { quien: ClavePersona; cuando: FechaHora; motivo: MotivoModeracion; nueva?: SancionPedida };
+  respuesta?: { quien: ClavePersona; cuando?: FechaHora; motivo: MotivoModeracion; nueva?: SancionPedida };
 }
 
 export interface FiltroSanciones extends FiltroCola {
@@ -691,6 +733,8 @@ export interface FiltroSanciones extends FiltroCola {
 export type PedidoPendiente =
   | { clase: "expulsion" }
   | { clase: "levantar_expulsion" }
+  /** Advertencia propuesta al decidir una alerta (A9): la aprueba otra persona. */
+  | { clase: "advertencia" }
   | { clase: "apelacion"; tipo: TipoSancion; dias?: DiasSuspension }
   | { clase: "sancion"; tipo: TipoSancion; dias?: DiasSuspension; motivo: string };
 
@@ -735,7 +779,7 @@ export type DetalleSancion =
       antecedentes: ResumenSancion[];
       notaAntecedentes?: string;
       desdeLaSancion: { reportesNuevos: number; intentosBloqueados: number; apelacionesAnteriores: number };
-      sugerencia: SugerenciaModeracion;
+      sugerencia: SugerenciaModeracion | null;
       historial: EventoModeracion[];
       responsable?: Responsable;
       bloqueo?: BloqueoRevision;
@@ -796,6 +840,10 @@ export interface FilaConversacion {
   riesgo: Riesgo;
   recibido: FechaHora;
   estado: EstadoConversacion;
+  /** Cuándo se corrigió, se escaló o se cerró. */
+  decidido?: FechaHora;
+  /** Escaladas: a quién. */
+  destino?: DestinoEscalamiento;
 }
 
 export interface ResumenAsistente {
@@ -849,8 +897,8 @@ export interface DetalleConversacion {
   borradorCorregido: { texto: string; confianza?: number };
   /** «Qué cambió». */
   queCambio: { texto: string; marcas?: number[] }[];
-  reglas: Chequeo<CodigoReglaAsistente>[];
-  sugerencia: SugerenciaModeracion;
+  reglas: Chequeo<string>[];
+  sugerencia: SugerenciaModeracion | null;
   /** Consumo de este usuario en el periodo (null si no tiene uso). */
   consumo: FilaConsumo | null;
   historial: EventoModeracion[];
@@ -984,6 +1032,7 @@ export interface RepositorioModeracion {
   escalarConversacion(
     token: string, id: IdConversacion, destino: DestinoEscalamiento, motivo: MotivoModeracion,
   ): Promise<Resultado<{ reporte?: IdReporte }>>;
+  /** Motivo de MOTIVOS_SIN_CAMBIOS; `detalle` es opcional, salvo con «Otro». */
   cerrarConversacionSinCambios(token: string, id: IdConversacion, motivo: MotivoModeracion): Promise<Resultado>;
   consumoAsistente(token: string, filtro: FiltroConsumo): Promise<TablaConsumo>;
   /** Vale desde ahora hasta fin de mes; después vuelve al límite general. Motivo de MOTIVOS_CAMBIAR_LIMITE. */

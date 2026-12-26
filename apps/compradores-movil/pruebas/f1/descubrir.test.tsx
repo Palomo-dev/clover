@@ -17,16 +17,14 @@ describe("C17 · Descubrir", () => {
   it("muestra la rifa del video con sus datos legales y la línea de juego responsable", async () => {
     await pintarConAlto();
     expect((await screen.findAllByText("Moto Yamaha MT-03 2027")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Premio de $ 32.000.000").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("64 % vendido · 342 disponibles").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("5 garantías · Res. 0000 de 2026").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Juega con responsabilidad · +18 · Aplican condiciones").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Sortea el 15 ene · 342 disponibles").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Verificada por Clover · +18 · Juega con responsabilidad").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Siguiendo").length).toBeGreaterThan(0);
   });
 
   it("«Elegir números» lleva al selector de esa rifa", async () => {
     await pintarConAlto();
-    const [boton] = await screen.findAllByRole("button", { name: "Elegir números" });
+    const [boton] = await screen.findAllByRole("button", { name: /^Elegir números/ });
     await fireEvent.press(boton!);
     expect(rutas.push).toHaveBeenCalledWith(`/numeros/${MOTO}`);
   });

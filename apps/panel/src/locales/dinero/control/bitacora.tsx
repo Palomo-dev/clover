@@ -1,22 +1,21 @@
 /**
- * A10 Bitácora (y pestaña «Bitácora» de A12): filtros, tabla a todo el ancho y panel
- * lateral de 480 px con el registro. Solo lectura: ninguna pieza cambia la bitácora.
+ * A10 Bitácora (y pestaña «Bitácora» de A12): buscador y filtros, tabla a todo el ancho y, al
+ * abrir un registro, la tabla angosta con su detalle al lado. Solo lectura: nada cambia la bitácora.
  */
-import Link from "next/link";
+import { Acciones, Datos, Detalle, SeccionDetalle, type FilaDatos } from "@clover/ui-web";
 import type { CodigoEventoUsuario, DetalleRegistroBitacora, FilaBitacora, OrigenBitacora, TipoAccionBitacora } from "@/datos/tipos/dinero";
 import { EVENTO_USUARIO, TEXTO_ORIGEN, TEXTO_TIPO_ACCION } from "@/datos/tipos/dinero";
 import type { Resultado } from "@/datos/tipos/comun";
 import type { Parametros } from "@/locales/cola";
-import { EnlaceFila } from "@/locales/cola";
-import { Razon } from "@/locales/bloques";
-import { Icono } from "@/locales/Icono";
+import { CajaIcono } from "@/locales/estados";
 import { fechaHora } from "@/locales/formato";
+import { Icono } from "@/locales/Icono";
+import { BotonEnlace, EnlaceQuieto } from "@/locales/marco";
 import { CamposFechas } from "./CamposFechas";
-import { ChipFiltro } from "./ChipFiltro";
-import { aDia, textoEvento, textosFiltroBitacora, urlLista, type FiltrosBitacoraUrl } from "./filtros";
-import { ConDatos, FilaDato } from "./piezas";
+import { aDia, plano, puestosBitacora, textoEvento, urlLista, type FiltrosBitacoraUrl } from "./filtros";
+import { BarraFiltros, CampoFiltro, CasillasFiltro, DialogoFiltros, Dos, EnlaceTabla } from "./piezas";
 
-/** Textos largos del filtro «Origen» (g2 §A10.3); la etiqueta de la fila usa el corto. */
+/** Textos largos del filtro «Origen»; la etiqueta de la fila usa el corto. */
 const ORIGEN_LARGO: Record<OrigenBitacora, string> = {
   persona: "Persona del equipo",
   rifador: "Rifador",
@@ -26,188 +25,102 @@ const ORIGEN_LARGO: Record<OrigenBitacora, string> = {
   sistema: "Sistema",
 };
 
-export function FiltrosBitacora({ ruta, f }: { ruta: string; f: FiltrosBitacoraUrl }) {
-  const t = textosFiltroBitacora(f.filtro);
-  const tipos = f.filtro.tipos ?? [];
-  const origenes = f.filtro.origenes ?? [];
-  const eventos = f.filtro.eventos ?? [];
-  const aplicar = (
-    <button type="submit" className="cl-btn cl-btn--secundario px-g2-aplicar">
-      Aplicar
-    </button>
-  );
+/** Lo que la búsqueda mantiene: los filtros y las fechas. */
+const FILTROS = ["desde", "hasta", "rifa", "quien", "usuario_codigo", "tipo", "origen", "evento"];
+
+export function BarraBitacora({ ruta, parametros, f }: { ruta: string; parametros: Parametros; f: FiltrosBitacoraUrl }) {
   return (
-    <form method="get" action={ruta} className="px-g2-filtros" role="search" aria-label="Filtros de la bitácora">
-      <ChipFiltro texto={t.rifa} activo={!!f.filtro.rifa} etiqueta="Filtrar por rifa">
-        <label className="cl-campo">
-          <span className="cl-campo__etiqueta">Id de la rifa</span>
-          <span className="cl-entrada cl-entrada--mono">
-            <input name="rifa" defaultValue={f.filtro.rifa ?? ""} placeholder="RF-00142" autoComplete="off" />
-          </span>
-        </label>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro texto={t.usuario} activo={!!f.filtro.quien} etiqueta="Filtrar por usuario">
-        <label className="cl-campo">
-          <span className="cl-campo__etiqueta">Usuario</span>
-          <span className="cl-entrada">
-            <input name="quien" defaultValue={f.filtro.quien ?? ""} placeholder="Nombre, agomez o laura.r" autoComplete="off" />
-          </span>
-          <span className="cl-campo__ayuda">Nombre, usuario del panel o alias de la app.</span>
-        </label>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro texto={t.tipos} activo={tipos.length > 0} etiqueta="Filtrar por tipo de acción">
-        <fieldset className="px-g2-opciones">
-          <legend className="cl-campo__etiqueta">Tipo de acción</legend>
-          {(Object.keys(TEXTO_TIPO_ACCION) as TipoAccionBitacora[]).map((k) => (
-            <label key={k} className="cl-casilla">
-              <input type="checkbox" name="tipo" value={k} defaultChecked={tipos.includes(k)} />
-              <span className="cl-casilla__texto">{TEXTO_TIPO_ACCION[k]}</span>
-            </label>
-          ))}
-        </fieldset>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro texto={t.origenes} activo={origenes.length > 0} etiqueta="Filtrar por origen">
-        <fieldset className="px-g2-opciones">
-          <legend className="cl-campo__etiqueta">Origen</legend>
-          {(Object.keys(ORIGEN_LARGO) as OrigenBitacora[]).map((k) => (
-            <label key={k} className="cl-casilla">
-              <input type="checkbox" name="origen" value={k} defaultChecked={origenes.includes(k)} />
-              <span className="cl-casilla__texto">{ORIGEN_LARGO[k]}</span>
-            </label>
-          ))}
-        </fieldset>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro texto={t.codigo} activo={!!f.filtro.codigoUsuario} etiqueta="Filtrar por código de usuario">
-        <label className="cl-campo">
-          <span className="cl-campo__etiqueta">Código de usuario</span>
-          <span className="cl-entrada cl-entrada--mono">
-            <input name="usuario_codigo" defaultValue={f.filtro.codigoUsuario ?? ""} placeholder="US-104871" autoComplete="off" />
-          </span>
-          <span className="cl-campo__ayuda">Lo que hizo ese usuario de la app y lo que le pasó.</span>
-        </label>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro texto={t.eventos} activo={eventos.length > 0} etiqueta="Filtrar por evento">
-        <fieldset className="px-g2-opciones">
-          <legend className="cl-campo__etiqueta">Evento</legend>
-          {(Object.keys(EVENTO_USUARIO) as CodigoEventoUsuario[]).map((k) => (
-            <label key={k} className="cl-casilla">
-              <input type="checkbox" name="evento" value={k} defaultChecked={eventos.includes(k)} />
-              <span className="cl-casilla__texto">
-                <span className="cl-mono">{EVENTO_USUARIO[k].codigo}</span> · {EVENTO_USUARIO[k].texto}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {aplicar}
-      </ChipFiltro>
-      <ChipFiltro
-        icono="fecha"
-        activo={f.activos && (f.desde !== "2026-12-01" || f.hasta !== "2026-12-04")}
-        etiqueta="Filtrar por fechas"
-        texto={
-          <>
-            <span className="cl-oculto">Fechas: </span>
-            <span className="cl-dato">
-              {aDia(f.desde)} – {aDia(f.hasta)}
-            </span>
-          </>
-        }
-      >
-        <CamposFechas desde={f.desde} hasta={f.hasta} />
-        {aplicar}
-      </ChipFiltro>
-      {f.filtro.busqueda && <input type="hidden" name="q" value={f.filtro.busqueda} />}
-      <Link className="cl-btn cl-btn--texto" href={ruta}>
-        Limpiar filtros
-      </Link>
-    </form>
+    <BarraFiltros
+      ruta={ruta}
+      parametros={parametros}
+      buscar="Persona, rifa o código"
+      conservar={FILTROS}
+      botones={[{ texto: `${aDia(f.desde)} – ${aDia(f.hasta)}`, icono: "fecha" }, { texto: "Acción" }, { texto: "Origen" }, { texto: "Evento" }]}
+      puestos={puestosBitacora(ruta, parametros, f.filtro)}
+    />
   );
 }
 
-/** Tabla de la bitácora: Fecha y hora · Responsable · Acción (con la rifa) · Detalle · Origen. */
+export function FiltrosBitacora({ ruta, parametros, f }: { ruta: string; parametros: Parametros; f: FiltrosBitacoraUrl }) {
+  const { filtro } = f;
+  const opciones = <K extends string>(textos: Record<K, string>) => (Object.keys(textos) as K[]).map((k) => ({ valor: k, texto: textos[k] }));
+  return (
+    <DialogoFiltros ruta={ruta} parametros={parametros} conservar={["q"]} hrefLimpiar={ruta} textoVer="Ver los registros" ancho={700}>
+      <CamposFechas desde={f.desde} hasta={f.hasta} idBase="filtros" />
+      <div className="pn-rejilla-3">
+        <CampoFiltro nombre="rifa" etiqueta="Rifa" valor={filtro.rifa ?? ""} ejemplo="RF-00142" />
+        <CampoFiltro nombre="usuario_codigo" etiqueta="Código de usuario" valor={filtro.codigoUsuario ?? ""} ejemplo="US-104871" />
+        <CampoFiltro nombre="quien" etiqueta="Persona" valor={filtro.quien ?? ""} ejemplo="Nombre, usuario o alias" />
+      </div>
+      <CasillasFiltro nombre="tipo" etiqueta="Acción" columnas={2} marcadas={filtro.tipos ?? []} opciones={opciones<TipoAccionBitacora>(TEXTO_TIPO_ACCION)} />
+      <div className="pn-rejilla-2">
+        <CasillasFiltro nombre="origen" etiqueta="Origen" marcadas={filtro.origenes ?? []} opciones={opciones<OrigenBitacora>(ORIGEN_LARGO)} />
+        <CasillasFiltro
+          nombre="evento"
+          etiqueta="Evento"
+          columnas={2}
+          marcadas={filtro.eventos ?? []}
+          opciones={(Object.keys(EVENTO_USUARIO) as CodigoEventoUsuario[]).map((k) => ({ valor: k, texto: EVENTO_USUARIO[k].texto }))}
+        />
+      </div>
+    </DialogoFiltros>
+  );
+}
+
+/** Lo que hizo, en gris: la rifa, el detalle y, si toca a un usuario de la app, su evento. */
+function sobreQue(f: FilaBitacora): string {
+  const partes = [f.rifa?.id, f.detalle ?? f.rifa?.nombre, f.evento && `${textoEvento(f.evento.codigo)} de ${f.evento.usuario}`];
+  return partes.filter(Boolean).join(" · ");
+}
+
+/** Fecha y hora · Quién · Qué hizo · Origen. Angosta, al lado de un registro abierto, no lleva el origen. */
 export function TablaRegistros({
   filas,
   ruta,
   parametros,
   elegido,
+  angosta = false,
 }: {
   filas: FilaBitacora[];
   ruta: string;
   parametros: Parametros;
   elegido?: string;
+  angosta?: boolean;
 }) {
+  const p = plano(parametros, ["accion"]);
   return (
-    <table className="cl-tabla">
+    <table className={`cl-tabla pn-bitacora${angosta ? " is-angosta" : ""}`}>
       <caption className="cl-oculto">Registros de la bitácora, del más reciente al más antiguo</caption>
       <thead>
         <tr>
-          <th scope="col" style={{ width: 184 }} aria-sort="descending">
-            <span className="px-g2-orden">
-              Fecha y hora
-              <Icono nombre="abajo" />
-            </span>
+          <th scope="col" aria-sort="descending">
+            Fecha y hora
           </th>
-          <th scope="col" style={{ width: "max(216px, 18.5%)" }}>
-            Responsable
-          </th>
-          <th scope="col" style={{ width: "max(256px, 22%)" }}>
-            Acción
-          </th>
-          <th scope="col">Detalle</th>
-          <th scope="col" style={{ width: 148 }}>
-            Origen
-          </th>
+          <th scope="col">Quién</th>
+          <th scope="col">Qué hizo</th>
+          {!angosta && <th scope="col">Origen</th>}
         </tr>
       </thead>
       <tbody>
         {filas.map((f) => (
           <tr key={`${f.id}-${f.cuando}`} aria-selected={elegido === f.id ? true : undefined}>
             <td className="cl-tabla__dato">
-              <EnlaceFila href={urlLista(ruta, parametros, { id: f.id, accion: undefined })} etiqueta={`Abrir el registro ${f.id} del ${fechaHora(f.cuando)}`}>
+              <EnlaceTabla href={urlLista(ruta, p, { id: elegido === f.id ? undefined : f.id })} etiqueta={`${elegido === f.id ? "Cerrar" : "Abrir"} el registro ${f.id} del ${fechaHora(f.cuando)}`}>
                 {fechaHora(f.cuando)}
-              </EnlaceFila>
+              </EnlaceTabla>
             </td>
             <td>
-              <span className="cl-tabla__principal">{f.responsable}</span>
-              <span className="cl-tabla__sub">{f.responsableDetalle}</span>
+              <Dos principal={f.responsable} {...(angosta ? {} : { detalle: f.responsableDetalle })} />
             </td>
             <td>
-              {f.accion}
-              {f.evento && (
-                <span className="px-g2-sub-mono px-una-linea">
-                  {textoEvento(f.evento.codigo)} · {f.evento.usuario}
-                </span>
-              )}
-              {f.rifa ? (
-                <span className="cl-tabla__sub px-una-linea">
-                  <span className="cl-mono">{f.rifa.id}</span>
-                  {f.rifa.nombre ? ` · ${f.rifa.nombre}` : ""}
-                </span>
-              ) : f.evento ? null : (
-                <span className="cl-tabla__sub">—</span>
-              )}
+              <Dos principal={f.accion} detalle={sobreQue(f)} />
+              {f.motivo && !angosta && <span className="cl-tabla__sub">Motivo: {f.motivo}</span>}
             </td>
-            <td>
-              {f.detalle ? <ConDatos texto={f.detalle} /> : "—"}
-              {f.motivo && (
-                <span className="cl-tabla__sub">
-                  Motivo: <ConDatos texto={f.motivo} />
-                </span>
-              )}
-            </td>
-            <td>
-              <span className="px-g2-origen">
+            {!angosta && (
+              <td>
                 <span className="cl-etiqueta">{TEXTO_ORIGEN[f.origen]}</span>
-                <span className="px-g2-abrir" aria-hidden="true">
-                  <Icono nombre="adelante" />
-                </span>
-              </span>
-            </td>
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -221,19 +134,24 @@ function conSegundos(iso: string): string {
   return `${fechaHora(iso)}:${s}`;
 }
 
-/** «Daniel Cárdenas · dcardenas · Superadministrador» con el usuario en Mono. */
-function Responsable({ r }: { r: DetalleRegistroBitacora }) {
+function datosDe(r: DetalleRegistroBitacora): FilaDatos[] {
   const partes = r.responsableCompleto.split(" · ");
-  if (partes.length !== 3 || (r.actor.tipo !== "persona" && r.actor.tipo !== "usuario")) return <>{r.responsableCompleto}</>;
-  return (
-    <>
-      {partes[0]} · <span className="cl-dato">{partes[1]}</span> · {partes[2]}
-    </>
-  );
+  const deEquipo = partes.length === 3 && (r.actor.tipo === "persona" || r.actor.tipo === "usuario");
+  const sobre = r.objeto ?? r.detalle;
+  return [
+    { etiqueta: "Fecha y hora", valor: conSegundos(r.cuando) },
+    deEquipo ? { etiqueta: "Quién", valor: partes[0], nota: partes[1] } : { etiqueta: "Quién", valor: r.responsableCompleto },
+    ...(deEquipo ? [{ etiqueta: "Rol", valor: partes[2] }] : []),
+    ...(r.sesion ? [{ etiqueta: "Entró", valor: r.sesion }] : []),
+    ...(sobre ? [{ etiqueta: "Sobre", valor: sobre }] : []),
+    ...(r.rifa ? [{ etiqueta: "Rifa", valor: r.rifa.nombre ? `${r.rifa.id} · ${r.rifa.nombre}` : r.rifa.id }] : []),
+    ...(r.evento ? [{ etiqueta: "Evento", valor: textoEvento(r.evento.codigo), nota: r.evento.usuario }] : []),
+    ...(r.ip ? [{ etiqueta: "Dirección IP", valor: r.ip }] : []),
+  ];
 }
 
-/** Panel lateral de 480 px con el registro completo (6.b). */
-export function PanelRegistro({
+/** El registro completo, al lado de la tabla. */
+export function DetalleRegistro({
   resultado,
   hrefCerrar,
   hrefRegistro,
@@ -245,130 +163,88 @@ export function PanelRegistro({
   /** En A12 no hay enlaces a acciones. */
   conEnlaces?: boolean;
 }) {
-  const cerrar = (
-    <Link className="cl-btn-icono px-g2-dialogo-cerrar" href={hrefCerrar} aria-label="Cerrar" scroll={false}>
-      <Icono nombre="cerrar" />
-    </Link>
-  );
   if (!resultado.ok) {
     return (
-      <aside className="px-g2-lateral" aria-label="Registro">
-        <div className="cl-detalle__cabeza">
-          <div className="px-g2-titulo">
-            <span className="cl-rotulo">Registro</span>
-            <h2 className="cl-h3">No encontramos ese registro</h2>
-          </div>
-          {cerrar}
+      <section className="cl-detalle pn-nada" aria-label="Registro" role="alert">
+        <CajaIcono nombre="buscar" gris grande />
+        <h2 className="cl-h2">No encontramos ese registro</h2>
+        <p>{resultado.mensaje}</p>
+        <div className="pn-botones">
+          <BotonEnlace compacto href={hrefCerrar}>
+            Ver toda la bitácora
+          </BotonEnlace>
         </div>
-        <div className="cl-detalle__cuerpo">
-          <p className="cl-cuerpo cl-texto-2" role="alert">
-            {resultado.mensaje}
-          </p>
-        </div>
-      </aside>
+      </section>
     );
   }
   const r = resultado.valor;
-  const huella = r.huella.length > 32 ? [r.huella.slice(0, 32), r.huella.slice(32)] : [r.huella];
   const enlaces = conEnlaces ? r.enlaces : [];
   return (
-    <aside className="px-g2-lateral" aria-labelledby="registro-titulo">
-      <div className="cl-detalle__cabeza">
-        <div className="px-g2-titulo">
-          <span className="cl-rotulo">Registro</span>
-          <h2 className="cl-h3 cl-mono" id="registro-titulo">
-            {r.id}
-          </h2>
-        </div>
-        {cerrar}
-      </div>
-      <div className="cl-detalle__cuerpo" style={{ gap: 16 }}>
-        <dl>
-          <FilaDato etiqueta="Fecha y hora">
-            <span className="cl-dato">{conSegundos(r.cuando)}</span>
-          </FilaDato>
-          <FilaDato etiqueta="Responsable">
-            <Responsable r={r} />
-          </FilaDato>
-          {r.sesion && (
-            <FilaDato etiqueta="Sesión">
-              <ConDatos texto={r.sesion} />
-            </FilaDato>
-          )}
-          {r.ip && (
-            <FilaDato etiqueta="Dirección IP">
-              <span className="cl-dato">{r.ip}</span>
-            </FilaDato>
-          )}
-          <FilaDato etiqueta="Acción">{r.accion}</FilaDato>
-          {(r.objeto ?? r.detalle) && (
-            <FilaDato etiqueta="Objeto">
-              <ConDatos texto={r.objeto ?? r.detalle ?? ""} />
-            </FilaDato>
-          )}
-          {r.rifa && (
-            <FilaDato etiqueta="Rifa">
-              <span className="cl-dato">{r.rifa.id}</span>
-              {r.rifa.nombre ? ` · ${r.rifa.nombre}` : ""}
-            </FilaDato>
-          )}
-          {r.antes && (
-            <FilaDato etiqueta="Antes">
-              <ConDatos texto={r.antes} />
-            </FilaDato>
-          )}
-          {r.despues && (
-            <FilaDato etiqueta="Después">
-              <ConDatos texto={r.despues} />
-            </FilaDato>
-          )}
-          {r.motivo && <FilaDato etiqueta="Motivo">{r.motivo}</FilaDato>}
-          {(r.anterior || r.siguiente) && (
-            <FilaDato etiqueta="Anterior · siguiente">
-              {r.anterior ? (
-                <Link className="cl-dato px-g2-enlace-dato" href={hrefRegistro(r.anterior)} scroll={false} aria-label={`Registro anterior ${r.anterior}`}>
-                  {r.anterior}
-                </Link>
-              ) : (
-                "—"
-              )}
-              {" · "}
-              {r.siguiente ? (
-                <Link className="cl-dato px-g2-enlace-dato" href={hrefRegistro(r.siguiente)} scroll={false} aria-label={`Registro siguiente ${r.siguiente}`}>
-                  {r.siguiente}
-                </Link>
-              ) : (
-                "—"
-              )}
-            </FilaDato>
-          )}
-        </dl>
-        <div className="px-g2-seccion">
-          <span className="cl-rotulo">Huella de integridad</span>
-          <p className="px-g2-huella">
-            <Icono nombre="candado" />
-            <span>
-              {huella.map((h, i) => (
-                <span key={i} style={{ display: "block" }}>
-                  {h}
-                </span>
-              ))}
-            </span>
-          </p>
-        </div>
-      </div>
-      <div className="px-g2-lateral__pie">
-        <Razon>Este registro no se puede editar ni borrar.</Razon>
-        {enlaces.length > 0 && (
-          <div className="cl-fila" style={{ gap: 24 }}>
-            {enlaces.map((e) => (
-              <Link key={e.ruta} className="px-g2-enlace px-g2-enlace--16" href={e.ruta}>
-                {e.texto}
-              </Link>
-            ))}
+    <Detalle
+      estado={
+        <>
+          <span className="cl-etiqueta cl-etiqueta--neutra">{TEXTO_ORIGEN[r.origen]}</span>
+          <EnlaceQuieto className="cl-btn-icono pn-cerrar" href={hrefCerrar} aria-label="Cerrar el registro">
+            <Icono nombre="cerrar" tam={16} />
+          </EnlaceQuieto>
+        </>
+      }
+      titulo={r.accion}
+      referencia={r.id}
+      acciones={
+        <Acciones responsable="Este registro no se puede editar ni borrar.">
+          {enlaces.map((e, i) => (
+            <BotonEnlace key={e.ruta} href={e.ruta} tono={i === enlaces.length - 1 ? "negro" : "blanco"} scroll>
+              {e.texto}
+            </BotonEnlace>
+          ))}
+        </Acciones>
+      }
+    >
+      <SeccionDetalle>
+        <Datos columnas={2} filas={datosDe(r)} />
+      </SeccionDetalle>
+      {(r.antes || r.despues) && (
+        <SeccionDetalle titulo="Cambio">
+          <div className="pn-ct-cambio">
+            {r.antes && (
+              <div className="pn-caja-gris">
+                <span className="pn-etiqueta">Antes</span>
+                <p className="pn-ct-cambio__texto">{r.antes}</p>
+              </div>
+            )}
+            {r.antes && r.despues && <Icono nombre="adelante" />}
+            {r.despues && (
+              <div className="pn-caja-gris is-nuevo">
+                <span className="pn-etiqueta">Después</span>
+                <p className="pn-ct-cambio__texto">{r.despues}</p>
+              </div>
+            )}
           </div>
+        </SeccionDetalle>
+      )}
+      {r.motivo && (
+        <SeccionDetalle titulo="Motivo">
+          <p>{r.motivo}</p>
+        </SeccionDetalle>
+      )}
+      <SeccionDetalle titulo="Huella">
+        <p className="pn-ct-huella">{r.huella}</p>
+        {(r.anterior || r.siguiente) && (
+          <p className="pn-ct-enlaces">
+            {r.anterior && (
+              <EnlaceQuieto className="cl-enlace" href={hrefRegistro(r.anterior)} aria-label={`Registro anterior, ${r.anterior}`}>
+                Registro anterior
+              </EnlaceQuieto>
+            )}
+            {r.siguiente && (
+              <EnlaceQuieto className="cl-enlace" href={hrefRegistro(r.siguiente)} aria-label={`Registro siguiente, ${r.siguiente}`}>
+                Registro siguiente
+              </EnlaceQuieto>
+            )}
+          </p>
         )}
-      </div>
-    </aside>
+      </SeccionDetalle>
+    </Detalle>
   );
 }

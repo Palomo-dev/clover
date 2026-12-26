@@ -9,6 +9,8 @@ Reglas (norma §3.3.3.1 p. 35–36, §3.3.4 p. 36, §8):
   (universo «vendidos», variante). Se valida contra la lista de vendidos SELLADA al cierre.
 - Número sin vender → «próximo a reprogramar»; sin respuesta → procedimiento de falla con doble control. Nunca se pide
   un número nuevo para descartar uno que ya llegó; reenviar es reenviar LA MISMA solicitud.
+- El resultado lo aplica el núcleo en la misma transacción (`sorteos/aleatorio.py`): boletos, estado de la rifa, entrega
+  y avisos a quienes compraron. Si la rifa se cancela, el sorteo se cancela con ella.
 - Bitácora en cada acto.
 """
 
@@ -16,27 +18,30 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app.core import eventos, proveedores, reloj
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso import permisos as acceso_permisos
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.boletos.modelos import Boleto
+from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import ciclo
+from app.modulos.rifas import azar, ciclo, garantias
+from app.modulos.rifas import servicio as rifas
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
+from app.modulos.sorteos import aleatorio
 from app.modulos.sorteos.modelos import ReporteVentas
-from app.modulos.transparencia import adaptadores, comun, sellado
+from app.modulos.transparencia import adaptadores, autoridad, comun, sellado
 from app.modulos.transparencia.modelos import (
     ESTADOS_CERRADOS_GNA,
     MAQUINA_SORTEO_GNA,
     AccionDecision,
     Acta,
-    ConfigSorteo,
+    AvisoAutoridad,
     Decision,
     EstadoDecision,
     EstadoReprogramacion,
@@ -46,6 +51,8 @@ from app.modulos.transparencia.modelos import (
     TipoHuella,
     TipoSorteo,
 )
+
+log = structlog.get_logger("clover.transparencia")
 
 E = EstadoSorteoGna
 
@@ -61,9 +68,10 @@ ESTADOS_TEXTO = {
     E.SUSPENDIDO: "Suspendido · por reprogramar",
     E.NO_ARMADO: "No se armó a tiempo · por reprogramar",
     E.REPROGRAMADO: "Reprogramado",
+    E.CANCELADO: "Cancelado con la rifa",
 }
 
-# Rifas con sorteo propio: desde que la autoridad la autoriza hasta el final.
+# Rifas con sorteo propio: desde que se autoriza (o se publica, si es verificada) hasta el final.
 ESTADOS_RIFA_CON_SORTEO = {
     EstadoRifa.AUTORIZADA,
     EstadoRifa.EN_VENTA,
@@ -73,22 +81,57 @@ ESTADOS_RIFA_CON_SORTEO = {
     EstadoRifa.PREMIO_ENTREGADO,
     EstadoRifa.LIQUIDADA,
 }
-ESTADOS_RIFA_EDITABLE = {EstadoRifa.BORRADOR, EstadoRifa.DEVUELTA, EstadoRifa.EN_REVISION}
-
 
 # ============================================================== tipo de sorteo (TR1, sustituto de A-11)
 
 
+def gna_disponible(db: Session) -> bool:
+    """Lo prende el parámetro y, además, tiene que haber un generador que valga en este ambiente."""
+    return bool(comun.parametro(db, "gna_disponible")) and adaptadores.generador_listo()
+
+
+def _tipo_editable(db: Session, rifa: Rifa) -> bool:
+    try:
+        rifas.exigir_editable(db, rifa, True)
+    except ErrorClover:
+        return False
+    return True
+
+
+def _como_gana_con_loteria(db: Session, cantidad: int | None) -> list[str]:
+    """Qué cifras del premio mayor cuentan, según el tamaño. Con 100.000 boletos entra la serie."""
+    params = catalogo.parametros(db)
+    if cantidad not in params.reglas_sorteo:
+        return ["Gana el boleto que coincide con las últimas cifras del premio mayor de la lotería que elijas."]
+    regla = params.reglas_sorteo[cantidad]
+    puntos = [f"Gana el boleto que coincide con {catalogo.descripcion_regla(regla)} de la lotería que elijas."]
+    if any(p["fuente"] == "serie" for p in regla["partes"]):
+        puntos.append("La primera cifra del boleto sale de la serie: con serie 117 y número 5427 gana el 75427.")
+    return puntos
+
+
+def motivo_gna_no_disponible(db: Session) -> str | None:
+    """Por qué hoy no se puede elegir el número aleatorio, en palabras para el rifador. None: sí se puede."""
+    if not adaptadores.generador_listo():
+        return (
+            "El sorteo con número aleatorio todavía no está disponible: falta conectar el generador de números que "
+            "cualquiera puede comprobar. Por ahora sortea con una lotería."
+        )
+    if not comun.parametro(db, "gna_disponible"):
+        return "El sorteo con número aleatorio todavía no está disponible. Por ahora sortea con una lotería."
+    return None
+
+
 def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
-    disponible = bool(comun.parametro(db, "gna_disponible"))
+    motivo_gna = motivo_gna_no_disponible(db)
     cantidad = rifa.cantidad_boletos
-    loteria_ok = cantidad is None or cantidad <= 10_000
+    desde, hasta = azar.franja(db)
     tipo = sellado.tipo_sorteo(db, rifa)
     cierre = rifa.cierre_ventas_en
     return {
         "rifa": rifa.codigo,
         "tipo_sorteo": tipo,
-        "editable": rifa.estado in ESTADOS_RIFA_EDITABLE and getattr(rifa, "tipo_sorteo", None) is None,
+        "editable": _tipo_editable(db, rifa),
         "cantidad_boletos": cantidad,
         "fecha_sorteo": comun.iso(rifa.fecha_sorteo),
         "cierre_ventas": comun.iso(cierre),
@@ -97,40 +140,40 @@ def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
             {
                 "tipo": "loteria",
                 "titulo": "Con una lotería tradicional",
-                "disponible": loteria_ok,
-                "motivo_no_disponible": None
-                if loteria_ok
-                else f"No disponible para {comun.miles(cantidad)} boletos: el premio mayor tiene 4 cifras.",
+                "disponible": True,
+                "motivo_no_disponible": None,
                 "puntos": [
-                    "Gana el boleto que coincide con las últimas cifras del premio mayor de la lotería que elijas.",
-                    "Rifas de 100, 1.000 o 10.000 boletos.",
+                    *_como_gana_con_loteria(db, cantidad),
+                    "Cualquier tamaño del catálogo, también 100.000 boletos.",
                     "El sorteo lo hace y lo transmite la lotería. No necesitas transmitir.",
-                    "Apenas sale el resultado, registras el número ganador y el enlace oficial.",
+                    "Apenas sale el resultado, registras el número ganador y el enlace del resultado.",
                 ],
                 "transmision_obligatoria": False,
             },
             {
                 "tipo": "gna",
                 "titulo": "Con número aleatorio en vivo",
-                "disponible": disponible,
-                "motivo_no_disponible": None
-                if disponible
-                else (
-                    "Todavía no está disponible. Lo activamos cuando el operador y la autoridad aprueben el generador."
-                ),
+                "disponible": motivo_gna is None,
+                "motivo_no_disponible": motivo_gna,
                 "puntos": [
-                    "Clover pide un número al azar que cualquiera puede comprobar, a la hora autorizada, y lo "
+                    "Clover pide un número al azar que cualquiera puede comprobar, a la hora del sorteo, y lo "
                     "transmite en vivo.",
+                    f"Eliges el día y la hora, entre las {desde:%H:%M} y las {hasta:%H:%M}.",
                     "Cualquier tamaño del catálogo, también 100.000 boletos.",
-                    "La transmisión en vivo es obligatoria, en la fecha y hora de la autorización.",
+                    "La transmisión en vivo es obligatoria, en la fecha y hora del sorteo.",
                     "Tiene un costo por sorteo: [por cotizar].",
                 ],
                 "transmision_obligatoria": True,
                 "costo": None,
                 "costo_texto": "[por cotizar]",
+                "hora_desde": f"{desde:%H:%M}",
+                "hora_hasta": f"{hasta:%H:%M}",
+                "hora_por_omision": f"{azar.hora_por_omision(db):%H:%M}",
             },
         ],
-        "sin_vender": "No hay ganador en ese intento y debes pedir a la autoridad una nueva fecha. Clover te guía.",
+        "sin_vender": "No hay ganador en ese intento y hay que poner una nueva fecha. Clover la confirma contigo."
+        if garantias.nivel_de(db, rifa) == garantias.NivelGarantias.VERIFICADA
+        else "No hay ganador en ese intento y debes pedir a la autoridad una nueva fecha. Clover te guía.",
         "fuente": "Norma §6.1 p. 43 y §15.2.8 p. 78 (tipo de sorteo: GNA o Lotería); §2.2 p. 22 (transmisión con GNA)",
     }
 
@@ -138,31 +181,10 @@ def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
 def fijar_tipo(db: Session, rifa: Rifa, tipo: str, actor: Usuario) -> dict[str, Any]:
     if tipo not in (TipoSorteo.LOTERIA, TipoSorteo.GNA):
         raise ErrorClover("TIPO_SORTEO_INVALIDO", "El tipo de sorteo es «loteria» o «gna».", 422)
-    if getattr(rifa, "tipo_sorteo", None) is not None:
-        raise ErrorClover("TIPO_SORTEO_DEL_NUCLEO", "El tipo de sorteo ya lo guarda la rifa.", 409)
-    if rifa.estado not in ESTADOS_RIFA_EDITABLE:
-        raise ErrorClover(
-            "TIPO_SORTEO_NO_EDITABLE",
-            "No puedes cambiar cómo se elige al ganador después de que la autoridad apruebe la rifa.",
-            409,
-        )
-    if tipo == TipoSorteo.GNA and not comun.parametro(db, "gna_disponible"):
-        raise ErrorClover("GNA_NO_DISPONIBLE", "El sorteo con número aleatorio todavía no está disponible.", 409)
-    if tipo == TipoSorteo.LOTERIA and rifa.cantidad_boletos and rifa.cantidad_boletos > 10_000:
-        raise ErrorClover(
-            "LOTERIA_NO_DISPONIBLE",
-            f"Con {comun.miles(rifa.cantidad_boletos)} boletos solo se puede sortear con número aleatorio: el premio "
-            "mayor de las loterías tiene 4 cifras.",
-            409,
-        )
-    fila = db.get(ConfigSorteo, rifa.id)
-    if fila is None:
-        fila = ConfigSorteo(rifa_id=rifa.id, tipo_sorteo=tipo, actualizado_por=actor.id, actualizado_en=reloj.ahora())
-        db.add(fila)
-    else:
-        fila.tipo_sorteo = tipo
-        fila.actualizado_por = actor.id
-        fila.actualizado_en = reloj.ahora()
+    rifas.exigir_editable(db, rifa, tipo != rifa.tipo_sorteo)
+    if tipo == TipoSorteo.GNA and not gna_disponible(db):
+        raise ErrorClover("GNA_NO_DISPONIBLE", str(motivo_gna_no_disponible(db)), 409)
+    rifas.fijar_tipo_sorteo(db, rifa, tipo)
     auditoria.registrar(db, "transparencia.tipo_sorteo", "rifa", rifa.codigo, actor, {"tipo_sorteo": tipo})
     db.commit()
     return opciones_tipo(db, rifa)
@@ -173,12 +195,12 @@ def fijar_tipo(db: Session, rifa: Rifa, tipo: str, actor: Usuario) -> dict[str, 
 
 def asegurar_sorteo(db: Session, rifa: Rifa) -> SorteoGna | None:
     """El intento vigente de una rifa con número aleatorio; crea el primero si hace falta. Sin commit."""
-    if sellado.tipo_sorteo(db, rifa) != TipoSorteo.GNA or rifa.estado not in ESTADOS_RIFA_CON_SORTEO:
+    if sellado.tipo_sorteo(db, rifa) != TipoSorteo.GNA:
         return None
     actual = sorteo_actual(db, rifa.id)
     if actual is not None:
         return actual
-    if rifa.fecha_sorteo is None:
+    if rifa.fecha_sorteo is None or rifa.estado not in ESTADOS_RIFA_CON_SORTEO:
         return None
     s = SorteoGna(
         rifa_id=rifa.id,
@@ -217,11 +239,33 @@ def intentos(db: Session, rifa_id: uuid.UUID) -> list[SorteoGna]:
 
 def _exigir_sorteo(db: Session, codigo: str, bloquear: bool = True) -> tuple[Rifa, SorteoGna]:
     rifa = comun.rifa_por_codigo(db, codigo)
+    if bloquear:  # primero la rifa y después su sorteo, siempre en ese orden: así no se cruza con una cancelación
+        rifa = ciclo.obtener(db, rifa.codigo, bloquear=True)
     asegurar_sorteo(db, rifa)
     s = sorteo_actual(db, rifa.id, bloquear=bloquear)
     if s is None:
         raise NoEncontrado("Esta rifa no tiene sorteo con número aleatorio.", "SORTEO_GNA_NO_ENCONTRADO")
     return rifa, s
+
+
+def al_cancelar_rifa(db: Session, rifa: Rifa) -> None:
+    """La rifa se canceló: su sorteo no se hace y nadie vuelve a pedir un número. Sin commit."""
+    s = sorteo_actual(db, rifa.id, bloquear=True)
+    if s is None or not MAQUINA_SORTEO_GNA.puede(s.estado, E.CANCELADO):
+        return
+    anterior = s.estado
+    _cambiar(db, s, E.CANCELADO)
+    s.motivo_cierre = "La rifa se canceló."
+    auditoria.registrar(
+        db, "transparencia.sorteo_cancelado", "rifa", rifa.codigo, None, {"intento": s.intento, "desde": anterior}
+    )
+
+
+def _exigir_rifa_por_sortear(rifa: Rifa) -> None:
+    if rifa.estado not in aleatorio.ESTADOS_POR_SORTEAR:
+        raise ErrorClover(
+            "RIFA_SIN_SORTEO_PENDIENTE", "Esta rifa ya no espera un sorteo: no se puede poner una nueva fecha.", 409
+        )
 
 
 def _cambiar(db: Session, s: SorteoGna, hacia: EstadoSorteoGna) -> None:
@@ -258,7 +302,9 @@ def revision(db: Session, rifa: Rifa, s: SorteoGna) -> list[dict[str, Any]]:
         "boleteria_reportada",
         "Boletería reportada",
         reporte is not None,
-        f"a la autoridad · {comun.fecha_hora(reporte.generado_en)}" if reporte else "Falta el reporte de boletería",
+        ("a la autoridad · " if autoridad.aplica(rifa) else "") + str(comun.fecha_hora(reporte.generado_en))
+        if reporte
+        else "Falta el reporte de boletería",
     )
     if lista:
         estado = sellado.estado_sello(db, lista[1])
@@ -272,6 +318,7 @@ def revision(db: Session, rifa: Rifa, s: SorteoGna) -> list[dict[str, Any]]:
     else:
         item("lista_sellada", "Lista de vendidos sellada", False, "La lista de vendidos no está sellada")
     try:
+        adaptadores.exigir_generador()
         info = adaptadores.generador().info(ajustes)
         auditada = bool(info["auditoria"]["valida"]) and int(info["auditoria"].get("criticas_o_altas", 0)) == 0
         item(
@@ -419,9 +466,7 @@ def ejecutar(db: Session) -> int:
     activos = [E.PROGRAMADO, E.ARMANDO, E.ARMADO, E.SOLICITADO, E.SIN_RESPUESTA, E.SUSPENDIDO]
     # Primero, rifas con número aleatorio que aún no tienen intento.
     rifas_gna = db.scalars(
-        select(Rifa)
-        .join(ConfigSorteo, ConfigSorteo.rifa_id == Rifa.id)
-        .where(ConfigSorteo.tipo_sorteo == TipoSorteo.GNA, Rifa.estado.in_(ESTADOS_RIFA_CON_SORTEO))
+        select(Rifa).where(Rifa.tipo_sorteo == TipoSorteo.GNA, Rifa.estado.in_(ESTADOS_RIFA_CON_SORTEO))
     )
     for r in list(rifas_gna):
         asegurar_sorteo(db, r)
@@ -430,18 +475,33 @@ def ejecutar(db: Session) -> int:
     hechos = 0
     ajustes = sellado.ajustes(db)
     for sid in ids:
-        s = db.scalar(select(SorteoGna).where(SorteoGna.id == sid).with_for_update())
-        if s is None or s.estado not in activos:
+        try:
+            hechos += _avanzar(db, sid, activos, ahora, ajustes)
+        except Exception:  # una rifa con problemas no detiene el sorteo de las demás
             db.rollback()
-            continue
-        rifa = db.get(Rifa, s.rifa_id)
-        if rifa is None:
-            db.rollback()
-            continue
-        if _paso(db, rifa, s, ahora, ajustes):
-            hechos += 1
-        db.commit()
+            log.exception("sorteo_gna_fallido", sorteo=str(sid))
     return hechos
+
+
+def _avanzar(
+    db: Session, sid: uuid.UUID, activos: list[EstadoSorteoGna], ahora: datetime, ajustes: dict[str, Any]
+) -> bool:
+    fresco = {"populate_existing": True}
+    rifa = db.scalar(
+        select(Rifa)
+        .join(SorteoGna, SorteoGna.rifa_id == Rifa.id)
+        .where(SorteoGna.id == sid)
+        .with_for_update(of=Rifa)
+        .execution_options(**fresco)
+    )
+    s = db.scalar(select(SorteoGna).where(SorteoGna.id == sid).with_for_update().execution_options(**fresco))
+    if rifa is None or s is None or s.estado not in activos:
+        db.rollback()
+        return False
+    aleatorio.programar(db, rifa, s.intento, s.programado_para)  # A6 y las apps ven el mismo intento y la misma hora
+    hecho = _paso(db, rifa, s, ahora, ajustes)
+    db.commit()
+    return hecho
 
 
 def _paso(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime, ajustes: dict[str, Any]) -> bool:
@@ -453,11 +513,11 @@ def _paso(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime, ajustes: dict[
             f"El sorteo de la rifa {rifa.codigo} ({rifa.nombre_premio}) programado para el "
             f"{comun.fecha_hora(s.programado_para)} no quedó armado a tiempo. Se pedirá la reprogramación."
         )
-        _avisar_autoridad(db, f"Sorteo no armado: {rifa.codigo}", texto)
+        autoridad.avisar(db, rifa, f"Sorteo no armado: {rifa.codigo}", texto)
         _avisar_rifador(db, rifa, "Tu sorteo debe reprogramarse", texto)
         auditoria.registrar(db, "transparencia.sorteo_no_armado", "rifa", rifa.codigo, None, {"intento": s.intento})
         return True
-    if s.estado == E.ARMADO and ahora >= s.programado_para:
+    if s.estado == E.ARMADO and ahora >= s.programado_para and rifa.estado in aleatorio.ESTADOS_POR_SORTEAR:
         _solicitar(db, rifa, s, ahora, ajustes)
         return True
     if s.estado in (E.SOLICITADO, E.SIN_RESPUESTA, E.SUSPENDIDO) and s.solicitud_ref:
@@ -496,6 +556,7 @@ def _base_espera(s: SorteoGna) -> datetime:
 def _solicitar(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime, ajustes: dict[str, Any]) -> None:
     if s.solicitud_ref is not None:
         raise ErrorClover("SORTEO_YA_SOLICITADO", "Este sorteo ya pidió su número.", 409)
+    adaptadores.exigir_generador()
     solicitud = adaptadores.generador().solicitar(s.semilla or "", ajustes)
     _cambiar(db, s, E.SOLICITADO)
     s.solicitud_ref = solicitud.ref
@@ -520,7 +581,7 @@ def _abrir_falla(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime) -> None
         f"{comun.hora_seg(s.solicitud_en)}, no tuvo respuesta en "
         f"{comun.parametro(db, 'gna_espera_respuesta_minutos')} minutos. La solicitud sigue abierta."
     )
-    _avisar_autoridad(db, f"Falla del sorteo: {rifa.codigo}", texto)
+    autoridad.avisar(db, rifa, f"Falla del sorteo: {rifa.codigo}", texto)
     auditoria.registrar(
         db, "transparencia.sorteo_sin_respuesta", "rifa", rifa.codigo, None, {"solicitud": s.solicitud_ref}
     )
@@ -544,7 +605,9 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
         ganador = vendidos[numero % len(vendidos)] if vendidos else None
     else:
         ganador = numero % (10**s.cifras)
-    vendido = ganador is not None and ganador in set(vendidos)
+    # Un boleto de la lista que se anuló después del cierre ya no juega: el número queda sin vender.
+    boleto = aleatorio.boleto_vigente(db, rifa.id, ganador) if ganador in set(vendidos) else None
+    vendido = boleto is not None
     ahora = reloj.ahora()
     s.respuesta_ref = respuesta.ref
     s.recibido_en = respuesta.recibida_en
@@ -553,14 +616,8 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
     s.prueba_verificada = True
     s.numero_ganador = ganador
     s.vendido = vendido
-    boleto = None
-    if vendido:
-        boleto = db.scalar(
-            select(Boleto).where(
-                Boleto.rifa_id == rifa.id, Boleto.numero == ganador, Boleto.estado != EstadoBoleto.ANULADO
-            )
-        )
-        s.boleto_ganador_id = boleto.id if boleto else None
+    if boleto is not None:
+        s.boleto_ganador_id = boleto.id
         _cambiar(db, s, E.GANADOR)
     else:
         _cambiar(db, s, E.SIN_VENDER)
@@ -570,7 +627,7 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
         "pagina_publica": comun.iso(ahora),
         "app": comun.iso(ahora),
         "transmision": comun.iso(ahora),
-        "autoridad": comun.iso(ahora),
+        "autoridad": None,
         "ganador": comun.iso(ahora) if boleto else None,
     }
     num_txt = comun.numero_texto(ganador, s.cifras)
@@ -588,18 +645,11 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
         + ("Boleto vendido: hay ganador." if vendido else "Boleto sin vender: el sorteo queda próximo a reprogramar.")
         + f" Transacción {s.respuesta_ref}."
     )
-    _avisar_autoridad(db, f"Resultado del sorteo: {rifa.codigo}", texto)
-    _avisar_rifador(db, rifa, "Resultado de tu sorteo", texto)
-    if boleto is not None:
-        titular = db.get(Usuario, boleto.titular_id)
-        if titular is not None and titular.correo:
-            notificador().enviar(
-                db,
-                "correo",
-                titular.correo,
-                "¡Tu boleto ganó!",
-                f"Tu boleto {num_txt} de la rifa {rifa.nombre_premio} ganó el sorteo. Te contactamos para la entrega.",
-            )
+    aviso = autoridad.avisar(db, rifa, f"Resultado del sorteo: {rifa.codigo}", texto)
+    if aviso is not None:  # si quedó pendiente, la hora sale del aviso cuando se envíe (ver `_publicacion`)
+        s.publicacion = {**s.publicacion, "autoridad": comun.iso(aviso.enviado_en), "aviso_autoridad": str(aviso.id)}
+    _avisar_rifador(db, rifa, "Resultado de tu sorteo", texto, f"sorteo:{rifa.codigo}:{s.intento}")
+    _generar_acta(db, rifa, s)
     eventos.publicar(
         db,
         "transparencia.sorteo_resuelto",
@@ -614,20 +664,26 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
             "transaccion": s.respuesta_ref,
         },
     )
-    _generar_acta(db, rifa, s)
+    # El núcleo marca los boletos, mueve la rifa y publica `sorteo.confirmado` (entrega y avisos a quienes compraron).
+    aleatorio.confirmar(
+        db, rifa, s.intento, s.programado_para, ganador if vendido or s.universo == "emitidos" else None, respuesta.ref
+    )
 
 
 # ============================================================== avisos
 
 
-def _avisar_autoridad(db: Session, asunto: str, texto: str) -> None:
-    notificador().enviar(db, "correo", str(comun.parametro(db, "correo_autoridad")), asunto, texto)
-
-
-def _avisar_rifador(db: Session, rifa: Rifa, asunto: str, texto: str) -> None:
-    rifador = db.get(Usuario, rifa.rifador_id)
-    if rifador is not None and rifador.correo:
-        notificador().enviar(db, "correo", rifador.correo, asunto, texto)
+def _avisar_rifador(db: Session, rifa: Rifa, asunto: str, texto: str, clave: str | None = None) -> None:
+    proveedores.obtener("avisos").avisar(
+        db,
+        rifa.rifador_id,
+        "sorteo_rifador",
+        asunto,
+        rifa.nombre_premio or rifa.codigo,
+        cuerpo=texto,
+        clave=clave,
+        enlace=("mi_rifa_sorteo", {"rifa": rifa.codigo}),
+    )
 
 
 # ============================================================== decisiones con doble control
@@ -714,8 +770,8 @@ def resolver_decision(
     if d.accion == AccionDecision.DETENER:
         _cambiar(db, s, E.DETENIDO)
         s.motivo_cierre = d.motivo
-        _avisar_autoridad(
-            db, f"Sorteo detenido: {rifa.codigo}", f"Se detuvo el sorteo antes de la solicitud: {d.motivo}"
+        autoridad.avisar(
+            db, rifa, f"Sorteo detenido: {rifa.codigo}", f"Se detuvo el sorteo antes de la solicitud: {d.motivo}"
         )
     elif d.accion == AccionDecision.SEGUIR_ESPERANDO:
         s.espera_hasta = d.hasta
@@ -729,7 +785,7 @@ def resolver_decision(
     elif d.accion == AccionDecision.SUSPENDER:
         _cambiar(db, s, E.SUSPENDIDO)
         s.motivo_cierre = d.motivo
-        _avisar_autoridad(db, f"Sorteo suspendido: {rifa.codigo}", f"Sin respuesta del generador: {d.motivo}")
+        autoridad.avisar(db, rifa, f"Sorteo suspendido: {rifa.codigo}", f"Sin respuesta del generador: {d.motivo}")
         _avisar_rifador(db, rifa, "Tu sorteo fue suspendido", f"Debes pedir la reprogramación. Motivo: {d.motivo}")
     auditoria.registrar(
         db,
@@ -844,6 +900,7 @@ def solicitar_reprogramacion(
     s = sorteo_actual(db, rifa.id, bloquear=True)
     if s is None or s.estado not in ESTADOS_CERRADOS_GNA:
         raise ErrorClover("SIN_REPROGRAMACION", "Este sorteo no necesita reprogramación.", 409)
+    _exigir_rifa_por_sortear(rifa)
     if db.scalar(
         select(Reprogramacion).where(
             Reprogramacion.sorteo_id == s.id,
@@ -851,8 +908,11 @@ def solicitar_reprogramacion(
         )
     ):
         raise ErrorClover("REPROGRAMACION_ABIERTA", "Ya enviaste la solicitud de reprogramación.", 409)
-    if fecha_propuesta is not None and fecha_propuesta <= reloj.ahora():
-        raise ErrorClover("FECHA_INVALIDA", "La nueva fecha debe ser futura.", 422)
+    if fecha_propuesta is not None:
+        fecha_propuesta = comun.instante(fecha_propuesta)
+        if fecha_propuesta <= reloj.ahora():
+            raise ErrorClover("FECHA_INVALIDA", "La nueva fecha debe ser futura.", 422)
+        azar.exigir_hora(db, reloj.en_zona(fecha_propuesta).time())
     r = Reprogramacion(
         sorteo_id=s.id,
         rifa_id=rifa.id,
@@ -886,16 +946,37 @@ def _motivo_por_estado(s: SorteoGna) -> str:
 
 
 def registrar_reprogramacion(
-    db: Session, codigo: str, acto: str, nueva_fecha: datetime, motivo: str | None, actor: Usuario
+    db: Session, codigo: str, acto: str | None, nueva_fecha: datetime, motivo: str | None, actor: Usuario
 ) -> dict[str, Any]:
-    """Persona 1 del panel: registra la autorización de la autoridad (acto y nueva fecha)."""
+    """Nueva fecha para un sorteo que no terminó.
+
+    - Rifa autorizada: persona 1 registra el acto de la autoridad; otra persona lo confirma (`aprobar_reprogramacion`).
+    - «Verificada por Clover»: no hay autoridad que dicte un acto. Bastan el motivo y la persona de Clover que
+      responde (quien la registra), y la fecha queda puesta de una vez. El intento nuevo se arma entre dos, como todos.
+    """
     rifa, s = _exigir_sorteo(db, codigo)
     if s.estado not in ESTADOS_CERRADOS_GNA:
         raise ErrorClover("SIN_REPROGRAMACION", "Este sorteo no necesita reprogramación.", 409)
+    _exigir_rifa_por_sortear(rifa)
+    con_autoridad = autoridad.aplica(rifa)
+    nueva_fecha = comun.instante(nueva_fecha)
     minimo = reloj.ahora() + timedelta(hours=int(comun.parametro(db, "gna_reprogramacion_minimo_horas")))
     if nueva_fecha < minimo:
         raise ErrorClover("FECHA_INVALIDA", f"La nueva fecha debe ser posterior a {comun.fecha_hora(minimo)}.", 422)
-    if len((acto or "").strip()) < 3:
+    azar.exigir_hora(db, reloj.en_zona(nueva_fecha).time())
+    acto, motivo = (acto or "").strip(), (motivo or "").strip()
+    if not con_autoridad:
+        if acto:
+            raise ErrorClover(
+                "ACTO_NO_APLICA",
+                "Esta rifa es «Verificada por Clover»: no lleva acto de una autoridad. Escribe el motivo.",
+                422,
+            )
+        if len(motivo) < 10:
+            raise ErrorClover(
+                "MOTIVO_CORTO", "Escribe el motivo de la nueva fecha (mínimo 10 caracteres): queda en el registro.", 422
+            )
+    elif len(acto) < 3:
         raise ErrorClover(
             "ACTO_REQUERIDO", "Escribe el número del acto de la autoridad que autoriza la nueva fecha.", 422
         )
@@ -918,8 +999,11 @@ def registrar_reprogramacion(
             motivo=motivo or _motivo_por_estado(s),
         )
         db.add(r)
+    motivo_rifador = r.motivo if r.solicitada_por else None
     r.estado = EstadoReprogramacion.REGISTRADA
-    r.acto = acto.strip()
+    r.acto = acto or None
+    if not con_autoridad:
+        r.motivo = motivo
     r.nueva_fecha = nueva_fecha
     r.registrada_por = actor.id
     r.registrada_en = reloj.ahora()
@@ -930,8 +1014,16 @@ def registrar_reprogramacion(
         "rifa",
         rifa.codigo,
         actor,
-        {"intento": s.intento, "acto": r.acto, "nueva_fecha": comun.iso(nueva_fecha)},
+        {
+            "intento": s.intento,
+            "acto": r.acto,
+            "motivo": r.motivo,
+            "motivo_rifador": motivo_rifador,
+            "nueva_fecha": comun.iso(nueva_fecha),
+        },
     )
+    if not con_autoridad:
+        _poner_nueva_fecha(db, rifa, s, r, actor)
     db.commit()
     return vista_panel(db, rifa, actor)
 
@@ -952,6 +1044,17 @@ def aprobar_reprogramacion(db: Session, codigo: str, reprogramacion_id: uuid.UUI
         )
     if s.estado not in ESTADOS_CERRADOS_GNA or r.nueva_fecha is None:
         raise ErrorClover("SIN_REPROGRAMACION", "Este sorteo ya no se puede reprogramar.", 409)
+    _exigir_rifa_por_sortear(rifa)
+    r.aprobada_por = actor.id
+    r.aprobada_en = reloj.ahora()
+    _poner_nueva_fecha(db, rifa, s, r, actor)
+    db.commit()
+    return vista_panel(db, rifa, actor)
+
+
+def _poner_nueva_fecha(db: Session, rifa: Rifa, s: SorteoGna, r: Reprogramacion, actor: Usuario) -> None:
+    """Cierra el intento y crea el siguiente en la nueva fecha. Sin commit."""
+    assert r.nueva_fecha is not None
     _cambiar(db, s, E.REPROGRAMADO)
     nuevo = SorteoGna(
         rifa_id=rifa.id,
@@ -966,9 +1069,8 @@ def aprobar_reprogramacion(db: Session, codigo: str, reprogramacion_id: uuid.UUI
     )
     db.add(nuevo)
     db.flush()
+    aleatorio.programar(db, rifa, nuevo.intento, nuevo.programado_para)
     r.estado = EstadoReprogramacion.APROBADA
-    r.aprobada_por = actor.id
-    r.aprobada_en = reloj.ahora()
     r.nuevo_sorteo_id = nuevo.id
     auditoria.registrar(
         db,
@@ -976,16 +1078,39 @@ def aprobar_reprogramacion(db: Session, codigo: str, reprogramacion_id: uuid.UUI
         "rifa",
         rifa.codigo,
         actor,
-        {"intento_anterior": s.intento, "intento": nuevo.intento, "acto": r.acto, "fecha": comun.iso(r.nueva_fecha)},
+        {
+            "intento_anterior": s.intento,
+            "intento": nuevo.intento,
+            "acto": r.acto,
+            "motivo": r.motivo,
+            "responsable": str(r.registrada_por),
+            "fecha": comun.iso(r.nueva_fecha),
+        },
     )
+    porque = r.acto or f"motivo: {r.motivo}"
     _avisar_rifador(
-        db, rifa, "Tu sorteo tiene nueva fecha", f"El sorteo se hará el {comun.fecha_hora(r.nueva_fecha)} ({r.acto})."
+        db, rifa, "Tu sorteo tiene nueva fecha", f"El sorteo se hará el {comun.fecha_hora(r.nueva_fecha)} ({porque})."
     )
-    db.commit()
-    return vista_panel(db, rifa, actor)
+    eventos.publicar(
+        db,
+        "sorteo.reprogramado",
+        {"rifa_codigo": rifa.codigo, "rifa_id": str(rifa.id), "nueva_fecha": r.nueva_fecha.isoformat()},
+    )
 
 
 # ============================================================== vistas
+
+
+def _publicacion(db: Session, s: SorteoGna) -> dict[str, Any] | None:
+    """Cuándo salió el resultado por cada camino. El aviso a la autoridad pudo salir después."""
+    if s.publicacion is None:
+        return None
+    salida = {k: v for k, v in s.publicacion.items() if k != "aviso_autoridad"}
+    ref = s.publicacion.get("aviso_autoridad")
+    if ref and salida.get("autoridad") is None:
+        aviso = db.get(AvisoAutoridad, uuid.UUID(ref))
+        salida["autoridad"] = comun.iso(aviso.enviado_en) if aviso else None
+    return salida
 
 
 def _persona(db: Session, uid: uuid.UUID | None, en: datetime | None) -> dict[str, Any] | None:
@@ -1049,7 +1174,7 @@ def _pasos(s: SorteoGna) -> list[dict[str, Any]]:
             solicitado,
             s.estado == E.ARMADO,
             s.solicitud_en,
-            "A la hora autorizada, sin intervención.",
+            "A la hora del sorteo, sin intervención.",
         ),
         paso(
             3,
@@ -1110,6 +1235,7 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
             "autorizacion": s.acto or rifa.numero_autorizacion,
             "rifador": perfil.nombre_titular if perfil else None,
             "estado": rifa.estado,
+            "nivel_garantias": rifa.nivel_garantias,
         },
         "sorteo": {
             "id": str(s.id),
@@ -1157,7 +1283,7 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
             "sin_boton": "No hay botón para pedir otro número.",
         },
         "resultado": _resultado(db, rifa, s),
-        "publicacion": s.publicacion,
+        "publicacion": _publicacion(db, s),
         "falla": {
             "abierta": s.estado == E.SIN_RESPUESTA,
             "desde": comun.iso(s.aviso_falla_en),
@@ -1184,6 +1310,8 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
         "transmision": transmision.resumen_corto(db, s),
         "intentos": [_intento_corto(x) for x in intentos(db, rifa.id)],
         "motivo_cierre": s.motivo_cierre,
+        "reglas_reprogramacion": _reglas_reprogramacion(db, rifa),
+        "avisos_autoridad": autoridad.resumen(db, rifa.id) if autoridad.aplica(rifa) else None,
     }
     if actor is not None:
         salida["acciones"] = {
@@ -1201,6 +1329,21 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
             "pedir_numero": False,
         }
     return salida
+
+
+def _reglas_reprogramacion(db: Session, rifa: Rifa) -> dict[str, Any]:
+    desde, hasta = azar.franja(db)
+    con_autoridad = autoridad.aplica(rifa)
+    return {
+        "acto": "obligatorio" if con_autoridad else "no_aplica",
+        "motivo": "optativo" if con_autoridad else "obligatorio",
+        "personas": 2 if con_autoridad else 1,
+        "hora_desde": f"{desde:%H:%M}",
+        "hora_hasta": f"{hasta:%H:%M}",
+        "texto": "La autoridad dicta el acto; una persona lo registra y otra lo confirma."
+        if con_autoridad
+        else "Rifa verificada por Clover: basta el motivo y la persona de Clover que responde.",
+    }
 
 
 def _reprogramacion_vista(db: Session, r: Reprogramacion) -> dict[str, Any]:
@@ -1276,7 +1419,7 @@ def vista_rifador(db: Session, rifa: Rifa) -> dict[str, Any]:
                 else None,
             },
             {
-                "que": "Boletería reportada a la autoridad",
+                "que": "Boletería reportada a la autoridad" if autoridad.aplica(rifa) else "Boletería reportada",
                 "hecho": reporte is not None,
                 "detalle": comun.fecha_hora(reporte.generado_en) if reporte else None,
             },
@@ -1299,6 +1442,8 @@ def vista_rifador(db: Session, rifa: Rifa) -> dict[str, Any]:
             "boletos_que_siguen": lista[0].vendidos if lista else None,
             "ultima": _reprogramacion_vista(db, abierta) if abierta else None,
             "pregunta_abierta": "Si cada nuevo intento necesita aprobación de la autoridad o se puede pactar de "
-            "antemano (DUDAS D-22).",
+            "antemano (DUDAS D-22)."
+            if autoridad.aplica(rifa)
+            else None,
         },
     }

@@ -108,22 +108,22 @@ def verificar() -> int:
 
 
 def probar_correo(correo: str) -> int:
-    from app.modulos.acceso.notificador_correo import ClienteResend, ErrorEnvio, config_correo, envolver_html
+    from app.modulos.acceso.notificador_correo import ErrorEnvio, config_correo, crear_cliente, envolver_html
 
     c = config_correo()
     if c.faltantes():
         print("Faltan variables:", ", ".join(c.faltantes()))
         return 1
-    cliente = ClienteResend(c.resend_api_key.get_secret_value(), c.resend_url, intentos=2)
     texto = "Este es un correo de prueba del piloto de Clover. Si te llegó, el envío funciona."
     try:
+        cliente = crear_cliente(c, intentos=2)
         proveedor_id, _ = cliente.enviar(
             c.correo_remitente, correo, "Prueba de correo de Clover", texto, envolver_html("Prueba", texto)
         )
     except ErrorEnvio as e:
         print("No salió:", e.motivo)
         return 1
-    print("Enviado. Id en Resend:", proveedor_id or "(sin id)")
+    print("Enviado. Id del proveedor:", proveedor_id or "(sin id)")
     return 0
 
 

@@ -18,7 +18,7 @@ from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import requiere_permiso, usuario_actual
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
-from app.modulos.soporte_control import alertas, casos, cola, comun, configuracion, reglas
+from app.modulos.soporte_control import alertas, casos, cola, comun, configuracion, reglas, ventas
 from app.modulos.soporte_control.esquemas import (
     Asignacion,
     BloqueoCuenta,
@@ -27,6 +27,7 @@ from app.modulos.soporte_control.esquemas import (
     Decision,
     Escalamiento,
     MensajePanel,
+    MotivoVentas,
     Resolucion,
 )
 from app.modulos.soporte_control.modelos import AreaCaso, EstadoBloqueo, SopBloqueo
@@ -280,12 +281,39 @@ def pedir_cambio(
     cuerpo: CambioConfiguracion, actor: Usuario = Depends(_cambiar_config), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
     ap = configuracion.pedir_cambio(db, actor, cuerpo.model_dump(mode="json"))
-    return aprobaciones.salida(db, ap, actor)
+    return {**aprobaciones.salida(db, ap, actor), "aviso": configuracion.aviso_sin_segunda(db, ap)}
+
+
+@router.get("/ventas/suspension", summary="Si las ventas están suspendidas: desde cuándo, quién y por qué (A11)")
+def ver_ventas(lector: Usuario = Depends(_ver_config), db: Session = Depends(obtener_db)) -> dict[str, Any]:
+    return ventas.estado(db, lector)
+
+
+@router.post("/ventas/suspension", summary="Suspender todas las ventas, ya mismo y con motivo (A11)")
+def suspender_ventas(
+    cuerpo: MotivoVentas,
+    actor: Usuario = Depends(requiere_permiso("ventas.suspender")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return ventas.suspender(db, actor, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+
+
+@router.delete(
+    "/ventas/suspension",
+    status_code=202,
+    summary="Pedir que se reanuden las ventas: siguen suspendidas hasta que apruebe otra persona (A11)",
+)
+def reanudar_ventas(
+    cuerpo: MotivoVentas,
+    actor: Usuario = Depends(requiere_permiso("ventas.suspender")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return ventas.pedir_reanudar(db, actor, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
 
 
 @router.get("/configuracion/historial", response_model=Pagina[dict[str, Any]], summary="Quién cambió qué en A11")
 def historial(
-    seccion: str | None = Query(None, pattern="^(parametro|loteria|tamano|categoria|permiso|rol_persona)$"),
+    seccion: str | None = Query(None, pattern="^(parametro|loteria|tamano|categoria|permiso|rol_persona|pais)$"),
     pag: Paginacion = Depends(paginacion),
     lector: Usuario = Depends(_ver_config),
     db: Session = Depends(obtener_db),

@@ -9,7 +9,7 @@ Ensayo (404 en producción): `/ensayo/banco/…`, `/ensayo/pasarela/devoluciones
 
 import uuid
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
@@ -20,17 +20,24 @@ from app.core.config import obtener_settings
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion, paginacion
+from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import requiere_permiso, solo_rifador, usuario_actual
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.aprobaciones import servicio as aprobaciones
+from app.modulos.aprobaciones.esquemas import AprobacionSalida
 from app.modulos.dinero_entrega import (
     avisos,
     conciliacion,
     contracargos,
     desembolsos,
+    desembolsos_automaticos,
     devoluciones,
     entregas,
+    finanzas,
+    giros,
     libro,
     no_vendido,
+    vivienda,
 )
 from app.modulos.dinero_entrega.modelos import Desembolso, DestinatarioDevolucion, Devolucion
 from app.modulos.dinero_entrega.proveedores import aviso_firmado
@@ -45,12 +52,37 @@ cerrar_entregas = requiere_permiso("entregas.cerrar")
 decidir_perfiles = requiere_permiso("perfiles.decidir")
 
 
+PremioDelCombo = Annotated[
+    uuid.UUID | None,
+    Query(
+        description="Id del premio, en un combo. Al leer, sin él llega el premio que sigue (y `combo` con todos); "
+        "al escribir es obligatorio: 422 `PREMIO_REQUERIDO`. Con un solo premio no hace falta."
+    ),
+]
+
+
 # ---- Esquemas de entrada ------------------------------------------------------------------------------
 
 
 class Motivo(BaseModel):
     motivo_codigo: str | None = Field(default=None, examples=["entrega_vencida"])
     motivo_detalle: str | None = Field(default=None, max_length=1000)
+
+
+class MotivoLibre(BaseModel):
+    motivo: str = Field(max_length=500, description="Por qué, con al menos 10 caracteres")
+
+
+class RegistroGiro(BaseModel):
+    valor: int = Field(description="Pesos enteros: todo lo que falta por girar de esa rifa")
+    fecha: date = Field(description="Día en que salió del banco")
+    referencia: str = Field(min_length=4, max_length=64, description="La que dio el banco")
+    soporte_ref: str = Field(description="Referencia ARC-… (propósito «soporte_giro»: PDF, JPG o PNG)")
+    nota: str | None = Field(default=None, max_length=1000)
+
+
+class MensajeAlRifador(BaseModel):
+    texto: str | None = Field(default=None, description="Hasta 2.000 caracteres")
 
 
 class EnvioVerificacion(BaseModel):
@@ -72,6 +104,15 @@ class Contrapropuesta(BaseModel):
     fecha: date
     franja: str = Field(examples=["09:00-12:00"])
     comentario: str | None = Field(default=None, max_length=200)
+    direccion: str | None = Field(default=None, max_length=200, description="Solo la ve el rifador, para esta entrega")
+
+
+class AceptacionRifador(BaseModel):
+    """Hace falta cuando quien ganó propuso primero: el rifador no ha dicho quién entrega ni dónde."""
+
+    lugar: str | None = Field(default=None, max_length=200)
+    quien_entrega: str | None = Field(default=None, max_length=120)
+    telefono: str | None = Field(default=None, max_length=20)
 
 
 class Declaracion(BaseModel):
@@ -110,6 +151,17 @@ class ActaEntrada(BaseModel):
     firma_recibe_en: str | None = None
     declaracion_rifador_aceptada: bool = False
     cedula_vista_en_persona: bool = False
+
+
+class PasoVivienda(BaseModel):
+    fecha: date = Field(description="La del documento; en `cita`, la de la notaría")
+    archivo_ref: str | None = Field(
+        default=None, description="ARC-… en PDF (propósito «acta_entrega»); no va en `cita`"
+    )
+    notaria: str | None = Field(default=None, max_length=120, examples=["Notaría 00 de Medellín"])
+    hora: str | None = Field(default=None, examples=["09:00"], description="Solo en `cita`")
+    numero: str | None = Field(default=None, max_length=40, description="Número de la escritura o del radicado")
+    a_nombre_de_quien_gano: bool = Field(default=False, description="Obligatorio en `certificado`")
 
 
 class Cierre(BaseModel):
@@ -169,8 +221,13 @@ def mis_premios(usuario: Usuario = Depends(usuario_actual), db: Session = Depend
 
 
 @router.get("/premios/{boleto_id}", tags=["Premios"], summary="Premio con sus tres pasos, plazo y entrega (C12–C14)")
-def premio(boleto_id: uuid.UUID, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Json:
-    return entregas.reclamo(db, usuario, boleto_id)
+def premio(
+    boleto_id: uuid.UUID,
+    premio: PremioDelCombo = None,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return entregas.reclamo(db, usuario, boleto_id, premio)
 
 
 @router.post(
@@ -198,22 +255,26 @@ def verificar(
 def aceptar_propuesta(
     boleto_id: uuid.UUID,
     cuerpo: Aceptacion,
+    premio: PremioDelCombo = None,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.aceptar_ganador(db, usuario, boleto_id, cuerpo.model_dump())
+    return entregas.aceptar_ganador(db, usuario, boleto_id, cuerpo.model_dump(), premio)
 
 
 @router.post(
-    "/premios/{boleto_id}/entrega/contrapropuesta", tags=["Premios"], summary="Proponer otra fecha y franja (C14)"
+    "/premios/{boleto_id}/entrega/contrapropuesta",
+    tags=["Premios"],
+    summary="Proponer fecha y franja, primero o en respuesta al rifador (C14)",
 )
 def contraproponer(
     boleto_id: uuid.UUID,
     cuerpo: Contrapropuesta,
+    premio: PremioDelCombo = None,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.contraproponer_ganador(db, usuario, boleto_id, cuerpo.model_dump(mode="json"))
+    return entregas.contraproponer_ganador(db, usuario, boleto_id, cuerpo.model_dump(mode="json"), premio)
 
 
 @router.post(
@@ -231,10 +292,11 @@ def codigo_nuevo(
 def declaracion(
     boleto_id: uuid.UUID,
     cuerpo: Declaracion,
+    premio: PremioDelCombo = None,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.subir_declaracion_ganador(db, usuario, boleto_id, cuerpo.archivo_ref)
+    return entregas.subir_declaracion_ganador(db, usuario, boleto_id, cuerpo.archivo_ref, premio)
 
 
 @router.post(
@@ -243,27 +305,37 @@ def declaracion(
 def recibido(
     boleto_id: uuid.UUID,
     cuerpo: Recibido,
+    premio: PremioDelCombo = None,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.confirmar_recibido(db, usuario, boleto_id, cuerpo.confirmo)
+    return entregas.confirmar_recibido(db, usuario, boleto_id, cuerpo.confirmo, premio)
 
 
 # ---- R16, R17 · Rifador ----------------------------------------------------------------------------
 
 
 @router.get("/rifador/rifas/{codigo}/entrega", tags=["Rifador"], summary="Entrega del premio (R16)")
-def entrega_rifador(codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> Json:
-    return entregas.vista_rifador(db, rifador, codigo)
+def entrega_rifador(
+    codigo: str,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return entregas.vista_rifador(db, rifador, codigo, premio)
 
 
 @router.post(
     "/rifador/rifas/{codigo}/entrega/propuesta", tags=["Rifador"], summary="Proponer fecha, hora y lugar (R16)"
 )
 def proponer(
-    codigo: str, cuerpo: Propuesta, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: Propuesta,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.proponer_rifador(db, rifador, codigo, cuerpo.model_dump(mode="json"))
+    return entregas.proponer_rifador(db, rifador, codigo, cuerpo.model_dump(mode="json"), premio)
 
 
 @router.post(
@@ -272,16 +344,24 @@ def proponer(
     summary="Aceptar la contrapropuesta del ganador (R16)",
 )
 def aceptar_contrapropuesta(
-    codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: AceptacionRifador | None = None,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.aceptar_rifador(db, rifador, codigo)
+    return entregas.aceptar_rifador(db, rifador, codigo, premio, cuerpo.model_dump() if cuerpo else None)
 
 
 @router.post("/rifador/rifas/{codigo}/entrega/acta", tags=["Rifador"], summary="Registrar la entrega con el acta (R16)")
 def acta(
-    codigo: str, cuerpo: ActaEntrada, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: ActaEntrada,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.registrar_acta(db, rifador, codigo, cuerpo.model_dump())
+    return entregas.registrar_acta(db, rifador, codigo, cuerpo.model_dump(), premio)
 
 
 @router.put(
@@ -290,9 +370,29 @@ def acta(
     summary="Subir la declaración del ganador firmada en papel (R16)",
 )
 def declaracion_ganador(
-    codigo: str, cuerpo: Declaracion, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: Declaracion,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.subir_declaracion_rifador(db, rifador, codigo, cuerpo.archivo_ref)
+    return entregas.subir_declaracion_rifador(db, rifador, codigo, cuerpo.archivo_ref, premio)
+
+
+@router.put(
+    "/rifador/rifas/{codigo}/entrega/vivienda/{paso}",
+    tags=["Rifador"],
+    summary="Papeles de una vivienda: tradición, cita, escritura, registro y certificado nuevo (R16)",
+)
+def paso_vivienda(
+    codigo: str,
+    paso: Literal["tradicion", "cita", "escritura", "registro", "certificado"],
+    cuerpo: PasoVivienda,
+    premio: PremioDelCombo = None,
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return vivienda.guardar_paso(db, rifador, codigo, paso, cuerpo.model_dump(mode="json"), premio)
 
 
 @router.get(
@@ -340,31 +440,79 @@ def reporte_premios(
 
 
 @router.get("/admin/entregas/{codigo}", tags=["Panel · Entregas"], summary="Detalle de la entrega de una rifa (A8)")
-def detalle_entrega(codigo: str, lector: Usuario = Depends(ver_entregas), db: Session = Depends(obtener_db)) -> Json:
-    return entregas.detalle_panel(db, codigo, lector)
+def detalle_entrega(
+    codigo: str,
+    premio: PremioDelCombo = None,
+    lector: Usuario = Depends(ver_entregas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return entregas.detalle_panel(db, codigo, lector, premio)
 
 
 @router.post("/admin/entregas/{codigo}/cierre", tags=["Panel · Entregas"], summary="Cerrar la entrega (A8)")
 def cerrar_entrega(
-    codigo: str, cuerpo: Cierre, actor: Usuario = Depends(cerrar_entregas), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: Cierre,
+    premio: PremioDelCombo = None,
+    actor: Usuario = Depends(cerrar_entregas),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.cerrar(db, actor, codigo, cuerpo.revisado, cuerpo.revision)
+    return entregas.cerrar(db, actor, codigo, cuerpo.revisado, cuerpo.revision, premio)
 
 
 @router.post("/admin/entregas/{codigo}/correccion", tags=["Panel · Entregas"], summary="Pedir corrección del acta (A8)")
 def corregir_entrega(
-    codigo: str, cuerpo: Motivo, actor: Usuario = Depends(cerrar_entregas), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: Motivo,
+    premio: PremioDelCombo = None,
+    actor: Usuario = Depends(cerrar_entregas),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.pedir_correccion(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+    return entregas.pedir_correccion(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle, premio)
 
 
 @router.post(
     "/admin/entregas/{codigo}/incumplimiento", tags=["Panel · Entregas"], summary="Abrir caso de incumplimiento (A8)"
 )
 def incumplimiento(
-    codigo: str, cuerpo: Motivo, actor: Usuario = Depends(cerrar_entregas), db: Session = Depends(obtener_db)
+    codigo: str,
+    cuerpo: Motivo,
+    premio: PremioDelCombo = None,
+    actor: Usuario = Depends(cerrar_entregas),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return entregas.caso_incumplimiento(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+    return entregas.caso_incumplimiento(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle, premio)
+
+
+@router.post(
+    "/admin/entregas/{codigo}/mensajes",
+    status_code=201,
+    tags=["Panel · Entregas"],
+    summary="Escribirle a quien rifa sobre esta entrega (A8)",
+)
+def escribir_al_rifador(
+    codigo: str,
+    cuerpo: MensajeAlRifador,
+    premio: PremioDelCombo = None,
+    actor: Usuario = Depends(cerrar_entregas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return entregas.escribir_al_rifador(db, actor, codigo, cuerpo.texto, premio)
+
+
+@router.post(
+    "/admin/entregas/{codigo}/prorroga",
+    tags=["Panel · Entregas"],
+    summary="Dar más plazo a una vivienda con la escritura radicada (A8)",
+)
+def dar_prorroga(
+    codigo: str,
+    cuerpo: Motivo,
+    premio: PremioDelCombo = None,
+    actor: Usuario = Depends(cerrar_entregas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return vivienda.dar_prorroga(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle, premio)
 
 
 @router.post(
@@ -438,34 +586,74 @@ def resolver_no_vendido(
     tags=["Panel · Finanzas"],
     summary="Encabezado de finanzas: pendientes, corte y conteos (A7)",
 )
-def resumen(lector: Usuario = Depends(ver_finanzas), db: Session = Depends(obtener_db)) -> Json:
-    todo = Paginacion(1, 100)
-    des = desembolsos.listar(db, todo)
-    conc = conciliacion.listar(db, todo)
-    devs = devoluciones.listar(db, todo, "abiertas")
-    ccs = contracargos.listar(db, todo, "abiertos")
-    partidas = sum(f["partidas_abiertas"] for f in conc["filas"])
-    por_aprobar = des["segmentos"]["por_aprobar"]
-    return {
-        "pendientes": por_aprobar + des["segmentos"]["abiertos"] + devs["total"] + ccs["total"] + partidas,
-        "partidas_abiertas": partidas,
-        "desembolsos_por_aprobar": por_aprobar,
-        "corte": {"cuando": conc["corte"]},
-        "pestanas": {
-            "conciliacion": sum(1 for f in conc["filas"] if f["partidas_abiertas"]),
-            "derechos": None,
-            "comisiones": None,
-            "desembolsos": sum(v for k, v in des["segmentos"].items() if k != "pagados"),
-            "devoluciones": devs["total"],
-            "contracargos": ccs["total"],
-        },
-        "segmentos": des["segmentos"],
-    }
+def resumen(_: Usuario = Depends(ver_finanzas), db: Session = Depends(obtener_db)) -> Json:
+    return finanzas.resumen(db)
+
+
+# Filtros comunes de las colas de finanzas.
+Buscar = Annotated[str | None, Query(max_length=80, description="Código o nombre de la rifa, o nombre de quien rifa")]
+DeLoteria = Annotated[str | None, Query(max_length=40, description="Código de la lotería")]
+DeRifador = Annotated[str | None, Query(max_length=40, description="US-… o el identificador")]
+
+
+def filtros_finanzas(
+    q: Buscar = None,
+    loteria: DeLoteria = None,
+    rifador: DeRifador = None,
+    desde: Annotated[date | None, Query(description="Fecha del sorteo")] = None,
+    hasta: date | None = None,
+    lector: Usuario = Depends(ver_finanzas),
+) -> finanzas.Filtros:
+    return finanzas.Filtros(q, loteria, rifador, desde, hasta, solo_radicadas=permisos.es_solo_lectura(lector))
+
+
+@router.get(
+    "/admin/finanzas/derechos",
+    tags=["Panel · Finanzas"],
+    summary="Derechos de explotación, rifa por rifa: pagados, causados y por girar (A7)",
+)
+def listar_derechos(
+    segmento: Literal["todos", "por_liquidar", "por_girar", "girados", "devueltos"] = "todos",
+    filtros: finanzas.Filtros = Depends(filtros_finanzas),
+    pag: Paginacion = Depends(paginacion),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = finanzas.derechos(db, filtros, pag, segmento)
+    return {"resumen": salida["resumen"], **pag.armar(salida["filas"], salida["total"]).model_dump()}
+
+
+@router.post(
+    "/admin/finanzas/derechos/{codigo}/giro",
+    tags=["Panel · Finanzas"],
+    status_code=201,
+    response_model=AprobacionSalida,
+    summary="Registrar el giro de derechos al operador: lo aprueba otra persona (A7)",
+)
+def registrar_giro(
+    codigo: str,
+    cuerpo: RegistroGiro,
+    actor: Usuario = Depends(requiere_permiso("finanzas.pedir")),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    """No mueve dinero: deja el registro. Se aprueba en `/admin/aprobaciones/{id}/aprobacion`."""
+    ap = giros.pedir(db, actor, codigo, cuerpo.model_dump(exclude={"nota"}, mode="json"), cuerpo.nota)
+    return aprobaciones.salida(db, ap, actor)
+
+
+@router.get("/admin/finanzas/comisiones", tags=["Panel · Finanzas"], summary="Comisión de Clover, rifa por rifa (A7)")
+def listar_comisiones(
+    segmento: Literal["todas", "por_liquidar", "liquidadas"] = "todas",
+    filtros: finanzas.Filtros = Depends(filtros_finanzas),
+    pag: Paginacion = Depends(paginacion),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = finanzas.comisiones(db, filtros, pag, segmento)
+    return {"resumen": salida["resumen"], **pag.armar(salida["filas"], salida["total"]).model_dump()}
 
 
 @router.get("/admin/finanzas/desembolsos", tags=["Panel · Finanzas"], summary="Desembolsos por segmento (A7)")
 def listar_desembolsos(
-    segmento: Literal["abiertos", "por_aprobar", "retenidos", "pagados"] = "abiertos",
+    segmento: Literal["abiertos", "por_aprobar", "solos", "retenidos", "pagados"] = "abiertos",
     mas_del_umbral: bool = False,
     loteria: str | None = None,
     rifador: str | None = None,
@@ -487,6 +675,38 @@ def listar_desembolsos(
 )
 def detalle_desembolso(codigo: str, lector: Usuario = Depends(ver_finanzas), db: Session = Depends(obtener_db)) -> Json:
     return desembolsos.detalle(db, codigo, lector)
+
+
+@router.post(
+    "/admin/finanzas/desembolsos/{codigo}/freno",
+    tags=["Panel · Finanzas"],
+    summary="Frenar un pago que sale solo: pasa a una persona (A7)",
+)
+def frenar_pago_solo(
+    codigo: str,
+    cuerpo: MotivoLibre,
+    actor: Usuario = Depends(requiere_permiso("finanzas.pedir")),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return desembolsos_automaticos.frenar(db, actor, codigo, cuerpo.motivo)
+
+
+@router.get("/admin/finanzas/pagos-solos", tags=["Panel · Finanzas"], summary="Interruptor de los pagos solos (A7)")
+def ver_pagos_solos(_: Usuario = Depends(ver_finanzas), db: Session = Depends(obtener_db)) -> Json:
+    return desembolsos_automaticos.estado(db)
+
+
+@router.post(
+    "/admin/finanzas/pagos-solos/apagado",
+    tags=["Panel · Finanzas"],
+    summary="Apagar los pagos solos: inmediato, una persona. Encender: dos, por parámetro (A7)",
+)
+def apagar_pagos_solos(
+    cuerpo: MotivoLibre,
+    actor: Usuario = Depends(requiere_permiso("finanzas.pedir", "finanzas.aprobar")),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    return desembolsos_automaticos.apagar(db, actor, cuerpo.motivo)
 
 
 @router.post(
@@ -539,6 +759,18 @@ def liberar_desembolso(
     return desembolsos.liberar(db, actor, codigo, motivo_codigo, motivo_detalle)
 
 
+@router.get("/admin/finanzas/cortes", tags=["Panel · Finanzas"], summary="Cortes de la pasarela ya leídos (A7)")
+def listar_cortes(
+    desde: date | None = None,
+    hasta: date | None = None,
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_finanzas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = conciliacion.cortes(db, pag, desde, hasta)
+    return pag.armar(salida["filas"], salida["total"]).model_dump()
+
+
 @router.post("/admin/finanzas/cortes", tags=["Panel · Finanzas"], summary="Leer el corte de la pasarela (A7)")
 def leer_corte(
     cuerpo: LecturaCorte,
@@ -553,11 +785,14 @@ def leer_corte(
 @router.get("/admin/finanzas/conciliacion", tags=["Panel · Finanzas"], summary="Conciliación por rifa (A7)")
 def listar_conciliacion(
     estado: Literal["con_diferencia", "conciliado"] | None = None,
+    q: Buscar = None,
+    loteria: DeLoteria = None,
+    rifador: DeRifador = None,
     pag: Paginacion = Depends(paginacion),
     _: Usuario = Depends(ver_finanzas),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    salida = conciliacion.listar(db, pag, estado)
+    salida = conciliacion.listar(db, pag, estado, q, loteria, rifador)
     return {"corte": salida["corte"], **pag.armar(salida["filas"], salida["total"]).model_dump()}
 
 
@@ -689,11 +924,14 @@ def listar_contracargos(
     estado: str | None = Query(
         default="abiertos", description="abiertos | todos | por_responder | respondido | aceptado | ganado | perdido"
     ),
+    q: Buscar = None,
+    loteria: DeLoteria = None,
+    rifador: DeRifador = None,
     pag: Paginacion = Depends(paginacion),
     _: Usuario = Depends(ver_finanzas),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    salida = contracargos.listar(db, pag, estado)
+    salida = contracargos.listar(db, pag, estado, q, loteria, rifador)
     return pag.armar(salida["filas"], salida["total"]).model_dump()
 
 

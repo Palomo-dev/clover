@@ -196,7 +196,8 @@ def _item_caso(c: SopCaso, usuarios: dict, rifas: dict) -> dict[str, Any]:
         "estado_texto": casos.estado_panel(c),
         "nivel": None,
         "confianza": None,
-        "vence_en": c.vence_en,
+        "vence_en": c.vence_en,  # la meta del equipo
+        "respuesta_antes_de": c.respuesta_antes_de,  # el plazo que ve quien escribió
         "responsable": comun.persona_equipo(usuarios.get(c.responsable_id)),
     }
 
@@ -334,6 +335,9 @@ def detalle(db: Session, lector: Usuario, codigo: str) -> dict[str, Any]:
     if alerta is None:
         raise NoEncontrado("No encontramos ese caso ni esa alerta.", "CASO_NO_ENCONTRADO")
     cuentas = _usuarios(db, set(alerta.usuarios or []))
+    # Primero quien escribió el mensaje, después quien lo recibió.
+    autor = alertas.autor_de(db, alerta, list(cuentas.values())) if alerta.clase == ClaseAlerta.CHAT else None
+    en_orden = sorted(cuentas.values(), key=lambda u: autor is not None and u.id != autor.id)
     rifa = db.get(Rifa, alerta.rifa_id) if alerta.rifa_id else None
     relacionados = list(
         db.scalars(
@@ -360,9 +364,7 @@ def detalle(db: Session, lector: Usuario, codigo: str) -> dict[str, Any]:
         "explicacion": alerta.explicacion,
         "aviso": "Es una sugerencia. Decide una persona.",
         "evidencia": alerta.evidencia or {},
-        "cuentas": [
-            {**comun.persona_app(u), "bloqueada": alertas.cuenta_bloqueada(db, u.id)} for u in cuentas.values()
-        ],
+        "cuentas": [{**comun.persona_app(u), "bloqueada": alertas.cuenta_bloqueada(db, u.id)} for u in en_orden],
         "rifa": {"codigo": rifa.codigo, "nombre": rifa.nombre_premio} if rifa else None,
         "estado": alerta.estado,
         "estado_texto": ESTADO_ALERTA_TEXTO.get(alerta.estado, alerta.estado),

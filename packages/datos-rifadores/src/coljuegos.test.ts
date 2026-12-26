@@ -122,4 +122,22 @@ describe('A-06 · sesión única', () => {
     // Nunca pidió un código para entrar de nuevo: se pelearía con el otro dispositivo.
     expect(pedidas.filter((p) => p.startsWith('POST /acceso'))).toEqual([]);
   });
+
+  it('401 por sesión vencida: avisa una vez y no entra con la cuenta de ensayo', async () => {
+    const pedidas: string[] = [];
+    const falsa = (async (entrada: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(entrada));
+      pedidas.push(`${(init?.method ?? 'GET').toUpperCase()} ${url.pathname}`);
+      if (url.pathname === '/entorno') return Response.json({ es_ensayo: true, hora_servidor: '2026-12-01T10:00:00-05:00' });
+      return Response.json({ error: { codigo: 'NO_AUTENTICADO', mensaje: 'Ingresa de nuevo para seguir.' } }, { status: 401 });
+    }) as typeof fetch;
+    let token: string | null = 'vencido';
+    const aviso = vi.fn();
+    const repo = crearRepositorioApi({ url: 'http://api', fetch: falsa, correoEnsayo: 'a@b.co', token: () => token, guardarToken: (t) => (token = t), alSesionVencida: aviso });
+    await Promise.allSettled([repo.obtenerInicio(), repo.listarRifas()]);
+    await expect(repo.obtenerRifador()).rejects.toMatchObject({ codigo: 'no-autorizado' });
+    expect(token).toBeNull();
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(pedidas.filter((p) => p.startsWith('POST /acceso'))).toEqual([]);
+  });
 });

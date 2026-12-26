@@ -117,12 +117,12 @@ export class Navegador {
   }
 
   async evaluar<T>(expresion: string): Promise<T> {
-    const r = await this.enviar<{ result: { value: T }; exceptionDetails?: { text: string } }>("Runtime.evaluate", {
+    const r = await this.enviar<{ result: { value: T }; exceptionDetails?: { text: string; exception?: { description?: string } } }>("Runtime.evaluate", {
       expression: expresion,
       awaitPromise: true,
       returnByValue: true,
     });
-    if (r.exceptionDetails) throw new Error(`Error en la página: ${r.exceptionDetails.text}`);
+    if (r.exceptionDetails) throw new Error(`Error en la página: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
     return r.result.value;
   }
 

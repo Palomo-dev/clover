@@ -1,0 +1,343 @@
+/* ==========================================================================
+   Flujo 2 · piezas que se repiten (src/locales/f2/comunes.tsx), y C9, C10, C11 y TC1.
+   ========================================================================== */
+
+/* Un estado que ocupa toda la página */
+.cw-pagina.cw-llena{display:flex;flex-direction:column}
+.cw-llena > .cw-contenedor{flex:1;display:flex;flex-direction:column}
+
+/* Foto del premio de cualquier tamaño: el recorte lo da quien la usa */
+.cw-foto{position:relative;flex:none;overflow:hidden;border-radius:var(--cl-esquina-chica);background:var(--cl-superficie-hundida)}
+.cw-foto > .cl-foto{width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+
+/* Ficha de número */
+.cw-ficha{display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:44px;padding:0 14px;border-radius:14px 0 14px 14px;font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1;letter-spacing:-.02em;font-weight:800;font-variant-numeric:tabular-nums;text-decoration:none}
+.cw-ficha--tuyo{background:var(--cl-autoridad);color:var(--cl-energia)}
+.cw-ficha--ganador{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cw-ficha--no{background:var(--cl-numero-vendido-fondo);color:var(--cl-texto-terciario)}
+.cw-ficha--elegido{background:var(--cl-luz-numero-elegido),#000;box-shadow:var(--cl-elevacion-numero-elegido);color:#fff}
+.cw-ficha--libre{background:#fff;box-shadow:inset 0 0 0 1px var(--cl-borde),var(--cl-elevacion-numero);color:#000}
+.cl-bloque--trebol .cw-ficha{background:#000;color:#fff}
+.cw-ficha.is-pedido{outline:2px solid var(--cl-texto);outline-offset:2px}
+@media (hover:hover){a.cw-ficha:hover{text-decoration:underline;text-underline-offset:4px}}
+
+/* Casillas del premio mayor */
+.cw-casillas{display:inline-flex;gap:6px}
+.cw-casillas > span{display:grid;place-items:center;width:44px;height:54px;border-radius:14px 0 14px 14px;background:var(--cl-numero-vendido-fondo);color:var(--cl-texto-terciario);font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1;font-weight:800}
+.cw-casillas--grande{gap:8px}
+.cw-casillas--grande > span{width:58px;height:70px;font-size:2rem}
+.cl-bloque--pino .cw-casillas > span{background:rgba(255,255,255,.14);color:#fff}
+.cw-casillas > span.is-cuenta,.cl-bloque--pino .cw-casillas > span.is-cuenta{background:var(--cl-protagonista);color:#000}
+
+/* Datos en filas y en columnas */
+.cw-filas > div{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:12px 0}
+.cw-filas > div + div{border-top:1px solid var(--cl-borde)}
+.cw-filas dt{flex:none;max-width:60%;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-filas dd{min-width:0;margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cw-tarjeta > .cw-filas:first-child{margin-top:-8px}
+.cw-tarjeta > .cw-filas:last-child{margin-bottom:-8px}
+.cw-datos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 20px}
+.cw-datos--3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cw-datos--2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cw-datos dt{font-size:.8125rem;line-height:1.125rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-datos dd{margin:1px 0 0;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Historia: lo que ya pasó y lo que falta */
+.cw-historia{margin:0;padding:0;list-style:none}
+.cw-historia > li{position:relative;display:flex;gap:14px;max-width:none;padding-bottom:16px}
+.cw-historia > li:last-child{padding-bottom:0}
+.cw-historia > li:not(:last-child)::before{content:"";position:absolute;left:11px;top:24px;bottom:0;width:2px;background:var(--cl-borde)}
+.cw-historia > li.is-hecho:not(:last-child)::before{background:var(--cl-protagonista)}
+.cw-historia__punto{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cl-superficie-elevada);box-shadow:inset 0 0 0 2px var(--cl-borde-campo);color:#000}
+.cw-historia__punto .cl-icono{width:14px;height:14px;stroke-width:3}
+.is-hecho > .cw-historia__punto{background:var(--cl-protagonista);box-shadow:none}
+.is-actual > .cw-historia__punto{background:#000;box-shadow:none}
+.cw-historia > li > div{flex:1;min-width:0}
+.cw-historia__titulo{font-weight:600;line-height:1.5rem}
+.is-pendiente .cw-historia__titulo{color:var(--cl-texto-terciario)}
+.cw-historia__texto{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario);font-variant-numeric:tabular-nums}
+
+/* Cuadro de ícono */
+.cw-cuadro{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:16px 0 16px 16px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cw-cuadro--trebol{background:var(--cl-protagonista);color:#000}
+.cw-cuadro--negro{background:#000;color:var(--cl-protagonista)}
+.cw-cuadro--gris{background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.cw-cuadro--ambar{background:var(--cl-reserva);color:var(--cl-sobre-reserva)}
+.cw-cuadro--blanco{background:#fff;color:#000}
+
+/* Aviso en franja */
+.cw-franja{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:20px 0 20px 20px;background:var(--cl-superficie-hundida);font-size:.9375rem;line-height:1.375rem;font-weight:600}
+.cw-franja > div{flex:1;min-width:0}
+.cw-franja > .cl-icono{flex:none}
+.cw-franja--menta{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cw-franja--blanco{background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cw-franja--ambar{background:var(--cl-reserva);color:var(--cl-sobre-reserva)}
+
+/* Bloque de color con título y texto */
+.cw-bloque{padding:24px;border-radius:var(--cl-esquina-bloque)}
+.cw-bloque.cl-bloque--pino{background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff}
+.cw-bloque h2{font-family:var(--cl-familia-marca);font-size:1.25rem;line-height:1.625rem;letter-spacing:-.03em;font-weight:800}
+.cw-bloque p{margin-top:6px;font-weight:500;color:var(--cl-texto-secundario)}
+
+/* Botón que se lee como enlace, y fila de enlaces */
+.cw-enlace{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--cl-texto-secundario);font:inherit;font-size:.875rem;line-height:1.25rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;cursor:pointer}
+@media (hover:hover){.cw-enlace:hover{text-decoration-thickness:2px}}
+.cw-enlaces{display:flex;flex-wrap:wrap;gap:0 20px}
+
+/* --------------------------------------------------------------- C9 · Boletos */
+.cw-boletos .cw-encabezado{margin-bottom:18px}
+.cw-boletos__filtros{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.cw-boletos__filtros > p{flex:none;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-boletos__columnas{--cw-lateral:376px}
+.cw-boletos__columnas .cw-columnas__fijo{display:flex;flex-direction:column;gap:16px}
+.cw-boletos__seccion + .cw-boletos__seccion{margin-top:32px}
+.cw-boletos__seccion > h2{margin-bottom:10px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-boletos__nada{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:8px 0 24px;font-size:1.0625rem;line-height:1.5625rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-boletos__fichas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.875rem;font-weight:600;color:var(--cl-texto-terciario)}
+
+.cw-ganado{display:flex;align-items:center;gap:32px;padding:26px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-trebol),var(--cl-protagonista);color:#000}
+.cw-ganado + .cw-ganado{margin-top:12px}
+.cw-ganado__texto{flex:1;min-width:0;container-type:inline-size}
+.cw-ganado__plazo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:.875rem;line-height:1.25rem;font-weight:600}
+.cw-ganado__plazo .cl-etiqueta{min-height:28px;padding-inline:12px}
+.cw-ganado__numero{display:block;width:fit-content;margin:14px 0 0 -5px;color:inherit;font-family:var(--cl-familia-marca);font-size:min(7rem,33cqi);line-height:.95;letter-spacing:-.055em;font-weight:800;text-decoration:none;font-variant-numeric:tabular-nums}
+.cw-ganado h2{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-ganado .cw-boletos__fichas{margin-top:12px;color:#000}
+.cw-ganado__lado{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:20px}
+.cw-ganado .cw-foto{width:200px;height:150px;border-radius:var(--cl-esquina-tarjeta)}
+
+.cw-rifa-fila{position:relative;display:flex;align-items:center;gap:16px;margin-top:10px;padding:14px 16px;border-radius:20px 0 20px 20px;background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cw-rifa-fila.is-pedida{background:var(--cl-energia);box-shadow:none}
+.cw-rifa-fila .cw-foto{width:72px;height:72px}
+.cw-rifa-fila__texto{flex:1;min-width:0}
+.cw-rifa-fila h3{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-rifa-fila h3 a{color:inherit;text-decoration:none}
+.cw-rifa-fila h3 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.cw-rifa-fila h3 a:focus-visible{outline:0}
+.cw-rifa-fila:has(h3 a:focus-visible){outline:2px solid var(--cl-foco);outline-offset:2px}
+@media (hover:hover){.cw-rifa-fila:hover h3 a{text-decoration:underline;text-underline-offset:3px}}
+.cw-rifa-fila p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario);font-variant-numeric:tabular-nums}
+.cw-rifa-fila.is-pedida p{color:var(--cl-sobre-energia)}
+.cw-rifa-fila .cw-boletos__fichas{position:relative;justify-content:flex-end;max-width:46%}
+.cw-rifa-fila .cw-ficha{height:40px}
+.cw-rifa-fila > .cl-icono{flex:none;color:var(--cl-texto-terciario)}
+
+.cw-proximo__rotulo{font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-proximo__cuenta{min-height:3rem;margin-top:4px;font-family:var(--cl-familia-marca);font-size:2.75rem;line-height:3rem;letter-spacing:-.045em;font-weight:800;font-variant-numeric:tabular-nums}
+.cw-proximo__fecha{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-proximo__rifa{display:flex;align-items:center;gap:14px;margin:18px 0 14px}
+.cw-proximo__rifa .cw-foto{width:64px;height:64px}
+.cw-proximo__rifa h2{font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-proximo > .cl-btn{margin-top:10px}
+.cw-proximo > .cw-boletos__fichas + .cl-btn{margin-top:18px}
+.cw-proximo > .cl-btn[aria-pressed="true"]{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+
+.cw-boletos__esqueleto{display:grid;grid-template-columns:minmax(0,1fr) 376px;gap:40px;align-items:start}
+.cw-boletos__esqueleto > div{display:flex;flex-direction:column;gap:10px}
+.cw-boletos__esqueleto .cl-esqueleto{border-radius:20px 0 20px 20px}
+.cw-boletos__esqueleto > div > :first-child{border-radius:28px 0 28px 28px}
+.cw-boletos__esqueleto > div > :nth-child(2){margin-top:22px;border-radius:12px}
+
+@media (max-width:1023px){
+  .cw-boletos__esqueleto{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:767px){
+  /* Botones largos al pie de un diálogo: uno debajo del otro, el principal arriba */
+  .cw-pie-apilado .cw-dialogo__pie{flex-direction:column-reverse;gap:10px}
+  .cw-pie-apilado .cw-dialogo__pie > .cl-btn{flex:none;width:100%}
+  .cw-boletos .cw-encabezado{flex-wrap:nowrap;margin-bottom:12px}
+  .cw-boletos .cw-encabezado .cl-btn{min-height:44px;padding-inline:16px}
+  .cw-boletos__filtros{flex-direction:column;align-items:stretch;gap:12px;margin-bottom:16px}
+  .cw-boletos__filtros .cl-chips{margin-inline:calc(-1*var(--cw-margen));padding-inline:var(--cw-margen);max-width:none}
+  .cw-boletos__seccion > h2{font-size:1.375rem;line-height:1.6875rem}
+  .cw-ganado{flex-direction:column;align-items:stretch;gap:16px;padding:20px}
+  .cw-ganado__plazo{justify-content:space-between}
+  .cw-ganado__numero{font-size:min(6.5rem,33cqi)}
+  .cw-ganado__lado{align-items:stretch}
+  .cw-ganado .cw-foto{display:none}
+  .cw-rifa-fila{flex-wrap:wrap;gap:10px 14px}
+  .cw-rifa-fila .cw-foto{width:52px;height:52px;border-radius:14px 0 14px 14px}
+  .cw-rifa-fila__texto{flex:1 1 calc(100% - 110px)}
+  .cw-rifa-fila > .cl-icono{order:2}
+  .cw-rifa-fila .cw-boletos__fichas{order:3;justify-content:flex-start;max-width:none;width:100%;padding-left:66px}
+  .cw-datos,.cw-datos--3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-casillas > span{width:38px;height:48px;font-size:1.25rem}
+  .cw-casillas--grande > span{width:52px;height:62px;font-size:1.75rem}
+}
+
+/* Medidas de diálogo que usa el flujo 2 */
+.cw-dialogo--460{width:min(460px,100%)}
+.cw-dialogo--600{width:min(600px,100%)}
+.cw-apoyo{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-tarjeta h2{font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700}
+
+/* Lista con ícono */
+.cw-puntos{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.cw-puntos > li{display:flex;gap:10px;max-width:none;line-height:1.5rem;font-weight:500}
+.cw-puntos .cl-icono{flex:none;margin-top:2px;color:var(--cl-texto-secundario)}
+
+/* --------------------------------------------------------------- C10 · El boleto */
+.cw-detalle__columnas{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:start}
+.cw-detalle__contenido,.cw-detalle__lateral{min-width:0}
+.cw-detalle__cabeza h1{font-family:var(--cl-familia-marca);font-size:2.375rem;line-height:2.625rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance;font-variant-numeric:tabular-nums}
+.cw-detalle__cabeza p{margin-top:8px;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-detalle__botones{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.cw-detalle__lateral > .cw-tarjeta{margin-top:20px;padding:20px}
+.cw-detalle__lateral > .cw-enlaces{margin-top:12px}
+.cw-detalle__numeros h2,.cw-detalle__rifa h2{margin-bottom:12px;font-size:1rem;line-height:1.375rem}
+.cw-detalle__rifa h2{margin-bottom:0}
+.cw-detalle__garantias{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:8px;color:var(--cl-texto);text-decoration:none}
+.cw-con-insignia{display:inline-flex;align-items:center;gap:6px}
+.cw-detalle__acciones{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.cw-detalle__menu{margin-left:auto}
+.cw-detalle__menu .cw-pop{top:auto;bottom:calc(100% + 8px)}
+.cw-detalle__sello{margin-top:24px}
+.cw-detalle__sello:empty{display:none}
+.cw-detalle__historia{margin-top:32px}
+.cw-detalle__historia > h2{margin-bottom:12px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-detalle__historia > .cw-tarjeta{padding:20px}
+.cw-detalle__esqueleto{display:flex;flex-direction:column;gap:20px}
+.cw-detalle__esqueleto .cl-esqueleto{border-radius:var(--cl-esquina-tarjeta)}
+
+/* El boleto: la pieza de ui-web con las medidas del tablero */
+.cl-boleto.cw-boleto-2026{--cl-m:12px;max-width:none}
+.cw-boleto-2026.cl-boleto--horizontal{grid-template-columns:minmax(0,1fr) 232px;min-height:320px}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__cuerpo{padding:24px 28px;border-radius:32px 0 0 32px;gap:0}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__cabeza{justify-content:flex-start}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__numero{margin:8px 0 0 -6px;font-size:min(9.25rem,calc((100cqi - 288px) / (var(--cl-caracteres,4) * .6)));line-height:.9;letter-spacing:-.055em}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__rifa{margin-top:10px;font-size:1.625rem;line-height:1.875rem}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__datos{margin-top:auto;padding-top:12px;font-size:.875rem}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__persona{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__talon{gap:0;padding:24px;border-radius:0 0 32px 0}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__rotulo{display:none}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__qr{width:120px;height:120px}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__acciones{display:block}
+.cw-boleto-2026__codigo{display:flex;flex-direction:column;align-items:center;margin-top:12px}
+.cw-boleto-2026__codigo small{font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-boleto-2026__codigo b{font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;letter-spacing:-.03em;font-weight:800;overflow-wrap:anywhere}
+.cw-boleto-2026__sello{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-color-marca-pino,var(--cl-texto-secundario))}
+.cw-boleto-2026__sello .cl-icono{width:14px;height:14px}
+.cl-boleto--horizontal .cw-boleto-2026__sello{justify-content:center}
+
+/* El sello público */
+.cw-sello{display:flex;gap:18px;padding:22px}
+.cw-sello > div{flex:1;min-width:0}
+.cw-sello p{margin-top:2px;line-height:1.4375rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-sello .cw-sello__fecha{margin-top:8px;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto-secundario)}
+.cw-sello__acciones{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;margin-top:14px}
+.cw-prueba{display:flex;flex-direction:column;gap:12px}
+.cw-prueba > p{line-height:1.5rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-prueba h3,.cw-compartir h3{margin-top:8px;font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;letter-spacing:-.01em;font-weight:700}
+.cw-prueba__titulo{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:-8px}
+.cw-prueba .cw-prueba__huella{padding:14px 16px;border-radius:var(--cl-esquina-chica);background:var(--cl-pagina);color:var(--cl-texto);font-family:var(--cl-familia-tecnica);font-size:.875rem;line-height:1.5rem;overflow-wrap:anywhere;user-select:all}
+.cw-prueba .cw-prueba__nota{font-size:.875rem;line-height:1.25rem}
+.cw-prueba > .cw-enlace{align-self:flex-start}
+.cw-prueba > .cw-historia{margin-top:8px}
+
+/* Así sale el ganador */
+.cw-asi{display:flex;align-items:center;gap:32px;margin-top:32px;padding:28px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff}
+.cw-asi > div{flex:1;min-width:0}
+.cw-asi h2{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-asi p{margin-top:8px;font-size:.9375rem;line-height:1.375rem;font-weight:500;color:var(--cl-texto-secundario)}
+.cw-asi .cw-asi__si{margin-top:12px;font-size:1rem;line-height:1.5rem;font-weight:600;color:#fff}
+
+/* QR en grande y compartir */
+.cw-qr-grande{display:flex;flex-direction:column;align-items:center;text-align:center}
+.cw-qr-grande > div{padding:14px;border-radius:24px;background:#fff;box-shadow:inset 0 0 0 1px var(--cl-borde)}
+.cw-qr-grande .cw-qr{display:block;width:min(300px,66vw);height:auto;padding:0;border-radius:0;box-shadow:none}
+.cw-qr-grande b{margin-top:18px;font-family:var(--cl-familia-marca);font-size:1.75rem;line-height:2.125rem;letter-spacing:-.03em;font-weight:800;overflow-wrap:anywhere}
+.cw-qr-grande p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-compartir{display:flex;flex-direction:column}
+.cw-compartir__que{display:flex;align-items:center;gap:16px;padding:16px;border-radius:20px 0 20px 20px;background:var(--cl-pagina)}
+.cw-compartir__que .cw-ficha{min-width:96px;height:64px;font-size:1.625rem}
+.cw-compartir__que > div{min-width:0;display:flex;flex-direction:column}
+.cw-compartir__que b{font-family:var(--cl-familia-marca);line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-compartir__que span:not(.cw-ficha){font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-compartir h3{margin:20px 0 8px}
+.cw-compartir__aviso + h3{margin-top:12px}
+.cw-compartir__enlace{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 18px;border-radius:28px;background:var(--cl-pagina)}
+.cw-compartir__enlace > span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;user-select:all}
+.cw-compartir__aviso{min-height:4px;margin-top:6px;font-size:.875rem;line-height:1.25rem;font-weight:500}
+.cw-compartir__por{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cw-compartir__por > .cl-btn{padding-inline:8px}
+
+/* --------------------------------------------------------------- C11 · Resultado */
+.cw-gano{display:flex;align-items:center;gap:40px;padding:36px 44px;border-radius:32px 0 32px 32px;background:var(--cl-luz-trebol),var(--cl-protagonista);color:#000}
+.cw-gano__texto{flex:1;min-width:0;container-type:inline-size}
+.cw-gano__titulo{display:flex;align-items:center;gap:18px}
+.cw-gano__simbolo{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:18px 0 18px 18px;background:#000;transform:rotate(12deg)}
+.cw-gano h1{font-family:var(--cl-familia-marca);font-size:4rem;line-height:4.25rem;letter-spacing:-.05em;font-weight:800}
+.cw-gano__numero{margin:18px 0 0 -10px;font-family:var(--cl-familia-marca);font-size:min(13.5rem,42cqi);line-height:.88;letter-spacing:-.06em;font-weight:800;font-variant-numeric:tabular-nums}
+.cw-gano__coincide{margin-top:10px;font-size:1.0625rem;line-height:1.5rem;font-weight:600}
+.cw-gano__premio{flex:none;width:340px}
+.cw-gano__premio .cw-foto{height:230px;border-radius:var(--cl-esquina-tarjeta)}
+.cw-gano__premio h2{margin-top:16px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-gano__premio p{font-size:.875rem;line-height:1.25rem;font-weight:600}
+.cw-gano__premio .cl-btn{width:100%;min-height:54px;margin-top:16px}
+.cw-gano__premio small{display:block;margin-top:10px;font-size:.8125rem;line-height:1.125rem;font-weight:600;text-align:center;text-wrap:balance}
+.cw-resultado__tuyos{margin-top:16px;font-size:.875rem;line-height:1.25rem;font-weight:600}
+.cw-resultado__tuyos .cw-boletos__fichas{margin-top:6px}
+.cw-no-gano{display:flex;align-items:center;gap:40px;margin:8px 0 28px}
+.cw-no-gano > .cw-foto{width:300px;height:210px;border-radius:var(--cl-esquina-bloque)}
+.cw-no-gano h1{font-family:var(--cl-familia-marca);font-size:3.25rem;line-height:3.5rem;letter-spacing:-.05em;font-weight:800;text-wrap:balance}
+.cw-no-gano p{margin-top:8px;font-size:1.125rem;line-height:1.625rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-no-gano__acciones{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.cw-resultado__pareja{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
+.cw-resultado__cabeza{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cw-resultado__numero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px}
+.cw-resultado__numero b{font-family:var(--cl-familia-marca);font-size:4rem;line-height:4.125rem;letter-spacing:-.055em;font-weight:800;font-variant-numeric:tabular-nums}
+.cw-resultado__pareja .cw-apoyo{margin-top:10px}
+.cw-resultado__pareja .cl-btn{margin-top:16px}
+.cw-resultado__como{margin:4px 0 16px;font-weight:500;line-height:1.5rem}
+.cw-resultado__pareja .cw-enlaces{margin-top:8px}
+.cw-resultado__esqueleto{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.cw-resultado__esqueleto > :first-child{grid-column:1/-1}
+.cw-resultado__esqueleto .cl-esqueleto{border-radius:var(--cl-esquina-bloque)}
+.cw-publicacion{margin:0 0 8px}
+.cw-publicacion__marco{height:300px;overflow:auto;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-pagina)}
+.cw-publicacion__marco > div{padding:28px}
+.cw-publicacion__marco p{font-weight:600}
+.cw-publicacion__marco b{display:block;margin:20px 0;font-family:var(--cl-familia-marca);font-size:6rem;line-height:1;letter-spacing:-.055em;font-weight:800}
+.cw-publicacion figcaption{display:flex;align-items:center;gap:4px;min-height:48px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-publicacion figcaption > span{flex:1}
+
+@media (max-width:1023px){
+  .cw-detalle__columnas{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .cw-detalle__contenido:not(.cw-detalle__esqueleto),.cw-detalle__lateral:not(.cw-detalle__esqueleto){display:contents}
+  .cw-detalle__columnas > * > *{order:2}
+  .cw-detalle__columnas > * > .cw-detalle__boleto{order:0}
+  .cw-detalle__columnas > * > .cw-detalle__cabeza{order:1;margin-top:24px}
+  .cw-detalle__lateral.cw-detalle__esqueleto{margin-top:20px}
+  .cw-detalle__botones{flex-direction:row;flex-wrap:wrap;gap:12px}
+  .cw-gano{gap:28px;padding:36px 28px}
+  .cw-gano h1{font-size:3.25rem;line-height:3.5rem}
+  .cw-gano__premio{width:210px}
+  .cw-gano__premio h2{font-size:1.25rem;line-height:1.5625rem}
+  .cw-gano__premio .cl-btn{padding-inline:14px}
+  .cw-resultado__numero b{font-size:2.875rem;line-height:3rem}
+  .cw-casillas:not(.cw-casillas--grande) > span{width:36px;height:46px;font-size:1.25rem}
+}
+@media (max-width:767px){
+  .cw-boleto-2026{margin-inline:auto}
+  .cw-boleto-2026 .cl-boleto__numero{font-size:min(7.5rem,calc((100cqi - 40px) / (var(--cl-caracteres,4) * .58)))}
+  .cw-detalle__cabeza h1{font-size:1.75rem;line-height:2rem}
+  .cw-detalle__botones{flex-direction:column;gap:10px}
+  .cw-detalle__acciones{gap:10px}
+  .cw-detalle__acciones > .cl-btn{flex:1 1 auto;gap:6px;padding-inline:8px;font-size:.875rem}
+  .cw-detalle__copiar{display:none}
+  .cw-sello{flex-direction:column;gap:14px}
+  .cw-asi{flex-direction:column;align-items:flex-start;gap:20px;padding:22px}
+  .cw-compartir__por{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw-gano{flex-direction:column;align-items:stretch;gap:24px;padding:28px 22px 22px}
+  .cw-gano__titulo{gap:14px}
+  .cw-gano__simbolo{width:48px;height:48px}
+  .cw-gano h1{font-size:2.75rem;line-height:3rem}
+  .cw-gano__premio{width:auto}
+  .cw-gano__premio .cw-foto{height:190px}
+  .cw-no-gano{flex-direction:column;align-items:stretch;gap:20px;margin:0 0 20px}
+  .cw-no-gano > .cw-foto{width:100%;height:190px}
+  .cw-no-gano h1{font-size:2.25rem;line-height:2.5rem}
+  .cw-no-gano p{font-size:1rem;line-height:1.5rem}
+  .cw-no-gano__acciones > .cl-btn{flex:1 1 140px}
+  .cw-resultado__pareja,.cw-resultado__esqueleto{grid-template-columns:minmax(0,1fr);gap:14px}
+}

@@ -35,20 +35,21 @@ export function DialogosLote({
           hrefCerrar={volver}
           accion={acciones.reintentar}
           ocultos={{ id: d.id }}
-          textoBoton="Reintentar ahora"
+          textoBoton="Reintentar"
+          ancho={460}
           texto={`Enviamos otra vez la raíz del lote a ${TEXTO_ANCLA[d.ancla]}. Es el intento ${d.intentos + 1} de ${d.maxIntentos}. Los ${boletos} siguen válidos mientras tanto.`}
         />
       )}
       {acciones.marcarRevision && (
         <DialogoDinero
-          titulo={`¿Marcar ${d.id} para revisión?`}
+          titulo="¿Marcar el lote para revisión?"
           abierto={accion === "revision" && puede("marcarRevision")}
           hrefCerrar={volver}
           accion={acciones.marcarRevision}
           ocultos={{ id: d.id }}
-          textoBoton="Marcar para revisión"
-          texto={`El lote de ${boletos} queda marcado para que una persona lo revise. Queda en la bitácora.`}
-          motivo={{ opciones: MOTIVOS_DINERO.revision_lote }}
+          textoBoton="Marcar"
+          texto="Lo ve el equipo técnico. El sellado sigue solo mientras tanto."
+          motivo={{ opciones: MOTIVOS_DINERO.revision_lote, etiquetaDetalle: "Qué viste (obligatorio)" }}
         />
       )}
     </>

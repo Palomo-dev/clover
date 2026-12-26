@@ -7,15 +7,17 @@ Contrato público (además de `requisitos.py`):
     perfil_de(db, usuario_id) -> PerfilRifador                     # NoEncontrado si no hay perfil
     enviar_verificacion(db, usuario, datos) -> dict (R4)
     estado_verificacion(db, usuario) -> dict (R4)
-    guardar_cuenta(db, usuario, datos) -> CuentaBancaria
+    pedir_codigo_cuenta(db, usuario, datos) -> dict                # valida la cuenta y manda el código (R5)
+    guardar_cuenta(db, usuario, datos) -> CuentaBancaria           # exige ese código en `datos["codigo"]`
     cuenta_activa(db, rifador_id) -> CuentaBancaria | None
     inicio(db, usuario) -> dict (R6)
     cola_verificaciones(db, actor, pag, estado) -> Pagina[dict] (A3)
     decidir_verificacion(db, admin, verificacion_id, decision, motivo_codigo, motivo) -> dict (A3)
     normalizar_nit(valor) -> «900000000-5» · digito_verificacion(base) -> int
 
-Segunda ronda, en archivos aparte del mismo módulo: `ventas.py` (R14), `historial.py` (R18) y
-`perfil_publico.py` (R19). Los plazos de R4 salen de los parámetros `verificacion_*` y de los festivos.
+En archivos aparte del mismo módulo: `ventas.py` (R14), `historial.py` (R18), `perfil_publico.py` (R19),
+`previa.py` (validar antes del código de registro), `videollamadas.py` y `recordatorio_banco.py`. Los plazos de R4
+salen de los parámetros `verificacion_*` y de los festivos.
 
 Las operaciones de escritura hacen commit al final. Nada sensible (documento, número de cuenta,
 referencia del proveedor) va a la bitácora ni sale por la API: como mucho los últimos 4 dígitos.
@@ -25,32 +27,35 @@ import re
 import unicodedata
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, reloj
 from app.core.config import obtener_settings
 from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Pagina, Paginacion
 from app.core.proveedores import obtener as obtener_interfaz
-from app.core.seguridad import codigo_alfanumerico
+from app.core.seguridad import codigo_alfanumerico, huella_con_secreto
+from app.modulos.acceso import asignaciones, confirmaciones, permisos
 from app.modulos.acceso import servicio as acceso
-from app.modulos.acceso.modelos import Rol, Usuario
-from app.modulos.acceso.notificador import notificador
+from app.modulos.acceso.modelos import Canal, Proposito, Rol, Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.boletos import numeros
+from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
+from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
+from app.modulos.rifadores import previa, videollamadas
 from app.modulos.rifadores import proveedor as proveedores
 from app.modulos.rifadores.modelos import (
     MAQUINA_VERIFICACION,
@@ -62,8 +67,8 @@ from app.modulos.rifadores.modelos import (
     TipoPersona,
     VerificacionIdentidad,
 )
-from app.modulos.rifas import ciclo
-from app.modulos.rifas.modelos import ESTADO_VISIBLE_RIFADOR, EstadoRifa, Rifa
+from app.modulos.rifas import ciclo, garantias
+from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 # Plazos de la revisión manual (R4): parámetros `verificacion_dias_habiles`,
 # `verificacion_videollamada_dias_habiles` y `verificacion_hora_limite`, contados en días hábiles
@@ -85,6 +90,7 @@ RESULTADO_PROVEEDOR_VISIBLE = {
 }
 TIPO_PERSONA_VISIBLE = {TipoPersona.NATURAL: "Persona natural", TipoPersona.JURIDICA: "Persona jurídica"}
 TIPO_CUENTA_VISIBLE = {TipoCuenta.AHORROS: "Ahorros", TipoCuenta.CORRIENTE: "Corriente"}
+ESTADO_CUENTA_VISIBLE = {"por_confirmar": "Por confirmar", "confirmada": "Confirmada", "devuelta": "Por corregir"}
 
 _DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 _MESES = [
@@ -275,6 +281,11 @@ def _comparable(texto: str) -> str:
     return re.sub(r"[^a-z0-9]", "", sin_tildes.casefold())
 
 
+def huella_de_cuenta(banco: str, numero: str) -> str:
+    """HMAC del número: dice si dos personas usan la misma cuenta, no cuál es."""
+    return huella_con_secreto(f"cuenta:{_comparable(banco)}:{numero}", obtener_settings().secreto_app)
+
+
 # ---- NIT (DIAN) ----------------------------------------------------------------------------------
 
 _RE_NIT = re.compile(r"^(\d{3})\.?(\d{3})\.?(\d{3})-?(\d)$")
@@ -330,6 +341,9 @@ def _cedula(datos: dict[str, Any], campo: str, mensaje_vacio: str) -> str:
     return numero
 
 
+leer_cedula = _cedula  # lo usa previa.py
+
+
 def perfil_de(db: Session, usuario_id: uuid.UUID, bloquear: bool = False) -> PerfilRifador:
     perfil = db.get(PerfilRifador, usuario_id, with_for_update=bloquear)
     if perfil is None:
@@ -337,7 +351,7 @@ def perfil_de(db: Session, usuario_id: uuid.UUID, bloquear: bool = False) -> Per
     return perfil
 
 
-def registrar(db: Session, usuario: Usuario, datos: dict[str, Any]) -> PerfilRifador:
+def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str | None = None) -> PerfilRifador:
     """R2: crea el perfil (natural o jurídica) y le da al usuario el rol rifador."""
     if db.get(PerfilRifador, usuario.id) is not None:
         raise Conflicto(
@@ -377,6 +391,12 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any]) -> PerfilRif
         raise _error_campo(
             "AUTORIZACION_DATOS_REQUERIDA", "Autoriza el tratamiento de datos para seguir.", "autoriza_datos"
         )
+    if tipo == TipoPersona.NATURAL and previa.cedula_ocupada(db, documento, salvo=usuario.id):
+        raise Conflicto(
+            "CEDULA_YA_REGISTRADA",
+            "Esta cédula ya tiene una cuenta de rifador. Ingresa con esa cuenta o escríbenos.",
+            detalles={"campo": "numero_cedula"},
+        )
     nit_duplicado = Conflicto(
         "NIT_YA_REGISTRADO", "Este NIT ya tiene una cuenta de rifador. Si es tu empresa, escríbenos."
     )
@@ -401,6 +421,8 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any]) -> PerfilRif
         db.rollback()
         raise nit_duplicado from None
     acceso.agregar_rol(db, usuario, Rol.RIFADOR)
+    usuario.mayor_de_edad_declarado_en = usuario.mayor_de_edad_declarado_en or reloj.ahora()
+    textos_legales.aceptar(db, usuario, textos_legales.DE_RIFADORES, idioma)
     auditoria.registrar(
         db,
         "rifador.registrado",
@@ -490,8 +512,9 @@ def _respuesta_estimada(db: Session, enviada_en: datetime, videollamada: bool) -
 
 
 def _registrar_ante_operador(db: Session, perfil: PerfilRifador, actor: Usuario) -> None:
-    """Al quedar aprobada: trámite «registrar rifador» ante el operador (sin datos sensibles)."""
-    operador.tramitar(
+    """Al quedar aprobada: trámite «registrar rifador» ante el operador (sin datos sensibles). Si la plataforma no
+    tiene operador, no hay trámite: se registran cuando exista (docs/niveles-de-garantias.md)."""
+    operador.tramitar_si_hay(
         db,
         operador.modo_actual(),
         "registrar_rifador",
@@ -508,8 +531,13 @@ def _registrar_ante_operador(db: Session, perfil: PerfilRifador, actor: Usuario)
     )
 
 
-def enviar_verificacion(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
-    """R3 «Enviar»: pide la verificación al proveedor y deja el estado de R4."""
+def enviar_verificacion(
+    db: Session, usuario: Usuario, datos: dict[str, Any], *, por_videollamada: bool = False
+) -> dict[str, Any]:
+    """R3 «Enviar»: pide la verificación al proveedor y deja el estado de R4.
+
+    `por_videollamada`: la pidió sin mandar fotos. No hay nada que preguntarle al proveedor: la hace una persona, con
+    la cédula original en la mano."""
     perfil = perfil_de(db, usuario.id, bloquear=True)
     if perfil.estado_verificacion == EstadoVerificacion.APROBADA:
         raise Conflicto("VERIFICACION_YA_APROBADA", "Tu identidad ya está verificada. No tienes que repetirla.")
@@ -530,7 +558,7 @@ def enviar_verificacion(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
     frente = (datos.get("cedula_frente_ref") or "").strip()
     reverso = (datos.get("cedula_reverso_ref") or "").strip()
     selfie = (datos.get("selfie_ref") or "").strip() or None
-    if not frente or not reverso or (biometria and not selfie):
+    if not por_videollamada and (not frente or not reverso or (biometria and not selfie)):
         raise ErrorClover(
             "VERIFICACION_INCOMPLETA",
             "Completa los cuatro pasos para enviar.",
@@ -551,46 +579,46 @@ def enviar_verificacion(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
     motivo: MotivoRechazo | None = None
     if escenario == ResultadoProveedor.RECHAZADA:
         motivo = _motivo(motivo_codigo or MOTIVO_POR_DEFECTO)
-    prov = proveedores.proveedor_identidad()
-    respuesta = prov.verificar(
-        proveedores.SolicitudVerificacion(
-            cedula_frente_ref=frente,
-            cedula_reverso_ref=reverso,
-            selfie_ref=selfie,
-            biometria_autorizada=biometria,
-            escenario=escenario,
-            motivo_codigo=motivo.codigo if motivo else None,
+    if por_videollamada:
+        nombre_proveedor = "videollamada"
+        respuesta = proveedores.RespuestaProveedor(
+            ResultadoProveedor.REVISION_MANUAL, f"VID-{codigo_alfanumerico(12)}", datos={"modalidad": "videollamada"}
         )
-    )
-    hacia = {
-        ResultadoProveedor.APROBADA: EstadoVerificacion.APROBADA,
-        ResultadoProveedor.REVISION_MANUAL: EstadoVerificacion.EN_REVISION_MANUAL,
-        ResultadoProveedor.RECHAZADA: EstadoVerificacion.RECHAZADA,
-    }[respuesta.resultado]
-    MAQUINA_VERIFICACION.validar(perfil.estado_verificacion, hacia)
-    if hacia == EstadoVerificacion.RECHAZADA:
-        motivo = _motivo(respuesta.motivo_codigo or MOTIVO_POR_DEFECTO)
+    else:
+        prov = proveedores.proveedor_identidad()
+        nombre_proveedor = prov.nombre
+        respuesta = prov.verificar(
+            proveedores.SolicitudVerificacion(
+                cedula_frente_ref=frente,
+                cedula_reverso_ref=reverso,
+                selfie_ref=selfie,
+                biometria_autorizada=biometria,
+                escenario=escenario,
+                motivo_codigo=motivo.codigo if motivo else None,
+            )
+        )
     ahora = reloj.ahora()
     v = VerificacionIdentidad(
         rifador_id=perfil.usuario_id,
-        proveedor=prov.nombre,
+        proveedor=nombre_proveedor,
         referencia_proveedor=respuesta.referencia,
         biometria_autorizada=biometria,
         resultado=respuesta.resultado,
-        estado=hacia,
-        motivo_codigo=motivo.codigo if motivo else None,
-        motivo=motivo.texto if motivo else None,
-        como_corregir="\n".join(motivo.como_corregir) if motivo else None,
+        estado=EstadoVerificacion.EN_REVISION_MANUAL,
         enviada_en=ahora,
-        respuesta_estimada_en=(
-            _respuesta_estimada(db, ahora, videollamada=not biometria)
-            if hacia == EstadoVerificacion.EN_REVISION_MANUAL
-            else None
-        ),
-        resuelta_en=None if hacia == EstadoVerificacion.EN_REVISION_MANUAL else ahora,
+        respuesta_estimada_en=_respuesta_estimada(db, ahora, videollamada=not biometria),
     )
     db.add(v)
     db.flush()
+    # La revisión automática aprueba lo que está todo claro. Decir que no, aunque el proveedor la rechace, siempre lo
+    # hace una persona: lo que sugirió el proveedor queda en las razones que ve el panel.
+    hacia = EstadoVerificacion.EN_REVISION_MANUAL
+    if obtener_interfaz("revision_automatica").identidad(db, v, perfil, respuesta):
+        hacia = EstadoVerificacion.APROBADA
+        v.estado, v.resuelta_en, v.respuesta_estimada_en = hacia, ahora, None
+    elif not biometria:
+        videollamadas.abrir(db, v, usuario)
+    MAQUINA_VERIFICACION.validar(perfil.estado_verificacion, hacia)
     desde = perfil.estado_verificacion
     perfil.estado_verificacion = hacia
     if hacia == EstadoVerificacion.APROBADA:
@@ -605,14 +633,25 @@ def enviar_verificacion(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
             "rifador_id": str(perfil.usuario_id),
             "desde": desde,
             "hacia": str(hacia),
-            "proveedor": prov.nombre,
+            "proveedor": nombre_proveedor,
             "resultado_proveedor": str(respuesta.resultado),
             "biometria_autorizada": biometria,
-            "motivo_codigo": v.motivo_codigo,
+            "motivo_codigo": respuesta.motivo_codigo,  # lo que sugirió el proveedor; no es una decisión
         },
     )
     if hacia == EstadoVerificacion.APROBADA:
         _registrar_ante_operador(db, perfil, usuario)
+        eventos.publicar(
+            db,
+            "identidad.decidida",
+            {
+                "verificacion_id": str(v.id),
+                "rifador_id": str(v.rifador_id),
+                "estado": str(hacia),
+                "motivo_codigo": None,
+                "actor_id": None,  # la aprobó el sistema
+            },
+        )
     db.commit()
     return _estado_r4(db, perfil, usuario, v)
 
@@ -638,6 +677,7 @@ def _estado_r4(db: Session, perfil: PerfilRifador, usuario: Usuario, v: Verifica
         "enlace": None,
         "pie": None,
         "puede_reintentar": False,
+        "videollamada": videollamadas.de_verificacion(db, v) if v else None,
         "intento": _intentos(db, perfil.usuario_id),
         "enviada_en": _bog(v.enviada_en) if v else None,
         "resuelta_en": _bog(v.resuelta_en) if v else None,
@@ -662,10 +702,12 @@ def _estado_r4(db: Session, perfil: PerfilRifador, usuario: Usuario, v: Verifica
 
     if estado == EstadoVerificacion.EN_REVISION_MANUAL:
         videollamada = not v.biometria_autorizada
-        contacto = usuario.correo or usuario.celular or "tu correo"
+        contacto = usuario.correo or usuario.celular_confirmado or "tu correo"
         base["titulo"] = "Estamos revisando tus datos"
         base["cuerpo"] = (
             f"Elegiste verificarte por videollamada. Te escribimos a {contacto} para agendarla."
+            if videollamada and not base["videollamada"]["agendada_para"]
+            else f"Tu videollamada es el {_fecha_hora(base['videollamada']['agendada_para'])}. Ten a mano tu cédula."
             if videollamada
             else "Una persona de nuestro equipo está mirando tus fotos. Pasa cuando la revisión automática "
             "no alcanza a confirmar algo, no significa que haya un problema."
@@ -772,9 +814,21 @@ def _boveda_simulada() -> str:
     return f"BOV-SIM-{codigo_alfanumerico(16)}"
 
 
-def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> CuentaBancaria:
-    """R5: registra (o reemplaza) la cuenta donde se desembolsa. Solo guarda los últimos 4 dígitos."""
-    perfil = perfil_de(db, usuario.id, bloquear=True)
+@dataclass(frozen=True)
+class _CuentaValida:
+    banco: str
+    tipo: str
+    ultimos4: str
+    huella_numero: str
+    certificacion: str
+
+    @property
+    def ligado_a(self) -> str:
+        """Lo que autoriza el código: este banco, este tipo y este número, no otros."""
+        return huella_con_secreto(f"{self.huella_numero}:{self.tipo}", obtener_settings().secreto_app)
+
+
+def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos: dict[str, Any]) -> _CuentaValida:
     juridica = perfil.tipo_persona == TipoPersona.JURIDICA
     banco = re.sub(r"\s+", " ", datos.get("banco") or "").strip()
     if not banco:
@@ -822,6 +876,42 @@ def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Cuen
             f"{ultimos4}. Revisa los dos.",
             "numero",
         )
+    return _CuentaValida(banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), certificacion)
+
+
+def pedir_codigo_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
+    """R5: revisa toda la cuenta y, si está bien, manda el código que la autoriza. Todavía no guarda nada."""
+    perfil = perfil_de(db, usuario.id, bloquear=True)
+    nueva = _validar_cuenta(db, usuario, perfil, datos)
+    salida = confirmaciones.enviar(
+        db,
+        usuario,
+        Proposito.CUENTA_BANCARIA,
+        nueva.ligado_a,
+        "Código para tu cuenta bancaria",
+        lambda codigo, minutos: (
+            f"Tu código para recibir tus pagos en la cuenta terminada en {nueva.ultimos4} es {codigo}. Vence en "
+            f"{minutos} minutos. No lo compartas con nadie. Si no lo pediste tú, escríbenos ya."
+        ),
+        datos.get("canal"),
+    )
+    auditoria.registrar(
+        db, "rifador.codigo_cuenta_enviado", "rifador", perfil.usuario_id, usuario, {"canal": salida["canal"]}
+    )
+    db.commit()
+    return {**salida, "cuenta": enmascarar(nueva.ultimos4)}
+
+
+def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> CuentaBancaria:
+    """R5: registra (o reemplaza) la cuenta donde se desembolsa, con el código que la autorizó. Solo guarda los
+    últimos 4 dígitos."""
+    # La fila del perfil va primero: dos cambios a la vez entran en orden y el segundo encuentra el código gastado.
+    perfil = perfil_de(db, usuario.id, bloquear=True)
+    nueva = _validar_cuenta(db, usuario, perfil, datos)
+    if not (datos.get("codigo") or "").strip():
+        raise _error_campo("CODIGO_REQUERIDO", "Escribe el código que te enviamos.", "codigo")
+    usado = confirmaciones.verificar(db, usuario, Proposito.CUENTA_BANCARIA, nueva.ligado_a, datos["codigo"])
+    ahora = reloj.ahora()
     anterior = cuenta_activa(db, perfil.usuario_id)
     db.execute(
         update(CuentaBancaria)
@@ -830,18 +920,24 @@ def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Cuen
     )
     cuenta = CuentaBancaria(
         rifador_id=perfil.usuario_id,
-        banco=banco,
-        tipo=tipo,
-        ultimos4=ultimos4,
+        banco=nueva.banco,
+        tipo=nueva.tipo,
+        ultimos4=nueva.ultimos4,
         boveda_ref=_boveda_simulada(),
+        huella_numero=nueva.huella_numero,
         titular=perfil.nombre_titular,
-        certificacion_ref=certificacion,
+        certificacion_ref=nueva.certificacion,
         # Supuesto: en ensayo queda confirmada; en producción la confirma una persona (máx. 1 día hábil).
         confirmada=not obtener_settings().es_produccion,
         activa=True,
-        creada_en=reloj.ahora(),
+        creada_en=ahora,
     )
+    if cuenta.confirmada:
+        # Si solo renovó la certificación de la misma cuenta, no vuelve a esperar.
+        misma = anterior is not None and anterior.huella_numero == cuenta.huella_numero and anterior.tipo == cuenta.tipo
+        cuenta.verificada_en = (anterior.verificada_en if anterior and misma else None) or ahora
     db.add(cuenta)
+    perfil.banco_recordar_en = None
     db.flush()
     auditoria.registrar(
         db,
@@ -851,19 +947,69 @@ def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Cuen
         usuario,
         {
             "rifador_id": str(perfil.usuario_id),
-            "banco": banco,
-            "tipo": tipo,
-            "ultimos4": ultimos4,
+            "banco": nueva.banco,
+            "tipo": nueva.tipo,
+            "ultimos4": nueva.ultimos4,
             "confirmada": cuenta.confirmada,
+            "codigo_por": usado.canal,
             "reemplaza": str(anterior.id) if anterior else None,
         },
+    )
+    # El aviso sale por el medio que NO recibió el código: quien tenga uno solo no cambia la cuenta en silencio.
+    al_celular = usado.canal == Canal.CORREO and usuario.celular_confirmado_en and obtener_settings().ingreso_celular
+    obtener_interfaz("avisos").avisar(
+        db,
+        perfil.usuario_id,
+        "seguridad",
+        "Cambiaste tu cuenta bancaria" if anterior else "Registraste tu cuenta bancaria",
+        "Ahí te llegan los pagos de tus rifas. Si no lo hiciste tú, escríbenos ya.",
+        app="rifadores",
+        correo_a=usuario.celular if al_celular else None,
+        enlace=("mi_banco", {}),
     )
     db.commit()
     db.refresh(cuenta)
     return cuenta
 
 
-def cuenta_publica(cuenta: CuentaBancaria, perfil: PerfilRifador, mensaje: str | None = None) -> dict[str, Any]:
+def pagos_automaticos_desde(db: Session, cuenta: CuentaBancaria) -> datetime | None:
+    """Una cuenta nueva espera unos días antes de recibir pagos automáticos. None: falta que la confirmemos."""
+    if not cuenta.confirmada:
+        return None
+    dias = int(catalogo.parametro(db, "pago_solo_dias_cuenta", 7))
+    return (cuenta.verificada_en or cuenta.creada_en) + timedelta(days=dias)
+
+
+def _texto_espera(desde: datetime | None) -> str | None:
+    if desde is None or desde <= reloj.ahora():
+        return None
+    dia = desde.astimezone(reloj.ZONA_NEGOCIO).date()
+    return (
+        f"Por seguridad, los pagos automáticos a esta cuenta empiezan el {_fecha(dia)}. Antes, los aprueba una persona."
+    )
+
+
+def mismo_nombre(uno: str, otro: str) -> bool:
+    return _comparable(uno) == _comparable(otro)
+
+
+def motivo_cuenta(cuenta: CuentaBancaria) -> str:
+    """Por qué se devolvió, en una frase: el motivo de la lista y lo que escribió quien la revisó."""
+    partes = [p.strip().rstrip(".") for p in (cuenta.motivo_texto, cuenta.detalle_devolucion) if p and p.strip()]
+    return ". ".join(partes) + "."
+
+
+def cuenta_publica(
+    db: Session, cuenta: CuentaBancaria, perfil: PerfilRifador, mensaje: str | None = None
+) -> dict[str, Any]:
+    from app.modulos.dinero_entrega.desembolsos import pago_devuelto_de  # import circular
+
+    desde = pagos_automaticos_desde(db, cuenta)
+    estado, devuelta_en = cuenta.estado, cuenta.devuelta_en
+    motivo = motivo_cuenta(cuenta) if cuenta.devuelta_en else None
+    if estado == "confirmada" and (devuelto := pago_devuelto_de(db, cuenta)):
+        # La revisamos bien, pero el banco devolvió un pago: hasta que la corrija, no le podemos pagar.
+        estado, (motivo, devuelta_en) = "devuelta", devuelto
     return {
         "id": cuenta.id,
         "banco": cuenta.banco,
@@ -875,7 +1021,14 @@ def cuenta_publica(cuenta: CuentaBancaria, perfil: PerfilRifador, mensaje: str |
         "nit_visible": nit_visible(perfil.nit),
         "certificacion_ref": cuenta.certificacion_ref,
         "confirmada": cuenta.confirmada,
+        "estado": estado,
+        "estado_visible": ESTADO_CUENTA_VISIBLE[estado],
+        "devuelta_en": _bog(devuelta_en),
+        "motivo_devolucion": motivo,
         "creada_en": _bog(cuenta.creada_en),
+        "verificada_en": _bog(cuenta.verificada_en),
+        "pagos_automaticos_desde": _bog(desde),
+        "espera_texto": _texto_espera(desde),
         "mensaje": mensaje,
     }
 
@@ -945,7 +1098,8 @@ def _tarjeta_rifa(
         "codigo": rifa.codigo,
         "nombre": rifa.nombre_premio,
         "estado": rifa.estado,
-        "estado_visible": ESTADO_VISIBLE_RIFADOR.get(rifa.estado, rifa.estado),
+        "estado_visible": garantias.estado_visible(rifa),
+        "nivel_garantias": garantias.nivel_de(db, rifa),
         "sorteo_en": _bog(rifa.fecha_sorteo),
         "sorteo_texto": f"Sorteo {_fecha_hora(rifa.fecha_sorteo)}" if rifa.fecha_sorteo else None,
         "loteria": loterias.get(rifa.loteria_codigo or ""),
@@ -1075,6 +1229,15 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
                     "rifa": r.codigo,
                 }
             )
+        elif r.estado == EstadoRifa.APROBADA and garantias.es_verificada(r):
+            tareas.append(
+                {
+                    "codigo": "rifa_por_publicar",
+                    "texto": f"El equipo de Clover aprobó tu rifa {nombre_rifa}. Publícala para empezar a vender.",
+                    "pantalla": "R13",
+                    "rifa": r.codigo,
+                }
+            )
         elif r.estado == EstadoRifa.AUTORIZADA:
             tareas.append(
                 {
@@ -1117,7 +1280,7 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
         "tareas": tareas,
         "tareas_total": len(tareas),
         # Contadores de R6/R22. null = el módulo de mensajes o de preguntas aún no existe (proveedor sustituto).
-        "mensajes_sin_leer": None,
+        "mensajes_sin_leer": obtener_interfaz("mensajeria").sin_leer(db, usuario),
         "preguntas_sin_responder": obtener_interfaz("preguntas").pendientes_rifador(db, perfil.usuario_id),
     }
 
@@ -1190,7 +1353,16 @@ def cola_verificaciones(
     )
     resultado = db.execute(q).all()
     permite = nuevo_intento_permitido(db, [v for v, _, _ in resultado])
-    filas = [_fila_panel(v, p, u, permite) for v, p, u in resultado]
+    revision = obtener_interfaz("revision_automatica")
+    a_cargo = asignaciones.responsables(db, "perfil", [str(v.id) for v, _, _ in resultado])
+    filas = [
+        {
+            **_fila_panel(v, p, u, permite),
+            "revision_automatica": revision.de(db, "identidad", str(v.id)),
+            "responsable": a_cargo.get(str(v.id)),
+        }
+        for v, p, u in resultado
+    ]
     auditoria.registrar(
         db,
         "panel.verificaciones_consultadas",
@@ -1203,11 +1375,88 @@ def cola_verificaciones(
     return pag.armar(filas, total)
 
 
+def _verificacion(db: Session, verificacion_id: uuid.UUID) -> VerificacionIdentidad:
+    v = db.get(VerificacionIdentidad, verificacion_id)
+    if v is None:
+        raise NoEncontrado("No encontramos esa verificación.", "VERIFICACION_NO_ENCONTRADA")
+    return v
+
+
+def detalle_verificacion(db: Session, lector: Usuario, verificacion_id: uuid.UUID) -> dict[str, Any]:
+    """A3: la fila de la cola más lo que ayuda a decidir. El documento sale enmascarado, como en la cola."""
+    from app.modulos.jugadores.modelos import DatosJugador
+
+    v = _verificacion(db, verificacion_id)
+    perfil, usuario = perfil_de(db, v.rifador_id), db.get(Usuario, v.rifador_id)
+    suyas = (
+        select(func.count()).select_from(VerificacionIdentidad).where(VerificacionIdentidad.rifador_id == v.rifador_id)
+    )
+    compras, boletos, valor = db.execute(
+        select(
+            func.count(func.distinct(Boleto.pago_id)), func.count(), func.coalesce(func.sum(Boleto.precio_pagado), 0)
+        ).where(Boleto.titular_id == v.rifador_id, Boleto.estado != EstadoBoleto.ANULADO)
+    ).one()
+    salida = {
+        **_fila_panel(v, perfil, usuario, nuevo_intento_permitido(db, [v])),
+        "revision_automatica": obtener_interfaz("revision_automatica").de(db, "identidad", str(v.id)),
+        "responsable": asignaciones.responsables(db, "perfil", [str(v.id)]).get(str(v.id)),
+        "nacimiento": db.scalar(select(DatosJugador.fecha_nacimiento).where(DatosJugador.usuario_id == v.rifador_id)),
+        "intento": db.scalar(suyas.where(VerificacionIdentidad.enviada_en <= v.enviada_en)) or 1,
+        "intentos": db.scalar(suyas) or 1,
+        "compras": {"cantidad": compras, "boletos": boletos, "valor": int(valor)},
+        "reportes": obtener_interfaz("sanciones").reportes_de(db, v.rifador_id),
+        "puedes_ver_documento": v.rifador_id != lector.id and permisos.puede(db, lector, PERMISO_DOCUMENTO),
+    }
+    auditoria.registrar(db, "panel.verificacion_consultada", "verificacion_identidad", str(v.id), lector, {})
+    db.commit()
+    return salida
+
+
+PERMISO_DOCUMENTO = "perfiles.ver_documento"
+
+
+def ver_documento(
+    db: Session, actor: Usuario, verificacion_id: uuid.UUID, motivo_codigo: str | None, motivo_detalle: str | None
+) -> dict[str, Any]:
+    """El único lugar que da el número completo. Pide motivo y deja en la bitácora quién lo vio y por qué, sin el
+    número. El registro se guarda antes de responder: si no se puede registrar, no se muestra."""
+    motivo = catalogo_motivos.validar(db, "ver_documento", motivo_codigo, motivo_detalle)
+    v = _verificacion(db, verificacion_id)
+    if v.rifador_id == actor.id:
+        raise SinPermiso("Esta verificación es tuya: la atiende otra persona del equipo.")
+    perfil = perfil_de(db, v.rifador_id)
+    numero, visto = perfil.documento_numero, reloj.ahora()
+    auditoria.registrar(
+        db,
+        "panel.documento_consultado",
+        "verificacion_identidad",
+        str(v.id),
+        actor,
+        {"motivo_codigo": motivo.codigo, "motivo": (motivo_detalle or "").strip(), "terminado_en": numero[-4:]},
+    )
+    db.commit()
+    return {"tipo": "C.C.", "numero": numero, "terminado_en": numero[-4:], "visto_en": _bog(visto)}
+
+
+def pasar_verificacion(
+    db: Session,
+    actor: Usuario,
+    verificacion_id: uuid.UUID,
+    responsable: str | None,
+    motivo_codigo: str | None,
+    motivo_detalle: str | None,
+) -> dict[str, Any]:
+    v = _verificacion(db, verificacion_id)
+    if v.estado != EstadoVerificacion.EN_REVISION_MANUAL:
+        raise Conflicto("CASO_YA_RESUELTO", "Esta verificación ya se decidió.")
+    return asignaciones.pasar(
+        db, actor, "perfil", str(v.id), responsable, motivo_codigo, motivo_detalle, interesado=v.rifador_id
+    )
+
+
 def _avisar_rifador(db: Session, usuario: Usuario | None, asunto: str, cuerpo: str) -> None:
-    if usuario is None or not (usuario.correo or usuario.celular):
-        return
-    canal, destino = ("correo", usuario.correo) if usuario.correo else ("celular", usuario.celular)
-    notificador().enviar(db, canal, destino or "", asunto, cuerpo)
+    if usuario is not None:
+        obtener_interfaz("avisos").avisar(db, usuario.id, "identidad", asunto, cuerpo, enlace=("mi_identidad", {}))
 
 
 def decidir_verificacion(
@@ -1288,6 +1537,10 @@ def decidir_verificacion(
                 {"campo": "nota", "minimo": MINIMO_NOTA_APROBACION},
             )
         nota_interna = texto
+    if hacia == EstadoVerificacion.APROBADA:
+        explicacion = nota if nota is not None else motivo
+        obtener_interfaz("revision_automatica").exigir_para_aprobar(db, "identidad", str(v.id), admin, explicacion)
+        nota_interna = nota_interna or (explicacion or "").strip() or None
     ahora = reloj.ahora()
     desde = v.estado
     v.estado = hacia
@@ -1318,6 +1571,18 @@ def decidir_verificacion(
             "panel": "A3",
         },
     )
+    eventos.publicar(
+        db,
+        "identidad.decidida",
+        {
+            "verificacion_id": str(v.id),
+            "rifador_id": str(v.rifador_id),
+            "estado": str(hacia),
+            "motivo_codigo": m.codigo if m else None,
+            "actor_id": str(admin.id),
+        },
+    )
+    videollamadas.al_decidir(db, v, admin)
     usuario_rifador = db.get(Usuario, v.rifador_id)
     if hacia == EstadoVerificacion.APROBADA:
         _registrar_ante_operador(db, perfil, admin)

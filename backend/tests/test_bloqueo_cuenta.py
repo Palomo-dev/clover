@@ -65,7 +65,9 @@ def test_cuenta_bloqueada_no_entra_ni_compra_y_desbloqueada_si(cliente, db) -> N
     # No pide código (y no se le manda ninguno).
     r = cliente.post("/acceso/codigos", json={"canal": "correo", "destino": laura.correo})
     assert r.status_code == 403 and _error(r) == CODIGO
-    assert len(cliente.get("/ensayo/buzon", params={"destino": laura.correo, "canal": "correo"}).json()) == 1
+    recibidos = cliente.get("/ensayo/buzon", params={"destino": laura.correo, "canal": "correo"}).json()
+    # El aviso del bloqueo y el código de antes: no salió ningún código nuevo.
+    assert sorted(m["asunto"] for m in recibidos) == ["Bloqueamos tu cuenta", "Tu código de Clover"]
     # El código que pidió antes no le abre sesión (y queda usado).
     r = _ingresar(cliente, laura.correo, codigo_previo)
     assert r.status_code == 403 and _error(r) == CODIGO

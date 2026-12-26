@@ -1,95 +1,71 @@
 /**
- * A9 · cola de casos (cl-tabla, filas de 64 px): Id · Estado (o Riesgo con su confianza) · Vence.
- * Línea 2 de «Id»: «CS-0418 · juanca88 · RF-00151», «CS-0424 · karen.h y k.hoyos22 · RF-00142»
- * o, en los bloqueos, «CS-0428 · Electro Antioquia S.A.S. → juanca88 · RF-00150».
+ * A9 · filas de la cola. Arriba el asunto y cuándo vence; debajo «CS-0418 · Juan Carlos Pineda»
+ * y, según la pestaña, quién lo tiene, el riesgo o cómo terminó.
  */
-import { ETIQUETA_CASO, type FilaCaso } from "@/datos/tipos/dinero";
-import { EnlaceFila, urlCon, type Parametros } from "@/locales/cola";
-import { fecha, hora } from "@/locales/formato";
-import { ETIQUETA_RIESGO, EtiquetaG2 } from "../a8/piezas";
+import type { ClavePersona } from "@/datos/tipos/comun";
+import type { FilaCaso } from "@/datos/tipos/dinero";
+import { cuando } from "@/locales/formato";
+import { Fila } from "@/locales/marco";
 import { textoCanal } from "../a8/coljuegos";
+import { sinSigla } from "../piezas";
+import { nombreDe } from "./util";
 
-/** Canal y motivo de una alerta de ingreso bloqueado (A-07), para su línea 2. */
+/** Canal y motivo de una alerta de ingreso bloqueado (A-07), para su segunda línea. */
 export type IngresoFila = { canal: "app" | "panel"; motivo: string };
 
+/** Quiénes: la persona del caso, las cuentas de la alerta o quien escribió el mensaje bloqueado. */
 export function participantesTexto(f: FilaCaso): string {
-  const alias = f.participantes.map((p) => p.usuario.alias);
-  return f.tipo === "bloqueo" ? alias.join(" → ") : alias.join(" y ");
+  if (f.tipo === "alerta") return f.participantes.map((p) => (p.papel === "rifador" ? sinSigla(nombreDe(p.usuario)) : p.usuario.alias)).join(" y ");
+  const p = f.tipo === "bloqueo" ? (f.participantes.find((x) => x.papel === "rifador") ?? f.participantes[0]) : f.participantes[0];
+  return p ? sinSigla(nombreDe(p.usuario)) : "";
 }
 
 export function lineaCaso(f: FilaCaso, ingreso?: IngresoFila): string {
   if (f.clase === "ingreso_bloqueado") {
     return [f.id, ingreso ? textoCanal(ingreso.canal) : undefined, ingreso?.motivo ?? participantesTexto(f)].filter(Boolean).join(" · ");
   }
-  return [f.id, participantesTexto(f), f.rifa?.id].filter(Boolean).join(" · ");
+  return [f.id, participantesTexto(f)].filter(Boolean).join(" · ");
 }
 
-export function ColaReclamos({
+/** A la derecha, bajo la fecha: «Tuyo», «Sin asignar», «En Finanzas», «Riesgo alto». */
+export function situacion(f: FilaCaso, yo: ClavePersona, nombres: Partial<Record<ClavePersona, string>> = {}): string {
+  if (f.estado === "esperando_finanzas") return "En Finanzas";
+  if (f.estado === "escalado_cumplimiento") return "En Cumplimiento";
+  if (f.tipo !== "soporte" && f.riesgo) return `Riesgo ${f.riesgo}`;
+  if (!f.responsable) return "Sin asignar";
+  return f.responsable === yo ? "Tuyo" : (nombres[f.responsable] ?? f.responsable);
+}
+
+export function FilasReclamos({
   filas,
   elegida,
-  ruta,
-  parametros,
-  cerrados,
+  href,
+  ahora,
+  yo,
+  nombres,
+  resultados,
   ingresos = {},
 }: {
   filas: FilaCaso[];
   elegida?: string;
-  ruta: string;
-  parametros: Parametros;
-  cerrados: boolean;
-  /** Canal y motivo de las alertas de ingreso bloqueado de la página, por id. */
+  href: (id: string) => string;
+  ahora: string;
+  yo: ClavePersona;
+  nombres: Partial<Record<ClavePersona, string>>;
+  /** Solo en «Cerrados»: cómo terminó cada caso, por id. */
+  resultados?: Record<string, string>;
   ingresos?: Record<string, IngresoFila>;
 }) {
-  const conRiesgo = !cerrados && filas.some((f) => f.tipo !== "soporte");
-  return (
-    <div className="cl-tabla-envoltura">
-      <table className="cl-tabla px-g2-fija px-g2-cola-a9">
-        <caption className="cl-oculto">{cerrados ? "Casos cerrados, del más reciente al más antiguo" : "Casos abiertos, del más urgente al menos urgente"}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Id</th>
-            <th scope="col" className="px-g2-col-estado">
-              {conRiesgo ? "Riesgo" : "Estado"}
-            </th>
-            <th scope="col" className="cl-tabla__num px-g2-col-vence">
-              {cerrados ? "Cerrado" : "Vence"}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((f) => {
-            const cuando = cerrados ? (f.cerrado ?? f.vence) : f.vence;
-            return (
-              <tr key={f.id} aria-selected={f.id === elegida}>
-                <td>
-                  <EnlaceFila href={urlCon(ruta, parametros, { id: f.id, accion: undefined, usuario: undefined })}>
-                    <span className="px-g2-nombre">{f.asunto}</span>
-                  </EnlaceFila>
-                  <span className="px-g2-sub-mono px-una-linea">{lineaCaso(f, ingresos[f.id])}</span>
-                </td>
-                {conRiesgo && f.riesgo ? (
-                  <td className="px-g2-celda-etiqueta">
-                    <EtiquetaG2 etiqueta={ETIQUETA_RIESGO[f.riesgo]} />
-                    {f.confianza !== undefined && (
-                      <span className="px-g2-sub-mono" style={{ marginTop: 4 }}>
-                        Confianza {f.confianza} %
-                      </span>
-                    )}
-                  </td>
-                ) : (
-                  <td>
-                    <EtiquetaG2 etiqueta={ETIQUETA_CASO[f.estado]} />
-                  </td>
-                )}
-                <td className="cl-tabla__num">
-                  <span className="cl-tabla__dato">{fecha(cuando)}</span>
-                  <span className="px-g2-sub-mono">{hora(cuando)}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return filas.map((f) => (
+    <Fila
+      key={f.id}
+      titulo={f.asunto}
+      detalle={lineaCaso(f, f.ingreso ?? ingresos[f.id])}
+      dato={cuando(resultados ? (f.cerrado ?? f.vence) : f.vence, ahora)}
+      datoDetalle={resultados ? (resultados[f.id] ?? "Cerrado") : situacion(f, yo, nombres)}
+      vencida={!resultados && f.vence < ahora}
+      elegida={f.id === elegida}
+      href={href(f.id)}
+    />
+  ));
 }

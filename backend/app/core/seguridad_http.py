@@ -13,7 +13,9 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
 
+from app.core import idiomas
 from app.core.errores import JSONResponse, cuerpo_error
 
 Scope = MutableMapping[str, Any]
@@ -26,7 +28,7 @@ PREFIJO_ENSAYO = "/ensayo"
 RUTA_BUZON = "/ensayo/buzon"
 PERMISO_HERRAMIENTAS = "ensayo.herramientas"
 LIMITE_CUERPO = 1024 * 1024
-RUTAS_SIN_CACHE = ("/acceso/", "/cuenta/", "/usuarios/", "/admin/")
+RUTAS_SIN_CACHE = ("/acceso/", "/cuenta/", "/usuarios/", "/admin/", "/avisos")
 
 
 def es_ensayo(ruta: str) -> bool:
@@ -136,9 +138,11 @@ class LimiteCuerpo:
             return await self.app(scope, receive, send)
         if scope["method"] == "POST" and scope["path"].rstrip("/") == "/archivos":
             return await self.app(scope, receive, send)  # tiene sus propios límites por propósito
-        demasiado = _error(
-            413, "CUERPO_DEMASIADO_GRANDE", f"El cuerpo de la petición pasa de {self.maximo // 1024} KB."
+        texto, idioma = idiomas.mensaje(
+            f"El cuerpo de la petición pasa de {self.maximo // 1024} KB.", idiomas.de_peticion(Request(scope))
         )
+        demasiado = _error(413, "CUERPO_DEMASIADO_GRANDE", texto)
+        demasiado.headers.update(idiomas.cabeceras(idioma))
         largo = None
         for nombre, valor in scope.get("headers") or []:
             if nombre == b"content-length":

@@ -1,27 +1,21 @@
 'use client';
 
 /**
- * C9 · Boletos (`/boletos?boleto=<id>`). Lista agrupada por rifa (8 col) y vista previa del boleto
- * seleccionado (4 col, fija), con «Requiere tu acción», «Próximos sorteos» y «Sorteos realizados».
+ * C9 · Boletos (tableros Boletos, BoletosSorteados, BoletosVacio, BoletosCargando y los de tableta).
+ * El premio por reclamar va primero, en Trébol; luego las rifas que faltan por jugar y las que ya se jugaron. Al lado,
+ * el próximo sorteo. `/boletos?boleto=<id>` (desde C7) resalta la rifa de ese boleto.
  */
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { fecha, fechaHora, miles, nombreLoteria, porcentaje, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { faltan, fecha, fechaHora, miles, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { Etiqueta } from '@clover/ui-web';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { Cargando, Esqueleto, Icono, Marco, Pagina, Responsable } from '@/locales';
-import {
-  BoletoCompacto,
-  BoletoGrande,
-  ErrorZona,
-  EtiquetaBoleto,
-  FotoPremio,
-  SiluetaBoleto,
-  TEXTO_ESTADO,
-  textoCuenta,
-  useCuenta,
-  useRequiereSesion,
-} from '@/locales/f2';
+import { Icono, Marco, Pagina } from '@/locales';
+import { RegaloAviso } from '@/locales/cuenta2026/regalo-entradas';
+import { Cargando, Columnas, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, FotoRifa, Tarjeta } from '@/locales/kit';
+import { useSinRed } from '@/locales/f1/comun';
+import { Ficha, textoCuenta, useAhora, useAviso, useCuenta, useRecordar, useRequiereSesion } from '@/locales/f2';
 
 type Filtro = 'todos' | 'por_sortear' | 'sorteados';
 type Seccion = 'accion' | 'proximos' | 'realizados';
@@ -34,9 +28,9 @@ interface Grupo {
 }
 
 const SECCIONES: { id: Seccion; titulo: string }[] = [
-  { id: 'accion', titulo: 'Requiere tu acción' },
+  { id: 'accion', titulo: 'Por reclamar' },
   { id: 'proximos', titulo: 'Próximos sorteos' },
-  { id: 'realizados', titulo: 'Sorteos realizados' },
+  { id: 'realizados', titulo: 'Ya se jugaron' },
 ];
 
 function agrupar(lista: BoletoConRifa[], reclamos: Reclamo[]): Grupo[] {
@@ -48,7 +42,7 @@ function agrupar(lista: BoletoConRifa[], reclamos: Reclamo[]): Grupo[] {
     items.sort((a, b) => Number(b.boleto.estado === 'ganador') - Number(a.boleto.estado === 'ganador') || a.boleto.numero.localeCompare(b.boleto.numero));
     const ganador = items.find((i) => i.boleto.estado === 'ganador');
     const reclamo = ganador ? reclamos.find((r) => r.boletoId === ganador.boleto.id) : undefined;
-    const cerrado = reclamo?.pasos.declaracion === 'hecho';
+    const cerrado = reclamo?.combo ? reclamo.combo.entregados === reclamo.combo.total : reclamo?.pasos.declaracion === 'hecho';
     const estado = items[0]?.boleto.estado;
     const seccion: Seccion = ganador && !cerrado ? 'accion' : estado === 'en_venta' || estado === 'sorteo_pendiente' ? 'proximos' : 'realizados';
     grupos.push({ rifaId, items, seccion, reclamo });
@@ -63,11 +57,19 @@ function agrupar(lista: BoletoConRifa[], reclamos: Reclamo[]): Grupo[] {
   );
 }
 
+const FILTROS: readonly [Filtro, string][] = [
+  ['todos', 'Todos'],
+  ['por_sortear', 'Por sortear'],
+  ['sorteados', 'Sorteados'],
+];
+/** Con más boletos que estos en una rifa, el resto se cuenta: «+4 más». */
+const MAXIMO = 6;
+
 export default function PaginaBoletos() {
   const conSesion = useRequiereSesion();
   const demo = useDemo();
-  const router = useRouter();
-  const params = useSearchParams();
+  const sinRed = useSinRed();
+  const pedido = useSearchParams().get('boleto');
   const consulta = useConsulta(
     async (repo) => {
       const lista = await repo.boletos();
@@ -80,367 +82,296 @@ export default function PaginaBoletos() {
     { activa: conSesion },
   );
   const [filtro, setFiltro] = useState<Filtro>('todos');
-  const [elegido, setElegido] = useState<string | null>(null);
-  const lista = useRef<HTMLDivElement>(null);
+  const caja = useRef<HTMLDivElement>(null);
+  const ahora = useAhora();
 
   const grupos = useMemo(() => {
     if (consulta.estado !== 'listo' || demo === 'vacio') return [];
     return agrupar(consulta.datos.lista, consulta.datos.reclamos);
   }, [consulta.estado, consulta.datos, demo]);
 
-  const visibles = grupos.filter((g) =>
-    filtro === 'todos' ? true : filtro === 'por_sortear' ? g.seccion === 'proximos' : g.seccion !== 'proximos',
-  );
-  // Al llegar desde C7 o desde un enlace a un boleto (?boleto=), queda seleccionado ese.
-  const pedido = params.get('boleto');
-  const seleccionado =
-    visibles.find((g) => g.rifaId === elegido) ??
-    visibles.find((g) => g.items.some((i) => i.boleto.id === pedido)) ??
-    visibles[0];
-
-  const vacio = consulta.estado === 'listo' && grupos.length === 0;
-  const total = consulta.estado === 'listo' && demo !== 'vacio' ? consulta.datos.lista.length : 0;
-
-  const abrir = (g: Grupo) => {
-    const b = g.items.find((i) => i.boleto.id === pedido) ?? g.items[0];
-    if (b) router.push(`/boletos/${b.boleto.id}`);
-  };
-
-  const elegir = (g: Grupo) => {
-    // Entre 768 y 1279 no hay vista previa: el clic abre C10.
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1279px)').matches) abrir(g);
-    else setElegido(g.rifaId);
-  };
-
-  const teclas = (e: KeyboardEvent<HTMLElement>, g: Grupo) => {
-    if (e.target !== e.currentTarget) return;
-    const i = visibles.indexOf(g);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const otro = visibles[i + (e.key === 'ArrowDown' ? 1 : -1)];
-      if (otro) {
-        setElegido(otro.rifaId);
-        lista.current?.querySelector<HTMLElement>(`[data-rifa="${otro.rifaId}"]`)?.focus();
-      }
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (seleccionado?.rifaId === g.rifaId) abrir(g);
-      else setElegido(g.rifaId);
-    } else if (e.key === ' ') {
-      e.preventDefault();
-      setElegido(g.rifaId);
-    }
-  };
-
-  const cabecera = (
-    <div className="cw-f2-cabecera">
-      <div>
-        <h1 className="cl-h1">Boletos</h1>
-        {consulta.estado === 'cargando' ? (
-          <Esqueleto ancho={140} alto={12} className="cw-f2-esq-resumen" />
-        ) : (
-          !vacio &&
-          consulta.estado === 'listo' && (
-            <p className="cw-f2-resumen">
-              <b>{grupos.length}</b> {grupos.length === 1 ? 'rifa' : 'rifas'} · <b>{total}</b> {total === 1 ? 'boleto' : 'boletos'}
-            </p>
-          )
-        )}
-      </div>
-      <Link className="cl-btn cl-btn--secundario cw-f2-btn-verificar" href="/verificar" aria-label="Verificar un boleto">
-        <Icono nombre="verificado" />
-        <span>Verificar un boleto</span>
-      </Link>
-    </div>
-  );
-
-  const chips = (
-    <div className="cl-chips" role="group" aria-label="Filtrar boletos" style={{ marginTop: 24 }}>
-      {(
-        [
-          ['todos', 'Todos'],
-          ['por_sortear', 'Por sortear'],
-          ['sorteados', 'Sorteados'],
-        ] as const
-      ).map(([id, texto]) => (
-        <button key={id} className="cl-chip" type="button" aria-pressed={filtro === id} onClick={() => setFiltro(id)}>
-          {texto}
-        </button>
-      ))}
-    </div>
-  );
-
-  let contenido;
-  if (consulta.estado === 'cargando') {
-    contenido = (
-      <div className="cw-reticula">
-        <div className="cw-c8">
-          {cabecera}
-          {chips}
-          <Cargando etiqueta="Cargando tus boletos">
-            <div className="cw-f2-lista-sec" style={{ marginTop: 32 }}>
-              <Esqueleto ancho={160} alto={12} />
-              {[0, 1, 2].map((i) => (
-                <div className="cw-f2-grupo" key={i} aria-hidden="true">
-                  <div className="cw-f2-grupo__cabeza">
-                    <Esqueleto ancho={64} alto={64} className="cw-f2-esq-foto" />
-                    <div className="cw-f2-grupo__texto" style={{ gap: 10, paddingTop: 4 }}>
-                      <Esqueleto ancho={240} alto={16} />
-                      <Esqueleto ancho={360} alto={12} />
-                    </div>
-                    <Esqueleto ancho={96} alto={24} className="cw-f2-esq-etiqueta" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Cargando>
-        </div>
-        <aside className="cw-c4 cw-f2-previa cw-f2-solo-1280" aria-hidden="true">
-          <SiluetaBoleto />
-          <Esqueleto ancho={358} alto={48} className="cw-f2-esq-boton" />
-        </aside>
-      </div>
-    );
-  } else if (consulta.estado === 'error') {
-    contenido = (
-      <div className="cw-reticula">
-        <div className="cw-c8">
-          {cabecera}
-          <div style={{ marginTop: 48 }}>
-            <ErrorZona
-              titulo="No pudimos cargar tus boletos"
-              texto="Revisa tu conexión e intenta de nuevo. Tus boletos siguen registrados a tu nombre."
-              alReintentar={consulta.recargar}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  } else if (vacio) {
-    contenido = (
-      <div className="cw-reticula">
-        <div className="cw-c12">{cabecera}</div>
-        <div className="cl-estado cw-f2-vacio">
-          <span className="cl-icono-caja cw-f2-vacio__caja">
-            <Icono nombre="boleto" tam={48} />
-          </span>
-          <h2 className="cl-estado__titulo">Aún no tienes boletos</h2>
-          <p className="cl-estado__texto" style={{ maxWidth: 486 }}>
-            Cuando compres uno, aparece aquí con su QR, la fecha del sorteo y el resultado.
-          </p>
-          <div className="cl-grupo-botones">
-            <Link className="cl-btn" href="/descubrir">
-              Descubrir rifas
-            </Link>
-            <Link className="cl-btn cl-btn--secundario" href="/rifas">
-              Ver el catálogo
-            </Link>
-          </div>
-          <Responsable className="cw-f2-vacio__responsable" />
-        </div>
-      </div>
-    );
-  } else {
-    const previa = seleccionado?.items.find((i) => i.boleto.id === pedido) ?? seleccionado?.items[0];
-    contenido = (
-      <div className="cw-reticula">
-        <div className="cw-c8">
-          {cabecera}
-          {chips}
-          <div ref={lista}>
-            {visibles.length === 0 ? (
-              <div className="cw-f2-sin-resultados" role="status">
-                <p className="cl-cuerpo">
-                  {filtro === 'por_sortear' ? 'No tienes boletos por sortear.' : 'Todavía no se ha sorteado ninguna de tus rifas.'}
-                </p>
-                <button className="cl-btn cl-btn--texto" type="button" onClick={() => setFiltro('todos')}>
-                  Ver todos
-                </button>
-              </div>
-            ) : (
-              SECCIONES.map((s) => {
-                const deSeccion = visibles.filter((g) => g.seccion === s.id);
-                if (!deSeccion.length) return null;
-                return (
-                  <section key={s.id} className="cw-f2-lista-sec" style={{ marginTop: 32 }} aria-label={s.titulo}>
-                    <h2 className="cw-f2-rotulo">{s.titulo}</h2>
-                    {deSeccion.map((g) => (
-                      <TarjetaGrupo
-                        key={g.rifaId}
-                        grupo={g}
-                        seleccionado={g.rifaId === seleccionado?.rifaId}
-                        alElegir={() => elegir(g)}
-                        alTecla={(e) => teclas(e, g)}
-                      />
-                    ))}
-                  </section>
-                );
-              })
-            )}
-          </div>
-        </div>
-        {previa && visibles.length > 0 && (
-          <aside className="cw-c4 cw-fija cw-f2-previa cw-f2-solo-1280" aria-label="Vista previa del boleto">
-            <BoletoGrande boleto={previa.boleto} rifa={previa.rifa} />
-            <Link className="cl-btn cl-btn--secundario cl-btn--bloque" href={`/boletos/${previa.boleto.id}`}>
-              Abrir el boleto
-            </Link>
-          </aside>
-        )}
-      </div>
+  if (consulta.estado === 'error') {
+    return (
+      <Marco activa="boletos" pie>
+        <Pagina className="cw-llena">
+          {sinRed ? <EstadoSinConexion alReintentar={consulta.recargar} /> : <EstadoErrorCarga titulo="No pudimos cargar tus boletos" alReintentar={consulta.recargar} />}
+        </Pagina>
+      </Marco>
     );
   }
 
+  if (consulta.estado === 'listo' && grupos.length === 0) {
+    return (
+      <Marco activa="boletos" pie>
+        <Pagina className="cw-llena">
+          <EstadoCentrado
+            tono="exito"
+            icono="boleto"
+            titulo="Aún no tienes boletos"
+            texto="Cuando compres uno, aparece aquí con su número, la fecha del sorteo y el resultado."
+            acciones={
+              <>
+                <Link className="cl-btn" href="/descubrir">
+                  Descubrir rifas
+                </Link>
+                <Link className="cl-btn cl-btn--secundario" href="/rifas">
+                  Ver el catálogo
+                </Link>
+              </>
+            }
+          />
+        </Pagina>
+      </Marco>
+    );
+  }
+
+  const visibles = grupos.filter((g) => (filtro === 'todos' ? true : filtro === 'por_sortear' ? g.seccion === 'proximos' : g.seccion !== 'proximos'));
+  const total = consulta.estado === 'listo' ? consulta.datos.lista.length : 0;
+  const siguiente = grupos.find((g) => g.seccion === 'proximos' && ahora !== null && Date.parse(g.items[0]?.rifa.fechaSorteo ?? '') > ahora.getTime());
+
+  // Las flechas pasan de una rifa a otra; Enter abre.
+  const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const filas = [...(caja.current?.querySelectorAll<HTMLElement>('[data-fila]') ?? [])];
+    const i = filas.indexOf(document.activeElement as HTMLElement);
+    const otra = filas[i + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (i < 0 || !otra) return;
+    e.preventDefault();
+    otra.focus();
+  };
+
   return (
     <Marco activa="boletos" pie>
-      <Pagina className="cw-f2-c9">{contenido}</Pagina>
+      <RegaloAviso />
+      <Pagina className="cw-boletos">
+        <Encabezado
+          titulo="Boletos"
+          acciones={
+            <Link className="cl-btn cl-btn--secundario" href="/verificar" aria-label="Verificar un boleto">
+              <Icono nombre="verificado" />
+              <span className="cw-solo-escritorio">Verificar un boleto</span>
+              <span className="cw-solo-celular">Verificar</span>
+            </Link>
+          }
+        />
+        <div className="cw-boletos__filtros">
+          <div className="cl-chips" role="group" aria-label="Filtrar boletos">
+            {FILTROS.map(([id, texto]) => (
+              <button key={id} className="cl-chip" type="button" aria-pressed={filtro === id} onClick={() => setFiltro(id)}>
+                {texto}
+              </button>
+            ))}
+          </div>
+          {total > 0 && (
+            <p>
+              {grupos.length} {grupos.length === 1 ? 'rifa' : 'rifas'} · {total} {total === 1 ? 'boleto' : 'boletos'}
+            </p>
+          )}
+        </div>
+        {consulta.estado === 'cargando' ? (
+          <Cargando etiqueta="Cargando tus boletos">
+            <div className="cw-boletos__esqueleto">
+              <div>
+                <Esqueleto alto={250} />
+                <Esqueleto ancho={200} alto={24} />
+                <Esqueleto alto={100} />
+                <Esqueleto alto={100} />
+                <Esqueleto alto={100} />
+              </div>
+              <Esqueleto alto={330} />
+            </div>
+          </Cargando>
+        ) : (
+          <Columnas className="cw-boletos__columnas" etiquetaLateral="Tu próximo sorteo" lateral={<Lateral {...(siguiente ? { grupo: siguiente } : {})} />}>
+            <div ref={caja} onKeyDown={teclas}>
+              {visibles.length === 0 && (
+                <div className="cw-boletos__nada" role="status">
+                  <p>{filtro === 'por_sortear' ? 'No tienes boletos por sortear.' : 'Todavía no se ha sorteado ninguna de tus rifas.'}</p>
+                  <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setFiltro('todos')}>
+                    Ver todos
+                  </button>
+                </div>
+              )}
+              {SECCIONES.map((s) => {
+                const suyos = visibles.filter((g) => g.seccion === s.id);
+                if (!suyos.length) return null;
+                return (
+                  <section key={s.id} className="cw-boletos__seccion" aria-label={s.titulo}>
+                    {s.id === 'accion' ? (
+                      suyos.map((g) => <PorReclamar key={g.rifaId} grupo={g} />)
+                    ) : (
+                      <>
+                        <h2>{s.titulo}</h2>
+                        {suyos.map((g) => (
+                          <FilaRifa key={g.rifaId} grupo={g} resaltada={g.items.some((i) => i.boleto.id === pedido)} pedido={pedido} />
+                        ))}
+                      </>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </Columnas>
+        )}
+      </Pagina>
     </Marco>
   );
 }
 
-function TarjetaGrupo({
-  grupo,
-  seleccionado,
-  alElegir,
-  alTecla,
-}: {
-  grupo: Grupo;
-  seleccionado: boolean;
-  alElegir: () => void;
-  alTecla: (e: KeyboardEvent<HTMLElement>) => void;
-}) {
-  const primero = grupo.items[0];
-  const cuenta = useCuenta(primero?.rifa.fechaSorteo);
-  if (!primero) return null;
-  const { rifa, rifador, boleto } = primero;
-  const estado = boleto.estado;
-  const ganador = grupo.items.find((i) => i.boleto.estado === 'ganador');
-  const visibles = grupo.items.slice(0, 6);
-  const mas = grupo.items.length - visibles.length;
-  const numeros = grupo.items.map((i) => i.boleto.numero).join(', ');
-
-  const compactos = (
-    <span className="cw-f2-bcs">
-      {visibles.map((i) => (
-        <BoletoCompacto
-          key={i.boleto.id}
-          numero={i.boleto.numero}
-          ganador={i.boleto.estado === 'ganador'}
-          gris={i.boleto.estado === 'no_ganador'}
-          href={`/boletos/${i.boleto.id}`}
+function Fichas({ grupo, sin, pedido }: { grupo: Grupo; sin?: string; pedido?: string | null }) {
+  const items = grupo.items.filter((i) => i.boleto.id !== sin);
+  if (!items.length) return null;
+  const mas = items.length - MAXIMO;
+  return (
+    <span className="cw-boletos__fichas">
+      {items.slice(0, MAXIMO).map(({ boleto }) => (
+        <Ficha
+          key={boleto.id}
+          numero={boleto.numero}
+          tono={boleto.estado === 'ganador' ? 'ganador' : boleto.estado === 'no_ganador' ? 'no' : 'tuyo'}
+          href={`/boletos/${boleto.id}`}
+          {...(boleto.id === pedido && grupo.items.length > 1 ? { className: 'is-pedido' } : {})}
         />
       ))}
-      {mas > 0 && <span className="cw-f2-ayuda">+{mas} más</span>}
+      {mas > 0 && <span>+{mas} más</span>}
     </span>
   );
+}
 
-  let pie;
-  if (ganador) {
-    pie = (
-      <>
-        {compactos}
-        <p>
-          Ganaste con el <span className="cl-mono">{ganador.boleto.numero}</span>.
-          {grupo.reclamo && grupo.seccion === 'accion' && (
-            <>
-              {' '}
-              Reclámalo antes del <span className="cl-mono">{fecha(grupo.reclamo.plazo)}</span>.
-            </>
-          )}
-        </p>
-        {grupo.seccion === 'accion' && (
-          <Link className="cl-btn cw-f2-btn-reclamar" href={`/boletos/${ganador.boleto.id}/premio`}>
-            Reclamar mi premio
-          </Link>
-        )}
-      </>
-    );
-  } else if (estado === 'sorteo_pendiente') {
-    pie = (
-      <>
-        {compactos}
-        <p className="cw-f2-grupo__nota">
-          Ventas cerradas · {miles(rifa.vendidos)} de {miles(rifa.cantidadBoletos)} vendidos
-        </p>
-      </>
-    );
-  } else if (estado === 'en_venta') {
-    pie = (
-      <>
-        {compactos}
-        <div className="cl-progreso">
-          <div
-            className="cl-progreso__barra"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={porcentaje(rifa.vendidos, rifa.cantidadBoletos)}
-            aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
-          >
-            <span style={{ ['--valor' as string]: `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
-          </div>
-          <div className="cl-progreso__texto">
-            <span>
-              <b>{miles(rifa.vendidos)}</b> de {miles(rifa.cantidadBoletos)} vendidos
-            </span>
-          </div>
-        </div>
-        <span style={{ flex: 1 }} />
-      </>
-    );
-  } else {
-    pie = (
-      <>
-        {compactos}
-        <p>
-          {rifa.resultado && (
-            <>
-              Ganó el <span className="cl-mono">{rifa.resultado.numeroGanador}</span>
-            </>
-          )}
-        </p>
-        <Link className="cl-btn cl-btn--texto" href={`/boletos/${boleto.id}/resultado`}>
-          Ver resultado
-        </Link>
-      </>
-    );
-  }
-
-  const estadoGrupo = ganador ? 'ganador' : estado;
+/** El premio por reclamar: lo único de la página que tiene plazo. */
+function PorReclamar({ grupo }: { grupo: Grupo }) {
+  const ganador = grupo.items.find((i) => i.boleto.estado === 'ganador');
+  if (!ganador) return null;
+  const { boleto, rifa } = ganador;
   return (
-    <article
-      className={`cw-f2-grupo${seleccionado ? ' is-seleccionado' : ''}`}
-      data-rifa={grupo.rifaId}
-      tabIndex={0}
-      aria-current={seleccionado || undefined}
-      aria-label={`${rifa.nombre}, ${TEXTO_ESTADO[estadoGrupo].toLowerCase()}, ${grupo.items.length === 1 ? 'boleto' : 'boletos'} ${numeros}`}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest('a,button')) return;
-        alElegir();
-      }}
-      onKeyDown={alTecla}
-    >
-      <div className="cw-f2-grupo__cabeza">
-        <FotoPremio />
-        <div className="cw-f2-grupo__texto">
-          <p className="cw-f2-grupo__nombre">{rifa.nombre}</p>
-          <p className="cw-f2-grupo__rifador">{rifador.nombre}</p>
-          <p className="cw-f2-grupo__sorteo">
-            <span>Sorteo {fechaHora(rifa.fechaSorteo)}</span>
-            <span className="cw-f2-sep"> · </span>
-            <span>{nombreLoteria(rifa.loteria)}</span>
-          </p>
-        </div>
-        <div className="cw-f2-grupo__estado">
-          <EtiquetaBoleto estado={estadoGrupo} />
-          {(estado === 'en_venta' || estado === 'sorteo_pendiente') && cuenta && (
-            <span className="cl-cuenta" aria-hidden={cuenta.tipo === 'horas' || undefined}>
-              {textoCuenta(cuenta)}
+    <article className="cw-ganado cl-bloque--trebol" aria-label={`${rifa.nombre}, ganaste con el boleto ${boleto.numero}`}>
+      <div className="cw-ganado__texto">
+        <p className="cw-ganado__plazo">
+          <Etiqueta tono="activa" icono="ganador">
+            Ganador
+          </Etiqueta>
+          {grupo.reclamo && (
+            <span>
+              {grupo.reclamo.combo && grupo.reclamo.pasos.identidad === 'hecho'
+                ? `Vas en ${grupo.reclamo.combo.entregados} de ${grupo.reclamo.combo.total}`
+                : `Reclama antes del ${fecha(grupo.reclamo.plazo)}`}
             </span>
           )}
-        </div>
+        </p>
+        <Link data-fila className="cw-ganado__numero" href={`/boletos/${boleto.id}`} aria-label={`Abrir el boleto ${boleto.numero}`}>
+          {boleto.numero}
+        </Link>
+        <h2>{rifa.nombre}</h2>
+        <Fichas grupo={grupo} sin={boleto.id} />
       </div>
-      <div className="cw-f2-grupo__pie">{pie}</div>
+      <div className="cw-ganado__lado">
+        <div className="cw-foto">
+          <FotoRifa rifa={rifa} />
+        </div>
+        <Link className="cl-btn" href={`/boletos/${boleto.id}/premio`}>
+          {grupo.reclamo?.combo ? (grupo.reclamo.pasos.identidad === 'hecho' ? 'Ver tus premios' : 'Reclamar mis premios') : 'Reclamar mi premio'}
+          <Icono nombre="adelante" />
+        </Link>
+      </div>
     </article>
+  );
+}
+
+/** Una rifa con tus números. La fila abre el primer boleto (o el resultado si ya se jugó); cada número, el suyo. */
+function FilaRifa({ grupo, resaltada, pedido }: { grupo: Grupo; resaltada: boolean; pedido: string | null }) {
+  const primero = grupo.items.find((i) => i.boleto.id === pedido) ?? grupo.items[0];
+  const cuenta = useCuenta(primero?.rifa.fechaSorteo);
+  if (!primero) return null;
+  const { rifa, boleto } = primero;
+  const numeros = grupo.items.map((i) => i.boleto.numero).join(', ');
+  const gano = grupo.items.find((i) => i.boleto.estado === 'ganador');
+  const vendidos = `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`;
+  const detalle =
+    grupo.seccion === 'realizados'
+      ? gano
+        ? `Ganaste con el ${gano.boleto.numero}`
+        : rifa.resultado
+          ? `Ganó el ${rifa.resultado.numeroGanador}`
+          : `Se sorteó el ${fecha(rifa.fechaSorteo)}`
+      : cuenta
+        ? textoCuenta(cuenta)
+        : `Sorteo ${fechaHora(rifa.fechaSorteo)}`;
+  return (
+    <article className={`cw-rifa-fila${resaltada ? ' is-pedida' : ''}`}>
+      <div className="cw-foto">
+        <FotoRifa rifa={rifa} />
+      </div>
+      <div className="cw-rifa-fila__texto">
+        <h3>
+          <Link
+            data-fila
+            href={grupo.seccion === 'realizados' ? `/boletos/${(gano ?? primero).boleto.id}/resultado` : `/boletos/${boleto.id}`}
+            aria-label={`${rifa.nombre}, ${detalle.toLowerCase()}, ${grupo.items.length === 1 ? 'boleto' : 'boletos'} ${numeros}`}
+            aria-current={resaltada || undefined}
+          >
+            {rifa.nombre}
+          </Link>
+        </h3>
+        <p>
+          {[detalle, rifa.loteria].filter(Boolean).join(' · ')}
+          {grupo.seccion === 'proximos' && <span className="cw-solo-escritorio"> · {boleto.estado === 'en_venta' ? vendidos : `ventas cerradas, ${vendidos}`}</span>}
+        </p>
+      </div>
+      <Fichas grupo={grupo} pedido={pedido} />
+      <Icono nombre="adelante" tam={20} />
+    </article>
+  );
+}
+
+/** «Tu próximo sorteo» y por qué confiar. */
+function Lateral({ grupo }: { grupo?: Grupo }) {
+  return (
+    <>
+      {grupo && <Proximo key={grupo.rifaId} grupo={grupo} />}
+      <div className="cw-bloque cl-bloque--pino">
+        <h2>Todo se sortea aquí mismo</h2>
+        <p>Cada boleto tiene un código y un sello público que cualquiera puede comprobar.</p>
+      </div>
+    </>
+  );
+}
+
+function Proximo({ grupo }: { grupo: Grupo }) {
+  const primero = grupo.items[0];
+  const rifaId = primero?.rifa.id ?? '';
+  const cuenta = useCuenta(primero?.rifa.fechaSorteo);
+  const sorteo = useConsulta((r) => r.sorteo(rifaId).catch(() => null), [rifaId]);
+  const { mostrar, aviso } = useAviso();
+  const recordar = useRecordar(rifaId, (sorteo.estado === 'listo' && sorteo.datos?.recordatorio?.activo) || false);
+  if (!primero) return null;
+  const { rifa } = primero;
+  const cambiar = async () => {
+    const r = await recordar.alternar();
+    if (typeof r === 'string') mostrar(r, 'alerta');
+    else mostrar(r ? 'Te recordamos el sorteo' : 'Quitamos el aviso', r ? 'notificaciones' : 'sin-notificaciones');
+  };
+  return (
+    <Tarjeta className="cw-proximo">
+      <p className="cw-proximo__rotulo">Tu próximo sorteo</p>
+      <p className="cw-proximo__cuenta">{!cuenta ? ' ' : 'texto' in cuenta ? cuenta.texto : cuenta.tipo === 'dias' ? faltan(new Date(), rifa.fechaSorteo) : cuenta.cifra}</p>
+      <p className="cw-proximo__fecha">
+        {fechaHora(rifa.fechaSorteo)} · {rifa.loteria}
+      </p>
+      <div className="cw-proximo__rifa">
+        <div className="cw-foto">
+          <FotoRifa rifa={rifa} />
+        </div>
+        <h2>{rifa.nombre}</h2>
+      </div>
+      <Fichas grupo={grupo} />
+      <Link className="cl-btn cl-btn--bloque" href={`/rifas/${rifa.id}/sorteo`}>
+        Ver el sorteo en vivo
+      </Link>
+      <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" aria-pressed={recordar.encendido} disabled={recordar.ocupado} onClick={() => void cambiar()}>
+        <Icono nombre={recordar.encendido ? 'check' : 'notificaciones'} />
+        {recordar.encendido ? 'Te lo recordamos' : 'Recordarme el sorteo'}
+      </button>
+      {aviso}
+    </Tarjeta>
   );
 }

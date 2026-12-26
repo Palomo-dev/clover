@@ -1,197 +1,195 @@
 'use client';
 
 /**
- * Columna del proceso (nuevo, cweb/f2): premio, barra «N de 3 pasos», pasos con avance y ayuda.
- * Es la misma en C12, C13 y C14 para que se lean como un solo trámite.
+ * Reclamar un premio (C12, C13 y C14): la carga común con sus estados, la tarjeta del premio y los tres pasos.
+ * Estilos en `src/estilos/premio.css`.
  */
+import Link from 'next/link';
+import { useParams, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { fecha, type Reclamo, type Rifa, type Rifador } from '@clover/datos-compradores';
-import { Cargando, Esqueleto, Icono } from '@/locales';
-import { minuscula, premioCorto } from './formato';
-import { pasosHechos } from './premio';
+import { ErrorDatos, fecha, pesos, type BoletoConRifa, type Reclamo, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { Etiqueta, InsigniaVerificado } from '@clover/ui-web';
+import { useConsulta } from '@/datos/consulta';
+import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { Cargando, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, FotoRifa, Tarjeta } from '@/locales/kit';
+import { useSinRed } from '@/locales/f1/comun';
+import { Cuadro, Filas } from './comunes';
+import { conPunto, minuscula, premioCorto } from './formato';
+import { esSinPremio, useRequiereSesion } from './piezas';
+import type { VariantePremio } from './premio';
 
-type EstadoVisual = 'disponible' | 'en-curso' | 'bloqueado' | 'hecho';
-
-interface PasoVista {
-  num: 1 | 2 | 3;
-  titulo: string;
-  estado: EstadoVisual;
-  estadoTexto: ReactNode;
-  texto: ReactNode;
-}
-
-export function pasosDelPremio(r: Reclamo, rifa: Rifa, rifador: Rifador, pantalla: 'premio' | 'identidad' | 'entrega'): PasoVista[] {
-  const e = r.entrega;
-  const { identidad, entrega, declaracion } = r.pasos;
-  const detalle = pantalla === 'premio';
-
-  const p1: PasoVista = {
-    num: 1,
-    titulo: 'Verifica tu identidad',
-    estado: identidad === 'hecho' ? 'hecho' : pantalla === 'identidad' ? 'en-curso' : 'disponible',
-    estadoTexto:
-      identidad === 'hecho' && r.fechas?.identidad ? (
-        <>
-          Hecho · <span className="cl-mono">{fecha(r.fechas.identidad)}</span>
-        </>
-      ) : (
-        { pendiente: 'Por hacer', en_revision: 'En revisión', rechazado: 'Rechazada', hecho: 'Hecho' }[identidad]
-      ),
-    texto: 'Foto de tu cédula por ambas caras y una selfie. Toma unos 3 minutos.',
-  };
-  if (detalle && identidad === 'en_revision') p1.texto = 'Recibimos tus fotos. Te avisamos en menos de 24 horas.';
-  if (detalle && identidad === 'rechazado') p1.texto = 'La foto del respaldo de la cédula está borrosa y no se leen los datos.';
-
-  const p2: PasoVista = {
-    num: 2,
-    titulo: 'Coordina la entrega',
-    estado: 'bloqueado',
-    estadoTexto: 'Después del paso 1',
-    texto: `Acuerda fecha, hora y lugar con ${rifador.nombre}${rifador.nombre.endsWith('.') ? '' : '.'}`,
-  };
-  if (identidad === 'hecho') {
-    if (entrega === 'hecho' && e) {
-      p2.estado = 'hecho';
-      p2.estadoTexto = (
-        <>
-          Hecho · Entrega el <span className="cl-mono">{fecha(e.fecha)}</span>, {minuscula(e.franja)}.
-        </>
-      );
-    } else {
-      p2.estado = pantalla === 'entrega' ? 'en-curso' : 'disponible';
-      p2.estadoTexto = e && !e.acordada ? 'Propuesta nueva' : 'Por hacer';
-      if (detalle && e && !e.acordada)
-        p2.texto = (
-          <>
-            {rifador.nombre} propuso entregarte {premioCorto(rifa)} el <span className="cl-mono">{fecha(e.fecha)}</span>, {minuscula(e.franja)}.
-          </>
-        );
-    }
-  }
-
-  const p3: PasoVista = {
-    num: 3,
-    titulo: 'Firma la declaración jurada',
-    estado: 'bloqueado',
-    estadoTexto: 'Después del paso 2',
-    texto: 'Declaras que recibiste el premio y que eres la titular del boleto. Se firma el día de la entrega.',
-  };
-  if (entrega === 'hecho') {
-    p3.estado = declaracion === 'hecho' ? 'hecho' : pantalla === 'entrega' ? 'en-curso' : 'disponible';
-    p3.estadoTexto =
-      declaracion === 'hecho' && r.fechas?.declaracion ? (
-        <>
-          Hecho · <span className="cl-mono">{fecha(r.fechas.declaracion)}</span>
-        </>
-      ) : declaracion === 'hecho' ? (
-        'Hecho'
-      ) : declaracion === 'en_revision' ? (
-        'En revisión'
-      ) : (
-        'Por hacer'
-      );
-  }
-  return [p1, p2, p3];
-}
-
-export function ColumnaProceso({
-  rifa,
-  rifador,
-  reclamo,
-  pantalla,
-  ayuda,
-}: {
-  rifa: Rifa;
-  rifador: Rifador;
+export interface DatosPremio {
+  actual: BoletoConRifa;
   reclamo: Reclamo;
-  pantalla: 'premio' | 'identidad' | 'entrega';
-  ayuda: ReactNode;
+}
+
+/** Marco de las tres pantallas: pide el boleto y su reclamo, y resuelve carga, error, sin conexión y sin premio. */
+export function PantallaPremio({
+  titulo,
+  hoja,
+  volverAlPremio,
+  children,
+}: {
+  /** Título de la cabecera del celular. */
+  titulo: string | ((d: DatosPremio) => string);
+  /** Último paso de las migas mientras carga. */
+  hoja: string;
+  volverAlPremio?: boolean;
+  children: (datos: DatosPremio, poner: (d: DatosPremio) => void) => ReactNode;
 }) {
-  const hechos = pasosHechos(reclamo);
-  const pct = hechos === 3 ? 100 : hechos * 33;
-  const pasos = pasosDelPremio(reclamo, rifa, rifador, pantalla);
-  return (
-    <aside className="cw-c4 cw-f2-proceso cw-fija" aria-label="Pasos para reclamar tu premio">
-      <div className="cl-foto" aria-hidden="true">
-        <Icono nombre="premio" tam={48} />
-        <span className="cl-foto__nota">Foto del premio</span>
-      </div>
-      <div className="cw-f2-proceso__premio">
-        <h2 className="cl-h3">{rifa.nombre}</h2>
-        <span className="cl-etiqueta cl-etiqueta--ganador">
-          <Icono nombre="ganador" />
-          Ganador
-        </span>
-      </div>
-      <div className="cw-f2-proceso__avance">
-        <div className="cl-progreso">
-          <div
-            className="cl-progreso__barra"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={3}
-            aria-valuenow={hechos}
-            aria-label={`${hechos} de 3 pasos`}
-          >
-            <span style={{ ['--valor' as string]: `${pct}%` }} />
-          </div>
-          <div className="cl-progreso__texto">
-            <span>
-              <b>{hechos}</b> de 3 pasos
-            </span>
-          </div>
-        </div>
-      </div>
-      <ol className="cw-f2-pasos">
-        {pasos.map((p) => (
-          <li
-            key={p.num}
-            className={`cw-f2-paso${p.estado === 'disponible' ? '' : ` is-${p.estado}`}`}
-            aria-current={p.estado === 'en-curso' ? 'step' : undefined}
-          >
-            <span className="cw-f2-paso__num" aria-hidden="true">
-              {p.estado === 'hecho' ? <Icono nombre="check" /> : p.num}
-            </span>
-            <div>
-              <p className="cw-f2-paso__titulo">
-                <span className="cl-oculto">Paso {p.num}: </span>
-                {p.titulo}
-              </p>
-              <p className="cw-f2-paso__estado">{p.estadoTexto}</p>
-              <p className="cw-f2-paso__texto">{p.texto}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="cw-f2-proceso__ayuda">{ayuda}</div>
-    </aside>
+  const conSesion = useRequiereSesion();
+  const sinRed = useSinRed();
+  const { boleto: id } = useParams<{ boleto: string }>();
+  // En un combo, de cuál de los premios se habla. Sin él, el primero que falte.
+  const premioId = useSearchParams().get('premio') ?? undefined;
+  const consulta = useConsulta<DatosPremio>(
+    async (repo) => {
+      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
+      const actual = await repo.boleto(id);
+      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
+      return { actual, reclamo: await repo.reclamo(id, premioId ? { premioId } : undefined) };
+    },
+    [id, conSesion, premioId],
   );
-}
-
-export function EsqueletoProceso() {
   return (
-    <Cargando etiqueta="Cargando">
-      <div className="cw-reticula" aria-hidden="true">
-        <div className="cw-c4 cl-pila cl-pila--5">
-          <Esqueleto ancho="100%" alto={172} />
-          <Esqueleto ancho={240} alto={20} />
-          {[0, 1, 2].map((i) => (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '32px 1fr', gap: 16 }}>
-              <Esqueleto ancho={32} alto={32} />
-              <div className="cl-pila" style={{ gap: 8 }}>
-                <Esqueleto ancho={180} alto={16} />
-                <Esqueleto ancho="90%" alto={12} />
+    <Marco activa="boletos" pie celular={{ titulo: typeof titulo === 'string' ? titulo : consulta.estado === 'listo' ? titulo(consulta.datos) : hoja, atras: volverAlPremio ? `/boletos/${id}/premio` : `/boletos/${id}` }}>
+      {consulta.estado === 'listo' ? (
+        children(consulta.datos, consulta.poner)
+      ) : consulta.estado === 'error' ? (
+        <Pagina className="cw-llena">
+          {esSinPremio(consulta.error) ? (
+            <SinPremio boletoId={id} />
+          ) : sinRed ? (
+            <EstadoSinConexion alReintentar={consulta.recargar} />
+          ) : (
+            <EstadoErrorCarga titulo="No pudimos cargar tu premio" alReintentar={consulta.recargar} />
+          )}
+        </Pagina>
+      ) : (
+        <Pagina>
+          <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: hoja }]} />
+          <Cargando etiqueta="Cargando tu premio">
+            <div className="cw-premio__esqueleto" aria-hidden="true">
+              <div>
+                <Esqueleto alto={172} />
+                <Esqueleto alto={96} />
+                <Esqueleto alto={96} />
+                <Esqueleto alto={96} />
               </div>
+              <Esqueleto alto={450} />
             </div>
-          ))}
-        </div>
-        <div className="cw-f2-panel cl-pila cl-pila--5">
-          <Esqueleto ancho={480} alto={43} />
-          <Esqueleto ancho={420} alto={16} />
-          <Esqueleto ancho={360} alto={16} />
-        </div>
-      </div>
-    </Cargando>
+          </Cargando>
+        </Pagina>
+      )}
+    </Marco>
   );
 }
 
+function SinPremio({ boletoId }: { boletoId: string }) {
+  return (
+    <EstadoCentrado
+      icono="regalo"
+      titulo="No tienes premios por reclamar"
+      texto="Si uno de tus boletos gana, aquí empiezas a reclamarlo. También te avisamos."
+      acciones={
+        <>
+          <Link className="cl-btn" href="/boletos">
+            Ver mis boletos
+          </Link>
+          <Link className="cl-btn cl-btn--secundario" href="/rifas">
+            Ver rifas
+          </Link>
+        </>
+      }
+    >
+      <Link className="cw-enlace cw-premio__este" href={`/boletos/${boletoId}`}>
+        Ver este boleto
+      </Link>
+    </EstadoCentrado>
+  );
+}
+
+/** Foto, valor, rifador y fecha del sorteo. */
+export function TarjetaPremio({ rifa, rifador }: { rifa: Rifa; rifador: Rifador }) {
+  return (
+    <Tarjeta className="cw-premio__tarjeta">
+      <div className="cw-foto">
+        <FotoRifa rifa={rifa} />
+      </div>
+      <h2>{rifa.nombre}</h2>
+      <Filas datos={[['Valor', pesos(rifa.valorPremio)], ['Rifador', <span key="r" className="cw-premio__rifador">{rifador.nombre}{rifador.verificado && <InsigniaVerificado tamano={16} />}</span>], ['Se sorteó', fecha(rifa.fechaSorteo)]]} />
+    </Tarjeta>
+  );
+}
+
+export const enlaceReclamoPremio = (boletoId: string) => `/perfil/cuenta/reclamo?tipo=entrega&boleto=${boletoId}`;
+
+export function EnlacesPremio({ boletoId, conRespaldo = false }: { boletoId: string; /** La rifa tiene respaldo de Clover. */ conRespaldo?: boolean }) {
+  return (
+    <div className="cw-enlaces">
+      <Link className="cw-enlace" href={`/mensajes/asistente?pregunta=${encodeURIComponent('¿Cómo reclamo mi premio?')}`}>
+        Preguntas sobre tu premio
+      </Link>
+      <Link className="cw-enlace" href={enlaceReclamoPremio(boletoId)}>
+        Abrir un reclamo
+      </Link>
+      {conRespaldo && (
+        <Link className="cw-enlace" href={`/boletos/${boletoId}/premio/respaldo`}>
+          Respaldo de entrega
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const TITULOS_PASO = ['Verifica tu identidad', 'Coordina la entrega', 'Firma la declaración'] as const;
+const APOYO_PASO = ['Tu cédula y una selfie', 'Fecha, hora y lugar', 'El día de la entrega'] as const;
+
+/** Los tres pasos: los hechos con su fecha y el que toca en negro, con su botón. */
+export function PasosPremio({ reclamo, rifa, rifador, variante, accion }: { reclamo: Reclamo; rifa: Rifa; rifador: Rifador; variante: VariantePremio; accion: { texto: string; href: string } | null }) {
+  const e = reclamo.entrega;
+  const hechos = [reclamo.pasos.identidad === 'hecho', reclamo.pasos.entrega === 'hecho', reclamo.pasos.declaracion === 'hecho'];
+  const actual = hechos.indexOf(false);
+  const cuando = [reclamo.fechas?.identidad, reclamo.fechas?.entrega ?? e?.confirmadaEn, reclamo.fechas?.declaracion];
+  const apoyoActual =
+    variante === 'revision'
+      ? 'Recibimos tus fotos. Te avisamos en menos de 24 horas.'
+      : variante === 'rechazado'
+        ? (reclamo.rechazo?.motivo ?? 'El respaldo de tu cédula salió borroso y no se leen los datos.')
+        : variante === 'propuesta' && e
+          ? conPunto(`${rifador.nombre} propuso entregarte ${premioCorto(rifa)} el ${fecha(e.fecha)}, ${minuscula(e.franja)}`)
+          : variante === 'declaracion' && e
+            ? reclamo.pasos.declaracion === 'en_revision'
+              ? 'Recibimos tu declaración y la estamos revisando.'
+              : `La entrega es el ${fecha(e.fecha)}, ${minuscula(e.franja)}.`
+            : null;
+  return (
+    <ol className="cw-pasos-premio" aria-label="Pasos para reclamar tu premio">
+      {TITULOS_PASO.map((titulo, i) => {
+        const hecho = hechos[i];
+        const toca = i === actual;
+        const dia = cuando[i];
+        return (
+          <li key={titulo} className={toca ? 'is-actual' : hecho ? 'is-hecho' : undefined} aria-current={toca ? 'step' : undefined}>
+            <Cuadro tono={toca || hecho ? 'trebol' : 'gris'}>{hecho ? <Icono nombre="check" /> : i + 1}</Cuadro>
+            <div className="cw-pasos-premio__texto">
+              <h2>{titulo}</h2>
+              <p>{toca && apoyoActual ? apoyoActual : hecho && dia ? `${APOYO_PASO[i]} · ${fecha(dia)}` : APOYO_PASO[i]}</p>
+            </div>
+            {hecho && (
+              <Etiqueta tono="exito" icono="check">
+                Listo
+              </Etiqueta>
+            )}
+            {toca && accion && (
+              <Link className="cl-btn cl-btn--compra" href={accion.href}>
+                {accion.texto}
+                <Icono nombre="adelante" />
+              </Link>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

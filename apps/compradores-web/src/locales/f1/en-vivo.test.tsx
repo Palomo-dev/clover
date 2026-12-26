@@ -21,7 +21,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => h.ruta,
 }));
 vi.mock('next/link', () => ({
-  default: ({ href, children, ...resto }: { href: string; children: ReactNode }) => (
+  // `scroll` es de next/link: no llega al enlace.
+  default: ({ href, children, scroll: _scroll, ...resto }: { href: string; children: ReactNode; scroll?: boolean }) => (
     <a href={href} {...resto}>
       {children}
     </a>
@@ -102,12 +103,12 @@ describe('C2 · disponibilidad en vivo', () => {
     expect(f.suscripcion.rifaId).toBe('moto-yamaha-mt03');
 
     act(() => f.suscripcion.alCambiar?.(conteos({ reservados: 12, vendidos: 640, version: 2 })));
-    expect(screen.getAllByText('En vivo · 12 en reserva ahora').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('640 vendidos · 12 en reserva').length).toBeGreaterThan(0);
     expect(screen.getAllByText('348 disponibles').length).toBeGreaterThan(0);
 
     // Otra persona reserva: llega otra versión y la ficha cambia sin recargar.
     act(() => f.suscripcion.alCambiar?.(conteos({ reservados: 15, vendidos: 641, version: 3 })));
-    expect(screen.getAllByText('En vivo · 15 en reserva ahora').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('641 vendidos · 15 en reserva').length).toBeGreaterThan(0);
     expect(screen.getAllByText('344 disponibles').length).toBeGreaterThan(0);
 
     // La conexión falla: se queda el último dato, sin avisos ni errores de consola.
@@ -135,7 +136,7 @@ describe('C4 · conteos en vivo y al azar', () => {
     const lecturas = f.numeros.mock.calls.length;
     act(() => f.suscripcion.alCambiar?.(conteos({ reservados: 20, version: 2 })));
     await waitFor(() => expect(f.numeros.mock.calls.length).toBe(lecturas + 1));
-    expect(screen.getAllByText('340 disponibles').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ de 340 en toda la rifa$/).length).toBeGreaterThan(0);
 
     // «Al azar» se habilita cuando la cuadrícula del bloque ya cargó.
     const azar = async () => {

@@ -7,7 +7,7 @@ import { useListaPestanas } from "./useListaPestanas";
 export interface PestanaDato<C extends string = string> {
   clave: C;
   etiqueta: string;
-  /** Conteo en mono junto a la etiqueta. */
+  /** Conteo junto a la etiqueta. */
   cuenta?: number;
 }
 
@@ -21,7 +21,7 @@ export interface PestanasProps<C extends string = string> extends Omit<HTMLAttri
   idPanel?: (clave: C) => string;
 }
 
-/** Pestañas subrayadas (cl-pestanas, role=tablist). La activa va en negro. */
+/** Pestañas subrayadas (cl-pestanas, role=tablist). La activa va en negro con subrayado Trébol. */
 export function Pestanas<C extends string>({
   pestanas,
   activa,

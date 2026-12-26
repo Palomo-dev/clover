@@ -7,12 +7,13 @@ boletos del lector («Tu boleto: 0427»).
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo.modelos import Loteria
+from app.modulos.rifas import azar, premios
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 # Estados en que una rifa es pública (se puede compartir y tiene canal).
@@ -65,9 +66,20 @@ def rifas_compradas(db: Session, usuario_id: uuid.UUID) -> list[uuid.UUID]:
     )
 
 
-def compradores_distintos(db: Session, rifa_id: uuid.UUID) -> int:
-    from sqlalchemy import func
+def rifas_compradas_a(db: Session, rifador_id: uuid.UUID, compradores: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """En cuántas rifas de ese rifador tiene boleto cada persona."""
+    if not compradores:
+        return {}
+    filas = db.execute(
+        select(Boleto.titular_id, func.count(func.distinct(Boleto.rifa_id)))
+        .join(Rifa, Rifa.id == Boleto.rifa_id)
+        .where(Rifa.rifador_id == rifador_id, Boleto.titular_id.in_(compradores), Boleto.estado != EstadoBoleto.ANULADO)
+        .group_by(Boleto.titular_id)
+    ).all()
+    return {uid: int(n) for uid, n in filas}
 
+
+def compradores_distintos(db: Session, rifa_id: uuid.UUID) -> int:
     return int(
         db.scalar(
             select(func.count(func.distinct(Boleto.titular_id))).where(
@@ -97,12 +109,14 @@ def tarjetas(
             "titulo": r.nombre_premio,
             "estado": r.estado,
             "valor_premio": r.valor_premio,
+            "es_combo": r.es_combo,
+            "premios": premios.breves_de(db, r),
             "precio_boleto": r.precio_boleto,
             "cantidad_boletos": cantidad,
             "vendidos": vend,
             "porcentaje_vendido": (vend * 100 // cantidad) if cantidad else 0,
             "fecha_sorteo": r.fecha_sorteo,
-            "loteria": loterias.get(r.loteria_codigo or "", r.loteria_codigo),
+            "loteria": azar.nombre_sorteo(r, loterias.get(r.loteria_codigo or "", r.loteria_codigo)),
             "numero_autorizacion": r.numero_autorizacion,
             "ventas_abiertas": r.estado == EstadoRifa.EN_VENTA,
             "rifador_id": str(r.rifador_id),

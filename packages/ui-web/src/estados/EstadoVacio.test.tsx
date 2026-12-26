@@ -16,6 +16,7 @@ describe("EstadoVacio", () => {
     expect(titulo).toHaveClass("cl-estado__titulo");
     expect(titulo.parentElement).toHaveClass("cl-estado");
     expect(titulo.parentElement!.querySelector(".cl-icono-caja--l svg")).toHaveClass("cl-icono--32");
+    expect(titulo.parentElement!.querySelector(".cl-estado__patron")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: "Ver rifas" }).parentElement).toHaveClass("cl-grupo-botones");
   });
 });

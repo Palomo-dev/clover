@@ -8,7 +8,7 @@ import type {
   PremioMayor, Riesgo, Sugerencia,
 } from "../../tipos/comun";
 import type {
-  Alerta, Archivo, CapturaFuente, DatoRotulado, Devolucion, DocumentoTramite, EstadoPerfil, EstadoRevision,
+  Alerta, Archivo, CapturaFuente, DatoRotulado, Devolucion, DocumentoTramite, EstadoPerfil, EstadoRevision, NivelRifa,
   PagoPrevio, PasoTramite, Radicado, Reprogramacion, RespuestaARegistrar, RespuestaOperador, TipoVerificacion,
 } from "../../tipos/operacion";
 
@@ -69,6 +69,8 @@ export interface Revision {
     serial: string;
     serialEnFoto: boolean;
   };
+  /** Sin dato, «autorizada». */
+  nivel?: NivelRifa;
   poliza: { archivo: Archivo; numero: string; valorAsegurado: Pesos; vigenciaDesde: Fecha; vigenciaHasta: Fecha };
   pagos: PagoPrevio[];
   rifador: { tipoPersona: "persona natural" | "persona jurídica"; verificado?: Fecha };

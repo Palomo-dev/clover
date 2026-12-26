@@ -1,438 +1,333 @@
 'use client';
 
 /**
- * TC4 · Sorteo en vivo (`/rifas/[rifa]/sorteo`): antes (cuenta regresiva y «Avisarme 15 minutos antes»), en vivo
- * (suscrito al sorteo; se cancela al salir), se cayó la señal (alterna), resultado (amplía C11), número sin vender
- * (nuevo intento) y, si la rifa usa lotería, la alternativa sin transmisión de Clover (TC4f).
- * Celular: el orden de las mesas de 390. Escritorio: el video y lo que pasa a la izquierda, y a la derecha (fija) los
- * pasos, tu boleto y el aviso, como en la página pública (TC5a).
+ * TC4 · El sorteo (tableros SorteoAntes, SorteoVivo, SorteoCaida, SorteoResultado, SorteoSinVender y SorteoLoteria, y
+ * los de tableta). Se suscribe al sorteo y cancela al salir. Las piezas están en `src/locales/sorteo/sorteo.tsx`.
  * Revisión: `?estado=antes|en_vivo|numero_recibido|senal_caida|resultado|sin_vender`.
  */
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { fecha, fechaHora, hora, huellaCorta, miles, nombreLoteria, numeroAleatorioCorto, type SorteoRifa } from '@clover/datos-compradores';
-import { Cargando, Esqueleto, Icono, Marco, Migas, Pagina } from '@/locales';
-import { ErrorZona, useAvisoBreve } from '@/locales/f2';
+import { fecha, fechaHora, hora, horaConSegundos, huellaCorta, miles, nombreLoteria, type SorteoRifa } from '@clover/datos-compradores';
+import { BotonIcono } from '@clover/ui-web';
+import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { Cargando, Columnas, Encabezado, Esqueleto, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
+import { useSinRed } from '@/locales/f1/comun';
+import { Datos, Filas, Franja, useAviso } from '@/locales/f2/comunes';
 import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
 import {
   AnuncioSorteo,
   BotonRecordar,
-  CuentaSorteo,
   ESCENARIOS,
-  NumeroDestacado,
+  Marcador,
+  MarcadorEnVivo,
+  NumeroAzar,
   PasosSorteo,
-  RedesSorteo,
-  TuBoletoSorteo,
+  TambienEn,
+  TusBoletos,
   VideoSorteo,
-  diaSemana,
+  useBoletosPorNumero,
   useCompartirSorteo,
   useConEstado,
+  useNivelSorteo,
   useSorteoEnVivo,
 } from '@/locales/sorteo/sorteo';
 
 export default function PaginaSorteo() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
   const router = useRouter();
+  const sinRed = useSinRed();
   const simular = useEstadoRevision(ESCENARIOS);
   const vivo = useSorteoEnVivo(rifaId, simular);
-  const { mostrar, aviso } = useAvisoBreve();
+  const { mostrar, aviso } = useAviso();
   const sorteo = vivo.estado === 'listo' ? vivo.sorteo : null;
-  const compartir = useCompartirSorteo(sorteo, mostrar);
+  const { compartir, dialogo } = useCompartirSorteo(sorteo);
+  const avisar = (texto: string) => mostrar(texto, 'info');
 
   const titulo = !sorteo
     ? 'Sorteo en vivo'
     : sorteo.tipo === 'loteria'
       ? 'El sorteo'
-      : sorteo.momento === 'resultado' || sorteo.momento === 'sin_vender'
-        ? 'Resultado del sorteo'
-        : 'Sorteo en vivo';
-  const conCompartir = sorteo && sorteo.tipo !== 'loteria' && (sorteo.momento === 'antes' || sorteo.momento === 'en_vivo');
+      : sorteo.momento === 'antes' || sorteo.momento === 'en_vivo'
+        ? 'Sorteo en vivo'
+        : 'Resultado del sorteo';
+  const mios = Boolean(sorteo?.tusBoletos.length);
 
   return (
     <Marco
-      activa={sorteo?.tusBoletos.length ? 'boletos' : 'rifas'}
+      activa={mios ? 'boletos' : 'rifas'}
+      pie
       celular={{
         titulo,
         atras: () => (window.history.length > 1 ? router.back() : router.push('/rifas')),
-        acciones: conCompartir ? (
-          <button type="button" className="cl-btn-icono" aria-label="Compartir" onClick={() => void compartir()}>
-            <Icono nombre="compartir" />
-          </button>
-        ) : undefined,
+        acciones: sorteo ? <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> : undefined,
       }}
     >
-      <Pagina className="cw-s-pagina">
-        <Migas pasos={[{ texto: 'Rifas', href: '/rifas' }, { texto: sorteo?.rifa.nombre ?? 'La rifa' }, { texto: titulo }]} />
-        {vivo.estado === 'listo' && sorteo ? (
-          <>
-            <AnuncioSorteo sorteo={sorteo} />
-            {sorteo.tipo === 'loteria' ? (
-              <ConLoteria sorteo={sorteo} alAviso={mostrar} />
-            ) : (
-              <Aleatorio sorteo={sorteo} titulo={titulo} alAviso={mostrar} alCompartir={() => void compartir()} />
-            )}
-          </>
-        ) : vivo.estado === 'error' ? (
-          <div className="cw-s-error">
-            <ErrorZona titulo="No pudimos abrir el sorteo" texto="Revisa tu conexión e intenta de nuevo." alReintentar={vivo.recargar} />
-          </div>
-        ) : (
-          <Cargando etiqueta="Cargando el sorteo">
-            <div className="cw-s-dos" aria-hidden="true">
-              <div className="cl-pila cl-pila--5">
-                <Esqueleto ancho="100%" alto={220} />
-                <Esqueleto ancho={260} alto={32} />
-                <Esqueleto ancho="100%" alto={96} />
+      {vivo.estado === 'error' ? (
+        <Pagina className="cw-llena">
+          {sinRed ? <EstadoSinConexion alReintentar={vivo.recargar} /> : <EstadoErrorCarga titulo="No pudimos abrir el sorteo" alReintentar={vivo.recargar} />}
+        </Pagina>
+      ) : (
+        <Pagina className="cw-sorteo">
+          <Migas
+            pasos={[
+              mios ? { texto: 'Boletos', href: '/boletos' } : { texto: 'Rifas', href: '/rifas' },
+              { texto: sorteo?.rifa.nombre ?? 'La rifa', href: `/rifas/${encodeURIComponent(rifaId)}` },
+              { texto: 'Sorteo' },
+            ]}
+          />
+          {sorteo ? (
+            <>
+              <AnuncioSorteo sorteo={sorteo} />
+              <Encabezado
+                titulo={titulo}
+                apoyo={`${sorteo.rifa.nombre} · ${fechaHora(sorteo.horaAutorizada)}, hora de Colombia`}
+                acciones={
+                  <button type="button" className="cl-btn cl-btn--secundario cw-solo-escritorio" onClick={() => void compartir()}>
+                    <Icono nombre="compartir" />
+                    Compartir
+                  </button>
+                }
+              />
+              {sorteo.tipo === 'loteria' ? <ConLoteria sorteo={sorteo} alAviso={avisar} /> : <Aleatorio sorteo={sorteo} alAviso={avisar} />}
+            </>
+          ) : (
+            <Cargando etiqueta="Cargando el sorteo">
+              <div className="cw-sorteo__esqueleto">
+                <Esqueleto ancho={320} alto={44} />
+                <div className="cw-columnas">
+                  <div>
+                    <Esqueleto alto={440} />
+                    <Esqueleto alto={128} />
+                  </div>
+                  <div>
+                    <Esqueleto alto={148} />
+                    <Esqueleto alto={280} />
+                  </div>
+                </div>
               </div>
-              <Esqueleto ancho="100%" alto={260} />
-            </div>
-          </Cargando>
-        )}
-      </Pagina>
+            </Cargando>
+          )}
+        </Pagina>
+      )}
+      {dialogo}
       {aviso}
     </Marco>
   );
 }
 
-function Aleatorio({ sorteo, titulo, alAviso, alCompartir }: { sorteo: SorteoRifa; titulo: string; alAviso: (t: string) => void; alCompartir: () => void }) {
+function Aleatorio({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t: string) => void }) {
   const conEstado = useConEstado();
+  const nivel = useNivelSorteo(sorteo.rifa.id);
   const base = `/rifas/${encodeURIComponent(sorteo.rifa.id)}/sorteo`;
-  const m = sorteo.momento;
-  const vendidos = sorteo.listaSellada?.vendidos ?? sorteo.rifa.vendidos;
+  const antes = sorteo.momento === 'antes';
+  const minutos = sorteo.transmision?.duracionAproximadaMinutos;
 
-  if (m === 'resultado' || m === 'sin_vender' || m === 'reprogramar') {
-    return <Resultado sorteo={sorteo} titulo={titulo} base={base} alAviso={alAviso} />;
-  }
+  if (!antes && sorteo.momento !== 'en_vivo') return <Resultado sorteo={sorteo} base={base} alAviso={alAviso} />;
 
-  const tusNumeros = sorteo.tusBoletos;
-  const encabezado = (
-    <div className="cw-s-encabezado cw-solo-escritorio">
-      <div className="cl-pila" style={{ gap: 4 }}>
-        <h1 className="cl-h1">{titulo}</h1>
-        <p className="c2-meta">
-          {sorteo.rifa.nombre} · {fechaHora(sorteo.horaAutorizada)} · {sorteo.rifa.rifador}
-        </p>
-      </div>
-      <button type="button" className="cl-btn cl-btn--secundario" onClick={alCompartir}>
-        <Icono nombre="compartir" />
-        Compartir
-      </button>
-    </div>
-  );
-
-  if (m === 'antes') {
-    return (
-      <>
-        {encabezado}
-        <div className="cw-s-dos">
-          <div className="c2-secciones cw-s-col">
-            <VideoSorteo sorteo={sorteo} />
-            <div className="cl-pila" style={{ gap: 8 }}>
-              <h2 className="cl-h2">Empieza en</h2>
-              <CuentaSorteo horaSorteo={sorteo.horaAutorizada} />
-              <p className="c2-meta cl-centrado">
-                {diaSemana(sorteo.horaAutorizada)} <b>{fechaHora(sorteo.horaAutorizada)}</b>, hora de Colombia
-              </p>
-            </div>
-            <div className="cw-s-angosto-flex cl-pila cl-pila--5">
-              <TuBoletoSorteo numeros={tusNumeros}>
-                <p className="cl-cuerpo-fuerte">{tusNumeros.length > 1 ? 'Tus boletos participan' : 'Tu boleto participa'}</p>
-                <p className="cl-pie cl-texto-2">
-                  Ventas cerradas el {fechaHora(sorteo.rifa.cierreVentas)} · <span className="cl-dato">{miles(vendidos ?? 0)}</span> de{' '}
-                  <span className="cl-dato">{miles(sorteo.rifa.cantidadBoletos)}</span> vendidos
-                </p>
-              </TuBoletoSorteo>
-              <BotonRecordar sorteo={sorteo} texto="Avisarme 15 minutos antes" className="cl-btn cl-btn--bloque" />
-            </div>
-            <section className="c2-seccion" aria-labelledby="donde-verlo">
-              <h2 className="cl-h3" id="donde-verlo">
-                Dónde verlo
-              </h2>
-              <p className="cl-cuerpo">{sorteo.transmision?.dondeVerlo}</p>
-              <RedesSorteo sorteo={sorteo} conPagina alAviso={alAviso} />
-            </section>
-            <section className="c2-seccion" aria-labelledby="que-vas-a-ver">
-              <h2 className="cl-h3" id="que-vas-a-ver">
-                Qué vas a ver
-              </h2>
-              <p className="cl-cuerpo">{sorteo.transmision?.queVasAVer}</p>
-              <Link className="cl-btn cl-btn--texto cw-s-texto-izq" href={conEstado(`${base}/como`)}>
-                Cómo se elige al ganador
-              </Link>
-            </section>
-          </div>
-          <aside className="cw-s-lado cw-s-ancho-flex" aria-label="Tu boleto y el aviso">
-            <div className="s-caja">
-              <TuBoletoSorteo numeros={tusNumeros}>
-                <p className="cl-cuerpo-fuerte">{tusNumeros.length > 1 ? 'Tus boletos participan' : 'Tu boleto participa'}</p>
-                <p className="cl-pie cl-texto-2">
-                  Ventas cerradas el {fechaHora(sorteo.rifa.cierreVentas)} · <span className="cl-dato">{miles(vendidos ?? 0)}</span> de{' '}
-                  <span className="cl-dato">{miles(sorteo.rifa.cantidadBoletos)}</span> vendidos
-                </p>
-              </TuBoletoSorteo>
-              <BotonRecordar sorteo={sorteo} texto="Avisarme 15 minutos antes" className="cl-btn cl-btn--bloque" />
-            </div>
-            <div className="s-caja">
-              <h2 className="cl-h3">Así va a ser</h2>
-              <PasosSorteo sorteo={sorteo} />
-            </div>
-          </aside>
-        </div>
-      </>
-    );
-  }
-
-  // En vivo (TC4b), número recibido y señal caída (TC4d).
-  const corte = sorteo.transmision?.estado === 'reconectando' ? sorteo.transmision.corte : undefined;
   return (
-    <>
-      {encabezado}
-      <div className="cw-s-dos">
-        <div className="c2-secciones cw-s-col">
-          <VideoSorteo sorteo={sorteo} controles />
-          {corte && (
-            <div className="cl-aviso cl-aviso--tinta" role="status">
-              <Icono nombre="info" />
-              <div>
-                <p className="cl-cuerpo-fuerte">{corte.titulo}</p>
-                <p className="cl-pie">{corte.texto}</p>
-              </div>
-            </div>
-          )}
-          {sorteo.falla && (
-            <div className="cl-aviso" role="status">
-              <Icono nombre="info" />
-              <p className="cl-pie">{sorteo.falla}</p>
-            </div>
-          )}
-          <section className="c2-seccion cw-s-angosto-flex" aria-labelledby="que-pasa">
-            <h2 className="cl-h3" id="que-pasa">
-              Qué está pasando
-            </h2>
+    <Columnas
+      className="cw-sorteo__columnas"
+      etiquetaLateral="Tus boletos y los pasos del sorteo"
+      lateral={
+        <>
+          <TusBoletos sorteo={sorteo} />
+          {antes && <BotonRecordar sorteo={sorteo} texto="Recordarme el sorteo" className="cl-btn cl-btn--compra cl-btn--bloque" />}
+          <Tarjeta className="cw-sorteo__pasos">
+            <h2>{antes ? 'Qué vas a ver' : 'Qué está pasando'}</h2>
             <PasosSorteo sorteo={sorteo} />
-          </section>
-          {corte && <RedesSorteo sorteo={sorteo} alAviso={alAviso} />}
-          <div className="cw-s-angosto">
-            <TuBoletoSorteo numeros={tusNumeros}>
-              <p className="cl-cuerpo">{tusNumeros.length > 1 ? 'Tus boletos.' : 'Tu boleto.'} Te avisamos aquí apenas se conozca el ganador.</p>
-            </TuBoletoSorteo>
-          </div>
-          <p className="cl-pie cl-texto-2">{sorteo.notaVideo}</p>
-        </div>
-        <aside className="cw-s-lado cw-s-ancho-flex" aria-label="Qué está pasando">
-          <div className="s-caja">
-            <h2 className="cl-h3">Qué está pasando</h2>
-            <PasosSorteo sorteo={sorteo} />
-          </div>
-          <div className="s-caja">
-            <TuBoletoSorteo numeros={tusNumeros}>
-              <p className="cl-cuerpo">{tusNumeros.length > 1 ? 'Tus boletos.' : 'Tu boleto.'} Te avisamos aquí apenas se conozca el ganador.</p>
-            </TuBoletoSorteo>
-            {!tusNumeros.length && <p className="cl-pie cl-texto-2">Ingresa para ver tus boletos.</p>}
-          </div>
-        </aside>
-      </div>
-    </>
+            {antes && minutos && <p className="cw-apoyo">Dura unos {minutos} minutos.</p>}
+          </Tarjeta>
+          {antes && (
+            <Link className="cw-enlace" href={conEstado(`${base}/como`)}>
+              Cómo se elige al ganador
+            </Link>
+          )}
+          <TambienEn sorteo={sorteo} alAviso={alAviso} />
+        </>
+      }
+    >
+      <VideoSorteo sorteo={sorteo} nivel={nivel} alAviso={alAviso} />
+      <MarcadorEnVivo sorteo={sorteo} />
+      {sorteo.falla && (
+        <Franja icono="info" tono="ambar" className="cw-sorteo__falla">
+          {sorteo.falla}
+        </Franja>
+      )}
+      {!antes && <p className="cw-apoyo cw-sorteo__nota">{sorteo.notaVideo}</p>}
+    </Columnas>
   );
 }
 
-/** TC4c (hay ganador, amplía C11) y TC4e (el número cayó en un boleto sin vender). */
-function Resultado({ sorteo, titulo, base, alAviso }: { sorteo: SorteoRifa; titulo: string; base: string; alAviso: (t: string) => void }) {
+/** Ya salió el número: hay ganador, o cayó en un boleto sin vender y hay otro intento. */
+function Resultado({ sorteo, base, alAviso }: { sorteo: SorteoRifa; base: string; alAviso: (t: string) => void }) {
   const conEstado = useConEstado();
+  const nivel = useNivelSorteo(sorteo.rifa.id);
+  const ids = useBoletosPorNumero(sorteo);
   const r = sorteo.resultado;
   const t = sorteo.transmision;
   const mios = sorteo.tusBoletos;
   const gano = r?.vendido ? mios.includes(r.numero) : false;
-  const corto = r ? numeroAleatorioCorto(r.numeroAleatorio.valor, r.numeroAleatorio.cifras) : null;
+  const n = r?.numeroAleatorio;
+  const premio = r && ids[r.numero] ? `/boletos/${encodeURIComponent(ids[r.numero] ?? '')}/premio` : '/boletos';
+  const nueva = sorteo.reprogramacion?.nuevaFecha;
 
-  if (!r) {
+  if (!r || !r.vendido) {
     return (
-      <div className="cl-estado" role="status">
-        <span className="cl-icono-caja">
-          <Icono nombre="sorteo" />
-        </span>
-        <h1 className="cl-estado__titulo">{sorteo.reprogramacion?.estadoTexto ?? sorteo.estadoTexto}</h1>
-        <p className="cl-estado__texto">{sorteo.reprogramacion?.aviso}</p>
-      </div>
-    );
-  }
-
-  const encabezado = (
-    <h1 className="cl-h1 cw-solo-escritorio cw-s-titulo-escritorio">
-      {titulo} · {sorteo.rifa.nombre}
-    </h1>
-  );
-
-  if (!r.vendido) {
-    return (
-      <>
-        {encabezado}
-        <div className="cw-s-una c2-secciones">
-          <NumeroDestacado rotulo="Número sorteado" numero={r.numero}>
-            <span className="cl-etiqueta cl-etiqueta--neutra">Boleto sin vender</span>
-          </NumeroDestacado>
-          <div className="cl-pila" style={{ gap: 8 }}>
-            <h2 className="cl-h3">No hubo ganador en este intento</h2>
-            <p className="cl-cuerpo">{r.explicacion}</p>
-          </div>
-          {mios.length > 0 && (
-            <div className="cl-aviso cl-aviso--exito">
-              <Icono nombre="check-circulo" />
-              <div>
-                <p className="cl-cuerpo-fuerte">
-                  {mios.length > 1 ? `Tus boletos ${mios.join(', ')} siguen participando` : `Tu boleto ${mios[0]} sigue participando`}
-                </p>
-                <p className="cl-pie">{sorteo.reprogramacion?.aviso}</p>
-              </div>
-            </div>
-          )}
-          <dl className="c2-datos">
-            <div>
-              <dt>Estado</dt>
-              <dd>{sorteo.reprogramacion?.estadoTexto ?? sorteo.estadoTexto}</dd>
-            </div>
-            <div>
-              <dt>Nueva fecha</dt>
-              {sorteo.reprogramacion?.nuevaFecha ? (
-                <dd className="cl-dato">{fechaHora(sorteo.reprogramacion.nuevaFecha)}</dd>
-              ) : (
-                <dd className="cl-texto-2">{sorteo.reprogramacion?.nuevaFechaTexto}</dd>
-              )}
-            </div>
-          </dl>
-          <Link className="cl-btn cl-btn--secundario cl-btn--bloque" href={conEstado(`${base}/prueba`)}>
-            <Icono nombre="verificado" />
-            Ver la prueba de este intento
-          </Link>
+      <Columnas
+        className="cw-sorteo__columnas"
+        etiquetaLateral="Tus boletos y la prueba"
+        lateral={
+          <>
+            <BotonRecordar sorteo={sorteo} texto="Avisarme la nueva fecha" encendido="Te avisamos la nueva fecha" className="cl-btn cl-btn--bloque" />
+            <TusBoletos sorteo={sorteo} />
+            {r && (
+              <Link className="cl-btn cl-btn--secundario cl-btn--bloque" href={conEstado(`${base}/prueba`)}>
+                <Icono nombre="verificado" />
+                Ver la prueba de este intento
+              </Link>
+            )}
+          </>
+        }
+      >
+        <VideoSorteo sorteo={sorteo} nivel={nivel} alAviso={alAviso} />
+        {r && (
+          <Marcador tono="menta" titulo="Número sorteado" detalle="Boleto sin vender" grande>
+            {r.numero}
+          </Marcador>
+        )}
+        <div className="cw-sorteo__intento">
+          <h2>No hubo ganador en este intento</h2>
+          <p>
+            {mios.length === 0
+              ? 'Los boletos vendidos siguen participando.'
+              : mios.length === 1
+                ? `Tu boleto ${mios[0]} sigue participando.`
+                : 'Tus boletos siguen participando.'}{' '}
+            {nueva ? 'Ya hay nueva fecha.' : 'Se fija una nueva fecha y te avisamos.'}
+          </p>
+          <Datos
+            columnas={3}
+            datos={[
+              ['Nueva fecha', nueva ? fechaHora(nueva) : 'Por definir'],
+              ['Intento', miles(sorteo.intento)],
+            ]}
+          />
         </div>
-      </>
+      </Columnas>
     );
   }
 
   return (
-    <>
-      {encabezado}
-      <div className="cw-s-una c2-secciones">
-        <NumeroDestacado rotulo="Número ganador" numero={r.numero}>
-          <span className="c2-meta">
-            {fecha(r.numeroAleatorio.recibidoEn)} · {hora(r.numeroAleatorio.recibidoEn)} · número aleatorio
-          </span>
-        </NumeroDestacado>
-        <div className="cl-pila" style={{ gap: 8 }}>
-          <h2 className="cl-h3">
-            {mios.length === 0
-              ? `Ganó el boleto ${r.numero}`
-              : gano
-                ? `¡Tu boleto ${r.numero} ganó!`
-                : mios.length > 1
-                  ? `Tus boletos ${mios.join(', ')} no ganaron esta vez`
-                  : `Tu boleto ${mios[0]} no ganó esta vez`}
-          </h2>
-          <p className="cl-cuerpo">{r.explicacion}</p>
-        </div>
-        <div className="cl-grupo-botones cl-grupo-botones--apilado">
+    <Columnas
+      className="cw-sorteo__columnas"
+      etiquetaLateral="Tus boletos y la prueba"
+      lateral={
+        <>
+          {gano && (
+            <Link className="cl-btn cl-btn--bloque cw-sorteo__reclamar" href={premio}>
+              Reclamar mi premio
+              <Icono nombre="adelante" />
+            </Link>
+          )}
+          <TusBoletos sorteo={sorteo} />
+          <Tarjeta className="cw-sorteo__pasos">
+            <h2>Qué pasó</h2>
+            <PasosSorteo sorteo={sorteo} />
+          </Tarjeta>
           <Link className="cl-btn cl-btn--secundario cl-btn--bloque" href={conEstado(`${base}/prueba`)}>
             <Icono nombre="verificado" />
-            Ver la prueba del sorteo
+            Ver la prueba completa
           </Link>
-          <EnlaceDato url={t?.grabacion?.enlace} className="cl-btn cl-btn--secundario cl-btn--bloque" alEnsayo={alAviso}>
-            <Icono nombre="reproducir" />
-            Ver la grabación
-          </EnlaceDato>
-        </div>
-        <section className="c2-seccion" aria-labelledby="resumen">
-          <h2 className="cl-h3" id="resumen">
-            Resumen
-          </h2>
-          <dl className="c2-datos">
-            <div>
-              <dt>Boletos vendidos</dt>
-              <dd className="cl-dato">
-                {miles(sorteo.listaSellada?.vendidos ?? sorteo.rifa.vendidos ?? 0)} de {miles(sorteo.rifa.cantidadBoletos)}
-              </dd>
-            </div>
-            {corto && (
-              <div>
-                <dt>Número al azar</dt>
-                <dd className="cl-dato">
-                  {corto.inicio}
-                  <b className="cw-s-b">{corto.ultimas}</b>
-                </dd>
-              </div>
-            )}
-            {r.numeroAleatorio.fuente.transaccion && (
-              <div>
-                <dt>Transacción</dt>
-                <dd className="cl-dato" title={r.numeroAleatorio.fuente.transaccion}>
-                  {huellaCorta(r.numeroAleatorio.fuente.transaccion)}
-                </dd>
-              </div>
-            )}
-            {t?.inicio && t.fin && (
-              <div>
-                <dt>Transmisión</dt>
-                <dd>
-                  En vivo de {hora(t.inicio)} a {hora(t.fin)}
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>Entrega del premio</dt>
-              <dd>{r.entregaPremio === 'entregado' ? 'Entregado' : 'Pendiente'}</dd>
-            </div>
-          </dl>
-        </section>
-        <p className="cl-pie cl-texto-2">{sorteo.notaVideo}</p>
-      </div>
-    </>
+        </>
+      }
+    >
+      <VideoSorteo sorteo={sorteo} nivel={nivel} alAviso={alAviso} />
+      <Marcador
+        tono={gano ? 'trebol' : 'negro'}
+        titulo="Ganó el boleto"
+        detalle={`${gano ? '¡Es tuyo! · ' : mios.length ? 'Esta vez no fue el tuyo · ' : ''}${fecha(r.numeroAleatorio.recibidoEn)} · ${horaConSegundos(r.numeroAleatorio.recibidoEn)}`}
+        grande
+      >
+        {r.numero}
+      </Marcador>
+      {n && (
+        <Tarjeta className="cw-sorteo__asi">
+          <h2>Así salió</h2>
+          <p className="cw-apoyo">Número al azar</p>
+          <NumeroAzar valor={n.valor} cifras={n.cifras} />
+          <p className="cw-apoyo">
+            Sus {n.cifras} últimas cifras dan el boleto {r.numero}.
+          </p>
+        </Tarjeta>
+      )}
+      <Tarjeta className="cw-sorteo__resumen">
+        <Filas
+          datos={[
+            ['Boletos vendidos', `${miles(sorteo.listaSellada?.vendidos ?? sorteo.rifa.vendidos ?? 0)} de ${miles(sorteo.rifa.cantidadBoletos)}`],
+            r.numeroAleatorio.fuente.transaccion && [
+              'Transacción',
+              <span key="t" title={r.numeroAleatorio.fuente.transaccion}>
+                {huellaCorta(r.numeroAleatorio.fuente.transaccion)}
+              </span>,
+            ],
+            t?.inicio && t.fin && ['Transmisión', `De ${hora(t.inicio)} a ${hora(t.fin)}`],
+            ['Entrega del premio', r.entregaPremio === 'entregado' ? 'Entregado' : 'Pendiente'],
+          ]}
+        />
+      </Tarjeta>
+      <p className="cw-apoyo cw-sorteo__nota">
+        {gano ? '' : `${sorteo.rifa.rifador} contacta a quien ganó y aquí se publica cuando reciba el premio. `}
+        {sorteo.notaVideo}
+      </p>
+    </Columnas>
   );
 }
 
-/** TC4f · Rifa con lotería: el sorteo lo hace y lo transmite la lotería, no Clover. */
+/** La rifa va con una lotería: el sorteo lo hace y lo transmite ella, no Clover. */
 function ConLoteria({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t: string) => void }) {
   const l = sorteo.conLoteria;
   if (!l) return null;
+  const ganador = l.numeroGanador;
+  const cuentan = ganador ? ganador.slice(-l.cifras) : '';
+  const mio = ganador ? sorteo.tusBoletos.some((b) => b.endsWith(cuentan)) : false;
   return (
-    <div className="cw-s-una c2-secciones">
-      <div className="cw-s-rifa-fila">
-        <span className="cl-icono-caja cl-icono-caja--tinta">
-          <Icono nombre="sorteo" />
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <p className="cl-cuerpo-fuerte">{sorteo.rifa.nombre}</p>
-          <p className="c2-meta">
-            <b>{miles(sorteo.rifa.cantidadBoletos)}</b> boletos · <b>{fechaHora(sorteo.horaAutorizada)}</b>
-          </p>
-        </div>
-      </div>
-      <div className="cl-pila" style={{ gap: 8 }}>
-        <h1 className="cl-h2">{l.titulo}</h1>
-        <p className="cl-cuerpo">{l.explicacion}</p>
-      </div>
-      <div className="s-redes">
-        <EnlaceDato url={l.enlaceResultados.url} className="s-red" alEnsayo={alAviso} siempre>
+    <Columnas
+      className="cw-sorteo__columnas"
+      etiquetaLateral="Tus boletos"
+      lateral={
+        <>
+          <TusBoletos sorteo={sorteo} />
+          {sorteo.momento === 'antes' && (
+            <BotonRecordar sorteo={sorteo} texto="Recordarme el sorteo" className="cl-btn cl-btn--compra cl-btn--bloque" />
+          )}
+        </>
+      }
+    >
+      <div className="cw-loteria cl-bloque--pino">
+        <h2>{l.titulo}</h2>
+        <p>
+          El sorteo lo hace y lo transmite la lotería, no Clover. Gana el boleto que coincide con las {l.cifras} últimas cifras del premio mayor.
+        </p>
+        <EnlaceDato url={l.enlaceResultados.url} className="cl-btn cl-btn--compra" alNoDisponible={alAviso} siempre>
           <Icono nombre="enlace" />
           {l.enlaceResultados.texto}
         </EnlaceDato>
       </div>
-      {l.numeroGanador && (
-        <NumeroDestacado rotulo="Número ganador" numero={l.numeroGanador}>
-          <span className="c2-meta">{nombreLoteria(l.loteria)}</span>
-        </NumeroDestacado>
+      {ganador && (
+        <Marcador tono={mio ? 'trebol' : 'negro'} titulo="Número ganador" detalle={nombreLoteria(l.loteria)} grande>
+          {ganador}
+        </Marcador>
       )}
-      <section className="c2-seccion" aria-labelledby="despues">
-        <h2 className="cl-h3" id="despues">
-          Después del sorteo verás
-        </h2>
-        <dl className="c2-datos">
-          {l.despues.map((d) => (
-            <div key={d.dato}>
-              <dt>{d.dato}</dt>
-              <dd>{d.valor}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    </div>
+      <h2 className="cw-sorteo__titulo">Después del sorteo verás</h2>
+      <Tarjeta>
+        <Filas
+          datos={[
+            ['Número ganador', 'Apenas dos fuentes coincidan'],
+            ['Enlace al resultado', 'La página de la lotería'],
+            ['Evidencia', 'La publicación, con fecha y hora'],
+          ]}
+        />
+      </Tarjeta>
+    </Columnas>
   );
 }

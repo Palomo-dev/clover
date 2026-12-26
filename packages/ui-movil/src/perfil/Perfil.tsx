@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { esquina, espacio } from "@clover/tokens";
+import { espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
+import { estiloFamilia } from "../base/tipografia";
 import { Verificado } from "../rifa/Verificado";
 import { Avatar } from "./Avatar";
 
@@ -14,7 +14,7 @@ export interface CifraPerfil {
 
 export interface PerfilProps {
   nombre: string;
-  /** "@motosdelvalle · Cali" o "laura.r", en mono. */
+  /** "@motosdelvalle · Cali" o "laura.r". */
   usuario?: string;
   /** `true` muestra «Verificado»; un texto lo cambia («Rifador verificado»). */
   verificado?: boolean | string;
@@ -22,7 +22,7 @@ export interface PerfilProps {
   /** Avatar propio; por defecto, iniciales. */
   avatar?: ReactNode;
   cifras?: CifraPerfil[];
-  /** Rifador o empresa: avatar con esquina ganadora. */
+  /** Rifador o empresa: la insignia dice «Rifador verificado». */
   rifador?: boolean;
   /** `tarjeta` o `fila` compacta para listas (cl-perfil--fila). */
   variante?: "tarjeta" | "fila";
@@ -32,7 +32,7 @@ export interface PerfilProps {
   testID?: string;
 }
 
-/** Tarjeta de perfil (equivale a cl-perfil). La insignia la pone el sistema. Cifras en mono, sin abreviar. */
+/** Perfil (equivale a cl-perfil): sin caja, cifras grandes separadas por aire y sin abreviar. La insignia la pone el sistema. */
 export function Perfil({
   nombre,
   usuario,
@@ -46,7 +46,6 @@ export function Perfil({
   style,
   testID,
 }: PerfilProps) {
-  const tema = useTema();
   const insignia = verificado ? (
     <Verificado etiqueta={typeof verificado === "string" ? verificado : rifador && variante === "tarjeta" ? "Rifador verificado" : "Verificado"} />
   ) : null;
@@ -70,11 +69,11 @@ export function Perfil({
     );
   }
   return (
-    <View testID={testID} style={[estilos.tarjeta, esquina.m, { borderColor: tema.linea, backgroundColor: tema.fondo }, style]}>
+    <View testID={testID} style={[estilos.tarjeta, style]}>
       <View style={estilos.cabeza}>
         {avatar ?? <Avatar nombre={nombre} tamano={72} rifador={rifador} decorativo />}
         <View style={{ flex: 1, minWidth: 0, gap: espacio[1] }}>
-          <Texto nivel="h3" accessibilityRole="header">
+          <Texto nivel="h2" style={estiloFamilia(800, "marca")}>
             {nombre}
           </Texto>
           {insignia}
@@ -87,18 +86,17 @@ export function Perfil({
       </View>
       {detalle ? <Texto tono="secundario">{detalle}</Texto> : null}
       {cifras && cifras.length > 0 ? (
-        <View style={[estilos.cifras, { borderColor: tema.linea }]}>
-          {cifras.map((c, i) => (
+        <View style={estilos.cifras}>
+          {cifras.map((c) => (
             <View
               key={c.etiqueta}
               accessible
               accessibilityLabel={`${c.valor} ${c.etiqueta}`}
-              style={[estilos.cifra, i > 0 ? { paddingLeft: espacio[3], borderLeftWidth: 1, borderLeftColor: tema.linea } : null]}
             >
-              <Texto nivel="h3" mono numberOfLines={1}>
+              <Texto nivel="precio" numberOfLines={1} style={estiloFamilia(800, "marca")}>
                 {c.valor}
               </Texto>
-              <Texto nivel="pie" tono="secundario">
+              <Texto nivel="metadato" tono="secundario">
                 {c.etiqueta}
               </Texto>
             </View>
@@ -111,10 +109,9 @@ export function Perfil({
 }
 
 const estilos = StyleSheet.create({
-  tarjeta: { gap: espacio[4], padding: espacio[4], borderWidth: 1 },
+  tarjeta: { gap: espacio[5] },
   cabeza: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
-  cifras: { flexDirection: "row", borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: espacio[3] },
-  cifra: { flex: 1, gap: 2 },
+  cifras: { flexDirection: "row", flexWrap: "wrap", columnGap: espacio[6], rowGap: espacio[3] },
   acciones: { flexDirection: "row", flexWrap: "wrap", gap: espacio[3] },
   fila: { flexDirection: "row", alignItems: "center", gap: espacio[3], paddingVertical: espacio[3] },
 });

@@ -1,12 +1,16 @@
 /**
- * Vista previa de perfil (R19): réplica en vivo de la cabecera de C19 con botones inactivos.
+ * Perfil público (R19): la ficha que ven los compradores, con los botones apagados, y las ciudades del formulario.
+ * Es la misma pieza que el perfil del rifador en la app de compradores.
  */
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { formatearCantidad, type Rifador } from "@clover/datos-rifadores";
-import { Avatar, Texto } from "@/locales";
-import { claro, color, espacio, radio } from "@/tema";
-import { InsigniaVerificado } from "@clover/ui-movil";
+import { InsigniaVerificado, LineaResponsable, SelloGarantias } from "@clover/ui-movil";
+import type { ReactNode } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada } from "@clover/datos-rifadores";
+import { Avatar, Boton, Grupo, Icono, MiniaturaPremio, Progreso, Seccion, Texto, useTema } from "@/locales";
+import { espacio, margen } from "@/tema";
+import { useRepositorio } from "@/datos/repositorio";
+import { VIDEOS_F7 } from "@/flujos/f7/guion";
+import { FilaMetricas, Miniatura } from "@/flujos/f7/video";
 
 /** Nombre para el Avatar sin artículos: «Motos del Valle S.A.S.» → «MV». */
 export const paraAvatar = (nombre: string) => nombre.replace(/\s(del|de|la|las|los|el|y)\s/gi, " ");
@@ -17,94 +21,196 @@ export const mesAnio = (aaaamm: string) => {
   return `${m}/${a}`;
 };
 
+/** Ciudades que se ofrecen de una vez; las demás se escriben con «Otra ciudad». */
+export const CIUDADES = [
+  "Armenia",
+  "Barranquilla",
+  "Bogotá",
+  "Bucaramanga",
+  "Buenaventura",
+  "Cali",
+  "Cartagena",
+  "Cúcuta",
+  "Florencia",
+  "Ibagué",
+  "Manizales",
+  "Medellín",
+  "Montería",
+  "Neiva",
+  "Palmira",
+  "Pasto",
+  "Pereira",
+  "Popayán",
+  "Quibdó",
+  "Riohacha",
+  "Santa Marta",
+  "Sincelejo",
+  "Tuluá",
+  "Tunja",
+  "Valledupar",
+  "Villavicencio",
+  "Yopal",
+] as const;
+
 export function VistaPreviaPerfil({
   rifador,
   nombre,
   descripcion,
   ciudad,
-  completa,
+  foto,
+  rifas = [],
+  pasadas = [],
 }: {
   rifador: Rifador;
   nombre: string;
   descripcion: string;
   ciudad: string;
-  completa?: boolean;
+  foto?: string;
+  rifas?: readonly Rifa[];
+  pasadas?: readonly RifaPasada[];
 }) {
-  const [verMas, setVerMas] = useState(false);
   // Las cifras que la API aún no trae (null) no se muestran.
-  const cifras = (
-    [
-      [rifador.seguidores, "seguidores"],
-      [rifador.rifasRealizadas, "rifas realizadas"],
-      [rifador.premiosEntregados, "premios entregados"],
-    ] as [number | null, string][]
-  ).filter((c): c is [number, string] => c[0] !== null);
+  const cifras = [
+    { etiqueta: "Seguidores", valor: rifador.seguidores },
+    { etiqueta: "Rifas", valor: rifador.rifasRealizadas },
+    { etiqueta: "Entregados", valor: rifador.premiosEntregados },
+  ].filter((c): c is { etiqueta: string; valor: number } => c.valor !== null);
+  const activas = rifas.filter((r) => r.estado === "En venta");
+  // El servidor no trae todavía los videos del perfil público con su portada: con la API no se muestran los del ejemplo.
+  const videos = useRepositorio().origen === "api" ? [] : VIDEOS_F7.filter((v) => v.estado === "Publicado");
+  const visible = nombre.trim() || rifador.nombre;
+
   return (
-    <View style={{ gap: espacio[3] }} accessibilityLabel="Vista previa del perfil público">
-      <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
-        <Avatar nombre={paraAvatar(nombre || rifador.nombre)} tamano={64} persona />
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: espacio[2] }}>
-            <Texto nivel="h3">{nombre || rifador.nombre}</Texto>
-            {rifador.verificado ? (
-              <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                <InsigniaVerificado tamano={20} decorativo />
-                <Texto nivel="pie">Rifador verificado</Texto>
-              </View>
-            ) : null}
-          </View>
+    <View style={{ gap: espacio[4] }}>
+      <View style={{ flexDirection: "row", gap: espacio[4], alignItems: "center" }}>
+        <Avatar nombre={paraAvatar(visible)} tamano={76} imagen={foto} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Texto nivel="h2">{visible}</Texto>
+          {rifador.verificado ? (
+            <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+              <InsigniaVerificado tamano={18} decorativo />
+              <Texto nivel="pieFuerte" tono="verde">
+                Rifador verificado
+              </Texto>
+            </View>
+          ) : null}
           <Texto nivel="pie" tono="secundario">
-            {ciudad} · En Clover desde <Texto nivel="pie" mono tono="secundario">{mesAnio(rifador.enCloverDesde)}</Texto>
+            {ciudad ? `${ciudad} · ` : ""}En Clover desde {mesAnio(rifador.enCloverDesde)}
           </Texto>
         </View>
       </View>
-      <View style={{ flexDirection: "row", gap: espacio[2] }}>
-        {cifras.map(([n, e]) => (
-          <View key={e} style={{ flex: 1 }} accessible accessibilityLabel={`${formatearCantidad(n)} ${e}`}>
-            <Texto nivel="cuerpoFuerte" mono>
-              {formatearCantidad(n)}
-            </Texto>
-            <Texto nivel="pie" tono="secundario">
-              {e}
-            </Texto>
-          </View>
-        ))}
+      <FilaMetricas metricas={cifras} arriba />
+      {descripcion ? <Texto>{descripcion}</Texto> : null}
+      <View style={{ flexDirection: "row", gap: 10, opacity: 0.5 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Boton texto="Seguir" onPress={() => undefined} style={{ flex: 1 }} />
+        <Boton texto="Escribir" variante="secundario" onPress={() => undefined} style={{ flex: 1 }} />
       </View>
-      <View>
-        <Texto numberOfLines={verMas || completa ? undefined : 3}>{descripcion}</Texto>
-        {!completa ? (
-          <Pressable onPress={() => setVerMas((v) => !v)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
-            <Texto nivel="pie" style={{ textDecorationLine: "underline", fontWeight: "600" }}>
-              {verMas ? "Ver menos" : "Ver más"}
-            </Texto>
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={{ flexDirection: "row", gap: espacio[2] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <View style={[estilos.boton, { backgroundColor: color.tinta }]}>
-          <Texto nivel="cuerpoFuerte" style={{ color: color.papel }}>
-            Seguir
-          </Texto>
-        </View>
-        <View style={[estilos.boton, { borderWidth: 1, borderColor: color.tinta }]}>
-          <Texto nivel="cuerpoFuerte">Escribirle</Texto>
-        </View>
-      </View>
-      <View style={estilos.pestanas} importantForAccessibility="no-hide-descendants">
-        {["Videos", "Rifas activas", "Rifas pasadas", "Premios entregados"].map((p, i) => (
-          <Texto key={p} nivel="pie" tono={i === 0 && completa ? "primario" : "secundario"} style={i === 0 && completa ? { fontWeight: "600" } : undefined}>
-            {p}
-          </Texto>
-        ))}
-      </View>
-      <Texto nivel="pie" tono="secundario">
-        Juega con responsabilidad · +18 · Aplican condiciones
-      </Texto>
+
+      {videos.length > 0 ? (
+        <Seccion titulo="Videos">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -margen }} contentContainerStyle={{ paddingHorizontal: margen, gap: 10 }}>
+            {videos.map((v) => (
+              <View key={v.id} accessible accessibilityLabel={`Video: ${v.titulo}, dura ${v.duracion}`}>
+                <Miniatura ancho={132} alto={212} duracion={v.duracion} categoria={rifas.find((r) => r.titulo === v.rifa)?.premio.categoria ?? v.rifa} />
+              </View>
+            ))}
+          </ScrollView>
+        </Seccion>
+      ) : null}
+
+      {activas.length > 0 ? (
+        <Seccion titulo="Rifas activas">
+          <Grupo>
+            {activas.map((r, i) => {
+              const vendido = Math.round((r.vendidos / r.boletos) * 100);
+              return (
+                <FilaRifa key={r.id} titulo={r.titulo} detalle={`${formatearPesos(r.precio)} · Sorteo ${formatearFecha(r.fechaSorteo)}`} categoria={r.premio.categoria} tono="pino" linea={i > 0}>
+                  <View style={{ marginTop: espacio[2] }}>
+                    <Progreso valor={vendido} fina etiqueta={`${vendido} % vendido`} />
+                  </View>
+                  <SelloGarantias transparente nivel={r.autorizacion ? "cinco" : "verificada"} resolucion={r.autorizacion} style={{ marginTop: espacio[1] }} />
+                </FilaRifa>
+              );
+            })}
+          </Grupo>
+        </Seccion>
+      ) : null}
+
+      {pasadas.length > 0 ? (
+        <Seccion titulo="Rifas pasadas">
+          <Grupo>
+            {pasadas.map((p, i) => (
+              <FilaRifa
+                key={p.id}
+                titulo={p.titulo}
+                detalle={`${p.boletoGanador >= 0 ? `Ganó el ${formatearBoleto(p.boletoGanador, p.cifras)}` : `Sorteo ${formatearFecha(p.fechaSorteo)}`}${p.entregado ? " · Entregado" : ""}`}
+                categoria={p.titulo}
+                tono={tonoPremio(i)}
+                linea={i > 0}
+              >
+                <SelloGarantias transparente style={{ marginTop: espacio[1] }} />
+              </FilaRifa>
+            ))}
+          </Grupo>
+        </Seccion>
+      ) : null}
+
+      <LineaResponsable />
     </View>
   );
 }
 
-const estilos = StyleSheet.create({
-  boton: { flex: 1, minHeight: 48, borderRadius: radio.pildora, alignItems: "center", justifyContent: "center" },
-  pestanas: { flexDirection: "row", flexWrap: "wrap", gap: espacio[3], borderBottomWidth: 1, borderBottomColor: claro.linea, paddingBottom: espacio[2] },
-});
+/** Fila de una rifa con el dibujo de su premio. Se usa en el perfil y en el historial. */
+export function FilaRifa({
+  titulo,
+  detalle,
+  dato,
+  categoria,
+  tono,
+  lado = 72,
+  linea,
+  onPress,
+  children,
+}: {
+  titulo: string;
+  detalle: string;
+  /** Lo que pesa: «$ 51.200.000 vendidos». */
+  dato?: string;
+  categoria: string;
+  tono: TonoPremio;
+  lado?: number;
+  /** Línea arriba: todas menos la primera. */
+  linea?: boolean;
+  onPress?: () => void;
+  children?: ReactNode;
+}) {
+  const tema = useTema();
+  const contenido = (
+    <>
+      <MiniaturaPremio categoria={categoria} tono={tono} lado={lado} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Texto nivel="h3" accessibilityRole="text">
+          {titulo}
+        </Texto>
+        <Texto nivel="pie" tono="secundario">
+          {detalle}
+        </Texto>
+        {dato ? <Texto nivel="pieFuerte">{dato}</Texto> : null}
+        {children}
+      </View>
+      {onPress ? <Icono nombre="adelante" tamano={20} color={tema.textoTerciario} /> : null}
+    </>
+  );
+  const estilo = { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14, borderTopWidth: linea ? 1 : 0, borderTopColor: tema.borde } as const;
+  if (!onPress) return <View style={estilo}>{contenido}</View>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={[titulo, detalle, dato].filter(Boolean).join(", ")} style={({ pressed }) => [estilo, pressed ? { opacity: 0.7 } : null]}>
+      {contenido}
+    </Pressable>
+  );
+}
+
+type TonoPremio = "pino" | "trebol" | "tinta" | "menta";
+const TONOS: readonly TonoPremio[] = ["trebol", "tinta", "pino", "menta"];
+/** Fondos que se turnan en una lista de premios sin foto. */
+export const tonoPremio = (i: number): TonoPremio => TONOS[i % TONOS.length] ?? "trebol";

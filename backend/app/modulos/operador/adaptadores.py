@@ -6,6 +6,8 @@ registrar el resultado y registrar la entrega del premio.
 
 - `OperadorSimulado`: desarrollo y ensayo. Responde como un operador, con datos marcadores.
 - `OperadorAliado` y `OperadorPropio`: declarados; fallan con un error claro hasta que se integren.
+- `SinOperador`: rifas «Verificadas por Clover». No hay a quién hacerle trámites: `operador.tramitar_si_hay` ni lo
+  intenta, y si algún camino lo llama de todos modos, falla en vez de inventar una respuesta.
 """
 
 from dataclasses import dataclass, field
@@ -58,7 +60,7 @@ class OperadorSimulado:
             return RespuestaOperador(
                 False,
                 radicado=radicado,
-                mensaje="Radicada ante el operador simulado. Responde cuando lo pidas desde el ensayo.",
+                mensaje="Radicada ante el operador simulado. Responde cuando registres la respuesta.",
                 pendiente=True,
             )
         if self.escenario == "rechaza":
@@ -114,6 +116,16 @@ class OperadorPropio(_OperadorNoDisponible):
     _razon = "Falta la autorización propia ante la autoridad y la certificación de la plataforma."
 
 
+class SinOperador(_OperadorNoDisponible):
+    modo = ModoOperador.SIN_OPERADOR.value
+
+    def _falla(self, *_: Any) -> RespuestaOperador:
+        raise ErrorClover("SIN_OPERADOR", "Esta rifa no pasa por un operador.", 409, detalles={"modo": self.modo})
+
+    registrar_rifador = radicar_rifa = liquidar_derechos = _falla
+    reportar_boleteria = registrar_resultado = registrar_entrega = _falla
+
+
 def operador_para(modo: str, escenario_simulado: str = "autoriza") -> Operador:
     if modo == ModoOperador.SIMULADO:
         return OperadorSimulado(escenario_simulado)
@@ -121,4 +133,6 @@ def operador_para(modo: str, escenario_simulado: str = "autoriza") -> Operador:
         return OperadorAliado()
     if modo == ModoOperador.PROPIO:
         return OperadorPropio()
+    if modo == ModoOperador.SIN_OPERADOR:
+        return SinOperador()
     raise ErrorClover("MODO_OPERADOR_INVALIDO", f"Modo de operador desconocido: {modo}.", 500)

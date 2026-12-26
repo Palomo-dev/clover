@@ -1,5 +1,5 @@
-import { CargandoTabla } from "@/locales/dinero/control/estados";
+import { CargandoCola } from "@/locales/estados";
 
 export default function Cargando() {
-  return <CargandoTabla titulo="Bitácora" />;
+  return <CargandoCola titulo="Bitácora" filas={10} conDetalle={false} />;
 }

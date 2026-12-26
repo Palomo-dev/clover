@@ -190,6 +190,7 @@ def test_en_produccion_no_existe_nada_bajo_ensayo(monkeypatch) -> None:  # type:
     monkeypatch.setenv("CLOVER_PASARELA_SECRETO", "secreto-de-prueba-produccion")
     monkeypatch.setenv("CLOVER_SECRETO_APP", "otro-secreto-de-prueba-produccion")
     monkeypatch.setenv("CLOVER_BANCO_SECRETO", "secreto-del-banco-de-prueba-produccion")
+    monkeypatch.setenv("CLOVER_TRN_SELLADOR", "opentimestamps")  # con el sello simulado no arranca
     config.obtener_settings.cache_clear()
     try:
         app = crear_app()

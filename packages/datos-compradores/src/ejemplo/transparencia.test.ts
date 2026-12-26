@@ -179,12 +179,12 @@ describe('TC3–TC5 · sorteo con número aleatorio de la Yamaha Tracer 9 GT 202
     const ahora = new Date('2027-02-03T15:29:00-05:00');
     const repo = crearRepositorioEjemplo({ ahora: () => ahora });
     const s = await repo.sorteo(RIFA_TRACER_ID);
-    expect(s).toMatchObject({ momento: 'antes', tusBoletos: ['00427'], recordatorio: { activo: false, minutosAntes: 15 } });
+    expect(s).toMatchObject({ momento: 'antes', tusBoletos: ['00427'], recordatorio: { activo: false } });
     expect(s.listaSellada).toMatchObject({ vendidos: 71904, emitidos: 100000 });
     expect(s.transmision).toMatchObject({ estado: 'programada', transmite: 'clover' });
     expect(s.transmision?.redes.map((r) => r.nombre)).toEqual(['YouTube', 'Facebook']);
     expect(relojSorteo(ahora, s.horaAutorizada).etiqueta).toBe('Faltan 2 días, 4 horas y 31 minutos');
-    expect(await repo.recordarSorteo(RIFA_TRACER_CODIGO, true)).toEqual({ activo: true, minutosAntes: 15 });
+    expect(await repo.recordarSorteo(RIFA_TRACER_CODIGO, true)).toEqual({ activo: true });
     expect((await repo.sorteo(RIFA_TRACER_ID)).recordatorio?.activo).toBe(true);
     // Sin sesión: sin boletos ni recordatorio.
     const publico = await crearRepositorioEjemplo({ ahora: () => ahora, sesionIniciada: false }).sorteo(RIFA_TRACER_ID);

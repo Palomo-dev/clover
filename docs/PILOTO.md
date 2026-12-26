@@ -21,17 +21,19 @@ celular (no hay proveedor de SMS) ni registro abierto: quien no está invitado n
 - La API guarda todo en **PostgreSQL** (Railway, red privada, sin acceso desde internet).
 - Los archivos que suben las personas (documentos, fotos, videos) van a un **balde privado compatible con S3**
   (recomendado Cloudflare R2; sirve AWS S3 o Supabase). Se descargan con enlaces firmados de 5 minutos.
-- Los correos (códigos, boleto emitido, resultado, ganador) salen por **Resend**, desde `hola@DOMINIO`.
+- Los correos (códigos, boleto emitido, resultado, ganador) salen por **Amazon SES**, desde `hola@DOMINIO`.
 - Ninguna pieza depende de Railway ni de Vercel: contenedor estándar, PostgreSQL estándar, API de S3.
 
 ## 3. Lo que tienes que conseguir, en orden
 
 1. **Dominio** (p. ej. en Cloudflare Registrar, Namecheap o un registrador .co). Sin él no hay correo propio ni
    apps. Mejor si el DNS queda en **Cloudflare** (gratis), que además da R2.
-2. **Resend**: ya tienes cuenta. Agrega el dominio (*Domains → Add*), crea los registros DNS que te muestre y
-   espera «Verified». Crea una llave **solo de envío y solo para ese dominio** (*API Keys → Sending access*).
-   Plan gratis: 100 correos al día y 3.000 al mes; el piloto se frena solo en 90 al día (cámbialo en el panel si
-   pagas un plan mayor).
+2. **Amazon SES** (decidido el 24/12/2026; Resend prohíbe los juegos de azar en su política de uso). En la cuenta
+   de AWS, SES → *Identities* → *Create identity* con el dominio, crea los registros DNS que te muestre y espera
+   «Verified». Empieza en modo de prueba (200 correos al día y solo a direcciones verificadas): pide *Production
+   access* contando que Clover es de rifas y que solo manda códigos y avisos. Responden en unas 96 horas y pueden
+   negarlo. No hay llave: la API usa el rol de AWS. El piloto se frena solo en 90 correos al día (se cambia en el
+   panel).
 3. **Balde S3**: en Cloudflare → R2 → *Create bucket* `clover-piloto` (privado), y un *API token* de R2 con
    permiso de lectura y escritura **solo** en ese balde. Guarda el *Access Key ID*, el *Secret* y el endpoint.
 4. **Railway**: un proyecto nuevo `clover-piloto` con plan de pago (el gratis apaga servicios). Lo arma la
@@ -50,9 +52,9 @@ celular (no hay proveedor de SMS) ni registro abierto: quien no está invitado n
 | CNAME | `rifadores` | el que muestre Vercel | Web de rifadores |
 | CNAME | `panel` | el que muestre Vercel | Panel |
 | CNAME | `api` | el `….up.railway.app` que muestre Railway (y su TXT de verificación si lo pide) | API |
-| MX | `send` (subdominio de envío de Resend) | el de Resend (`feedback-smtp.<región>.amazonses.com`, prioridad 10) | Rebotes |
-| TXT | `send` | `v=spf1 include:amazonses.com ~all` (el que dé Resend) | SPF |
-| TXT | `resend._domainkey` | la llave DKIM que dé Resend | DKIM |
+| CNAME (3) | `<código>._domainkey` | los tres que dé SES (`<código>.dkim.amazonses.com`) | DKIM |
+| MX | `send` (dominio *MAIL FROM* propio, opcional) | `feedback-smtp.<región>.amazonses.com`, prioridad 10 | Rebotes |
+| TXT | `send` | `v=spf1 include:amazonses.com ~all` | SPF |
 | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarc@DOMINIO` (a las 2–4 semanas, `p=quarantine`) | DMARC |
 
 En Cloudflare, los registros de Vercel y Railway van con la nube **gris** (solo DNS), no naranja: los dos
@@ -112,7 +114,7 @@ python -m app.modulos.piloto.cli listar
 Después: la persona abre `https://DOMINIO`, acepta la autorización, escribe su correo, pide el código y debe
 llegarle en menos de un minuto (si no, que revise correo no deseado). En el panel, *Piloto → Envíos de hoy* (o
 `GET /admin/piloto/envios`) debe mostrar 1 enviado. Si sale «omitido», el motivo dice por qué
-(`no_invitado` / `sin_consentimiento`). En Resend → *Emails* se ve la entrega.
+(`no_invitado` / `sin_consentimiento`). En el registro de envíos del panel se ve si salió; en SES → *Account dashboard*, los rebotes y las quejas.
 
 Desde ahí, invita y retira desde el panel (`piloto.invitar`) o con el comando. Retirar a alguien cierra sus
 sesiones y deja de enviarle correos.
@@ -142,7 +144,7 @@ sesiones y deja de enviarle correos.
 - **Pausa:** Railway → `clover-api` → *Remove deployment* (la base queda); Vercel → cada proyecto → *Pause*.
 - **Cierre definitivo:** avisar a los invitados; exportar lo que la ley obligue a conservar (pregunta al abogado
   cuánto tiempo y qué); copia cifrada final; borrar el servicio y la base en Railway, el balde en R2, revocar la
-  llave de Resend, quitar los testers de TestFlight y Play, borrar los registros DNS de `api`, `rifadores` y
+  identidad de SES, quitar los testers de TestFlight y Play, borrar los registros DNS de `api`, `rifadores` y
   `panel`.
 
 ## 10. Riesgos abiertos, sin adornos
@@ -150,7 +152,7 @@ sesiones y deja de enviarle correos.
 1. **Hoy no se puede desplegar:** faltan N1, N2 y N3 en el núcleo. Con el núcleo actual en internet, los códigos
    no salen por correo y el buzón los muestra a cualquiera.
 2. **El texto de autorización no es legal todavía.** Es un borrador rotulado «pendiente de abogado». Además los
-   datos quedan fuera de Colombia (Railway en EE. UU., R2, Resend): eso es transferencia internacional de datos y
+   datos quedan fuera de Colombia (Railway en EE. UU., R2, Amazon SES): eso es transferencia internacional de datos y
    el abogado debe decir qué hace falta.
 3. **No se probó nada contra los proveedores reales** (por regla de este encargo): Resend y S3 se probaron con
    dobles y con los vectores de firma oficiales de AWS; la imagen se construyó en local pero no corrió en Railway;
@@ -176,7 +178,7 @@ sesiones y deja de enviarle correos.
 | Contenedor de la API (Railway) | ECS en Fargate (o App Runner) detrás de un Application Load Balancer; imagen en ECR. La misma `backend/Dockerfile` |
 | PostgreSQL (Railway) | RDS for PostgreSQL 16, Multi-AZ, copias automáticas con recuperación a un punto en el tiempo |
 | Balde R2 | S3 (mismo código: cambiar `CLOVER_S3_ENDPOINT`, región y `CLOVER_S3_ESTILO_RUTA=false`), cifrado con KMS |
-| Resend | Puede seguir igual, o Amazon SES (requiere un adaptador nuevo, del mismo tamaño que el de Resend) |
+| Correo | Amazon SES, con el rol de la tarea (ya programado: `correo_ses.py`) |
 | Webs (Vercel) | Amplify Hosting, o contenedores `next start` en ECS detrás de CloudFront |
 | Variables secretas | Secrets Manager (o Parameter Store) inyectadas en la tarea de ECS |
 | Proxy y límite por IP | CloudFront/ALB + AWS WAF (límite compartido por IP); `CLOVER_PROXIES_CONFIABLES` = red de la VPC |

@@ -18,6 +18,7 @@ from app.core.errores import NoEncontrado
 from app.core.limites import limitar
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import requiere_permiso, solo_rifador
+from app.modulos.acceso.esquemas import CasoAsignado, PasarCaso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.esquemas import AprobacionSalida, RechazoAprobacion, SegundaAprobacion
@@ -28,6 +29,7 @@ from app.modulos.rifas.esquemas import (
     AccionTramiteSalida,
     DecisionEntrada,
     DesistimientoEntrada,
+    EnvioEntrada,
     EvidenciaEntrada,
     EvidenciaSalida,
     FilaTramite,
@@ -176,14 +178,7 @@ def agregar_evidencia(
 ) -> dict[str, Any]:
     rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
     ev = servicio.agregar_evidencia(db, rifa, cuerpo.tipo, cuerpo.archivo_ref, cuerpo.datos)
-    return {
-        "id": str(ev.id),
-        "tipo": ev.tipo,
-        "archivo_ref": ev.archivo_ref,
-        "datos": ev.datos,
-        "orden": ev.orden,
-        "creada_en": servicio.bogota(ev.creada_en),
-    }
+    return servicio.evidencia_salida(ev)
 
 
 @router.delete(
@@ -261,6 +256,20 @@ def pago_previo(
 
 
 @router.post(
+    "/rifador/rifas/{codigo}/envio",
+    response_model=RifaDetalle,
+    tags=RIFADOR,
+    summary="Enviar a revisión sin pago: rifa «Verificada por Clover» (R12)",
+)
+def envio(
+    codigo: str, cuerpo: EnvioEntrada, usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
+    servicio.enviar(db, rifa, cuerpo.confirma_veracidad, cuerpo.acepta_reglamento, usuario)
+    return _detalle(db, codigo)
+
+
+@router.post(
     "/rifador/rifas/{codigo}/reenvio",
     response_model=RifaDetalle,
     tags=RIFADOR,
@@ -276,7 +285,7 @@ def reenvio(codigo: str, usuario: Usuario = Depends(solo_rifador), db: Session =
     "/rifador/rifas/{codigo}/publicacion",
     response_model=RifaDetalle,
     tags=RIFADOR,
-    summary="Publicar la rifa autorizada: se abren las ventas (R13)",
+    summary="Publicar la rifa autorizada, o aprobada si es «verificada»: se abren las ventas (R13)",
 )
 def publicacion(
     codigo: str, usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
@@ -293,11 +302,20 @@ def publicacion(
     "/simulaciones",
     response_model=SimulacionSalida,
     tags=["Rifas · simulador"],
-    summary="Simulador de números y precio: regla del 40 %, pago previo y lo que te queda (R8)",
+    summary="Simulador de números y precio: regla del premio mínimo, pago previo y lo que te queda (R8)",
     dependencies=[Depends(limitar("simulaciones"))],
 )
 def simulacion(cuerpo: SimulacionEntrada, db: Session = Depends(obtener_db)) -> dict[str, Any]:
-    return servicio.simular(db, cuerpo.cantidad, cuerpo.precio, cuerpo.valor_premio, cuerpo.poliza)
+    return servicio.simular(
+        db,
+        cuerpo.cantidad,
+        cuerpo.precio,
+        cuerpo.valor_premio,
+        cuerpo.poliza,
+        cuerpo.nivel_garantias,
+        cuerpo.compra_minima,
+        cuerpo.quien_paga_gastos,
+    )
 
 
 # ---- Panel -----------------------------------------------------------------------------------------
@@ -317,11 +335,12 @@ def cola_panel(
     orden: Literal["riesgo_y_vencimiento", "recibido"] | None = Query(
         None, description="recibido (por omisión): las más viejas primero"
     ),
+    nivel: Literal["verificada", "cinco_garantias"] | None = Query(None, description="Nivel de garantías"),
     pag: Paginacion = Depends(paginacion),
     _: Usuario = Depends(_ver_rifas),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    return servicio.listar_panel(db, estado.value if estado else None, pag, q, loteria, riesgo, orden)
+    return servicio.listar_panel(db, estado.value if estado else None, pag, q, loteria, riesgo, orden, nivel)
 
 
 @router.get(
@@ -355,6 +374,38 @@ def detalle_panel(codigo: str, _: Usuario = Depends(_ver_rifas), db: Session = D
 
 
 @router.post(
+    "/admin/rifas/{codigo}/asignacion",
+    response_model=CasoAsignado,
+    tags=PANEL,
+    summary="Pasarle la revisión de la rifa a otra persona del equipo, con motivo (A4)",
+)
+def pasar_rifa(
+    codigo: str,
+    cuerpo: PasarCaso,
+    actor: Usuario = Depends(requiere_permiso("rifas.decidir")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return servicio.pasar(db, actor, "rifa", codigo, cuerpo.responsable, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+
+
+@router.post(
+    "/admin/tramites/{codigo}/asignacion",
+    response_model=CasoAsignado,
+    tags=PANEL,
+    summary="Pasarle la autorización de la rifa a otra persona del equipo, con motivo (A5)",
+)
+def pasar_tramite(
+    codigo: str,
+    cuerpo: PasarCaso,
+    actor: Usuario = Depends(requiere_permiso("autorizaciones.tramitar")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return servicio.pasar(
+        db, actor, "autorizacion", codigo, cuerpo.responsable, cuerpo.motivo_codigo, cuerpo.motivo_detalle
+    )
+
+
+@router.post(
     "/admin/rifas/{codigo}/decision",
     response_model=AccionPanelSalida,
     tags=PANEL,
@@ -376,6 +427,7 @@ def decision(
         motivo_codigo=cuerpo.motivo_codigo,
         motivo_detalle=cuerpo.motivo_detalle,
         motivos=cuerpo.motivos,
+        comprobaciones=[c.model_dump() for c in cuerpo.comprobaciones] if cuerpo.comprobaciones is not None else None,
     )
 
 
@@ -492,6 +544,13 @@ def respuesta_simulada(
     if not obtener_settings().permite_herramientas_de_ensayo:
         raise NoEncontrado()
     return tramites.simular_respuesta(db, codigo, admin, cuerpo.tipo, cuerpo.demora_dias, cuerpo.registrar)
+
+
+# ---- Premios y combos -------------------------------------------------------------------------------
+
+from app.modulos.rifas import rutas_premios  # noqa: E402
+
+router.include_router(rutas_premios.router)
 
 
 # ---- Catálogo público --------------------------------------------------------------------------------

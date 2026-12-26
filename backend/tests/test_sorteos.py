@@ -138,7 +138,7 @@ def test_cierre_anticipado_rechazado(cliente, db):
     assert r.status_code == 409
     error = r.json()["error"]
     assert error["codigo"] == "CIERRE_ANTICIPADO"
-    assert "a las 20:00" in error["mensaje"]
+    assert "a las 23:00" in error["mensaje"]
     assert error["detalles"]["cierre_ventas_en"].startswith(
         f"{rifa.cierre_ventas_en.astimezone(reloj.ZONA_NEGOCIO):%Y-%m-%d}"
     )
@@ -427,7 +427,7 @@ def test_ganador_vendido_y_los_demas_no_ganadores(cliente, db):
     assert r15["cierre"]["vendidos"] == 22 and r15["cierre"]["no_vendidos"] == 978
     assert r15["cierre"]["recaudo"] == 22 * 80_000
     assert r15["reporte_previo"]["radicado"].startswith("RAD-SIM-")
-    assert r15["ganador"] == {"numero": "0427", "nombre_publico": "Laura R."}
+    assert r15["ganador"] == {"numero": "0427", "nombre_publico": "Comprador"}  # sin alias
     assert "1000004821" not in r.text
     _, token_ajeno = crear_rifador(db)
     assert cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=cabeceras(token_ajeno)).status_code == 404
@@ -462,7 +462,10 @@ def test_ganador_no_vendido_y_segundo_intento(cliente, db):
     assert pub["ganador_nombre_publico"] is None
     assert pub["nuevo_sorteo"]["intento"] == 2 and pub["mensaje"].startswith("El número 427 no se vendió")
     r15 = cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=cabeceras(token_rifador)).json()
-    assert r15["estado_visible"] == "Ventas cerradas" and r15["ganador"] is None
+    assert r15["estado_visible"] == "Ganador no vendido" and r15["ganador"] is None
+    vivo = cliente.get(f"/rifas/{rifa.codigo}/sorteo-en-vivo").json()
+    assert vivo["loteria"]["intento"] == 2 and vivo["loteria"]["anterior"]["numero_ganador"] == "427"
+    assert vivo["rifa"]["fecha_sorteo"] == vivo["loteria"]["fecha"]
 
     # Intento 2: sale 1234 → gana el 0234, que sí se vendió.
     ir_a(segunda + timedelta(minutes=30))

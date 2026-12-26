@@ -61,11 +61,11 @@ const LISTO = `(() => {
 
 /** Mide el área y el contenido. Devuelve { menu, area, contenido, izq, der } en px. */
 const MEDIR = `(() => {
-  // Alta: el área es la columna de trabajo y el contenido su cuerpo (la barra de arriba, con «×», es cabecera).
-  const trabajo = document.querySelector('.w-entrada__trabajo');
-  const principal = trabajo ? (trabajo.querySelector('.w4-cuerpo, .w4-r1-blanco') ?? trabajo) : document.getElementById('contenido');
+  // Alta y crear no tienen menú: el área es la ventana y el contenido va centrado.
+  const trabajo = document.querySelector('.rw-pasos-raiz, .rw-entrada');
+  const principal = document.getElementById('contenido');
   if (!principal) return null;
-  const area = trabajo ?? principal.closest('.w-area') ?? principal;
+  const area = trabajo ?? principal.closest('.rw-sitio__cuerpo') ?? principal;
   const a = area.getBoundingClientRect();
   const MEDIOS = new Set(['IMG', 'SVG', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'CANVAS', 'VIDEO']);
   let izq = Infinity, der = -Infinity;
@@ -100,7 +100,7 @@ const MEDIR = `(() => {
     izq = Math.min(izq, ri); der = Math.max(der, rd);
   }
   if (!Number.isFinite(izq)) return null;
-  const menu = document.querySelector('.w-mesa.r-contraido, .w-mesa--enfoque') ? 'contraído' : trabajo ? 'sin menú' : 'abierto';
+  const menu = document.querySelector('.rw-lado.is-contraido') ? 'contraído' : trabajo ? 'sin menú' : 'abierto';
   return { menu, area: Math.round(a.width), contenido: Math.round(der - izq), izq: Math.round(izq - a.left), der: Math.round(a.right - der) };
 })()`;
 

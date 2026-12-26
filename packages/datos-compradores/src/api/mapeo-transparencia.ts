@@ -10,7 +10,8 @@
  * - `GET /verificador/{codigo}/sello` y `POST /verificador/pdf` → `verificacionSelloDe`;
  * - `GET /rifas/{codigo}/sorteo-en-vivo` (+ `GET /rifas/{codigo}/prueba-sorteo`) → `sorteoDe`, `paginaPublicaDe`.
  */
-import type { FechaISO, Id, Loteria } from '../tipos';
+import type { FechaISO, Id } from '../tipos';
+import { loteriaDe, textoNumero } from './mapeo';
 import type {
   ComprobacionSello,
   DatosBoletoSellado,
@@ -23,6 +24,7 @@ import type {
   PaginaPublicaSorteo,
   PasoMerkle,
   PasoTransparencia,
+  RecordatorioSorteo,
   RegistroPublico,
   ResultadoComprobacion,
   SelloBoleto,
@@ -147,13 +149,27 @@ function selloComun(
   });
 }
 
+/** «2026-12-26T20:00:26-05:00» o «24/12/2026 · 23:00» (hora de Colombia) → ISO; una hora suelta no alcanza. */
+function fechaDeHora(hora: string | undefined): string | undefined {
+  if (hora?.includes('T')) return hora;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) · (\d{2}:\d{2})$/.exec(hora ?? '');
+  return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:00-05:00` : undefined;
+}
+
+/** `GET|PUT|DELETE /rifas/{codigo}/recordatorio`. */
+export function recordatorioDe(x: unknown): RecordatorioSorteo {
+  const r = obj(x);
+  return limpio({ activo: r.activo === true, avisaEn: texto(r.avisa_en), texto: texto(r.texto) });
+}
+
 function pasoDe(x: unknown): PasoTransparencia {
   const p = obj(x);
-  const hecho = p.hecho === true || p.estado === 'hecho';
+  // El paso a paso de la prueba solo trae lo que ya pasó, sin `hecho` ni `estado`.
+  const hecho = p.hecho === true || p.estado === 'hecho' || (p.hecho === undefined && p.estado === undefined);
   return limpio({
     titulo: texto(p.titulo) ?? texto(p.paso) ?? '',
     estado: hecho ? ('hecho' as const) : p.estado === 'en_curso' ? ('en_curso' as const) : ('pendiente' as const),
-    en: texto(p.en) ?? (typeof p.hora === 'string' && p.hora.includes('T') ? p.hora : undefined),
+    en: texto(p.en) ?? fechaDeHora(texto(p.hora)),
     detalle: texto(p.detalle),
   });
 }
@@ -165,7 +181,8 @@ export function selloDe(json: unknown, boletoId: Id, base?: string): SelloBoleto
   const comun = selloComun(s, {
     boletoId: texto(r.boleto_id) ?? boletoId,
     rifaId: texto(r.rifa_codigo) ?? texto(r.rifa_id) ?? '',
-    numero: texto(r.numero_texto) ?? texto(r.numero) ?? '',
+    // Sin la rifa no se sabe cuántas cifras lleva: al menos 4, como los boletos.
+    numero: texto(r.numero_texto) ?? (numero(r.numero) !== undefined ? textoNumero(numero(r.numero) ?? 0, 4) : (texto(r.numero) ?? '')),
     codigo: texto(r.codigo) ?? '',
     base,
     enlacePrueba: `/boletos/${boletoId}/sello/prueba.ots`,
@@ -203,7 +220,7 @@ function diferenciaDe(x: unknown): DiferenciaSello {
 }
 
 function datosDe(n: Objeto, codigo: string): DatosBoletoSellado {
-  const loteria = texto(n.loteria) as Loteria | undefined;
+  const loteria = texto(n.loteria) ? loteriaDe(texto(n.loteria)) : undefined;
   return limpio({
     rifa: texto(n.rifa) ?? '',
     numero: texto(n.numero_texto) ?? texto(n.numero) ?? codigo,
@@ -373,7 +390,15 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
   });
 }
 
-function numeroAleatorioDe(res: Objeto, datos: Objeto, cifras: number): NumeroAleatorio | undefined {
+/** Lo que la API no trae se dice así: nunca un valor de relleno. */
+const SIN_DATO = 'No disponible';
+/** El servidor marca entre corchetes lo que todavía no tiene («[por definir]»). */
+const oSinDato = (x: unknown): string => {
+  const t = texto(x);
+  return t && !/^\[.*\]$/.test(t) ? t : SIN_DATO;
+};
+
+function numeroAleatorioDe(res: Objeto, datos: Objeto, cifras: number, pedidoEn?: string): NumeroAleatorio | undefined {
   const valor = texto(res.numero_aleatorio) ?? texto(datos.numero_aleatorio);
   if (!valor || !/^\d+$/.test(valor)) return undefined;
   const c = numero(res.cifras) ?? cifras;
@@ -381,11 +406,11 @@ function numeroAleatorioDe(res: Objeto, datos: Objeto, cifras: number): NumeroAl
     valor,
     ultimasCifras: texto(res.ultimas_cifras) ?? ultimasCifras(valor, c),
     cifras: c,
-    solicitadoEn: texto(datos.solicitud_en) ?? texto(res.solicitado_en) ?? '',
+    solicitadoEn: texto(datos.solicitud_en) ?? texto(res.solicitado_en) ?? pedidoEn ?? '',
     recibidoEn: texto(res.recibido_en) ?? texto(datos.fecha_hora) ?? '',
     fuente: limpio({
-      servicio: texto(datos.servicio) ?? 'Chainlink VRF',
-      red: texto(datos.red) ?? '[por definir]',
+      servicio: oSinDato(datos.servicio),
+      red: oSinDato(datos.red),
       transaccion: texto(res.transaccion) ?? texto(datos.transaccion),
       solicitud: texto(datos.solicitud),
       contrato: texto(datos.contrato),
@@ -400,15 +425,15 @@ function detallesDe(datos: Objeto, cifras: number, ganador: string | undefined):
   if (!texto(datos.transaccion) && !texto(datos.solicitud)) return undefined;
   const auditoria = obj(datos.auditoria);
   return {
-    contrato: texto(datos.contrato) ?? '[por definir]',
+    contrato: oSinDato(datos.contrato),
     solicitud: texto(datos.solicitud) ?? '',
     respuesta: texto(datos.transaccion) ?? '',
-    bloque: texto(datos.bloque) ?? '[n.º de bloque]',
-    confirmacionesPedidas: texto(datos.confirmaciones_pedidas) ?? '[n]',
+    bloque: oSinDato(datos.bloque),
+    confirmacionesPedidas: oSinDato(datos.confirmaciones_pedidas),
     huellaLista: texto(datos.lista_huella) ?? '',
-    red: texto(datos.red) ?? '[por definir]',
-    servicio: texto(datos.servicio) ?? 'Chainlink VRF',
-    auditoria: { firma: texto(auditoria.firma) ?? texto(datos.auditoria) ?? '[firma auditora]', fecha: texto(auditoria.fecha) ?? '' },
+    red: oSinDato(datos.red),
+    servicio: oSinDato(datos.servicio),
+    auditoria: { firma: oSinDato(auditoria.firma ?? datos.auditoria), fecha: texto(auditoria.fecha) ?? '' },
     pasos: [
       { titulo: 'Abre la respuesta en el explorador', detalle: 'Verás el número al azar y que el contrato aceptó su prueba.' },
       { titulo: `Toma las últimas ${cifras} cifras`, detalle: ganador ? `En decimal. Deben dar ${ganador}.` : 'En decimal.' },
@@ -439,7 +464,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
   const momento = tipo === 'loteria' ? (obj(r.loteria).numero_ganador ? 'resultado' : 'antes') : momentoDe(s.momento, estado);
   const codigo = texto(rifa.codigo) ?? '';
   const lv = obj(r.lista_vendidos);
-  const numeroAzar = tipo === 'numero_aleatorio' ? numeroAleatorioDe(res, datos, cifras) : undefined;
+  const numeroAzar = tipo === 'numero_aleatorio' ? numeroAleatorioDe(res, datos, cifras, fechaDeHora(texto(obj(lista(p.pasos).find((x) => /^Número pedido/.test(texto(obj(x).titulo) ?? ''))).hora))) : undefined;
   const ganador = texto(res.numero_ganador);
   const loteria = obj(r.loteria);
   const pasosRegla = lista(regla.pasos).map((x) => String(x));
@@ -458,7 +483,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
       fechaSorteo: texto(rifa.fecha_sorteo) ?? '',
       cierreVentas: texto(rifa.cierre_ventas) ?? '',
       cifras: Math.max(4, cifras),
-      loteria: texto(loteria.loteria) as Loteria | undefined,
+      loteria: texto(loteria.loteria) ? loteriaDe(texto(loteria.loteria)) : undefined,
     }),
     tipo,
     momento,
@@ -490,11 +515,11 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
     conLoteria:
       tipo === 'loteria'
         ? limpio({
-            loteria: (texto(loteria.loteria) ?? '') as Loteria,
+            loteria: loteriaDe(texto(loteria.loteria)),
             titulo: texto(regla.titulo) ?? '',
             explicacion: texto(regla.explicacion) ?? '',
             cifras,
-            enlaceResultados: { texto: 'Resultados de la lotería', url: texto(loteria.resultado) ?? '' },
+            enlaceResultados: { texto: 'Resultados de la lotería', url: texto(loteria.resultados_url) ?? '' },
             despues: [
               { dato: 'Número ganador', valor: 'Lo registra el rifador apenas sale' },
               { dato: 'Enlace al resultado', valor: 'La página oficial de la lotería' },
@@ -537,7 +562,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
       ),
     transmision: tipo === 'numero_aleatorio' ? transmisionDe(r.transmision, texto(r.enlace)) : undefined,
     detallesTecnicos: Object.keys(datos).length > 0 ? detallesDe(datos, cifras, ganador) : undefined,
-    tusBoletos: lista(r.tus_boletos).map((x) => String(x)),
+    tusBoletos: lista(r.tus_boletos).map((x) => textoNumero(Number(x), Math.max(4, String((numero(rifa.boletos) ?? 1) - 1).length))),
     falla: texto(s.falla),
     reprogramacion:
       estado === 'sin_vender'

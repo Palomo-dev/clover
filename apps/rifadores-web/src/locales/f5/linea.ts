@@ -1,104 +1,110 @@
 /**
- * Línea de tiempo de R13 a partir de `rifa.linea` (los hitos del repositorio), con los nombres y
- * notas de los pasos de la app (rifa/f5.md, R13). `corte` es el índice del hito que se ve «Ahora».
+ * «Cómo va» de la revisión a partir de los hitos de la rifa (`rifa.linea`). Los pasos del operador (Radicada,
+ * Autorizada) salen solo si la rifa va por ese camino; si no, la aprueba Clover.
  */
-import type { EstadoRifa, HitoRevision } from '@clover/datos-rifadores';
+import { formatearFecha, formatearHora, type HitoRevision, type Rifa } from '@clover/datos-rifadores';
 
-export type TipoPaso = 'hecho' | 'actual' | 'pendiente' | 'desvio';
+/** En qué va la rifa. */
+export type VistaRevision = 'en-revision' | 'observaciones' | 'corregida' | 'radicada' | 'autorizada' | 'en-venta' | 'cerrada';
+
+const VISTAS: readonly VistaRevision[] = ['en-revision', 'observaciones', 'corregida', 'radicada', 'autorizada', 'en-venta'];
 
 export interface PasoLinea {
   titulo: string;
-  tipo: TipoPaso;
-  fecha?: string;
-  nota?: string;
-  /** Estado de la rifa que representa el paso (para el chip y el detalle). */
-  estado: EstadoRifa | 'Corregida' | 'Enviada';
+  tipo: 'hecho' | 'actual' | 'observacion' | 'pendiente';
+  detalles: string[];
+  /** El paso trae la resolución del operador. */
+  resolucion?: boolean;
 }
 
-const ESTADOS_REVISION: readonly EstadoRifa[] = ['En revisión', 'Con observaciones', 'Radicada', 'Autorizada'];
+const esCorreccion = (h: HitoRevision, i: number) => i > 0 && h.estado === 'En revisión';
 
-export function estaEnRevision(e: EstadoRifa): boolean {
-  return ESTADOS_REVISION.includes(e);
+/** La vista que pide la variante (`?estado=`) o la del estado real de la rifa. */
+export function vistaDe(rifa: Rifa, variante = ''): VistaRevision {
+  if (variante === 'aprobada') return 'autorizada';
+  const pedida = VISTAS.find((v) => v === variante);
+  if (pedida) return pedida;
+  switch (rifa.estado) {
+    case 'Borrador':
+    case 'En revisión':
+      return rifa.linea.some(esCorreccion) ? 'corregida' : 'en-revision';
+    case 'Con observaciones':
+      return 'observaciones';
+    case 'Radicada':
+      return 'radicada';
+    case 'Autorizada':
+    case 'Aprobada':
+      return 'autorizada';
+    case 'Rechazada':
+    case 'Cancelada':
+      return 'cerrada';
+    default:
+      return 'en-venta';
+  }
 }
 
-/** Índice del hito que corresponde a la variante pedida (`?estado=`) o al estado real. */
-export function corteDe(linea: readonly HitoRevision[], estadoRifa: EstadoRifa, variante: string): number {
-  const buscar = (e: EstadoRifa) => linea.findIndex((h) => h.estado === e);
-  if (variante === 'autorizada') {
-    const i = buscar('Autorizada');
-    if (i >= 0) return i;
-  }
-  if (variante === 'observaciones' || variante === 'con-observaciones') {
-    const i = buscar('Con observaciones');
-    if (i >= 0) return i;
-  }
-  if (estaEnRevision(estadoRifa)) return linea.length - 1;
-  // Rifa ya en venta (RF-00142): la mesa principal es «Con observaciones», dibujada con sus hitos.
-  const obs = buscar('Con observaciones');
-  return obs >= 0 ? obs : linea.length - 1;
-}
+export function construirLinea(rifa: Rifa, vista: VistaRevision): PasoLinea[] {
+  const { linea } = rifa;
+  const fecha = (f: (h: HitoRevision, i: number) => boolean): string | undefined => {
+    const h = linea.find(f);
+    return h ? formatearFecha(h.fecha) : undefined;
+  };
+  const enviada = fecha((_, i) => i === 0) ?? formatearFecha(rifa.enviada ?? rifa.creada);
+  const obs = linea.find((h) => h.estado === 'Con observaciones');
+  const observada = obs ? formatearFecha(obs.fecha) : enviada;
+  const corregida = fecha(esCorreccion) ?? observada;
+  const radicada = fecha((h) => h.estado === 'Radicada');
+  const autorizada = fecha((h) => h.estado === 'Autorizada' || h.estado === 'Aprobada');
+  const enVenta = fecha((h) => h.estado === 'En venta');
+  // A-01: el cierre lo da la rifa; aquí no se calcula.
+  const hasta = rifa.cierreVentas ? `, hasta el ${formatearFecha(rifa.cierreVentas)} a las ${formatearHora(rifa.cierreVentas)}` : '';
 
-/** Hitos que cuentan hasta el corte: si hubo una corrección, se salta lo que quedó en medio. */
-function efectivos(linea: readonly HitoRevision[], corte: number): HitoRevision[] {
-  const hasta = linea.slice(0, corte + 1);
-  let corr = -1;
-  hasta.forEach((h, i) => {
-    if (i > 0 && h.estado === 'En revisión') corr = i;
-  });
-  if (corr > 0) {
-    let obs = -1;
-    hasta.slice(0, corr).forEach((h, i) => {
-      if (h.estado === 'Con observaciones') obs = i;
-    });
-    if (obs >= 0) return [...hasta.slice(0, obs + 1), ...hasta.slice(corr)];
-  }
-  return hasta;
-}
+  const pasos: PasoLinea[] = [{ titulo: 'Enviada', tipo: 'hecho', detalles: [enviada] }];
+  const aprobada: PasoLinea = { titulo: 'Aprobada por Clover', tipo: 'pendiente', detalles: [] };
+  const venta: PasoLinea = { titulo: 'En venta', tipo: 'pendiente', detalles: [] };
 
-export function construirLinea(linea: readonly HitoRevision[], corte: number, cierreVentas?: string): PasoLinea[] {
-  const seq = efectivos(linea, corte);
-  const primero = seq[0];
-  if (!primero) return [];
-  const pasos: PasoLinea[] = [{ titulo: 'Enviada', tipo: 'hecho', fecha: primero.fecha, estado: 'Enviada' }];
-  const ultimo = seq.length - 1;
-  if (ultimo === 0) pasos.push({ titulo: 'En revisión', tipo: 'actual', estado: 'En revisión' });
-  for (let i = 1; i <= ultimo; i++) {
-    const h = seq[i];
-    if (!h) continue;
-    const esActual = i === ultimo;
-    switch (h.estado) {
-      case 'Con observaciones':
-        if (esActual) {
-          pasos.push({ titulo: 'En revisión', tipo: 'hecho', fecha: seq[i - 1]?.fecha ?? h.fecha, estado: 'En revisión' });
-          pasos.push({ titulo: 'Con observaciones', tipo: 'actual', fecha: h.fecha, estado: 'Con observaciones' });
-        } else {
-          pasos.push({ titulo: 'Con observaciones', tipo: 'desvio', fecha: h.fecha, nota: h.nota ?? 'Pedimos la factura legible.', estado: 'Con observaciones' });
-        }
-        break;
-      case 'En revisión':
-        pasos.push({ titulo: 'Corregida', tipo: 'hecho', fecha: h.fecha, nota: 'Subiste la factura de nuevo.', estado: 'Corregida' });
-        if (esActual) pasos.push({ titulo: 'En revisión', tipo: 'actual', estado: 'En revisión' });
-        break;
-      case 'Radicada':
-        pasos.push({ titulo: 'Radicada ante el operador', tipo: esActual ? 'actual' : 'hecho', fecha: h.fecha, estado: 'Radicada' });
-        break;
-      default:
-        pasos.push({ titulo: h.estado, tipo: esActual ? 'actual' : 'hecho', fecha: h.fecha, estado: h.estado });
-    }
+  if (vista === 'cerrada') {
+    const fin = linea.find((h) => h.estado === rifa.estado);
+    return [...pasos, { titulo: rifa.estado === 'Cancelada' ? 'Cancelada' : 'No aprobada', tipo: 'observacion', detalles: [...(fin ? [formatearFecha(fin.fecha)] : []), ...(fin?.nota ? [fin.nota] : [])] }];
   }
-  const actual = pasos.find((p) => p.tipo === 'actual');
-  const primeraVez = actual?.estado === 'En revisión' && !pasos.some((p) => p.estado === 'Corregida');
-  const pendientes: [string, EstadoRifa, string | undefined][] = [
-    ['Radicada ante el operador', 'Radicada', primeraVez ? 'Clover presenta tu rifa al operador para que la autorice.' : undefined],
-    ['Autorizada', 'Autorizada', primeraVez ? 'Recibes el número de resolución.' : undefined],
-    [
-      'En venta',
-      'En venta',
-      primeraVez && cierreVentas ? `Desde que la publiques hasta el ${cierreVentas}.` : actual?.estado === 'Autorizada' ? 'Desde que la publiques.' : undefined,
-    ],
-  ];
-  for (const [titulo, estado, nota] of pendientes) {
-    if (!pasos.some((p) => p.titulo === titulo)) pasos.push({ titulo, tipo: 'pendiente', estado, ...(nota ? { nota } : {}) });
-  }
+  if (vista === 'en-revision')
+    return [
+      ...pasos,
+      { titulo: 'En revisión', tipo: 'actual', detalles: [`Desde el ${enviada}`] },
+      { ...aprobada, detalles: ['Cuando la aprobemos, la publicas'] },
+      { ...venta, detalles: [`Cuando la publiques${hasta}`] },
+    ];
+  if (vista === 'observaciones')
+    return [
+      ...pasos,
+      { titulo: 'En revisión', tipo: 'hecho', detalles: [enviada] },
+      { titulo: 'Con observaciones', tipo: 'observacion', detalles: [observada, 'Corrige lo que te pedimos para seguir'] },
+      aprobada,
+      venta,
+    ];
+
+  if (obs) pasos.push({ titulo: 'Con observaciones', tipo: 'hecho', detalles: [`Resuelta el ${corregida}`, ...(obs.nota ? [obs.nota] : [])] });
+  if (vista === 'corregida') return [...pasos, { titulo: 'Corregida', tipo: 'actual', detalles: [corregida, 'La estamos revisando otra vez'] }, aprobada, venta];
+
+  const conOperador = vista === 'radicada' || !!rifa.autorizacion;
+  pasos.push({ titulo: 'En revisión', tipo: 'hecho', detalles: [`Terminó el ${(conOperador ? radicada : autorizada) ?? corregida}`] });
+  if (vista === 'radicada')
+    return [
+      ...pasos,
+      { titulo: 'Presentada ante el operador', tipo: 'actual', detalles: [radicada ? `Desde el ${radicada}` : 'Esperamos su respuesta'] },
+      { titulo: 'Autorizada', tipo: 'pendiente', detalles: ['Recibes el número de autorización'] },
+      venta,
+    ];
+  if (conOperador)
+    pasos.push(
+      { titulo: 'Presentada ante el operador', tipo: 'hecho', detalles: radicada ? [radicada] : [] },
+      { titulo: 'Autorizada', tipo: 'hecho', detalles: [[autorizada, rifa.autorizacion].filter(Boolean).join(' · ')], resolucion: true },
+    );
+  else pasos.push({ titulo: 'Aprobada por Clover', tipo: 'hecho', detalles: autorizada ? [autorizada] : [] });
+  pasos.push(
+    vista === 'en-venta'
+      ? { titulo: 'En venta', tipo: 'actual', detalles: [...(enVenta ? [enVenta] : []), 'Tu rifa está publicada y vendiendo'] }
+      : { titulo: 'En venta', tipo: 'actual', detalles: [`Cuando la publiques${hasta}`] },
+  );
   return pasos;
 }

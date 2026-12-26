@@ -1,0 +1,122 @@
+/* Formularios 2026: campo, entrada, código, casilla, opción, interruptor y carga de archivos. */
+
+/* Campo ------------------------------------------------------------------ */
+.cl-campo{display:flex;flex-direction:column;gap:var(--cl-espacio-2);min-width:0}
+.cl-campo__etiqueta{font-family:var(--cl-familia-texto);font-size:.9375rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto)}
+@media (min-width:1024px){.cl-campo__etiqueta{font-size:.875rem}}
+.cl-campo__opcional{color:var(--cl-texto-terciario);font-weight:400}
+.cl-campo__ayuda{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500;color:var(--cl-texto-terciario)}
+.cl-campo__error{display:flex;align-items:flex-start;gap:6px;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500;color:var(--cl-alerta-texto)}
+.cl-campo__error .cl-icono{width:16px;height:16px;margin-top:.125rem}
+
+/* Entrada, área de texto y selector --------------------------------------- */
+.cl-entrada{display:flex;align-items:center;gap:10px;min-height:var(--cl-campo-alto);padding:0 var(--cl-espacio-4);
+  border:1px solid var(--cl-borde-campo);border-radius:var(--cl-radio-chica);background:var(--cl-lienzo);color:var(--cl-texto);
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva),box-shadow var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-entrada:focus-within{border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+/* 16 px exactos o más: con menos, iOS acerca la página al enfocar. */
+.cl-entrada input,.cl-entrada select,.cl-entrada textarea{flex:1;min-width:0;height:calc(var(--cl-campo-alto) - 2px);border:0;outline:0;padding:0;background:transparent;font-size:max(1rem,16px);color:inherit}
+.cl-entrada textarea{height:auto;min-height:96px;padding:13px 0;resize:vertical;line-height:1.5rem}
+.cl-entrada input::placeholder,.cl-entrada textarea::placeholder{color:var(--cl-texto-terciario);opacity:1}
+.cl-entrada input[type="search"]{appearance:none}
+.cl-entrada select{appearance:none;cursor:pointer}
+.cl-entrada select option{background:#fff;color:#000}
+.cl-entrada .cl-icono{color:var(--cl-texto-terciario)}
+.cl-entrada__prefijo,.cl-entrada__sufijo{font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1;font-weight:600;color:var(--cl-texto-terciario)}
+/* Montos, cédula y códigos: familia de marca, con las cifras tabulares de la raíz. */
+.cl-entrada--mono input{font-family:var(--cl-familia-marca);font-weight:600}
+/* Buscar: siempre píldora, en todas las apps. Es la única entrada redonda. */
+.cl-entrada--buscar,.cl-entrada:has(> input[type="search"]){min-height:var(--cl-control-alto);border-color:transparent;border-radius:var(--cl-radio-pildora);padding-inline:16px 6px;box-shadow:0 0 0 1px var(--cl-borde)}
+.cl-entrada--buscar input,.cl-entrada input[type="search"]{height:calc(var(--cl-control-alto) - 2px);font-weight:500}
+.cl-entrada--buscar:focus-within,.cl-entrada:has(> input[type="search"]):focus-within{border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+.cl-entrada input[type="search"]::-webkit-search-cancel-button{display:none}
+.cl-buscador{display:flex;align-items:center;gap:var(--cl-espacio-2);min-width:0}
+.cl-buscador > .cl-entrada{flex:1;min-width:0}
+.cl-buscador__borrar{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--cl-texto-terciario);cursor:pointer}
+.cl-buscador__filtros{position:relative;flex:none}
+.cl-buscador__filtros .cl-btn-icono{width:var(--cl-control-alto);height:var(--cl-control-alto)}
+.cl-buscador__cuenta{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border:2px solid var(--cl-pagina);border-radius:999px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);
+  font-family:var(--cl-familia-marca);font-size:.6875rem;line-height:16px;font-weight:800;text-align:center;pointer-events:none}
+.cl-campo.is-error .cl-entrada{border-color:var(--cl-alerta);box-shadow:inset 0 0 0 1px var(--cl-alerta)}
+.cl-entrada:has([aria-invalid="true"]){border-color:var(--cl-alerta);box-shadow:inset 0 0 0 1px var(--cl-alerta)}
+/* Con error y foco a la vez, el borde sigue diciendo el error y el foco va por fuera. */
+.cl-campo.is-error .cl-entrada:focus-within{outline:2px solid var(--cl-foco);outline-offset:2px}
+.cl-entrada:has([aria-invalid="true"]):focus-within{outline:2px solid var(--cl-foco);outline-offset:2px}
+.cl-campo.is-deshabilitado .cl-campo__etiqueta{color:var(--cl-texto-deshabilitado)}
+.cl-campo.is-deshabilitado .cl-entrada{background:var(--cl-superficie-hundida);border-color:transparent;color:var(--cl-texto-deshabilitado)}
+.cl-campo.is-deshabilitado .cl-entrada :disabled{cursor:not-allowed;opacity:1}
+
+/* Código de verificación -------------------------------------------------- */
+.cl-codigo{display:grid;grid-template-columns:repeat(6,1fr);gap:var(--cl-espacio-2)}
+.cl-codigo input{width:100%;min-width:0;height:60px;padding:0;text-align:center;border:1px solid var(--cl-borde-campo);border-radius:var(--cl-esquina-celda);
+  background:var(--cl-lienzo);color:var(--cl-texto);font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1;font-weight:800}
+.cl-codigo input:focus{outline:0;border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+.cl-codigo input[aria-invalid="true"]{border-color:var(--cl-alerta);box-shadow:inset 0 0 0 1px var(--cl-alerta)}
+.cl-codigo input[aria-invalid="true"]:focus{outline:2px solid var(--cl-foco);outline-offset:2px}
+.cl-codigo input:disabled{background:var(--cl-superficie);color:var(--cl-texto-deshabilitado);opacity:1;cursor:not-allowed}
+
+/* Casilla y opción -------------------------------------------------------- */
+.cl-casilla{display:flex;align-items:flex-start;gap:var(--cl-espacio-3);min-height:48px;padding-block:12px;cursor:pointer}
+.cl-casilla input{appearance:none;flex:none;width:24px;height:24px;margin:0;border:2px solid var(--cl-borde-campo);border-radius:8px 0 8px 8px;background:var(--cl-lienzo);
+  display:grid;place-items:center;cursor:pointer;transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-casilla input[type="radio"]{border-radius:50%}
+.cl-casilla input:checked{background:var(--cl-accion);border-color:var(--cl-accion)}
+.cl-casilla input[type="checkbox"]:checked::after{content:"";width:12px;height:7px;border:solid var(--cl-protagonista);border-width:0 0 3px 3px;border-radius:1px;transform:translateY(-2px) rotate(-45deg)}
+.cl-casilla input[type="radio"]:checked::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--cl-sobre-accion)}
+.cl-casilla.is-error input{border-color:var(--cl-alerta);border-width:2px}
+.cl-casilla__texto{flex:1;min-width:0;font-size:var(--cl-tipografia-escala-cuerpo-size);line-height:var(--cl-tipografia-escala-cuerpo-line)}
+.cl-casilla__texto .cl-campo__error{margin-top:var(--cl-espacio-1)}
+.cl-casilla__texto .cl-campo__ayuda{display:block}
+.cl-casilla.is-deshabilitado{cursor:not-allowed;color:var(--cl-texto-deshabilitado)}
+.cl-casilla.is-deshabilitado input{cursor:not-allowed;opacity:.5}
+/* Opción de un grupo: tarjeta chica; la elegida, Menta con borde Pino (y su radio marcado). */
+.cl-opcion{padding:14px var(--cl-espacio-4);border:1px solid var(--cl-borde);border-radius:var(--cl-esquina-chica);background:var(--cl-lienzo);
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva),transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-opcion:not(.is-deshabilitado):active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-opcion .cl-casilla__texto{font-weight:600}
+.cl-opcion.is-elegida{background:var(--cl-energia);border-color:var(--cl-sobre-energia);box-shadow:inset 0 0 0 1px var(--cl-sobre-energia);color:var(--cl-sobre-energia)}
+.cl-opcion.is-elegida .cl-campo__ayuda{color:inherit}
+.cl-opcion.is-elegida input:checked{background:#000;border-color:#000}
+.cl-opcion.is-elegida input:checked::after{background:#fff}
+.cl-opcion.is-error:not(.is-elegida){border-color:var(--cl-alerta)}
+
+/* Interruptor: el activo lo dicen el color, el lugar de la perilla y el chulo. */
+.cl-interruptor-fila{min-height:48px}
+.cl-interruptor-fila > label{flex:1;min-width:0;padding-block:12px;cursor:pointer}
+.cl-interruptor{appearance:none;flex:none;position:relative;width:52px;height:32px;margin:0;border-radius:var(--cl-radio-pildora);background:var(--cl-borde-campo);cursor:pointer;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-interruptor::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-interruptor::before{content:"";position:absolute;z-index:1;top:11px;left:30px;width:12px;height:7px;border:solid #000;border-width:0 0 2px 2px;transform:rotate(-45deg);opacity:0;
+  transition:opacity var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-interruptor:checked{background:var(--cl-protagonista)}
+.cl-interruptor:checked::after{transform:translateX(20px)}
+.cl-interruptor:checked::before{opacity:1}
+.cl-interruptor:disabled{cursor:not-allowed;opacity:.5}
+.cl-interruptor-fila:has(:disabled) > label{cursor:not-allowed;color:var(--cl-texto-deshabilitado)}
+
+/* Carga de archivos (cédula, factura, póliza) ----------------------------- */
+.cl-carga{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-2);min-height:136px;padding:var(--cl-espacio-5) var(--cl-espacio-4);
+  border:1.5px dashed color-mix(in srgb,var(--cl-texto-secundario) 24%,transparent);border-radius:var(--cl-esquina-tarjeta);background:var(--cl-lienzo);text-align:center;color:var(--cl-texto-terciario)}
+.cl-carga .cl-icono-caja{margin-bottom:var(--cl-espacio-1)}
+.cl-carga strong{color:var(--cl-texto);font-weight:600}
+.cl-carga .cl-btn--secundario{margin-top:var(--cl-espacio-2)}
+.cl-carga[aria-busy="true"]{cursor:progress}
+.cl-carga .cl-campo__error{justify-content:center}
+.cl-archivo{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3);border-radius:var(--cl-esquina-chica);background:var(--cl-lienzo);box-shadow:0 0 0 1px var(--cl-borde)}
+.cl-archivo__nombre{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Losa de un interés: su dibujo, su nombre y la marca. Elegida, a Verde Trébol pleno. */
+.cl-interes{display:flex;flex-direction:column;justify-content:space-between;gap:4px;width:100%;min-height:100px;padding:12px 12px 12px 14px;border:0;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-lienzo);color:#000;box-shadow:var(--cl-elevacion-tarjeta);text-align:left;cursor:pointer}
+.cl-interes[aria-checked="true"]{background:var(--cl-protagonista)}
+.cl-interes__arriba{display:flex;align-items:flex-start;justify-content:space-between;width:100%}
+.cl-interes__marca{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid #C4CFC9}
+.cl-interes[aria-checked="true"] .cl-interes__marca{border:0;background:#000;color:#fff}
+.cl-interes__nombre{font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.2;font-weight:700;letter-spacing:-.02em}
+
+/* Alto contraste del sistema: las sombras y los fondos desaparecen, así que manda el borde. */
+@media (forced-colors:active){
+  .cl-entrada:focus-within,.cl-codigo input:focus{outline:2px solid Highlight;outline-offset:2px}
+  .cl-casilla input:checked,.cl-interruptor,.cl-interruptor::after{border:1px solid ButtonText}
+  .cl-casilla input[type="radio"]:checked::after{border:5px solid Highlight}
+  .cl-opcion.is-elegida,.cl-interes[aria-checked="true"]{outline:2px solid Highlight}
+}

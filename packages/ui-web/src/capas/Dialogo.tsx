@@ -12,7 +12,7 @@ export interface DialogoProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
   titulo: string;
   descripcion?: string;
   children?: ReactNode;
-  /** Botones al pie (cl-grupo-botones). La acción principal primero. */
+  /** Botones al pie, a todo el ancho (cl-grupo-botones). La acción principal primero. */
   acciones?: ReactNode;
   /** Muestra el botón de cerrar arriba a la derecha. Por defecto sí. */
   conCerrar?: boolean;
@@ -23,7 +23,7 @@ export interface DialogoProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
 }
 
 /**
- * Diálogo modal centrado (cl-velo + tarjeta con esquina ganadora, role=dialog).
+ * Diálogo modal centrado (cl-velo + tarjeta de radio 28, role=dialog).
  * Atrapa el foco, cierra con Escape y devuelve el foco a quien lo abrió.
  */
 export function Dialogo({
@@ -61,7 +61,7 @@ export function Dialogo({
         {...resto}
       >
         <div className="cl-dialogo__cabeza">
-          <h2 className="cl-h3" id={`${base}titulo`}>
+          <h2 className="cl-h2" id={`${base}titulo`}>
             {titulo}
           </h2>
           {conCerrar && <BotonIcono icono="cerrar" etiqueta="Cerrar" onClick={alCerrar} />}

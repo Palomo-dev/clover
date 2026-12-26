@@ -10,16 +10,10 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   formatearCantidad,
-  formatearFecha,
-  formatearHora,
-  formatearPesos,
   loteria,
-  textoAyudaSorteo,
   type Conversacion,
-  type InstanteISO,
   type ReglasRifa,
   type Rifa,
-  type TamanoRifa,
 } from '@clover/datos-rifadores';
 import { Icono } from '@/locales/icono';
 
@@ -30,62 +24,9 @@ export function useRifaId(): string {
   return decodeURIComponent(Array.isArray(id) ? (id[0] ?? '') : (id ?? ''));
 }
 
-/** «Mis rifas / Moto Yamaha MT-03 2027». */
-export function migasRifa(rifa?: Rifa | null): string {
-  return rifa ? `Mis rifas / ${rifa.titulo}` : 'Mis rifas';
-}
-
-/** Título de la cabecera con su etiqueta de estado al lado (va dentro del `<h1>` del marco). */
-export function TituloConEtiqueta({ titulo, etiqueta }: { titulo: ReactNode; etiqueta?: ReactNode }) {
-  return (
-    <span className="w6-titulo r6-titulo">
-      <span className="r6-titulo__texto">{titulo}</span>
-      {etiqueta}
-    </span>
-  );
-}
-
-export function EtiquetaContorno({ children }: { children: ReactNode }) {
-  return <span className="cl-etiqueta w6-contorno">{children}</span>;
-}
-
 /** Con qué se sortea: la lotería de la rifa o, si la rifa es con número aleatorio (TR1), «Número aleatorio en vivo». */
 export function nombreSorteo(rifa: Rifa): string {
   return rifa.tipoSorteo === 'aleatorio' ? 'Número aleatorio en vivo' : loteria(rifa.loteria).nombre;
-}
-
-/** Franja de datos legales bajo la cabecera (rweb/f6.md, convenciones). */
-export function FranjaLegal({ rifa, extra }: { rifa: Rifa; extra?: ReactNode }) {
-  return (
-    <div className="w6-franja r6-franja" role="group" aria-label="Datos legales de la rifa">
-      <Icono nombre="fecha" tamano={16} />
-      <span>
-        Sorteo <span className="w6-mono">{formatearFecha(rifa.fechaSorteo)} · {rifa.horaSorteo}</span>
-      </span>
-      <i aria-hidden="true">·</i>
-      <span>{nombreSorteo(rifa)}</span>
-      <i aria-hidden="true">·</i>
-      <span>
-        Boleto <span className="w6-mono">{formatearPesos(rifa.precio)}</span>
-      </span>
-      <i aria-hidden="true">·</i>
-      <span>
-        <span className="w6-mono">{formatearCantidad(rifa.boletos)}</span> boletos
-      </span>
-      {rifa.autorizacion ? (
-        <>
-          <i aria-hidden="true">·</i>
-          <span className="w6-mono">{rifa.autorizacion}</span>
-        </>
-      ) : null}
-      {extra ? (
-        <>
-          <i aria-hidden="true">·</i>
-          {extra}
-        </>
-      ) : null}
-    </div>
-  );
 }
 
 export type EstadoPaso = 'hecho' | 'actual' | 'pendiente';
@@ -107,29 +48,6 @@ export function Paso({ estado, n, titulo, fecha, texto, envuelto }: { estado: Es
       </span>
       {envuelto ? <div>{cuerpo}</div> : cuerpo}
     </li>
-  );
-}
-
-/** Bloque fijo «Cómo se elige al ganador» (R15). */
-export function ComoSeElige({ rifa, tamano, compacto }: { rifa: Rifa; tamano: TamanoRifa; compacto?: boolean }) {
-  const ayuda = textoAyudaSorteo(tamano, rifa.loteria, formatearFecha(rifa.fechaSorteo));
-  const fecha = formatearFecha(rifa.fechaSorteo);
-  const [antes, despues] = ayuda.split(fecha);
-  return (
-    <section className="w6-bloque-ayuda" aria-label="Cómo se elige al ganador" style={compacto ? { padding: '16px 20px' } : undefined}>
-      <span className="cl-icono-caja">
-        <Icono nombre="sorteo" />
-      </span>
-      <div className="w-pila-2">
-        <p style={{ fontWeight: 600 }}>Cómo se elige al ganador</p>
-        <p className="w6-pie" style={{ color: 'var(--cl-texto)' }}>
-          {antes}
-          <span className="w6-mono">{fecha}</span>
-          {despues}
-        </p>
-        <p className="w6-pie">Si el número ganador no se vendió, el sorteo se reprograma con el operador y Clover te avisa la nueva fecha.</p>
-      </div>
-    </section>
   );
 }
 
@@ -192,23 +110,6 @@ export function razonCierre(reglas: ReglasRifa): string {
     return `${formatearCantidad(n)} ${n === 1 ? 'hora' : 'horas'} antes del sorteo`;
   }
   return '';
-}
-
-/**
- * «Las ventas cierran el 14/01/2027 a las 23:00, el día hábil anterior al sorteo. Después ya no se puede comprar.»
- * La fecha y la hora se leen del instante que da la rifa (`rifa.cierreVentas`); si no viene, solo se dice la regla.
- */
-export function TextoCierre({ cierre, reglas }: { cierre?: InstanteISO; reglas: ReglasRifa }) {
-  const razon = razonCierre(reglas);
-  if (!cierre) {
-    return <>{razon ? `Las ventas cierran ${razon}.` : 'Las ventas cierran antes del sorteo.'} Después ya no se puede comprar.</>;
-  }
-  return (
-    <>
-      Las ventas cierran el <span className="w6-mono">{formatearFecha(cierre)}</span> a las <span className="w6-mono">{formatearHora(cierre)}</span>
-      {razon ? `, ${razon}` : ''}. Después ya no se puede comprar.
-    </>
-  );
 }
 
 // ---------------------------------------------------------------- plazos (A-02, A-19)

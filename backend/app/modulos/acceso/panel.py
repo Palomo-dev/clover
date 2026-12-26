@@ -141,7 +141,7 @@ def ingresar_con_contrasena(db: Session, usuario: str, contrasena: str) -> dict[
         raise _error_credenciales(restantes)
 
     u.intentos_fallidos = 0
-    canal, destino = (Canal.CORREO, u.correo) if u.correo else (Canal.CELULAR, u.celular)
+    canal, destino = (Canal.CORREO, u.correo) if u.correo else (Canal.CELULAR, u.celular_confirmado)
     if not destino:
         db.rollback()
         raise ErrorClover(
@@ -215,10 +215,11 @@ def confirmar_segundo_factor(db: Session, intento_id: str, codigo: str) -> tuple
                 "Hiciste demasiados intentos. Vuelve a escribir tu usuario y tu contraseña.",
                 429,
             )
-        plural = "intento" if restantes == 1 else "intentos"
         raise ErrorClover(
             "CODIGO_INCORRECTO",
-            f"El código no es correcto. Te quedan {restantes} {plural}.",
+            f"El código no es correcto. Te quedan {restantes} intentos."
+            if restantes > 1
+            else "El código no es correcto. Te queda 1 intento.",
             400,
             detalles={"intentos_restantes": restantes},
         )

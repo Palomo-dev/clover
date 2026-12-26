@@ -24,13 +24,13 @@ export function Insignia() {
   return (
     <Seccion
       titulo="Insignia de verificado"
-      detalle="Sello ondulado en Verde Trébol con el chulo en tinta, a dos colores fijos. Reemplaza al escudo del manual (decisión del usuario del 01/12/2026). A 16 usa una variante afinada."
+      detalle="Sello ondulado en Verde Trébol con el chulo en negro, a dos colores fijos. Reemplaza al escudo del manual (decisión del usuario del 01/12/2026). A 16 usa una variante afinada."
     >
-      <Estado nombre="Sobre papel">
+      <Estado nombre="Sobre blanco">
         <Tamanos />
       </Estado>
-      <Estado nombre="Sobre gris 100">
-        <View style={{ padding: espacio[4], backgroundColor: temas.claro.superficie2 }}>
+      <Estado nombre="Sobre superficie hundida">
+        <View style={{ padding: espacio[4], backgroundColor: temas.claro.superficieHundida }}>
           <Tamanos />
         </View>
       </Estado>
@@ -60,7 +60,7 @@ export function Insignia() {
           items={[
             { clave: "rifador", titulo: "Rifador verificado", detalle: "Motos del Valle S.A.S. · identidad y RUT" },
             { clave: "premio", titulo: "Premio verificado", detalle: "Factura a su nombre · nuevo" },
-            { clave: "autorizacion", titulo: "Autorización", detalle: "Res. 0000 de 2026" },
+            { clave: "autorizacion", titulo: "Autorización", detalle: "Res. 1234 de 2026" },
           ]}
         />
       </Estado>

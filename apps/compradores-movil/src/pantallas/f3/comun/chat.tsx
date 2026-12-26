@@ -1,105 +1,61 @@
 /**
- * Piezas de conversación (C25, C26, C28, C30, C31): burbuja, dato oculto, aviso de bloqueo,
- * separador de fecha, mensaje de sistema y barra de escritura pegada al teclado.
+ * Piezas de conversación (C25, C26, C28, C30, C31) sobre las burbujas compartidas: burbuja que se mantiene presionada,
+ * mensaje de sistema, aviso de dato oculto y el marco con la caja de escribir flotando sobre el hilo.
  */
 import { fecha, trozos } from "@clover/datos-compradores";
+import { AvisoBloqueo, Burbuja as BurbujaBase, DatoOculto, DiaChat, Redactar, Vidrio } from "@clover/ui-movil";
 import { useState, type ReactNode } from "react";
-import { Platform, Pressable, TextInput, View } from "react-native";
-import { Boton, BotonIcono, Icono, Texto, useTema } from "@/locales";
-import { color, espacio, estilosTexto, fuente, margen, radio } from "@/tema";
+import { KeyboardAvoidingView, Platform, Pressable, View, type LayoutChangeEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Boton, Texto } from "@/locales";
+import { espacio, margen } from "@/tema";
 
-/** Texto con «teléfono oculto» y «enlace de pago oculto» en mono sobre Gris 200 (sin corchetes). */
-export function TextoConOcultos({ texto, propio }: { texto: string; propio?: boolean }) {
-  const partes = trozos(texto);
-  return (
-    <Texto style={{ color: propio ? color.papel : color.tinta }}>
-      {partes.map((p, i) =>
-        p.oculto ? (
-          <Texto key={i} nivel="datoPie" style={{ backgroundColor: color.neutro[200], color: color.tinta, fontFamily: fuente.mono }}>
-            {` ${p.texto} `}
-          </Texto>
-        ) : (
-          p.texto
-        ),
-      )}
-    </Texto>
-  );
-}
+/** El texto con «teléfono oculto» y «enlace de pago oculto» en su lugar. */
+const conOcultos = (texto: string) => trozos(texto).map((p, i) => (p.oculto ? <DatoOculto key={i}>{p.texto}</DatoOculto> : p.texto));
 
-/** Burbuja: propias en Tinta a la derecha; de otros en Gris 100 a la izquierda. */
+/** Burbuja: las tuyas en Trébol a la derecha; las demás, blancas a la izquierda. */
 export function Burbuja({
   propia,
+  autor,
   children,
   hora,
   pie,
-  conBorde,
-  ancho = "80%",
   onLongPress,
   etiqueta,
 }: {
   propia?: boolean;
+  /** Quién escribe, en los grupos. */
+  autor?: string;
   children: ReactNode;
+  /** «10:38 · Visto». */
   hora?: string;
   pie?: ReactNode;
-  conBorde?: boolean;
-  ancho?: `${number}%`;
   onLongPress?: () => void;
   etiqueta?: string;
 }) {
-  const tema = useTema();
-  const fondo = propia ? color.tinta : conBorde ? tema.fondo : color.neutro[100];
   return (
-    <View style={{ alignItems: propia ? "flex-end" : "flex-start", gap: 4 }}>
+    <View style={{ alignItems: propia ? "flex-end" : "flex-start", gap: 6 }}>
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
         accessibilityRole={onLongPress ? "button" : undefined}
         accessibilityLabel={etiqueta}
         accessibilityHint={onLongPress ? "Mantén presionado para ver opciones" : undefined}
-        style={{
-          maxWidth: ancho,
-          backgroundColor: fondo,
-          borderWidth: conBorde ? 1 : 0,
-          borderColor: color.neutro[200],
-          paddingHorizontal: espacio[4],
-          paddingVertical: espacio[3],
-          gap: 4,
-          borderRadius: 16,
-          borderTopRightRadius: propia ? 0 : 16,
-          borderTopLeftRadius: propia ? 16 : 0,
-        }}
+        style={{ maxWidth: "82%" }}
       >
-        {typeof children === "string" ? <TextoConOcultos texto={children} propio={propia} /> : children}
-        {hora ? (
-          <Texto nivel="datoPie" alineacion="right" style={{ color: propia ? color.neutro[300] : color.neutro[600] }}>
-            {hora}
-          </Texto>
-        ) : null}
+        <BurbujaBase tipo={propia ? "propia" : "ajena"} hora={hora} autor={autor} style={{ maxWidth: "100%" }}>
+          {typeof children === "string" ? conOcultos(children) : children}
+        </BurbujaBase>
       </Pressable>
       {pie}
     </View>
   );
 }
 
-/** Aviso de bloqueo en chat: fila Gris 50, candado, primera oración en negrita, acciones opcionales. */
-export function AvisoBloqueoChat({ texto, acciones }: { texto: string; acciones?: ReactNode }) {
+/** Aviso sobre un mensaje que no se envió o que se va a cambiar: la primera frase en negrita. */
+export function AvisoBloqueoChat({ texto }: { texto: string }) {
   const i = texto.indexOf(". ");
-  const primera = i > 0 ? texto.slice(0, i + 1) : texto;
-  const resto = i > 0 ? texto.slice(i + 1) : "";
-  return (
-    <View accessibilityLiveRegion="polite" style={{ backgroundColor: color.neutro[50], borderWidth: 1, borderColor: color.neutro[200], borderRadius: 8, padding: espacio[3], gap: espacio[2] }}>
-      <View style={{ flexDirection: "row", gap: espacio[2] }}>
-        <View style={{ paddingTop: 2 }}>
-          <Icono nombre="candado" tamano={16} />
-        </View>
-        <Texto style={{ flex: 1 }}>
-          <Texto nivel="cuerpoFuerte">{primera}</Texto>
-          {resto}
-        </Texto>
-      </View>
-      {acciones ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2], marginLeft: espacio[5] }}>{acciones}</View> : null}
-    </View>
-  );
+  return <AvisoBloqueo titulo={i > 0 ? texto.slice(0, i + 1) : undefined}>{i > 0 ? texto.slice(i + 2) : texto}</AvisoBloqueo>;
 }
 
 /** «Hoy · 30/11/2026» o la fecha si no es de hoy. */
@@ -109,18 +65,12 @@ export function textoSeparador(iso: string, hoy: Date = new Date()): string {
 }
 
 export function SeparadorFecha({ texto }: { texto: string }) {
-  return (
-    <View style={{ alignItems: "center", paddingVertical: espacio[2] }}>
-      <Texto nivel="datoPie" tono="2">
-        {texto}
-      </Texto>
-    </View>
-  );
+  return <DiaChat>{texto}</DiaChat>;
 }
 
 export function MensajeSistema({ texto }: { texto: string }) {
   return (
-    <View style={{ alignItems: "center", paddingHorizontal: espacio[5] }} accessible accessibilityLabel={texto}>
+    <View style={{ alignItems: "center", paddingHorizontal: espacio[5], paddingVertical: espacio[1] }} accessible accessibilityLabel={texto}>
       <Texto nivel="pie" tono="2" alineacion="center">
         {texto}
       </Texto>
@@ -128,15 +78,28 @@ export function MensajeSistema({ texto }: { texto: string }) {
   );
 }
 
-/** Barra de escritura: más (adjuntar) · campo que crece hasta 5 líneas · enviar (Tinta; inactivo sin texto). */
+/** El hilo pasa por detrás de lo que flota abajo; `hueco` es lo que debe dejar libre. */
+export function MarcoHilo({ children, pie }: { children: (hueco: number) => ReactNode; pie: ReactNode }) {
+  const [alto, setAlto] = useState(80);
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+        {children(alto + espacio[2])}
+        <View pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => setAlto(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          {pie}
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Caja de escribir, con lo que vaya encima (sugerencias, avisos) y una línea debajo. */
 export function BarraEscritura({
   valor,
   onCambio,
   onEnviar,
   marcador,
   onAdjuntar,
-  deshabilitado,
-  pensando,
   onDetener,
   arriba,
   abajo,
@@ -146,65 +109,53 @@ export function BarraEscritura({
   onEnviar: () => void;
   marcador: string;
   onAdjuntar?: () => void;
-  deshabilitado?: boolean;
-  pensando?: boolean;
+  /** Con esta función, en vez de enviar aparece «Detener». */
   onDetener?: () => void;
   arriba?: ReactNode;
-  abajo?: ReactNode;
+  abajo?: string;
 }) {
-  const tema = useTema();
-  const [alto, setAlto] = useState(24);
-  const hayTexto = valor.trim().length > 0;
+  const { bottom } = useSafeAreaInsets();
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: tema.linea, backgroundColor: tema.fondo }}>
+    <>
       {arriba}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[1], paddingHorizontal: espacio[1], paddingVertical: espacio[2] }}>
-        {onAdjuntar ? <BotonIcono icono="mas" etiqueta="Adjuntar" onPress={onAdjuntar} deshabilitado={deshabilitado} /> : <View style={{ width: espacio[3] }} />}
-        <View style={{ flex: 1, minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: tema.lineaControl, borderRadius: radio.pildora, paddingHorizontal: espacio[4], backgroundColor: deshabilitado ? tema.superficie : tema.fondo }}>
-          <TextInput
-            value={valor}
-            onChangeText={onCambio}
-            editable={!deshabilitado}
-            placeholder={marcador}
-            placeholderTextColor={tema.texto2}
-            accessibilityLabel={marcador}
-            multiline
-            numberOfLines={1}
-            onContentSizeChange={(e) => setAlto(Math.min(5 * 24, Math.max(24, e.nativeEvent.contentSize.height)))}
-            style={[estilosTexto.cuerpo, { color: tema.texto, paddingVertical: Platform.OS === "web" ? 12 : 10, height: Platform.OS === "web" ? undefined : Math.max(24, alto) + 20, maxHeight: 5 * 24 + 20 }]}
-          />
-        </View>
-        {pensando ? (
-          <BotonIcono icono="pausa" etiqueta="Detener" variante="tinta" onPress={onDetener} />
-        ) : (
-          <BotonIcono icono="enviar" etiqueta="Enviar" variante={hayTexto && !deshabilitado ? "tinta" : "relleno"} deshabilitado={!hayTexto || deshabilitado} onPress={onEnviar} />
-        )}
-      </View>
-      {abajo}
-    </View>
+      <Redactar
+        valor={valor}
+        alCambiar={onCambio}
+        alEnviar={onEnviar}
+        marcador={marcador}
+        alAdjuntar={onAdjuntar}
+        alDetener={onDetener}
+        style={{ marginBottom: abajo ? espacio[1] : Math.max(bottom, espacio[3]) }}
+      />
+      {abajo ? (
+        <Texto nivel="pie" tono="2" alineacion="center" style={{ paddingHorizontal: margen, paddingBottom: Math.max(bottom, espacio[2]) }}>
+          {abajo}
+        </Texto>
+      ) : null}
+    </>
   );
 }
 
-/** Barra reemplazada (bloqueado, fuera del grupo…). */
+/** En lugar de la caja de escribir, cuando ya no se puede (bloqueo, fuera del grupo…). */
 export function BarraReemplazada({ texto, accion }: { texto: string; accion?: { texto: string; onPress: () => void } }) {
-  const tema = useTema();
+  const { bottom } = useSafeAreaInsets();
   return (
-    <View accessibilityLiveRegion="polite" style={{ borderTopWidth: 1, borderTopColor: tema.linea, paddingHorizontal: margen, paddingVertical: espacio[3], gap: espacio[1], alignItems: "center" }}>
-      <Texto tono="2" alineacion="center">
-        {texto}
-      </Texto>
-      {accion ? (
-        <Boton variante="texto" onPress={accion.onPress}>
-          {accion.texto}
-        </Boton>
-      ) : null}
+    <View accessibilityLiveRegion="polite">
+      <Vidrio forma="bandeja" style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: Math.max(bottom, espacio[4]), gap: espacio[3] }}>
+        <Texto alineacion="center">{texto}</Texto>
+        {accion ? (
+          <Boton bloque variante="secundario" onPress={accion.onPress}>
+            {accion.texto}
+          </Boton>
+        ) : null}
+      </Vidrio>
     </View>
   );
 }
 
 /**
  * Copia al portapapeles. En web usa el del navegador; en el teléfono hace falta `expo-clipboard`,
- * que no está en las dependencias de la app (ver informe). Devuelve si se pudo.
+ * que no está en las dependencias de la app. Devuelve si se pudo.
  */
 export async function copiarTexto(texto: string): Promise<boolean> {
   const nav = (globalThis as { navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } } }).navigator;

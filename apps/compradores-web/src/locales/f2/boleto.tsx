@@ -1,179 +1,177 @@
 'use client';
 
 /**
- * Boleto digital (pág. 23 del manual): cuerpo negro con la cuadrícula 2 × 2 y talón con número, QR y código.
- * Vertical en la vista previa de C9 y en celular; horizontal en C10 (escritorio).
+ * El boleto de C10: la pieza `Boleto` de ui-web, horizontal desde 768 y vertical en celular, con el estado del sello
+ * público en el talón; y «Guardar la imagen», que lo dibuja en un lienzo.
  */
-import type { ReactNode } from 'react';
-import { fecha, hora, pesos, type Boleto, type Rifa } from '@clover/datos-compradores';
-import { Firma, Icono, TEXTO_RESPONSABLE } from '@/locales';
-import { ensayo } from '@/datos/proveedor';
-import { codigoVisible } from '@/locales/f1/boleto';
-import { Qr } from './piezas';
+import { fecha, nombreLoteria, nivelDe, pesos, type Boleto as DatosBoleto, type EstadoSello, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { Boleto, TEXTO_NIVEL, type EstadoBoleto as EstadoPieza } from '@clover/ui-web';
+import { Icono } from '@/locales';
 
-export function BoletoGrande({
+const ESTADO: Record<DatosBoleto['estado'], EstadoPieza> = {
+  en_venta: 'vigente',
+  sorteo_pendiente: 'por-confirmar',
+  ganador: 'ganador',
+  no_ganador: 'no-ganador',
+};
+
+const SELLO: Record<EstadoSello, string> = { sellado: 'Sellado', sellando: 'En camino', demorado: 'Demorado' };
+
+type RifaBoleto = Pick<Rifa, 'nombre' | 'fechaSorteo' | 'loteria' | 'garantias' | 'nivel'>;
+type BoletoDatos = Pick<DatosBoleto, 'numero' | 'titular' | 'valor' | 'codigo' | 'codigoCorto' | 'estado'>;
+
+export function BoletoTalon({
   boleto,
   rifa,
-  horizontal,
-  alAmpliarQr,
-  talon,
+  rifador,
+  sello,
+  alAbrirQr,
+  alCopiar,
 }: {
-  boleto: Pick<Boleto, 'numero' | 'titular' | 'valor' | 'codigo' | 'codigoCorto' | 'estado'>;
-  rifa: Pick<Rifa, 'nombre' | 'fechaSorteo' | 'loteria'>;
-  horizontal?: boolean;
-  /** Clic en el QR: lo amplía en un diálogo (C10). */
-  alAmpliarQr?: () => void;
-  /** Línea extra al pie del talón: el estado del sello público (TC1). */
-  talon?: ReactNode;
+  boleto: BoletoDatos;
+  rifa: RifaBoleto;
+  rifador: Pick<Rifador, 'nombre'>;
+  /** Cómo va el sello público, si el boleto lo tiene. */
+  sello?: EstadoSello | null;
+  alAbrirQr: () => void;
+  alCopiar: () => void;
 }) {
-  const qr = <Qr etiqueta={`Código QR del boleto ${boleto.numero}`} />;
+  const codigo = boleto.codigoCorto ?? boleto.codigo;
+  const lineaSello = sello && (
+    <span className="cw-boleto-2026__sello">
+      <Icono nombre={sello === 'sellado' ? 'check' : 'reloj'} tam={16} />
+      Sello público · {SELLO[sello]}
+    </span>
+  );
+  const comun = {
+    numero: boleto.numero,
+    rifa: rifa.nombre,
+    rifador: rifador.nombre,
+    sorteo: fecha(rifa.fechaSorteo),
+    valor: pesos(boleto.valor),
+    titular: boleto.titular,
+    loteria: rifa.loteria,
+    nivel: nivelDe(rifa),
+    estado: ESTADO[boleto.estado],
+    alAbrirQr,
+  };
   return (
-    <article
-      className={`cl-boleto${horizontal ? ' cl-boleto--horizontal cw-f2-boleto-h' : ''}`}
-      aria-label={`Boleto ${boleto.numero} de la rifa ${rifa.nombre}`}
-    >
-      <div className="cl-boleto__cuerpo">
-        <div className="cl-boleto__cabeza">
-          <Firma negativo />
-          <span className="cl-boleto__rotulo">Boleto digital</span>
-        </div>
-        <h2 className="cl-boleto__rifa">{rifa.nombre}</h2>
-        <dl className="cl-boleto__datos">
-          <div>
-            <dt>Sorteo</dt>
-            <dd>
-              {fecha(rifa.fechaSorteo)} · {hora(rifa.fechaSorteo)}
-            </dd>
-          </div>
-          <div>
-            <dt>Lotería</dt>
-            <dd>{rifa.loteria}</dd>
-          </div>
-          <div>
-            <dt>Valor</dt>
-            <dd>{pesos(boleto.valor)}</dd>
-          </div>
-          <div>
-            <dt>Titular</dt>
-            <dd>{boleto.titular}</dd>
-          </div>
-        </dl>
-        <p className="cl-boleto__legal">{TEXTO_RESPONSABLE}</p>
+    <>
+      <div className="cw-solo-escritorio">
+        <Boleto
+          {...comun}
+          orientacion="horizontal"
+          className="cw-boleto-2026"
+          acciones={
+            <p className="cw-boleto-2026__codigo">
+              <small>Código verificable</small>
+              <b>{codigo}</b>
+              {lineaSello}
+            </p>
+          }
+        />
       </div>
-      <div className="cl-boleto__talon">
-        {boleto.estado === 'ganador' && (
-          <span className="cl-etiqueta cl-etiqueta--ganador">
-            <Icono nombre="ganador" />
-            Ganador
-          </span>
-        )}
-        <span className="cl-boleto__rotulo" style={{ color: 'var(--cl-color-neutro-600)' }}>
-          Número
-        </span>
-        <span className="cl-boleto__numero">{boleto.numero}</span>
-        {alAmpliarQr ? (
-          <button className="cw-f2-qr-boton" type="button" aria-label={`Ampliar el código QR del boleto ${boleto.numero}`} onClick={alAmpliarQr}>
-            {qr}
-          </button>
-        ) : (
-          qr
-        )}
-        <span className="cl-boleto__verificacion">
-          <Icono nombre="verificado" tam={16} />
-          Código de verificación
-        </span>
-        {/* El talón lleva el código corto; en ensayo, con «ENSAYO-» delante (comp/f1, banda de ensayo). */}
-        <span className="cl-boleto__codigo">{codigoVisible(boleto.codigoCorto ?? boleto.codigo, ensayo)}</span>
-        {talon}
+      <div className="cw-solo-celular">
+        <Boleto {...comun} className="cw-boleto-2026" codigo={codigo} alCopiar={alCopiar} {...(lineaSello ? { acciones: lineaSello } : {})} />
       </div>
-    </article>
+    </>
   );
 }
 
-/** Silueta del boleto mientras carga (cuerpo gris 900, talón gris 100). */
-export function SiluetaBoleto({ horizontal }: { horizontal?: boolean }) {
-  return (
-    <div className={`cw-f2-silueta${horizontal ? ' cw-f2-silueta--h' : ''}`} aria-hidden="true">
-      <div className="cw-f2-silueta__cuerpo" />
-      <div className="cw-f2-silueta__talon" />
-    </div>
-  );
-}
-
-/**
- * «Guardar imagen» (adaptado): dibuja el boleto horizontal en un lienzo y lo descarga como PNG.
- * Todo pasa en el navegador.
- */
-export async function descargarBoleto(
-  boleto: Pick<Boleto, 'numero' | 'titular' | 'valor' | 'codigo' | 'codigoCorto'>,
-  rifa: Pick<Rifa, 'nombre' | 'fechaSorteo' | 'loteria'>,
-): Promise<void> {
+/** «Guardar la imagen»: dibuja el boleto horizontal en un lienzo y lo descarga como PNG. Todo pasa en el navegador. */
+export async function descargarBoleto(boleto: BoletoDatos, rifa: RifaBoleto, rifador: Pick<Rifador, 'nombre'>): Promise<void> {
   const e = 2;
-  const ancho = 680;
-  const alto = 300;
-  const talon = 196;
+  const [ancho, alto, talon] = [840, 320, 232];
+  const cuerpo = ancho - talon;
   const lienzo = document.createElement('canvas');
   lienzo.width = ancho * e;
   lienzo.height = alto * e;
   const c = lienzo.getContext('2d');
   if (!c) return;
   c.scale(e, e);
-  const sans = 'Geist, system-ui, sans-serif';
-  const mono = '"Geist Mono", ui-monospace, monospace';
-  c.fillStyle = '#FFFFFF';
-  c.fillRect(0, 0, ancho, alto);
-  c.fillStyle = '#000000';
+  // Los colores y la letra salen de los tokens de la página.
+  const estilo = getComputedStyle(document.querySelector('.cl-app') ?? document.documentElement);
+  const token = (n: string) => estilo.getPropertyValue(n).trim();
+  const letra = token('--cl-familia-marca') || 'sans-serif';
+  const texto = estilo.fontFamily || 'sans-serif';
+  await document.fonts?.ready;
+  const gano = boleto.estado === 'ganador';
+  const apagado = boleto.estado === 'no_ganador';
+  const trebol = token('--cl-protagonista');
+  const pino = token('--cl-autoridad');
+  const tinta = gano ? 'white' : 'black';
+
+  c.fillStyle = gano ? 'black' : apagado ? token('--cl-superficie-hundida') : trebol;
   c.beginPath();
-  c.roundRect(0, 0, ancho - talon, alto, [16, 0, 0, 16]);
+  c.roundRect(0, 0, cuerpo, alto, [32, 0, 0, 32]);
   c.fill();
-  c.fillStyle = 'rgba(255,255,255,.64)';
-  c.font = `500 12px ${mono}`;
-  c.fillText('BOLETO DIGITAL', 24, 36);
-  c.fillStyle = '#FFFFFF';
-  c.font = `600 24px ${sans}`;
-  c.fillText(rifa.nombre, 24, 84);
-  const datos: [string, string][] = [
-    ['SORTEO', `${fecha(rifa.fechaSorteo)} · ${hora(rifa.fechaSorteo)}`],
-    ['LOTERÍA', rifa.loteria],
-    ['VALOR', pesos(boleto.valor)],
-    ['TITULAR', boleto.titular],
-  ];
-  datos.forEach(([r, v], i) => {
-    const x = 24 + (i % 2) * 220;
-    const y = 128 + Math.floor(i / 2) * 52;
-    c.fillStyle = 'rgba(255,255,255,.64)';
-    c.font = `500 12px ${mono}`;
-    c.fillText(r, x, y);
-    c.fillStyle = '#FFFFFF';
-    c.font = `500 14px ${mono}`;
-    c.fillText(v, x, y + 20);
-  });
-  c.fillStyle = 'rgba(255,255,255,.64)';
-  c.font = `500 12px ${mono}`;
-  c.fillText(TEXTO_RESPONSABLE, 24, alto - 24);
-  const x0 = ancho - talon;
-  const centro = x0 + talon / 2;
+  c.fillStyle = 'white';
+  c.beginPath();
+  c.roundRect(cuerpo, 0, talon, alto, [0, 0, 32, 0]);
+  c.fill();
+  // Las muescas quedan transparentes, para que se fundan con cualquier fondo.
+  c.globalCompositeOperation = 'destination-out';
+  for (const y of [0, alto]) {
+    c.beginPath();
+    c.arc(cuerpo, y, 12, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+
+  const pastilla = (t: string, x: number, fondo: string, color: string) => {
+    c.font = `700 13px ${texto}`;
+    const w = c.measureText(t).width + 24;
+    c.fillStyle = fondo;
+    c.beginPath();
+    c.roundRect(x, 24, w, 28, 14);
+    c.fill();
+    c.fillStyle = color;
+    c.fillText(t, x + 12, 43);
+    return x + w + 8;
+  };
+  const estado = { en_venta: 'Pagado', sorteo_pendiente: 'Por confirmar', ganador: 'Ganador', no_ganador: 'Sorteado' }[boleto.estado];
+  const sigue = pastilla(estado, 28, gano ? trebol : 'black', gano ? 'black' : 'white');
+  if (!apagado) pastilla(TEXTO_NIVEL[nivelDe(rifa)], sigue, token('--cl-energia'), pino);
+
+  c.fillStyle = gano ? trebol : apagado ? token('--cl-texto-terciario') : 'black';
+  c.font = `800 ${Math.min(148, (cuerpo - 56) / (boleto.numero.length * 0.6))}px ${letra}`;
+  c.letterSpacing = '-7px';
+  c.fillText(boleto.numero, 22, 178);
+  c.letterSpacing = '0px';
+  c.fillStyle = tinta;
+  c.font = `800 26px ${letra}`;
+  c.fillText(rifa.nombre, 28, 222, cuerpo - 56);
+  c.fillStyle = gano ? 'white' : pino;
+  c.font = `600 14px ${texto}`;
+  c.fillText(rifador.nombre, 28, 244, cuerpo - 56);
+  c.globalAlpha = 0.2;
+  c.fillRect(28, 262, cuerpo - 56, 1);
+  c.globalAlpha = 1;
+  c.fillText(nombreLoteria(rifa.loteria), 28, 290);
+  c.textAlign = 'right';
+  c.fillText(fecha(rifa.fechaSorteo), cuerpo - 28, 290);
+
+  const centro = cuerpo + talon / 2;
   c.textAlign = 'center';
-  c.fillStyle = '#525252';
-  c.fillText('NÚMERO', centro, 36);
-  c.fillStyle = '#000000';
-  c.font = `500 32px ${mono}`;
-  c.fillText(boleto.numero, centro, 72);
   await new Promise<void>((listo) => {
     const img = new Image();
     img.onload = () => {
-      c.drawImage(img, centro - 56, 88, 112, 112);
+      c.drawImage(img, centro - 64, 48, 128, 128);
       listo();
     };
     img.onerror = () => listo();
     img.src = '/qr-marcador.svg';
   });
-  c.fillStyle = '#00804A';
-  c.font = `500 10px ${mono}`;
-  c.fillText('CÓDIGO DE VERIFICACIÓN', centro, 226);
-  c.fillStyle = '#000000';
-  c.font = `500 14px ${mono}`;
-  c.fillText(codigoVisible(boleto.codigoCorto ?? boleto.codigo, ensayo), centro, 250);
+  c.fillStyle = pino;
+  c.font = `600 12px ${texto}`;
+  c.fillText('Código verificable', centro, 210);
+  c.fillStyle = 'black';
+  c.font = `800 18px ${letra}`;
+  c.fillText(boleto.codigoCorto ?? boleto.codigo, centro, 234, talon - 24);
+  c.fillStyle = pino;
+  c.font = `600 12px ${texto}`;
+  c.fillText('+18 · Juega con responsabilidad', centro, 268, talon - 24);
+
   const enlace = document.createElement('a');
   enlace.download = `boleto-${boleto.numero}.png`;
   enlace.href = lienzo.toDataURL('image/png');

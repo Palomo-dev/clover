@@ -14,7 +14,7 @@ export const RIFA = {
   loteria: "Lotería de Medellín",
   sorteo: "15/01/2027 23:00",
   fecha: "15/01/2027",
-  resolucion: "Res. 0000 de 2026",
+  resolucion: "Res. 1234 de 2026",
   rifador: "Motos del Valle S.A.S.",
   compradora: "Laura Restrepo",
   usuario: "laura.r",
@@ -23,7 +23,7 @@ export const RIFA = {
 
 export function Seccion({ titulo, detalle, children }: { titulo: string; detalle?: string; children: ReactNode }) {
   return (
-    <View style={{ gap: espacio[5], paddingVertical: espacio[6], borderTopWidth: 1, borderTopColor: temas.claro.linea }}>
+    <View style={{ gap: espacio[5], paddingVertical: espacio[6], borderTopWidth: 1, borderTopColor: temas.claro.borde }}>
       <View style={{ gap: espacio[1] }}>
         <Texto nivel="h2">{titulo}</Texto>
         {detalle ? <Texto tono="secundario">{detalle}</Texto> : null}

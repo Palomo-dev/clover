@@ -1,5 +1,5 @@
 /**
- * «Desde» y «Hasta» en DD/MM/AAAA, Mono y con ícono de fecha (A10 y A12).
+ * «Desde» y «Hasta» en DD/MM/AAAA con su ícono (A10 y A12).
  * Sin estado: sirve en los filtros (servidor) y en los diálogos de exportar (cliente).
  */
 import { Icono } from "@/locales/Icono";
@@ -18,7 +18,7 @@ export function CamposFechas({
   idError?: string;
 }) {
   return (
-    <div className="px-comparar">
+    <div className="pn-rejilla-2">
       {(
         [
           ["desde", "Desde", desde],
@@ -26,9 +26,8 @@ export function CamposFechas({
         ] as const
       ).map(([nombre, texto, valor]) => (
         <label key={nombre} className={`cl-campo${idError ? " is-error" : ""}`} htmlFor={`${idBase}-${nombre}`}>
-          <span className="cl-campo__ayuda">{texto}</span>
-          <span className="cl-entrada cl-entrada--mono">
-            <Icono nombre="fecha" />
+          <span className="cl-campo__etiqueta">{texto}</span>
+          <span className="cl-entrada">
             <input
               id={`${idBase}-${nombre}`}
               name={nombre}
@@ -39,6 +38,7 @@ export function CamposFechas({
               aria-invalid={idError ? true : undefined}
               aria-describedby={idError}
             />
+            <Icono nombre="fecha" />
           </span>
         </label>
       ))}

@@ -1,5 +1,5 @@
-# Imagen del backend de Clover (FastAPI). Estándar y portable: sirve igual en Railway, AWS ECS/App Runner o
-# cualquier servicio de contenedores. Guía: infra/LEEME.md y docs/PILOTO.md.
+# Imagen del backend de Clover (FastAPI). Estándar y portable: sirve igual en AWS ECS o en
+# cualquier servicio de contenedores (amd64 y arm64). Guía: infra/aws/LEEME.md.
 #
 #   docker build -t clover-backend backend/
 #   docker run --env-file infra/env/backend.env -p 8000:8000 clover-backend
@@ -15,10 +15,10 @@ ENV PIP_NO_CACHE_DIR=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /build
-COPY requirements.txt .
+COPY requirements.lock .
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
- && /opt/venv/bin/pip install -r requirements.txt
+ && /opt/venv/bin/pip install -r requirements.lock
 
 # ---- Etapa 2: ejecución (mínima, sin compiladores, usuario sin privilegios) -----------------------------------
 FROM python:3.12-slim-bookworm AS ejecucion

@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import limites, migraciones, modulos, reloj
+from app.core.analisis import SIMULADO
 from app.core.config import obtener_settings
 from app.core.db import configurar_motor, nueva_sesion
 from app.core.semilla_catalogo import sembrar_todo
@@ -45,6 +46,8 @@ TABLAS_CATALOGO = {
     "festivos",
     "municipios",
     "municipios_limites",
+    "paises",
+    "textos_legales",
 }
 
 
@@ -70,6 +73,24 @@ def _base_de_pruebas() -> Iterator[None]:
         # Una base de pruebas vieja pudo quedar con el catálogo vacío; sin la matriz de permisos todo daría 403.
         sembrar_todo(db)
     yield
+
+
+def _nivel_de_la_plataforma(nivel: str) -> None:
+    with nueva_sesion() as db:
+        db.execute(
+            text("UPDATE parametros SET valor = CAST(:v AS jsonb) WHERE clave = 'nivel_garantias_defecto'"),
+            {"v": f'"{nivel}"'},
+        )
+        db.commit()
+
+
+def _identidad_encendida() -> None:
+    with nueva_sesion() as db:
+        for clave, valor in (("rev_identidad_modo", '"encendida"'), ("rev_identidad_empresas_persona", "false")):
+            db.execute(
+                text("UPDATE parametros SET valor = CAST(:v AS jsonb) WHERE clave = :c"), {"c": clave, "v": valor}
+            )
+        db.commit()
 
 
 def _vaciar() -> None:
@@ -106,8 +127,17 @@ def _vaciar() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _limpio() -> Iterator[None]:
+def _limpio(request: pytest.FixtureRequest) -> Iterator[None]:
     _vaciar()
+    # La plataforma arranca en «verificada» (nivel_garantias_defecto). Las pruebas escritas para el camino con operador
+    # corren con «cinco_garantias»; las del primer nivel piden el de fábrica con `@pytest.mark.nivel("verificada")`.
+    marca = request.node.get_closest_marker("nivel")
+    _nivel_de_la_plataforma(marca.args[0] if marca else "cinco_garantias")
+    # Las cuatro áreas nacen en observación (todo lo ve una persona). Casi todas las pruebas arman rifadores ya
+    # aprobados por el proveedor simulado; las de la revisión piden lo de fábrica con la marca `revision_de_fabrica`.
+    if not request.node.get_closest_marker("revision_de_fabrica"):
+        _identidad_encendida()
+    SIMULADO.reiniciar()
     reloj.fijar_desplazamiento(timedelta(0))
     limites.reiniciar()
     yield

@@ -167,7 +167,7 @@ def _disposicion(nombre: str, extension: str) -> str:
 @router.get(
     "/archivos/{referencia}/contenido",
     response_class=StreamingResponse,
-    summary="Descargar el contenido de un archivo (dueño o panel)",
+    summary="Descargar el contenido de un archivo (dueño o panel; la autoridad, solo factura, póliza y resolución)",
     responses={200: {"content": {"application/octet-stream": {}}, "description": "El archivo, con su tipo real."}},
 )
 def contenido(

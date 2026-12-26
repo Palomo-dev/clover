@@ -1,14 +1,14 @@
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { color, espacio, medida } from "@clover/tokens";
+import { espacio, medida, temas } from "@clover/tokens";
 import { Cargando, Chip, Chips, Logo, ProveedorClover, Texto } from "@clover/ui-movil";
 import Avanzados from "./pantallas/Avanzados";
 import { Protegida } from "./pantallas/comun";
 import { Botones, Formularios, Tipografia } from "./pantallas/Basicos";
 import { Avisos, Conversacion, Estados, Perfiles } from "./pantallas/Conversacion";
 import { Navegacion } from "./pantallas/Navegacion";
-import { Boletos, GarantiasYEtiquetas, Numeros, Tarjetas, Videos } from "./pantallas/Rifas";
+import { Boletos, Compra, GarantiasYEtiquetas, Numeros, Tarjetas, Videos } from "./pantallas/Rifas";
 import { Insignia } from "./pantallas/Insignia";
 
 const SECCIONES: { clave: string; nombre: string; vista: () => ReactNode }[] = [
@@ -20,6 +20,7 @@ const SECCIONES: { clave: string; nombre: string; vista: () => ReactNode }[] = [
   { clave: "garantias", nombre: "Garantías", vista: GarantiasYEtiquetas },
   { clave: "insignia", nombre: "Insignia", vista: Insignia },
   { clave: "numeros", nombre: "Números", vista: Numeros },
+  { clave: "compra", nombre: "Compra", vista: Compra },
   { clave: "boleto", nombre: "Boleto", vista: Boletos },
   { clave: "video", nombre: "Video", vista: Videos },
   { clave: "chat", nombre: "Chat", vista: Conversacion },
@@ -37,8 +38,8 @@ function Galeria() {
   const ir = (clave: string) =>
     scroll.current?.scrollTo({ y: inicio.current + (posiciones.current[clave] ?? 0) - indice.current, animated: true });
   return (
-    <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: color.neutro[100] }} stickyHeaderIndices={[1]}>
-      <View style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: color.papel, paddingHorizontal: medida.margenMovil, paddingTop: espacio[5], gap: espacio[3] }}>
+    <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: temas.claro.superficieHundida }} stickyHeaderIndices={[1]}>
+      <View style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: temas.claro.pagina, paddingHorizontal: medida.margenMovil, paddingTop: espacio[5], gap: espacio[3] }}>
         <Logo alto={44} />
         <Texto nivel="h1">Galería móvil</Texto>
         <Texto tono="secundario">
@@ -47,7 +48,7 @@ function Galeria() {
       </View>
       <View
         onLayout={(e) => (indice.current = e.nativeEvent.layout.height)}
-        style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: color.papel, borderBottomWidth: 1, borderBottomColor: color.neutro[200] }}>
+        style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: temas.claro.pagina, borderBottomWidth: 1, borderBottomColor: temas.claro.borde }}>
         <Chips etiqueta="Índice" contentContainerStyle={{ paddingHorizontal: medida.margenMovil, paddingVertical: espacio[2] }}>
           {SECCIONES.map((s) => (
             <Chip key={s.clave} onPress={() => ir(s.clave)}>
@@ -58,7 +59,7 @@ function Galeria() {
       </View>
       <View
         onLayout={(e) => (inicio.current = e.nativeEvent.layout.y)}
-        style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: color.papel, paddingHorizontal: medida.margenMovil, paddingBottom: espacio[8] }}
+        style={{ width: medida.mesaMovil, maxWidth: "100%", alignSelf: "center", backgroundColor: temas.claro.pagina, paddingHorizontal: medida.margenMovil, paddingBottom: espacio[8] }}
       >
         {SECCIONES.map(({ clave, nombre, vista: Vista }) => (
           <View key={clave} nativeID={clave} onLayout={(e) => (posiciones.current[clave] = e.nativeEvent.layout.y)}>

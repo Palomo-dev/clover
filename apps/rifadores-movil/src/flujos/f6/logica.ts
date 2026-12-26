@@ -41,12 +41,16 @@ export function rutaDeRifa(id: string, estado: EstadoRifa): string {
     case "Con observaciones":
     case "Radicada":
     case "Autorizada":
+    case "Aprobada":
+    case "Rechazada":
+    case "Cancelada":
       return `/rifa/${id}/revision`;
     case "En venta":
       return `/rifa/${id}/panel`;
     case "Ventas cerradas":
       return `/rifa/${id}/sorteo?variante=cerradas`;
     case "Sorteada":
+    case "Ganador no vendido":
       return `/rifa/${id}/sorteo`;
     case "Premio entregado":
       return `/rifa/${id}/entrega`;
@@ -143,6 +147,13 @@ export function textoCierre(c: CierreVentas): string {
   return `${f.antes}${formatearFecha(c.fecha)} a las ${c.hora}${f.despues}`;
 }
 
+/** El cierre en una fila: «14/01/2027 · 23:00, el día hábil anterior al sorteo. Después ya no se puede comprar.» */
+export function detalleCierre(c: CierreVentas): string {
+  const regla =
+    c.regla === "dia_habil_anterior" ? ", el día hábil anterior al sorteo" : c.regla === "horas_antes" && c.horas ? `, ${cifrasEnPalabras(c.horas)} horas antes del sorteo` : "";
+  return `${formatearFecha(c.fecha)} · ${c.hora}${regla}. Después ya no se puede comprar.`;
+}
+
 // ---------------------------------------------------------------- Plazos (A-02, A-19)
 
 /** Plazo del ganador para reclamar el premio (A-02): «12 meses» o «365 días»; `null` si la API no lo da. */
@@ -222,6 +233,18 @@ export function conteosBloque(b: { vendidos: number; reservados: number; disponi
 /** Etiqueta accesible de la fila de bloque. */
 export function etiquetaBloque(b: { desde: number; hasta: number; vendidos: number; reservados: number; disponibles: number }, cifras: number): string {
   return `Números ${rangoBloque(b.desde, b.hasta, cifras, " a ")}: ${formatearCantidad(b.vendidos)} vendidos, ${formatearCantidad(b.reservados)} reservados, ${formatearCantidad(b.disponibles)} disponibles`;
+}
+
+/** Junta los números seguidos: [401, 402, 404] → «0401 a 0402, 0404» (la vista de lista). */
+export function tramosDe(numeros: number[], cifras: number): string {
+  const partes: string[] = [];
+  for (let i = 0; i < numeros.length; i++) {
+    const desde = numeros[i] as number;
+    let hasta = desde;
+    while (numeros[i + 1] === hasta + 1) hasta = numeros[++i] as number;
+    partes.push(desde === hasta ? numeroBoleto(desde, cifras) : rangoBloque(desde, hasta, cifras, " a "));
+  }
+  return partes.join(", ");
 }
 
 /** Valida lo escrito en el buscador del mapa. Devuelve el número o el error del diseño. */
@@ -307,6 +330,8 @@ export interface FilaLiquidacion {
 export interface GrupoLiquidacion {
   titulo: string;
   origen?: "ley" | "supuesto";
+  /** Lo que el grupo suma al desembolso: se ve con el grupo cerrado. */
+  neto: string;
   filas: FilaLiquidacion[];
 }
 
@@ -349,6 +374,39 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
   const cargosPagadosTotal = cargos.reduce((s, c) => s + c.pagado, 0);
   const devolucionCargos = cargos.reduce((s, c) => s + c.pagado - c.vendido, 0);
 
+  if (l.comisionDescontada !== undefined) {
+    // «Verificada por Clover»: no se pagó nada antes; la comisión sale de lo vendido y no hay devoluciones.
+    const comision = l.comisionDescontada;
+    const queda = l.desembolso - rifa.premio.valor;
+    return {
+      origenPasarela: p.pasarela.origen,
+      grupos: [
+        {
+          titulo: "Ventas",
+          neto: formatearPesos(l.ventas - l.pasarela),
+          filas: [
+            { concepto: "Boletos vendidos", formula: `${formatearCantidad(vendidos)} × ${formatearPesos(rifa.precio)}`, valor: formatearPesos(l.ventas) },
+            { concepto: "Pasarela de pagos", formula: `${pct(p.pasarela.valor)} de lo vendido`, valor: menos(l.pasarela) },
+          ],
+        },
+        {
+          titulo: "Comisión de Clover",
+          origen: p.comision.origen,
+          neto: menos(comision),
+          filas: [{ concepto: "Se descuenta de lo vendido", formula: `${pct(p.comision.valor)} de ${formatearPesos(l.ventas)}`, valor: menos(comision) }],
+        },
+      ],
+      total: { concepto: "Desembolso", formula: `${formatearPesos(l.ventas)} ${menos(l.pasarela)} ${menos(comision)}`, valor: formatearPesos(l.desembolso), fuerte: true },
+      resultado: [
+        { concepto: "Desembolso", valor: formatearPesos(l.desembolso) },
+        { concepto: "Valor del premio", formula: rifa.premio.nombre, valor: menos(rifa.premio.valor) },
+        { concepto: "Neto después del premio", valor: formatearPesos(queda), fuerte: true },
+      ],
+      poliza: { valor: 0, porcentaje: pct(p.poliza.valor), origen: p.poliza.origen },
+      cuadra: l.desembolso === l.ventas - l.pasarela - comision,
+    };
+  }
+
   const poliza = l.adelanto - derechosPagados - comisionPagada - cargosPagadosTotal;
   const neto = l.desembolso - l.adelanto;
   const final = neto - rifa.premio.valor;
@@ -364,6 +422,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
   const gruposCargos: GrupoLiquidacion[] = cargos.map((c) => ({
     titulo: c.titulo,
     origen: c.origen,
+    neto: mas(c.pagado - c.vendido),
     filas: [
       { concepto: "Pagaste por adelantado", formula: sobre(c, derechosPagados), valor: formatearPesos(c.pagado) },
       { concepto: "Corresponde a lo vendido", formula: sobre(c, l.derechosAjustados), valor: formatearPesos(c.vendido) },
@@ -378,6 +437,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
     grupos: [
       {
         titulo: "Ventas",
+        neto: formatearPesos(l.ventas - l.pasarela),
         filas: [
           { concepto: "Boletos vendidos", formula: `${formatearCantidad(vendidos)} × ${formatearPesos(rifa.precio)}`, valor: formatearPesos(l.ventas) },
           { concepto: "Pasarela de pagos", formula: `${pct(p.pasarela.valor)} de lo vendido`, valor: menos(l.pasarela) },
@@ -386,6 +446,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       {
         titulo: "Derechos de explotación",
         origen: p.derechos.origen,
+        neto: mas(l.devolucionDerechos),
         filas: [
           { concepto: "Pagaste por adelantado", formula: `${pct(p.derechos.valor)} de ${formatearPesos(emitido)} emitidos`, valor: formatearPesos(derechosPagados) },
           { concepto: "Corresponden a lo vendido", formula: `${pct(p.derechos.valor)} de ${formatearPesos(l.ventas)}`, valor: formatearPesos(l.derechosAjustados) },
@@ -395,6 +456,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       {
         titulo: "Comisión de Clover",
         origen: p.comision.origen,
+        neto: mas(l.devolucionComision),
         filas: [
           { concepto: "Pagaste por adelantado", formula: `${pct(p.comision.valor)} de ${formatearPesos(emitido)} emitidos`, valor: formatearPesos(comisionPagada) },
           { concepto: "Corresponde a lo vendido", formula: `${pct(p.comision.valor)} de ${formatearPesos(l.ventas)}`, valor: formatearPesos(l.comisionAjustada) },

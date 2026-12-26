@@ -1,19 +1,20 @@
 'use client';
 
 /**
- * Capas del flujo 1: modal propio (C18 y pasarela, que no usan la cabecera del Diálogo común),
- * Menú contextual (nuevo en cweb/f1.md: «Más» de C17, «Ordenar» de C1, «Guardar» de C7)
+ * Capas del flujo 1: el velo con foco atrapado del visor de fotos y video (que no lleva la cabecera del Diálogo común)
  * y el diálogo «Compartir».
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { fecha, pesos, type Rifa } from '@clover/datos-compradores';
 import { Dialogo, Icono } from '@/locales';
+import { FotoRifa } from '@/locales/kit';
 
 const ENFOCABLES =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /** Atrapa el foco en `caja`, cierra con Escape y devuelve el foco al cerrar. */
-export function useFocoAtrapado(caja: RefObject<HTMLElement | null>, abierto: boolean, alEscape: () => void) {
+function useFocoAtrapado(caja: RefObject<HTMLElement | null>, abierto: boolean, alEscape: () => void) {
   const escape = useRef(alEscape);
   useEffect(() => {
     escape.current = alEscape;
@@ -73,7 +74,7 @@ export function Modal({
   useFocoAtrapado(caja, abierto, alEscape);
   if (!abierto || typeof document === 'undefined') return null;
   return createPortal(
-    <div className="cw-velo cw-f1-velo60 cl-app">
+    <div className="cw-velo cl-app">
       <section
         ref={caja}
         className={className}
@@ -90,117 +91,11 @@ export function Modal({
   );
 }
 
-export interface OpcionMenu {
-  id: string;
-  texto: string;
-}
-
 /**
- * Menú contextual bajo un botón: filas de 40, flechas para moverse, Escape para cerrar.
- * Con `elegida` es de una sola elección (menuitemradio).
+ * Compartir (FichaCompartir): usa el compartir nativo en pantallas táctiles; si no, el diálogo con lo que se comparte,
+ * el enlace para copiar y las salidas a WhatsApp, correo y Facebook.
  */
-export function MenuContextual({
-  boton,
-  etiqueta,
-  opciones,
-  elegida,
-  alElegir,
-  claseBoton,
-  derecha,
-}: {
-  boton: ReactNode;
-  etiqueta: string;
-  opciones: OpcionMenu[];
-  elegida?: string;
-  alElegir: (id: string) => void;
-  claseBoton?: string;
-  derecha?: boolean;
-}) {
-  const [abierto, setAbierto] = useState(false);
-  const id = useId();
-  const caja = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!abierto) return;
-    const items = () => Array.from(caja.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
-    const inicial = items().find((el) => el.getAttribute('aria-checked') === 'true') ?? items()[0];
-    inicial?.focus();
-    const fuera = (e: MouseEvent) => {
-      if (!caja.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setAbierto(false);
-    };
-    const tecla = (e: KeyboardEvent) => {
-      const lista = items();
-      const i = lista.indexOf(document.activeElement as HTMLElement);
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setAbierto(false);
-        btn.current?.focus();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        lista[(i + 1) % lista.length]?.focus();
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        lista[(i - 1 + lista.length) % lista.length]?.focus();
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        lista[0]?.focus();
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        lista[lista.length - 1]?.focus();
-      } else if (e.key === 'Tab') setAbierto(false);
-    };
-    document.addEventListener('mousedown', fuera);
-    document.addEventListener('keydown', tecla);
-    return () => {
-      document.removeEventListener('mousedown', fuera);
-      document.removeEventListener('keydown', tecla);
-    };
-  }, [abierto]);
-
-  return (
-    <div className="cw-f1-menu-ancla">
-      <button
-        ref={btn}
-        type="button"
-        className={claseBoton ?? 'cl-btn cl-btn--texto'}
-        aria-haspopup="menu"
-        aria-expanded={abierto}
-        aria-controls={abierto ? id : undefined}
-        onClick={() => setAbierto((a) => !a)}
-      >
-        {boton}
-      </button>
-      {abierto && (
-        <div ref={caja} id={id} className={`cw-menu cw-f1-menu${derecha ? ' cw-f1-menu--derecha' : ''}`} role="menu" aria-label={etiqueta}>
-          {opciones.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role={elegida !== undefined ? 'menuitemradio' : 'menuitem'}
-              aria-checked={elegida !== undefined ? elegida === o.id : undefined}
-              tabIndex={-1}
-              onClick={() => {
-                setAbierto(false);
-                btn.current?.focus();
-                alElegir(o.id);
-              }}
-            >
-              <span>{o.texto}</span>
-              {elegida === o.id && <Icono nombre="check" tam={20} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Compartir: usa el compartir nativo del navegador si existe; si no, el diálogo
- * «Compartir esta rifa» [pendiente de comp/] con el texto, el enlace y «Copiar enlace».
- */
-export function useCompartir({ titulo, texto, ruta }: { titulo: string; texto: string; ruta: string }) {
+export function useCompartir({ titulo, texto, ruta, tarjeta }: { titulo: string; texto: string; ruta: string; tarjeta?: ReactNode }) {
   const [abierto, setAbierto] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const enlace = typeof window === 'undefined' ? ruta : `${window.location.origin}${ruta}`;
@@ -220,37 +115,61 @@ export function useCompartir({ titulo, texto, ruta }: { titulo: string; texto: s
     setAbierto(true);
   };
 
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(enlace);
+      setCopiado(true);
+    } catch {
+      /* sin permiso de portapapeles: el enlace queda visible para copiarlo a mano */
+    }
+  };
+
+  const salidas = [
+    { nombre: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`${texto} ${enlace}`)}` },
+    { nombre: 'Correo', href: `mailto:?subject=${encodeURIComponent(titulo)}&body=${encodeURIComponent(`${texto}\n${enlace}`)}` },
+    { nombre: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(enlace)}` },
+  ];
+
   const dialogo = (
-    <Dialogo
-      abierto={abierto}
-      alCerrar={() => setAbierto(false)}
-      titulo={titulo}
-      pie={
-        <button
-          type="button"
-          className="cl-btn cl-btn--principal"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(enlace);
-            } catch {
-              /* sin permiso de portapapeles: el enlace queda visible para copiarlo a mano */
-            }
-            setCopiado(true);
-          }}
-        >
-          <Icono nombre="copiar" />
-          Copiar enlace
+    <Dialogo abierto={abierto} alCerrar={() => setAbierto(false)} titulo={titulo} className="cw-enviar">
+      {tarjeta ?? <p>{texto}</p>}
+      <p className="cw-enviar__rotulo">Enlace</p>
+      <div className="cw-enviar__enlace">
+        <span>{mostrado}</span>
+        <button type="button" className="cl-btn cl-btn--compacto" onClick={copiar}>
+          <Icono nombre={copiado ? 'check' : 'copiar'} />
+          {copiado ? 'Copiado' : 'Copiar'}
         </button>
-      }
-    >
-      <div className="cw-f1-col" style={{ gap: 16 }}>
-        <p className="cl-cuerpo">{texto}</p>
-        <p className="cl-dato cw-f1-enlace-compartir">{mostrado}</p>
-        <p role="status" className="cl-pie cl-texto-verde">
-          {copiado ? 'Enlace copiado' : ''}
-        </p>
+      </div>
+      <p role="status" className="cl-oculto">
+        {copiado ? 'Enlace copiado' : ''}
+      </p>
+      <p className="cw-enviar__rotulo">También por</p>
+      <div className="cw-enviar__salidas">
+        {salidas.map((s) => (
+          <a key={s.nombre} className="cl-btn cl-btn--secundario" href={s.href} target="_blank" rel="noreferrer">
+            {s.nombre}
+          </a>
+        ))}
       </div>
     </Dialogo>
   );
   return { compartir, dialogo };
+}
+
+/** Lo que se comparte de una rifa: foto, nombre, precio y sorteo. */
+export function TarjetaCompartir({ rifa }: { rifa: Rifa }) {
+  return (
+    <div className="cw-enviar__que">
+      <span className="cw-mini">
+        <FotoRifa rifa={rifa} />
+      </span>
+      <span>
+        <b>{rifa.nombre}</b>
+        <small>
+          Boleto: {pesos(rifa.precioBoleto)} · Sortea el {fecha(rifa.fechaSorteo)}
+        </small>
+      </span>
+    </div>
+  );
 }

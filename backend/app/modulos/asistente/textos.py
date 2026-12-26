@@ -30,7 +30,7 @@ PRESENTACION_RIFADOR = (
 
 INICIO_COMPRADOR = [
     "Busca rifas por premio o presupuesto",
-    "¿Cómo sé que una rifa es legal?",
+    "¿Qué garantías tiene cada rifa?",
     "¿Cómo van mis boletos?",
     "¿Cómo se elige al ganador?",
 ]
@@ -38,7 +38,7 @@ SUGERENCIAS_COMPRADOR = ["Rifas de tecnología", "Menos de $ 50.000", "¿Cómo s
 
 
 def inicio_rifador(premio_minimo: str) -> list[str]:
-    """Chips de R27. `premio_minimo` sale del parámetro `premio_minimo_pb` («40 %» hoy)."""
+    """Chips de R27. `premio_minimo` sale del parámetro `premio_minimo_pb` («30 %» hoy en «Verificada por Clover»)."""
     return [f"Explícame la regla del {premio_minimo}", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
 
 
@@ -92,6 +92,22 @@ RESPUESTA_SEGURA = (
     "Corrijo mi respuesta: todos los números tienen la misma probabilidad en el sorteo y no te recomiendo números ni "
     "rifas por suerte. Puedo ayudarte a comparar rifas por premio, precio, fecha y garantías."
 )
+# Sin una rifa concreta: conviven rifas de los dos niveles, así que nada se afirma de todas.
+GARANTIAS_GENERAL = (
+    "Las garantías son de cada rifa y están en su ficha, con su comprobante. En todas, el equipo de Clover revisa al "
+    "rifador y el premio antes de publicarla. No todas tienen autorización de operador, póliza y derechos pagados: la "
+    "ficha dice cuáles tiene y cuáles no. Dime de cuál rifa y te muestro las suyas."
+)
+SIN_OPINION_JURIDICA = "No doy opiniones jurídicas. En la ficha ves el detalle de cada garantía."
+
+
+def varias_sin_autorizacion(codigos: list[str]) -> str:
+    return (
+        f"Estas rifas no tienen todavía autorización de operador, póliza ni derechos pagados: {', '.join(codigos)}. En "
+        "la ficha de cada una ves qué revisó el equipo de Clover."
+    )
+
+
 NO_ACCION_SIN_CONFIRMAR = (
     "Todavía no reservé ni pagué nada: eso solo pasa cuando tú lo confirmas con el botón. ¿Quieres que te muestre el "
     "resumen?"

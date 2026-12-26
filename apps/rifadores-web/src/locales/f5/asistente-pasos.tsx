@@ -1,243 +1,270 @@
 'use client';
 
 /**
- * Plantilla «Asistente por pasos» (diseno/rweb/base.md §5.3 y f5.md §2): menú en riel de 72 (modo
- * enfoque), pasos de 248, formulario, simulador de 376 siempre visible y barra de acciones de 80.
- * Guarda el borrador con el repositorio en «Siguiente», «Paso anterior» y «Guardar y salir».
+ * Plantilla de los pasos de crear rifa: `MarcoPasos` con el título, el formulario, el lateral y el pie.
+ * Guarda el borrador con el repositorio en «Siguiente», «Atrás» y «Guardar y salir». Si no se pudo guardar, lo dice
+ * arriba con «Reintentar» y pregunta antes de salir.
+ * En celular el pie queda fijo abajo, con el monto y la acción; «Atrás» está en la cabecera.
  */
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { Boton, Icono, type BotonProps } from '@clover/ui-web';
+import { AvisoFlotante, Cargando, Dialogo, Encabezado, Esqueleto, EstadoErrorCarga } from '@/locales/kit';
+import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
 import { PanelAsistente } from '@/locales/panel-asistente';
-import { Icono } from '@/locales/icono';
-import { Cargando, ErrorCarga } from '@/locales/estados';
+import { sinCortar } from './comun';
 import { useAsistente } from './contexto';
 import { HORAS_EJEMPLO } from './ejemplo';
-import { M } from './comun';
+import { pasoGuardado, pasosDe, type NumeroPaso, type Paso } from './pasos';
+import { Enlace } from './piezas';
 
-export const PASOS = [
-  { n: 1, nombre: 'Premio', ruta: '/crear/premio' },
-  { n: 2, nombre: 'Números y precio', ruta: '/crear/numeros' },
-  { n: 3, nombre: 'Sorteo', ruta: '/crear/sorteo' },
-  { n: 4, nombre: 'Evidencias', ruta: '/crear/evidencias' },
-  { n: 5, nombre: 'Póliza', ruta: '/crear/poliza' },
-  { n: 6, nombre: 'Resumen', ruta: '/crear/resumen' },
-] as const;
-
-/** Aviso breve (cl-toast) abajo de la pantalla. */
-export function Aviso({ texto }: { texto: string | null }) {
-  return (
-    <div className="r5-toast-zona" aria-live="polite" role="status">
-      {texto ? (
-        <div className="cl-toast">
-          <Icono nombre="check-circulo" tamano={20} />
-          <span>{texto}</span>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-export function useAvisoBreve(): [string | null, (t: string) => void] {
+/** Un aviso corto abajo; se va solo. `[nodo, avisar]` */
+export function useAvisoBreve(): [ReactNode, (t: string) => void] {
   const [texto, setTexto] = useState<string | null>(null);
-  useEffect(() => {
-    if (!texto) return;
-    const t = setTimeout(() => setTexto(null), 4000);
-    return () => clearTimeout(t);
-  }, [texto]);
-  return [texto, setTexto];
+  const cerrar = useCallback(() => setTexto(null), []);
+  return [texto ? <AvisoFlotante key={texto} texto={texto} alCerrar={cerrar} /> : null, setTexto];
 }
 
 const AbrirAsistente = createContext<() => void>(() => undefined);
 
-/** Abre el panel del Asistente de Clover (reemplaza al simulador), p. ej. desde «Redactar con el asistente». */
+/** Abre el panel del Asistente de Clover, p. ej. desde «Redactar con el asistente». */
 export function useAbrirAsistente(): () => void {
   return useContext(AbrirAsistente);
 }
 
 export interface PropsAsistente {
-  paso: 1 | 2 | 3 | 4 | 5 | 6;
+  paso: NumeroPaso;
+  titulo: string;
+  /** Un dibujo junto al título (el premio del que se trata). */
+  figura?: ReactNode;
+  apoyo?: string;
   children: ReactNode;
-  /** Columna derecha: el simulador o el panel «Cómo se calcula». */
-  simulador: ReactNode;
-  /** Clase extra del formulario (`w5-form-r7`, `w5-form-ancho`). */
-  claseForm?: string;
+  /** Columna derecha: la vista previa, las cuentas o lo que toque en el paso. */
+  lateral: ReactNode;
+  etiquetaLateral?: string;
   /** Valida el paso; devuelve false para quedarse. */
   validar?: () => boolean;
+  /** El monto del pie: «$ 6.400.000 · Pagas ahora». */
+  monto?: { valor: string; apoyo: string } | undefined;
+  /** Cambia el botón principal del pie; sin esto, «Siguiente». */
+  accion?: { texto: string; variante?: BotonProps['variante']; alPresionar: () => void; deshabilitada?: boolean; cargando?: boolean } | undefined;
   siguienteDeshabilitado?: boolean;
-  textoSiguiente?: string;
-  /** Texto de ayuda 12/17 a la izquierda del botón. */
-  ayuda?: ReactNode;
-  /** Bloque «Total a pagar» de R12. */
-  total?: ReactNode;
-  /** Acción propia del botón principal (R12: abrir la pasarela). */
-  alPrincipal?: () => void;
+  /** Por qué no se puede seguir; describe el botón. */
+  ayuda?: string | undefined;
+  /** El total y la acción van en el lateral (Revisar): el pie de la izquierda solo lleva «Atrás». */
+  pieEnLateral?: boolean;
   capas?: ReactNode;
+  /** «Atrás» y lo que sigue, cuando el paso tiene varias pantallas (combos). */
+  alAtras?: (() => void) | undefined;
+  alSeguir?: (() => void) | undefined;
+  /** Antes de salir o de ir a otro paso: guarda lo que esta pantalla tenga sin guardar. */
+  antesDeSalir?: (() => Promise<unknown>) | undefined;
 }
 
-export function AsistentePasos({ paso, children, simulador, claseForm, validar, siguienteDeshabilitado, textoSiguiente = 'Siguiente', ayuda, total, alPrincipal, capas }: PropsAsistente) {
+function EsqueletoPaso() {
+  return (
+    <Cargando etiqueta="Cargando el borrador">
+      <div className="rw-c-form">
+        <Esqueleto ancho="60%" alto={40} />
+        <Esqueleto ancho="40%" alto={18} />
+        <Esqueleto ancho="100%" alto={236} />
+        <Esqueleto ancho="100%" alto={56} />
+        <Esqueleto ancho="100%" alto={56} />
+        <Esqueleto ancho="100%" alto={56} />
+      </div>
+    </Cargando>
+  );
+}
+
+/** Los pasos de esta rifa: una «Verificada por Clover» no lleva póliza (la API la rechaza). */
+export function usePasos(): Paso[] {
+  const { reglas, borrador } = useAsistente();
+  // En un combo siempre se ve quién responde por la entrega, aunque no haya póliza que pagar.
+  return pasosDe(!reglas?.porcentajes.sinPagoPrevio || !!borrador.combo);
+}
+
+export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral, etiquetaLateral = 'Así va tu rifa', validar, monto, accion, siguienteDeshabilitado, ayuda, pieEnLateral, capas, alAtras, alSeguir, antesDeSalir }: PropsAsistente) {
   const a = useAsistente();
   const router = useRouter();
   const [ia, setIa] = useState(false);
-  const [aviso, setAviso] = useAvisoBreve();
-  const actual = PASOS[paso - 1] ?? PASOS[0];
-  const alcanzado = Math.max(a.borrador.paso, paso);
+  const [saliendo, setSaliendo] = useState(false);
+  const [aviso, avisar] = useAvisoBreve();
+  const pasos = usePasos();
+  const lugar = (n: number) => Math.max(1, pasos.filter((p) => p.n <= n).length);
+  const actual = lugar(paso);
+  const alcanzado = lugar(Math.max(pasoGuardado(a.borrador, pasos.some((p) => p.n === 6)).n, paso));
 
   const ir = async (destino: number) => {
-    const p = PASOS[destino - 1];
+    const p = pasos[destino - 1];
     if (!p) return;
-    await a.guardar(destino > paso ? destino : undefined);
+    await antesDeSalir?.();
+    await a.guardar(p.n > paso ? p.guarda : undefined);
     router.push(p.ruta);
   };
 
   const siguiente = () => {
-    if (alPrincipal) return alPrincipal();
     if (validar && !validar()) return;
-    void ir(paso + 1);
+    if (alSeguir) alSeguir();
+    else void ir(actual + 1);
   };
+  const atrasar = () => (alAtras ? alAtras() : void ir(actual - 1));
 
   const guardarYSalir = async () => {
-    await a.guardar();
-    setAviso('Guardamos tu borrador. Lo encuentras en Mis rifas.');
+    await antesDeSalir?.();
+    const b = await a.guardar();
+    if (!b) return setSaliendo(true);
+    setSaliendo(false);
+    avisar('Guardamos tu borrador. Lo encuentras en Mis rifas.');
     setTimeout(() => router.push('/inicio'), 1500);
   };
 
   const hora = a.guardadoA ?? (a.ejemplo ? HORAS_EJEMPLO[paso] : null);
-  const nombre = a.borrador.premio.nombre?.trim();
+  const listo = a.estado === 'listo';
+  const principal = accion ? (
+    <Boton variante={accion.variante ?? 'compra'} className="rw-c-pie__accion" deshabilitado={accion.deshabilitada ?? false} cargando={accion.cargando ?? false} onClick={accion.alPresionar} {...(ayuda ? { 'aria-describedby': 'rw-c-ayuda' } : {})}>
+      {accion.texto}
+    </Boton>
+  ) : (
+    <Boton variante="compra" className="rw-c-pie__accion" deshabilitado={siguienteDeshabilitado ?? false} onClick={siguiente} {...(ayuda ? { 'aria-describedby': 'rw-c-ayuda' } : {})}>
+      Siguiente
+    </Boton>
+  );
+  const total = monto ? (
+    <p className="rw-c-pie__monto">
+      <b>{sinCortar(monto.valor)}</b>
+      <span>{monto.apoyo}</span>
+    </p>
+  ) : null;
+  const atras =
+    paso > 1 || alAtras ? (
+      <Boton variante="secundario" className="rw-c-pie__atras" onClick={atrasar}>
+        Atrás
+      </Boton>
+    ) : null;
+
+  const nota = !listo ? null : a.guardando ? (
+    'Guardando…'
+  ) : a.sinConexion ? (
+    'Sin guardar'
+  ) : hora ? (
+    <>
+      <Icono nombre="check" tamano={16} />
+      Guardado {hora}
+    </>
+  ) : (
+    'Borrador nuevo'
+  );
 
   return (
-    <div className="r5-asistente">
-      <MarcoEscritorio
-        activo="crear"
-        enfoque
-        sinContenido
-        migas="Mis rifas"
-        titulo="Crear rifa"
-        acciones={
-          <>
-            <button className="cl-btn cl-btn--texto" type="button" onClick={() => void guardarYSalir()}>
-              Guardar y salir
-            </button>
-            <button className="w5-btn-ia" type="button" aria-expanded={ia} onClick={() => setIa((v) => !v)}>
-              <Icono nombre="asistente" tamano={20} />
-              Asistente de Clover<small>Inteligencia artificial</small>
-            </button>
-          </>
-        }
-        capas={
-          <>
-            {capas}
-            <Aviso texto={aviso} />
-          </>
-        }
-      >
-        {a.estado === 'cargando' ? (
-          <main className="w5-centro">
-            <Cargando />
-          </main>
-        ) : a.estado === 'error' ? (
-          <main className="w5-centro">
-            <ErrorCarga reintentar={a.reintentar} />
-          </main>
-        ) : (
-          <div className="w-crear">
-            <aside className="w-crear__pasos" aria-label="Pasos de la rifa">
-              <div className="w5-borrador">
-                <span className="w5-mini">
-                  <Icono nombre="premio" />
-                </span>
-                <div className="w5-pila-1">
-                  <p className="w5-borrador__nombre">
-                    {(nombre || 'Rifa sin nombre').split(' ').map((p, i) => (
-                      <span key={i}>
-                        {i > 0 ? ' ' : null}
-                        {p.includes('-') ? <span className="w5-sin">{p}</span> : p}
-                      </span>
-                    ))}
-                  </p>
-                  <span>
-                    <span className="cl-etiqueta cl-etiqueta--neutra">Borrador</span>
-                  </span>
-                </div>
-              </div>
-              <ol className="w5-pasos">
-                {PASOS.map((p) => {
-                  const esActual = p.n === paso;
-                  const hecho = !esActual && p.n < alcanzado;
-                  const marca = hecho ? <Icono nombre="check" /> : p.n;
-                  return (
-                    <li key={p.n}>
-                      {esActual || hecho ? (
-                        <Link
-                          className={`w5-paso${esActual ? ' is-actual' : ' is-hecho'}`}
-                          href={p.ruta}
-                          {...(esActual ? { 'aria-current': 'step' as const } : {})}
-                          onClick={(e) => {
-                            if (esActual) return;
-                            e.preventDefault();
-                            void ir(p.n);
-                          }}
-                        >
-                          <span className="w5-paso__m">{marca}</span>
-                          {p.nombre}
-                          {hecho ? <span className="cl-oculto"> (hecho)</span> : null}
-                        </Link>
-                      ) : (
-                        <span className="w5-paso">
-                          <span className="w5-paso__m">{marca}</span>
-                          {p.nombre}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              <div className="w5-pasos__pie" aria-live="polite">
-                <p>
-                  Paso <M>{paso}</M> de <M>{PASOS.length}</M> · {actual.nombre}
-                </p>
-                <p>
-                  {a.guardando ? 'Guardando…' : a.sinConexion ? 'Sin conexión. Guardamos al volver.' : hora ? (
-                    <>
-                      Guardado <M>{hora}</M>
-                    </>
-                  ) : null}
-                </p>
-              </div>
-            </aside>
-            <main className={`w-crear__form${claseForm ? ` ${claseForm}` : ''}`}>
-              <AbrirAsistente.Provider value={() => setIa(true)}>{children}</AbrirAsistente.Provider>
-            </main>
-            {ia ? <PanelAsistente alCerrar={() => setIa(false)} /> : simulador}
-            <div className="w-crear__barra w5-barra">
-              {paso > 1 ? (
-                <button className="cl-btn cl-btn--secundario" type="button" onClick={() => void ir(paso - 1)}>
-                  Paso anterior
-                </button>
-              ) : null}
-              <div className="w-empuje w5-fila" style={{ gap: 24 }}>
-                {ayuda ? (
-                  <p className="w5-barra-ayuda" id="r5-ayuda-barra">
-                    {ayuda}
-                  </p>
+    <MarcoPasos
+      className="rw-c"
+      pasos={pasos.map((p) => ({ nombre: p.nombre, href: p.ruta }))}
+      actual={actual}
+      alcanzado={alcanzado}
+      alIr={(n) => void ir(n)}
+      {...(paso > 1 || alAtras ? { atras: { etiqueta: alAtras ? 'Volver' : 'Paso anterior', alPresionar: atrasar } } : {})}
+      nota={nota}
+      salida={
+        <>
+          <button className="cl-btn-icono rw-c-ia" type="button" aria-label="Asistente de Clover" aria-expanded={ia} onClick={() => setIa((v) => !v)}>
+            <Icono nombre="asistente" tamano={20} />
+          </button>
+          <EnlaceSalida alPresionar={() => void guardarYSalir()}>
+            <span className="rw-c-salida">
+              <span className="rw-c-salir">Guardar y </span>
+              <span>salir</span>
+            </span>
+          </EnlaceSalida>
+        </>
+      }
+      {...(listo
+        ? {
+            lateral: (
+              <>
+                {lateral}
+                {pieEnLateral ? (
+                  <div className="rw-c-pie rw-c-pie--lateral">
+                    {total}
+                    {principal}
+                  </div>
                 ) : null}
-                {total}
-                <button
-                  className="cl-btn"
-                  type="button"
-                  disabled={siguienteDeshabilitado}
-                  {...(siguienteDeshabilitado ? { 'aria-disabled': true } : {})}
-                  {...(ayuda ? { 'aria-describedby': 'r5-ayuda-barra' } : {})}
-                  onClick={siguiente}
-                >
-                  {textoSiguiente}
-                </button>
-              </div>
+              </>
+            ),
+            etiquetaLateral,
+          }
+        : {})}
+      capas={
+        <>
+          {capas}
+          {ia && listo ? <PanelAsistente alCerrar={() => setIa(false)} /> : null}
+          {saliendo ? (
+            <Dialogo
+              abierto
+              alCerrar={() => setSaliendo(false)}
+              titulo="¿Salir sin guardar?"
+              pie={
+                <>
+                  <Boton variante="destructivo" onClick={() => router.push('/inicio')}>
+                    Salir sin guardar
+                  </Boton>
+                  <Boton cargando={a.guardando} onClick={() => void guardarYSalir()}>
+                    Reintentar y salir
+                  </Boton>
+                </>
+              }
+            >
+              <p>{a.sinGuardar ? `El último cambio no se guardó: ${a.sinGuardar}. Lo demás sí está guardado.` : (a.motivoSinGuardar ?? 'No pudimos guardar el borrador. Revisa tu conexión e intenta de nuevo.')}</p>
+            </Dialogo>
+          ) : null}
+          {aviso}
+        </>
+      }
+    >
+      {a.estado === 'cargando' ? (
+        <EsqueletoPaso />
+      ) : a.estado === 'error' ? (
+        <EstadoErrorCarga alReintentar={a.reintentar} nivel={1} />
+      ) : (
+        <>
+          {nota ? (
+            <p className="rw-c-guardado" aria-hidden="true">
+              {nota}
+            </p>
+          ) : null}
+          {figura ? (
+            <div className="rw-co-titular">
+              {figura}
+              <Encabezado titulo={titulo} />
             </div>
+          ) : (
+            <Encabezado titulo={titulo} {...(apoyo ? { apoyo } : {})} />
+          )}
+          {a.sinConexion && !a.guardando ? (
+            <div className="rw-c-tarjeta rw-c-sin-guardar" role="status">
+              <Icono nombre="sin-red" tamano={20} />
+              <p>{a.motivoSinGuardar ?? 'No pudimos guardar los últimos cambios.'}</p>
+              <Enlace onClick={() => void a.guardar()}>Reintentar</Enlace>
+            </div>
+          ) : null}
+          <div className="rw-c-form">
+            <AbrirAsistente.Provider value={() => setIa(true)}>{children}</AbrirAsistente.Provider>
           </div>
-        )}
-      </MarcoEscritorio>
-    </div>
+          {pieEnLateral ? (
+            <div className="rw-c-pie rw-c-pie--solo-atras">{atras}</div>
+          ) : (
+            <div className="rw-c-pie">
+              {atras}
+              {total}
+              {principal}
+            </div>
+          )}
+          {ayuda ? (
+            <p className="cl-solo-lector" id="rw-c-ayuda">
+              {ayuda}
+            </p>
+          ) : null}
+        </>
+      )}
+    </MarcoPasos>
   );
 }

@@ -7,8 +7,9 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { lugarDe, textoMunicipio, type Lugar, type Municipio } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
+import { useImagen } from './imagen';
 
 /** Texto del resaltado de los campos que el lector no pudo leer o leyó con poca confianza. */
 export const REVISA = 'Revisa este dato';
@@ -18,7 +19,7 @@ function Mensaje({ id, error, revisar, ayuda }: { id: string; error?: string; re
   if (error || revisar) {
     return (
       <p className="cl-campo__error" id={id}>
-        <Icono nombre="alerta" tam={16} />
+        <Icono nombre="alerta" tamano={16} />
         {error ?? REVISA}
       </p>
     );
@@ -58,6 +59,7 @@ export function CampoTexto({
   tipo = 'text',
   modo,
   autocompletar,
+  soloLectura,
 }: BaseCampo & {
   valor: string;
   alCambiar: (v: string) => void;
@@ -66,10 +68,12 @@ export function CampoTexto({
   tipo?: 'text' | 'tel' | 'email';
   modo?: 'text' | 'numeric' | 'tel' | 'email';
   autocompletar?: string;
+  /** El correo de la cuenta: se ve y no se edita. */
+  soloLectura?: boolean;
 }) {
   const marcado = Boolean(error || revisar);
   return (
-    <div className={`cl-campo${marcado ? ' is-error' : ''}`}>
+    <div className={`cl-campo${marcado ? ' is-error' : ''}${soloLectura ? ' is-deshabilitado' : ''}`}>
       <label className="cl-campo__etiqueta" htmlFor={id}>
         {etiqueta}
       </label>
@@ -83,6 +87,7 @@ export function CampoTexto({
           spellCheck={false}
           value={valor}
           disabled={deshabilitado}
+          readOnly={soloLectura}
           aria-invalid={marcado || undefined}
           aria-describedby={describe(id, { error, revisar, ayuda })}
           onChange={(e) => alCambiar(e.target.value)}
@@ -110,7 +115,7 @@ export function CampoLista<T extends string>({
       <label className="cl-campo__etiqueta" htmlFor={id}>
         {etiqueta}
       </label>
-      <div className="cl-entrada cw-f1-campo-select">
+      <div className="cl-entrada cw-selector">
         <select
           id={id}
           value={valor}
@@ -130,7 +135,7 @@ export function CampoLista<T extends string>({
             </option>
           ))}
         </select>
-        <Icono nombre="abajo" />
+        <Icono nombre="abajo" tamano={20} />
       </div>
       <Mensaje id={`${id}-nota`} error={error} revisar={revisar} ayuda={ayuda} />
     </div>
@@ -204,7 +209,7 @@ export function CampoFecha({
             onChange={(e) => poner({ dia: e.target.value.replace(/\D/g, '').slice(0, 2) })}
           />
         </div>
-        <div className="cl-entrada cw-f1-campo-select">
+        <div className="cl-entrada cw-selector">
           <select
             aria-label={`${etiqueta}: mes`}
             aria-invalid={marcado || undefined}
@@ -220,7 +225,7 @@ export function CampoFecha({
               </option>
             ))}
           </select>
-          <Icono nombre="abajo" />
+          <Icono nombre="abajo" tamano={20} />
         </div>
         <div className="cl-entrada cl-entrada--mono">
           <input
@@ -261,6 +266,7 @@ export function BuscadorMunicipios({
   const repo = useRepositorio();
   const idLista = useId();
   const entrada = useRef<HTMLInputElement>(null);
+  const cierre = useRef<number | undefined>(undefined);
   const [texto, setTexto] = useState(valor ? textoMunicipio(valor) : '');
   const [ultimo, setUltimo] = useState(valor);
   const [opciones, setOpciones] = useState<Municipio[]>([]);
@@ -315,7 +321,7 @@ export function BuscadorMunicipios({
       </label>
       <div className="cw-reg-ancla">
       <div className="cl-entrada">
-        <Icono nombre="buscar" />
+        <Icono nombre="buscar" tamano={20} />
         <input
           ref={entrada}
           id={id}
@@ -340,8 +346,14 @@ export function BuscadorMunicipios({
               alCambiar(null);
             }
           }}
-          onFocus={() => setAbierto(true)}
-          onBlur={() => window.setTimeout(() => setAbierto(false), 150)}
+          onFocus={() => {
+            // Tocar la etiqueta quita el foco y lo devuelve: sin esto, la lista se cerraba mientras se escribía.
+            window.clearTimeout(cierre.current);
+            setAbierto(true);
+          }}
+          onBlur={() => {
+            cierre.current = window.setTimeout(() => setAbierto(false), 150);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' && opciones.length) {
               e.preventDefault();
@@ -408,7 +420,7 @@ export function CampoLugar({
     else if (valor?.texto) setFuera(true);
   }
   return (
-    <div className="cw-f1-col cw-reg-lugar">
+    <div className="cw-reg-lugar">
       {fuera ? (
         <CampoTexto
           id={id}
@@ -431,7 +443,7 @@ export function CampoLugar({
           deshabilitado={deshabilitado}
         />
       )}
-      <label className="cl-casilla cw-reg-casilla-chica">
+      <label className="cl-casilla cw-reg-casilla">
         <input
           type="checkbox"
           checked={fuera}
@@ -444,5 +456,49 @@ export function CampoLugar({
         <span className="cl-casilla__texto">Fuera de Colombia</span>
       </label>
     </div>
+  );
+}
+
+/** Una cara del documento: clic para elegir la foto o arrastrarla encima. Muestra la foto elegida. */
+export function CampoFoto({ titulo, foto, alElegir, descrita }: { titulo: string; foto: Blob | null; alElegir: (f: File) => void; descrita?: string }) {
+  const [encima, setEncima] = useState(false);
+  const url = useImagen(foto);
+  return (
+    <label
+      className={`cw-reg-foto${encima ? ' is-encima' : ''}${foto ? ' is-lista' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setEncima(true);
+      }}
+      onDragLeave={() => setEncima(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setEncima(false);
+        const f = e.dataTransfer.files[0];
+        if (f) alElegir(f);
+      }}
+    >
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" />
+      ) : (
+        <span className="cl-icono-caja">
+          <Icono nombre={foto ? 'check' : 'subir'} />
+        </span>
+      )}
+      <b>{titulo}</b>
+      <span>{foto ? 'Cambiar la foto' : 'JPG o PNG, máximo 10 MB'}</span>
+      <input
+        className="cl-oculto"
+        type="file"
+        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+        aria-describedby={descrita}
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (f) alElegir(f);
+        }}
+      />
+    </label>
   );
 }

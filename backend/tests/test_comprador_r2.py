@@ -210,8 +210,7 @@ def test_talon_c7_y_detalle_c10_con_fecha_y_valor(cliente, db):
     talon = res["boletos"][0]
     assert talon["valor"] == 80_000
     assert talon["comprado_en"].endswith("-05:00")
-    assert talon["codigo_verificacion"].startswith("ENSAYO-CLV-0427-")
-    assert talon["codigo_corto"] == talon["codigo_verificacion"].removeprefix("ENSAYO-")
+    assert talon["codigo_corto"] == talon["codigo_verificacion"] and talon["codigo_corto"].startswith("CLV-0427-")
     assert talon["titular"] == "Laura R."
 
     detalle = cliente.get(f"/boletos/{talon['id']}", headers=cabeceras(token)).json()
@@ -236,7 +235,7 @@ def test_mis_boletos_c9_traen_codigo_fecha_y_valor(cliente, db):
     assert grupo["rifa"]["rifador_id"] == _codigo_usuario(db, rifador)
     b = grupo["boletos"][0]
     assert b["numero_texto"] == "0427"
-    assert b["codigo_verificacion"].startswith("ENSAYO-CLV-0427-")
+    assert b["codigo_verificacion"].startswith("CLV-0427-")
     assert b["codigo_corto"].startswith("CLV-0427-")
     assert b["comprado_en"] is not None
     assert b["precio_pagado"] == 80_000
@@ -307,7 +306,7 @@ def test_azar_elige_libres_sin_reservar(cliente, db):
     # Quedan 10 libres: si piden 10 sin los 2 excluidos, devuelve 8 y lo dice.
     d = cliente.get(f"/rifas/{moto.codigo}/numeros/azar", params={"cantidad": 10, "excluir": "95,96"}).json()
     assert d["cantidad"] == 8 and d["mensaje"] == "Solo quedan 8 números disponibles."
-    r = cliente.get(f"/rifas/{moto.codigo}/numeros/azar", params={"cantidad": 11})
+    r = cliente.get(f"/rifas/{moto.codigo}/numeros/azar", params={"cantidad": 101})
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "LIMITE_NUMEROS"
 
 

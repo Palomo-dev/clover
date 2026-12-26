@@ -1,122 +1,292 @@
 /**
- * Vista de cámara de R20 (grabación vertical con cronómetro, voltear y guía) y vista previa
- * de video con expo-video. En web la grabación se simula: `recordAsync` solo existe en iOS y Android.
+ * Cámara de «Nuevo video» (vertical, cronómetro, voltear, mínimo a la vista) y el reproductor de la toma con expo-video.
+ * En web la grabación se simula: `recordAsync` solo existe en iOS y Android.
  */
+import { VeloVideo, Vidrio } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Boton, BotonIcono, Texto } from "@/locales";
-import { color, esquina, espacio, margen } from "@/tema";
-import { mmss, VIDEO_MAX_SEGUNDOS } from "./archivo";
-import { Miniatura } from "./video";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Boton, BotonIcono, Icono, ProveedorTema, Texto } from "@/locales";
+import { color, esquina, espacio, margen, radio } from "@/tema";
+import { mmss, VIDEO_MAX_SEGUNDOS, VIDEO_MIN_SEGUNDOS } from "./archivo";
+import { Duracion, Miniatura, Sobreimpresion, type CuadroVideo } from "./video";
 
 export interface Grabacion {
   uri: string | null;
   segundos: number;
 }
 
-let guiaVista = false;
+const MINIMO = (VIDEO_MIN_SEGUNDOS / VIDEO_MAX_SEGUNDOS) * 100;
 
-export function VistaCamara({ onCerrar, onUsar }: { onCerrar: () => void; onUsar: (g: Grabacion) => void }) {
+interface PropsCamara {
+  onCerrar: () => void;
+  onUsar: (g: Grabacion) => void;
+  /** «Galería», a la izquierda del botón de grabar. */
+  onGaleria?: () => void;
+  /** Para revisar la pantalla con una toma ya hecha (`?variante=toma`). */
+  tomaInicial?: number;
+}
+
+export function VistaCamara(props: PropsCamara) {
+  return (
+    <Modal visible animationType="slide" onRequestClose={props.onCerrar}>
+      <SafeAreaProvider>
+        <ProveedorTema nombre="negativo">
+          <Camara {...props} />
+        </ProveedorTema>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function Camara({ onCerrar, onUsar, onGaleria, tomaInicial }: PropsCamara) {
   const zona = useSafeAreaInsets();
   const camara = useRef<CameraView>(null);
   const [lado, setLado] = useState<CameraType>("back");
   const [grabando, setGrabando] = useState(false);
-  const [segundos, setSegundos] = useState(0);
-  const [hecha, setHecha] = useState<Grabacion | null>(null);
-  const [guia, setGuia] = useState(!guiaVista);
+  const [segundos, setSegundos] = useState(tomaInicial ?? 0);
+  const [hecha, setHecha] = useState<Grabacion | null>(tomaInicial === undefined ? null : { uri: null, segundos: tomaInicial });
 
+  // Al llegar al máximo se detiene sola; en iOS y Android la corta además `maxDuration`.
   useEffect(() => {
     if (!grabando) return;
-    const t = setInterval(() => setSegundos((s) => (s + 1 >= VIDEO_MAX_SEGUNDOS ? VIDEO_MAX_SEGUNDOS : s + 1)), 1000);
-    return () => clearInterval(t);
-  }, [grabando]);
+    const t = setTimeout(() => {
+      const ahora = Math.min(VIDEO_MAX_SEGUNDOS, segundos + 1);
+      setSegundos(ahora);
+      if (ahora < VIDEO_MAX_SEGUNDOS) return;
+      setGrabando(false);
+      if (Platform.OS === "web") setHecha({ uri: null, segundos: VIDEO_MAX_SEGUNDOS });
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [grabando, segundos]);
 
   const empezar = async () => {
-    guiaVista = true;
-    setGuia(false);
     setSegundos(0);
     setGrabando(true);
     if (Platform.OS === "web") return;
+    const inicio = Date.now();
     try {
+      // La promesa se cumple al parar: ahí llega el archivo.
       const r = await camara.current?.recordAsync({ maxDuration: VIDEO_MAX_SEGUNDOS });
-      setHecha((h) => h ?? { uri: r?.uri ?? null, segundos: 0 });
+      const duro = Math.min(VIDEO_MAX_SEGUNDOS, Math.round((Date.now() - inicio) / 1000));
+      setSegundos(duro);
+      setHecha({ uri: r?.uri ?? null, segundos: duro });
     } catch {
-      setGrabando(false);
+      setSegundos(0);
     }
+    setGrabando(false);
   };
   const parar = () => {
+    if (Platform.OS !== "web") return camara.current?.stopRecording();
     setGrabando(false);
-    if (Platform.OS !== "web") camara.current?.stopRecording();
     setHecha({ uri: null, segundos });
   };
+  const repetir = () => {
+    setHecha(null);
+    setSegundos(0);
+  };
+
+  const corta = hecha !== null && hecha.segundos < VIDEO_MIN_SEGUNDOS;
+  const faltan = VIDEO_MIN_SEGUNDOS - segundos;
+  const mensaje = hecha
+    ? corta
+      ? `Dura ${hecha.segundos} ${hecha.segundos === 1 ? "segundo" : "segundos"}. El mínimo es ${VIDEO_MIN_SEGUNDOS}.`
+      : "¿Se ve bien el premio y se te oye claro?"
+    : grabando
+      ? faltan > 0
+        ? `${faltan === 1 ? "Falta 1 segundo" : `Faltan ${faltan} segundos`} para el mínimo`
+        : "Ya puedes parar cuando quieras"
+      : "Muestra el premio y di la fecha del sorteo y el precio del boleto";
 
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: color.tinta, paddingTop: zona.top, paddingBottom: zona.bottom }]}>
-      <CameraView ref={camara} style={StyleSheet.absoluteFill} facing={lado} mode="video" />
-      <View style={estilos.arriba}>
-        <BotonIcono icono="cerrar" etiqueta="Cerrar la cámara" onPress={onCerrar} sobreTinta />
-        <View style={estilos.crono} accessibilityLiveRegion="polite" accessibilityLabel={`Grabado ${mmss(segundos)} de ${mmss(VIDEO_MAX_SEGUNDOS)}`}>
-          <Texto nivel="pie" mono tono="sobreTinta">
-            {mmss(segundos)} / {mmss(VIDEO_MAX_SEGUNDOS)}
+    <View style={{ flex: 1, backgroundColor: color.estructura }}>
+      {hecha?.uri ? <Toma uri={hecha.uri} /> : <CameraView ref={camara} style={StyleSheet.absoluteFill} facing={lado} mode="video" />}
+      <VeloVideo de={0.55} a={0} style={{ top: 0, height: "24%" }} />
+      <VeloVideo de={0} a={0.8} style={{ bottom: 0, height: "45%" }} />
+
+      <View style={[estilos.arriba, { paddingTop: zona.top + espacio[2] }]}>
+        <BotonIcono icono="cerrar" etiqueta="Cerrar la cámara" onPress={onCerrar} variante="sobre-video" />
+        <View
+          style={[estilos.crono, grabando ? { backgroundColor: color.alerta } : null]}
+          accessible
+          accessibilityLabel={hecha ? `La toma dura ${mmss(hecha.segundos)}` : `Grabado ${mmss(segundos)} de ${mmss(VIDEO_MAX_SEGUNDOS)}`}
+        >
+          <Texto nivel="pieFuerte" tono="sobreTinta">
+            {hecha ? mmss(hecha.segundos) : `${mmss(segundos)} / ${mmss(VIDEO_MAX_SEGUNDOS)}`}
           </Texto>
         </View>
-        <BotonIcono icono="voltear" etiqueta="Voltear cámara" onPress={() => setLado((l) => (l === "back" ? "front" : "back"))} sobreTinta deshabilitado={grabando} />
+        <BotonIcono
+          icono="voltear"
+          etiqueta="Voltear la cámara"
+          onPress={() => setLado((l) => (l === "back" ? "front" : "back"))}
+          variante="sobre-video"
+          deshabilitado={grabando || hecha !== null}
+        />
       </View>
-      {guia ? (
-        <View style={estilos.guia}>
-          <Texto nivel="pie" tono="sobreTinta" centrado>
-            Graba en vertical, con buena luz. Muestra el premio y di la fecha del sorteo y el precio.
-          </Texto>
-        </View>
-      ) : null}
-      <View style={{ flex: 1 }} />
-      {hecha ? (
-        <View style={estilos.abajo}>
-          <Boton texto="Repetir" variante="secundarioSobreTinta" onPress={() => (setHecha(null), setSegundos(0))} style={{ flex: 1 }} />
-          <Boton texto="Usar video" variante="sobreTinta" onPress={() => onUsar({ ...hecha, segundos: hecha.segundos || segundos })} style={{ flex: 1 }} />
-        </View>
-      ) : (
-        <View style={[estilos.abajo, { justifyContent: "center" }]}>
-          <Pressable
-            onPress={grabando ? parar : () => void empezar()}
-            accessibilityRole="button"
-            accessibilityLabel={grabando ? "Parar la grabación" : "Grabar"}
-            style={estilos.grabar}
-          >
-            <View style={[estilos.centro, grabando && { width: 28, height: 28, borderRadius: 4 }]} />
-          </Pressable>
-        </View>
-      )}
+
+      <View style={{ flex: 1 }} pointerEvents="none" />
+
+      <View style={{ paddingHorizontal: margen, paddingBottom: zona.bottom + espacio[5] }}>
+        <Texto nivel="cuerpoFuerte" tono="sobreTinta" centrado style={{ marginBottom: 18 }} accessibilityLiveRegion="polite">
+          {mensaje}
+        </Texto>
+        {hecha ? (
+          corta ? (
+            <Boton texto="Grabar otra vez" onPress={repetir} variante="sobreTinta" bloque />
+          ) : (
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Boton texto="Repetir" variante="sobreTinta" onPress={repetir} style={{ flex: 1 }} />
+              <Boton texto="Usar" variante="compra" onPress={() => onUsar(hecha)} style={{ flex: 1 }} />
+            </View>
+          )
+        ) : (
+          <>
+            <View style={{ height: 34 }} accessible accessibilityLabel={`El mínimo es ${VIDEO_MIN_SEGUNDOS} segundos y el máximo ${VIDEO_MAX_SEGUNDOS}`}>
+              <View style={estilos.riel} />
+              <View style={[estilos.avance, { width: `${(segundos / VIDEO_MAX_SEGUNDOS) * 100}%` }]} />
+              <View style={[estilos.marca, { left: `${MINIMO}%` }]} />
+              <View style={[estilos.rotuloMarca, { left: `${MINIMO}%` }]}>
+                <Texto nivel="rotulo" tono="sobreTinta" centrado>
+                  {`${VIDEO_MIN_SEGUNDOS} s`}
+                </Texto>
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View style={{ width: 72 }}>
+                {onGaleria && !grabando ? (
+                  <Pressable onPress={onGaleria} accessibilityRole="button" accessibilityLabel="Elegir de la galería" hitSlop={8} style={{ alignItems: "center", gap: espacio[1] }}>
+                    <Icono nombre="imagen" tamano={24} color={color.sobreEstructura} />
+                    <Texto nivel="rotulo" tono="sobreTinta">
+                      Galería
+                    </Texto>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Pressable onPress={grabando ? parar : () => void empezar()} accessibilityRole="button" accessibilityLabel={grabando ? "Parar la grabación" : "Grabar"} style={estilos.anillo}>
+                <View style={[estilos.centro, grabando ? { width: 30, height: 30, borderRadius: 8 } : null]} />
+              </Pressable>
+              <View style={{ width: 72 }} />
+            </View>
+          </>
+        )}
+      </View>
     </View>
   );
 }
 
-/** Vista previa del video elegido o grabado; sin archivo, un marcador 9:16. */
-export function VistaVideo({ uri, ancho, alto, duracion, saltarA, sobreimpresion }: { uri: string | null; ancho: number; alto: number; duracion?: string; saltarA?: number; sobreimpresion?: boolean }) {
+/** La toma recién grabada, en bucle, para mirarla antes de usarla. */
+function Toma({ uri }: { uri: string }) {
+  const jugador = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    p.play();
+  });
+  return <VideoView player={jugador} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
+}
+
+/** Botón de reproducir sobre el video, en vidrio. */
+export function BotonReproducir({ tamano = 64, onPress, etiqueta = "Reproducir el video", icono = "reproducir" }: { tamano?: number; onPress: () => void; etiqueta?: string; icono?: "reproducir" | "pausa" }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etiqueta}>
+      <Vidrio modo="oscuro" forma="circulo" style={{ width: tamano, height: tamano, borderRadius: tamano / 2, alignItems: "center", justifyContent: "center" }}>
+        <Icono nombre={icono} tamano={24} color={color.sobreEstructura} />
+      </Vidrio>
+    </Pressable>
+  );
+}
+
+/**
+ * El video elegido o grabado; sin archivo, el cuadro con el dibujo del premio. Lleva encima lo que Clover agrega solo,
+ * la duración y lo que ponga la pantalla (`children`, por ejemplo el avance de la subida).
+ */
+export function VistaVideo({
+  uri,
+  ancho,
+  alto,
+  duracion,
+  saltarA,
+  sobreimpresion,
+  sello,
+  imagen,
+  categoria,
+  apagado,
+  silencio,
+  aSangre,
+  onSinArchivo,
+  children,
+}: {
+  uri: string | null;
+  ancho: number;
+  alto: number;
+  duracion?: string;
+  saltarA?: number;
+  sobreimpresion?: boolean;
+  sello?: string;
+  /** Oscurecido y sin botón: mientras sube o si la subida falló. */
+  apagado?: boolean;
+  silencio?: boolean;
+  /** Sin esquinas: ocupa todo el ancho de la pantalla. */
+  aSangre?: boolean;
+  /** Al tocar reproducir cuando no hay un archivo (datos de ejemplo). */
+  onSinArchivo?: () => void;
+  children?: ReactNode;
+} & CuadroVideo) {
   const jugador = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
+  const [andando, setAndando] = useState(false);
   useEffect(() => {
     if (saltarA === undefined || !uri) return;
     jugador.seekBy(saltarA - jugador.currentTime);
     jugador.play();
   }, [saltarA, uri, jugador]);
-  if (!uri) return <Miniatura ancho={ancho} alto={alto} duracion={duracion} sobreimpresion={sobreimpresion} />;
+  useEffect(() => {
+    // expo-video cambia el sonido por propiedad: así es su API.
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.muted = Boolean(silencio);
+  }, [silencio, jugador]);
+  useEffect(() => {
+    const cambio = jugador.addListener("playingChange", ({ isPlaying }) => setAndando(isPlaying));
+    const fin = jugador.addListener("playToEnd", () => setAndando(false));
+    return () => {
+      cambio.remove();
+      fin.remove();
+    };
+  }, [jugador]);
+  const tocar = () => {
+    if (!uri) return onSinArchivo?.();
+    if (andando) jugador.pause();
+    else {
+      if (jugador.duration > 0 && jugador.currentTime >= jugador.duration - 0.2) jugador.replay();
+      jugador.play();
+    }
+    setAndando(!andando);
+  };
   return (
-    <View style={[{ width: ancho, height: alto, overflow: "hidden", backgroundColor: color.tinta }, esquina.s]}>
-      <VideoView player={jugador} style={{ width: ancho, height: alto }} contentFit="cover" nativeControls />
+    <View style={[aSangre ? null : esquina.bloque, { width: ancho, height: alto, overflow: "hidden", backgroundColor: color.estructura }]}>
+      <View style={[StyleSheet.absoluteFill, apagado ? { opacity: 0.35 } : null]}>
+        {uri ? <VideoView player={jugador} style={{ width: ancho, height: alto }} contentFit="cover" nativeControls={false} /> : <Miniatura ancho={ancho} alto={alto} imagen={imagen} categoria={categoria} />}
+      </View>
+      {sobreimpresion ? <Sobreimpresion sello={sello} /> : null}
+      {duracion && !aSangre ? <Duracion valor={duracion} grande /> : null}
+      {apagado ? null : (
+        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="box-none">
+          <BotonReproducir onPress={tocar} icono={andando ? "pausa" : "reproducir"} etiqueta={andando ? "Pausar el video" : "Reproducir el video"} />
+        </View>
+      )}
+      {children}
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  arriba: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: espacio[1] },
-  crono: { backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: espacio[3], paddingVertical: espacio[1] },
-  guia: { marginHorizontal: margen, marginTop: espacio[4], backgroundColor: "rgba(0,0,0,0.6)", padding: espacio[3], borderRadius: 12 },
-  abajo: { flexDirection: "row", gap: espacio[3], paddingHorizontal: margen, paddingBottom: espacio[5], alignItems: "center" },
-  grabar: { width: 72, height: 72, borderRadius: 36, borderWidth: 4, borderColor: color.papel, alignItems: "center", justifyContent: "center" },
-  centro: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.tinta },
+  arriba: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: margen },
+  crono: { height: 28, borderRadius: radio.pildora, paddingHorizontal: espacio[3], justifyContent: "center", backgroundColor: color.estructura },
+  riel: { position: "absolute", left: 0, right: 0, top: 4, height: 6, borderRadius: 3, backgroundColor: color.sobreEstructura, opacity: 0.3 },
+  avance: { position: "absolute", left: 0, top: 4, height: 6, borderRadius: 3, backgroundColor: color.protagonista },
+  marca: { position: "absolute", top: 0, width: 2, height: 14, backgroundColor: color.sobreEstructura },
+  rotuloMarca: { position: "absolute", top: 16, width: 40, marginLeft: -20 },
+  anillo: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: color.sobreEstructura, alignItems: "center", justifyContent: "center" },
+  centro: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.alerta },
 });

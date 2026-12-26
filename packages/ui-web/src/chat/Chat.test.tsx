@@ -8,11 +8,11 @@ describe("Chat", () => {
   it("es un registro (role=log) con su separador de día", () => {
     render(
       <Chat etiqueta="Conversación con Motos del Valle S.A.S.">
-        <DiaChat>HOY</DiaChat>
+        <DiaChat>Hoy</DiaChat>
         <Burbuja tipo="ajena">Hola</Burbuja>
       </Chat>,
     );
     expect(screen.getByRole("log", { name: "Conversación con Motos del Valle S.A.S." })).toHaveClass("cl-chat");
-    expect(screen.getByText("HOY")).toHaveClass("cl-chat__dia");
+    expect(screen.getByText("Hoy")).toHaveClass("cl-chat__dia");
   });
 });

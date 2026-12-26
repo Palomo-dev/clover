@@ -155,7 +155,7 @@ export const rifaTracer: RifaDelSorteo = {
   precioBoleto: 2000,
   valorPremio: 82000000,
   fechaSorteo: '2027-02-05T20:00:00-05:00',
-  cierreVentas: '2027-02-04T20:00:00-05:00',
+  cierreVentas: '2027-02-04T23:00:00-05:00',
   cifras: 5,
 };
 
@@ -902,8 +902,18 @@ export function crearTransparenciaEjemplo(d: DependenciasTransparencia): Metodos
     return opciones?.simular ?? d.opciones.sorteo ?? escenarioPorReloj(d.ahora());
   }
 
+  /** Como el servidor: el día antes a las 9:00 o, si esa hora ya pasó, la mañana del sorteo. */
+  function recordatorioConEstado(rifaId: Id, activo: boolean): RecordatorioSorteo {
+    const sorteo = rifaId === RIFA_TRACER_ID ? undefined : d.rifa(rifaId)?.fechaSorteo;
+    if (!activo || !sorteo) return { activo };
+    const manana = new Date(`${sorteo.slice(0, 10)}T09:00:00-05:00`);
+    const vispera = new Date(manana.getTime() - 86_400_000);
+    const cuando = vispera > d.ahora() ? vispera : manana;
+    return cuando > d.ahora() ? { activo, avisaEn: cuando.toISOString() } : { activo };
+  }
+
   function recordatorioDe(rifaId: Id): RecordatorioSorteo | undefined {
-    return d.haySesion() ? { activo: recordatorios.get(rifaId) ?? false, minutosAntes: 15 } : undefined;
+    return d.haySesion() ? recordatorioConEstado(rifaId, recordatorios.get(rifaId) ?? false) : undefined;
   }
 
   function sorteoDe(rifaId: Id, opciones?: OpcionesSorteo, corto = false): SorteoRifa {
@@ -1068,7 +1078,7 @@ export function crearTransparenciaEjemplo(d: DependenciasTransparencia): Metodos
       if (clave !== RIFA_TRACER_ID && !d.rifa(clave)) throw new ErrorDatos('no_encontrado', 'No encontramos esa rifa.');
       recordatorios.set(clave, activar);
       avisar(clave);
-      return { activo: activar, minutosAntes: 15 };
+      return recordatorioConEstado(clave, activar);
     },
   };
 }

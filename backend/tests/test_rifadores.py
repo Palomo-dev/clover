@@ -24,6 +24,7 @@ from tests.fabricas import (
     crear_usuario,
     en_bogota,
     ir_a,
+    registrar_cuenta,
     vender,
 )
 
@@ -251,11 +252,27 @@ def test_verificacion_aprobada(cliente, db):
     assert again.json()["error"]["codigo"] == "VERIFICACION_YA_APROBADA"
 
 
-def test_verificacion_rechazada_y_reintento(cliente):
+def _rechazar_como_persona(cliente, t_admin, motivo_codigo):
+    [fila] = cliente.get("/admin/verificaciones", headers=cabeceras(t_admin)).json()["items"]
+    r = cliente.post(
+        f"/admin/verificaciones/{fila['id']}/decision",
+        headers=cabeceras(t_admin),
+        json={"decision": "rechazar", "motivo_codigo": motivo_codigo, "motivo": "Se miró la foto y no se lee."},
+    )
+    assert r.status_code == 200, r.text
+    return fila
+
+
+def test_verificacion_rechazada_y_reintento(cliente, db):
+    """Aunque el proveedor la rechace, decir que no siempre lo hace una persona."""
+    _, t_admin = crear_admin(db)
     h = registrar_juridica(cliente)
     r = verificar(cliente, h, escenario="rechazada", motivo="frente_borroso")
     assert r.status_code == 201, r.text
-    e = r.json()
+    assert r.json()["estado"] == "en_revision_manual" and r.json()["motivo"] is None
+    fila = _rechazar_como_persona(cliente, t_admin, "frente_borroso")
+    assert fila["resultado_proveedor"] == "rechazada" and fila["revision_automatica"]["color"] == "rojo"
+    e = cliente.get("/rifador/verificacion", headers=h).json()
     assert e["estado"] == "rechazada" and e["estado_visible"] == "Rechazada"
     assert e["titulo"] == "Falta corregir una foto"
     assert e["motivo"]["texto"] == "La foto del frente está borrosa y no se leen tus datos."
@@ -266,7 +283,9 @@ def test_verificacion_rechazada_y_reintento(cliente):
 
     # Motivo por defecto: el reverso cortado, con su lista de tres pasos.
     assert cliente.get("/rifador/verificacion", headers=h).json()["estado"] == "rechazada"
-    r2 = verificar(cliente, h, escenario="rechazada")
+    assert verificar(cliente, h, escenario="rechazada").json()["estado"] == "en_revision_manual"
+    _rechazar_como_persona(cliente, t_admin, "reverso_cortado")
+    r2 = cliente.get("/rifador/verificacion", headers=h)
     assert r2.json()["boton"] == "Corregir la foto del reverso"
     assert len(r2.json()["bloque"]) == 3
 
@@ -441,7 +460,7 @@ def test_proveedor_en_produccion_no_esta_configurado(monkeypatch):
 
 def test_cuenta_bancaria_titular_distinto_y_numeros(cliente):
     h = registrar_juridica(cliente)
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta(titular_certificacion="Andrés Gómez"))
+    r = registrar_cuenta(cliente, h, cuenta(titular_certificacion="Andrés Gómez"))
     assert r.status_code == 422
     err = r.json()["error"]
     assert err["codigo"] == "TITULAR_NO_COINCIDE"
@@ -449,9 +468,9 @@ def test_cuenta_bancaria_titular_distinto_y_numeros(cliente):
     assert err["detalles"]["cuerpo"].startswith("La certificación dice que el titular es Andrés Gómez.")
     assert err["detalles"]["boton"] == "Subir otra certificación"
 
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta(numero_confirmacion="000000004322"))
+    r = registrar_cuenta(cliente, h, cuenta(numero_confirmacion="000000004322"))
     assert r.json()["error"]["mensaje"] == "Los números de cuenta no coinciden. Revísalos."
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta(numero_certificacion_ultimos4="7788"))
+    r = registrar_cuenta(cliente, h, cuenta(numero_certificacion_ultimos4="7788"))
     assert r.json()["error"]["mensaje"] == (
         "El número de la certificación termina en 7788 y el que escribiste termina en 4321. Revisa los dos."
     )
@@ -461,7 +480,7 @@ def test_cuenta_bancaria_titular_distinto_y_numeros(cliente):
         ({"numero": "12"}, "Escribe el número de cuenta completo."),
         ({"certificacion_ref": None}, "Sube la certificación bancaria."),
     ):
-        r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta(**cambios))
+        r = registrar_cuenta(cliente, h, cuenta(**cambios))
         assert r.status_code == 422 and r.json()["error"]["mensaje"] == mensaje
     assert NUMERO_CUENTA not in r.text
     assert cliente.get("/rifador/cuenta-bancaria", headers=h).status_code == 404
@@ -469,10 +488,10 @@ def test_cuenta_bancaria_titular_distinto_y_numeros(cliente):
 
 def test_cuenta_bancaria_guarda_solo_los_ultimos_4_y_reemplaza(cliente, db):
     h = registrar_juridica(cliente)
-    r = cliente.put(
-        "/rifador/cuenta-bancaria",
-        headers=h,
-        json=cuenta(titular_certificacion="MOTOS DEL VALLE SAS", numero_certificacion_ultimos4="4321"),
+    r = registrar_cuenta(
+        cliente,
+        h,
+        cuenta(titular_certificacion="MOTOS DEL VALLE SAS", numero_certificacion_ultimos4="4321"),
     )
     assert r.status_code == 200, r.text
     c = r.json()
@@ -481,10 +500,10 @@ def test_cuenta_bancaria_guarda_solo_los_ultimos_4_y_reemplaza(cliente, db):
     assert c["mensaje"] == "Cuenta guardada."
     assert NUMERO_CUENTA not in r.text and "boveda" not in r.text
 
-    otra = cliente.put(
-        "/rifador/cuenta-bancaria",
-        headers=h,
-        json=cuenta(numero="123456789012", numero_confirmacion="123456789012", tipo="ahorros"),
+    otra = registrar_cuenta(
+        cliente,
+        h,
+        cuenta(numero="123456789012", numero_confirmacion="123456789012", tipo="ahorros"),
     )
     assert otra.status_code == 200
     vista = cliente.get("/rifador/cuenta-bancaria", headers=h)
@@ -504,7 +523,7 @@ def test_documento_y_cuenta_nunca_salen_completos(cliente, db):
     h = registrar_juridica(cliente)
     respuestas = [
         verificar(cliente, h, escenario="revision_manual"),
-        cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta()),
+        registrar_cuenta(cliente, h, cuenta()),
         cliente.get("/rifador/cuenta-bancaria", headers=h),
         cliente.get("/rifador/perfil", headers=h),
         cliente.get("/rifador/verificacion", headers=h),

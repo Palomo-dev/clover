@@ -3,95 +3,96 @@
  * otra fecha), el acta, la declaración jurada (subida con expo-image-picker) y la confirmación
  * explícita de que se recibió el premio (diálogo + casilla; no se puede deshacer).
  */
-import { type Reclamo, fecha, fechaHora, numeroBoleto, partesColombia } from "@clover/datos-compradores";
-import type * as ImagePicker from "expo-image-picker";
+import { type Reclamo, diaMes, diaYMes, fecha, numeroBoleto, premioDeLaRifa, premioEnFrase, corto as enCorto } from "@clover/datos-compradores";
+import { Bloque } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import {
   Aviso,
   Boton,
+  BotonIcono,
   Cabecera,
   Campo,
   Casilla,
-  Chip,
+  Datos,
   Desplazable,
   Dialogo,
+  Dock,
+  Enlace,
   Esqueleto,
   Estado,
-  Hoja,
+  Fila,
+  Grupo,
   Icono,
   Interruptor,
+  LineaResponsable,
   Pantalla,
-  PieFijo,
   Progreso,
   Seccion,
+  Tarjeta,
   Texto,
-  Verificado,
-  useTema,
+  TituloGrande,
 } from "@/locales";
-import { esquina, espacio, margen } from "@/tema";
-import { BoletoCompacto, ListaDatos, Subiendo, ZonaCarga } from "./comun/componentes";
+import { espacio, esquina, margen } from "@/tema";
+import { FilaDeRifa, FotoRifa } from "../comun/rifa";
+import { Fallo } from "../cuenta/piezas";
+import { FilaPlazoVencido, escribirAClover, useChatRifador } from "../compra2026/caso-piezas";
+import { CodigoEntrega } from "../compra2026/codigo-entrega";
+import { EntregaCombo } from "../compra2026/entrega-combo";
+import { EscrituraVivienda } from "../compra2026/escritura";
+import { HojaProponerFecha, type PropuestaFecha } from "../compra2026/proponer-fecha";
+import { mensajeDe } from "../compra2026/RespaldoPremio";
+import { FichaNumero } from "./comun/componentes";
 import { useAhora } from "./comun/estado";
-import { HojaArchivo, errorArchivo } from "./comun/HojaArchivo";
-import { pesoArchivo } from "./comun/texto";
-
-export const FRANJAS = ["Entre 09:00 y 12:00", "Entre 12:00 y 15:00", "Entre 15:00 y 18:00"] as const;
-
-/** Fechas válidas para proponer: desde mañana hasta el plazo (formato AAAA-MM-DD, hora de Colombia). */
-export function fechasValidas(ahora: Date, plazo: string): string[] {
-  const p = partesColombia(ahora);
-  const fin = partesColombia(plazo);
-  const limite = Date.UTC(fin.anio, fin.mes - 1, fin.dia);
-  const lista: string[] = [];
-  for (let i = 1; i <= 60; i++) {
-    const d = Date.UTC(p.anio, p.mes - 1, p.dia + i);
-    if (d > limite) break;
-    lista.push(new Date(d).toISOString().slice(0, 10));
-  }
-  return lista;
-}
+import { HojaArchivo, errorArchivo, type ArchivoElegido } from "./comun/HojaArchivo";
+import { conPunto, pesoArchivo } from "./comun/texto";
 
 type Archivo = { nombre: string; peso?: number; subidaEn: Date };
 type Subida = { fase: "nada" | "subiendo" | "error"; avance: number; nombre: string; error?: string };
 
+/** «Tu dirección en Medellín: Calle 00…» → «Medellín». */
+const ciudadDe = (lugar: string) => /\ben ([^:]+):/.exec(lugar)?.[1];
+
 export default function C14Entrega() {
-  const { boletoId } = useLocalSearchParams<{ boletoId: string }>();
+  const { boletoId, premio } = useLocalSearchParams<{ boletoId: string; premio?: string }>();
+  const opciones = premio ? { premioId: premio } : undefined;
   const repo = useRepositorio();
   const { avisar } = useApp();
+  const abrirDocumento = useDocumento();
   const ahora = useAhora(60000);
   const carga = useCarga(
     async (r) => {
-      const [datos, reclamo, comprador] = await Promise.all([r.boleto(boletoId), r.reclamo(boletoId), r.sesion().catch(() => null)]);
-      return { ...datos, reclamo, comprador };
+      const [datos, reclamo, privacidad] = await Promise.all([r.boleto(boletoId), r.reclamo(boletoId, opciones), r.privacidad().catch(() => null)]);
+      return { ...datos, reclamo, muestraPremios: Boolean(privacidad?.mostrarPremios) };
     },
-    [boletoId],
+    [boletoId, premio],
   );
-  const tema = useTema();
+  const escribirAlRifador = useChatRifador(carga.estado === "listo" ? carga.datos.rifa.rifadorId : undefined);
   const [direccion, setDireccion] = useState<string | null>(null);
   const [hoja, setHoja] = useState<"nada" | "fecha" | "subir">("nada");
-  const [fechaElegida, setFechaElegida] = useState<string | null>(null);
-  const [franja, setFranja] = useState<string>(FRANJAS[0]);
-  const [comentario, setComentario] = useState("");
-  const [enviandoPropuesta, setEnviandoPropuesta] = useState(false);
   const [aceptando, setAceptando] = useState(false);
   const [subida, setSubida] = useState<Subida>({ fase: "nada", avance: 0, nombre: "" });
   const [archivo, setArchivo] = useState<Archivo | null>(null);
   const [confirmar, setConfirmar] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [falloConfirmar, setFalloConfirmar] = useState<string | null>(null);
+  const [falloAceptar, setFalloAceptar] = useState<string | null>(null);
   const [recibiBien, setRecibiBien] = useState(false);
-  const [confirmadoEn, setConfirmadoEn] = useState<Date | null>(null);
-  const [mostrarPremio, setMostrarPremio] = useState(false);
+  /* `null`: como está en Privacidad. */
+  const [mostrar, setMostrar] = useState<boolean | null>(null);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(`/premio/${boletoId}`));
+  const volver = () => (router.canGoBack() ? router.back() : router.replace(premio ? `/premio/${boletoId}/entrega` : `/premio/${boletoId}`));
 
   if (carga.estado !== "listo") {
     return (
       <Pantalla>
         <Cabecera titulo="Entrega del premio" onAtras={volver} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos cargar la entrega" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
+          <Estado error icono="alerta" titulo="No pudimos cargar la entrega" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
         ) : (
           <View style={{ padding: margen, gap: espacio[4] }} accessible accessibilityLabel="Cargando la entrega">
             <Esqueleto alto={56} />
@@ -104,47 +105,55 @@ export default function C14Entrega() {
     );
   }
 
-  const { boleto, rifa, rifador, reclamo, comprador } = carga.datos;
+  const { boleto, rifa, rifador, reclamo } = carga.datos;
+  const mostrarPremio = mostrar ?? carga.datos.muestraPremios;
   const numero = numeroBoleto(boleto.numero, rifa.cifras);
   const e = reclamo.entrega;
   const acordada = Boolean(e?.acordada);
   const recibido = Boolean(e?.recibido);
   const lugarSolo = e?.lugar.includes(": ") ? e.lugar.slice(e.lugar.indexOf(": ") + 2) : (e?.lugar ?? "");
   const lugarCorto = e?.lugar.includes(": ") ? e.lugar.slice(0, e.lugar.indexOf(": ")) : (e?.lugar ?? "");
-  const hechos = [reclamo.pasos.identidad === "hecho", reclamo.pasos.entrega === "hecho", recibido].filter(Boolean).length;
+  if (reclamo.combo && !premio) return <EntregaCombo datos={{ ...carga.datos, reclamo: { ...reclamo, combo: reclamo.combo } }} cambiar={(r) => carga.actualizar((d) => ({ ...d, reclamo: r }))} />;
+  if (reclamo.vivienda) return <EscrituraVivienda datos={{ ...carga.datos, reclamo: { ...reclamo, vivienda: reclamo.vivienda } }} />;
+
+  const hechos = [reclamo.pasos.identidad === "hecho", reclamo.pasos.entrega === "hecho", recibido || Boolean(e?.declaracionSubida)].filter(Boolean).length;
   const diaEntrega = e ? Date.parse(`${e.fecha.slice(0, 10)}T00:00:00-05:00`) : Infinity;
   const declaracion = Boolean(e?.declaracionSubida);
   const puedeConfirmar = acordada && declaracion && ahora.getTime() >= diaEntrega;
+  /* En un combo se nombra el premio de esta entrega, no el combo. */
+  const delCombo = reclamo.combo?.premios.find((p) => p.id === (reclamo.premioId ?? premio));
+  const deRifa = delCombo ? premioDeLaRifa(rifa, delCombo) : undefined;
+  const nombrePremio = delCombo ? enCorto(delCombo) : premioEnFrase(rifa);
+  const femenino = nombrePremio.startsWith("la ");
+  const [lo, nuevo] = femenino ? ["la", "nueva"] : ["lo", "nuevo"];
+  const atrasada = delCombo ? Boolean(delCombo.vencida) : Boolean(reclamo.venceEntrega && ahora.getTime() > Date.parse(reclamo.venceEntrega));
+  const rutaRespaldo = `/premio/${boletoId}/respaldo${premio ? `?premio=${encodeURIComponent(premio)}` : ""}` as const;
   const actualizarReclamo = (r: Reclamo) => carga.actualizar((d) => ({ ...d, reclamo: r }));
-  const sinVisor = () => avisar("El visor de documentos todavía no está disponible.");
+  /* Un combo entrega premio por premio, con un acta y una declaración para cada uno. */
+  const verDocumento = (cual: "acta" | "declaracion") =>
+    void abrirDocumento(`/premios/${encodeURIComponent(boleto.id)}/${cual}.pdf${reclamo.premioId ? `?premio=${encodeURIComponent(reclamo.premioId)}` : ""}`);
 
   async function aceptar() {
     setAceptando(true);
+    setFalloAceptar(null);
     try {
-      actualizarReclamo(await repo.aceptarEntrega(boletoId, direccion ?? lugarSolo));
-    } catch {
-      avisar("No pudimos aceptar la propuesta. Intenta de nuevo.");
+      actualizarReclamo(await repo.aceptarEntrega(boletoId, direccion ?? lugarSolo, opciones));
+    } catch (err) {
+      setFalloAceptar(mensajeDe(err, "No pudimos aceptar la propuesta. Intenta de nuevo."));
     } finally {
       setAceptando(false);
     }
   }
 
-  async function enviarPropuesta() {
-    if (!fechaElegida) return;
-    setEnviandoPropuesta(true);
-    try {
-      const hora = franja.slice(6, 11);
-      actualizarReclamo(await repo.proponerEntrega(boletoId, `${fechaElegida}T${hora}:00-05:00`, franja, comentario.trim() || undefined));
-      setHoja("nada");
-      avisar(`Enviamos tu propuesta. Te avisamos cuando ${rifador.nombre} responda.`);
-    } catch {
-      avisar("No pudimos enviar tu propuesta. Intenta de nuevo.");
-    } finally {
-      setEnviandoPropuesta(false);
-    }
+  /** Si falla, la hoja dice por qué y no se cierra. */
+  async function enviarPropuesta(p: PropuestaFecha) {
+    actualizarReclamo(await repo.proponerEntrega(boletoId, p.fecha, p.franja, p.comentario, { ...opciones, ...(p.direccion ? { direccion: p.direccion } : {}) }));
+    if (p.direccion) setDireccion(p.direccion);
+    setFalloAceptar(null);
+    setHoja("nada");
   }
 
-  async function subir(asset: ImagePicker.ImagePickerAsset) {
+  async function subir(asset: ArchivoElegido) {
     const nombre = asset.fileName ?? `declaracion-${numero}.${asset.mimeType === "application/pdf" ? "pdf" : "jpg"}`;
     const error = errorArchivo(asset, { formato: "Ese formato no sirve. Sube un PDF, JPG o PNG.", peso: "El archivo pesa más de 10 MB. Sube uno más liviano." });
     if (error) {
@@ -154,369 +163,302 @@ export default function C14Entrega() {
     setSubida({ fase: "subiendo", avance: 0, nombre });
     const t = setInterval(() => setSubida((s) => (s.fase === "subiendo" ? { ...s, avance: Math.min(90, s.avance + 15) } : s)), 200);
     try {
-      const nuevo = await repo.subirDeclaracion(boletoId, asset.uri);
+      const nuevo = await repo.subirDeclaracion(boletoId, { nombre, tamano: asset.fileSize ?? 0, contenido: { uri: asset.uri, nombre, ...(asset.mimeType ? { tipo: asset.mimeType } : {}) } }, opciones);
       clearInterval(t);
       setSubida({ fase: "nada", avance: 100, nombre });
       setArchivo({ nombre, peso: asset.fileSize, subidaEn: new Date() });
       actualizarReclamo(nuevo);
-    } catch {
+    } catch (err) {
       clearInterval(t);
-      setSubida({ fase: "error", avance: 0, nombre, error: "No pudimos subir el archivo. Intenta de nuevo." });
+      setSubida({ fase: "error", avance: 0, nombre, error: mensajeDe(err, "No pudimos subir el archivo. Intenta de nuevo.") });
     }
   }
 
   async function confirmarRecibido() {
+    if (confirmando) return;
+    setConfirmando(true);
+    setFalloConfirmar(null);
     try {
-      actualizarReclamo(await repo.confirmarRecibido(boletoId));
+      actualizarReclamo(await repo.confirmarRecibido(boletoId, opciones));
       setConfirmar(false);
-      setConfirmadoEn(new Date());
     } catch (err) {
-      setConfirmar(false);
-      avisar(err instanceof Error ? err.message : "No pudimos confirmar la entrega. Intenta de nuevo.");
+      setFalloConfirmar(mensajeDe(err, "No pudimos guardar tu confirmación. Intenta de nuevo."));
+    } finally {
+      setConfirmando(false);
     }
   }
 
   async function cambiarMostrar(v: boolean) {
-    setMostrarPremio(v);
+    setMostrar(v);
     try {
       const p = await repo.privacidad();
       await repo.guardarPrivacidad({ ...p, mostrarPremios: v });
       avisar("Guardamos el cambio.");
     } catch {
-      setMostrarPremio(!v);
+      setMostrar(!v);
+      avisar("No pudimos guardar el cambio. Intenta de nuevo.");
     }
   }
 
-  async function escribirAlRifador() {
-    try {
-      const lista = await repo.conversaciones();
-      const c = lista.find((x) => x.tipo === "rifador" && x.contraparteId === rifa.rifadorId);
-      router.push(c ? `/chat/${c.id}` : `/rifador/${rifa.rifadorId}`);
-    } catch {
-      router.push(`/rifador/${rifa.rifadorId}`);
-    }
-  }
-
-  const resumen = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-      <BoletoCompacto numero={numero} tono="ganador" />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto nivel="cuerpoFuerte">{rifa.nombre}</Texto>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}>
-          <Texto nivel="pie" tono="2">
-            {rifador.nombre}
-          </Texto>
-          {rifador.verificado ? <Verificado /> : null}
-        </View>
-      </View>
-    </View>
-  );
+  const fotoPremio = delCombo ? { nombre: delCombo.nombre, categoria: rifa.categoria, portada: deRifa?.portada ?? deRifa?.fotos?.[0] } : rifa;
+  const resumen = <FilaDeRifa rifa={fotoPremio} detalle={rifador.nombre} derecha={<FichaNumero numero={numero} tono="ganador" />} />;
 
   const pasos = (
-    <View style={{ gap: espacio[2] }}>
-      <Progreso valor={(hechos / 3) * 100} fina etiqueta={`${hechos} de 3 pasos`} />
-      <Texto nivel="datoPie" tono="2">{`${hechos} de 3 pasos`}</Texto>
+    <Tarjeta style={{ gap: espacio[3] }}>
+      <Progreso valor={(hechos / 3) * 100} fina izquierda={`${hechos} de 3 pasos`} etiqueta={`${hechos} de 3 pasos`} />
       {[
         { t: "Identidad verificada", h: reclamo.pasos.identidad === "hecho" },
         { t: "Entrega acordada", h: reclamo.pasos.entrega === "hecho" },
-        { t: "Declaración jurada", h: recibido },
+        { t: "Declaración jurada", h: recibido || declaracion },
       ].map((p) => (
         <View key={p.t} style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }} accessible accessibilityLabel={`${p.t}, ${p.h ? "hecho" : "por hacer"}`}>
-          <Icono nombre={p.h ? "check-circulo" : "reloj"} tamano={20} color={p.h ? tema.textoVerde : tema.texto2} />
+          <Icono nombre={p.h ? "check-circulo" : "reloj"} tamano={20} />
           <Texto tono={p.h ? "1" : "2"}>{p.t}</Texto>
         </View>
       ))}
-    </View>
+    </Tarjeta>
+  );
+
+  const problema = (
+    <Enlace onPress={() => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "entrega", boletoId } })}>Tengo un problema con la entrega</Enlace>
+  );
+  const cabecera = (
+    <Cabecera
+      titulo="Entrega del premio"
+      onAtras={volver}
+      acciones={<BotonIcono variante="relleno" icono="mensajes" etiqueta={`Escribir a ${rifador.nombre}`} onPress={() => void escribirAlRifador()} />}
+    />
   );
 
   /* ---------- Entrega cerrada ---------- */
   if (recibido) {
     return (
       <Pantalla sinZonaInferior>
-        <Cabecera titulo="Entrega del premio" onAtras={volver} />
-        <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
-          <Aviso tono="exito">{`Entrega confirmada · ${fechaHora(confirmadoEn ?? e?.fecha ?? new Date(0))}`}</Aviso>
-          <Texto>{`Gracias${comprador ? `, ${comprador.nombre}` : ""}. Guardamos el acta y tu declaración en tu cuenta.`}</Texto>
-          {resumen}
-          {pasos}
-          <Interruptor
-            activo={mostrarPremio}
-            onCambio={(v) => void cambiarMostrar(v)}
-            etiqueta="Mostrar este premio en mi perfil"
-            detalle="Si lo activas, se ve en tu perfil público. Puedes cambiarlo en Privacidad."
-          />
+        {cabecera}
+        <Desplazable>
+          <FotoRifa rifa={fotoPremio} proporcion="4:3" style={esquina.tarjeta} />
+          <View accessibilityLiveRegion="polite">
+            <TituloGrande detalle={e ? `${femenino ? "Entregada" : "Entregado"} el ${fecha(e.fecha)}${ciudadDe(e.lugar) ? ` en ${ciudadDe(e.lugar)}` : ""}.` : undefined}>{`Que ${lo} disfrutes`}</TituloGrande>
+          </View>
+          <Tarjeta>
+            <Interruptor
+              activo={mostrarPremio}
+              onCambio={(v) => void cambiarMostrar(v)}
+              etiqueta="Mostrar este premio en mi perfil"
+              detalle="Se ve la rifa y el número, nunca el valor."
+            />
+          </Tarjeta>
           <Seccion titulo="Documentos">
-            <ListaDatos filas={[{ rotulo: "Acta", valor: e?.acta ?? "", mono: true }, { rotulo: "Estado", valor: "Firmada" }]} />
-            <View style={{ alignItems: "flex-start", marginLeft: -espacio[3] }}>
-              <Boton variante="texto" onPress={sinVisor}>
-                Ver el acta (PDF)
-              </Boton>
-              <Boton variante="texto" onPress={sinVisor}>
-                Ver la declaración
-              </Boton>
-            </View>
+            <Grupo>
+              <Fila icono="documento" titulo="Acta de entrega" detalle={e?.acta ? `${e.acta} · Firmada` : "Firmada"} derecha={<BotonIcono variante="relleno" icono="descargar" etiqueta="Descargar el acta de entrega" onPress={() => verDocumento("acta")} />} />
+              <Fila icono="documento" titulo="Declaración jurada" detalle="Firmada" derecha={<BotonIcono variante="relleno" icono="descargar" etiqueta="Descargar la declaración jurada" onPress={() => verDocumento("declaracion")} />} linea={false} />
+            </Grupo>
           </Seccion>
         </Desplazable>
-        <PieFijo enPestanas style={{ paddingBottom: espacio[3] }}>
-          <Boton bloque onPress={() => router.navigate("/boletos")}>
-            Volver a mis boletos
-          </Boton>
-        </PieFijo>
+        <Dock>
+          <Boton onPress={() => router.navigate("/boletos")}>Volver a mis boletos</Boton>
+        </Dock>
       </Pantalla>
     );
   }
 
+  const enviada = reclamo.pasos.entrega === "en_revision";
+  /* Sin fecha y sin poder proponerla: la entrega está en pausa, falta la identidad o Clover ya compró el premio. */
+  const enEspera = !e && reclamo.puedeProponer === false;
+  const sinIdentidad = reclamo.pasos.identidad !== "hecho";
+  const [titulo, detalle] = !e
+    ? enEspera
+      ? reclamo.pausada
+        ? ["La entrega está en pausa", "Clover está revisando un caso. Te avisamos cuando puedan seguir."]
+        : sinIdentidad
+          ? ["Primero verifica tu identidad", "Después acuerdas el día de la entrega."]
+          : ["Clover acuerda la entrega contigo", "Clover ya compró tu premio. Te avisamos el día y la hora."]
+      : ["Coordina la entrega", conPunto(`Propón el día y la hora, y te avisamos cuando responda ${rifador.nombre}`)]
+    : acordada
+      ? [`Nos vemos el ${diaYMes(e.fecha)}`, undefined]
+      : enviada
+        ? ["Esperando respuesta", `Le enviamos tu propuesta a ${conPunto(rifador.nombre)} Te avisamos cuando responda.`]
+        : ["¿Te sirve esta fecha?", undefined];
+
   return (
     <Pantalla sinZonaInferior>
-      <Cabecera titulo="Entrega del premio" onAtras={volver} />
-      <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
+      {cabecera}
+      <Desplazable>
+        <TituloGrande detalle={detalle}>{titulo}</TituloGrande>
+
+        {e ? (
+          <Bloque tono={acordada ? "trebol" : enviada ? "menta" : "pino"} style={{ gap: espacio[2] }}>
+            <Texto nivel="pieFuerte">{rifador.nombre}</Texto>
+            <View>
+              <Texto nivel="h1" style={{ fontSize: 44, lineHeight: 48 }}>
+                {diaMes(e.fecha)}
+              </Texto>
+              <Texto nivel="h3">{e.franja}</Texto>
+            </View>
+            <View style={{ flexDirection: "row", gap: espacio[3], marginTop: espacio[2] }}>
+              <Icono nombre="ubicacion" tamano={20} />
+              <Texto style={{ flex: 1 }}>{acordada ? e.lugar : lugarCorto}</Texto>
+            </View>
+          </Bloque>
+        ) : null}
+
+        {e && !enviada && (e.quienEntrega || e.envio) ? (
+          <Datos
+            columnas={1}
+            pares={[
+              ...(e.quienEntrega ? [{ rotulo: "Quién entrega", valor: e.quienEntrega }] : []),
+              ...(e.envio ? [{ rotulo: "Envío e instalación", valor: e.envio }] : []),
+            ]}
+          />
+        ) : null}
+        {!e && !enEspera && reclamo.venceEntrega ? <Datos columnas={1} pares={[{ rotulo: `Plazo para entregárte${lo}`, valor: `Hasta el ${fecha(reclamo.venceEntrega)}` }]} /> : null}
+
+        {e && !acordada && !enviada ? (
+          <Campo etiqueta="Dirección de entrega" value={direccion ?? lugarSolo} onChangeText={setDireccion} ayuda={`Solo la ve ${rifador.nombre} para esta entrega.`} autoComplete="street-address" maxLength={200} />
+        ) : null}
+        {falloAceptar ? <Aviso tono="alerta">{falloAceptar}</Aviso> : null}
+
+        {acordada && !delCombo ? <CodigoEntrega boletoId={boleto.id} codigo={reclamo.codigoEntrega} /> : null}
+
+        {atrasada ? <FilaPlazoVencido boletoId={boleto.id} premioId={premio} clover={Boolean(rifa.garantias.respaldo)} /> : null}
+
         {resumen}
         {pasos}
 
-        {!e ? (
-          <Aviso>{`Todavía no hay una propuesta de entrega. Te avisamos cuando ${rifador.nombre} la envíe.`}</Aviso>
-        ) : acordada ? (
-          <Seccion titulo="Lo que acordaron">
-            <Tarjeta>
-              <ListaDatos
-                filas={[
-                  { rotulo: "Fecha", valor: fecha(e.fecha), mono: true },
-                  { rotulo: "Hora", valor: e.franja },
-                  { rotulo: "Lugar", valor: e.lugar },
-                  { rotulo: "Quién entrega", valor: e.quienEntrega },
-                  { rotulo: "Envío e instalación", valor: e.envio },
-                ]}
-              />
-              <Boton bloque variante="secundario" onPress={() => void escribirAlRifador()}>
-                Escribir al rifador
-              </Boton>
-              <Texto nivel="pie" tono="2">
-                Si algo cambia, acuérdalo por el chat de Clover: así queda registro.
-              </Texto>
-            </Tarjeta>
-          </Seccion>
-        ) : (
-          <Seccion titulo={`Propuesta de ${rifador.nombre}`}>
-            <Tarjeta>
-              <ListaDatos
-                filas={[
-                  { rotulo: "Fecha", valor: fecha(e.fecha), mono: true },
-                  { rotulo: "Hora", valor: e.franja },
-                  { rotulo: "Lugar", valor: lugarCorto },
-                ]}
-              />
-              {reclamo.pasos.entrega === "en_revision" ? (
-                <Aviso>{`Enviamos tu propuesta. Te avisamos cuando ${rifador.nombre} responda.`}</Aviso>
-              ) : (
-                <>
-                  <Campo
-                    etiqueta="Dirección de entrega"
-                    value={direccion ?? lugarSolo}
-                    onChangeText={setDireccion}
-                    ayuda={`Solo la ve ${rifador.nombre} para esta entrega.`}
-                  />
-                  <Boton bloque cargando={aceptando} onPress={() => void aceptar()}>
-                    Aceptar la propuesta
-                  </Boton>
-                </>
-              )}
-              <Boton bloque variante="secundario" onPress={() => setHoja("fecha")}>
-                Proponer otra fecha
-              </Boton>
-            </Tarjeta>
-          </Seccion>
-        )}
-
-        {acordada ? (
+        {e ? (
           <Seccion titulo="El día de la entrega">
-            {[
-              { i: "cedula" as const, t: "Ten a mano tu cédula original." },
-              { i: "boleto" as const, t: `Muestra tu boleto ${numero} en la app.` },
-              { i: "premio" as const, t: `Revisa que el premio sea nuevo y esté en su empaque, con su factura y la garantía del fabricante.` },
-              { i: "documento" as const, t: "Firma el acta solo después de revisarla." },
-            ].map((x) => (
-              <View key={x.t} style={{ flexDirection: "row", gap: espacio[3] }}>
-                <Icono nombre={x.i} tamano={20} />
-                <Texto style={{ flex: 1 }}>{x.t}</Texto>
-              </View>
-            ))}
+            <Grupo>
+              <Fila icono="cedula" titulo="Tu cédula original" />
+              <Fila icono="boleto" titulo={`Tu boleto ${numero} en la app`} />
+              <Fila icono="premio" titulo={`Revisa que sea ${nuevo}`} detalle="Con empaque, factura y garantía" />
+              <Fila icono="documento" titulo="Firma el acta al final" detalle={`Solo después de revisar${lo}`} linea={false} />
+            </Grupo>
           </Seccion>
         ) : null}
 
-        <Seccion titulo="Acta de entrega">
+        <Seccion titulo="Documentos" detalle={acordada ? undefined : "Disponibles cuando acuerden la entrega."}>
           {acordada && e ? (
             <>
-              <ListaDatos
-                filas={[
-                  { rotulo: "Acta", valor: e.acta, mono: true },
-                  { rotulo: "Estado", valor: e.actaFirmada ? "Firmada" : "Pendiente de firma" },
-                ]}
-              />
-              <Texto>{`La firman tú y ${rifador.nombre} el día de la entrega. Te queda una copia aquí.`}</Texto>
-              <Boton variante="texto" onPress={sinVisor} style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}>
-                Ver el acta (PDF)
-              </Boton>
-            </>
-          ) : (
-            <Texto tono="2">Disponible cuando acuerden la entrega</Texto>
-          )}
-        </Seccion>
-
-        <Seccion titulo="Declaración jurada">
-          {acordada ? (
-            <>
-              <Texto>
-                Declaras bajo juramento que recibiste el premio y que eres la titular del boleto <Texto nivel="dato">{numero}</Texto>.
-              </Texto>
-              <Boton variante="texto" onPress={sinVisor} style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}>
-                Ver el formato (PDF)
-              </Boton>
-              {subida.fase === "subiendo" ? (
-                <Subiendo nombre={subida.nombre} avance={subida.avance} />
-              ) : declaracion ? (
-                <FilaArchivo archivo={archivo} numero={numero} onCambiar={() => setHoja("subir")} />
-              ) : (
-                <ZonaCarga titulo="Subir la declaración firmada" ayuda="PDF, JPG o PNG · máximo 10 MB" onPress={() => setHoja("subir")} />
-              )}
+              <Grupo>
+                <Fila
+                  icono="documento"
+                  titulo="Acta de entrega"
+                  detalle={[e.acta, e.actaFirmada ? "Firmada" : "Pendiente de firma"].filter(Boolean).join(" · ")}
+                  derecha={
+                    /* El acta sale cuando el rifador registra la entrega. */
+                    e.acta ? (
+                      <Enlace onPress={() => verDocumento("acta")} etiqueta="Ver el acta de entrega">
+                        Ver
+                      </Enlace>
+                    ) : undefined
+                  }
+                />
+                <Fila
+                  icono="documento"
+                  titulo="Declaración jurada"
+                  detalle={
+                    subida.fase === "subiendo"
+                      ? `Subiendo ${subida.nombre}… ${subida.avance} %`
+                      : declaracion
+                        ? `${archivo?.nombre ?? "Subida"}${archivo?.peso ? ` · ${pesoArchivo(archivo.peso)}` : ""}`
+                        : "Fírmala y sube la foto o el PDF"
+                  }
+                  derecha={
+                    <Boton compacto variante={declaracion ? "secundario" : "principal"} cargando={subida.fase === "subiendo"} onPress={() => setHoja("subir")} etiqueta={declaracion ? "Cambiar la declaración" : "Subir la declaración firmada"}>
+                      {declaracion ? "Cambiar" : "Subir"}
+                    </Boton>
+                  }
+                  linea={false}
+                />
+              </Grupo>
+              <Texto nivel="pie" tono="2">{`Con la declaración dices bajo juramento que recibiste el premio y que el boleto ${numero} es tuyo. El acta la firman tú y ${rifador.nombre.replace(/\.$/, "")}.`}</Texto>
+              <Enlace onPress={() => verDocumento("declaracion")}>Ver el formato de la declaración</Enlace>
               {subida.fase === "error" && subida.error ? <Aviso tono="alerta">{subida.error}</Aviso> : null}
             </>
-          ) : (
-            <Texto tono="2">Disponible cuando acuerden la entrega</Texto>
-          )}
+          ) : null}
         </Seccion>
 
-        <Boton
-          variante="texto"
-          onPress={() => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "entrega", boletoId } })}
-          style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}
-        >
-          Tengo un problema con la entrega
-        </Boton>
+        {acordada ? <Texto nivel="pie" tono="2">Si algo cambia, acuérdalo por el chat de Clover: así queda registro.</Texto> : null}
+        {problema}
+        <LineaResponsable />
       </Desplazable>
 
-      {acordada ? (
-        <PieFijo enPestanas style={{ paddingBottom: espacio[3] }}>
-          <Boton bloque deshabilitado={!puedeConfirmar} onPress={() => setConfirmar(true)}>
-            Confirmar que lo recibí
+      {acordada && e ? (
+        <Dock nota={puedeConfirmar ? undefined : declaracion ? `Se activa el ${fecha(e.fecha)}, el día de la entrega.` : `Se activa el ${fecha(e.fecha)}, cuando subas la declaración jurada.`}>
+          <Boton variante="compra" deshabilitado={!puedeConfirmar} onPress={() => setConfirmar(true)}>
+            {`Ya ${lo} recibí`}
           </Boton>
-          {!puedeConfirmar && e ? (
-            <Texto nivel="pie" tono="2" alineacion="center">
-              {`Se activa el ${fecha(e.fecha)}, cuando subas la declaración jurada.`}
-            </Texto>
-          ) : null}
-        </PieFijo>
+        </Dock>
+      ) : e && enviada ? (
+        <Dock>
+          {/* Con una propuesta enviada, el servidor espera la respuesta del rifador antes de recibir otra. */}
+          {reclamo.puedeProponer === false ? (
+            <Boton variante="secundario" icono="mensajes" onPress={() => void escribirAlRifador()}>
+              Escribirle al rifador
+            </Boton>
+          ) : (
+            <Boton variante="secundario" onPress={() => setHoja("fecha")}>
+              Cambiar la propuesta
+            </Boton>
+          )}
+        </Dock>
+      ) : e ? (
+        <Dock>
+          <Boton variante="secundario" onPress={() => setHoja("fecha")}>
+            Otra fecha
+          </Boton>
+          <Boton variante="compra" cargando={aceptando} deshabilitado={!(direccion ?? lugarSolo).trim()} onPress={() => void aceptar()}>
+            Sí, me sirve
+          </Boton>
+        </Dock>
+      ) : enEspera ? (
+        <Dock>
+          {reclamo.pausada ? (
+            <Boton onPress={() => escribirAClover(boletoId)}>Hablar con Clover</Boton>
+          ) : sinIdentidad ? (
+            <Boton onPress={() => router.push(`/verificacion/${boletoId}`)}>Verificar mi identidad</Boton>
+          ) : (
+            <Boton onPress={() => router.push(rutaRespaldo)}>Ver cómo va</Boton>
+          )}
+        </Dock>
+      ) : (
+        <Dock>
+          <Boton onPress={() => setHoja("fecha")}>Proponer una fecha</Boton>
+        </Dock>
+      )}
+
+      {hoja === "fecha" ? (
+        <HojaProponerFecha
+          primera={!e}
+          rifador={rifador.nombre}
+          plazo={reclamo.venceEntrega ?? reclamo.plazo}
+          franjas={reclamo.franjas}
+          sinDia={e?.fecha.slice(0, 10)}
+          ahora={ahora}
+          onCerrar={() => setHoja("nada")}
+          onEnviar={enviarPropuesta}
+        />
       ) : null}
 
-      <Hoja visible={hoja === "fecha"} onCerrar={() => setHoja("nada")} titulo="Propón otra fecha">
-        <SelectorFecha fechas={fechasValidas(ahora, reclamo.plazo)} valor={fechaElegida} onCambio={setFechaElegida} />
-        <View style={{ gap: espacio[2] }}>
-          <Texto nivel="pieFuerte">Franja</Texto>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
-            {FRANJAS.map((f) => (
-              <Chip key={f} activo={franja === f} onPress={() => setFranja(f)}>
-                {f}
-              </Chip>
-            ))}
-          </View>
-        </View>
-        <Campo
-          etiqueta="Comentario para el rifador (opcional)"
-          placeholder="Máximo 200 caracteres"
-          value={comentario}
-          onChangeText={(t) => setComentario(t.slice(0, 200))}
-          maxLength={200}
-          multilinea
-        />
-        <Boton bloque deshabilitado={!fechaElegida} cargando={enviandoPropuesta} onPress={() => void enviarPropuesta()}>
-          Enviar propuesta
-        </Boton>
-      </Hoja>
-
-      <HojaArchivo visible={hoja === "subir"} titulo="Sube tu declaración" onCerrar={() => setHoja("nada")} onElegido={(asset) => void subir(asset)} />
+      <HojaArchivo visible={hoja === "subir"} titulo="Sube la declaración" onCerrar={() => setHoja("nada")} onElegido={(asset) => void subir(asset)} />
 
       <Dialogo
         visible={confirmar}
-        titulo="¿Recibiste tu premio?"
-        texto={`Confirma solo si ya tienes el premio ${rifa.nombre} contigo. Al confirmar, la entrega queda cerrada y no se puede deshacer.`}
-        confirmar={{ texto: "Sí, lo recibí", onPress: () => recibiBien && void confirmarRecibido() }}
-        cancelar={{ texto: "Todavía no", onPress: () => setConfirmar(false) }}
+        titulo={`¿Ya tienes ${nombrePremio}?`}
+        texto="Al confirmar, la entrega queda cerrada y no se puede deshacer."
+        confirmar={{ texto: `Sí, ${lo} recibí`, compra: true, onPress: () => recibiBien && void confirmarRecibido() }}
+        cancelar={{ texto: "Todavía no", onPress: () => !confirmando && setConfirmar(false) }}
       >
         <Casilla marcada={recibiBien} onCambio={setRecibiBien}>
-          Recibí el premio nuevo, en su empaque y en buen estado.
+          {`${femenino ? "La" : "Lo"} recibí ${nuevo}, en su empaque y en buen estado.`}
         </Casilla>
         {!recibiBien ? (
           <Texto nivel="pie" tono="2">
             Marca la casilla para confirmar.
           </Texto>
         ) : null}
+        {falloConfirmar ? <Fallo>{falloConfirmar}</Fallo> : null}
       </Dialogo>
     </Pantalla>
   );
 }
-
-function Tarjeta({ children }: { children: ReactNode }) {
-  const tema = useTema();
-  return <View style={{ borderWidth: 1, borderColor: tema.linea, padding: espacio[4], gap: espacio[3], ...esquina.m }}>{children}</View>;
-}
-
-function FilaArchivo({ archivo, numero, onCambiar }: { archivo: Archivo | null; numero: string; onCambiar: () => void }) {
-  const tema = useTema();
-  const detalle = archivo ? `${archivo.peso ? `${pesoArchivo(archivo.peso)} · ` : ""}subida el ${fecha(archivo.subidaEn)}` : "Subida";
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], borderWidth: 1, borderColor: tema.linea, ...esquina.m }} accessibilityLiveRegion="polite">
-      <Icono nombre="documento" tamano={24} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto numberOfLines={1}>{archivo?.nombre ?? `declaracion-${numero}.pdf`}</Texto>
-        <Texto nivel="datoPie" tono="2">
-          {detalle}
-        </Texto>
-      </View>
-      <Boton variante="texto" onPress={onCambiar}>
-        Cambiar archivo
-      </Boton>
-    </View>
-  );
-}
-
-/** Selector de fecha y franja (nuevo): solo las fechas válidas, dibujado por Clover. */
-function SelectorFecha({ fechas, valor, onCambio }: { fechas: string[]; valor: string | null; onCambio: (f: string) => void }) {
-  const tema = useTema();
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <Texto nivel="pieFuerte">Fecha</Texto>
-      <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espacio[2] }}>
-        {fechas.map((f) => {
-          const activa = f === valor;
-          const legible = `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
-          return (
-            <Pressable
-              key={f}
-              onPress={() => onCambio(f)}
-              accessibilityRole="button"
-              accessibilityLabel={legible}
-              accessibilityState={{ selected: activa }}
-              style={{
-                width: 64,
-                height: 56,
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: activa ? tema.accion : tema.linea,
-                backgroundColor: activa ? tema.accion : tema.fondo,
-                ...esquina.s,
-              }}
-            >
-              <Texto nivel="dato" style={{ color: activa ? tema.sobreAccion : tema.texto }}>
-                {`${f.slice(8, 10)}/${f.slice(5, 7)}`}
-              </Texto>
-              <Texto nivel="datoPie" style={{ color: activa ? tema.sobreAccion : tema.texto2 }}>
-                {f.slice(0, 4)}
-              </Texto>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
-}
-

@@ -1,12 +1,12 @@
 "use client";
 /**
- * A11 · piezas con interacción. Los cambios sin guardar viven en la URL (`cat=`, `rol=`),
- * así que estos controles solo navegan: el servidor recalcula la barra y el resumen.
- * Los cambios con doble aprobación abren el diálogo «¿Guardar y pedir la segunda aprobación?».
+ * A11 · piezas con interacción. Las categorías sin guardar viven en la URL (`cat=`): el
+ * interruptor solo navega y el servidor recalcula la barra. Los porcentajes se escriben en la
+ * tabla y abren «¿Guardar y pedir la segunda aprobación?», de a un cambio.
  */
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { Rol } from "@/datos/tipos/comun";
+import { BarraLote } from "@clover/ui-web";
 
 /** Interruptor que navega al cambiar (categorías: cambio sin guardar; loterías: abre el diálogo de proponer). */
 export function InterruptorUrl({
@@ -52,172 +52,106 @@ export function InterruptorUrl({
   );
 }
 
-/**
- * Campo «Nuevo valor» de «Porcentajes y límites». Al escribir un valor distinto del
- * actual aparece «Proponer cambio»; Enter hace lo mismo. Lleva el valor y la vigencia
- * (campo `#vigente-ajustes` de la sección) al diálogo de proponer.
- */
-export function CampoAjuste({
-  id,
-  actual,
-  nombre,
-  sufijo,
-  prefijo,
-  hrefBase,
-  deshabilitado = false,
-  descrito,
-}: {
-  id: string;
-  /** Valor actual como se escribe («2,9», «20.000.000»). */
-  actual: string;
+export interface FilaAjuste {
+  clave: string;
   nombre: string;
-  sufijo?: string;
-  prefijo?: string;
-  /** URL del diálogo sin `nuevo` ni `vigente`. */
-  hrefBase: string;
-  deshabilitado?: boolean;
-  descrito?: string;
-}) {
+  ayuda: string;
+  /** «Cambio pendiente: 3,1 % desde el 01/01/2027». */
+  nota?: string;
+  /** Valor de hoy en texto: «2,9 %». */
+  hoy: string;
+  /** Valor de hoy como se escribe: «2,9», «20.000.000». */
+  escrito: string;
+  sufijo: string;
+  /** Dirección del diálogo, sin el valor nuevo. Sin ella, esta persona no lo puede cambiar. */
+  href?: string;
+}
+
+/** Tarjeta «Porcentajes y límites»: al escribir otro valor sale, debajo, la barra «1 cambio sin guardar». */
+export function TarjetaPorcentajes({ filas, cabeza, pie }: { filas: FilaAjuste[]; cabeza: ReactNode; pie: ReactNode }) {
   const router = useRouter();
-  // El padre lo monta con `key={actual}`: si el valor guardado cambia, el campo empieza de nuevo.
-  const [valor, setValor] = useState(actual);
-  const cambiado = valor.trim() !== "" && valor.trim() !== actual;
-  const proponer = () => {
-    if (!cambiado) return;
-    const vigente = (document.getElementById("vigente-ajustes") as HTMLInputElement | null)?.value ?? "";
-    const sp = new URLSearchParams({ nuevo: valor.trim().replace(/\./g, ""), vigente });
-    router.push(`${hrefBase}${hrefBase.includes("?") ? "&" : "?"}${sp.toString()}`, { scroll: false });
+  const [valores, setValores] = useState<Record<string, string>>({});
+  const cambiados = filas.filter((f) => {
+    const v = valores[f.clave]?.trim();
+    return f.href && v && v !== f.escrito;
+  });
+  const editable = filas.some((f) => f.href);
+  const revisar = (f: FilaAjuste | undefined) => {
+    if (!f?.href) return;
+    const nuevo = (valores[f.clave] ?? "").trim().replace(/\./g, "");
+    router.push(`${f.href}${f.href.includes("?") ? "&" : "?"}${new URLSearchParams({ nuevo }).toString()}`, { scroll: false });
   };
   return (
-    <div className="px-g2-campo-ajuste">
-      <label className="cl-entrada cl-entrada--mono" htmlFor={id}>
-        {prefijo && <span className="cl-entrada__prefijo">{prefijo}</span>}
-        <span className="cl-oculto">Nuevo valor de {nombre}</span>
-        <input
-          id={id}
-          value={valor}
-          inputMode="decimal"
-          disabled={deshabilitado}
-          aria-describedby={descrito}
-          onChange={(e) => setValor(e.target.value)}
-          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              proponer();
-            }
-          }}
-        />
-        {sufijo && <span className="cl-entrada__sufijo">{sufijo}</span>}
-      </label>
-      {cambiado && (
-        <button type="button" className="px-g2-enlace px-g2-boton-enlace" onClick={proponer}>
-          Proponer cambio
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** «Cambiar rol» de una persona del equipo: un selector que deja el cambio sin guardar. */
-export function CambiarRol({
-  nombre,
-  actual,
-  roles,
-  hrefs,
-}: {
-  nombre: string;
-  actual: Rol;
-  roles: { rol: Rol; texto: string }[];
-  /** URL con el cambio sin guardar para cada rol. */
-  hrefs: Partial<Record<Rol, string>>;
-}) {
-  const router = useRouter();
-  const [abierto, setAbierto] = useState(false);
-  if (!abierto) {
-    return (
-      <button type="button" className="px-g2-enlace px-g2-enlace--16 px-g2-boton-enlace" onClick={() => setAbierto(true)} aria-label={`Cambiar el rol de ${nombre}`}>
-        Cambiar rol
-      </button>
-    );
-  }
-  return (
-    <span className="cl-entrada px-g2-selector-rol">
-      <select
-        aria-label={`Rol de ${nombre}`}
-        value={actual}
-        autoFocus
-        onBlur={() => setAbierto(false)}
-        onChange={(e) => {
-          const href = hrefs[e.target.value as Rol];
-          setAbierto(false);
-          if (href) router.replace(href, { scroll: false });
-        }}
-      >
-        {roles.map((r) => (
-          <option key={r.rol} value={r.rol}>
-            {r.texto}
-          </option>
-        ))}
-      </select>
-    </span>
-  );
-}
-
-/** Índice de la página en pestañas ancla (fijo al desplazar); marca la sección visible. */
-/**
- * Lleva una sección a la vista desplazando solo el área de secciones: el ancla nativa
- * también movería los contenedores con `overflow: hidden` y dejaría la página corrida.
- */
-function irA(id: string, suave: boolean) {
-  const cont = document.querySelector<HTMLElement>(".px-g2-desplaza");
-  const el = document.getElementById(id);
-  if (!cont || !el) return;
-  for (let a = cont.parentElement; a; a = a.parentElement) if (a.scrollTop) a.scrollTop = 0;
-  const indice = cont.querySelector<HTMLElement>(".px-g2-pestanas-ancla")?.offsetHeight ?? 0;
-  const top = el.getBoundingClientRect().top - cont.getBoundingClientRect().top + cont.scrollTop - indice - 8;
-  cont.scrollTo({ top, behavior: suave ? "smooth" : "auto" });
-  el.focus({ preventScroll: true });
-}
-
-export function IndiceAncla({ secciones }: { secciones: { id: string; texto: string }[] }) {
-  const [activa, setActiva] = useState(secciones[0]?.id);
-  useEffect(() => {
-    const inicial = window.location.hash.slice(1);
-    if (!inicial || !secciones.some((s) => s.id === inicial)) return;
-    const cuadro = window.requestAnimationFrame(() => {
-      setActiva(inicial);
-      irA(inicial, false);
-    });
-    return () => window.cancelAnimationFrame(cuadro);
-  }, [secciones]);
-  useEffect(() => {
-    const raiz = document.querySelector(".px-g2-desplaza");
-    const obs = new IntersectionObserver(
-      (entradas) => {
-        const visible = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible) setActiva(visible.target.id);
-      },
-      { root: raiz, rootMargin: "-80px 0px -60% 0px" },
-    );
-    for (const s of secciones) {
-      const el = document.getElementById(s.id);
-      if (el) obs.observe(el);
-    }
-    return () => obs.disconnect();
-  }, [secciones]);
-  return (
-    <nav className="cl-pestanas px-g2-pestanas-ancla" aria-label="Secciones de la configuración">
-      {secciones.map((s) => (
-        <a key={s.id} href={`#${s.id}`} aria-current={activa === s.id ? "true" : undefined} onClick={(e) => {
-            e.preventDefault();
-            setActiva(s.id);
-            window.history.replaceState(window.history.state, "", `#${s.id}`);
-            irA(s.id, true);
-          }}
+    <>
+      <section className="pn-tarjeta" aria-label="Porcentajes y límites">
+        {cabeza}
+        <table className="cl-tabla cl-tabla--estatica pn-ct-ajustes">
+          <caption className="cl-oculto">Porcentajes y límites</caption>
+          <thead>
+            <tr>
+              <th scope="col">Regla</th>
+              <th scope="col">Hoy</th>
+              {editable && <th scope="col">Nuevo valor</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => {
+              const valor = f.href ? (valores[f.clave] ?? f.escrito) : f.escrito;
+              return (
+                <tr key={f.clave}>
+                  <td>
+                    <span className="cl-tabla__principal">{f.nombre}</span>
+                    <span className="cl-tabla__sub" id={`nota-${f.clave}`}>
+                      {f.ayuda}
+                      {f.nota && ` ${f.nota}`}
+                    </span>
+                  </td>
+                  <td className="pn-fuerte">{f.hoy}</td>
+                  {editable && (
+                    <td>
+                      {f.href ? (
+                        <span className={`cl-entrada${cambiados.includes(f) ? " is-cambiado" : ""}`}>
+                          <input
+                            id={`ajuste-${f.clave}`}
+                            value={valor}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            aria-label={`Nuevo valor de ${f.nombre}`}
+                            aria-describedby={`nota-${f.clave}`}
+                            onChange={(e) => setValores((x) => ({ ...x, [f.clave]: e.target.value }))}
+                            onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              if (cambiados.includes(f)) revisar(f);
+                            }}
+                          />
+                          <span className="pn-tenue">{f.sufijo}</span>
+                        </span>
+                      ) : (
+                        <span className="pn-tenue">{f.nota ? "Con un cambio en curso" : "—"}</span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {pie}
+      </section>
+      {cambiados.length > 0 && (
+        <BarraLote
+          className="pn-ct-barra"
+          texto={cambiados.length === 1 ? "1 cambio sin guardar" : `${cambiados.length} cambios sin guardar. Se piden de a uno, empezando por «${cambiados[0]?.nombre}».`}
         >
-          {s.texto}
-        </a>
-      ))}
-    </nav>
+          <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setValores({})}>
+            Descartar
+          </button>
+          <button type="button" className="cl-btn cl-btn--compra" onClick={() => revisar(cambiados[0])}>
+            Revisar y pedir aprobación
+          </button>
+        </BarraLote>
+      )}
+    </>
   );
 }

@@ -2,6 +2,40 @@
 
 App `@clover/panel` en `C:\Users\USUARIO\clover\apps\panel`: Next.js 16.4.6 (App Router), React 19.3.0 y TypeScript 6.0, escritorio a 1440 px, puerto **3103**. Las versiones son las de `docs-ui/VERSIONES.md`. Usa los estilos e íconos de `@clover/ui-web`. Fuente de verdad: `diseno/panel/` (fragmentos `fuente/*.html` y capturas `vista/*.png`).
 
+## Rediseño 2026 (24/12/2026)
+
+Todas las pantallas del panel pasaron al diseño «Editorial Luminosa & Audaz» aprobado. Lo que sigue de este archivo describe
+las reglas y los datos, que no cambiaron; donde hable de `cl-mesa`, `px-…`, la banda de ensayo o `codigo.css`, eso ya no existe.
+
+- **Reglas de diseño y piezas:** `REDISENO.md`. Estilos en `src/locales/estilos/` (`panel.css` es la base; un archivo por grupo de módulos).
+- **Pantallas y estados:** `rediseno/estados/*.mts`. Para verlos: `node --experimental-strip-types rediseno/capturar.mts <prefijos>`
+  (`ANCHOS=1` agrega 1024 y 1920). Los de carga y error se generan con
+  `node ../../node_modules/vitest/vitest.mjs run -c rediseno/estados.config.mts`.
+- **Formularios:** `onSubmit={conservar(enviar)}` (`src/locales/envio.ts`) para que un error del servidor no borre lo escrito.
+- **Aviso de éxito:** `avisar()` en la acción; `Aviso.tsx` lo muestra apenas llega, sin recargar.
+- **Cierre de ventas:** el día hábil anterior al sorteo, a las 23:00 (`HORA_CIERRE_VENTAS` en `src/reglas/dias-habiles.ts`).
+
+**Diseñado y todavía sin construir** (llega con el servidor): revisión automática, orden de Descubrir, regalos, respaldos, pagos que
+salen solos, combos, compra mínima, territorio por autoridad y países.
+
+**Botones que esperan una operación del servidor:** pedir el estado de un trámite, escribirle al rifador desde Autorizaciones y
+Entregas, descargar el acta y la prueba del sello, asignar capturas, volver a la señal principal, retirar un video de Descubrir,
+reabrir un caso cerrado, nota al reasignar, adjuntar la respuesta de la autoridad, exportar comisiones y compradores, y el piso de 30 %.
+
+## Cierre con el servidor (25/12/2026)
+
+Recorrido con clics contra el servidor real. Las rutas y lo que el servidor debe corregir están en `BRECHAS-api.md`.
+
+- **Giro de derechos** (`/finanzas?pestana=derechos`): lo registra una persona con valor, fecha, referencia y soporte; lo aprueba otra en
+  la misma pestaña. No hay una página «Aprobaciones»: el Tablero lleva hasta ahí.
+- **Desembolso:** el desglose suma el total. Trae la comisión y los derechos que se devuelven por lo no vendido y el premio que compró
+  Clover. Una «Verificada por Clover» no muestra derechos en ninguna línea.
+- **Errores del servidor junto al campo:** `CAMPO_DE` en `src/datos/api/cliente.ts`. Si el campo no está a la vista, el mensaje sale al pie
+  del diálogo.
+- **Campos que dependen de otro:** `si: { campo, valor }` en `DialogoServidor`.
+- **Sorteo al azar:** con la revisión incompleta no se ofrece armarlo; con la fecha ya cambiada, el botón dice «Ver el cambio de fecha».
+- **Pruebas nuevas:** `src/datos/api/cierre.test.ts` y `src/locales/servidor/dialogos.test.tsx`.
+
 ## Cómo correrla
 
 ```powershell
@@ -10,7 +44,7 @@ npm run dev -w @clover/panel
 
 - **Datos de ejemplo:** es lo que usa por omisión. Ingreso con `agomez`, `jtorres`, `crios`, `smejia`, `vortiz` o `dcardenas` (equipo) o `fiscal.01` (autoridad). La contraseña y el código del segundo paso simulado están en `src/datos/ejemplo/equipo.ts`.
 - **Contra la API:** `CLOVER_DATOS=api` y `CLOVER_API_URL=http://127.0.0.1:8000`. Se entra con usuario y contraseña y luego el código del segundo factor, que en ensayo llega a `GET /ensayo/buzon`. Las contraseñas de ensayo están en `backend/credenciales-ensayo.example.env` y no se copian en ningún otro lado.
-- **Entorno:** `CLOVER_ENTORNO=produccion` quita la banda de ensayo. Por omisión es `ensayo`.
+- **Entorno:** `CLOVER_ENTORNO=produccion` apaga el modo simulado de Autorizaciones. Por omisión es `ensayo`.
 - **Solo en desarrollo y con datos de ejemplo:**
   - `/ensayo/entrar?como=<persona>&ir=<ruta>` entra sin pasar por la pantalla de ingreso;
   - `/ensayo/escenario?nombre=…` lleva a estados que solo se alcanzan actuando;

@@ -1,22 +1,23 @@
 'use client';
 
 /**
- * R25 · Grupos: la bandeja filtrada por «Grupos», el grupo elegido abierto al lado con su
- * administración, y los diálogos «Crear un grupo» e «Invita a tu grupo».
+ * R25 · `/mensajes/grupos`: tus grupos, crear uno (`?estado=crear`) y, con `?grupo=`, su conversación, su información o
+ * a quiénes invitar.
  */
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useRef, useState } from 'react';
-import { formatearCantidad, ocultarContactos, type Grupo } from '@clover/datos-rifadores';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorRepositorio, ocultarContactos, type Conversacion, type Grupo } from '@clover/datos-rifadores';
+import { AreaTexto, Boton, Campo, Entrada, Etiqueta, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/dialogo';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { Cargando, EstadoCentrado, EsqueletoLista, Migas, useUltimos } from '@/locales/kit';
+import { Marco } from '@/locales/marcos';
+import { textoMayores, useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
 import { Bandeja, conversacionDeGrupo } from './bandeja';
-import { AvisoBreve, CentroVacio, ContextoVacio } from './comun';
-import { HiloCargando } from './conversacion';
-import { ChatGrupo, ENLACE_GRUPO, QUIEN_ENTRA, copiarEnlace } from './grupo';
-import { textoMayores, useReglas } from '@/locales/reglas';
+import { CajaGrupo, MenuMas, Radios, TextoConOcultos, errorArchivo } from './comun';
+import { ChatGrupo, ElegirSeguidores, InfoGrupo, SOLO_CONVERSAR, cuantosMiembros, rutaGrupo, useOpcionesGrupo } from './grupo';
+import { bandeja, conCambios, useBandeja } from './estado-bandeja';
 
 const MAX_NOMBRE = 40;
 const MAX_DESCRIPCION = 200;
@@ -32,245 +33,262 @@ export function PantallaGrupos() {
     const [grupos, conversaciones, rifador] = await Promise.all([r.listarGrupos(), r.listarConversaciones(), r.obtenerRifador()]);
     return { grupos, conversaciones, seguidores: rifador.seguidores };
   }, [version]);
-  const [dialogo, setDialogo] = useState<'crear' | 'invitar' | null>(variante === 'crear' ? 'crear' : variante === 'invitar' ? 'invitar' : null);
-  const [creado, setCreado] = useState<Grupo | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const cerrarAviso = useCallback(() => setAviso(null), []);
+  const opciones = useOpcionesGrupo(alCambiar);
+  const { alInvitar, mostrar } = opciones;
 
-  const d = datos.estado === 'listo' ? datos.datos : null;
-  const vacio = variante === 'vacio' || (d !== null && d.grupos.length === 0);
-  const elegido = d && !vacio ? (d.grupos.find((g) => g.id === params.get('grupo')) ?? d.grupos[0]) : undefined;
+  const { datos: d } = useUltimos(datos);
+  const elegido = d?.grupos.find((g) => g.id === params.get('grupo'));
   const conv = elegido && d ? conversacionDeGrupo(elegido, d.conversaciones) : undefined;
-  const invitado = creado ?? elegido;
+  const ver = params.get('ver');
+  const grupos = variante === 'vacio' ? [] : (d?.grupos ?? []);
+  const primero = grupos[0];
+  // Los cerrados no cuentan para el máximo.
+  const creados = grupos.filter((g) => g.rol === 'Creador' && !g.cerrado).length;
+
+  // Variante «invitar»: el diálogo del primer grupo a la vista.
+  const abierto = useRef(false);
+  useEffect(() => {
+    if (variante !== 'invitar' || !primero || abierto.current) return;
+    abierto.current = true;
+    alInvitar(primero);
+  }, [variante, primero, alInvitar]);
+  const idHilo = conv?.id;
+  useEffect(() => {
+    if (conv) bandeja.marcar(conv, 0);
+  }, [conv]);
+
+  if (elegido && !ver)
+    return (
+      <Marco activo="mensajes" sinContenido>
+        <ChatGrupo key={elegido.id} grupo={elegido} alCambiar={alCambiar} volver="/mensajes/grupos" lista={<Bandeja abierta={idHilo ?? elegido.id} version={version} />} {...(conv ? { conv } : {})} />
+      </Marco>
+    );
+
+  if (variante === 'crear')
+    return (
+      <Marco activo="mensajes" celular={{ titulo: 'Crear un grupo', atras: '/mensajes/grupos' }}>
+        <CrearGrupo
+          seguidores={d?.seguidores ?? null}
+          lleno={creados >= MAX_GRUPOS}
+          alCrear={(g) => {
+            alCambiar();
+            router.replace('/mensajes/grupos');
+            // Sin aviso aparte: el diálogo de invitar ya confirma el grupo, y en celular el aviso taparía sus botones.
+            alInvitar(g);
+          }}
+        />
+        {opciones.dialogos}
+      </Marco>
+    );
+
+  if (elegido)
+    return (
+      <Marco activo="mensajes" celular={{ titulo: ver === 'info' ? 'Información del grupo' : 'Invitar', atras: rutaGrupo(elegido.id) }}>
+        {ver === 'info' ? (
+          <InfoGrupo grupo={elegido} alCambiar={alCambiar} opciones={opciones} />
+        ) : (
+          <ElegirSeguidores
+            grupo={elegido}
+            seguidores={d?.seguidores ?? null}
+            alInvitar={(texto) => {
+              mostrar(texto);
+              router.push('/mensajes/grupos');
+            }}
+          />
+        )}
+        {opciones.dialogos}
+      </Marco>
+    );
 
   const crear = (
-    <button className="cl-btn" type="button" onClick={() => setDialogo('crear')}>
-      <Icono nombre="mas" tamano={20} />
+    <Boton variante="compra" href="/mensajes/grupos?estado=crear" comoEnlace={Link}>
       Crear un grupo
-    </button>
+    </Boton>
   );
-
   return (
-    <MarcoEscritorio activo="mensajes" migas="Mensajes / Grupos" titulo="Grupos" acciones={crear} sinContenido>
-      <div className={`w-chat${elegido ? ' r-chat-con-hilo' : ''}`}>
-        <Bandeja filtroInicial="grupo" version={version} sinGrupos={vacio} {...(elegido ? { abierta: elegido.id } : {})} />
-        {datos.estado === 'cargando' ? (
-          <>
-            <HiloCargando />
-            <ContextoVacio />
-          </>
-        ) : null}
-        {d && vacio ? (
-          <>
-            <CentroVacio etiqueta="Grupos" icono="usuarios" titulo="Aún no tienes grupos" texto="Crea un grupo para conversar con tus seguidores. Ellos eligen si entran.">
-              <button className="cl-btn" type="button" onClick={() => setDialogo('crear')}>
-                <Icono nombre="mas" tamano={20} />
-                Crear un grupo
-              </button>
-            </CentroVacio>
-            <ContextoVacio />
-          </>
-        ) : null}
-        {elegido ? <ChatGrupo key={elegido.id} grupo={elegido} alCambiar={alCambiar} {...(conv ? { conv } : {})} /> : null}
-      </div>
-      {dialogo === 'crear' && d ? (
-        <DialogoCrearGrupo
-          seguidores={d.seguidores}
-          lleno={d.grupos.length >= MAX_GRUPOS}
-          alCerrar={() => setDialogo(null)}
-          alCrear={(g) => {
-            setCreado(g);
-            setAviso(`Creamos el grupo ${g.nombre}.`);
-            setDialogo('invitar');
-            alCambiar();
-            router.replace(`/mensajes/grupos?grupo=${g.id}`);
-          }}
-        />
-      ) : null}
-      {dialogo === 'invitar' && invitado ? (
-        <DialogoInvitar
-          grupo={invitado}
-          alCerrar={() => setDialogo(null)}
-          alCopiar={async () => {
-            if (await copiarEnlace(ENLACE_GRUPO)) setAviso('Copiamos el enlace.');
-          }}
-        />
-      ) : null}
-      {aviso ? <AvisoBreve texto={aviso} alCerrar={cerrarAviso} /> : null}
-    </MarcoEscritorio>
+    <Marco activo="mensajes" celular={{ titulo: 'Grupos', atras: '/mensajes' }}>
+      {d && !grupos.length ? (
+        <EstadoCentrado icono="usuarios" titulo="Reúne a quienes te siguen" texto="Un grupo sirve para conversar. Las ventas van siempre por la rifa." acciones={crear} />
+      ) : (!d && datos.estado === 'error') || variante === 'error-carga' ? (
+        <EstadoCentrado tono="error" titulo="No pudimos cargar tus grupos" texto="Siguen ahí. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />
+      ) : (
+        <div className="rw-m-grupos">
+          <div className="rw-solo-escritorio">
+            <Migas pasos={[{ texto: 'Mensajes', href: '/mensajes' }, { texto: 'Grupos' }]} />
+            <h1>Grupos</h1>
+          </div>
+          <p>Para conversar con quienes te siguen. {SOLO_CONVERSAR}</p>
+          {!d || variante === 'cargando' ? (
+            <Cargando etiqueta="Cargando tus grupos">
+              <EsqueletoLista filas={4} />
+            </Cargando>
+          ) : (
+            <>
+              <ul className="rw-m-lista rw-m-lista--grupos">
+                {grupos.map((g) => (
+                  <FilaGrupo key={g.id} g={g} conv={conversacionDeGrupo(g, d.conversaciones)} filas={opciones.filas} />
+                ))}
+              </ul>
+              {creados >= MAX_GRUPOS ? <p className="rw-m-apoyo">Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.</p> : crear}
+            </>
+          )}
+        </div>
+      )}
+      {opciones.dialogos}
+    </Marco>
   );
 }
 
-function DialogoCrearGrupo({ seguidores, lleno, alCerrar, alCrear }: { seguidores: number | null; lleno: boolean; alCerrar: () => void; alCrear: (g: Grupo) => void }) {
+function FilaGrupo({ g, conv, filas }: { g: Grupo; conv: Conversacion | undefined; filas: ReturnType<typeof useOpcionesGrupo>['filas'] }) {
+  const guardado = useBandeja();
+  const n = conv ? conCambios(conv, guardado).sinLeer : 0;
+  const cerrado = Boolean(g.cerrado) || guardado.cerrados.includes(g.id);
+  return (
+    <li>
+      <Link href={rutaGrupo(g.id)}>
+        <CajaGrupo grupo={g} lado={52} />
+        <span>
+          <b>{g.nombre}</b>
+          <small>
+            {cerrado ? 'Cerrado' : g.rol === 'Creador' ? 'Lo creaste tú' : g.rol === 'Administrador' ? 'Administras' : 'Miembro'} · {cuantosMiembros(g.miembros)}
+          </small>
+          {conv?.ultimo ? (
+            <span className={n ? 'is-nuevo' : undefined}>
+              <TextoConOcultos texto={conv.ultimo} />
+            </span>
+          ) : null}
+          {g.solicitudesPendientes && !cerrado ? <Etiqueta tono="pendiente">{g.solicitudesPendientes === 1 ? '1 persona pide entrar' : `${g.solicitudesPendientes} personas piden entrar`}</Etiqueta> : null}
+        </span>
+        {n ? (
+          <span className="rw-m-cuenta" aria-label={`${n} sin leer`}>
+            {n}
+          </span>
+        ) : null}
+      </Link>
+      <MenuMas etiqueta={`Opciones de ${g.nombre}`} titulo={g.nombre} variante="normal" filas={filas(g, conv)} />
+    </li>
+  );
+}
+
+function CrearGrupo({ seguidores, lleno, alCrear }: { seguidores: number | null; lleno: boolean; alCrear: (g: Grupo) => void }) {
   const reglas = useReglas();
   const repo = useRepositorio();
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [quien, setQuien] = useState<'invitacion' | 'seguidores'>('invitacion');
   const [tocado, setTocado] = useState(false);
-  const [foto, setFoto] = useState<string | null>(null);
+  const [foto, setFoto] = useState<{ archivo: File; url: string } | null>(null);
+  const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [falla, setFalla] = useState(false);
+  const [falla, setFalla] = useState<string | null>(null);
   const archivo = useRef<HTMLInputElement>(null);
 
-  const conEnlace = ocultarContactos(nombre).avisos.includes('enlace-pago');
-  const error = conEnlace ? 'Ese nombre tiene un enlace. Quítalo.' : tocado && !nombre.trim() ? 'Escribe un nombre para el grupo.' : null;
-  // `null`: la capa social aún no existe en la API. Sin cifra, nunca «0 seguidores».
-  const ayuda =
-    quien === 'invitacion'
-      ? QUIEN_ENTRA.invitacion.ayuda
-      : seguidores === null
-        ? 'Cualquiera de tus seguidores puede pedir entrar.'
-        : QUIEN_ENTRA.seguidores.ayuda(formatearCantidad(seguidores));
+  const avisos = ocultarContactos(nombre).avisos;
+  const error = avisos.includes('enlace-pago')
+    ? 'Ese nombre tiene un enlace. Quítalo.'
+    : avisos.includes('telefono')
+      ? 'Ese nombre tiene un teléfono. Quítalo.'
+      : tocado && !nombre.trim()
+        ? 'Escribe un nombre para el grupo.'
+        : null;
+  // `null`: el servidor todavía no cuenta seguidores. Sin cifra, nunca «0 seguidores».
+  const cuantos = seguidores === null ? 'Cualquiera de tus seguidores puede pedir entrar.' : `Cualquiera de tus ${seguidores.toLocaleString('es-CO')} seguidores puede pedir entrar.`;
 
   const crear = async () => {
     setTocado(true);
-    if (!nombre.trim() || conEnlace || lleno) return;
+    if (!nombre.trim() || error || lleno) return;
     setEnviando(true);
-    setFalla(false);
+    setFalla(null);
     try {
-      alCrear(await repo.crearGrupo({ nombre: nombre.trim(), descripcion: descripcion.trim() }));
-    } catch {
-      setFalla(true);
+      alCrear(await repo.crearGrupo({ nombre: nombre.trim(), descripcion: descripcion.trim(), entrada: quien, ...(foto ? { foto: foto.archivo } : {}) }));
+    } catch (e) {
+      // Lo que decide el servidor (el máximo de grupos, la edad) se dice con sus palabras; una caída, no.
+      setFalla(e instanceof ErrorRepositorio && e.codigoApi && e.codigo !== 'red' ? e.message : 'No pudimos crear el grupo. Lo que escribiste sigue aquí. Vuelve a intentar.');
       setEnviando(false);
     }
   };
 
   return (
-    <Dialogo etiqueta="Crear un grupo" alCerrar={alCerrar}>
-      <div className="w7-separa">
-        <h2 className="cl-h3">Crear un grupo</h2>
-        <button className="cl-btn-icono" type="button" aria-label="Cerrar" style={{ margin: '-8px -8px 0 0' }} onClick={alCerrar}>
-          <Icono nombre="cerrar" />
-        </button>
+    <form
+      className="rw-m-crear"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void crear();
+      }}
+      noValidate
+    >
+      <div className="rw-solo-escritorio">
+        <Migas pasos={[{ texto: 'Grupos', href: '/mensajes/grupos' }, { texto: 'Crear un grupo' }]} />
+        <h1>Crear un grupo</h1>
       </div>
-      <div className="w7-fila" style={{ gap: 16 }}>
-        <span className="w7-foto-grupo" style={foto ? { backgroundImage: `url(${foto})`, backgroundSize: 'cover' } : undefined}>
-          {foto ? null : <Icono nombre="camara" />}
-        </span>
-        <button className="cl-btn cl-btn--texto" type="button" style={{ padding: 0 }} onClick={() => archivo.current?.click()}>
-          Agregar foto
-        </button>
+      {lleno ? (
+        <p className="rw-m-tetoca" role="alert">
+          <Icono nombre="info" tamano={24} />
+          Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.
+        </p>
+      ) : null}
+      <div className="rw-m-crear__foto">
+        {foto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={foto.url} alt="Foto del grupo" />
+        ) : (
+          <span aria-hidden="true">
+            <Icono nombre="camara" tamano={32} />
+          </span>
+        )}
+        <Boton compacto variante="secundario" onClick={() => archivo.current?.click()}>
+          {foto ? 'Cambiar foto' : 'Agregar foto'}
+        </Boton>
         <input
           ref={archivo}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) setFoto(URL.createObjectURL(f));
+            e.target.value = '';
+            if (!f) return;
+            const mal = errorArchivo('foto_grupo', f);
+            setErrorFoto(mal);
+            if (!mal) setFoto({ archivo: f, url: URL.createObjectURL(f) });
           }}
         />
       </div>
-      {lleno ? (
-        <p className="cl-aviso" role="alert">
-          <Icono nombre="info" tamano={20} />
-          <span>Ya creaste 5 grupos, el máximo. Para crear otro, cierra uno.</span>
+      {errorFoto ? (
+        <p className="rw-m-fallo" role="alert">
+          <Icono nombre="alerta" tamano={20} />
+          {errorFoto}
         </p>
       ) : null}
-      <label className="cl-campo">
-        <span className="w7-campo-cabeza">
-          <span className="cl-campo__etiqueta">Nombre del grupo</span>
-          <span className="w7-contador" aria-hidden="true">
-            {nombre.length} / {MAX_NOMBRE}
-          </span>
-        </span>
-        <span className={`cl-entrada${error ? ' w7-entrada-error' : ''}`}>
-          <input
-            placeholder="Por ejemplo: Moteros del Valle"
-            data-foco-inicial
-            maxLength={MAX_NOMBRE}
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            onBlur={() => setTocado(true)}
-            {...(error ? { 'aria-invalid': true, 'aria-describedby': 'r7m-error-nombre' } : {})}
-          />
-        </span>
-        {error ? (
-          <span className="cl-campo__error" id="r7m-error-nombre" role="alert">
-            <Icono nombre="error-circulo" tamano={16} />
-            {error}
-          </span>
-        ) : null}
-      </label>
-      <label className="cl-campo">
-        <span className="w7-campo-cabeza">
-          <span className="cl-campo__etiqueta">Descripción (opcional)</span>
-          <span className="w7-contador" aria-hidden="true">
-            {descripcion.length} / {MAX_DESCRIPCION}
-          </span>
-        </span>
-        <span className="cl-entrada w7-area">
-          <textarea style={{ height: 72 }} placeholder="De qué se habla en el grupo" maxLength={MAX_DESCRIPCION} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
-        </span>
-      </label>
-      <div className="cl-campo">
-        <span className="cl-campo__etiqueta" id="r7m-quien">
-          Quién puede entrar
-        </span>
-        <div className="cl-segmentado" role="radiogroup" aria-labelledby="r7m-quien">
-          {(['invitacion', 'seguidores'] as const).map((q) => (
-            <button key={q} type="button" role="radio" aria-checked={quien === q} onClick={() => setQuien(q)}>
-              {QUIEN_ENTRA[q].texto}
-            </button>
-          ))}
-        </div>
-        <span className="cl-campo__ayuda" aria-live="polite">
-          {ayuda}
-        </span>
-      </div>
-      <p className="w7-fila w7-pie" style={{ alignItems: 'flex-start' }}>
-        <Icono nombre="info" tamano={16} />
-        <span>{textoMayores(reglas)} Nadie entra sin aceptar. En el grupo también se ocultan teléfonos y enlaces de pago.</span>
+      <Campo etiqueta="Nombre" {...(error ? { error } : { ayuda: `${nombre.length} de ${MAX_NOMBRE}` })}>
+        <Entrada placeholder="Por ejemplo: Moteros del Valle" maxLength={MAX_NOMBRE} valor={nombre} alCambiar={setNombre} onBlur={() => setTocado(true)} />
+      </Campo>
+      <Campo etiqueta="Descripción, si quieres" ayuda={`${descripcion.length} de ${MAX_DESCRIPCION}`}>
+        <AreaTexto valor={descripcion} alCambiar={setDescripcion} filas={3} maxLength={MAX_DESCRIPCION} placeholder="De qué se habla en el grupo" />
+      </Campo>
+      <h2>Quién puede entrar</h2>
+      <Radios
+        etiqueta="Quién puede entrar"
+        valor={quien}
+        alCambiar={setQuien}
+        opciones={[
+          { valor: 'invitacion', texto: 'Quien tenga la invitación', apoyo: 'Recibe el enlace y lo acepta' },
+          { valor: 'seguidores', texto: 'Quienes te siguen', apoyo: 'Lo ven en tu perfil y piden entrar' },
+        ]}
+      />
+      <p className="rw-m-apoyo" aria-live="polite">
+        {quien === 'seguidores' ? `${cuantos} ` : ''}
+        {textoMayores(reglas)} Nadie entra sin aceptar. También aquí se ocultan los teléfonos y los enlaces de pago.
       </p>
       {falla ? (
-        <p className="w7-fila w7-pie" role="alert">
-          <Icono nombre="alerta" tamano={16} />
-          No se envió. Haz clic para reintentar.
+        <p className="rw-m-fallo" role="alert">
+          <Icono nombre="alerta" tamano={20} />
+          {falla}
         </p>
       ) : null}
-      <div className="w-dialogo__botones">
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alCerrar}>
-          Cancelar
-        </button>
-        <button className="cl-btn" type="button" disabled={!nombre.trim() || conEnlace || lleno || enviando} onClick={crear}>
-          Crear
-        </button>
-      </div>
-    </Dialogo>
-  );
-}
-
-function DialogoInvitar({ grupo, alCerrar, alCopiar }: { grupo: Grupo; alCerrar: () => void; alCopiar: () => void }) {
-  return (
-    <Dialogo etiqueta="Invita a tu grupo" alCerrar={alCerrar}>
-      <div className="w7-separa">
-        <h2 className="cl-h3">Invita a tu grupo</h2>
-        <button className="cl-btn-icono" type="button" aria-label="Cerrar" style={{ margin: '-8px -8px 0 0' }} onClick={alCerrar}>
-          <Icono nombre="cerrar" />
-        </button>
-      </div>
-      <div className="w7-dialogo-objeto">
-        <span className="cl-icono-caja w7-caja48">
-          <Icono nombre="usuarios" />
-        </span>
-        <div className="w7-pila-1">
-          <span className="w7-fuerte">{grupo.nombre}</span>
-          <span className="w7-mono-pie">{ENLACE_GRUPO}</span>
-        </div>
-      </div>
-      <div className="w7-pila-2">
-        <button className="cl-btn cl-btn--bloque" type="button" onClick={alCopiar} data-foco-inicial>
-          <Icono nombre="copiar" tamano={20} />
-          Copiar enlace
-        </button>
-        <button className="cl-btn cl-btn--secundario cl-btn--bloque" type="button" disabled>
-          Elegir entre tus seguidores
-        </button>
-        <button className="cl-btn cl-btn--texto cl-btn--bloque" type="button" onClick={alCerrar}>
-          Después
-        </button>
-      </div>
-    </Dialogo>
+      <Boton variante="compra" type="submit" cargando={enviando} deshabilitado={lleno || (!nombre.trim() && !tocado)}>
+        Crear el grupo
+      </Boton>
+    </form>
   );
 }

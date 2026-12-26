@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Verificado } from "./Verificado";
 
 describe("Verificado", () => {
-  it("muestra el texto en Verde Texto", () => {
+  it("muestra el texto", () => {
     render(<Verificado etiqueta="Rifador verificado" />);
     expect(screen.getByText("Rifador verificado")).toHaveClass("cl-verificado");
   });

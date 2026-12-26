@@ -11,4 +11,10 @@ INTEGRADOS: list[str] = [
     "social_contenido",
     "social_mensajes",
     "asistente",
+    "documentos",
+    "transparencia",
+    "avisos",
+    "respaldo",
+    "regalos",
+    "revision_automatica",
 ]

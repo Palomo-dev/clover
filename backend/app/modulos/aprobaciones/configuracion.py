@@ -11,19 +11,22 @@ cambiarla, esta acción la escribe aquí, con bitácora («configuracion.paramet
 import re
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.core import reloj
+from app.core import eventos, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones.modelos import Aprobacion
 from app.modulos.aprobaciones.servicio import registrar_accion
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.catalogo import niveles, ventas
+from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Parametro
 
 ACCION = "configuracion.cambiar_parametro"
 PUNTOS_BASICOS_MAXIMO = 10_000  # 100 %
 _HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s.]+$")
 
 
 def _tipo(valor: Any) -> str:
@@ -51,8 +54,48 @@ def _error_tipo(param: Parametro, mensaje: str) -> ErrorClover:
     )
 
 
+# Con 0 nadie podría comprar o publicar.
+AL_MENOS_UNO = {
+    "max_numeros_por_compra",
+    "compra_minima_tope_pesos",
+    "compra_minima_tope_boletos",
+    "plazo_reclamo_premio_meses",
+    "plazo_reclamo_premio_dias",
+    "plazo_entrega_dias",
+    "plazo_entrega_vivienda_dias",
+    "combo_tope_sin_poliza",
+    "vigencia_tradicion_dias",
+    "vigencia_avaluo_meses",
+    "prorroga_vivienda_dias",
+    "grabacion_meses_guardada",
+}
+# Un combo de un premio no es un combo, y con más de diez nadie los revisa bien.
+PREMIOS_DE_COMBO = {"combo_minimo_premios", "combo_maximo_premios"}
+# Reglas que el código sabe aplicar: un valor que no esté aquí dejaría la regla sin efecto.
+_MODOS_REVISION = ("apagada", "observacion", "encendida")
+OPCIONES = {
+    "cierre_ventas_regla": ("dia_habil_anterior",),
+    **{f"rev_{area}_modo": _MODOS_REVISION for area in ("identidad", "papeles", "videos", "rifas")},
+}
+
+
+def _horas_del_sorteo(param: Parametro, valor: str) -> str | None:
+    """Las tres horas del sorteo con número aleatorio se miran juntas: la franja no se puede cruzar."""
+    from app.modulos.rifas import azar
+
+    db = object_session(param)
+    if param.clave not in azar.HORAS or db is None:
+        return None
+    vigentes = {k: str(catalogo.parametro(db, k, defecto)) for k, defecto in azar.HORAS.items()}
+    return azar.problema_de_horas({**vigentes, param.clave: valor})
+
+
 def validar_valor(param: Parametro, valor: Any) -> Any:
     """Devuelve el valor normalizado o lanza 422 VALOR_INVALIDO."""
+    if param.clave == ventas.CLAVE:
+        raise Conflicto(
+            "USA_SUSPENDER_VENTAS", "Las ventas se suspenden y se reanudan desde «Suspender ventas», no desde aquí."
+        )
     esperado = _tipo(param.valor)
     if esperado == "si_no":
         if not isinstance(valor, bool):
@@ -63,6 +106,10 @@ def validar_valor(param: Parametro, valor: Any) -> Any:
             raise _error_tipo(param, "Este parámetro es un número entero.")
         if valor < 0:
             raise _error_tipo(param, "El valor no puede ser negativo.")
+        if valor < 1 and param.clave in AL_MENOS_UNO:
+            raise _error_tipo(param, "El valor debe ser 1 o más.")
+        if param.clave in PREMIOS_DE_COMBO and not 2 <= valor <= 10:
+            raise _error_tipo(param, "Un combo tiene de 2 a 10 premios.")
         if param.unidad == "pb" and valor > PUNTOS_BASICOS_MAXIMO:
             raise _error_tipo(param, "Un porcentaje no puede pasar de 10.000 pb (100 %).")
         return valor
@@ -70,11 +117,25 @@ def validar_valor(param: Parametro, valor: Any) -> Any:
         if isinstance(valor, bool) or not isinstance(valor, int | float):
             raise _error_tipo(param, "Este parámetro es un número.")
         return valor
+    if esperado == "texto" and param.unidad == "correo":  # puede quedar vacío: sin configurar
+        if not isinstance(valor, str) or (valor.strip() and not _CORREO.match(valor.strip())):
+            raise _error_tipo(param, "Escribe un correo, por ejemplo nombre@entidad.gov.co, o déjalo vacío.")
+        return valor.strip()
     if esperado == "texto":
         if not isinstance(valor, str) or not valor.strip():
             raise _error_tipo(param, "Este parámetro es un texto y no puede quedar vacío.")
+        if param.clave == niveles.CLAVE_DEFECTO:
+            problema = niveles.validar_defecto(valor.strip())
+            if problema:
+                raise _error_tipo(param, problema)
+        permitidos = OPCIONES.get(param.clave)
+        if permitidos and valor.strip() not in permitidos:
+            raise _error_tipo(param, f"Este parámetro solo acepta: {', '.join(permitidos)}.")
         if _HORA.match(str(param.valor)) and not _HORA.match(valor.strip()):
             raise _error_tipo(param, "Escribe la hora en formato HH:MM (24 horas), por ejemplo 18:00.")
+        problema = _horas_del_sorteo(param, valor.strip())
+        if problema:
+            raise _error_tipo(param, problema)
         return valor.strip()
     if esperado == "lista":
         if not isinstance(valor, list) or not valor:
@@ -88,6 +149,10 @@ def validar_valor(param: Parametro, valor: Any) -> Any:
     if esperado == "objeto":
         if not isinstance(valor, dict):
             raise _error_tipo(param, "Este parámetro es un objeto.")
+        if param.clave.startswith("sop_regla_"):  # una regla de alertas con un dato menos dejaría de correr
+            enteros = all(isinstance(v, int) and not isinstance(v, bool) and v >= 1 for v in valor.values())
+            if set(valor) != set(param.valor) or not enteros:
+                raise _error_tipo(param, f"Escribe {', '.join(sorted(param.valor))}, con números enteros desde 1.")
         return valor
     raise _error_tipo(param, "Este parámetro no se puede cambiar desde el panel.")
 
@@ -137,6 +202,7 @@ def al_aprobar(db: Session, aprobacion: Aprobacion, actor: Usuario) -> dict[str,
         {"antes": antes, "despues": nuevo, "aprobacion": aprobacion.codigo, "pedida_por": str(aprobacion.pedida_por)},
     )
     db.flush()
+    eventos.publicar(db, "configuracion.cambio_aplicado", {"seccion": "parametro", "objeto": param.clave})
     return {"clave": param.clave, "antes": antes, "despues": nuevo}
 
 

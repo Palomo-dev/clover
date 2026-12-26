@@ -90,7 +90,7 @@ Todos «supuesto», en `declaraciones.py`:
 | `sop_plazo_alerta_dias_habiles` | 2 | «Vence» de una alerta |
 | `sop_regla_reservas_vencidas` | `{ventana_horas: 24, medio: 5, alto: 10}` | Regla de reservas vencidas |
 | `sop_regla_pagos_rechazados` | `{ventana_horas: 24, medio: 3, alto: 5}` | Regla de pagos rechazados seguidos |
-| `sop_regla_compra_masiva` | `{ventana_minutos: 10, boletos: 30}` | Regla de compra masiva |
+| `sop_regla_compra_masiva` | `{ventana_minutos: 10, boletos: 100, compras: 2}` | Regla de compra masiva: dos o más compras de la misma persona que suman más de 100 boletos |
 | `sop_exportacion_meses_maximo` | 12 | Rango máximo de una exportación |
 
 Se pueden cambiar desde A11 con doble aprobación (sección `parametro`).

@@ -22,32 +22,39 @@ eliminar(db, usuario, referencia) -> None                      (solo el dueño; 
 
 Quién ve un archivo: su dueño; o alguien del panel con un rol que no sea de solo lectura; los de identidad
 (sensibles), solo los roles que deciden perfiles (operaciones, cumplimiento, superadministrador,
-administrador). A los demás se les responde 404, igual que si no existiera.
+administrador). A los demás se les responde 404, igual que si no existiera. Excepción: la autoridad (roles de solo
+lectura) abre el contenido de la factura y de la póliza del premio de las rifas que fiscaliza, y queda «Consultó».
 """
 
 import hashlib
+import io
 import re
 import uuid
 from collections.abc import Iterator
 from typing import Any, BinaryIO
 
 import structlog
+from PIL import Image, ImageOps
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.seguridad import codigo_alfanumerico
 from app.modulos.acceso.dependencias import requiere_rol
 from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, Rol, Usuario
+from app.modulos.acceso.permisos import es_solo_lectura
 from app.modulos.archivos.almacen import almacen_actual
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.archivos.tipos import (
     BYTES_FIRMA,
+    JPG,
     LIMITES_POR_PROPOSITO,
     MB,
     NOMBRES_PROPOSITOS,
+    PDF,
+    PNG,
     LimiteArchivo,
     detectar_tipo,
 )
@@ -124,6 +131,28 @@ def _error_tipo(limite: LimiteArchivo) -> ErrorClover:
     )
 
 
+PUNTOS_FOTO_MAXIMO = 60_000_000  # más que la cámara de un celular; evita imágenes hechas para agotar la memoria
+LADO_FOTO_PDF = 2400  # alcanza para leer un documento a mano
+
+
+def _foto_como_pdf(origen: BinaryIO) -> io.BytesIO:
+    """La foto de un documento firmado, derecha y en un PDF de una página, sin los datos de la cámara."""
+    origen.seek(0)
+    try:
+        with Image.open(origen, formats=("JPEG", "PNG")) as foto:
+            if foto.width * foto.height > PUNTOS_FOTO_MAXIMO:
+                raise ErrorClover("FOTO_MUY_GRANDE", "La foto es demasiado grande. Toma otra o sube un PDF.", 422)
+            derecha = ImageOps.exif_transpose(foto).convert("RGBA")
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as e:
+        raise ErrorClover("FOTO_ILEGIBLE", "No pudimos abrir la foto. Toma otra o sube un PDF.", 422) from e
+    derecha.thumbnail((LADO_FOTO_PDF, LADO_FOTO_PDF))
+    hoja = Image.new("RGB", derecha.size, "white")  # un PNG transparente no debe salir en negro
+    hoja.paste(derecha, mask=derecha.getchannel("A"))
+    pdf = io.BytesIO()
+    hoja.save(pdf, format="PDF", resolution=max(hoja.size) / 11, quality=88)
+    return pdf
+
+
 _CARACTERES_PROHIBIDOS = set('<>:"|?*')
 
 
@@ -155,6 +184,9 @@ def subir(
         raise ErrorClover("ARCHIVO_VACIO", "El archivo está vacío. Elige otro.", 422)
     origen.seek(0)
     tipo = detectar_tipo(origen.read(BYTES_FIRMA))
+    if limite.fotos_a_pdf and tipo in (JPG, PNG):
+        origen, tipo = _foto_como_pdf(origen), PDF
+        nombre = re.sub(r"\.(jpe?g|png)$", "", nombre or "", flags=re.IGNORECASE) + ".pdf"
     if tipo is None or tipo not in limite.tipos:
         raise _error_tipo(limite)
 
@@ -227,6 +259,25 @@ def _vigente(db: Session, referencia: str, bloquear: bool = False) -> Archivo:
     return archivo
 
 
+def _foto_de_regalo(db: Session, usuario: Usuario, archivo: Archivo) -> bool:
+    """La foto de un regalo la abre quien puede ver ese regalo: solo la imagen, no su ficha (trae el nombre con que
+    la subieron). Ningún otro propósito entra por aquí."""
+    return (
+        archivo.proposito == "foto_regalo"
+        and not archivo.sensible
+        and proveedores.obtener("regalos").ve_foto(db, usuario, archivo.referencia)
+    )
+
+
+def tipo_contenido(db: Session, referencia: str | None) -> str | None:
+    """El tipo de un archivo que sigue guardado; None si no existe. Solo para decir cómo se muestra."""
+    if not referencia:
+        return None
+    return db.scalar(
+        select(Archivo.tipo_contenido).where(Archivo.referencia == referencia, Archivo.eliminado_en.is_(None))
+    )
+
+
 def obtener_visible(db: Session, usuario: Usuario, referencia: str) -> Archivo:
     archivo = _vigente(db, referencia)
     if not _puede_ver(usuario, archivo):
@@ -234,20 +285,53 @@ def obtener_visible(db: Session, usuario: Usuario, referencia: str) -> Archivo:
     return archivo
 
 
+def _de_fiscalizacion(db: Session, usuario: Usuario, archivo: Archivo) -> dict[str, Any] | None:
+    """La factura, la póliza o la resolución que la autoridad puede abrir; None si no es ninguna."""
+    if not es_solo_lectura(usuario) or archivo.sensible or archivo.proposito == PropositoArchivo.IDENTIDAD:
+        return None
+    return proveedores.obtener("fiscalizacion").documento_de_rifa(db, usuario, archivo.referencia)
+
+
+def _abrir(archivo: Archivo) -> BinaryIO:
+    """Si el archivo ya no está en el almacén se responde 404 y queda en el registro, para buscarlo en el respaldo."""
+    try:
+        return almacen_actual().abrir(archivo.ruta_interna)
+    except FileNotFoundError:
+        log.error("archivo_perdido", referencia=archivo.referencia, proposito=archivo.proposito)
+        raise NoEncontrado(_NO_ENCONTRADO) from None
+
+
 def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Archivo, BinaryIO]:
-    archivo = obtener_visible(db, usuario, referencia)
-    flujo = almacen_actual().abrir(archivo.ruta_interna)
+    archivo = _vigente(db, referencia)
+    fiscal = None
+    if _foto_de_regalo(db, usuario, archivo):
+        return archivo, _abrir(archivo)  # la ve quien compró: no es una consulta del panel
+    if not _puede_ver(usuario, archivo):
+        fiscal = _de_fiscalizacion(db, usuario, archivo)
+        if fiscal is None:
+            raise NoEncontrado(_NO_ENCONTRADO)
+    flujo = _abrir(archivo)
     if archivo.propietario_id != usuario.id:
         # Acción del panel sobre un archivo ajeno: queda en la bitácora (sin contenido ni nombre).
         try:
-            auditoria.registrar(
-                db,
-                "archivo.consultado",
-                "archivo",
-                archivo.referencia,
-                usuario,
-                {"proposito": archivo.proposito, "sensible": archivo.sensible},
-            )
+            if fiscal is not None:
+                auditoria.registrar(
+                    db,
+                    "fiscalizacion.consulta",
+                    "rifa",
+                    fiscal["rifa_codigo"],
+                    usuario,
+                    {**fiscal, "archivo": archivo.referencia},
+                )
+            else:
+                auditoria.registrar(
+                    db,
+                    "archivo.consultado",
+                    "archivo",
+                    archivo.referencia,
+                    usuario,
+                    {"proposito": archivo.proposito, "sensible": archivo.sensible},
+                )
             db.commit()
         except BaseException:
             flujo.close()
@@ -268,11 +352,13 @@ def abrir_publico(
         raise NoEncontrado(_NO_ENCONTRADO)
     if propositos is not None and archivo.proposito not in propositos:
         raise NoEncontrado(_NO_ENCONTRADO)
-    return archivo, almacen_actual().abrir(archivo.ruta_interna)
+    return archivo, _abrir(archivo)
 
 
 def en_uso(db: Session, referencia: str) -> bool:
-    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza) o un resultado de sorteo capturado?"""
+    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza), un resultado de sorteo capturado o una entrega?"""
+    from app.core import proveedores
+    from app.modulos.operador.modelos import TramiteOperador
     from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
     from app.modulos.sorteos.modelos import CapturaResultado
 
@@ -284,7 +370,10 @@ def en_uso(db: Session, referencia: str) -> bool:
         ),
     )
     en_resultado = exists().where(CapturaResultado.evidencia_ref == referencia)
-    return bool(db.scalar(select(or_(en_rifa_enviada, en_resultado))))
+    en_tramite = exists().where(TramiteOperador.respuesta["documento_ref"].astext == referencia)
+    if db.scalar(select(or_(en_rifa_enviada, en_resultado, en_tramite))):
+        return True
+    return any(proveedores.obtener(x).archivo_en_uso(db, referencia) for x in ("entregas", "regalos"))
 
 
 def eliminar(db: Session, usuario: Usuario, referencia: str) -> None:
@@ -294,7 +383,7 @@ def eliminar(db: Session, usuario: Usuario, referencia: str) -> None:
     if en_uso(db, referencia):
         raise Conflicto(
             "ARCHIVO_EN_USO",
-            "Este archivo ya hace parte de una rifa enviada a revisión y no se puede borrar.",
+            "Este archivo ya hace parte de una rifa enviada a revisión o de una entrega y no se puede borrar.",
             detalles={"referencia": referencia},
         )
     almacen = almacen_actual()

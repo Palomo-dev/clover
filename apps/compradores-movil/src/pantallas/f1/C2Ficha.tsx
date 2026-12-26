@@ -1,23 +1,30 @@
 /**
- * C2 · Ficha de la rifa. Qué premio, cuánto vale, cuánto cuesta y cuántos quedan (en vivo), cuándo y con
- * qué lotería, garantías, rifador, reglas y preguntas. Barra de compra fija abajo. Variante de ventas cerradas.
+ * C2 · Ficha de la rifa. Qué premio, cuánto cuesta y cuántos quedan (en vivo), cuándo se sortea, cómo sale el
+ * ganador, garantías, premio, reglas y preguntas. La compra va en el dock. Variantes: ventas cerradas y sorteada.
  */
 import {
+  cuantosPremios,
   ErrorDatos,
+  esCombo,
+  diaMes,
   faltan,
   fecha,
-  fechaHora,
   hora,
   miles,
+  minimoDe,
+  nivelDe,
   nombreLoteria,
   pesos,
-  textoVendidos,
+  porcentaje,
+  seCompraDesde,
   ventasAbiertas,
   type Boleto,
+  type Pregunta,
   type Rifa,
   type Rifador,
   type Video,
 } from "@clover/datos-compradores";
+import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -25,32 +32,48 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoRifa } from "@/adaptadores/video";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { useLugar } from "@/estado/ciudad";
 import {
   Aviso,
   Avatar,
   Boton,
   BotonIcono,
   Cabecera,
+  CajaIcono,
+  Datos,
+  Dock,
+  Enlace,
   Esqueleto,
   Estado,
   Etiqueta,
   Fila,
+  Grupo,
   Hoja,
   Icono,
   LineaResponsable,
   Pantalla,
+  Seccion,
+  Tarjeta,
   Texto,
+  useHuecoInferior,
   useTema,
-  type NombreIcono,
 } from "@/locales";
-import { color, esquina, espacio, fuente, margen } from "@/tema";
-import { alfa, BarraVentas, compartirRifa, disponiblesDe, duracion, ejemploSorteo, IconoEnContenedor, IndicadorVivo } from "./comun/piezas";
+import { SinTraducir, Traducida, useIdioma } from "@/idiomas";
 import { volverAtras } from "@/navegacion/volver";
-import { InsigniaVerificado } from "@clover/ui-movil";
+import { color, espacio, margen, mono } from "@/tema";
+import { AsiSaleElGanador, autorizacionDe, dibujoCategoria } from "../comun/rifa";
+import { pegarPesos } from "../cuenta/textos";
+import { TarjetaPremios } from "../compra2026/combo";
+import { dibujoDe, DibujoPremio, FotoDePremio, MosaicoCombo } from "../compra2026/dibujos";
+import { IconoLugar } from "../compra2026/iconos";
+import { DockFuera, FilaLugar, LineaLugar } from "../compra2026/lugar";
+import { FilaMinimo } from "../compra2026/minimo";
+import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
+import { DockOtroPais, useVendeEnSuPais } from "../cuenta/region";
+import { garantiasDe } from "./comun/garantias";
+import { compartirRifa, disponiblesDe, duracion } from "./comun/piezas";
 
-const ALTO_GALERIA = 292;
-const NIT_MARCADOR = "NIT 000.000.000-0";
-const FACTURA_MARCADOR = "Factura N.º 000000";
+const ALTO_GALERIA = 316;
 
 interface DatosFicha {
   rifa: Rifa;
@@ -58,9 +81,20 @@ interface DatosFicha {
   siguiendo: boolean;
   boleto: Boleto | null;
   video: Video | null;
+  preguntas: Pregunta[];
 }
 
 export default function C2Ficha() {
+  return (
+    <Traducida>
+      <Ficha />
+    </Traducida>
+  );
+}
+
+function Ficha() {
+  const { t } = useIdioma();
+  const vendeEnSuPais = useVendeEnSuPais();
   const { id } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
   const { avisar } = useApp();
@@ -69,13 +103,14 @@ export default function C2Ficha() {
       const { rifa, rifador } = await r.rifa(id);
       const sesion = await r.sesion();
       const boletos = sesion && rifa.estado !== "en_venta" ? await r.boletos().catch(() => []) : [];
-      const videos = await r.videosDeRifador(rifador.id).catch(() => []);
+      const [videos, preguntas] = await Promise.all([r.videosDeRifador(rifador.id).catch(() => []), r.preguntas(id).catch(() => [])]);
       return {
         rifa,
         rifador,
         siguiendo: sesion?.siguiendo.includes(rifador.id) ?? false,
         boleto: boletos.find((b) => b.rifa.id === rifa.id)?.boleto ?? null,
         video: videos.find((v) => v.rifaId === rifa.id) ?? null,
+        preguntas,
       };
     },
     [id],
@@ -93,9 +128,12 @@ export default function C2Ficha() {
   }, [recargar]);
 
   const [guardada, setGuardada] = useState(false);
+  const [ahora] = useState(() => Date.now());
   const [scrollY, setScrollY] = useState(0);
   const [videoAbierto, setVideoAbierto] = useState(false);
   const [reglamento, setReglamento] = useState(false);
+  const hueco = useHuecoInferior();
+  const { ciudad } = useLugar();
 
   const datos = carga.estado === "listo" ? carga.datos : ultimo;
   const sinVivo = carga.estado === "error" && ultimo !== null;
@@ -116,10 +154,11 @@ export default function C2Ficha() {
               />
             ) : (
               <Estado
+                error
                 icono="alerta"
                 titulo="No pudimos cargar esta rifa"
                 texto="Revisa tu conexión e inténtalo de nuevo."
-                accion={{ texto: "Reintentar", onPress: carga.reintentar, variante: "secundario" }}
+                accion={{ texto: "Reintentar", onPress: carga.reintentar }}
               />
             )}
           </>
@@ -130,9 +169,9 @@ export default function C2Ficha() {
     );
   }
 
-  const { rifa, rifador, siguiendo, boleto, video } = datos;
+  const { rifa, rifador, siguiendo, boleto, video, preguntas } = datos;
   const abiertas = rifa.estado === "en_venta" && ventasAbiertas(rifa.cierreVentas, new Date());
-  const enCabecera = scrollY > ALTO_GALERIA - 56;
+  const enCabecera = scrollY > ALTO_GALERIA - 72;
 
   const alternarGuardar = async () => {
     const nueva = !guardada;
@@ -141,7 +180,7 @@ export default function C2Ficha() {
       await repo.guardarRifa(rifa.id, nueva);
     } catch {
       setGuardada(!nueva);
-      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.");
+      avisar(t("No pudimos guardar el cambio. Inténtalo de nuevo."));
     }
   };
 
@@ -156,149 +195,256 @@ export default function C2Ficha() {
     }
   };
 
-  const alDesplazar = (e: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(e.nativeEvent.contentOffset.y);
+  const { vendidos } = rifa;
+  const libres = disponiblesDe(rifa);
+  const pct = porcentaje(vendidos, rifa.cantidadBoletos);
+  const autorizacion = autorizacionDe(rifa);
+  const sorteada = Date.parse(rifa.fechaSorteo) < ahora;
+  const combo = esCombo(rifa) ? cuantosPremios(rifa) : 0;
+  /* Si quedan menos que el mínimo, se venden sueltos. */
+  const minimo = minimoDe(rifa, libres);
+  const local = abiertas && rifa.lugar !== undefined && rifa.lugar.tipo !== "pais";
+  /* Desde la ciudad que está viendo no se puede comprar. Lo que vale es dónde está al pagar. */
+  const fuera = local && rifa.lugar !== undefined && ciudad !== null && ciudad.origen !== "elegida" && seCompraDesde(rifa.lugar, ciudad.municipio) === false;
+  const losas = abiertas ? (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <Losa tono="negro" rotulo="Boleto" valor={pesos(rifa.precioBoleto)} detalle={`${miles(rifa.cantidadBoletos)} boletos`} />
+      <Losa
+        tono="menta"
+        rotulo="Sortea el"
+        valor={diaMes(rifa.fechaSorteo)}
+        detalle={`${hora(rifa.fechaSorteo)} · faltan ${faltan(new Date(), rifa.fechaSorteo)}`}
+        etiqueta={`Sortea el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Faltan ${faltan(new Date(), rifa.fechaSorteo)}`}
+      />
+    </View>
+  ) : null;
+  const responder = preguntas.find((p) => p.respuesta) ?? preguntas[0];
 
   return (
     <Pantalla sinZonaInferior testID="c2">
       <View style={{ flex: 1 }}>
-        <ScrollView
-          onScroll={alDesplazar}
-          scrollEventThrottle={32}
-          refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}
-          contentContainerStyle={{ paddingBottom: espacio[6] }}
-        >
-          <Galeria video={video} onVerVideo={() => setVideoAbierto(true)} />
+      <ScrollView
+        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={32}
+        refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}
+        contentContainerStyle={{ paddingBottom: hueco + espacio[6] }}
+      >
+        <Galeria rifa={rifa} video={video} onVerVideo={() => setVideoAbierto(true)} />
 
-          <View style={{ paddingHorizontal: margen, paddingTop: espacio[5], gap: espacio[7] }}>
-            {/* Qué premio y cuánto vale */}
-            <View style={{ gap: espacio[5] }}>
-              <View style={{ gap: espacio[2] }}>
-                <Etiqueta tono={abiertas ? "activa" : "pendiente"}>{abiertas ? "En venta" : "Sorteo pendiente"}</Etiqueta>
-                <Texto nivel="h2">{rifa.nombre}</Texto>
-                <FilaRifador rifador={rifador} onPress={() => router.push(`/rifador/${rifador.id}`)} />
+        <View style={{ paddingHorizontal: margen, paddingTop: espacio[5], gap: espacio[7] }}>
+          <View style={{ gap: espacio[4] }}>
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2], marginBottom: 4 }}>
+                <Etiqueta tono={abiertas ? "activa" : "pendiente"}>{abiertas ? "En venta" : sorteada ? "Sorteada" : "Sorteo pendiente"}</Etiqueta>
+                {combo ? (
+                  <Etiqueta tono="exito" icono="regalo">
+                    {`${combo} premios`}
+                  </Etiqueta>
+                ) : nivelDe(rifa) === "cinco" ? (
+                  <Etiqueta tono="exito">5 garantías</Etiqueta>
+                ) : null}
               </View>
-              {boleto ? (
-                <Pressable
-                  onPress={() => router.push(`/boleto/${boleto.id}`)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Tu boleto ${boleto.numero}, sorteo pendiente. Ver boleto`}
-                  style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], backgroundColor: color.tinta, ...esquina.m }}
-                >
-                  <Icono nombre="boleto" tamano={20} color={color.papel} />
-                  <Texto nivel="dato" style={{ color: color.papel, flex: 1 }}>{`Tu boleto · ${boleto.numero} · Sorteo pendiente`}</Texto>
-                  <Icono nombre="adelante" tamano={20} color={color.papel} />
-                </Pressable>
-              ) : null}
-              <View style={{ gap: 2 }}>
-                <Texto nivel="pie" tono="2">
-                  Valor del premio
-                </Texto>
-                <TextoMono20>{pesos(rifa.valorPremio)}</TextoMono20>
-              </View>
-
-              {/* Cuánto cuesta y cuántos quedan */}
-              <View style={{ gap: espacio[3] }}>
-                {sinVivo ? <Aviso>Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso> : null}
-                <BloquePrecio rifa={rifa} abiertas={abiertas} />
-              </View>
+              <Texto nivel="h1" style={{ fontSize: 30, lineHeight: 34 }}>
+                {rifa.nombre}
+              </Texto>
+              <FilaRifador rifador={rifador} onPress={() => router.push(`/rifador/${rifador.id}`)} />
+              {/* Una rifa local que no es combo lo dice en su fila, más abajo: no se repite. */}
+              {rifa.lugar && abiertas && (!local || combo) ? <LineaLugar lugar={rifa.lugar} /> : null}
             </View>
 
-            {/* Cuándo y con qué lotería */}
-            <SeccionFicha titulo="Sorteo">
-              <View style={{ gap: espacio[3] }}>
-                <FilaIcono icono="fecha" etiqueta={`${fechaHora(rifa.fechaSorteo)}. Faltan ${faltan(new Date(), rifa.fechaSorteo)}`}>
-                  <Texto nivel="dato">{fechaHora(rifa.fechaSorteo)}</Texto>
-                  <Texto nivel="pie" tono="2">{`Faltan ${faltan(new Date(), rifa.fechaSorteo)}`}</Texto>
-                </FilaIcono>
-                <FilaIcono icono="sorteo" etiqueta={nombreLoteria(rifa.loteria)}>
-                  <Texto>{nombreLoteria(rifa.loteria)}</Texto>
-                </FilaIcono>
-              </View>
-              <Texto nivel="pie" tono="2">{`Las ventas cierran el ${fecha(rifa.cierreVentas)} a las ${hora(rifa.cierreVentas)}.`}</Texto>
-              <Texto>{`El ganador sale de las últimas cifras del premio mayor de la ${nombreLoteria(rifa.loteria)}. ${ejemploSorteo(rifa)}`}</Texto>
-            </SeccionFicha>
+            {combo ? (
+              <>
+                <BloqueCombo cantidad={combo} icono={<IconoLugar nombre="corona" tamano={24} tinta={color.protagonista} />} />
+                <View style={{ gap: espacio[3], marginTop: espacio[4] }}>
+                  <Texto nivel="h2" accessibilityRole="header">{`Los ${combo} premios`}</Texto>
+                  <TarjetaPremios premios={rifa.premios ?? []} />
+                </View>
+              </>
+            ) : null}
 
-            {/* Por qué confiar */}
-            <SeccionFicha titulo="Garantías">
-              <SelloCompleto rifa={rifa} rifador={rifador} />
-              <View style={{ flexDirection: "row" }}>
-                <Boton variante="texto" onPress={() => router.push(`/rifa/${rifa.id}/garantias`)} style={{ paddingHorizontal: 0 }}>
-                  Ver comprobantes
-                </Boton>
-              </View>
-            </SeccionFicha>
+            {boleto ? (
+              <Pressable onPress={() => router.push(`/boleto/${boleto.id}`)} accessibilityRole="button" accessibilityLabel={`Tu boleto ${boleto.numero}, sorteo pendiente. Ver boleto`}>
+                <Bloque tono="negro" style={{ gap: 2 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <View style={{ gap: 2 }}>
+                      <Texto nivel="pieFuerte">Tu boleto</Texto>
+                      <Texto style={{ ...mono, fontSize: 52, lineHeight: 56, letterSpacing: -2.3 }}>{boleto.numero}</Texto>
+                      <Texto nivel="pieFuerte">{sorteada ? "Confirmando el resultado" : "Sorteo pendiente"}</Texto>
+                    </View>
+                    <Icono nombre="adelante" tamano={24} color={color.lienzo} />
+                  </View>
+                </Bloque>
+              </Pressable>
+            ) : null}
 
-            {/* Rifador */}
-            <TarjetaRifador rifador={rifador} siguiendo={siguiendo} onSeguir={() => void alternarSeguir()} />
+            {sinVivo ? <Aviso>Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso> : null}
 
-            <SeccionFicha titulo="Sobre el premio">
-              <Texto>{rifa.descripcion}</Texto>
-            </SeccionFicha>
-
-            <SeccionFicha titulo="Reglas">
-              <View>
-                <Desplegable titulo="Cómo se elige al ganador" abiertoInicial>
-                  {`El ganador sale de las últimas cifras del premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica en la app y puedes ver la evidencia oficial.`}
-                </Desplegable>
-                <Desplegable titulo="Si el número ganador no se vendió">Texto legal por validar.</Desplegable>
-                <Desplegable titulo="Cómo se entrega el premio">
-                  Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo firmas un acta.
-                </Desplegable>
-                <Fila titulo="Reglamento completo" derecha={<Icono nombre="documento" tamano={20} />} onPress={() => setReglamento(true)} />
-              </View>
-            </SeccionFicha>
-
-            <View>
-              <Fila icono="preguntar" titulo="Preguntas sobre esta rifa" onPress={() => router.push(`/rifa/${rifa.id}/preguntas`)} />
-              <Fila
-                icono="asistente"
-                titulo="Pregúntale al Asistente de Clover"
-                etiqueta="Pregúntale al Asistente de Clover. Inteligencia artificial"
-                derecha={<Etiqueta>Inteligencia artificial</Etiqueta>}
-                onPress={() => router.push("/asistente")}
-                linea={false}
-              />
-            </View>
+            {combo ? null : losas}
+            {(rifa.compraMinima ?? 1) > 1 && minimo > 1 && abiertas ? <FilaMinimo rifa={rifa} /> : null}
+            {local && !combo && rifa.lugar ? <FilaLugar lugar={rifa.lugar} ciudad={ciudad} /> : null}
+            <TarjetaValor rifa={rifa} libres={libres} pct={pct} rotulo={combo ? "Suman" : "Valor del premio"} abiertas={abiertas} />
+            {combo ? losas : null}
           </View>
-        </ScrollView>
 
-        {/* Encabezado transparente sobre la galería; al pasarla, blanco con borde y título. */}
-        <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
-          {enCabecera ? (
+          <AsiSaleElGanador rifa={rifa} cierre={abiertas} />
+
+          <RegalosDeLaRifa rifaId={rifa.id} />
+
+          <Seccion titulo={nivelDe(rifa) === "cinco" ? "5 garantías" : "Garantías"} accion={{ texto: "Ver comprobantes", onPress: () => router.push(`/rifa/${rifa.id}/garantias`) }}>
+            <Grupo>
+              {garantiasDe(rifa, rifador)
+                .filter((g) => g.cumplida)
+                .map((g, i, todas) => {
+                  /* El respaldo de Clover tiene su página: qué cubre y su número. */
+                  const respaldo = g.tipo === "poliza" ? rifa.garantias.respaldo : undefined;
+                  return (
+                    <Fila
+                      key={g.tipo}
+                      izquierda={<CajaIcono icono={g.icono} />}
+                      titulo={g.titulo}
+                      detalle={g.corto}
+                      linea={i < todas.length - 1}
+                      derecha={respaldo ? undefined : <Icono nombre="check" tamano={24} color={color.protagonista} />}
+                      sinFlecha={!respaldo}
+                      onPress={() => router.push(respaldo ? `/respaldo/${respaldo}` : `/rifa/${rifa.id}/garantias`)}
+                    />
+                  );
+                })}
+            </Grupo>
+            {autorizacion ? null : <Aviso>{FRASE_SIN_AUTORIZACION}</Aviso>}
+          </Seccion>
+
+          {combo ? null : (
+            <Seccion titulo="El premio">
+              <SinTraducir>
+                <Texto tono="2">{rifa.descripcion}</Texto>
+              </SinTraducir>
+              <Datos
+                pares={[
+                  rifa.loteria ? { rotulo: "Lotería", valor: rifa.loteria } : { rotulo: "Sorteo", valor: "Número aleatorio" },
+                  { rotulo: "Fecha", valor: `${fecha(rifa.fechaSorteo)} · ${hora(rifa.fechaSorteo)}` },
+                ]}
+              />
+            </Seccion>
+          )}
+
+          <TarjetaRifador rifador={rifador} siguiendo={siguiendo} onSeguir={() => void alternarSeguir()} />
+
+          <Seccion titulo="Reglas" accion={{ texto: "Reglamento", onPress: () => setReglamento(true) }}>
+            <Grupo>
+              {rifa.reglasTituladas?.map((r) => (
+                <Desplegable key={r.titulo} titulo={r.titulo} abiertoInicial>
+                  {r.texto}
+                </Desplegable>
+              ))}
+              {minimo > 1 ? (
+                <>
+                  <Desplegable titulo="Cuántos boletos puedo comprar" abiertoInicial>
+                    {pegarPesos(`Desde ${minimo} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto)}, compres los que compres.`)}
+                  </Desplegable>
+                  <Desplegable titulo="Qué opciones tengo de ganar" abiertoInicial>
+                    {`Con ${minimo} boletos juegas con ${minimo} números de ${miles(rifa.cantidadBoletos)}. Todos los números tienen la misma opción.`}
+                  </Desplegable>
+                </>
+              ) : null}
+              <Desplegable titulo="Cómo se elige al ganador" abiertoInicial={!combo && minimo === 1}>
+                {rifa.loteria
+                  ? `Con el premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica en la app con su evidencia oficial.`
+                  : `Con un número al azar que se pide en vivo el ${fecha(rifa.fechaSorteo)}. El resultado se publica en la app.`}
+              </Desplegable>
+              {/* En un combo ya lo dicen sus reglas. */}
+              {rifa.reglasTituladas?.length ? null : (
+                <>
+                  <Desplegable titulo="Si el número ganador no se vendió">Se sortea de nuevo entre los vendidos, con el siguiente sorteo de la misma lotería.</Desplegable>
+                  <Desplegable titulo="Cómo se entrega el premio" ultimo>
+                    Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo firmas un acta.
+                  </Desplegable>
+                </>
+              )}
+            </Grupo>
+          </Seccion>
+
+          <Seccion
+            titulo="Preguntas"
+            accion={preguntas.length > 0 ? { texto: preguntas.length === 1 ? "Ver la pregunta" : `Ver las ${miles(preguntas.length)}`, onPress: () => router.push(`/rifa/${rifa.id}/preguntas`) } : undefined}
+          >
+            {responder ? (
+              <SinTraducir>
+                <Tarjeta style={{ gap: espacio[2] }}>
+                  <Texto nivel="cuerpoFuerte">{responder.texto}</Texto>
+                  {responder.respuesta ? (
+                    <Texto nivel="pie" tono="2">
+                      {responder.respuesta.texto}
+                    </Texto>
+                  ) : null}
+                </Tarjeta>
+              </SinTraducir>
+            ) : (
+              <Texto tono="2">Todavía no hay preguntas. Puedes hacer la primera.</Texto>
+            )}
+            <Boton variante="secundario" icono="preguntar" bloque onPress={() => router.push(`/rifa/${rifa.id}/preguntas`)}>
+              Hacer una pregunta
+            </Boton>
+            <Grupo>
+              <Fila icono="asistente" titulo="Asistente de Clover" detalle="Inteligencia artificial. Te explica las reglas." onPress={() => router.push("/asistente")} linea={false} />
+            </Grupo>
+          </Seccion>
+
+          <Enlace centrado onPress={() => router.push(`/reportar?tipo=rifa&id=${rifa.id}`)}>
+            Reportar esta rifa
+          </Enlace>
+          <LineaResponsable />
+        </View>
+      </ScrollView>
+
+      {/* Los botones van sobre la foto; al pasarla, la cabecera de vidrio con el nombre. */}
+      <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+        {enCabecera ? (
+          <Vidrio modo="claro" forma="barra">
             <Cabecera
-              linea
               titulo={rifa.nombre}
               onAtras={() => volverAtras()}
-              acciones={
-                <>
-                  <BotonIcono icono="guardar" etiqueta={guardada ? "Guardada. Quitar de guardadas" : "Guardar"} activo={guardada} onPress={() => void alternarGuardar()} />
-                  <BotonIcono icono="compartir" etiqueta="Compartir" onPress={() => void compartirRifa(rifa)} />
-                </>
-              }
+              transparente={false}
+              acciones={<AccionesFicha rifa={rifa} guardada={guardada} onGuardar={() => void alternarGuardar()} />}
             />
-          ) : null}
-          {enCabecera ? null : (
-            <View pointerEvents="box-none" style={{ position: "absolute", top: 8, left: margen, right: margen, flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-              <BotonBlanco icono="atras" etiqueta="Volver" onPress={() => volverAtras()} />
-              <View style={{ flex: 1 }} />
-              <BotonBlanco icono="guardar" etiqueta={guardada ? "Guardada. Quitar de guardadas" : "Guardar"} onPress={() => void alternarGuardar()} activo={guardada} />
-              <BotonBlanco icono="compartir" etiqueta="Compartir" onPress={() => void compartirRifa(rifa)} />
-            </View>
-          )}
-        </View>
+          </Vidrio>
+        ) : (
+          <Cabecera transparente onAtras={() => volverAtras()} acciones={<AccionesFicha sobreFoto rifa={rifa} guardada={guardada} onGuardar={() => void alternarGuardar()} />} />
+        )}
+      </View>
       </View>
 
-      <BarraCompra rifa={rifa} abiertas={abiertas} />
+      {abiertas && !vendeEnSuPais ? (
+        <DockOtroPais />
+      ) : fuera && rifa.lugar && ciudad ? (
+        <DockFuera lugar={rifa.lugar} ciudad={ciudad} />
+      ) : abiertas ? (
+        <Dock total={minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto)}` : `${miles(libres)} disponibles`} detalle={minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto)}` : `${pct} % vendido`}>
+          <Boton variante="compra" iconoFinal={minimo > 1 ? undefined : "adelante"} onPress={() => router.push(`/numeros/${rifa.id}`)}>
+            {combo && rifa.cantidadBoletos > 1000 ? "Elegir número" : "Elegir números"}
+          </Boton>
+        </Dock>
+      ) : (
+        <Dock>
+          {boleto ? (
+            <Boton onPress={() => router.push(`/boleto/${boleto.id}`)}>Ver mi boleto</Boton>
+          ) : (
+            <Boton onPress={() => router.navigate(`/rifas?categoria=${encodeURIComponent(rifa.categoria)}`)}>Ver rifas parecidas</Boton>
+          )}
+        </Dock>
+      )}
 
       <Modal visible={videoAbierto} animationType="fade" onRequestClose={() => setVideoAbierto(false)} statusBarTranslucent>
         <VideoCompleto video={video} rifa={rifa} rifador={rifador} onCerrar={() => setVideoAbierto(false)} />
       </Modal>
 
-      <Hoja visible={reglamento} onCerrar={() => setReglamento(false)} titulo="Reglamento completo">
+      <Hoja visible={reglamento} onCerrar={() => setReglamento(false)} titulo="Reglamento completo" acciones={<Boton bloque onPress={() => setReglamento(false)}>Entendido</Boton>}>
         {rifa.reglas.map((r, i) => (
           <View key={i} style={{ flexDirection: "row", gap: espacio[3] }}>
             <Texto nivel="dato" tono="2">{`${i + 1}.`}</Texto>
-            <Texto style={{ flex: 1 }}>{r}</Texto>
+            <SinTraducir>
+              <Texto style={{ flex: 1 }}>{r}</Texto>
+            </SinTraducir>
           </View>
         ))}
       </Hoja>
@@ -308,218 +454,194 @@ export default function C2Ficha() {
 
 /* ---------- Piezas ---------- */
 
-function TextoMono20({ children }: { children: string }) {
-  return <Texto style={{ fontFamily: fuente.mono, fontWeight: "500", fontSize: 20, lineHeight: 25 }}>{children}</Texto>;
+function AccionesFicha({ rifa, guardada, onGuardar, sobreFoto }: { rifa: Rifa; guardada: boolean; onGuardar: () => void; sobreFoto?: boolean }) {
+  const variante = sobreFoto ? "sobre-video" : "relleno";
+  return (
+    <>
+      <BotonIcono variante={variante} icono="compartir" etiqueta="Compartir" onPress={() => void compartirRifa(rifa)} />
+      <BotonIcono variante={variante} icono="guardar" etiqueta={guardada ? "Guardada. Quitar de guardadas" : "Guardar"} activo={guardada} onPress={onGuardar} />
+    </>
+  );
 }
 
 function FilaRifador({ rifador, onPress }: { rifador: Rifador; onPress: () => void }) {
+  const { t } = useIdioma();
   return (
-    <Pressable onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={`${rifador.nombre}${rifador.verificado ? ", verificado" : ""}. Ver perfil`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}>
-      <Texto nivel="pie" tono="2">
+    <Pressable
+      onPress={onPress}
+      hitSlop={14}
+      accessibilityRole="button"
+      accessibilityLabel={`${rifador.nombre}${rifador.verificado ? `, ${t("verificado")}` : ""}. ${t("Ver perfil")}`}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }}
+    >
+      {rifador.verificado ? <InsigniaVerificado tamano={20} decorativo /> : null}
+      <Texto nivel="pieFuerte" tono="verde" style={{ fontSize: 15, flexShrink: 1 }}>
         {rifador.nombre}
       </Texto>
-      {rifador.verificado ? <InsigniaVerificado tamano={16} /> : null}
     </Pressable>
   );
 }
 
-/** Galería de medios (nuevo): 4:3, portada del video y cuatro marcadores, con contador «1 / 5». */
-function Galeria({ video, onVerVideo }: { video: Video | null; onVerVideo: () => void }) {
+/** Cuánto vale lo que se rifa y cómo va la venta. */
+function TarjetaValor({ rifa, libres, pct, rotulo, abiertas }: { rifa: Rifa; libres: number; pct: number; rotulo: string; abiertas: boolean }) {
   const tema = useTema();
+  const { t } = useIdioma();
+  const izquierda = `${miles(rifa.vendidos)} vendidos${abiertas && rifa.reservados > 0 ? ` · ${miles(rifa.reservados)} en reserva` : ""}`;
+  const derecha = abiertas ? `${miles(libres)} disponibles` : "Ventas cerradas";
+  return (
+    <Tarjeta style={{ gap: espacio[3] }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: espacio[3] }}>
+        <View accessible accessibilityLabel={`${t(rotulo)} ${t(pesos(rifa.valorPremio))}`} style={{ flexShrink: 1 }}>
+          <Texto nivel="rotulo" tono="2">
+            {rotulo}
+          </Texto>
+          <Texto nivel="h3">{pesos(rifa.valorPremio)}</Texto>
+        </View>
+        <Texto importantForAccessibility="no" style={{ ...mono, fontSize: 24, lineHeight: 28, letterSpacing: -0.7 }}>{`${pct} %`}</Texto>
+      </View>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`${t(`${pct} % vendido`)}. ${t(izquierda)}, ${t(derecha)}`} accessibilityValue={{ min: 0, max: 100, now: pct }} style={{ gap: espacio[2] }}>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: tema.borde }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: color.protagonista, width: `${pct}%` }} />
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: espacio[3] }}>
+          <Texto nivel="datoPie">{izquierda}</Texto>
+          <Texto nivel="datoPie">{derecha}</Texto>
+        </View>
+      </View>
+    </Tarjeta>
+  );
+}
+
+/** Dato grande en su bloque de color: precio y fecha, lo primero que se busca. */
+function Losa({ tono, rotulo, valor, detalle, etiqueta }: { tono: "negro" | "menta"; rotulo: string; valor: string; detalle: string; etiqueta?: string }) {
+  const { t } = useIdioma();
+  const { moneda, cifra } = partirMoneda(t(valor));
+  return (
+    <Bloque tono={tono} style={{ flex: 1, padding: espacio[4], gap: 2 }} accessible accessibilityLabel={etiqueta ? t(etiqueta) : `${t(rotulo)}, ${t(valor)}. ${t(detalle)}`}>
+      <Texto nivel="pieFuerte">{rotulo}</Texto>
+      <Texto numberOfLines={1} adjustsFontSizeToFit style={{ ...mono, fontSize: 28, lineHeight: 34, letterSpacing: -1, ...(tono === "negro" ? { color: color.protagonista } : null) }}>
+        {moneda ? <Texto style={{ ...mono, fontSize: 14, letterSpacing: 0, ...(tono === "negro" ? { color: color.protagonista } : null) }}>{`${moneda} `}</Texto> : null}
+        {cifra}
+      </Texto>
+      <Texto nivel="datoPie" tono="2">
+        {detalle}
+      </Texto>
+    </Bloque>
+  );
+}
+
+/** Fotos del rifador a sangre. Sin fotos, el marcador de Clover: nunca una foto de archivo. */
+function Galeria({ rifa, video, onVerVideo }: { rifa: Rifa; video: Video | null; onVerVideo: () => void }) {
   const ventana = useWindowDimensions();
   const [anchoMedido, setAncho] = useState(0);
   const width = anchoMedido || ventana.width;
   const [pagina, setPagina] = useState(0);
-  const total = 5;
+  const combo = esCombo(rifa);
+  /* En un combo, primero el mosaico y luego las fotos de cada premio. */
+  const deLaRifa: (string | undefined)[] = rifa.fotos?.length ? rifa.fotos : [rifa.portada];
+  const clave = deLaRifa[0] ? undefined : dibujoDe(rifa.nombre);
+  const paginas: { clave: string; nodo: ReactNode }[] = combo
+    ? [
+        { clave: "mosaico", nodo: <MosaicoCombo rifa={rifa} /> },
+        ...(rifa.premios ?? []).flatMap((p) => (p.fotos?.length ? p.fotos : p.portada ? [p.portada] : []).map((f) => ({ clave: f, nodo: <FotoDePremio premio={{ nombre: p.nombre, portada: f }} alt={`Foto de ${p.nombre}`} /> }))),
+      ]
+    : clave
+      ? [{ clave, nodo: <DibujoPremio clave={clave} /> }]
+      : deLaRifa.map((f, i, todas) => ({
+          clave: `${i}`,
+          nodo: <FotoPremio imagen={f} alt={f ? `Foto ${i + 1} de ${todas.length} de ${rifa.nombre}` : `${rifa.nombre}, sin fotos todavía`} categoria={dibujoCategoria(rifa)} style={{ width, height: ALTO_GALERIA, aspectRatio: undefined, borderRadius: 0 }} />,
+        }));
   return (
-    <View style={{ height: ALTO_GALERIA, backgroundColor: tema.superficie2 }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
+    <View style={{ height: ALTO_GALERIA }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
       <ScrollView
         horizontal
         pagingEnabled
+        scrollEnabled={paginas.length > 1}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setPagina(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)))}
       >
-        {Array.from({ length: total }, (_, i) => (
-          <View key={i} style={{ width, height: ALTO_GALERIA, alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={i === 0 && video ? "Portada del video del premio" : `Foto ${i + 1} de ${total} del premio`}>
-            <Icono nombre="premio" tamano={48} color={tema.texto2} />
+        {paginas.map((p) => (
+          <View key={p.clave} style={{ width, height: ALTO_GALERIA, overflow: "hidden" }}>
+            {p.nodo}
           </View>
         ))}
       </ScrollView>
-      {video && pagina === 0 ? (
-        <Pressable
-          onPress={onVerVideo}
-          accessibilityRole="button"
-          accessibilityLabel={`Ver video, ${duracion(video.duracion)}`}
-          style={{ position: "absolute", left: margen, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: alfa(color.tinta, 0.6) }}
-        >
-          <Icono nombre="reproducir" tamano={16} color={color.papel} />
-          <Texto nivel="pie" style={{ color: color.papel }}>{`Ver video · ${duracion(video.duracion)}`}</Texto>
-        </Pressable>
-      ) : null}
-      <View style={{ position: "absolute", right: margen, bottom: 12, minHeight: 28, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: alfa(color.tinta, 0.6) }} accessible accessibilityLabel={`Foto ${pagina + 1} de ${total}`}>
-        <Texto nivel="datoPie" style={{ color: color.papel }}>{`${pagina + 1} / ${total}`}</Texto>
-      </View>
-    </View>
-  );
-}
-
-function BotonBlanco({ icono, etiqueta, onPress, activo }: { icono: NombreIcono; etiqueta: string; onPress: () => void; activo?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={4}
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta}
-      accessibilityState={activo === undefined ? undefined : { selected: activo }}
-      style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: color.papel, alignItems: "center", justifyContent: "center" }}
-    >
-      <Icono nombre={icono} tamano={20} color={activo ? color.textoVerde : color.tinta} />
-    </Pressable>
-  );
-}
-
-function BloquePrecio({ rifa, abiertas }: { rifa: Rifa; abiertas: boolean }) {
-  const tema = useTema();
-  const vendidos = abiertas ? rifa.vendidos : Math.max(rifa.vendidos, rifa.cantidadBoletos - rifa.reservados);
-  return (
-    <View style={{ backgroundColor: tema.superficie, padding: espacio[4], gap: 12, ...esquina.m }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: espacio[2] }} accessible accessibilityLabel={`${pesos(rifa.precioBoleto)} por boleto`}>
-        <TextoMono20>{pesos(rifa.precioBoleto)}</TextoMono20>
-        <Texto tono="2">por boleto</Texto>
-      </View>
-      <BarraVentas rifa={{ ...rifa, vendidos }} alto={8} texto="" />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: espacio[3] }}>
-        <Texto nivel="dato">{textoVendidos(vendidos, rifa.cantidadBoletos)}</Texto>
-        {abiertas ? <Texto nivel="dato">{`${miles(disponiblesDe(rifa))} disponibles`}</Texto> : null}
-      </View>
-      {abiertas ? (
-        <IndicadorVivo texto={`En vivo · ${miles(rifa.reservados)} en reserva ahora`} />
-      ) : (
-        <Texto nivel="pie" tono="2">
-          Ventas cerradas
-        </Texto>
-      )}
-    </View>
-  );
-}
-
-function SeccionFicha({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: espacio[3] }}>
-      <Texto nivel="h3" accessibilityRole="header">
-        {titulo}
-      </Texto>
-      {children}
-    </View>
-  );
-}
-
-function FilaIcono({ icono, etiqueta, children }: { icono: NombreIcono; etiqueta: string; children: ReactNode }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }} accessible accessibilityLabel={etiqueta}>
-      <IconoEnContenedor icono={icono} />
-      <View style={{ flex: 1 }}>{children}</View>
-    </View>
-  );
-}
-
-/** Sello de garantías (completo): cinco filas en el orden fijo. */
-function SelloCompleto({ rifa, rifador }: { rifa: Rifa; rifador: Rifador }) {
-  const tema = useTema();
-  const g = rifa.garantias;
-  const filas: { icono: NombreIcono; titulo: string; detalle: string; ok: boolean }[] = [
-    { icono: "verificado", titulo: "Rifador verificado", detalle: `${NIT_MARCADOR} · ${rifador.enCloverDesde}`, ok: g.rifadorVerificado },
-    { icono: "premio", titulo: "Premio verificado", detalle: FACTURA_MARCADOR, ok: g.premioVerificado },
-    { icono: "autorizacion", titulo: `Autorizada · ${g.autorizacion}`, detalle: "", ok: Boolean(g.autorizacion) },
-    { icono: "poliza", titulo: "Póliza vigente", detalle: `${g.poliza} · ${pesos(rifa.valorPremio)}`, ok: g.polizaVigente },
-    { icono: "derechos-pagados", titulo: "Derechos pagados", detalle: g.derechos, ok: g.derechosPagados },
-  ];
-  return (
-    <View style={{ borderWidth: 1, borderColor: tema.linea, ...esquina.m }}>
-      {filas.map((f, i) => (
-        <View
-          key={f.titulo}
-          accessible
-          accessibilityLabel={`${f.titulo}${f.detalle ? `. ${f.detalle}` : ""}. ${f.ok ? "Cumple" : "Pendiente"}`}
-          style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], padding: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: tema.linea }}
-        >
-          <IconoEnContenedor icono={f.icono} insignia={f.titulo === "Rifador verificado"} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Texto nivel="cuerpoFuerte">{f.titulo}</Texto>
-            {f.detalle ? (
-              <Texto nivel="datoPie" tono="2">
-                {f.detalle}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: margen, right: margen, bottom: espacio[4], flexDirection: "row", justifyContent: "space-between" }}>
+        {video ? (
+          <Pressable onPress={onVerVideo} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Ver video, ${duracion(video.duracion)}`}>
+            <Vidrio modo="oscuro" forma="pildora" style={ESTILO_PILDORA}>
+              <Icono nombre="reproducir" tamano={16} color={color.lienzo} />
+              <Texto nivel="pieFuerte" style={{ color: color.lienzo }}>
+                Ver video
               </Texto>
-            ) : null}
-          </View>
-          <Icono nombre={f.ok ? "check-circulo" : "reloj"} tamano={20} color={f.ok ? tema.textoVerde : tema.texto2} />
-        </View>
-      ))}
+            </Vidrio>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        {paginas.length > 1 ? (
+          <Vidrio modo="oscuro" forma="pildora" style={ESTILO_PILDORA}>
+            <Texto nivel="pieFuerte" style={{ color: color.lienzo }} accessibilityLabel={`Foto ${pagina + 1} de ${paginas.length}`}>{`${pagina + 1} / ${paginas.length}`}</Texto>
+          </Vidrio>
+        ) : null}
+      </View>
     </View>
   );
 }
+
+const ESTILO_PILDORA = { height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14 } as const;
 
 function TarjetaRifador({ rifador, siguiendo, onSeguir }: { rifador: Rifador; siguiendo: boolean; onSeguir: () => void }) {
-  const tema = useTema();
-  const datos = [
-    { valor: miles(rifador.rifasRealizadas), rotulo: "rifas realizadas" },
-    { valor: miles(rifador.premiosEntregados), rotulo: "premios entregados" },
-    { valor: miles(rifador.seguidores), rotulo: "seguidores" },
-  ];
   return (
-    <View style={{ borderWidth: 1, borderColor: tema.linea, padding: espacio[4], gap: espacio[4], ...esquina.m }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-        <Avatar iniciales={rifador.iniciales} tamano={48} empresa />
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Texto nivel="cuerpoFuerte">{rifador.nombre}</Texto>
-            {rifador.verificado ? <InsigniaVerificado tamano={16} /> : null}
+    <Seccion titulo="Quién rifa">
+      <Tarjeta style={{ gap: espacio[4] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+          <Avatar iniciales={rifador.iniciales} tamano={48} empresa />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Texto nivel="cuerpoFuerte" numberOfLines={2} style={{ flexShrink: 1 }}>
+                {rifador.nombre}
+              </Texto>
+              {rifador.verificado ? <InsigniaVerificado tamano={20} /> : null}
+            </View>
+            <Texto nivel="pie" tono="2">{`${rifador.ciudad} · En Clover desde ${rifador.enCloverDesde}`}</Texto>
           </View>
-          <Texto nivel="pie" tono="2">{`${rifador.ciudad} · En Clover desde ${rifador.enCloverDesde}`}</Texto>
         </View>
-      </View>
-      <View style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: tema.linea, paddingTop: espacio[3] }}>
-        {datos.map((d, i) => (
-          <View key={d.rotulo} style={{ flex: 1, gap: 2, paddingLeft: i === 0 ? 0 : espacio[3], borderLeftWidth: i === 0 ? 0 : 1, borderLeftColor: tema.linea }} accessible accessibilityLabel={`${d.valor} ${d.rotulo}`}>
-            <TextoMono20>{d.valor}</TextoMono20>
-            <Texto nivel="pie" tono="2">
-              {d.rotulo}
-            </Texto>
-          </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-        <Boton variante="secundario" icono={siguiendo ? "siguiendo" : "seguir"} onPress={onSeguir} etiqueta={siguiendo ? `Siguiendo a ${rifador.nombre}. Dejar de seguir` : `Seguir a ${rifador.nombre}`}>
-          {siguiendo ? "Siguiendo" : "Seguir"}
-        </Boton>
-        <Boton variante="texto" onPress={() => router.push(`/rifador/${rifador.id}`)}>
-          Ver perfil
-        </Boton>
-      </View>
-    </View>
+        <Texto nivel="pie" tono="2">{`${miles(rifador.rifasRealizadas)} rifas realizadas · ${miles(rifador.premiosEntregados)} premios entregados · ${miles(rifador.seguidores)} seguidores`}</Texto>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Boton variante="secundario" compacto style={{ flex: 1 }} icono={siguiendo ? "siguiendo" : "seguir"} onPress={onSeguir} etiqueta={siguiendo ? `Siguiendo a ${rifador.nombre}. Dejar de seguir` : `Seguir a ${rifador.nombre}`}>
+            {siguiendo ? "Siguiendo" : "Seguir"}
+          </Boton>
+          <Boton variante="suave" compacto style={{ flex: 1 }} onPress={() => router.push(`/rifador/${rifador.id}`)}>
+            Ver perfil
+          </Boton>
+        </View>
+      </Tarjeta>
+    </Seccion>
   );
 }
 
-/** Lista desplegable (nuevo): filas de 56 px que se abren para mostrar la regla. */
-function Desplegable({ titulo, children, abiertoInicial }: { titulo: string; children: string; abiertoInicial?: boolean }) {
+/** Regla que se abre para leerla. */
+function Desplegable({ titulo, children, abiertoInicial, ultimo }: { titulo: string; children: string; abiertoInicial?: boolean; ultimo?: boolean }) {
   const tema = useTema();
+  const { t } = useIdioma();
   const [abierto, setAbierto] = useState(Boolean(abiertoInicial));
   return (
-    <View style={{ borderBottomWidth: 1, borderBottomColor: tema.linea }}>
+    <View style={{ borderBottomWidth: ultimo ? 0 : 1, borderBottomColor: tema.borde }}>
       <Pressable
         onPress={() => setAbierto((a) => !a)}
         accessibilityRole="button"
-        accessibilityLabel={titulo}
+        accessibilityLabel={t(titulo)}
         accessibilityState={{ expanded: abierto }}
         style={{ minHeight: 56, flexDirection: "row", alignItems: "center", gap: espacio[3] }}
       >
         <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
           {titulo}
         </Texto>
-        <Icono nombre={abierto ? "arriba" : "abajo"} tamano={20} />
+        <Icono nombre={abierto ? "arriba" : "abajo"} tamano={20} color={tema.textoTerciario} />
       </Pressable>
       {abierto ? (
-        <Texto tono="2" style={{ paddingBottom: espacio[4] }}>
+        <Texto nivel="pie" tono="2" style={{ paddingBottom: espacio[4] }}>
           {children}
         </Texto>
       ) : null}
@@ -527,73 +649,39 @@ function Desplegable({ titulo, children, abiertoInicial }: { titulo: string; chi
   );
 }
 
-/** Barra de compra fija (nuevo): precio, «Elegir números» y la línea de juego responsable. */
-function BarraCompra({ rifa, abiertas, deshabilitada }: { rifa?: Rifa; abiertas: boolean; deshabilitada?: boolean }) {
-  const tema = useTema();
-  return (
-    <View style={{ borderTopWidth: 1, borderTopColor: tema.linea, backgroundColor: tema.fondo, paddingHorizontal: margen, paddingTop: espacio[2], paddingBottom: espacio[2], gap: espacio[2] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[4] }}>
-        {abiertas ? (
-          <View style={{ width: 128 }} accessible accessibilityLabel={rifa ? `${pesos(rifa.precioBoleto)} por boleto` : undefined}>
-            {rifa ? <TextoMono20>{pesos(rifa.precioBoleto)}</TextoMono20> : <Esqueleto alto={20} ancho={100} />}
-            <Texto nivel="pie" tono="2">
-              por boleto
-            </Texto>
-          </View>
-        ) : (
-          <Texto nivel="cuerpoFuerte" style={{ width: 128 }}>
-            Ventas cerradas
-          </Texto>
-        )}
-        <View style={{ flex: 1 }}>
-          {abiertas ? (
-            <Boton variante="compra" bloque deshabilitado={deshabilitada || !rifa} onPress={() => rifa && router.push(`/numeros/${rifa.id}`)}>
-              Elegir números
-            </Boton>
-          ) : (
-            <Boton bloque onPress={() => rifa && router.navigate(`/rifas?categoria=${encodeURIComponent(rifa.categoria)}`)}>
-              Ver rifas parecidas
-            </Boton>
-          )}
-        </View>
-      </View>
-      <LineaResponsable />
-    </View>
-  );
-}
-
 function VideoCompleto({ video, rifa, rifador, onCerrar }: { video: Video | null; rifa: Rifa; rifador: Rifador; onCerrar: () => void }) {
   const zonas = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: color.tinta }}>
-      <VideoRifa fuente={video?.fuente} activo etiqueta={`Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`} nota={video ? `VIDEO DEL PREMIO · ${duracion(video.duracion)}` : undefined} />
-      <View style={[StyleSheet.absoluteFill, { paddingTop: zonas.top + espacio[2], paddingHorizontal: espacio[2] }]} pointerEvents="box-none">
-        <BotonIcono icono="cerrar" etiqueta="Cerrar" color={color.papel} onPress={onCerrar} />
+    <View style={{ flex: 1, backgroundColor: color.estructura }}>
+      <VideoRifa fuente={video?.fuente} activo etiqueta={`Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`} nota={video ? `Video del premio · ${duracion(video.duracion)}` : undefined} />
+      <View style={[StyleSheet.absoluteFill, { paddingTop: zonas.top + espacio[2], paddingHorizontal: margen }]} pointerEvents="box-none">
+        <BotonIcono variante="sobre-video" icono="cerrar" etiqueta="Cerrar" onPress={onCerrar} />
       </View>
     </View>
   );
 }
 
 function FichaCargando() {
-  const tema = useTema();
   return (
     <View style={{ flex: 1 }} accessible accessibilityRole="progressbar" accessibilityLabel="Cargando la rifa">
-      <View style={{ flex: 1 }}>
-        <View style={{ height: ALTO_GALERIA, backgroundColor: tema.superficie2, alignItems: "center", justifyContent: "center" }}>
-          <Icono nombre="premio" tamano={48} color={tema.texto2} />
+      <Esqueleto alto={ALTO_GALERIA} style={{ borderRadius: 0 }} />
+      <View style={{ padding: margen, gap: espacio[4] }}>
+        <Esqueleto alto={24} ancho={88} />
+        <Esqueleto alto={34} ancho="80%" />
+        <Esqueleto alto={20} ancho="50%" />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Esqueleto alto={112} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Esqueleto alto={112} />
+          </View>
         </View>
-        <View style={{ padding: margen, gap: espacio[4] }}>
-          <Esqueleto alto={24} ancho={88} />
-          <Esqueleto alto={32} ancho="80%" />
-          <Esqueleto alto={20} ancho="50%" />
-          <Esqueleto alto={120} />
-          <Esqueleto alto={20} ancho="60%" />
-        </View>
-        <View style={{ position: "absolute", top: 8, left: margen }}>
-          <BotonBlanco icono="atras" etiqueta="Volver" onPress={() => volverAtras()} />
-        </View>
+        <Esqueleto alto={110} />
       </View>
-      <BarraCompra abiertas deshabilitada />
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+        <Cabecera transparente onAtras={() => volverAtras()} />
+      </View>
     </View>
   );
 }

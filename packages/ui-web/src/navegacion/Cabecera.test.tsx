@@ -26,10 +26,21 @@ describe("Cabecera", () => {
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
   });
 
-  it("variante grande: rótulo y título de 28", () => {
+  it("variante grande: rótulo y título en H1", () => {
     render(<Cabecera variante="grande" rotulo="Boletos" titulo="Tus boletos" alVolver={() => undefined} />);
     const titulo = screen.getByRole("heading", { name: "Tus boletos" });
-    expect(titulo).toHaveClass("cl-h2");
+    expect(titulo).toHaveClass("cl-h1");
     expect(titulo.parentElement).toHaveClass("cl-cabecera-grande");
+  });
+
+  it("vidrio: se queda pegada y pasa a vidrio claro cuando hay contenido debajo", () => {
+    const { rerender } = render(<Cabecera titulo="Rifas" />);
+    const cabecera = screen.getByRole("banner");
+    expect(cabecera).not.toHaveClass("cl-cabecera--fija");
+    rerender(<Cabecera titulo="Rifas" vidrio={false} />);
+    expect(cabecera).toHaveClass("cl-cabecera--fija");
+    expect(cabecera).not.toHaveClass("cl-vidrio");
+    rerender(<Cabecera titulo="Rifas" vidrio />);
+    expect(cabecera).toHaveClass("cl-cabecera--fija", "cl-vidrio", "cl-vidrio--claro", "cl-vidrio--barra");
   });
 });

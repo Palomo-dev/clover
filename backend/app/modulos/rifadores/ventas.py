@@ -22,6 +22,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoReserva, Reserva
 from app.modulos.pagos.modelos import Pago
+from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import Rifa
 
 DIAS_GRAFICA = 7  # R14: «boletos por día de los últimos 7 días» (diseño de la pantalla, no regla legal)
@@ -74,6 +75,8 @@ def ventas(db: Session, rifa: Rifa) -> dict[str, Any]:
     porcentaje = (total_boletos * 100) // emitidos if emitidos else 0
     return {
         "rifa_codigo": rifa.codigo,
+        "estado": rifa.estado,
+        "estado_visible": garantias.estado_visible(rifa),
         "actualizado_en": ahora,
         "emitidos": emitidos,
         "hoy": {
@@ -94,13 +97,12 @@ def ventas(db: Session, rifa: Rifa) -> dict[str, Any]:
 
 
 def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[str, Any]]:
-    """Compras más recientes primero. Solo alias, nombre público, números, total, medio y hora."""
+    """Compras más recientes primero. De quien compró, solo el alias."""
     compra = func.coalesce(Boleto.pago_id, Boleto.id).label("compra")
     grupos = (
         select(
             compra,
             Boleto.titular_id,
-            func.min(Boleto.titular_nombre_publico).label("nombre_publico"),
             func.array_agg(Boleto.numero).label("numeros"),
             func.sum(Boleto.precio_pagado).label("total"),
             func.max(Boleto.emitido_en).label("hora"),
@@ -114,7 +116,6 @@ def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[st
     filas = db.execute(
         select(
             grupos.c.titular_id,
-            grupos.c.nombre_publico,
             grupos.c.numeros,
             grupos.c.total,
             grupos.c.hora,
@@ -128,12 +129,12 @@ def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[st
         .limit(pag.por_pagina)
     ).all()
     items = []
-    for _titular, nombre_publico, nums, monto, hora, medio, alias in filas:
+    for _titular, nums, monto, hora, medio, alias in filas:
         ordenados = sorted(nums)
         items.append(
             {
                 "alias": alias or ALIAS_SIN_ALIAS,
-                "nombre_publico": nombre_publico,
+                "nombre_publico": alias or ALIAS_SIN_ALIAS,  # quien rifa no ve el nombre de quien compra
                 "numeros": ", ".join(numeros.formato_numero(n, rifa.cantidad_boletos) for n in ordenados),
                 "cantidad": len(ordenados),
                 "total": int(monto),

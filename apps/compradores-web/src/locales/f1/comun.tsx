@@ -1,131 +1,59 @@
 'use client';
 
 /**
- * Piezas comunes del flujo 1 (C17, C18, C1 a C8), con el marcado y las clases de
- * `diseno/cweb/f1/*.html` (cl- de clover.css y cw-f1- de web.css).
+ * Piezas comunes del flujo 1 (C17, C18, C1 a C8).
  */
-import Image from 'next/image';
-import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  miles,
-  pesos,
-  fecha,
-  porcentaje,
-  nombreLoteria,
-  numeroBoleto,
+  nivelDe,
   type ConteosRifa,
   type GrupoCategorias,
   type RepositorioCompradores,
   type Rifa,
-  type Rifador,
 } from '@clover/datos-compradores';
-import { InsigniaVerificado } from '@clover/ui-web';
-import { Icono } from '@/locales';
+import { FRASE_SIN_AUTORIZACION, SelloGarantias, TEXTO_NIVEL, useIdioma } from '@clover/ui-web';
+import { Icono, TEXTO_RESPONSABLE } from '@/locales';
 
 /** Boletos que quedan libres: total menos vendidos y reservados. */
 export function disponibles(rifa: Pick<Rifa, 'cantidadBoletos' | 'vendidos' | 'reservados'>): number {
   return Math.max(0, rifa.cantidadBoletos - rifa.vendidos - rifa.reservados);
 }
 
-/** «5 garantías · Res. 0000 de 2026» */
+/**
+ * Lo que dice el sello de una rifa: «5 garantías · Res. …» solo si de verdad las tiene; si no, «Verificada por Clover».
+ * El nivel sale siempre de `nivelDe`, el mismo del catálogo, la ficha, Descubrir, el pago y el boleto.
+ */
 export function textoSello(rifa: Rifa): string {
-  return `5 garantías · ${rifa.garantias.autorizacion}`;
+  return nivelDe(rifa) === 'cinco' ? `${TEXTO_NIVEL.cinco} · ${rifa.garantias.autorizacion}` : TEXTO_NIVEL.verificada;
 }
 
-/** «Ver las 5 garantías. Autorizada, resolución 0000 de 2026» */
-export function selloHablado(rifa: Rifa): string {
-  return `Ver las 5 garantías. Autorizada, ${rifa.garantias.autorizacion.replace('Res.', 'resolución')}`;
+/** Lo que va al lado del sello donde se compra: la autorización o la frase de que todavía no hay. */
+export function fraseNivel(rifa: Rifa): string {
+  return nivelDe(rifa) === 'cinco' ? `Autorización ${rifa.garantias.autorizacion}` : FRASE_SIN_AUTORIZACION;
 }
 
-/** Nombre del rifador con su insignia de verificado. */
-export function NombreVerificado({ rifador, className }: { rifador: Rifador; className?: string }) {
+/** Sello con su frase y la línea legal: ficha, números, resumen, pago y boleto. */
+export function SelloYFrase({ rifa, extra, legal = true, className }: { rifa: Rifa; extra?: ReactNode; legal?: boolean; className?: string }) {
+  const { t } = useIdioma();
   return (
-    <span className={className ?? 'cw-f1-nombre-verif'}>
-      {rifador.nombre}
-      {rifador.verificado && <InsigniaVerificado tamano={16} />}
-    </span>
-  );
-}
-
-/** «Motos del Valle S.A.S.» en Pie gris con la insignia. En C1 sale de la propia rifa (`rifadorNombre`). */
-export function RifadorPie({ rifador, className }: { rifador: Pick<Rifador, 'nombre' | 'verificado'>; className?: string }) {
-  return (
-    <span className={['cw-f1-rifador-pie', className ?? ''].filter(Boolean).join(' ')}>
-      {rifador.nombre}
-      {rifador.verificado && <InsigniaVerificado tamano={16} />}
-    </span>
-  );
-}
-
-/** Datos clave de la rifa: «Boleto» · «Sorteo» · «Boletos». */
-export function DatosClave({ rifa, angosto, className }: { rifa: Rifa; angosto?: boolean; className?: string }) {
-  return (
-    <dl className={['cw-f1-clave', angosto ? 'cw-f1-clave--80' : '', className ?? ''].filter(Boolean).join(' ')}>
-      <div>
-        <dt>Boleto</dt>
-        <dd>{pesos(rifa.precioBoleto)}</dd>
-      </div>
-      <div>
-        <dt>Sorteo</dt>
-        <dd>{fecha(rifa.fechaSorteo)}</dd>
-      </div>
-      <div>
-        <dt>Boletos</dt>
-        <dd>{miles(rifa.cantidadBoletos)}</dd>
-      </div>
-    </dl>
-  );
-}
-
-/** Barra de progreso fina con «64 % vendido · 342 disponibles». */
-export function ProgresoFino({ rifa }: { rifa: Rifa }) {
-  const pct = porcentaje(rifa.vendidos, rifa.cantidadBoletos);
-  const cerrada = rifa.estado !== 'en_venta';
-  return (
-    <div className="cl-progreso cl-progreso--fina">
-      <div
-        className="cl-progreso__barra"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
-      >
-        <span style={{ ['--valor' as string]: `${cerrada ? 100 : pct}%` }} />
-      </div>
-      <div className="cl-progreso__texto">
-        <span>
-          {cerrada ? `Ventas cerradas · Sorteo ${fecha(rifa.fechaSorteo)}` : `${pct} % vendido · ${miles(disponibles(rifa))} disponibles`}
-        </span>
-      </div>
+    <div className={['cw-sellofrase', className ?? ''].filter(Boolean).join(' ')}>
+      <p className="cw-sellofrase__sello">
+        <SelloGarantias nivel={nivelDe(rifa)} />
+        {extra && <span>{extra}</span>}
+      </p>
+      <p className="cw-sellofrase__frase">{t(fraseNivel(rifa))}</p>
+      {legal && <p className="cw-sellofrase__legal">{t(TEXTO_RESPONSABLE)}</p>}
     </div>
-  );
-}
-
-/** Sello de garantías compacto. Con `href` es enlace a C3. */
-export function SelloCompacto({ rifa, href }: { rifa: Rifa; href?: string }) {
-  const contenido = (
-    <>
-      <Icono nombre="verificado" />
-      {textoSello(rifa)}
-    </>
-  );
-  return href ? (
-    <Link className="cl-sello" href={href} aria-label={selloHablado(rifa)}>
-      {contenido}
-    </Link>
-  ) : (
-    <span className="cl-sello">{contenido}</span>
   );
 }
 
 /** Etiqueta de estado de la rifa. */
 export function EtiquetaRifa({ rifa, className }: { rifa: Rifa; className?: string }) {
+  const { t } = useIdioma();
   const texto =
     rifa.estado === 'en_venta' ? 'En venta' : rifa.estado === 'sorteo_pendiente' ? 'Sorteo pendiente' : rifa.estado === 'sorteada' ? 'Sorteada' : 'Cancelada';
   const tipo = rifa.estado === 'en_venta' ? 'cl-etiqueta--activa' : 'cl-etiqueta--pendiente';
-  return <span className={['cl-etiqueta', tipo, className ?? ''].filter(Boolean).join(' ')}>{texto}</span>;
+  return <span className={['cl-etiqueta', tipo, className ?? ''].filter(Boolean).join(' ')}>{t(texto)}</span>;
 }
 
 /** Hora actual que avanza cada `cadaMs`. Empieza en null en el servidor para no desajustar la hidratación. */
@@ -153,7 +81,7 @@ export function Aviso({
   const clase = tipo === 'exito' ? 'cl-aviso--exito' : tipo === 'error' ? 'cl-aviso--alerta' : '';
   return (
     <div
-      className={['cl-aviso', clase, accion ? 'cw-f1-aviso-accion' : '', className ?? ''].filter(Boolean).join(' ')}
+      className={['cl-aviso', clase, accion ? 'cw-aviso-accion' : '', className ?? ''].filter(Boolean).join(' ')}
       role={tipo === 'error' ? 'alert' : 'status'}
     >
       <Icono nombre={tipo === 'exito' ? 'check-circulo' : tipo === 'error' ? 'alerta' : 'info'} />
@@ -161,60 +89,6 @@ export function Aviso({
       {accion}
     </div>
   );
-}
-
-/** Aviso flotante arriba a la derecha bajo la navegación, que se va solo. */
-export function AvisoFlotante({ texto, tipo = 'info', alCerrar, ms = 4000 }: { texto: string | null; tipo?: 'info' | 'exito' | 'error'; alCerrar: () => void; ms?: number }) {
-  useEffect(() => {
-    if (!texto) return;
-    const t = window.setTimeout(alCerrar, ms);
-    return () => window.clearTimeout(t);
-  }, [texto, alCerrar, ms]);
-  if (!texto) return null;
-  return (
-    <div className="cw-f1-flotante">
-      <Aviso tipo={tipo}>{texto}</Aviso>
-    </div>
-  );
-}
-
-/** Marcador de imagen del premio (no hay fotos reales en el ejemplo). */
-export function MarcadorFoto({ className, tam = 48, children }: { className?: string; tam?: 24 | 32 | 48; children?: ReactNode }) {
-  return (
-    <div className={['cl-foto', className ?? ''].filter(Boolean).join(' ')}>
-      <Icono nombre="premio" tam={tam === 24 ? undefined : tam} />
-      {children}
-    </div>
-  );
-}
-
-/** Símbolo de Clover girando (carga). */
-export function SimboloGirando({ negativo, tam = 48 }: { negativo?: boolean; tam?: number }) {
-  return (
-    <Image
-      className="cl-giro"
-      src={`/marca/clover_simbolo_${negativo ? 'negativo' : 'positivo'}_sinfondo.svg`}
-      alt=""
-      width={tam}
-      height={tam}
-      unoptimized
-    />
-  );
-}
-
-/**
- * Explicación del sorteo para la ficha. Con las cifras del premio mayor, el texto de comp/f1.md
- * («En esta rifa cuentan las 3 últimas: si el premio mayor termina en 427, gana el boleto 0427.»);
- * si además cuenta la serie, la descripción de la regla del paquete.
- */
-export function textoSorteo(rifa: Rifa): string {
-  const loteria = nombreLoteria(rifa.loteria);
-  const n = rifa.reglaSorteo.cifrasQueCuentan;
-  if (rifa.reglaSorteo.usaSerie) {
-    return `El ganador sale de la serie y el premio mayor de la ${loteria}. ${rifa.reglaSorteo.descripcion}`;
-  }
-  const termina = '0427'.slice(-n);
-  return `El ganador sale de las últimas cifras del premio mayor de la ${loteria}. En esta rifa cuentan las ${n} últimas: si el premio mayor termina en ${termina}, gana el boleto ${numeroBoleto(termina, rifa.cifras)}.`;
 }
 
 /** true cuando la consulta de medios se cumple (estado externo: en el servidor vale `inicial`). */

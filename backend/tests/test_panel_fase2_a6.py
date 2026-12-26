@@ -14,6 +14,7 @@ from app.modulos.acceso.modelos import Rol, Sesion, Usuario
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.rifas.modelos import HistorialEstadoRifa, Rifa
+from app.modulos.sorteos import servicio as sorteos_servicio
 from app.modulos.sorteos.modelos import CapturaResultado, Sorteo
 from tests import fabricas
 from tests.fabricas import cabeceras, crear_fiscalizador, crear_rifa, crear_rifador, crear_usuario, ir_a, vender
@@ -471,6 +472,9 @@ def test_correccion_a_numero_no_vendido_y_de_vuelta_a_vendido(cliente, db):
         (1, "confirmado", "ganador_no_vendido"),
         (2, "programado", None),
     ]
+    # Quien rifa ve cuándo se sortea otra vez.
+    r15 = sorteos_servicio.sorteo_rifador(db, rifa.codigo, db.get(Usuario, rifa.rifador_id))
+    assert r15["siguiente_intento"]["intento"] == 2 and r15["siguiente_intento"]["fecha_sorteo"] > r15["fecha_sorteo"]
 
     # Otra corrección (rechazada primero): el resultado se mantiene.
     assert _pedir_correccion(cliente, sid, eq.t_fuente2, "6012").status_code == 201

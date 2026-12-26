@@ -234,7 +234,7 @@ describe('registro del jugador contra la API', () => {
     expect(e.message).toBe(mensaje);
   });
 
-  it('guardar: manda la lectura, lo propuesto que aceptó (municipio y correo), sin dirección; y olvida la lectura', async () => {
+  it('guardar: manda la lectura, lo propuesto que aceptó (municipio y correo), con dirección; y olvida la lectura', async () => {
     const { repo, llamadas } = repoDePrueba({
       'POST /archivos': { estado: 201, cuerpo: archivo('ARC-1') },
       'POST /cuenta/jugador/lecturas': { estado: 201, cuerpo: lectura },
@@ -275,6 +275,7 @@ describe('registro del jugador contra la API', () => {
       expedicion_pais: null,
       vencimiento_documento: null,
       correo: 'andres@ejemplo.com',
+      direccion: 'Calle 00 # 00-00, apto. 000',
       celular: '3105550000',
       municipio: '11001',
       lectura_id: lectura.id,

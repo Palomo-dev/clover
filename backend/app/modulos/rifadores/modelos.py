@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Index, String, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -66,6 +66,11 @@ class PerfilRifador(Base):
         check_enum("tipo_persona", TipoPersona),
         check_enum("estado_verificacion", EstadoVerificacion),
         Index("uq_perfiles_rifador_nit", "nit", unique=True, postgresql_where=text("nit IS NOT NULL")),
+        Index(
+            "ix_perfiles_rifador_banco_recordar",
+            "banco_recordar_en",
+            postgresql_where=text("banco_recordar_en IS NOT NULL"),
+        ),
     )
 
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), primary_key=True)
@@ -84,6 +89,9 @@ class PerfilRifador(Base):
     descripcion: Mapped[str | None] = mapped_column(String(600))
     foto_ref: Mapped[str | None] = mapped_column(String(160))
     premios_entregados: Mapped[int] = mapped_column(nullable=False, default=0)
+    # «Lo hago después» de R5: cuándo se le recuerda otra vez registrar su cuenta y cuántas veces va.
+    banco_recordar_en: Mapped[datetime | None]
+    banco_recordatorios: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     creado_en: Mapped[datetime] = creado_en()
 
     @property
@@ -116,7 +124,12 @@ class VerificacionIdentidad(Base):
 
 class CuentaBancaria(Base):
     __tablename__ = "cuentas_bancarias"
-    __table_args__ = (check_enum("tipo", TipoCuenta),)
+    __table_args__ = (
+        check_enum("tipo", TipoCuenta),
+        CheckConstraint("NOT (confirmada AND devuelta_en IS NOT NULL)", name="confirmada_o_devuelta"),
+        CheckConstraint("devuelta_en IS NULL OR motivo_devolucion IS NOT NULL", name="devuelta_con_motivo"),
+        Index("uq_cuentas_bancarias_una_activa", "rifador_id", unique=True, postgresql_where=text("activa")),
+    )
 
     id: Mapped[uuid.UUID] = id_uuid()
     rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("perfiles_rifador.usuario_id"), index=True)
@@ -124,8 +137,65 @@ class CuentaBancaria(Base):
     tipo: Mapped[str] = mapped_column(String(16), nullable=False)
     ultimos4: Mapped[str] = mapped_column(String(4), nullable=False)
     boveda_ref: Mapped[str] = mapped_column(String(64), nullable=False, info=SENSIBLE)
+    # HMAC del número: sirve para saber si dos perfiles usan la misma cuenta, no para recuperarlo.
+    huella_numero: Mapped[str | None] = mapped_column(String(64), index=True, info=SENSIBLE)
     titular: Mapped[str] = mapped_column(String(160), nullable=False)
     certificacion_ref: Mapped[str] = mapped_column(String(120), nullable=False)
     confirmada: Mapped[bool] = mapped_column(nullable=False, default=False)
     activa: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # Desde aquí corren los días de espera de los pagos automáticos (`pago_solo_dias_cuenta`).
+    verificada_en: Mapped[datetime | None]
+    # Una persona del equipo la confirma o la devuelve con motivo (`cuentas_panel`).
+    revisada_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    devuelta_en: Mapped[datetime | None]
+    motivo_devolucion: Mapped[str | None] = mapped_column(String(48))
+    motivo_texto: Mapped[str | None] = mapped_column(String(200))
+    detalle_devolucion: Mapped[str | None] = mapped_column(String(500))
     creada_en: Mapped[datetime] = creado_en()
+
+    @property
+    def estado(self) -> str:
+        return "confirmada" if self.confirmada else "devuelta" if self.devuelta_en else "por_confirmar"
+
+
+class EstadoVideollamada(StrEnum):
+    PEDIDA = "pedida"
+    AGENDADA = "agendada"
+    RESUELTA = "resuelta"
+
+
+class VideollamadaIdentidad(Base):
+    """La videollamada con la que se verifica quien no autoriza la biometría o no logró la selfie (R3 → R4, A3)."""
+
+    __tablename__ = "videollamadas_identidad"
+    __table_args__ = (
+        check_enum("estado", EstadoVideollamada),
+        CheckConstraint("resultado IS NULL OR resultado IN ('aprobada', 'rechazada')", name="resultado_valido"),
+        CheckConstraint(
+            "estado <> 'agendada' OR (agendada_para IS NOT NULL AND enlace IS NOT NULL)", name="agendada_con_hora"
+        ),
+        CheckConstraint("(estado = 'resuelta') = (resultado IS NOT NULL)", name="resuelta_con_resultado"),
+        Index(
+            "uq_videollamadas_identidad_una_abierta",
+            "rifador_id",
+            unique=True,
+            postgresql_where=text("estado <> 'resuelta'"),
+        ),
+        Index("ix_videollamadas_identidad_estado", "estado", "agendar_antes_de"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    verificacion_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("verificaciones_identidad.id"), nullable=False, unique=True
+    )
+    rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("perfiles_rifador.usuario_id"), nullable=False)
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoVideollamada.PEDIDA)
+    pedida_en: Mapped[datetime] = mapped_column(nullable=False)
+    agendar_antes_de: Mapped[datetime] = mapped_column(nullable=False)
+    agendada_para: Mapped[datetime | None]
+    agendada_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    enlace: Mapped[str | None] = mapped_column(String(400))
+    inasistencias: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    resultado: Mapped[str | None] = mapped_column(String(12))
+    resuelta_en: Mapped[datetime | None]
+    resuelta_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))

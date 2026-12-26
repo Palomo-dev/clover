@@ -1,7 +1,7 @@
 """Formato único de error: {"error": {"codigo", "mensaje", "detalles"}}.
 
-`codigo` es estable (los clientes deciden con él); `mensaje` va en español, tuteando,
-y se puede mostrar tal cual.
+`codigo` es estable (los clientes deciden con él); `mensaje` se escribe en español, tuteando, y sale en el
+idioma de la petición si está traducido (core/idiomas.py). Se puede mostrar tal cual.
 """
 
 from typing import Any
@@ -12,6 +12,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse as _JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core import idiomas, validacion
 
 
 class JSONResponse(_JSONResponse):
@@ -109,6 +111,18 @@ def cuerpo_error(codigo: str, mensaje: str, detalles: dict[str, Any] | None = No
     return {"error": {"codigo": codigo, "mensaje": mensaje, "detalles": detalles or {}}}
 
 
+def _responder(
+    request: Request, estado: int, codigo: str, mensaje: str, detalles: dict[str, Any] | None = None
+) -> JSONResponse:
+    pedido = idiomas.de_peticion(request)
+    texto, idioma = idiomas.mensaje(mensaje, pedido, codigo)
+    return JSONResponse(
+        status_code=estado,
+        content=cuerpo_error(codigo, texto, idiomas.detalles(detalles or {}, pedido)),
+        headers=idiomas.cabeceras(idioma),
+    )
+
+
 _MENSAJES_HTTP = {
     401: ("NO_AUTENTICADO", "Ingresa de nuevo para seguir."),
     403: ("SIN_PERMISO", "No tienes permiso para hacer esto."),
@@ -123,33 +137,28 @@ _MENSAJES_HTTP = {
 
 def instalar_manejadores(app: FastAPI) -> None:
     @app.exception_handler(ErrorClover)
-    async def _clover(_: Request, exc: ErrorClover) -> JSONResponse:
-        return JSONResponse(status_code=exc.estado_http, content=cuerpo_error(exc.codigo, exc.mensaje, exc.detalles))
+    async def _clover(request: Request, exc: ErrorClover) -> JSONResponse:
+        return _responder(request, exc.estado_http, exc.codigo, exc.mensaje, exc.detalles)
 
     @app.exception_handler(RequestValidationError)
-    async def _validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
-        campos = []
-        for e in exc.errors():
-            ubicacion = [str(p) for p in e.get("loc", ()) if p not in ("body", "query", "path")]
-            campos.append({"campo": ".".join(ubicacion), "problema": e.get("msg", ""), "tipo": e.get("type", "")})
-        return JSONResponse(
-            status_code=422,
-            content=cuerpo_error(
-                "DATOS_INVALIDOS",
-                "Revisa los datos: hay campos que faltan o no son válidos.",
-                {"campos": campos},
-            ),
+    async def _validacion(request: Request, exc: RequestValidationError) -> JSONResponse:
+        campos = validacion.campos(exc.errors(), idiomas.de_peticion(request))
+        return _responder(
+            request,
+            422,
+            "DATOS_INVALIDOS",
+            "Revisa los datos: hay campos que faltan o no son válidos.",
+            {"campos": campos},
         )
 
     @app.exception_handler(StarletteHTTPException)
-    async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         codigo, mensaje = _MENSAJES_HTTP.get(exc.status_code, ("ERROR_HTTP", "No pudimos atender la solicitud."))
-        return JSONResponse(status_code=exc.status_code, content=cuerpo_error(codigo, mensaje))
+        return _responder(request, exc.status_code, codigo, mensaje)
 
     @app.exception_handler(Exception)
-    async def _inesperado(_: Request, exc: Exception) -> JSONResponse:
+    async def _inesperado(request: Request, exc: Exception) -> JSONResponse:
         log.exception("error_inesperado", tipo=type(exc).__name__)
-        return JSONResponse(
-            status_code=500,
-            content=cuerpo_error("ERROR_INTERNO", "Algo salió mal de nuestro lado. Inténtalo de nuevo en un momento."),
+        return _responder(
+            request, 500, "ERROR_INTERNO", "Algo salió mal de nuestro lado. Inténtalo de nuevo en un momento."
         )

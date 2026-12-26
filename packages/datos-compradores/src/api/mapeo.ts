@@ -53,15 +53,25 @@ import {
   type OrigenDato,
   type ParametrosCompra,
   type Reclamo,
+  type ReclamoCuenta,
+  type ReclamoCuentaDetalle,
   type EstadoPaso,
   type TipoIdentificacion,
   type Ubicacion,
   type VarianteReclamo,
   type VentasSuspendidas,
+  type LugarVenta,
+  type PremioRifa,
+  type ComboReclamo,
+  type DatoPremio,
+  type EstadoPremioCombo,
+  type GastosPremio,
+  type TuLugar,
+  type ViviendaReclamo,
   MEDIOS_PAGO,
 } from '../tipos';
-import { cifrasDe, numeroBoleto } from '../logica/formato';
-import { DURACION_RESERVA_MS, reglaSorteo } from '../logica/reserva';
+import { cifrasDe, miles, numeroBoleto } from '../logica/formato';
+import { DURACION_RESERVA_MS, MAXIMO_NUMEROS, reglaSorteo } from '../logica/reserva';
 import { formatoCelular, limpiarCelular } from '../logica/validaciones';
 import { conTextos, franjaEnPalabras } from '../logica/parametros';
 import { textoMunicipio } from '../logica/registro';
@@ -150,6 +160,7 @@ const LOTERIAS: Record<string, Loteria> = {
   manizales: 'Manizales',
   bogota: 'Bogotá',
   boyaca: 'Boyacá',
+  valle: 'Valle',
 };
 
 function sinTildes(texto: string): string {
@@ -158,10 +169,10 @@ function sinTildes(texto: string): string {
 
 /** Código del contrato («medellin») o nombre («Lotería de Medellín», «Medellín») → lotería del dominio. */
 export function loteriaDe(valor: { codigo?: string; nombre?: string } | string | null | undefined): Loteria {
-  const texto = typeof valor === 'string' ? valor : (valor?.codigo ?? valor?.nombre ?? '');
+  const texto = typeof valor === 'string' ? valor : (valor?.nombre ?? valor?.codigo ?? '');
   const clave = sinTildes(texto).toLowerCase().replace(/^loteria de(l)?\s+/, '').trim();
   const loteria = LOTERIAS[clave] ?? Object.entries(LOTERIAS).find(([k]) => clave.includes(k))?.[1];
-  // El dominio solo conoce cuatro loterías; otra se muestra con su nombre tal cual.
+  // El dominio solo conoce unas loterías; otra se muestra con su nombre tal cual.
   return loteria ?? (texto.replace(/^Lotería de(l)?\s+/, '') as Loteria);
 }
 
@@ -256,7 +267,8 @@ export function estadoBoletoDe(clave: string, estadoRifa?: string): EstadoBoleto
     case 'no_ganador':
       return clave;
     case 'vigente':
-      return estadoRifa === 'en_venta' ? 'en_venta' : 'sorteo_pendiente';
+      // Recién pagado no llega el estado de la rifa: si se pudo comprar, está en venta.
+      return estadoRifa === undefined || estadoRifa === 'en_venta' ? 'en_venta' : 'sorteo_pendiente';
     default:
       return 'sorteo_pendiente';
   }
@@ -290,6 +302,9 @@ function filasDeSello(sello: C.SelloSalida | Record<string, unknown> | null | un
   return Array.isArray(filas) ? (filas as FilaSello[]) : [];
 }
 
+/** «Respaldo RC-00142»: la entrega la respalda Clover, no una póliza. */
+const esRespaldo = (dato: string): boolean => /respaldo|^RC-/i.test(dato);
+
 /** Sello del contrato (filas con clave) → garantías del dominio. */
 export function garantiasDe(sello: C.SelloSalida | Record<string, unknown> | null | undefined): Garantias {
   const filas = filasDeSello(sello);
@@ -299,11 +314,18 @@ export function garantiasDe(sello: C.SelloSalida | Record<string, unknown> | nul
     rifadorVerificado: fila('rifador_verificado')?.cumple ?? false,
     premioVerificado: fila('premio_verificado')?.cumple ?? false,
     autorizacion: dato('autorizada'),
-    poliza: dato('poliza_vigente'),
+    // La misma fila lleva la póliza de una aseguradora o el respaldo de Clover, que no es un seguro.
+    ...(esRespaldo(dato('poliza_vigente')) ? { poliza: '', respaldo: dato('poliza_vigente').replace(/^respaldo\s+/i, '') } : { poliza: dato('poliza_vigente') }),
     polizaVigente: fila('poliza_vigente')?.cumple ?? false,
     derechos: dato('derechos_pagados'),
     derechosPagados: fila('derechos_pagados')?.cumple ?? false,
   };
+}
+
+/** Nivel de garantías del contrato → el del dominio. Sin el dato no se inventa. */
+export function nivelRifaDe(x: { nivel_garantias?: string | null } | object | null | undefined): Pick<Rifa, 'nivel'> {
+  const nivel = (x as { nivel_garantias?: string | null } | null | undefined)?.nivel_garantias;
+  return nivel ? { nivel: nivel === 'cinco_garantias' ? 'cinco' : 'verificada' } : {};
 }
 
 /** Cuántas garantías tiene el sello completo (las cinco filas de C3). */
@@ -313,12 +335,15 @@ const GARANTIAS_COMPLETAS = 5;
  * Garantías de una tarjeta de C1, que solo trae el resumen del sello («5 garantías · Res. 0000 de 2026»).
  * Con el sello completo, todo cumple; los números de póliza y comprobante quedan en la ficha (C2, C3).
  */
-export function garantiasDeTarjeta(t: Pick<C.TarjetaRifa, 'sello' | 'rifador'>): Garantias {
-  const [cuantas = '', autorizacion = ''] = t.sello.split('·').map((p) => p.trim());
-  const completo = Number(cuantas.replace(/\D/g, '')) >= GARANTIAS_COMPLETAS;
+export function garantiasDeTarjeta(t: Pick<C.TarjetaRifa, 'sello' | 'rifador'> & { nivel_garantias?: string | null; numero_autorizacion?: string | null }): Garantias {
+  const [cuantas = '', delSello = ''] = t.sello.split('·').map((p) => p.trim());
+  const completo = t.nivel_garantias ? t.nivel_garantias === 'cinco_garantias' : Number(cuantas.replace(/\D/g, '')) >= GARANTIAS_COMPLETAS;
+  // Sin las cinco garantías no hay autorización: nunca se muestra un relleno.
+  const autorizacion = completo ? (t.numero_autorizacion ?? delSello) : '';
   return {
     rifadorVerificado: t.rifador.verificado,
-    premioVerificado: completo,
+    // Publicada y «Verificada por Clover»: el premio ya se revisó.
+    premioVerificado: completo || t.nivel_garantias === 'verificada',
     autorizacion,
     poliza: '',
     polizaVigente: completo,
@@ -341,6 +366,9 @@ export function comprobanteDe(fila: C.GarantiaFila): Comprobante {
     id: fila.clave,
     tipo: TIPO_COMPROBANTE[fila.clave] ?? 'autorizacion',
     titulo: fila.titulo,
+    cumplida: fila.cumple,
+    descripcion: fila.descripcion,
+    ...(fila.dato ? { dato: fila.dato } : {}),
     datos: fila.comprobante.map((d) => ({ rotulo: d.etiqueta, valor: d.valor })),
   };
 }
@@ -386,7 +414,156 @@ export function rifadorDe(r: C.RifadorFicha, id?: string | null): Rifador {
   };
 }
 
-/** Lo de la lista única que va en la rifa: código de categoría, grupo y su nombre (la `categoria`). */
+/** Lugar de venta del contrato → el del dominio; `undefined` si no viene. */
+export function lugarVentaDe(x: unknown): LugarVenta | undefined {
+  const o = abierto(x);
+  const tipo = (['pais', 'departamento', 'municipio'] as const).find((t) => t === o.tipo);
+  if (!tipo) return undefined;
+  const arreglo = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  return {
+    tipo,
+    pais: textoDe(o.pais) ?? 'CO',
+    codigos: arreglo(o.codigos).map(String),
+    lugares: arreglo(o.lugares).map((l) => {
+      const departamento = textoDe(abierto(l).departamento);
+      return { codigo: textoDe(abierto(l).codigo) ?? '', nombre: textoDe(abierto(l).nombre) ?? '', ...(departamento ? { departamento } : {}) };
+    }),
+    texto: textoDe(o.texto) ?? '',
+  };
+}
+
+const TIPOS_PREMIO = ['vivienda', 'vehiculo', 'articulo'] as const;
+const INCLUYE: Record<string, string> = { matricula: 'matrícula', soat: 'SOAT', impuesto_rodamiento: 'impuesto de rodamiento' };
+
+/** `datos` de un premio (área, habitaciones, color…) → renglones listos para mostrar. */
+export function datosPremioDe(x: unknown): DatoPremio[] {
+  const o = abierto(x);
+  const filas: DatoPremio[] = [];
+  const area = numeroDeValor(o.area_m2);
+  if (area !== undefined) filas.push({ rotulo: 'Área', valor: `${miles(area)} m²` });
+  const habitaciones = numeroDeValor(o.habitaciones);
+  if (habitaciones !== undefined) filas.push({ rotulo: 'Habitaciones', valor: String(habitaciones) });
+  const donde = [textoDe(o.barrio), textoDe(o.ciudad)].filter((t) => t !== undefined).join(', ');
+  if (donde) filas.push({ rotulo: 'Queda en', valor: donde });
+  const color = textoDe(o.color);
+  if (color) filas.push({ rotulo: 'Color', valor: color });
+  if (o.nuevo === true) filas.push({ rotulo: 'Estado', valor: 'Nuevo' });
+  const incluye = (Array.isArray(o.incluye) ? o.incluye : []).map((i) => INCLUYE[String(i)]).filter((t) => t !== undefined);
+  if (incluye.length > 0) filas.push({ rotulo: 'Incluye', valor: incluye.join(', ') });
+  return filas;
+}
+
+const QUIEN_PAGA = ['rifador', 'ganador'] as const;
+
+/** `gastos` de la ficha → los del dominio; `undefined` si la rifa no los declara. */
+export function gastosDe(x: unknown): GastosPremio | undefined {
+  const o = abierto(x);
+  if (!Array.isArray(o.filas)) return undefined;
+  const quienPaga = QUIEN_PAGA.find((q) => q === o.quien_paga);
+  const texto = textoDe(o.texto);
+  const nota = textoDe(o.nota);
+  return {
+    ...(quienPaga ? { quienPaga } : {}),
+    ...(texto ? { texto } : {}),
+    ...(nota ? { nota } : {}),
+    filas: o.filas.map((f) => {
+      const monto = numeroDeValor(abierto(f).monto);
+      return {
+        clave: textoDe(abierto(f).clave) ?? '',
+        titulo: textoDe(abierto(f).titulo) ?? '',
+        detalle: textoDe(abierto(f).detalle) ?? '',
+        ...(monto !== undefined ? { monto } : {}),
+      };
+    }),
+  };
+}
+
+const ORIGENES_LUGAR: readonly TuLugar['origen'][] = ['consulta', 'registro', 'dispositivo', 'reserva', 'desconocido'];
+
+/** `tu_lugar` → el del dominio, con los nombres propios. */
+export function tuLugarDe(x: unknown): TuLugar {
+  const o = abierto(x);
+  const municipio = textoDe(o.municipio);
+  const municipioNombre = textoDe(o.municipio_nombre);
+  const departamento = textoDe(o.departamento);
+  const departamentoNombre = textoDe(o.departamento_nombre);
+  return {
+    ...(municipio ? { municipio } : {}),
+    ...(municipioNombre ? { municipioNombre: nombrePropio(municipioNombre) } : {}),
+    ...(departamento ? { departamento } : {}),
+    ...(departamentoNombre ? { departamentoNombre: nombrePropio(departamentoNombre) } : {}),
+    origen: ORIGENES_LUGAR.find((l) => l === o.origen) ?? 'desconocido',
+  };
+}
+
+/** Rutas de fotos («/rifas/RF-00142/fotos/1») → direcciones completas. Sin rutas, vacío: se pinta el dibujo de la categoría. */
+const fotosDe = (base: string, rutas: unknown): string[] => (Array.isArray(rutas) ? rutas.filter((r): r is string => typeof r === 'string' && r !== '').map((r) => `${base}${r}`) : []);
+
+/** Premios de un combo, con sus fotos si las tienen. */
+export function premiosDe(x: unknown, base = ''): PremioRifa[] {
+  if (!Array.isArray(x)) return [];
+  return x.map((p, i) => {
+    const o = abierto(p);
+    const opcionales = { detalle: textoDe(o.detalle), descripcion: textoDe(o.descripcion), categoria: textoDe(o.categoria), entregaTexto: textoDe(o.entrega_texto) };
+    const fotos = fotosDe(base, o.fotos_url);
+    const portada = textoDe(o.portada_url) ?? textoDe(o.foto_url);
+    const tipo = TIPOS_PREMIO.find((t) => t === o.tipo);
+    const dias = numeroDeValor(o.entrega_dias);
+    const datos = datosPremioDe(o.datos);
+    return {
+      id: textoDe(o.id) ?? String(i + 1),
+      orden: numeroDeValor(o.orden) ?? i + 1,
+      nombre: textoDe(o.nombre) ?? '',
+      valor: pesosDe(numeroDeValor(o.valor)),
+      ...(Object.fromEntries(Object.entries(opcionales).filter(([, v]) => v !== undefined)) as Partial<Pick<PremioRifa, 'detalle' | 'descripcion' | 'categoria' | 'entregaTexto'>>),
+      ...(portada ? { portada: `${base}${portada}` } : fotos[0] ? { portada: fotos[0] } : {}),
+      ...(fotos.length > 0 ? { fotos } : {}),
+      ...(tipo ? { tipo } : {}),
+      ...(dias !== undefined ? { entregaDias: dias } : {}),
+      ...(datos.length > 0 ? { datos } : {}),
+      ...(typeof o.revisado === 'boolean' ? { revisado: o.revisado } : {}),
+      ...(Array.isArray(o.papeles_revisados) ? { papeles: o.papeles_revisados.map(String) } : {}),
+    };
+  });
+}
+
+/** Combo, compra mínima y lugar de venta: lo que comparten la ficha, la tarjeta y las listas. */
+export function ventaDe(x: unknown, base = ''): Pick<Rifa, 'esCombo' | 'premios' | 'quienGanaTexto' | 'compraMinima' | 'pagoMinimo' | 'lugar' | 'puedeComprarAqui' | 'sumaTexto' | 'gastos' | 'tuLugar'> {
+  const o = abierto(x);
+  // `compra_minima_vigente` baja cuando quedan menos boletos que el mínimo.
+  const minima = numeroDeValor(o.compra_minima_vigente) ?? numeroDeValor(o.compra_minima);
+  const pago = numeroDeValor(o.pago_minimo);
+  const lugar = lugarVentaDe(o.lugar);
+  const quienGana = textoDe(o.quien_gana_texto);
+  const suma = textoDe(o.suma_texto);
+  const gastos = gastosDe(o.gastos);
+  return {
+    ...(o.es_combo === true ? { esCombo: true, premios: premiosDe(o.premios, base) } : {}),
+    ...(quienGana ? { quienGanaTexto: quienGana } : {}),
+    ...(minima !== undefined && minima > 1 ? { compraMinima: minima, ...(pago ? { pagoMinimo: pago } : {}) } : {}),
+    ...(lugar ? { lugar } : {}),
+    ...(typeof o.puede_comprar_aqui === 'boolean' ? { puedeComprarAqui: o.puede_comprar_aqui } : {}),
+    ...(suma ? { sumaTexto: suma } : {}),
+    ...(gastos ? { gastos } : {}),
+    ...(o.tu_lugar ? { tuLugar: tuLugarDe(o.tu_lugar) } : {}),
+  };
+}
+
+/** Los grupos que tienen dibujo propio, por su código: el nombre llega traducido al idioma de la persona. */
+const CATEGORIA_DE_GRUPO: Record<string, Categoria> = {
+  motos: 'Motos',
+  carros: 'Carros',
+  tecnologia: 'Tecnología',
+  electrodomesticos: 'Electrodomésticos',
+  hogar: 'Hogar',
+  deportes: 'Deportes y bicicletas',
+  instrumentos: 'Instrumentos musicales',
+  videojuegos: 'Videojuegos',
+  herramientas: 'Herramientas',
+  viajes: 'Viajes',
+};
+
+/** Lo de la lista única que va en la rifa: código de categoría, grupo y su nombre. `categoria` no cambia con el idioma. */
 function categoriaDeRifa(
   codigo: string | null | undefined,
   grupo: string | null | undefined,
@@ -395,7 +572,7 @@ function categoriaDeRifa(
 ): Pick<Rifa, 'categoria' | 'categoriaCodigo' | 'grupo' | 'grupoNombre'> {
   const nombre = grupoNombre ?? categoriaDe(nombreCategoria);
   return {
-    categoria: nombre as Categoria,
+    categoria: (grupo && CATEGORIA_DE_GRUPO[grupo]) || (nombre as Categoria),
     ...(codigo ? { categoriaCodigo: codigo } : {}),
     ...(grupo ? { grupo } : {}),
     grupoNombre: nombre,
@@ -406,10 +583,11 @@ function categoriaDeRifa(
  * Ficha de C2 (y su resultado, si ya se jugó) → rifa del dominio.
  * `catalogo`: la lista única, para el nombre del grupo (la ficha trae su código).
  */
-export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?: CatalogoCategorias | null): Rifa {
+export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?: CatalogoCategorias | null, base = ''): Rifa {
   const cantidad = f.conteos.emitidos;
   const reglaLocal = reglaSorteo(cantidad);
   const cuentan = f.cifras_ganadoras ?? f.sorteo.cifras ?? reglaLocal.cifrasQueCuentan;
+  const fotos = fotosDe(base, f.fotos_url);
   const rifa: Rifa = {
     id: f.codigo,
     nombre: f.nombre ?? '',
@@ -434,8 +612,12 @@ export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?:
     rifadorNombre: f.rifador.nombre,
     rifadorVerificado: f.rifador.verificado,
     garantias: garantiasDe(f.sello),
+    ...nivelRifaDe(f),
+    ...(fotos[0] ? { portada: fotos[0], fotos } : {}),
+    ...ventaDe(f, base),
     // El dominio guarda cada regla como una frase; el contrato, con título y texto.
     reglas: f.reglas.map((r) => r.texto),
+    reglasTituladas: f.reglas.map((r) => ({ titulo: r.titulo, texto: r.texto })),
     preguntas: f.preguntas ?? 0,
   };
   if (resultado) rifa.resultado = resultado;
@@ -448,7 +630,7 @@ export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?:
  * Tarjeta de C1 → rifa del dominio, sin pedir la ficha. La tarjeta no trae descripción ni reglas
  * (quedan vacías) y del sello solo el resumen (`garantiasDeTarjeta`); la ficha (`rifa`) las trae completas.
  */
-export function rifaDeTarjeta(t: C.TarjetaRifa): Rifa {
+export function rifaDeTarjeta(t: C.TarjetaRifa, base = ''): Rifa {
   const cantidad = t.cantidad ?? t.vendidos + t.disponibles + (t.reservados ?? 0);
   const suspendidas = ventasSuspendidasDe(t);
   return {
@@ -472,6 +654,9 @@ export function rifaDeTarjeta(t: C.TarjetaRifa): Rifa {
     rifadorNombre: t.rifador.nombre,
     rifadorVerificado: t.rifador.verificado,
     garantias: garantiasDeTarjeta(t),
+    ...nivelRifaDe(t),
+    ...(t.portada_url ? { portada: `${base}${t.portada_url}` } : {}),
+    ...ventaDe(t, base),
     reglas: [],
     preguntas: 0,
   };
@@ -491,6 +676,8 @@ export function resultadoDe(r: C.ResultadoPublico): ResultadoSorteo | null {
     fuentes: r.fuentes.map((f) => ({ rotulo: f.nombre_fuente, valor: f.evidencia_ref })),
   };
   if (r.serie) resultado.serie = r.serie;
+  if (r.resultados_url) resultado.resultadosUrl = r.resultados_url;
+  if (r.ganador_vendido === false) resultado.sinVender = r.nuevo_sorteo?.fecha_sorteo ? { nuevaFecha: fechaApi(r.nuevo_sorteo.fecha_sorteo) } : {};
   return resultado;
 }
 
@@ -544,6 +731,8 @@ export function ordenApi(orden: FiltroRifas['orden']): string | undefined {
       return 'mas_vendidas';
     case 'recomendadas':
       return 'recomendadas';
+    case 'cercania':
+      return 'cercania';
     default:
       return undefined;
   }
@@ -564,6 +753,11 @@ export function consultaCatalogo(filtro: FiltroRifas): Record<string, string | n
   if (filtro.precioMaximo !== undefined) q.precio_max = filtro.precioMaximo;
   if (filtro.sorteoAntesDe) q.sorteo_hasta = diaColombia(filtro.sorteoAntesDe);
   if (filtro.sorteoDespuesDe) q.sorteo_desde = diaColombia(filtro.sorteoDespuesDe);
+  if (filtro.combos) q.combos = 'true';
+  if (filtro.sinMinimo) q.sin_compra_minima = 'true';
+  if (filtro.municipio) q.municipio = filtro.municipio;
+  if (filtro.departamento) q.departamento = filtro.departamento;
+  if (filtro.todas) q.todas = 'true';
   if (filtro.loteria) q.loteria = codigoLoteria(filtro.loteria);
   const [tramoMin, tramoMax] = filtro.tamano ? TRAMOS[filtro.tamano] : [undefined, undefined];
   const minimo = filtro.cantidadMin ?? (filtro.cantidadMax === undefined ? tramoMin : undefined);
@@ -577,10 +771,13 @@ export function consultaCatalogo(filtro: FiltroRifas): Record<string, string | n
 
 // ---- Cuenta --------------------------------------------------------------------------------
 
+/** El id de una persona es su código público («US-200039»), el mismo de los grupos, los chats y los seguidos. */
+const codigoDeUsuario = (u: { id: string }): Id => textoDe(abierto(u).codigo) ?? u.id;
+
 /** Usuario del contrato (`/usuarios/yo`) → comprador del dominio. Ciudad e intereses vienen en la cuenta. */
 export function compradorDe(u: C.UsuarioPublico): Comprador {
   return {
-    id: u.id,
+    id: codigoDeUsuario(u),
     nombre: u.nombres ?? '',
     apellido: u.apellidos ?? '',
     alias: u.alias ?? u.nombre_publico,
@@ -602,7 +799,7 @@ export function compradorDeCuenta(c: C.CuentaSalida, catalogo?: CatalogoCategori
     ...new Set(c.intereses.map((codigo) => grupoNombreDe(catalogo, codigo) ?? categoriaDe(codigo))),
   ] as Categoria[];
   return {
-    id: c.id,
+    id: codigoDeUsuario(c),
     nombre: c.nombres ?? '',
     apellido: c.apellidos ?? '',
     alias: c.alias ?? c.nombre_publico,
@@ -616,25 +813,22 @@ export function compradorDeCuenta(c: C.CuentaSalida, catalogo?: CatalogoCategori
   };
 }
 
-/** Lo que la API no guarda de las preferencias (C16): se conserva en el dispositivo. */
-export type PreferenciasLocales = Pick<PreferenciasNotificacion, 'canales' | 'correo'>;
-
 /** Preferencias del contrato → las del dominio. `resultados` y `pasosPremio` siempre van activas. */
-export function preferenciasDe(p: C.Preferencias, locales: PreferenciasLocales): PreferenciasNotificacion {
+export function preferenciasDe(p: C.Preferencias): PreferenciasNotificacion {
   return {
     mensajes: p.mensajes,
-    canales: locales.canales,
+    canales: p.seguidos ?? true,
     resultados: true,
     recordatorios: p.sorteos,
     novedades: p.novedades_rifas,
     pasosPremio: true,
-    correo: locales.correo,
+    correo: p.correo ?? false,
   };
 }
 
 /** Preferencias del dominio → cuerpo de `PUT /usuarios/yo/notificaciones`. */
 export function preferenciasApi(p: PreferenciasNotificacion): C.PreferenciasEntrada {
-  return { sorteos: p.recordatorios, resultados: true, novedades_rifas: p.novedades, mensajes: p.mensajes };
+  return { sorteos: p.recordatorios, resultados: true, novedades_rifas: p.novedades, mensajes: p.mensajes, seguidos: p.canales, correo: p.correo };
 }
 
 const TIPO_DOCUMENTO: Record<string, C.DatosComprador['tipo_documento']> = {
@@ -746,7 +940,8 @@ export function boletoDeLista(b: C.BoletoCompacto, g: C.GrupoBoletos): Boleto {
     compradoEn: fechaApi(b.comprado_en),
     valor: pesosDe(b.precio_pagado),
     codigo: b.codigo_verificacion ?? '',
-    estado: b.ganador ? 'ganador' : estadoBoletoDe(estadoGrupo, g.rifa.estado),
+    // El grupo dice «ganador» si ganó uno de los boletos: los demás no ganaron.
+    estado: b.ganador ? 'ganador' : estadoGrupo === 'ganador' && b.ganador === false ? 'no_ganador' : estadoBoletoDe(estadoGrupo, g.rifa.estado),
   };
   if (b.codigo_corto) boleto.codigoCorto = b.codigo_corto;
   return conNorma(boleto, b);
@@ -772,7 +967,7 @@ export function resultadoPagoDe(r: C.ResultadoCompra, referencia = ''): Resultad
 // ---- Verificador público (C15) y línea de tiempo -------------------------------------------
 
 export function eventoDe(p: C.PasoLineaTiempo): EventoLinea {
-  return { fecha: fechaApi(p.fecha), titulo: p.titulo, hecho: p.estado === 'hecho' };
+  return { fecha: fechaApi(p.fecha), titulo: p.titulo, hecho: p.estado === 'hecho', ...(p.en_curso ? { enCurso: true } : {}) };
 }
 
 /** Resultado confirmado que trae el verificador → el del dominio. */
@@ -830,6 +1025,7 @@ export function verificacionDe(v: C.Verificacion): VerificacionBoleto {
         descripcion: reglaLocal?.descripcion ?? (v.regla ? `Cuentan ${v.regla}.` : ''),
       },
       garantias: garantiasDe(v.sello),
+      ...nivelRifaDe(v),
       ...(resultado ? { resultado } : {}),
     },
     rifador: { nombre: v.rifador ?? '', verificado: v.rifador_verificado },
@@ -853,9 +1049,31 @@ export function verificacionDe(v: C.Verificacion): VerificacionBoleto {
 // (`docs/coljuegos/PLAN.md`), y si no llegan no pasa nada.
 
 type Abierto = Record<string, unknown>;
-const abierto = (x: unknown): Abierto => (typeof x === 'object' && x !== null ? (x as Abierto) : {});
-const textoDe = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() !== '' ? x : undefined);
-const numeroDeValor = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+/**
+ * El servidor ya no manda la marca del entorno de pruebas (25/12/2026); esto limpia lo que se guardó antes («ENSAYO-CLV-0427-7KQ2» → «CLV-0427-7KQ2», «Compra de
+ * ensayo confirmada» → «Compra confirmada»): la app no la muestra. El verificador acepta el código sin el prefijo.
+ * Los valores que son solo «ensayo» (claves) no cambian.
+ */
+export function sinMarcaDePrueba<T>(x: T): T {
+  if (typeof x === 'string')
+    return x
+      .replace(/ENSAYO-(?=[A-Z0-9])/g, '')
+      .replace(/^ensayo-(?:(?:sol|resp)-)?(?=[0-9a-f])/, '')
+      .replace(/\bensa(?=…)/g, '')
+      .replace(/ de ensayo\b/gi, '')
+      // «ENSAYO (sin cadena de bloques)», «[ensayo: sin auditoría]» → «Sin cadena de bloques», «Sin auditoría».
+      .replace(/^(?:ensayo \((.+)\)|\[ensayo: (.+)\])$/i, (_, a?: string, b?: string) => {
+        const t = a ?? b ?? '';
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      }) as T;
+  if (Array.isArray(x)) return x.map(sinMarcaDePrueba) as T;
+  if (typeof x === 'object' && x !== null) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, sinMarcaDePrueba(v as unknown)])) as T;
+  return x;
+}
+
+export const abierto = (x: unknown): Abierto => (typeof x === 'object' && x !== null ? (x as Abierto) : {});
+export const textoDe = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() !== '' ? x : undefined);
+export const numeroDeValor = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
 
 const ESTADOS_COLJUEGOS: readonly EstadoColjuegos[] = ['A', 'D', 'R', 'V', 'N', 'G'];
 
@@ -1069,7 +1287,7 @@ function celularDe(api: string | null | undefined): string {
 
 /**
  * Datos guardados del jugador → los del dominio. El documento llega con sus últimos 4 dígitos («3437»): al
- * volver a guardar, `guardarDatosJugador` no lo manda si no cambió. La dirección no está en el contrato.
+ * volver a guardar, `guardarDatosJugador` no lo manda si no cambió.
  */
 export function datosJugadorDe(
   d: C.DatosJugadorSalida,
@@ -1099,6 +1317,8 @@ export function datosJugadorDe(
   if (d.segundo_nombre) datos.segundoNombre = nombrePropio(d.segundo_nombre);
   if (d.segundo_apellido) datos.segundoApellido = nombrePropio(d.segundo_apellido);
   if (d.vencimiento_documento) datos.vencimientoDocumento = d.vencimiento_documento;
+  if (d.direccion) datos.direccion = d.direccion;
+  if (typeof d.expuesta_politicamente === 'boolean') datos.expuestaPoliticamente = d.expuesta_politicamente;
   return datos;
 }
 
@@ -1129,7 +1349,7 @@ export function estadoRegistroApiDe(r: C.RegistroJugador, municipios: Readonly<R
 
 /**
  * Datos confirmados → cuerpo de `PUT /cuenta/jugador`. `omitirNumero`: el documento no cambió (la API solo
- * devuelve sus últimos 4 dígitos y «lo que no venga se conserva»). La dirección no va: el contrato no la tiene.
+ * devuelve sus últimos 4 dígitos y «lo que no venga se conserva»).
  */
 export function datosJugadorApi(
   d: DatosJugador,
@@ -1163,6 +1383,8 @@ export function datosJugadorApi(
     correo: d.correo.trim(),
     celular: limpiarCelular(d.celular),
     municipio: d.municipio.codigoDane,
+    direccion: opcional(d.direccion),
+    ...(d.expuestaPoliticamente === undefined ? {} : { expuesta_politicamente: d.expuestaPoliticamente }),
     ...(extra.lecturaId ? { lectura_id: extra.lecturaId } : {}),
     confirmados: extra.confirmados ?? [],
   };
@@ -1225,6 +1447,87 @@ const ESTADOS_PASO: readonly EstadoPaso[] = ['pendiente', 'en_revision', 'hecho'
 const VARIANTES: readonly VarianteReclamo[] = ['inicial', 'revision', 'rechazado', 'propuesta', 'coordinar', 'declaracion', 'completo', 'vencido'];
 const pasoDe = (x: unknown): EstadoPaso => ESTADOS_PASO.find((e) => e === x) ?? 'pendiente';
 
+const ESTADOS_PREMIO_COMBO: readonly EstadoPremioCombo[] = [
+  'validada', 'prescrito', 'acta_en_revision', 'por_corregir', 'atrasado', 'espera_identidad',
+  'en_registro', 'en_escritura', 'cita_acordada', 'por_coordinar', 'recibido',
+];
+
+/** `combo` del premio: cómo va cada uno. `undefined` si la rifa tiene un solo premio. */
+function comboDe(x: unknown): ComboReclamo | undefined {
+  const o = abierto(x);
+  if (!Array.isArray(o.premios)) return undefined;
+  const texto = textoDe(o.texto);
+  const ayuda = textoDe(o.ayuda);
+  return {
+    nombre: textoDe(o.nombre) ?? '',
+    valor: pesosDe(numeroDeValor(o.valor)),
+    total: numeroDeValor(o.total) ?? o.premios.length,
+    entregados: numeroDeValor(o.entregados) ?? 0,
+    ...(texto ? { texto } : {}),
+    ...(ayuda ? { ayuda } : {}),
+    premios: o.premios.map((p, i) => {
+      const q = abierto(p);
+      const estado = textoDe(q.estado_texto);
+      const estadoCodigo = ESTADOS_PREMIO_COMBO.find((c) => c === q.estado);
+      const categoriaCodigo = textoDe(q.categoria_codigo);
+      const venceReclamo = textoDe(q.vence_reclamo);
+      const venceEntrega = textoDe(q.vence_entrega);
+      // Si la entregó Clover por el respaldo, no hay confirmación de quien ganó: vale el día en que se cerró.
+      const recibido = textoDe(q.recibido_en) ?? textoDe(q.validada_en);
+      const cita = abierto(q.cita);
+      const notaria = abierto(q.cita_notaria);
+      const lugar = textoDe(cita.lugar);
+      return {
+        id: textoDe(q.id) ?? '',
+        orden: numeroDeValor(q.orden) ?? i + 1,
+        nombre: textoDe(q.nombre) ?? '',
+        valor: pesosDe(numeroDeValor(q.valor)),
+        entregado: textoDe(q.recibido_en) !== undefined || textoDe(q.validada_en) !== undefined,
+        ...(estado ? { estado } : {}),
+        ...(estadoCodigo ? { estadoCodigo } : {}),
+        ...(q.estado_interno === 'propuesta_ganador' ? { propuesta: 'mia' as const } : q.estado_interno === 'propuesta_rifador' ? { propuesta: 'rifador' as const } : {}),
+        ...(categoriaCodigo ? { categoriaCodigo } : {}),
+        ...(venceReclamo ? { venceReclamo: fechaApi(venceReclamo) } : {}),
+        ...(venceEntrega ? { venceEntrega: fechaApi(venceEntrega), vence: fechaApi(venceEntrega) } : {}),
+        ...(typeof q.vencida === 'boolean' ? { vencida: q.vencida } : {}),
+        ...(typeof q.pausada === 'boolean' ? { pausada: q.pausada } : {}),
+        ...(textoDe(cita.fecha) ? { cita: { fecha: fechaApi(textoDe(cita.fecha)), franja: franjaEnPalabras(textoDe(cita.franja) ?? ''), ...(lugar ? { lugar } : {}) } } : {}),
+        ...(textoDe(notaria.fecha) ? { citaNotaria: { notaria: textoDe(notaria.notaria) ?? '', fecha: fechaApi(textoDe(notaria.fecha)), hora: textoDe(notaria.hora) ?? '' } } : {}),
+        ...(recibido ? { recibidoEn: fechaApi(recibido) } : {}),
+      };
+    }),
+  };
+}
+
+const PASOS_VIVIENDA = ['identidad', 'tradicion', 'escritura', 'registro', 'certificado', 'llaves'] as const;
+const ESTADOS_PASO_VIVIENDA = ['hecho', 'actual', 'pendiente'] as const;
+
+/** `vivienda` del premio: el trámite de escritura y registro. */
+export function viviendaDe(x: unknown): ViviendaReclamo | undefined {
+  const o = abierto(x);
+  if (!Array.isArray(o.pasos)) return undefined;
+  const cita = abierto(o.cita);
+  const gastos = abierto(o.gastos);
+  const quienPaga = QUIEN_PAGA.find((q) => q === gastos.quien_paga);
+  const texto = textoDe(gastos.texto);
+  return {
+    pasos: o.pasos.map((p) => {
+      const q = abierto(p);
+      const fecha = textoDe(q.fecha);
+      const detalle = textoDe(q.detalle);
+      return {
+        codigo: PASOS_VIVIENDA.find((c) => c === q.codigo) ?? 'identidad',
+        texto: textoDe(q.texto) ?? '',
+        estado: ESTADOS_PASO_VIVIENDA.find((c) => c === q.estado) ?? 'pendiente',
+        ...(fecha ? { fecha: fechaApi(fecha) } : {}),
+        ...(detalle ? { detalle } : {}),
+      };
+    }),
+    ...(textoDe(cita.fecha) ? { cita: { notaria: textoDe(cita.notaria) ?? '', fecha: fechaApi(textoDe(cita.fecha)), hora: textoDe(cita.hora) ?? '' } } : {}),
+    ...(quienPaga || texto ? { gastos: { ...(quienPaga ? { quienPaga } : {}), ...(texto ? { texto } : {}) } } : {}),
+  };
+}
+
 /** Premio de `GET /premios` o `GET /premios/{boleto_id}` (y de sus acciones) → reclamo del dominio. */
 export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; tamano: number }): Reclamo {
   const o = abierto(r);
@@ -1266,7 +1569,7 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
 
   const declaracion = abierto(o.declaracion);
   if (textoDe(declaracion.subida_en) || declaracion.estado === 'recibida') {
-    reclamo.declaracion = declaracionRecordada ? { ...declaracionRecordada } : { nombre: 'Declaración jurada', tamano: 0 };
+    reclamo.declaracion = declaracionRecordada ? { ...declaracionRecordada } : { nombre: 'Archivo subido', tamano: 0 };
   }
 
   const variante = VARIANTES.find((v) => v === o.variante);
@@ -1298,6 +1601,18 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
       .map(franjaEnPalabras);
     if (franjas.length > 0) reclamo.franjas = franjas;
   }
+  if (o.codigo_verificacion && typeof o.codigo_verificacion === 'object') {
+    const c = abierto(o.codigo_verificacion);
+    const [codigo, generado, vence, validado, ayuda] = [textoDe(o.codigo), textoDe(c.generado_en), textoDe(c.vence), textoDe(c.validado_en), textoDe(c.ayuda)];
+    reclamo.codigoEntrega = {
+      bloqueado: c.bloqueado === true,
+      ...(codigo ? { codigo } : {}),
+      ...(generado ? { generadoEn: fechaApi(generado) } : {}),
+      ...(vence ? { vence: fechaApi(vence) } : {}),
+      ...(validado ? { validadoEn: fechaApi(validado) } : {}),
+      ...(ayuda ? { ayuda } : {}),
+    };
+  }
   const aviso = textoDe(o.aviso);
   if (aviso) reclamo.aviso = aviso;
   const premio = abierto(o.premio);
@@ -1305,6 +1620,17 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
   if (nombrePremio) reclamo.premio = { nombre: nombrePremio, valor: pesosDe(numeroDeValor(premio.valor)) };
   const numero = textoDe(o.numero) ?? textoDe(abierto(o.numero).texto);
   if (numero) reclamo.numero = numero;
+  const combo = comboDe(o.combo);
+  if (combo) {
+    reclamo.combo = combo;
+    const premioId = textoDe(premio.id);
+    if (premioId) reclamo.premioId = premioId;
+  }
+  const venceEntrega = textoDe(o.vence_entrega);
+  if (venceEntrega) reclamo.venceEntrega = fechaApi(venceEntrega);
+  if (typeof o.puede_proponer === 'boolean') reclamo.puedeProponer = o.puede_proponer;
+  const vivienda = viviendaDe(o.vivienda);
+  if (vivienda) reclamo.vivienda = vivienda;
   return reclamo;
 }
 
@@ -1364,7 +1690,7 @@ export function parametrosDe(p: C.ParametrosSalida): ParametrosCompra {
     registroAntesDeComprar: booleano('registro_jugador_antes_de_comprar', true),
     ubicacionRequerida: booleano('ubicacion_compra_requerida', true),
     sesionUnica: booleano('sesion_unica', true),
-    maximoNumerosPorCompra: numero('max_numeros_por_compra') ?? 10,
+    maximoNumerosPorCompra: numero('max_numeros_por_compra') ?? MAXIMO_NUMEROS,
     mediosPago: mediosPagoDe(valores.get('medios_pago')) ?? MEDIOS_CONOCIDOS.map((codigo) => ({ codigo, nombre: MEDIOS_PAGO[codigo] })),
     franjasEntrega: Array.isArray(franjas) ? franjas.filter((x): x is string => typeof x === 'string').map(franjaEnPalabras) : [],
     ...(suspendidas ? { ventasSuspendidas: suspendidas } : {}),
@@ -1372,4 +1698,65 @@ export function parametrosDe(p: C.ParametrosSalida): ParametrosCompra {
     ...opcional('premioMinimoPb', numero('premio_minimo_pb')),
     ...opcional('retencionIdentidadMeses', numero('identidad_ganador_retencion_meses')),
   });
+}
+
+// ---- Reclamos a soporte (C16) -------------------------------------------------------------------
+
+/** Lo que devuelven las rutas `/cuenta/reclamos…` (el contrato las publica como objeto libre). */
+interface ReclamoApi {
+  numero: string;
+  tipo: string;
+  tipo_texto: string;
+  asunto?: string | null;
+  estado: string;
+  abierto: boolean;
+  rifa?: { codigo: string } | null;
+  abierto_en: string;
+  respuesta_antes_de?: string | null;
+  cerrado_en?: string | null;
+  respuesta_final?: string | null;
+  mensajes?: { id: string; autor_tipo: string; texto: string; adjuntos?: string[]; creado_en: string }[];
+}
+
+const TIPOS_RECLAMO: Record<string, string> = {
+  'Pago o cobro': 'pago',
+  'Mi boleto': 'boleto',
+  'Sorteo o resultado': 'sorteo',
+  'Entrega del premio': 'entrega',
+  'Mi cuenta': 'cuenta',
+};
+
+/** Tema que elige la persona → tipo de la API. «Un rifador» y lo que no exista allá van como «otro», con su asunto. */
+export function tipoReclamoDe(tema: string): string {
+  return TIPOS_RECLAMO[tema.trim()] ?? 'otro';
+}
+
+export function reclamoSoporteDe(crudo: Record<string, unknown>): ReclamoCuenta {
+  const r = crudo as unknown as ReclamoApi;
+  const respondido = r.estado === 'esperando_usuario' || r.mensajes?.at(-1)?.autor_tipo === 'equipo';
+  return {
+    id: r.numero,
+    tema: r.tipo === 'otro' && r.asunto ? r.asunto : r.tipo_texto,
+    estado: !r.abierto ? 'cerrado' : respondido ? 'respondido' : 'abierto',
+    fecha: r.abierto_en,
+    ...(r.abierto && r.respuesta_antes_de ? { respuestaAntesDe: r.respuesta_antes_de } : {}),
+    ...(r.cerrado_en ? { cerradoEn: r.cerrado_en } : {}),
+  };
+}
+
+export function reclamoSoporteDetalleDe(crudo: Record<string, unknown>): ReclamoCuentaDetalle {
+  const r = crudo as unknown as ReclamoApi;
+  const mensajes = r.mensajes ?? [];
+  return {
+    ...reclamoSoporteDe(crudo),
+    detalle: mensajes[0]?.texto ?? '',
+    ...(r.rifa ? { rifaId: r.rifa.codigo } : {}),
+    mensajes: mensajes.map((m) => ({
+      id: m.id,
+      autor: m.autor_tipo === 'usuario' ? 'yo' : 'soporte',
+      fecha: m.creado_en,
+      texto: m.texto,
+      ...(m.adjuntos?.length ? { adjuntos: m.adjuntos.length } : {}),
+    })),
+  };
 }

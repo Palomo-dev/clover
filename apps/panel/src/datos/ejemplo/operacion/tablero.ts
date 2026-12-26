@@ -144,9 +144,9 @@ export function crearTablero(ctx: Contexto, est: EstadoOperacion): MetodosTabler
       const t: Tablero = {
         ahora,
         cifras: {
-          pendientes: colas.reduce((n, c) => n + c.pendientes, 0),
+          pendientes: colas.reduce((n, c) => n + (c.pendientes ?? 0), 0),
           colas: colas.length,
-          vencenHoy: colas.reduce((n, c) => n + c.vencenHoy, 0),
+          vencenHoy: colas.reduce((n, c) => n + (c.vencenHoy ?? 0), 0),
           ...(vencesHoy[0] ? { primeroQueVence: vencesHoy[0] } : {}),
           sorteosHoy: hoyLista.length,
           ...(primerHoy ? { loteriaHoy: { loteria: primerHoy.loteria, hora: primerHoy.sorteo } } : {}),

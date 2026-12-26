@@ -5,18 +5,20 @@ Las entradas de los pasos tienen todos los campos opcionales: con `?parcial=true
 (autoguardado); sin él, el paso debe quedar completo («Siguiente»).
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from app.core.paginacion import Pagina
+from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, PlanPremios
 
 # ---- Entradas del rifador -------------------------------------------------------------------------
 
 
 class PremioEntrada(BaseModel):
-    """R7 · Premio. La primera foto es la portada."""
+    """R7 · Premio. La primera foto es la portada. En un combo, aquí solo van `nombre` (vacío: automático),
+    `descripcion` y `video`; lo de cada premio va en `/premios`."""
 
     nombre: str | None = Field(default=None, max_length=60, examples=["Moto Yamaha MT-03 2027"])
     categoria: str | None = Field(default=None, max_length=60, examples=["Motos"])
@@ -33,6 +35,31 @@ class NumerosEntrada(BaseModel):
 
     cantidad: int | None = Field(default=None, examples=[1000])
     precio: int | None = Field(default=None, description="Precio del boleto en pesos", examples=[80_000])
+    compra_minima: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optativa: boletos que hay que llevar como mínimo en una compra. null o 1: sin mínimo",
+        examples=[5],
+    )
+
+
+TIPO_LUGAR = Literal["municipio", "departamento", "pais"]
+
+
+class LugarEntrada(BaseModel):
+    """Dónde se vende la rifa. Queda fijo al publicar."""
+
+    tipo: TIPO_LUGAR
+    codigos: list[str] = Field(
+        default_factory=list,
+        max_length=1200,
+        description="Códigos DANE: 5 cifras por municipio o 2 por departamento. Vacío en todo el país",
+        examples=[["05001", "05266"]],
+    )
+    pais: str = Field(default="CO", max_length=2, description="Por ahora solo Colombia")
+
+
+_D_TIPO_SORTEO = "«loteria» o «gna» (número aleatorio verificable: no hay lotería)"
 
 
 class SorteoEntrada(BaseModel):
@@ -40,6 +67,14 @@ class SorteoEntrada(BaseModel):
 
     loteria: str | None = Field(default=None, max_length=32, examples=["medellin"])
     fecha: date | None = Field(default=None, examples=["2027-01-15"])
+    hora: time | None = Field(
+        default=None,
+        description="Solo con número aleatorio: hora de Colombia. Sin ella, la que tenía o 20:00",
+        examples=["20:00"],
+    )
+    lugar: LugarEntrada | None = Field(
+        default=None, description="Dónde se vende. Sin este campo queda como estaba (al crear: todo el país)"
+    )
 
 
 class EvidenciaEntrada(BaseModel):
@@ -52,9 +87,10 @@ class EvidenciaEntrada(BaseModel):
 
 
 class PolizaEntrada(BaseModel):
-    """R11 · Póliza: con la aseguradora aliada (se cotiza y se paga en R12) o propia."""
+    """R11 · Entrega respaldada: póliza con la aseguradora aliada (se cotiza y se paga en R12), póliza propia o, sin
+    aseguradora, el respaldo de entrega Clover (hasta el tope; se firma en `/rifador/rifas/{codigo}/respaldo`)."""
 
-    modo: Literal["aliada", "propia"]
+    modo: Literal["aliada", "propia", "respaldo"]
     aseguradora: str | None = Field(default=None, max_length=120)
     numero: str | None = Field(default=None, max_length=40)
     valor_asegurado: int | None = None
@@ -76,7 +112,27 @@ class SimulacionEntrada(BaseModel):
     cantidad: int = Field(examples=[1000])
     precio: int = Field(gt=0, examples=[80_000])
     valor_premio: int = Field(gt=0, examples=[32_000_000])
-    poliza: Literal["aliada", "propia"] = "aliada"
+    poliza: Literal["aliada", "propia", "respaldo"] = "aliada"
+    nivel_garantias: Literal["verificada", "cinco_garantias"] | None = Field(
+        default=None, description="Por omisión, el nivel de las rifas nuevas (GET /entorno)"
+    )
+    compra_minima: int | None = Field(default=None, ge=1, description="Optativa; si no cumple el tope, lo dice")
+    quien_paga_gastos: QUIEN_PAGA | None = Field(
+        default=None, description="«rifador»: el impuesto del premio se descuenta de lo que le queda"
+    )
+
+
+class ComprobacionEntrada(BaseModel):
+    clave: str = Field(max_length=40, examples=["premio_valor"])
+    confirmado: bool = False
+    nota: str | None = Field(default=None, max_length=500)
+
+
+class EnvioEntrada(BaseModel):
+    """R12 · «Enviar a revisión» en una rifa «Verificada por Clover»: sin pago."""
+
+    confirma_veracidad: bool
+    acepta_reglamento: bool
 
 
 class DecisionEntrada(BaseModel):
@@ -96,6 +152,11 @@ class DecisionEntrada(BaseModel):
     motivo_detalle: str | None = Field(default=None, max_length=2000)
     motivos: list[str] | None = Field(
         default=None, max_length=10, examples=[["premio_menor_40", "factura_no_rifador"]], description="Al devolver"
+    )
+    comprobaciones: list[ComprobacionEntrada] | None = Field(
+        default=None,
+        max_length=60,
+        description="Obligatorias al aprobar una rifa «verificada»: las de `comprobaciones` en el detalle",
     )
 
 
@@ -155,10 +216,12 @@ class Faltante(BaseModel):
     campo: str
     codigo: str
     mensaje: str
+    premio_id: str | None = Field(default=None, description="En un combo, de cuál premio es")
 
 
 class EvidenciaSalida(BaseModel):
     id: str
+    premio_id: str | None = Field(default=None, description="De qué premio es. null en el video")
     tipo: str
     archivo_ref: str
     datos: dict[str, Any]
@@ -193,6 +256,45 @@ class PremioSalida(BaseModel):
     video: str | None
 
 
+class CompraMinimaSalida(BaseModel):
+    """La compra mínima y sus topes, con el texto listo para mostrar."""
+
+    cantidad: int = Field(description="Boletos por compra como mínimo. 1: sin mínimo")
+    maximo: int = Field(description="Hasta cuántos boletos puede pedir con este precio. 1: no se puede poner mínimo")
+    pago_minimo: int | None = Field(description="Lo que cuesta la compra mínima, en pesos")
+    texto: str = Field(description="«Desde 5 boletos: $ 10.000» o «Sin compra mínima»")
+    cumple: bool
+    mensaje: str | None = Field(description="Por qué no cumple")
+    tope_pesos: int
+    tope_boletos: int
+
+
+class LugarNombre(BaseModel):
+    codigo: str = Field(description="Código DANE: 5 cifras el municipio, 2 el departamento")
+    nombre: str
+    departamento: str
+
+
+class LugarSalida(BaseModel):
+    """Dónde se vende la rifa."""
+
+    tipo: TIPO_LUGAR
+    pais: str
+    codigos: list[str]
+    lugares: list[LugarNombre]
+    texto: str = Field(description="«Medellín y Envigado (Antioquia)», «Antioquia» o «Todo el país»")
+
+
+class LugarPersonaSalida(BaseModel):
+    """Dónde está quien mira o compra, con lo que se sabe."""
+
+    municipio: str | None
+    municipio_nombre: str | None
+    departamento: str | None
+    departamento_nombre: str | None
+    origen: str = Field(description="consulta, registro, dispositivo, reserva o desconocido")
+
+
 class NumerosSalida(BaseModel):
     cantidad: int | None
     tamano_por_validar: bool = False
@@ -203,9 +305,12 @@ class NumerosSalida(BaseModel):
     ayuda: str | None = Field(description="Ayuda del tamaño elegido (R8)")
     ayuda_precio: str | None = Field(description="«En pesos, sin centavos. Con 1.000 boletos, el precio máximo…»")
     regla_40: Regla40Salida | None
+    compra_minima: int = Field(default=1, description="Boletos por compra como mínimo. 1: sin mínimo")
+    compra_minima_detalle: CompraMinimaSalida
 
 
 class SorteoSalida(BaseModel):
+    tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     loteria: LoteriaSalida | None
     fecha_sorteo: datetime | None
     fecha_texto: str | None = Field(description="«Viernes 15/01/2027 · 23:00»")
@@ -217,6 +322,7 @@ class SorteoSalida(BaseModel):
     rango: str | None
     regla_no_vendido: str | None
     siguiente_sorteo: datetime | None
+    lugar: LugarSalida
 
 
 class PolizaSalida(BaseModel):
@@ -232,6 +338,7 @@ class PolizaSalida(BaseModel):
     vigencia_minima: date | None
     requisitos: list[str]
     texto: str | None = Field(description="Resumen para R12: «Cubre $ 32.000.000 hasta el 15/05/2027»")
+    aplica: bool = Field(default=True, description="false en «verificada»: el paso R11 no se pide")
 
 
 class PasoSalida(BaseModel):
@@ -249,16 +356,32 @@ class HitoSalida(BaseModel):
     detalle: str | None
 
 
+NIVEL = Literal["verificada", "cinco_garantias"]
+_D_NIVEL = "Nivel de garantías: «verificada» (Verificada por Clover) o «cinco_garantias»"
+_D_ESTADO = "cumplida (con evidencia) · pendiente (llega cuando avance el trámite) · no_aplica (su nivel no la tiene)"
+
+
+class EvidenciaGarantia(BaseModel):
+    texto: str | None
+    fecha: datetime | None
+
+
 class SelloFila(BaseModel):
     clave: str
     titulo: str
     cumple: bool
     dato: str | None
+    estado: Literal["cumplida", "pendiente", "no_aplica"] = Field(description=_D_ESTADO)
+    explicacion: str = Field(description="«Esta rifa no tiene todavía autorización de operador.»")
+    evidencia: EvidenciaGarantia | None = Field(description="Solo si está cumplida")
 
 
 class SelloSalida(BaseModel):
-    completo: bool
-    resumen: str
+    nivel: NIVEL = Field(description=_D_NIVEL)
+    nivel_nombre: str
+    completo: bool = Field(description="Las cinco garantías cumplidas")
+    resumen: str = Field(description="Sello compacto: «5 garantías · Res. …» o «Verificada por Clover»")
+    aviso: str | None = Field(description="Lo que esta rifa no tiene todavía. null con cinco garantías")
     filas: list[SelloFila]
 
 
@@ -294,6 +417,7 @@ class QueCorregir(BaseModel):
 class AccionesSalida(BaseModel):
     puede_editar: bool
     puede_pagar: bool
+    puede_enviar: bool = Field(description="«Enviar a revisión» sin pago (nivel verificada)")
     puede_reenviar: bool
     puede_publicar: bool
 
@@ -302,14 +426,18 @@ class RifaDetalle(BaseModel):
     """Todo lo de una rifa para su rifador: pasos R7 a R12 y estado de la revisión (R13)."""
 
     codigo: str
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL + ". En borrador, el que rige hoy")
+    nivel_nombre: str
     estado: str
     estado_visible: str
     modo_operador: str
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     creada_en: datetime
     actualizada_en: datetime
     enviada_en: datetime | None
     publicada_en: datetime | None
     premio: PremioSalida
+    plan_premios: PlanPremios = Field(description="Los premios de la rifa: uno, o de 2 a 5 en un combo")
     numeros: NumerosSalida
     sorteo: SorteoSalida
     evidencias: list[EvidenciaSalida]
@@ -336,7 +464,10 @@ class RifaFila(BaseModel):
     """Una fila de «Mis rifas»."""
 
     codigo: str
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
     nombre: str | None
+    es_combo: bool = False
+    suma_texto: str | None = Field(default=None, description="En un combo: «3 premios por $ 220.000.000»")
     estado: str
     estado_visible: str
     fecha_sorteo: datetime | None
@@ -351,7 +482,10 @@ class FilaPago(BaseModel):
     base: str = Field(description="«14 % de $ 80.000.000»")
     monto: int
     fuente: str = Field(description="«ley» o «supuesto»")
-    chip: str = Field(description="«Regla legal» o «Supuesto»")
+    chip: str = Field(description="«Regla legal», «Supuesto» o «Regla de Clover»")
+    momento: Literal["por_adelantado", "al_liquidar"] = Field(
+        default="por_adelantado", description="al_liquidar: se descuenta de lo vendido, no se paga ahora"
+    )
 
 
 class PagoPrevioResumen(BaseModel):
@@ -361,10 +495,15 @@ class PagoPrevioResumen(BaseModel):
 
 
 class ResumenSalida(BaseModel):
-    """R12 · Revisa y paga."""
+    """R12 · Revisa y paga (cinco garantías) o Revisa y envía (verificada)."""
 
     codigo: str
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
+    nivel_nombre: str
+    requiere_pago: bool = Field(description="false: se envía con POST …/envio, sin pasarela")
+    puede_enviar: bool = Field(description="Solo en «verificada»: todo listo para POST …/envio")
     premio: PremioSalida
+    plan_premios: PlanPremios
     numeros: NumerosSalida
     sorteo: SorteoSalida
     evidencias_listas: str
@@ -418,6 +557,15 @@ class EscenarioSalida(BaseModel):
     te_quedan: int
     valor_premio: int
     ganancia_estimada: int
+    comision_descontada: int = Field(default=0, description="Comisión que sale de lo vendido (verificada)")
+    impuesto_premio: int = Field(default=0, description="Impuesto del premio, si lo paga el rifador")
+
+
+class ImpuestoSimulado(BaseModel):
+    quien_paga: QUIEN_PAGA
+    porcentaje_pb: int
+    monto: int
+    nota: str
 
 
 class PagoPrevioSimulado(BaseModel):
@@ -428,16 +576,23 @@ class PagoPrevioSimulado(BaseModel):
 
 
 class SimulacionSalida(BaseModel):
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
     tamano_por_validar: bool
     aviso_tamano: str | None
     regla_40: Regla40Salida
+    compra_minima: CompraMinimaSalida
+    impuesto_premio: ImpuestoSimulado | None = Field(default=None, description="Si se mandó `quien_paga_gastos`")
     pago_previo: PagoPrevioSimulado
     conceptos: list[ConceptoSimulacion]
-    escenarios: list[EscenarioSalida]
+    cumple: bool = Field(description="false: el premio no llega al mínimo del nivel y así no se puede enviar")
+    aviso_no_cumple: str | None = Field(description="Para mostrar junto a las cuentas cuando `cumple` es false")
+    escenarios: list[EscenarioSalida] = Field(description="Siempre salen, también si no cumple")
     numeracion: str
     ayuda: str
     ayuda_precio: str
-    cuentas_ocultas: str | None = Field(description="Texto cuando no cumple el 40 % y se ocultan las cuentas")
+    cuentas_ocultas: str | None = Field(
+        default=None, deprecated=True, description="Siempre null: las cuentas ya no se ocultan. Usa `aviso_no_cumple`"
+    )
     nota: str
 
 
@@ -447,11 +602,14 @@ class SimulacionSalida(BaseModel):
 class RifaPanelFila(BaseModel):
     codigo: str
     nombre: str | None
+    es_combo: bool = False
+    cuantos_premios: int = 1
     estado: str
     rifador: str
     valor_premio: int | None
     total_emitido: int | None
     porcentaje_premio: str | None
+    tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     loteria: str | None
     fecha_sorteo: datetime | None
     enviada_en: datetime | None
@@ -469,6 +627,7 @@ class RifaPanelFila(BaseModel):
     )
     responsable: dict[str, Any] | None = None
     modo_operador: str | None = None
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
 
 
 ListaRifasPanel = Pagina[RifaPanelFila]
@@ -535,13 +694,55 @@ class SugerenciaPanel(BaseModel):
     pie: str | None = None
 
 
+class ComprobacionRequerida(BaseModel):
+    clave: str
+    grupo: Literal["rifador", "premio"]
+    texto: str
+    evidencias: list[str] = Field(description="Referencias de las evidencias de la rifa que la respaldan")
+    exige_nota: bool
+    nota_minima: int
+    premio_id: str | None = Field(default=None, description="En un combo, de cuál premio es")
+    premio: str | None = None
+    hecha: bool = Field(default=False, description="Ya se hizo al aprobar ese premio: no se vuelve a pedir")
+
+
+class ComprobacionHecha(BaseModel):
+    clave: str
+    grupo: str
+    texto: str
+    evidencias: list[str]
+    nota: str | None
+    premio_id: str | None = None
+    premio: str | None = None
+
+
+class RevisionPanel(BaseModel):
+    """Quién aprobó, cuándo y qué comprobó."""
+
+    revisada_por: str | None
+    revisada_en: datetime
+    nivel_garantias: str
+    comprobaciones: list[ComprobacionHecha]
+
+
 class RifaPanelDetalle(BaseModel):
     """A4 y A5: todo para revisar y radicar."""
 
     codigo: str
+    responsable: dict[str, Any] | None = Field(
+        default=None, description="A quién se le pasó la revisión o el trámite, si se le pasó a alguien"
+    )
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
+    nivel_nombre: str
+    sello: SelloSalida
+    comprobaciones: list[ComprobacionRequerida] = Field(
+        description="Lo que hay que confirmar para aprobar una rifa «verificada». Vacío en cinco garantías"
+    )
+    revision: RevisionPanel | None
     estado: str
     modo_operador: str
     premio: PremioSalida
+    plan_premios: PlanPremios = Field(description="Cada premio con sus papeles, sus reglas y su revisión")
     numeros: NumerosSalida
     sorteo: SorteoSalida
     evidencias: list[EvidenciaSalida]
@@ -556,6 +757,9 @@ class RifaPanelDetalle(BaseModel):
     chequeo_resumen: str
     sugerencia: SugerenciaPanel | None = Field(
         default=None, description="Sugerencia del asistente (riesgo_rifas). null si el asistente no está activo."
+    )
+    revision_automatica: dict[str, Any] | None = Field(
+        default=None, description="Semáforo de la rifa y, en `premios`, el de los papeles de cada premio (por id)"
     )
     observaciones: str | None
     radicado: str | None
@@ -590,6 +794,7 @@ class FilaTramite(BaseModel):
     estado: str
     paso: Literal["por_radicar", "esperando", "por_registrar", "autorizada", "negada"]
     modo: str
+    tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     loteria: str | None
     loteria_codigo: str | None
     fecha_sorteo: datetime | None
@@ -623,15 +828,19 @@ class TarjetaRifa(BaseModel):
     nombre: str | None
     categoria: str | None
     portada: str | None
+    portada_url: str | None = Field(default=None, description="Ruta de la foto; null si no tiene")
     rifador: RifadorTarjeta
     precio: int | None
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     fecha_sorteo: datetime | None
     cantidad: int | None
     vendidos: int
     disponibles: int
     porcentaje_vendido: int
     progreso: str = Field(description="«64 % vendido · 342 disponibles»")
-    sello: str = Field(description="«5 garantías · Res. 0000 de 2026»")
+    sello: str = Field(description="Sello compacto: «5 garantías · Res. …» o «Verificada por Clover»")
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
+    numero_autorizacion: str | None = Field(description="null en «verificada»: nunca un número de relleno")
     loteria: LoteriaSalida | None
 
 
@@ -650,6 +859,7 @@ class ConteosSalida(BaseModel):
 
 
 class SorteoFicha(BaseModel):
+    tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     fecha_sorteo: datetime | None
     fecha_texto: str | None
     faltan: str | None = Field(description="«Faltan 46 días»")
@@ -686,13 +896,17 @@ class FichaSalida(BaseModel):
     descripcion: str | None
     valor_premio: int | None
     fotos: list[str]
+    fotos_url: list[str] = Field(default_factory=list, description="Ruta de cada foto, en el orden de `fotos`")
     video: str | None
     precio: int | None
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     conteos: ConteosSalida
     vendidos_texto: str
     en_vivo: str | None
     sorteo: SorteoFicha
     sello: SelloSalida
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
+    numero_autorizacion: str | None = Field(description="null en «verificada»")
     rifador: RifadorFicha
     reglas: list[Regla]
     juego_responsable: str
@@ -710,12 +924,15 @@ class GarantiaFila(BaseModel):
     descripcion: str
     dato: str | None
     comprobante: list[DatoComprobante]
+    estado: Literal["cumplida", "pendiente", "no_aplica"] = Field(description=_D_ESTADO)
 
 
 class GarantiasSalida(BaseModel):
-    """C3 · Garantías."""
+    """C3 · Garantías: siempre las cinco, cada una con su estado real."""
 
     codigo: str
+    nivel_garantias: NIVEL = Field(description=_D_NIVEL)
+    nivel_nombre: str
     titulo: str
     subtitulo: str
     texto: str

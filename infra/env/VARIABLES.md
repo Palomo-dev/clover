@@ -19,10 +19,12 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SECRETO_APP` | **sí** | 48+ caracteres aleatorios | Firma de las huellas de códigos de un solo uso y de los destinos en el registro de envíos |
 | `CLOVER_PASARELA_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos de la pasarela simulada |
 | `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
-| `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Resend (con `simulado` los códigos van al buzón: prohibido en internet) |
-| `CLOVER_RESEND_API_KEY` | **sí** | llave de Resend con permiso *Sending access* solo para el dominio | Enviar correos |
-| `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Resend) |
+| `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Amazon SES (con `simulado` los códigos van al buzón: prohibido en internet) |
+| `CLOVER_CORREO_PROVEEDOR` | no | `ses` (por defecto) | Proveedor. No usar `resend` en internet: su política prohíbe los juegos de azar |
+| `CLOVER_SES_REGION` | no | `us-east-1` (donde se verificó el dominio) | Enviar correos. No lleva llave: usa el rol de la tarea en AWS |
+| `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Amazon SES) |
 | `CLOVER_CORREO_RESPONDER_A` | no | vacío o `soporte@DOMINIO` | A dónde llegan las respuestas |
+| `CLOVER_SES_TEMA_AVISOS` | no | ARN del tema de SNS | Rebotes y quejas de Amazon SES. El tema debe firmar con `SignatureVersion` 2 y mandar a `POST /avisos/correo/ses`. Vacío: no se reciben |
 | `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
 | `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
 | `CLOVER_ALMACEN` | no | `s3` | Archivos fuera del disco del contenedor |
@@ -36,7 +38,11 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_S3_URL_SEGUNDOS` | no | `300` | Vida de un enlace de descarga firmado (máximo 900) |
 | `CLOVER_ALMACEN_CARPETA` | no | `/tmp/clover-almacen` | Solo mientras el núcleo no aplique el pedido N3 (se pierde en cada despliegue) |
 | `CLOVER_URL_PUBLICA` | no | `https://DOMINIO` | Enlaces en correos y para compartir rifas |
+| `CLOVER_URL_RIFADORES` | no | `https://rifadores.DOMINIO` | Botones de los correos a quien rifa |
 | `CLOVER_URL_VERIFICADOR` | no | `https://DOMINIO/verificar` | Enlace de verificación de boletos |
+| `CLOVER_TRN_SELLADOR` | no | `simulado` en el piloto; `opentimestamps` en producción | Sello público de los boletos. En producción, con `simulado` la API no arranca. El real necesita la biblioteca `opentimestamps` en `requirements.lock` y salida a internet |
+| `CLOVER_TRN_GENERADOR` | no | `simulado` (el real no está construido) | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible» |
+| `CLOVER_TRN_TRANSMISION` | no | `simulada` (la real no está construida) | Transmisión en vivo |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
 | `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos) |
@@ -93,8 +99,8 @@ Solo variables públicas (quedan dentro de la app): `EXPO_PUBLIC_CLOVER_API_URL=
 
 ## Rotación
 
-1. Resend: crear llave nueva → cambiar `CLOVER_RESEND_API_KEY` → desplegar → borrar la vieja en Resend.
-2. S3: igual, con el par de llaves.
+1. Correo (Amazon SES): no hay llave que rotar; las credenciales del rol de la tarea se renuevan solas.
+2. S3: crear el par de llaves nuevo → cambiar las variables → desplegar → borrar el viejo. En AWS, con el rol, no aplica.
 3. `CLOVER_SECRETO_APP`: al cambiarlo, los códigos pendientes dejan de servir (vencen en 10 min de todos modos) y
    las huellas viejas del registro de envíos ya no se pueden comparar. Las sesiones NO dependen de él.
 4. `CLOVER_PASARELA_SECRETO` / `CLOVER_BANCO_SECRETO`: los avisos simulados en vuelo fallan la firma; se repiten.

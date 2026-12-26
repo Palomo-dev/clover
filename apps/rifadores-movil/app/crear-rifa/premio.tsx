@@ -1,35 +1,29 @@
 /**
  * R7 · Premio. Nombre, categoría, descripción, valor, fotos (3 a 8, la primera es la portada)
  * y video opcional. Fotos con el permiso de galería: pantalla previa → diálogo del sistema →
- * negado con «Abrir Ajustes». En Android 13 o superior el selector del sistema no pide permiso.
+ * negado con «Abrir Ajustes» o tomar la foto con la cámara. En Android 13 o superior el selector del sistema no pide permiso.
  *
  * Variantes (`?variante=`): lleno, vacio, errores, hoja-categoria, hoja-no-rifar, hoja-agregar,
  * permiso-previa, permiso-dialogo, permiso-negado, acceso-limitado, subiendo, error-archivo, sin-cupo.
  */
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Image, Linking, Platform, Pressable, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Image, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { agruparMiles, formatearFecha, mesEnPalabras, type CategoriaPremio } from "@clover/datos-rifadores";
-import { useCarga } from "@/datos/repositorio";
+import { Ilustracion } from "@clover/ui-movil";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
-import { Boton, BotonIcono, Campo, Cargando, Hoja, Icono, Tarjeta, Texto } from "@/locales";
-import { claro, color, esquina, espacio } from "@/tema";
-import { archivoLista, cambiarF5, leerF5, nuevoIdArchivo, reiniciarF5, simularSubida, useDatosF5, type ArchivoLocal } from "@/flujos/f5/almacen";
-import {
-  CampoSeleccion,
-  Encabezado,
-  Enlace,
-  ErrorCampo,
-  HojaOpciones,
-  LineaIcono,
-  MarcoPaso,
-  PantallaPermiso,
-  useIrAError,
-} from "@/flujos/f5/componentes";
+import { Boton, BotonIcono, CajaIcono, Campo, Cargando, Enlace, Etiqueta, Fila, FotoPremio, Hoja, Icono, Lista, Progreso, Tarjeta, Texto, dibujoCategoria } from "@/locales";
+import { claro, color, esquina, espacio, margen, sombra } from "@/tema";
+import { cambiarF5, leerF5, nuevoIdArchivo, reiniciarF5, subir as subirArchivo, useDatosF5, type ArchivoLocal } from "@/flujos/f5/almacen";
+import { CampoSeleccion, Encabezado, ErrorCampo, HojaOpciones, MarcoPaso, Nota, PantallaPermiso, useIrAError } from "@/flujos/f5/componentes";
 import { CATEGORIAS, LIMITES, MB, NO_SE_PUEDE_RIFAR, formatearDuracion, formatearTamano } from "@/flujos/f5/datos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
+
+const dibujoDe = (texto: string | null) => (texto === "Bicicletas y deporte" ? "deportes" : dibujoCategoria(texto ?? undefined));
+const mensajeFotos = (n: number) => `Agrega al menos ${LIMITES.fotosMin} fotos.${n > 0 ? ` Llevas ${n}.` : ""}`;
 
 type Errores = Partial<Record<"nombre" | "categoria" | "descripcion" | "valor" | "fotos" | "video", string>>;
 
@@ -37,11 +31,13 @@ type Errores = Partial<Record<"nombre" | "categoria" | "descripcion" | "valor" |
 const sinPermisoDeGaleria = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version >= 33;
 
 export default function Premio() {
+  const repo = useRepositorio();
   const { variante, desde, foco } = useParametrosF5();
   const campoValor = useRef<TextInputInstance | null>(null);
   const { borrador, reglas, hoy, cambiar, guardar } = useBorrador();
   const f5 = useDatosF5();
-  const permiso = usePermiso("fotos");
+  const permiso = usePermiso("fotos", { texto: "Para agregar imágenes de tus premios." });
+  const camara = usePermiso("camara");
   const inicio = useCarga((repo) => repo.obtenerInicio(), []);
   const rifador = useCarga((repo) => repo.obtenerRifador(), []).datos;
   const scroll = useRef<ScrollViewInstance | null>(null);
@@ -49,9 +45,10 @@ export default function Premio() {
 
   const [errores, setErrores] = useState<Errores>({});
   const [hoja, setHoja] = useState<null | "categoria" | "no-rifar" | "agregar">(null);
+  /** Lo que se iba a agregar cuando hubo que pedir el permiso. */
   const [agregando, setAgregando] = useState<"foto" | "video">("foto");
   const [previa, setPrevia] = useState(false);
-  const [negadoForzado, setNegadoForzado] = useState(false);
+  const [verNegado, setVerNegado] = useState(false);
   const [moviendo, setMoviendo] = useState<number | null>(null);
   const [sinCupoForzado, setSinCupoForzado] = useState(false);
 
@@ -65,13 +62,12 @@ export default function Premio() {
         return vacio();
       case "errores":
         vacio();
-        cambiarF5({ fotos: [archivoLista("foto-1.jpg", 2 * MB), archivoLista("foto-2.jpg", 2 * MB)] });
         setErrores({
           nombre: "Escribe el nombre del premio.",
           categoria: "Elige una categoría.",
-          descripcion: "Escribe una descripción del premio.",
+          descripcion: "Cuenta qué incluye el premio.",
           valor: "Escribe el valor del premio.",
-          fotos: "Sube al menos 3 fotos del premio. Llevas 2.",
+          fotos: mensajeFotos(0),
         });
         return;
       case "hoja-categoria":
@@ -93,17 +89,17 @@ export default function Premio() {
         return;
       case "permiso-negado":
         vacio();
-        return setNegadoForzado(true);
+        return setVerNegado(true);
       case "acceso-limitado":
         ejemplo();
-        return cambiarF5({ accesoLimitado: true });
+        return cambiarF5((d) => ({ fotos: d.fotos.slice(0, 3), accesoLimitado: true }));
       case "subiendo":
         ejemplo();
-        return cambiarF5((d) => ({ fotos: [...d.fotos, { ...archivoLista("foto-6.jpg", 3 * MB), estado: "subiendo", progreso: 62 }] }));
+        return cambiarF5((d) => ({ fotos: d.fotos.map((f, i) => (i === 4 ? { ...f, estado: "subiendo", progreso: 62 } : f)) }));
       case "error-archivo":
         ejemplo();
-        cambiarF5((d) => ({ fotos: [...d.fotos, { ...archivoLista("foto-6.jpg", 14.2 * MB), estado: "error-tamano", progreso: 0 }] }));
-        return setErrores({ fotos: "La foto pesa 14,2 MB. Súbela de hasta 10 MB." });
+        cambiarF5((d) => ({ fotos: d.fotos.map((f, i) => (i === 3 ? { ...f, bytes: 14.2 * MB, estado: "error-tamano", progreso: 0 } : f)) }));
+        return setErrores({ fotos: "Foto 4: pesa 14,2 MB. Súbela de hasta 10 MB." });
       case "sin-cupo":
         ejemplo();
         return setSinCupoForzado(true);
@@ -126,10 +122,13 @@ export default function Premio() {
   // Las fotos listas cuentan en el borrador al pasar de paso (el paquete guarda la cantidad, no los archivos).
   const listas = f5.fotos.filter((f) => f.estado === "lista").length;
   const conVideo = f5.video?.estado === "lista";
+  const fotosRef = f5.fotos.flatMap((f) => (f.estado === "lista" && f.referencia ? [f.referencia] : []));
+  const videoRef = conVideo ? f5.video?.referencia : undefined;
+  const referencias = { ...(fotosRef.length ? { fotosRef } : {}), ...(videoRef ? { videoRef } : {}) };
 
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={1}>
+      <MarcoPaso paso={1} scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -143,7 +142,7 @@ export default function Premio() {
   };
   const categoriaTexto =
     f5.categoriaTexto ?? (premio.categoria ? (CATEGORIAS.find((c) => c.valor === premio.categoria)?.texto ?? premio.categoria) : null);
-  const negado = negadoForzado || (!sinPermisoDeGaleria && permiso.estado === "negado");
+  const negado = !sinPermisoDeGaleria && permiso.estado === "negado";
 
   // ---- Cupo
   const mes = mesEnPalabras(hoy);
@@ -163,19 +162,19 @@ export default function Premio() {
       return { fotos };
     });
 
-  const subir = (archivo: ArchivoLocal, tipo: "foto" | "video") => {
+  const subir = (archivo: ArchivoLocal, tipo: "foto" | "video", mime?: string | null) => {
     const enLista = { ...archivo, estado: "subiendo" as const, progreso: 0 };
     if (tipo === "foto") cambiarF5((d) => ({ fotos: [...d.fotos, enLista] }));
     else cambiarF5({ video: enLista });
-    simularSubida((progreso, fin) => {
-      const nuevo = (x: ArchivoLocal): ArchivoLocal => ({ ...x, progreso, estado: fin ? "lista" : "subiendo" });
+    subirArchivo(repo, tipo === "foto" ? "foto_premio" : "video_premio", archivo, mime, (cambio) => {
+      if (cambio.mensaje) setErrores((e) => ({ ...e, [tipo === "foto" ? "fotos" : "video"]: cambio.mensaje }));
+      const nuevo = (x: ArchivoLocal): ArchivoLocal => ({ ...x, ...cambio });
       if (tipo === "foto") cambiarF5((d) => ({ fotos: d.fotos.map((x) => (x.id === archivo.id ? nuevo(x) : x)) }));
       else cambiarF5((d) => ({ video: d.video && d.video.id === archivo.id ? nuevo(d.video) : d.video }));
     });
   };
 
   const elegirDeGaleria = async (tipo: "foto" | "video") => {
-    setHoja(null);
     const libres = LIMITES.fotosMax - leerF5().fotos.length;
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: tipo === "foto" ? ["images"] : ["videos"],
@@ -183,25 +182,37 @@ export default function Premio() {
       selectionLimit: tipo === "foto" ? Math.max(1, libres) : 1,
       quality: 1,
     });
-    if (r.canceled) return;
-    for (const asset of r.assets.slice(0, tipo === "foto" ? libres : 1)) {
+    if (!r.canceled) recibir(r.assets.slice(0, tipo === "foto" ? libres : 1), tipo);
+  };
+
+  const tomarFoto = async () => {
+    setHoja(null);
+    setVerNegado(false);
+    if ((await camara.pedir()) !== "concedido") return setErrores((e) => ({ ...e, fotos: "La cámara está desactivada. Actívala en Ajustes o elige una foto." }));
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    if (!r.canceled) recibir(r.assets, "foto");
+  };
+
+  const recibir = (assets: ImagePicker.ImagePickerAsset[], tipo: "foto" | "video") => {
+    for (const asset of assets) {
       const nombre = asset.fileName ?? asset.uri.split("/").pop() ?? (tipo === "foto" ? "foto.jpg" : "video.mp4");
       const bytes = asset.fileSize ?? 0;
       const base: ArchivoLocal = { id: nuevoIdArchivo(), nombre, bytes, uri: asset.uri, estado: "lista", progreso: 0 };
       if (tipo === "foto") {
+        const numero = leerF5().fotos.length + 1;
         const esFoto = /image\/(jpe?g|png)/i.test(asset.mimeType ?? "") || /\.(jpe?g|png)$/i.test(nombre);
         if (!esFoto) {
           cambiarF5((d) => ({ fotos: [...d.fotos, { ...base, estado: "error-formato" }] }));
-          setErrores((e) => ({ ...e, fotos: "Ese archivo no es una foto JPG o PNG." }));
+          setErrores((e) => ({ ...e, fotos: `Foto ${numero}: no es JPG ni PNG. Elige otra.` }));
           continue;
         }
         if (bytes > LIMITES.fotoMB * MB) {
           cambiarF5((d) => ({ fotos: [...d.fotos, { ...base, estado: "error-tamano" }] }));
-          setErrores((e) => ({ ...e, fotos: `La foto pesa ${formatearTamano(bytes)}. Súbela de hasta ${LIMITES.fotoMB} MB.` }));
+          setErrores((e) => ({ ...e, fotos: `Foto ${numero}: pesa ${formatearTamano(bytes)}. Súbela de hasta ${LIMITES.fotoMB} MB.` }));
           continue;
         }
         setErrores((e) => ({ ...e, fotos: undefined }));
-        subir(base, "foto");
+        subir(base, "foto", asset.mimeType);
       } else {
         const segundos = (asset.duration ?? 0) / 1000;
         if (segundos > LIMITES.videoSegundos) {
@@ -213,22 +224,27 @@ export default function Premio() {
           continue;
         }
         setErrores((e) => ({ ...e, video: undefined }));
-        subir({ ...base, duracion: segundos }, "video");
+        subir({ ...base, duracion: segundos }, "video", asset.mimeType);
       }
     }
   };
 
-  const tocarAgregar = (tipo: "foto" | "video") => {
+  /** Primero el permiso (pantalla propia y diálogo del sistema); con acceso, el selector del sistema. */
+  const pedirGaleria = async (tipo: "foto" | "video") => {
+    setHoja(null);
     setAgregando(tipo);
-    if (negado) return;
-    if (!sinPermisoDeGaleria && permiso.estado === "sin-pedir") return setPrevia(true);
-    setHoja("agregar");
+    if (sinPermisoDeGaleria || permiso.estado === "concedido") return elegirDeGaleria(tipo);
+    if (permiso.estado === "sin-pedir") return setPrevia(true);
+    // Pudo activarlo en Ajustes: en el celular se vuelve a consultar antes de decir que no.
+    if (Platform.OS !== "web" && (await permiso.pedir()) === "concedido") return elegirDeGaleria(tipo);
+    setVerNegado(true);
   };
 
   const continuarPermiso = async () => {
     const e = await permiso.pedir();
     setPrevia(false);
-    if (e === "concedido") setHoja("agregar");
+    if (e === "concedido") return elegirDeGaleria(agregando);
+    setVerNegado(true);
   };
 
   // ---- Siguiente
@@ -236,13 +252,13 @@ export default function Premio() {
     const e: Errores = {};
     if (!premio.nombre?.trim()) e.nombre = "Escribe el nombre del premio.";
     if (!premio.categoria) e.categoria = "Elige una categoría.";
-    if (!premio.descripcion?.trim()) e.descripcion = "Escribe una descripción del premio.";
+    if (!premio.descripcion?.trim()) e.descripcion = "Cuenta qué incluye el premio.";
     if (!premio.valor) e.valor = "Escribe el valor del premio.";
-    if (listas < LIMITES.fotosMin) e.fotos = `Sube al menos ${LIMITES.fotosMin} fotos del premio. Llevas ${listas}.`;
+    if (listas < LIMITES.fotosMin) e.fotos = mensajeFotos(listas);
     setErrores(e);
-    const primero = (["nombre", "categoria", "descripcion", "valor", "fotos"] as const).find((k) => e[k]);
+    const primero = (["fotos", "nombre", "categoria", "valor", "descripcion"] as const).find((k) => e[k]);
     if (primero) return irA(primero);
-    cambiar({ paso: Math.max(borrador.paso, 2), premio: { ...premio, fotos: listas, tieneVideo: conVideo } });
+    cambiar({ paso: Math.max(borrador.paso, 2), premio: { ...premio, fotos: listas, tieneVideo: conVideo, ...referencias } });
     void guardar();
     if (desde) router.back();
     else router.push("/crear-rifa/numeros");
@@ -250,83 +266,79 @@ export default function Premio() {
 
   return (
     <MarcoPaso paso={1} scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }}>
-      <Encabezado titulo="¿Qué vas a rifar?" bajada="Cuéntanos del premio. Así lo verán los compradores." />
+      <Encabezado titulo="¿Qué vas a rifar?" bajada="Así lo verán quienes te compran." />
 
       {sinCupo ? (
-        <View style={estilos.avisoCupo} accessibilityRole="alert">
-          <Icono nombre="fecha" tamano={20} />
-          <View style={{ flex: 1, gap: espacio[1] }}>
-            <Texto nivel="pie">
-              Ya creaste <Texto nivel="pie" mono>{maximo}</Texto> rifas en {mes}. Podrás crear otra desde el{" "}
-              <Texto nivel="pie" mono>{formatearFecha(proxima)}</Texto>.
+        <Tarjeta style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <CajaIcono icono="fecha" />
+          <View style={{ flex: 1 }} accessibilityRole="alert">
+            <Texto nivel="h3">
+              Ya creaste {maximo} rifas en {mes}
             </Texto>
             <Texto nivel="pie" tono="secundario">
-              Puedes dejarla lista como borrador y enviarla desde esa fecha.
+              Déjala lista como borrador y envíala desde el {formatearFecha(proxima)}.
             </Texto>
           </View>
-        </View>
-      ) : (
-        <LineaIcono icono="fecha" texto={`Al enviarla a revisión, esta rifa usa 1 de tus ${maximo} rifas de ${mes}.`} />
-      )}
+        </Tarjeta>
+      ) : null}
 
-      <Tarjeta variante="gris">
-        <View style={{ flexDirection: "row", gap: espacio[3] }}>
-          <View style={estilos.cajaIcono}>
-            <Icono nombre="premio" tamano={24} />
+      <View onLayout={registrar("fotos")} style={{ gap: espacio[2] }}>
+        <Fotos
+          fotos={f5.fotos}
+          categoria={categoriaTexto}
+          moviendo={moviendo}
+          conError={Boolean(errores.fotos) && f5.fotos.length === 0}
+          onAgregar={() => setHoja("agregar")}
+          onQuitar={(id) => {
+            quitarFoto(id);
+            setErrores((e) => ({ ...e, fotos: undefined }));
+          }}
+          onMantener={setMoviendo}
+          onTocar={(i) => {
+            if (moviendo !== null && moviendo !== i) moverFoto(moviendo, i);
+            setMoviendo(null);
+          }}
+          onMover={moverFoto}
+        />
+        {f5.fotos.length > 0 ? (
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3], marginTop: 2 }}>
+            <Texto nivel="rotulo" tono="secundario">
+              {f5.fotos.length} de {LIMITES.fotosMax} fotos · mínimo {LIMITES.fotosMin}
+            </Texto>
+            <Texto nivel="rotulo" tono="secundario" accessibilityLiveRegion="polite">
+              {moviendo === null ? "Mantén una para moverla" : "Toca el lugar donde va"}
+            </Texto>
           </View>
-          <View style={{ flex: 1, gap: espacio[2] }}>
-            <Texto nivel="cuerpoFuerte">Reglas del premio</Texto>
-            {["Nuevo, sin uso.", `Con factura a nombre de ${rifador?.nombre ?? "tu empresa"}${rifador?.nombre.endsWith(".") ? "" : "."}`, "Nada de dinero, bienes usados, armas, alcohol ni tabaco."].map((t) => (
-              <View key={t} style={{ flexDirection: "row", gap: espacio[2] }}>
-                <Texto>•</Texto>
-                <Texto style={{ flex: 1 }}>{t}</Texto>
-              </View>
-            ))}
-            <Enlace texto="Qué no se puede rifar" onPress={() => setHoja("no-rifar")} />
-          </View>
-        </View>
-      </Tarjeta>
+        ) : null}
+        {errores.fotos ? <ErrorCampo texto={errores.fotos} /> : null}
+        {f5.accesoLimitado && !negado ? (
+          <Tarjeta style={{ flexDirection: "row", alignItems: "center", paddingVertical: espacio[3], marginTop: espacio[2] }}>
+            <Icono nombre="imagen" tamano={20} color={claro.textoSecundario} />
+            <Texto nivel="pieFuerte" style={{ flex: 1 }}>
+              Clover solo ve las fotos que elegiste.
+            </Texto>
+            <View style={{ alignSelf: "center" }}>
+              <Enlace onPress={() => void elegirDeGaleria("foto")}>Elegir más</Enlace>
+            </View>
+          </Tarjeta>
+        ) : null}
+      </View>
 
       <View onLayout={registrar("nombre")}>
-        <ConContador cuenta={`${premio.nombre?.length ?? 0}/${LIMITES.nombreMax}`}>
-          <Campo
-            etiqueta="Nombre del premio"
-            value={premio.nombre ?? ""}
-            onChangeText={(t) => cambiarPremio({ nombre: t.slice(0, LIMITES.nombreMax) })}
-            maxLength={LIMITES.nombreMax}
-            ayuda="Marca, modelo y año. Sin precios ni promesas."
-            error={errores.nombre}
-          />
-        </ConContador>
+        <Campo
+          etiqueta="Nombre del premio"
+          placeholder="Marca, modelo y año"
+          value={premio.nombre ?? ""}
+          onChangeText={(t) => cambiarPremio({ nombre: t.slice(0, LIMITES.nombreMax) })}
+          maxLength={LIMITES.nombreMax}
+          ayuda="Sin precios ni promesas."
+          error={errores.nombre}
+          accesorio={<Contador cuenta={premio.nombre?.length ?? 0} maximo={LIMITES.nombreMax} />}
+        />
       </View>
 
       <View onLayout={registrar("categoria")}>
-        <CampoSeleccion etiqueta="Categoría" valor={categoriaTexto} vacio="Elige una categoría" error={errores.categoria} onPress={() => setHoja("categoria")} />
-      </View>
-
-      <View onLayout={registrar("descripcion")} style={{ gap: espacio[2] }}>
-        <ConContador cuenta={`${premio.descripcion?.length ?? 0}/${LIMITES.descripcionMax}`}>
-          <Campo
-            etiqueta="Descripción"
-            value={premio.descripcion ?? ""}
-            onChangeText={(t) => cambiarPremio({ descripcion: t.slice(0, LIMITES.descripcionMax) })}
-            maxLength={LIMITES.descripcionMax}
-            multiline
-            numberOfLines={5}
-            ayuda="Qué incluye, color, garantía y dónde se entrega."
-            error={errores.descripcion}
-          />
-        </ConContador>
-        <Boton
-          texto="Redactar con el asistente"
-          icono="asistente"
-          variante="texto"
-          style={{ alignSelf: "flex-start" }}
-          onPress={() => router.push({ pathname: "/mensajes/asistente", params: { contexto: "rifa" } })}
-        />
-        <Texto nivel="pie" tono="secundario">
-          Asistente de Clover · Inteligencia artificial
-        </Texto>
+        <CampoSeleccion etiqueta="Categoría" valor={categoriaTexto} vacio="Elige una" error={errores.categoria} onPress={() => setHoja("categoria")} />
       </View>
 
       <View onLayout={registrar("valor")}>
@@ -334,7 +346,7 @@ export default function Premio() {
           ref={campoValor}
           etiqueta="Valor del premio"
           prefijo="$"
-          mono
+          placeholder="0"
           keyboardType="number-pad"
           inputMode="numeric"
           value={premio.valor ? agruparMiles(premio.valor) : ""}
@@ -342,316 +354,297 @@ export default function Premio() {
             const n = Number(t.replace(/\D/g, ""));
             cambiarPremio({ valor: n > 0 ? n : undefined });
           }}
-          ayuda={"El valor de la factura, con IVA. Con él revisamos la regla del 40 % y calculamos la póliza."}
+          ayuda="El valor de la factura, con IVA. Con él revisamos que alcance para tu rifa."
           error={errores.valor}
         />
       </View>
 
-      <View onLayout={registrar("fotos")} style={{ gap: espacio[3] }}>
-        <View style={estilos.tituloSeccion}>
-          <Texto nivel="h3" style={{ flex: 1 }}>
-            Fotos
-          </Texto>
-          <Texto nivel="pie" tono="secundario">
-            <Texto nivel="pie" mono tono="secundario">{listas}</Texto> de <Texto nivel="pie" mono tono="secundario">{LIMITES.fotosMax}</Texto>
-          </Texto>
-        </View>
-        <Texto nivel="pie" tono="secundario">
-          Fotos reales del premio, sobre fondo limpio. Mínimo <Texto nivel="pie" mono tono="secundario">{LIMITES.fotosMin}</Texto>, máximo{" "}
-          <Texto nivel="pie" mono tono="secundario">{LIMITES.fotosMax}</Texto>. JPG o PNG de hasta <Texto nivel="pie" mono tono="secundario">10 MB</Texto> cada una.
-        </Texto>
-        {f5.accesoLimitado && !negado ? (
-          <View style={estilos.avisoGris}>
-            <Texto nivel="pie" style={{ flex: 1 }}>
-              Clover solo ve las fotos que elegiste.
-            </Texto>
-            <Enlace texto="Elegir más fotos" onPress={() => void elegirDeGaleria("foto")} />
-          </View>
-        ) : null}
-        {negado ? (
-          <View style={estilos.avisoNegado} accessibilityRole="alert">
-            <Icono nombre="imagen" tamano={24} />
-            <View style={{ flex: 1, gap: espacio[3] }}>
-              <Texto nivel="pie">Clover no tiene acceso a tus fotos. Actívalo en Ajustes para subir las imágenes del premio.</Texto>
-              <Boton texto={Platform.OS === "android" ? "Abrir configuración" : "Abrir Ajustes"} variante="secundario" onPress={() => void Linking.openSettings()} style={{ alignSelf: "flex-start" }} />
-            </View>
-          </View>
-        ) : null}
-        <RejillaFotos
-          fotos={f5.fotos}
-          inactiva={negado}
-          moviendo={moviendo}
-          onAgregar={() => tocarAgregar("foto")}
-          onQuitar={quitarFoto}
-          onMantener={(i) => setMoviendo(i)}
-          onTocar={(i) => {
-            if (moviendo !== null && moviendo !== i) moverFoto(moviendo, i);
-            setMoviendo(null);
-          }}
-          onMover={moverFoto}
+      <View onLayout={registrar("descripcion")} style={{ gap: espacio[3] }}>
+        <Campo
+          etiqueta="Descripción"
+          placeholder="Qué incluye, estado y color"
+          value={premio.descripcion ?? ""}
+          onChangeText={(t) => cambiarPremio({ descripcion: t.slice(0, LIMITES.descripcionMax) })}
+          maxLength={LIMITES.descripcionMax}
+          multiline
+          numberOfLines={4}
+          error={errores.descripcion}
         />
-        {errores.fotos ? <ErrorCampo texto={errores.fotos} /> : null}
-        <Texto nivel="pie" tono="secundario">
-          Mantén presionada una foto para moverla. La primera es la portada.
-        </Texto>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Enlace etiqueta="Redactar con el asistente de Clover, inteligencia artificial" onPress={() => router.push({ pathname: "/mensajes/asistente", params: { contexto: "rifa" } })}>
+            Redactar con el asistente
+          </Enlace>
+          <Contador cuenta={premio.descripcion?.length ?? 0} maximo={LIMITES.descripcionMax} />
+        </View>
       </View>
 
-      <View style={{ gap: espacio[3] }}>
-        <View style={estilos.tituloSeccion}>
-          <Texto nivel="h3">Video</Texto>
-          <View style={estilos.chipOpcional}>
-            <Texto nivel="pie">Opcional</Texto>
-          </View>
-        </View>
-        <Texto nivel="pie" tono="secundario">
-          Uno, vertical, de hasta <Texto nivel="pie" mono tono="secundario">{LIMITES.videoSegundos}</Texto> segundos. MP4 o MOV.
-        </Texto>
-        <TarjetaVideo
-          video={f5.video}
-          inactiva={negado}
-          onAgregar={() => tocarAgregar("video")}
-          onQuitar={() => cambiarF5({ video: null })}
-        />
+      <View style={{ gap: espacio[2] }}>
+        <TarjetaVideo video={f5.video} onAgregar={() => void pedirGaleria("video")} onQuitar={() => cambiarF5({ video: null })} />
         {errores.video ? <ErrorCampo texto={errores.video} /> : null}
-        <Texto nivel="pie" tono="secundario">
-          Este video va en la ficha de la rifa. Los videos para Descubrir se suben aparte, cuando la rifa esté en venta.
-        </Texto>
+        {f5.video ? (
+          <Texto nivel="rotulo" tono="secundario">
+            Va en la ficha de la rifa. Los videos para Descubrir se suben aparte, cuando esté en venta.
+          </Texto>
+        ) : null}
       </View>
+
+      <View style={{ gap: espacio[2] }}>
+        <Texto nivel="h3">Reglas del premio</Texto>
+        <Texto nivel="pie" tono="secundario">
+          Nuevo, sin uso y con factura a nombre de {rifador?.nombre ?? "tu empresa"}
+          {rifador?.nombre.endsWith(".") ? "" : "."}
+        </Texto>
+        <Enlace onPress={() => setHoja("no-rifar")}>Qué no se puede rifar</Enlace>
+      </View>
+
+      {sinCupo ? null : <Nota texto={`Al enviarla a revisión, usas 1 de tus ${maximo} rifas de ${mes}.`} />}
 
       <HojaOpciones
         visible={hoja === "categoria"}
         onCerrar={() => setHoja(null)}
-        titulo="Categoría del premio"
-        opciones={CATEGORIAS.map((c) => ({ valor: c.valor, texto: c.texto, clave: c.texto }))}
+        titulo="Categoría"
+        opciones={CATEGORIAS.map((c) => ({ valor: c.valor, texto: c.texto, clave: c.texto, izquierda: <Dibujo categoria={c.texto} tamano={32} /> }))}
         elegida={categoriaTexto}
         onElegir={(o) => {
           cambiarF5({ categoriaTexto: o.texto });
           cambiarPremio({ categoria: o.valor as CategoriaPremio });
           setHoja(null);
         }}
-        pie={<Enlace texto="Qué no se puede rifar" onPress={() => setHoja("no-rifar")} />}
+        pie={
+          <View style={{ paddingVertical: espacio[3] }}>
+            <Enlace onPress={() => setHoja("no-rifar")}>Qué no se puede rifar</Enlace>
+          </View>
+        }
       />
 
       <Hoja
         visible={hoja === "no-rifar"}
         onCerrar={() => setHoja(null)}
         titulo="No se puede rifar"
-        accion={<Boton texto="Entendido" variante="secundario" bloque onPress={() => setHoja(null)} />}
+        accion={
+          <View style={{ gap: espacio[4], paddingBottom: espacio[2] }}>
+            <Boton texto="Entendido" bloque onPress={() => setHoja(null)} />
+            <Enlace
+              centrado
+              onPress={() => {
+                setHoja(null);
+                router.push("/mensajes");
+              }}
+            >
+              Escribir a soporte
+            </Enlace>
+          </View>
+        }
       >
-        <View style={{ gap: espacio[3] }}>
+        <View style={{ gap: 14 }}>
           {NO_SE_PUEDE_RIFAR.map((t) => (
-            <View key={t} style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
-              <Icono nombre="bloquear" tamano={20} />
+            <View key={t} style={{ flexDirection: "row", gap: espacio[3] }}>
+              <Icono nombre="cerrar" tamano={20} color={claro.alertaTexto} />
               <Texto style={{ flex: 1 }}>{t}</Texto>
             </View>
           ))}
+          <Texto nivel="pie" tono="secundario">
+            Si tu premio no encaja en ninguna categoría, escríbenos antes de crear la rifa.
+          </Texto>
         </View>
-        <Texto nivel="pie" tono="secundario">
-          Si tu premio no encaja en ninguna categoría, escríbenos antes de crear la rifa.
-        </Texto>
-        <Enlace
-          texto="Escribir a soporte"
-          onPress={() => {
-            setHoja(null);
-            router.push("/mensajes");
-          }}
-        />
       </Hoja>
 
-      <Hoja visible={hoja === "agregar"} onCerrar={() => setHoja(null)} titulo={agregando === "foto" ? "Agregar fotos" : "Agregar video"}>
-        <Boton texto="Elegir de la galería" icono="imagen" bloque onPress={() => void elegirDeGaleria(agregando)} />
-        <Boton texto="Cancelar" variante="texto" bloque onPress={() => setHoja(null)} />
+      <Hoja visible={hoja === "agregar"} onCerrar={() => setHoja(null)} titulo="Agregar">
+        <Lista suelta>
+          <Fila icono="camara" titulo="Tomar una foto" onPress={() => void tomarFoto()} />
+          <Fila icono="imagen" titulo="Elegir de mis fotos" detalle={`JPG o PNG hasta ${LIMITES.fotoMB} MB`} onPress={() => void pedirGaleria("foto")} />
+          <Fila icono="video" titulo={f5.video ? "Cambiar el video" : "Agregar un video"} detalle={`MP4 o MOV, vertical, hasta ${LIMITES.videoSegundos} s`} onPress={() => void pedirGaleria("video")} />
+        </Lista>
       </Hoja>
 
       <PantallaPermiso
         visible={previa}
         icono="imagen"
-        titulo="Elige las fotos del premio"
-        texto="Clover necesita acceso a tus fotos para subir las imágenes y el video del premio. Solo subimos lo que elijas."
+        titulo="Elige las fotos de tu premio"
+        texto="Clover solo ve las que tú escojas. Tu celular te pedirá el permiso."
+        puntos={["Puedes dar acceso a unas pocas", "Lo cambias cuando quieras en Ajustes"]}
         onContinuar={() => void continuarPermiso()}
-        onAhoraNo={() => setPrevia(false)}
+        segundo={{ texto: "Ahora no", onPress: () => setPrevia(false) }}
+        onCerrar={() => setPrevia(false)}
       >
         {permiso.dialogo}
       </PantallaPermiso>
+      <PantallaPermiso
+        visible={verNegado}
+        icono="imagen"
+        titulo="Las fotos están desactivadas"
+        texto="Actívalas en Ajustes, Clover, Fotos. Al volver sigues donde ibas."
+        puntos={["También puedes tomar la foto aquí mismo"]}
+        segundo={{ texto: "Tomar una foto", onPress: () => void tomarFoto() }}
+        onCerrar={() => setVerNegado(false)}
+      />
       {previa ? null : permiso.dialogo}
+      {camara.dialogo}
     </MarcoPaso>
   );
 }
 
-/** Campo con contador «22/60» a la derecha de la etiqueta. */
-function ConContador({ cuenta, children }: { cuenta: string; children: ReactNode }) {
+function Contador({ cuenta, maximo }: { cuenta: number; maximo: number }) {
   return (
-    <View>
-      {children}
-      <Texto nivel="pie" mono tono="secundario" style={{ position: "absolute", right: 0, top: 0 }} accessibilityLabel={`${cuenta} caracteres`}>
-        {cuenta}
-      </Texto>
-    </View>
+    <Texto nivel="rotulo" tono="secundario" accessibilityLabel={`${cuenta} de ${maximo} caracteres`}>
+      {`${cuenta}/${maximo}`}
+    </Texto>
   );
 }
 
-/** Rejilla de 4 × 2 espacios de 82 px con portada, quitar, mover y progreso por foto. */
-function RejillaFotos({
-  fotos,
-  inactiva,
-  moviendo,
-  onAgregar,
-  onQuitar,
-  onMantener,
-  onTocar,
-  onMover,
-}: {
+function Dibujo({ categoria, tamano }: { categoria: string | null; tamano: number }) {
+  const dibujo = dibujoDe(categoria);
+  return dibujo ? <Ilustracion categoria={dibujo} tamano={tamano} /> : <Icono nombre="premio" tamano={24} color={claro.textoSecundario} />;
+}
+
+interface PropsFotos {
   fotos: ArchivoLocal[];
-  inactiva: boolean;
+  categoria: string | null;
   moviendo: number | null;
+  conError: boolean;
   onAgregar: () => void;
   onQuitar: (id: string) => void;
   onMantener: (i: number) => void;
   onTocar: (i: number) => void;
   onMover: (de: number, a: number) => void;
-}) {
-  const espacios = Array.from({ length: LIMITES.fotosMax }, (_, i) => i);
-  return (
-    <View style={estilos.rejilla}>
-      {espacios.map((i) => {
-        const f = fotos[i];
-        if (!f) {
-          const esAgregar = i === fotos.length && !inactiva;
-          return (
-            <Pressable
-              key={`v${i}`}
-              disabled={!esAgregar}
-              onPress={onAgregar}
-              accessibilityRole={esAgregar ? "button" : undefined}
-              accessibilityLabel={esAgregar ? (fotos.length === 0 ? "Agregar fotos" : "Agregar") : undefined}
-              importantForAccessibility={esAgregar ? "yes" : "no"}
-              style={[estilos.espacio, estilos.punteado, { borderColor: esAgregar ? color.neutro[400] : color.neutro[200] }]}
-            >
-              {esAgregar ? (
-                <>
-                  <Icono nombre="mas" tamano={20} />
-                  <Texto nivel="pie" centrado>
-                    {fotos.length === 0 ? "Agregar fotos" : "Agregar"}
-                  </Texto>
-                </>
-              ) : null}
-            </Pressable>
-          );
-        }
-        const subiendo = f.estado === "subiendo";
-        const conError = f.estado.startsWith("error");
-        return (
-          <Pressable
-            key={f.id}
-            onLongPress={() => onMantener(i)}
-            onPress={() => onTocar(i)}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={subiendo ? `Subiendo foto ${i + 1}, ${f.progreso} %` : `Foto ${i + 1}${i === 0 ? ", portada" : ""}${moviendo === i ? ", lista para mover" : ""}`}
-            accessibilityHint="Mantén presionada para moverla."
-            accessibilityActions={[
-              { name: "antes", label: "Mover antes" },
-              { name: "despues", label: "Mover después" },
-            ]}
-            onAccessibilityAction={(e) => onMover(i, e.nativeEvent.actionName === "antes" ? i - 1 : i + 1)}
-            style={[
-              estilos.espacio,
-              { backgroundColor: color.neutro[100] },
-              conError && { borderWidth: 2, borderColor: claro.error },
-              moviendo === i && { borderWidth: 2, borderColor: color.tinta },
-            ]}
-          >
-            {f.uri ? <Image source={{ uri: f.uri }} style={[StyleSheet.absoluteFill, estilos.imagen, subiendo && { opacity: 0.4 }]} /> : <Icono nombre="premio" tamano={24} color={color.neutro[400]} />}
-            {subiendo ? (
-              <View style={estilos.anillo}>
-                <Texto nivel="pie" mono>
-                  {f.progreso} %
-                </Texto>
-              </View>
-            ) : null}
-            {i === 0 && !subiendo && !conError ? (
-              <View style={estilos.portada}>
-                <Texto nivel="pie" tono="sobreTinta">
-                  Portada
-                </Texto>
-              </View>
-            ) : null}
-            {!subiendo ? (
-              <Pressable onPress={() => onQuitar(f.id)} accessibilityRole="button" accessibilityLabel={`Quitar foto ${i + 1}`} hitSlop={12} style={estilos.quitar}>
-                <Icono nombre="cerrar" tamano={16} />
-              </Pressable>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
 }
 
-function TarjetaVideo({ video, inactiva, onAgregar, onQuitar }: { video: ArchivoLocal | null; inactiva: boolean; onAgregar: () => void; onQuitar: () => void }) {
-  if (!video) {
+/** La portada en grande y las demás en una rejilla de cinco, con «+» al final. Vacía, el bloque Menta que las pide. */
+function Fotos({ fotos, categoria, moviendo, conError, onAgregar, onQuitar, onMantener, onTocar, onMover }: PropsFotos) {
+  const { width } = useWindowDimensions();
+  const lado = { width: Math.floor((width - margen * 2 - espacio[2] * 4) / 5) };
+  if (fotos.length === 0) {
     return (
       <Pressable
         onPress={onAgregar}
-        disabled={inactiva}
         accessibilityRole="button"
-        accessibilityLabel="Agregar video"
-        accessibilityState={{ disabled: inactiva }}
-        style={[estilos.videoVacio, estilos.punteado, { borderColor: color.neutro[400] }]}
+        accessibilityLabel="Agrega fotos de tu premio. De 3 a 8. La primera es la portada."
+        style={[estilos.vacia, conError ? { borderWidth: 2, borderColor: color.alerta } : null]}
       >
-        <Icono nombre="mas" tamano={20} />
-        <Texto nivel="pie" centrado>
-          Agregar video
+        <View style={estilos.cajaCamara}>
+          <Icono nombre="camara" tamano={32} color={color.sobreEnergia} />
+        </View>
+        <Texto nivel="h3" tono="verde" centrado style={{ marginTop: espacio[4] }}>
+          Agrega fotos de tu premio
+        </Texto>
+        <Texto nivel="pie" tono="verde" centrado>
+          De {LIMITES.fotosMin} a {LIMITES.fotosMax}. La primera es la portada.
         </Texto>
       </Pressable>
     );
   }
+  const foto = (f: ArchivoLocal, i: number) => {
+    const portada = i === 0;
+    const subiendo = f.estado === "subiendo";
+    const mala = f.estado.startsWith("error");
+    const sobre = subiendo ? `${f.progreso} %` : f.estado === "error-tamano" ? formatearTamano(f.bytes) : mala ? "No sirve" : null;
+    return (
+      <Pressable
+        key={f.id}
+        onLongPress={() => onMantener(i)}
+        onPress={() => onTocar(i)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={subiendo ? `Subiendo foto ${i + 1}, ${f.progreso} %` : `Foto ${i + 1}${portada ? ", portada" : ""}${mala ? ", no sirve" : ""}${moviendo === i ? ", lista para mover" : ""}`}
+        accessibilityHint="Mantén presionada para moverla."
+        accessibilityActions={[
+          { name: "antes", label: "Mover antes" },
+          { name: "despues", label: "Mover después" },
+        ]}
+        onAccessibilityAction={(e) => onMover(i, e.nativeEvent.actionName === "antes" ? i - 1 : i + 1)}
+        style={portada ? estilos.portada : [estilos.mini, lado]}
+      >
+        {portada && !f.uri ? (
+          <FotoPremio categoria={dibujoDe(categoria)} style={estilos.marcador} />
+        ) : f.uri ? (
+          <Image source={{ uri: f.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+        ) : (
+          <Dibujo categoria={categoria} tamano={40} />
+        )}
+        {sobre ? (
+          <>
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: color.estructura, opacity: 0.62 }]} />
+            <Texto nivel="rotulo" mono tono="sobreTinta">
+              {sobre}
+            </Texto>
+          </>
+        ) : null}
+        {mala || moviendo === i ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, portada ? esquina.tarjeta : esquina.chica, { borderWidth: 2, borderColor: mala ? color.alerta : claro.accion }]} /> : null}
+        {portada && !sobre ? <Etiqueta texto="Portada" style={estilos.etiqueta} /> : null}
+        <Pressable onPress={() => onQuitar(f.id)} accessibilityRole="button" accessibilityLabel={`Quitar foto ${i + 1}`} hitSlop={portada ? 10 : 6} style={portada ? estilos.quitarGrande : estilos.quitar}>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: color.estructura, opacity: 0.72, borderRadius: 14 }]} />
+          <View>
+            <Icono nombre="cerrar" tamano={16} color={color.lienzo} />
+          </View>
+        </Pressable>
+      </Pressable>
+    );
+  };
+  const [primera, ...resto] = fotos;
+  return (
+    <>
+      {primera ? foto(primera, 0) : null}
+      <View style={estilos.rejilla}>
+        {resto.map((f, k) => foto(f, k + 1))}
+        {fotos.length < LIMITES.fotosMax ? (
+          <Pressable onPress={onAgregar} accessibilityRole="button" accessibilityLabel="Agregar" style={[estilos.mini, lado, { backgroundColor: color.energia }]}>
+            <Icono nombre="mas" tamano={24} color={color.sobreEnergia} />
+          </Pressable>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function TarjetaVideo({ video, onAgregar, onQuitar }: { video: ArchivoLocal | null; onAgregar: () => void; onQuitar: () => void }) {
+  if (!video) {
+    return (
+      <Tarjeta onPress={onAgregar} etiqueta="Agregar un video. Opcional." style={estilos.video}>
+        <CajaIcono icono="video" />
+        <View style={{ flex: 1 }}>
+          <Texto nivel="cuerpoFuerte">Agregar un video</Texto>
+          <Texto nivel="pie" tono="secundario">
+            Opcional. Vertical, hasta {LIMITES.videoSegundos} segundos
+          </Texto>
+        </View>
+        <Icono nombre="mas" tamano={24} color={claro.textoTerciario} />
+      </Tarjeta>
+    );
+  }
   const subiendo = video.estado === "subiendo";
   return (
-    <View style={estilos.tarjetaVideo}>
-      <View style={estilos.miniatura}>
-        <Icono nombre="reproducir" tamano={20} color={color.neutro[400]} />
-      </View>
-      <View style={{ flex: 1, gap: espacio[1] }}>
-        <Texto numberOfLines={1}>{video.nombre}</Texto>
+    <Tarjeta style={estilos.video}>
+      <CajaIcono icono="video" />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Texto nivel="cuerpoFuerte" numberOfLines={1}>
+          {video.nombre}
+        </Texto>
         {subiendo ? (
-          <View style={{ gap: espacio[1] }} accessible accessibilityLabel={`Subiendo video, ${video.progreso} %`} accessibilityLiveRegion="polite">
-            <View style={estilos.barra}>
-              <View style={{ width: `${video.progreso}%`, height: "100%", backgroundColor: color.tinta }} />
-            </View>
-            <Texto nivel="pie" tono="secundario">
-              Subiendo… <Texto nivel="pie" mono tono="secundario">{video.progreso} %</Texto>
-            </Texto>
-          </View>
+          <Progreso fina valor={video.progreso} texto={`Subiendo… ${video.progreso} %`} etiqueta={`Subiendo video, ${video.progreso} %`} />
         ) : (
-          <>
-            <Texto nivel="pie" mono tono="secundario">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+            <Texto nivel="pie" tono="secundario">
               {formatearDuracion(video.duracion ?? 0)} · {formatearTamano(video.bytes)}
             </Texto>
-            <Boton texto="Cambiar" variante="texto" onPress={onAgregar} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} etiqueta="Cambiar video" />
-          </>
+            <Enlace onPress={onAgregar} etiqueta="Cambiar video">
+              Cambiar
+            </Enlace>
+          </View>
         )}
       </View>
-      {!subiendo ? <BotonIcono icono="eliminar" etiqueta="Quitar video" onPress={onQuitar} /> : null}
-    </View>
+      {subiendo ? null : <BotonIcono icono="eliminar" etiqueta="Quitar video" onPress={onQuitar} />}
+    </Tarjeta>
   );
 }
 
 const estilos = StyleSheet.create({
-  avisoCupo: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], backgroundColor: claro.superficie, borderWidth: 1, borderColor: color.tinta },
-  cajaIcono: { ...esquina.s, width: 40, height: 40, backgroundColor: color.papel, alignItems: "center", justifyContent: "center" },
-  tituloSeccion: { flexDirection: "row", alignItems: "center", gap: espacio[2] },
-  chipOpcional: { ...esquina.s, backgroundColor: claro.superficie2, paddingHorizontal: espacio[2], paddingVertical: 2 },
-  avisoGris: { ...esquina.s, flexDirection: "row", alignItems: "center", gap: espacio[2], padding: espacio[3], backgroundColor: claro.superficie, flexWrap: "wrap" },
-  avisoNegado: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], backgroundColor: claro.superficie, borderWidth: 1, borderColor: claro.linea },
-  rejilla: { flexDirection: "row", flexWrap: "wrap", gap: 8, width: 352 },
-  espacio: { ...esquina.s, width: 82, height: 82, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  punteado: { borderWidth: 1, borderStyle: "dashed", gap: 2 },
-  imagen: { width: 82, height: 82 },
-  anillo: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: color.tinta, backgroundColor: color.papel, alignItems: "center", justifyContent: "center" },
-  portada: { ...esquina.s, position: "absolute", left: 4, bottom: 4, backgroundColor: color.tinta, paddingHorizontal: 6, paddingVertical: 1 },
-  quitar: { position: "absolute", top: 4, right: 4, width: 24, height: 24, borderRadius: 12, backgroundColor: color.papel, alignItems: "center", justifyContent: "center" },
-  videoVacio: { ...esquina.s, width: 82, height: 146, alignItems: "center", justifyContent: "center" },
-  tarjetaVideo: { ...esquina.m, flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], borderWidth: 1, borderColor: claro.linea },
-  miniatura: { ...esquina.s, width: 48, height: 85, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center" },
-  barra: { height: 4, borderRadius: 2, backgroundColor: claro.linea, overflow: "hidden" },
+  vacia: { ...esquina.tarjeta, height: 236, alignItems: "center", justifyContent: "center", backgroundColor: color.energia, padding: espacio[4] },
+  cajaCamara: { ...esquina.chica, width: 64, height: 64, alignItems: "center", justifyContent: "center", backgroundColor: color.lienzo },
+  portada: { ...esquina.tarjeta, height: 236, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: claro.superficieHundida },
+  marcador: { position: "absolute", top: 0, left: 0, width: "100%", height: 236, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  etiqueta: { position: "absolute", left: espacio[3], bottom: espacio[3], backgroundColor: color.lienzo },
+  rejilla: { flexDirection: "row", flexWrap: "wrap", gap: espacio[2] },
+  mini: { ...esquina.chica, ...sombra.tarjeta, height: 78, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: color.lienzo },
+  quitarGrande: { position: "absolute", top: espacio[2], right: espacio[2], width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  quitar: { position: "absolute", top: 4, right: 4, width: 22, height: 22, alignItems: "center", justifyContent: "center" },
+  video: { flexDirection: "row", alignItems: "center", gap: 14 },
 });

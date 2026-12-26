@@ -17,6 +17,7 @@ Objeto = dict[str, Any]
 
 class CuerpoMedidas(BaseModel):
     rifa_codigo: str = Field(..., description="Rifa propia en venta (RF-…)")
+    titulo_video: str | None = Field(None, description="Opcional: hasta 80 caracteres, sin teléfonos ni enlaces")
     texto: str = Field(..., description="1 a 150 caracteres, sin teléfonos ni enlaces")
     duracion_segundos: int = Field(..., description="15 a 60 segundos")
     ancho: int = Field(..., description="Ancho en píxeles (vertical 9:16)")
@@ -75,9 +76,9 @@ def retirar(codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session =
     return videos.retirar_por_rifador(db, rifador, codigo)
 
 
-@router.get("/rifador/preguntas", summary="Preguntas de mis rifas: pendientes o respondidas (R26), por cursor")
+@router.get("/rifador/preguntas", summary="Preguntas de mis rifas: pendientes, respondidas u ocultas (R26), por cursor")
 def mis_preguntas(
-    estado: Literal["pendientes", "respondidas"] = "pendientes",
+    estado: Literal["pendientes", "respondidas", "ocultas"] = "pendientes",
     rifa: str | None = Query(None, description="Código de una de mis rifas"),
     corte: comun.Corte = Depends(comun.corte),
     rifador: Usuario = Depends(solo_rifador),
@@ -103,3 +104,10 @@ def ocultar(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     return preguntas.ocultar_por_rifador(db, rifador, codigo, cuerpo.motivo if cuerpo else None)
+
+
+@router.delete(
+    "/rifador/preguntas/{codigo}/ocultamiento", summary="Deshacer: volver a mostrar una pregunta que oculté (R26)"
+)
+def mostrar(codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> Objeto:
+    return preguntas.mostrar_por_rifador(db, rifador, codigo)

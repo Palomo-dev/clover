@@ -1,4 +1,7 @@
-"""Notificador por correo real (Resend, por su API HTTP). Archivo nuevo del piloto: no cambia `notificador.py`.
+"""Notificador por correo real (Amazon SES o Resend, por su API HTTP). No cambia `notificador.py`.
+
+Proveedor: `CLOVER_CORREO_PROVEEDOR=ses` (por defecto; en AWS, con el rol de la tarea: `correo_ses.py`) o `resend`.
+Resend no sirve para Clover en internet: su política de uso prohíbe los servicios de juegos de azar (24/12/2026).
 
 Se elige con `CLOVER_NOTIFICADOR=correo` (el núcleo lo conecta: ver infra/PEDIDOS.md, pedido N2). Con
 `simulado` (o sin la variable) todo sigue igual que hoy: buzón simulado.
@@ -17,7 +20,6 @@ Qué hace y qué no:
 
 from __future__ import annotations
 
-import html
 import json
 import random
 import re
@@ -30,7 +32,7 @@ from functools import lru_cache
 from typing import Any, Protocol
 
 import structlog
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.orm import Session
 
@@ -46,9 +48,12 @@ class ConfigCorreo(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore")
 
     notificador: str = "simulado"  # simulado | correo
+    correo_proveedor: str = Field(default="ses", pattern="^(resend|ses)$")
+    ses_region: str = ""  # p. ej. us-east-1 (solo con «ses»)
+    ses_conjunto: str = ""  # conjunto de configuración de SES: métricas de rebotes y quejas (opcional)
     resend_api_key: SecretStr = SecretStr("")
     resend_url: str = "https://api.resend.com"
-    # «Clover <hola@tu-dominio>»: el dominio debe estar verificado en Resend (registros SPF y DKIM).
+    # «Clover <hola@tu-dominio>»: el dominio debe estar verificado en el proveedor (registros SPF y DKIM).
     correo_remitente: str = ""
     correo_responder_a: str = ""
     correo_timeout_segundos: float = 10.0
@@ -63,7 +68,10 @@ class ConfigCorreo(BaseSettings):
     def faltantes(self) -> list[str]:
         """Variables que faltan para enviar correo real (nombres, nunca valores)."""
         faltan = []
-        if not self.resend_api_key.get_secret_value():
+        if self.correo_proveedor == "ses":
+            if not self.ses_region:
+                faltan.append("CLOVER_SES_REGION")
+        elif not self.resend_api_key.get_secret_value():
             faltan.append("CLOVER_RESEND_API_KEY")
         if not re.search(r"<?[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>?", self.correo_remitente or ""):
             faltan.append("CLOVER_CORREO_REMITENTE")
@@ -116,6 +124,15 @@ class ErrorEnvio(Exception):
 def _limpiar(texto: str, secreto: str) -> str:
     texto = texto.replace(secreto, "***") if secreto else texto
     return re.sub(r"re_[A-Za-z0-9_]{8,}", "re_***", texto)[:200]
+
+
+def espera_reintento(intento: int, r: Respuesta | None) -> float:
+    if r is not None and r.estado == 429:
+        try:
+            return min(float(r.cabeceras.get("retry-after", "1")), 5.0)
+        except ValueError:
+            return 1.0
+    return min(0.5 * 2 ** (intento - 1), 4.0) + random.uniform(0, 0.25)
 
 
 class ClienteResend:
@@ -185,21 +202,49 @@ class ClienteResend:
                 if not reintentable:
                     break
             if intento < self.intentos:
-                self._esperar(self._espera(intento, r))
+                self._esperar(espera_reintento(intento, r))
         assert ultimo is not None
         raise ultimo
 
-    @staticmethod
-    def _espera(intento: int, r: Respuesta | None) -> float:
-        if r is not None and r.estado == 429:
-            try:
-                return min(float(r.cabeceras.get("retry-after", "1")), 5.0)
-            except ValueError:
-                return 1.0
-        return min(0.5 * 2 ** (intento - 1), 4.0) + random.uniform(0, 0.25)
+
+class ClienteCorreo(Protocol):
+    """Lo que el notificador y la cola necesitan de un proveedor (`ClienteResend`, `ClienteSES`)."""
+
+    intentos: int
+
+    def enviar(
+        self,
+        remitente: str,
+        para: str,
+        asunto: str,
+        texto: str,
+        html_: str,
+        idempotencia: str | None = None,
+        responder_a: str | None = None,
+        etiquetas: dict[str, str] | None = None,
+    ) -> tuple[str, int]: ...
 
 
-# ---- mensaje, clasificación y forma visual mínima ---------------------------------------------------------------
+def crear_cliente(c: ConfigCorreo, intentos: int | None = None) -> ClienteCorreo:
+    """Cliente del proveedor elegido en `CLOVER_CORREO_PROVEEDOR`."""
+    intentos = intentos or c.correo_reintentos
+    if c.correo_proveedor == "ses":
+        from app.modulos.acceso.correo_ses import ClienteSES
+        from app.modulos.archivos.credenciales_aws import credenciales_de_tarea
+
+        return ClienteSES(
+            credenciales_de_tarea(),
+            c.ses_region,
+            c.ses_conjunto,
+            timeout=c.correo_timeout_segundos,
+            intentos=intentos,
+        )
+    return ClienteResend(
+        c.resend_api_key.get_secret_value(), c.resend_url, timeout=c.correo_timeout_segundos, intentos=intentos
+    )
+
+
+# ---- mensaje, clasificación y forma ------------------------------------------------------------------------------
 
 CODIGO_INGRESO = "codigo_ingreso"
 AVISO = "aviso"
@@ -229,25 +274,25 @@ class Mensaje:
 
 
 def envolver_html(asunto: str, texto: str, pie: str | None = None) -> str:
-    """Correo sobrio con la marca: sin imágenes remotas ni rastreadores; todo el texto escapado."""
-    parrafos = "".join(
-        f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>'
-        for p in texto.split("\n\n")
-        if p.strip()
-    )
-    pie = pie or "Clover · Rifas legales en Colombia. Este correo es automático; no lo respondas con datos personales."
-    return (
-        '<!doctype html><html lang="es"><head><meta charset="utf-8">'
-        f'<meta name="viewport" content="width=device-width"><title>{html.escape(asunto)}</title></head>'
-        '<body style="margin:0;background:#f5f5f2;font-family:Helvetica,Arial,sans-serif;color:#1d1d1b">'
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
-        '<table role="presentation" width="560" cellpadding="0" cellspacing="0" '
-        'style="max-width:560px;width:100%;background:#ffffff;margin:24px 0;border-radius:12px">'
-        '<tr><td style="padding:24px 28px 8px;font-size:20px;font-weight:700;color:#0f6b3a">Clover</td></tr>'
-        f'<tr><td style="padding:8px 28px 8px;font-size:15px">{parrafos}</td></tr>'
-        f'<tr><td style="padding:12px 28px 24px;font-size:12px;color:#6b6b66">{html.escape(pie)}</td></tr>'
-        "</table></td></tr></table></body></html>"
-    )
+    """La forma de todos los correos (`plantilla_correo.py`): marca 2026, nada remoto y el texto escapado."""
+    from app.modulos.acceso.plantilla_correo import componer
+
+    codigo = re.search(r"código[^.\d]{0,40}\b(\d{6})\b", texto)
+    return componer(asunto, texto, destacado=codigo.group(1) if codigo else None, pie=pie)
+
+
+# ---- direcciones que rebotan (las cuenta el módulo `avisos`) -------------------------------------------------------
+
+_bloqueos: list[Callable[[Session, str], str | None]] = []
+
+
+def registrar_bloqueos(consulta: Callable[[Session, str], str | None] | None) -> None:
+    """`consulta(db, correo)` → «rebote» (no existe: no se le escribe nada), «queja» (solo códigos) o None."""
+    _bloqueos[:] = [consulta] if consulta is not None else []
+
+
+def bloqueo_de(db: Session, correo: str) -> str | None:
+    return _bloqueos[0](db, correo) if _bloqueos else None
 
 
 # ---- política (la registra el módulo `piloto`) ---------------------------------------------------------------
@@ -293,7 +338,7 @@ def politica_actual() -> Politica | None:
 
 
 class NotificadorCorreo:
-    def __init__(self, cliente: ClienteResend, config: ConfigCorreo) -> None:
+    def __init__(self, cliente: ClienteCorreo, config: ConfigCorreo) -> None:
         self.cliente = cliente
         self.config = config
 
@@ -307,6 +352,13 @@ class NotificadorCorreo:
             log.info("correo_omitido", motivo="sin_canal_de_correo", canal=canal)
             if politica is not None:
                 politica.registrar(db, mensaje, "omitido", "sin_canal_de_correo")
+            return
+        bloqueo = bloqueo_de(db, mensaje.destino)
+        if bloqueo == "rebote" and tipo == CODIGO_INGRESO:
+            raise ErrorClover("CORREO_REBOTA", "Ese correo nos devuelve los mensajes. Revísalo o usa otro.", 422)
+        if bloqueo and tipo != CODIGO_INGRESO:
+            if politica is not None:
+                politica.registrar(db, mensaje, "omitido", f"bloqueado_{bloqueo}")
             return
         if politica is None:
             if self.config.piloto_cerrado and tipo == CODIGO_INGRESO:
@@ -354,14 +406,8 @@ class NotificadorCorreo:
 
 
 @lru_cache
-def _cliente() -> ClienteResend:
-    c = config_correo()
-    return ClienteResend(
-        c.resend_api_key.get_secret_value(),
-        c.resend_url,
-        timeout=c.correo_timeout_segundos,
-        intentos=c.correo_reintentos,
-    )
+def _cliente() -> ClienteCorreo:
+    return crear_cliente(config_correo())
 
 
 def notificador_correo() -> NotificadorCorreo:

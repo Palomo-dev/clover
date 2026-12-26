@@ -1,6 +1,7 @@
 "use client";
-import { ErrorCola } from "@/locales/operacion/estados";
 
-export default function ErrorPagina() {
-  return <ErrorCola que="los trámites" ruta="/autorizaciones" />;
+import { ErrorCola } from "@/locales/estados";
+
+export default function ErrorPantalla() {
+  return <ErrorCola titulo="Autorizaciones" que="los trámites" ruta="/autorizaciones" />;
 }

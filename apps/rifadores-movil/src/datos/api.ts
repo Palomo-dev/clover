@@ -1,47 +1,34 @@
 /**
- * Activa la implementación de API de `@clover/datos-rifadores` (la escribe la sesión web según
- * `docs/api/openapi.json`). Esta app solo la elige con `EXPO_PUBLIC_DATOS=api` y le da dónde
- * guardar el token de sesión: `localStorage` en web, memoria en el teléfono (ensayo).
- * Lo que la API aún no ofrece lo responde el propio paquete con datos de ejemplo (`operacionesEjemplo`).
+ * Activa la implementación de API de `@clover/datos-rifadores`. Esta app solo la elige con `EXPO_PUBLIC_DATOS=api` y
+ * le da dónde guardar el token de sesión: el almacén cifrado del teléfono (`token.ts`); en web, `localStorage`.
+ * Lo que la API aún no ofrece responde «no disponible» (`operacionesSinRuta`), nunca con datos de ejemplo.
  */
 import { crearRepositorioApi as crearApiDelPaquete, type RepositorioRifadores } from "@clover/datos-rifadores";
-import { Platform } from "react-native";
-import { avisarSesionReemplazada } from "./sesion";
+import { avisarSesionReemplazada, avisarSesionVencida } from "./sesion";
+import { almacenToken } from "./token";
 
-const CLAVE = "clover.rifadores.token";
-let enMemoria: string | null = null;
-
-const almacen = {
-  leer(): string | null {
-    if (Platform.OS === "web" && typeof localStorage !== "undefined") return localStorage.getItem(CLAVE);
-    return enMemoria;
-  },
-  guardar(token: string | null) {
-    if (Platform.OS === "web" && typeof localStorage !== "undefined") {
-      if (token) localStorage.setItem(CLAVE, token);
-      else localStorage.removeItem(CLAVE);
-      return;
-    }
-    enMemoria = token;
-  },
-};
+const almacen = almacenToken();
 
 export function crearRepositorioApi(baseUrl: string): RepositorioRifadores | null {
   if (typeof crearApiDelPaquete !== "function") return null;
-  // Solo en ensayo: con EXPO_PUBLIC_CORREO_ENSAYO la app entra sola leyendo el código del buzón simulado
-  // (útil en el emulador, donde el token vive en memoria y se pierde al recargar).
+  // Solo en ensayo: con EXPO_PUBLIC_CORREO_ENSAYO la app entra sola leyendo el código del buzón simulado.
   const correoEnsayo = process.env.EXPO_PUBLIC_ENTORNO !== "produccion" ? process.env.EXPO_PUBLIC_CORREO_ENSAYO : undefined;
   return crearApiDelPaquete({
     url: baseUrl,
-    token: () => almacen.leer(),
-    guardarToken: (t) => almacen.guardar(t),
-    // Sesión única (A-06): el paquete borra el token y avisa una vez; la app muestra «Abriste Clover en otro dispositivo».
+    token: almacen.token,
+    guardarToken: almacen.guardarToken,
+    // Sesión única (A-06): el paquete borra el token y avisa una vez; la app muestra «Abriste Clover en otro celular».
     alSesionReemplazada: (mensaje) => avisarSesionReemplazada(mensaje),
+    // Venció: el paquete borra el token y la app lleva a ingresar.
+    alSesionVencida: () => avisarSesionVencida(),
     ...(correoEnsayo ? { correoEnsayo } : {}),
   });
 }
 
-/** Cierra la sesión de la API (Perfil → «Cerrar sesión»). */
+/** Si este teléfono tiene una sesión guardada (o entra sola, en ensayo). No dice si todavía sirve. */
+export const haySesionGuardada = () => almacen.token() !== null || !!process.env.EXPO_PUBLIC_CORREO_ENSAYO;
+
+/** Borra la sesión de este teléfono. */
 export function olvidarSesionApi() {
-  almacen.guardar(null);
+  almacen.guardarToken(null);
 }

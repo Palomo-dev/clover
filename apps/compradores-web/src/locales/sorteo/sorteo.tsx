@@ -1,20 +1,18 @@
 'use client';
 
 /**
- * TC3 · Sorteo con número aleatorio y TC4/TC5 · Sorteo en vivo: piezas comunes.
- * - `useSorteoEnVivo`: se suscribe al sorteo (`suscribirSorteo`) y cancela al salir de la pantalla.
- * - `AnuncioSorteo`: región `aria-live` que dice los cambios de estado (número pedido, recibido, ganador, señal caída),
- *   no cada segundo.
- * - `VideoSorteo`: marcador de la transmisión (no hay video real: se dice en pantalla), con la franja legal fija.
- * - `CuentaSorteo`, `TuBoletoSorteo`, `BotonRecordar`, `RedesSorteo`, `NumeroDestacado`, `DialogoDetallesTecnicos`.
- *
- * Lenguaje simple: nadie tiene que saber qué es una cadena de bloques para entender su boleto; lo técnico va en
- * «Detalles técnicos». Los marcadores del diseño («[por definir]», «[n.º de bloque]», «[firma auditora]») van tal cual.
+ * El sorteo: antes, en vivo, resultado y su prueba (tableros SorteoAntes, SorteoVivo, SorteoCaida, SorteoResultado,
+ * SorteoSinVender, SorteoLoteria, SorteoPublico, ComoSeElige, PruebaSorteo y PruebaTecnica).
+ * - `useSorteoEnVivo` se suscribe al sorteo y cancela al salir.
+ * - `AnuncioSorteo` dice los cambios de estado a lectores de pantalla, no cada segundo.
+ * - `VideoSorteo` es la transmisión, con la franja del nivel de garantías siempre a la vista, y `Marcador`, lo que va debajo.
+ * Los estilos están en `src/estilos/sorteo.css`.
  */
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  cantidad,
   fecha,
   fechaHora,
   hora,
@@ -22,16 +20,21 @@ import {
   huellaCorta,
   huellaEnGrupos,
   miles,
+  nivelDe,
+  numeroAleatorioCorto,
   relojSorteo,
   type EscenarioSorteo,
-  type PasoTransparencia,
+  type NivelRifa,
   type RedTransmision,
   type SorteoRifa,
 } from '@clover/datos-compradores';
-import { useDemo } from '@/datos/consulta';
+import { BotonIcono, Etiqueta, TEXTO_NIVEL } from '@clover/ui-web';
+import { useConsulta, useDemo } from '@/datos/consulta';
 import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
-import { Dialogo, Icono } from '@/locales';
-import { EnlaceDato, IconoS, PasosTransparencia, enlaceAbrible } from './comun';
+import { Icono } from '@/locales';
+import { Dialogo, Tarjeta } from '@/locales/kit';
+import { Ficha, Filas, Historia, useCompartirEnlace, useRecordar, type PasoHistoria } from '@/locales/f2/comunes';
+import { EnlaceDato, enlaceAbrible } from './comun';
 
 export const ESCENARIOS: readonly EscenarioSorteo[] = ['antes', 'en_vivo', 'numero_recibido', 'senal_caida', 'resultado', 'sin_vender'];
 
@@ -73,7 +76,7 @@ export function useSorteoEnVivo(rifaId: string, simular?: EscenarioSorteo) {
 /** Lo que se anuncia cuando cambia el estado del sorteo (no cada segundo). */
 export function anuncioDe(s: SorteoRifa): string {
   if (s.tipo === 'loteria') return '';
-  if (s.transmision?.estado === 'reconectando') return s.transmision.corte?.titulo ?? 'La transmisión se cortó un momento';
+  if (s.transmision?.estado === 'reconectando') return s.transmision.corte?.titulo ?? 'La señal se cortó un momento';
   switch (s.momento) {
     case 'antes':
       return '';
@@ -113,77 +116,138 @@ function useReloj(cadaMs: number): Date | null {
   return ahora;
 }
 
-const dos = (n: number) => n.toString().padStart(2, '0');
+/** El nivel de garantías sale de la rifa. Si no se puede leer, el que menos promete. */
+export function useNivelSorteo(rifaId: string | undefined): NivelRifa {
+  const consulta = useConsulta(
+    async (repo) => {
+      if (!rifaId) return null;
+      try {
+        return nivelDe((await repo.rifa(rifaId)).rifa);
+      } catch {
+        return null;
+      }
+    },
+    [rifaId],
+  );
+  return (consulta.estado === 'listo' ? consulta.datos : null) ?? 'verificada';
+}
 
-/** TC4a · «Empieza en»: días, horas y minutos. Es un temporizador: el lector lee la etiqueta al llegar, no cada cambio. */
+/** Mis boletos de esta rifa, por número, para abrir cada uno. */
+export function useBoletosPorNumero(sorteo: SorteoRifa): Record<string, string> {
+  const { comprador } = useSesion();
+  const con = Boolean(comprador) && sorteo.tusBoletos.length > 0;
+  const consulta = useConsulta(
+    async (repo) => {
+      if (!con) return {};
+      try {
+        const mios = await repo.boletos();
+        return Object.fromEntries(mios.filter((b) => b.rifa.id === sorteo.rifa.id).map((b) => [b.boleto.numero, b.boleto.id]));
+      } catch {
+        return {};
+      }
+    },
+    [sorteo.rifa.id, con],
+  );
+  return consulta.estado === 'listo' ? consulta.datos : {};
+}
+
+/** El bloque que va debajo del video: qué es, un detalle y el número en grande. */
+export function Marcador({
+  tono,
+  titulo,
+  detalle,
+  children,
+  grande,
+}: {
+  tono: 'trebol' | 'pino' | 'negro' | 'menta';
+  titulo: ReactNode;
+  detalle?: ReactNode;
+  children: ReactNode;
+  grande?: boolean;
+}) {
+  return (
+    <section className={`cw-marcador cw-marcador--${tono}${grande ? ' cw-marcador--grande' : ''}`}>
+      <div className="cw-marcador__texto">
+        <h2>{titulo}</h2>
+        {detalle && <p>{detalle}</p>}
+      </div>
+      <div className="cw-marcador__valor">{children}</div>
+    </section>
+  );
+}
+
+/** Los puntos mientras llega el número: tantos como cifras. */
+export function PuntosNumero({ cifras }: { cifras: number }) {
+  return (
+    <span className="cw-marcador__puntos">
+      <span className="cl-oculto">Todavía no llega</span>
+      {Array.from({ length: cifras }, (_, i) => (
+        <i key={i} aria-hidden="true" />
+      ))}
+    </span>
+  );
+}
+
+/** «Empieza en»: días, horas y minutos. El lector de pantalla lee la etiqueta al llegar, no cada cambio. */
 export function CuentaSorteo({ horaSorteo }: { horaSorteo: string }) {
   const ahora = useReloj(30_000);
   const r = ahora ? relojSorteo(ahora, horaSorteo) : null;
+  const partes = r ? [...(r.dias ? [[r.dias, 'd']] : []), ...(r.dias || r.horas ? [[r.horas, 'h']] : []), [r.minutos, 'min']] : [['··', 'min']];
   return (
-    <div className="s-cuenta" role="timer" aria-label={r ? r.etiqueta : 'Calculando cuánto falta'}>
-      <div>
-        <b aria-hidden="true">{r ? dos(r.dias) : '··'}</b>
-        <span aria-hidden="true">días</span>
-      </div>
-      <div>
-        <b aria-hidden="true">{r ? dos(r.horas) : '··'}</b>
-        <span aria-hidden="true">horas</span>
-      </div>
-      <div>
-        <b aria-hidden="true">{r ? dos(r.minutos) : '··'}</b>
-        <span aria-hidden="true">minutos</span>
-      </div>
+    <div className="cw-cuenta" role="timer" aria-label={r ? r.etiqueta : 'Calculando cuánto falta'}>
+      {partes.map(([v, u]) => (
+        <span key={u} aria-hidden="true">
+          {v}
+          <small>{u}</small>
+        </span>
+      ))}
     </div>
   );
 }
 
-/** «Jueves 05/02/2027 · 20:00, hora de Colombia». */
-export function diaSemana(iso: string): string {
-  const dia = new Intl.DateTimeFormat('es-CO', { weekday: 'long', timeZone: 'America/Bogota' }).format(new Date(iso));
-  return dia.charAt(0).toUpperCase() + dia.slice(1);
-}
+const CUANTOS = ['', 'Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez'];
 
-/** El boleto de quien mira (TC4a, TC4b): «00427 · Tu boleto participa». */
-export function TuBoletoSorteo({ numeros, children }: { numeros: string[]; children: ReactNode }) {
-  if (!numeros.length) return null;
+/** «Tus boletos»: los números de quien mira, y cada uno abre su boleto. Sin sesión invita a ingresar. */
+export function TusBoletos({ sorteo, className }: { sorteo: SorteoRifa; className?: string }) {
+  const { comprador } = useSesion();
+  const ids = useBoletosPorNumero(sorteo);
+  const ruta = usePathname();
+  const params = useSearchParams();
+  const n = sorteo.tusBoletos.length;
+  if (!n) {
+    if (comprador) return null;
+    const volver = `${ruta}${params.toString() ? `?${params.toString()}` : ''}`;
+    return (
+      <p className="cw-apoyo cw-sorteo__ingresa">
+        ¿Tienes un boleto? <Link href={`/ingresar?volver=${encodeURIComponent(volver)}`}>Ingresa</Link> para verlo aquí.
+      </p>
+    );
+  }
+  const termino = sorteo.momento === 'resultado';
+  const ganador = sorteo.resultado?.vendido ? sorteo.resultado.numero : null;
   return (
-    <div className="cw-s-tu-boleto">
-      <div className="cw-s-tu-boleto__numeros">
-        {numeros.map((n) => (
-          <span key={n} className="cl-numero is-mio" aria-label={`Tu boleto ${n}`}>
-            {n}
-          </span>
-        ))}
+    <Tarjeta className={['cw-sorteo__tuyos', className ?? ''].filter(Boolean).join(' ')}>
+      <h2>{n === 1 ? 'Tu boleto' : 'Tus boletos'}</h2>
+      <p className="cw-apoyo">
+        {CUANTOS[n] ?? miles(n)} {termino ? (n === 1 ? 'jugó' : 'jugaron') : 'en juego'}
+      </p>
+      <div className="cw-sorteo__fichas">
+        {sorteo.tusBoletos.map((num) => {
+          const id = ids[num];
+          return <Ficha key={num} numero={num} tono={!termino ? 'tuyo' : num === ganador ? 'ganador' : 'no'} {...(id ? { href: `/boletos/${encodeURIComponent(id)}` } : {})} />;
+        })}
       </div>
-      <div>{children}</div>
-    </div>
+    </Tarjeta>
   );
 }
 
-/**
- * «Avisarme 15 minutos antes» (TC4a) o «Avisarme antes del sorteo» (TC3a): activa el recordatorio. Sin sesión lleva
- * a ingresar y vuelve aquí.
- */
-export function BotonRecordar({
-  sorteo,
-  texto,
-  className,
-  alCambiar,
-}: {
-  sorteo: SorteoRifa;
-  texto: string;
-  className: string;
-  alCambiar?: (activo: boolean) => void;
-}) {
+/** Prende el aviso de esta rifa. Sin sesión lleva a ingresar y vuelve aquí. */
+export function BotonRecordar({ sorteo, texto, encendido: textoEncendido, className }: { sorteo: SorteoRifa; texto: string; encendido?: string; className: string }) {
   const { comprador } = useSesion();
   const ruta = usePathname();
   const params = useSearchParams();
-  const [activo, setActivo] = useState<boolean | null>(null);
-  const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState(false);
-  const encendido = activo ?? sorteo.recordatorio?.activo ?? false;
-  const minutos = sorteo.recordatorio?.minutosAntes ?? 15;
-  if (sorteo.momento !== 'antes') return null;
+  const { encendido, ocupado, alternar, avisaEn = sorteo.recordatorio?.avisaEn } = useRecordar(sorteo.rifa.id, sorteo.recordatorio?.activo ?? false);
+  const [error, setError] = useState<string | null>(null);
   if (!comprador) {
     const volver = `${ruta}${params.toString() ? `?${params.toString()}` : ''}`;
     return (
@@ -193,27 +257,23 @@ export function BotonRecordar({
       </Link>
     );
   }
-  const cambiar = async () => {
-    setOcupado(true);
-    setError(false);
-    try {
-      const r = await obtenerRepositorio().recordarSorteo(sorteo.rifa.id, !encendido);
-      setActivo(r.activo);
-      alCambiar?.(r.activo);
-    } catch {
-      setError(true);
-    } finally {
-      setOcupado(false);
-    }
-  };
   return (
-    <div className="cw-s-recordar">
-      <button type="button" className={className} aria-pressed={encendido} disabled={ocupado} onClick={() => void cambiar()}>
+    <div className="cw-recordar">
+      <button
+        type="button"
+        className={className}
+        aria-pressed={encendido}
+        disabled={ocupado}
+        onClick={() => {
+          setError(null);
+          void alternar().then((r) => setError(typeof r === 'string' ? r : null));
+        }}
+      >
         <Icono nombre={encendido ? 'check' : 'notificaciones'} />
-        {encendido ? `Te avisamos ${minutos} minutos antes` : texto}
+        {encendido ? (textoEncendido ?? (avisaEn ? `Te avisamos el ${fecha(avisaEn)}` : 'Te lo recordamos')) : texto}
       </button>
-      <p className="cl-pie cl-texto-2" role="status">
-        {error ? 'No pudimos guardar el aviso. Intenta de nuevo.' : encendido ? 'Toca de nuevo para quitar el aviso.' : ''}
+      <p className="cw-apoyo" role="status">
+        {error ?? (encendido ? 'Toca de nuevo para quitar el aviso.' : '')}
       </p>
     </div>
   );
@@ -221,133 +281,53 @@ export function BotonRecordar({
 
 const NOMBRE_RED: Record<RedTransmision, string> = { youtube: 'YouTube', facebook: 'Facebook' };
 
-/** «Dónde verlo»: la página del sorteo y las redes con la misma señal (TC4a, TC4d, TC5a). */
-export function RedesSorteo({
-  sorteo,
-  conPagina,
-  alAviso,
-  extra,
-}: {
-  sorteo: SorteoRifa;
-  conPagina?: boolean;
-  alAviso: (texto: string) => void;
-  extra?: ReactNode;
-}) {
+/** Las redes con la misma señal y, si se pide, la página pública del sorteo. */
+export function RedesSorteo({ sorteo, conPagina, alAviso, className }: { sorteo: SorteoRifa; conPagina?: boolean; alAviso: (texto: string) => void; className?: string }) {
   const redes = sorteo.transmision?.redes ?? [];
   const codigo = sorteo.rifa.codigo ?? sorteo.rifa.id;
   return (
-    <div className="s-redes">
-      {conPagina && (
-        <Link className="s-red" href={`/sorteos/${encodeURIComponent(codigo)}`}>
-          <Icono nombre="enlace" />
-          Página del sorteo
-        </Link>
-      )}
+    <div className={['cw-redes', className ?? ''].filter(Boolean).join(' ')}>
       {redes.map((r) => (
-        <EnlaceDato key={r.red} url={r.enlace} className="s-red" alEnsayo={alAviso} siempre>
-          <Icono nombre="reproducir" />
+        <EnlaceDato key={r.red} url={r.enlace} className="cl-chip" alNoDisponible={alAviso} siempre>
           {r.nombre || NOMBRE_RED[r.red]}
         </EnlaceDato>
       ))}
-      {extra}
+      {conPagina && (
+        <Link className="cl-chip" href={`/sorteos/${encodeURIComponent(codigo)}`}>
+          Página del sorteo
+        </Link>
+      )}
     </div>
   );
 }
 
-/** Franja legal fija del video (§2.2 f): no se oculta nunca. */
-function FranjaVideo({ sorteo, conNombre }: { sorteo: SorteoRifa; conNombre?: boolean }) {
+/** «También en»: dónde más se ve la misma señal. */
+export function TambienEn({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (texto: string) => void }) {
+  const corte = sorteo.transmision?.estado === 'reconectando';
   return (
-    <div className="s-video__franja">
-      <span>{conNombre ? `${sorteo.rifa.nombre} · ${sorteo.rifa.autorizacion}` : sorteo.rifa.autorizacion}</span>
-      <span>{sorteo.avisoLegal}</span>
-    </div>
+    <Tarjeta className="cw-sorteo__redes">
+      <h2>{corte ? 'Míralo mientras tanto en' : 'También en'}</h2>
+      <p className="cw-apoyo">La misma señal, al mismo tiempo.</p>
+      <RedesSorteo sorteo={sorteo} conPagina alAviso={alAviso} />
+    </Tarjeta>
   );
 }
 
 /**
- * Marcador de la transmisión (TC4a portada, TC4b en vivo, TC4d reconectando, TC5a número recibido). No hay video
- * real: lo dice debajo. `publica` usa la franja y los números grandes de la página pública.
+ * La transmisión. Todavía no hay señal de video conectada: la caja muestra en qué va el sorteo. La franja con el nivel
+ * de garantías y la edad no se oculta nunca. `publica` muestra el número en grande apenas llega.
  */
-export function VideoSorteo({ sorteo, publica, controles }: { sorteo: SorteoRifa; publica?: boolean; controles?: boolean }) {
+export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: SorteoRifa; nivel: NivelRifa; publica?: boolean; alAviso: (texto: string) => void }) {
   const t = sorteo.transmision;
   const caja = useRef<HTMLDivElement>(null);
   const [silencio, setSilencio] = useState(false);
   if (!t) return null;
-  const numero = sorteo.numeroAleatorio;
+  const programada = t.estado === 'programada';
   const reconectando = t.estado === 'reconectando';
   const enVivo = t.estado === 'en_vivo';
-  const ganador = sorteo.resultado;
-
-  let arriba: ReactNode;
-  let centro: ReactNode;
-  let etiqueta: string;
-  if (t.estado === 'programada') {
-    etiqueta = 'Portada de la transmisión';
-    arriba = <span className="s-vivo s-vivo--apagado">Aún no empieza</span>;
-    centro = (
-      <>
-        <span className="s-video__rotulo">{t.portada.etiqueta}</span>
-        <span className="cl-h3 cw-s-blanco">{t.portada.titulo}</span>
-        <span className="c2-meta cw-s-blanco-2">{t.portada.descripcion}</span>
-      </>
-    );
-  } else if (reconectando) {
-    etiqueta = 'Transmisión en vivo del sorteo, reconectando';
-    arriba = <span className="s-vivo s-vivo--apagado">Reconectando</span>;
-    centro = (
-      <>
-        <Icono nombre="historial" tam={32} className="cl-giro" />
-        <span className="cl-cuerpo cw-s-blanco">{t.aviso ?? 'Pasando a la señal alterna'}</span>
-      </>
-    );
-  } else if (enVivo || (t.estado === 'finalizada' && publica)) {
-    etiqueta = enVivo ? 'Transmisión en vivo del sorteo' : 'Grabación del sorteo';
-    arriba = (
-      <>
-        {enVivo ? <span className="s-vivo">En vivo</span> : <span className="s-vivo s-vivo--apagado">Finalizado</span>}
-        {t.conectados !== undefined && enVivo && (
-          <span className="s-conectados">
-            <Icono nombre="usuarios" />
-            {miles(t.conectados)}
-            {publica ? ' conectados' : <span className="cl-oculto"> personas conectadas</span>}
-          </span>
-        )}
-      </>
-    );
-    centro = ganador ? (
-      <>
-        <span className="s-video__rotulo">{ganador.vendido ? 'Número ganador' : 'Número sorteado'}</span>
-        <span className={`s-numero-grande cw-s-blanco${publica ? ' cw-s-numero-publico' : ''}`}>{ganador.numero}</span>
-        <span className="c2-meta cw-s-blanco-2">
-          {ganador.vendido ? `Boleto vendido · ${fecha(ganador.numeroAleatorio.recibidoEn)}` : 'Boleto sin vender · se reprograma'}
-        </span>
-      </>
-    ) : numero ? (
-      <>
-        <span className="s-video__rotulo">Número recibido · {horaConSegundos(numero.recibidoEn)}</span>
-        <span className={`s-numero-grande cw-s-blanco${publica ? ' cw-s-numero-publico' : ''}`}>{numero.ultimasCifras}</span>
-        <span className="c2-meta cw-s-blanco-2">
-          Últimas {numero.cifras} cifras del número aleatorio
-          {numero.fuente.transaccion ? ` · transacción ${huellaCorta(numero.fuente.transaccion)}` : ''}
-        </span>
-      </>
-    ) : (
-      <>
-        <span className="s-video__rotulo">Esperando el número</span>
-        <span className="s-numero-medio cw-s-blanco" aria-hidden="true">
-          · · · · ·
-        </span>
-        <span className="c2-meta cw-s-blanco-2">
-          {numero === undefined && sorteo.pasos.find((p) => p.titulo === 'Número pedido')?.en
-            ? `Solicitud enviada ${horaConSegundos(sorteo.pasos.find((p) => p.titulo === 'Número pedido')?.en ?? sorteo.horaAutorizada)}`
-            : 'Solicitud enviada'}
-          {sorteo.confirmaciones ? ` · ${sorteo.confirmaciones.recibidas} de ${sorteo.confirmaciones.pedidas} confirmaciones` : ''}
-        </span>
-      </>
-    );
-  } else {
-    return null;
-  }
+  const numero = sorteo.numeroAleatorio;
+  const conectados = t.conectados !== undefined ? `${miles(t.conectados)} personas conectadas` : '';
+  const duracion = t.grabacion ? Math.round(t.grabacion.duracionSegundos / 60) : 0;
 
   const pantallaCompleta = () => {
     const el = caja.current;
@@ -356,180 +336,235 @@ export function VideoSorteo({ sorteo, publica, controles }: { sorteo: SorteoRifa
     else void el.requestFullscreen?.();
   };
 
+  const nombre = programada ? 'Transmisión del sorteo: aún no empieza' : reconectando ? 'Transmisión del sorteo, reconectando' : enVivo ? 'Transmisión del sorteo, en vivo' : 'Grabación del sorteo';
   return (
-    <div className="cw-s-video-zona">
-      <div ref={caja} className={`s-video cw-s-video${publica ? ' cw-s-video--publica' : ''}`} role="img" aria-label={etiqueta}>
-        <div className="s-video__arriba">{arriba}</div>
-        <div className="s-video__centro">{centro}</div>
-        <FranjaVideo sorteo={sorteo} conNombre={publica} />
-      </div>
-      {controles && (enVivo || reconectando) && (
-        <div className="s-fila-entre cw-s-controles">
-          <div className="cl-fila" style={{ gap: 8 }}>
-            <button type="button" className="cl-btn-icono" aria-label={silencio ? 'Activar el sonido' : 'Silenciar'} aria-pressed={silencio} onClick={() => setSilencio(!silencio)}>
-              <Icono nombre={silencio ? 'silencio' : 'volumen'} />
-            </button>
-            <button type="button" className="cl-btn-icono" aria-label="Pantalla completa" onClick={pantallaCompleta}>
-              <Icono nombre="arriba" />
-            </button>
-          </div>
-          <span className="c2-meta">{t.senal === 'alterna' ? 'Señal alterna' : 'Señal principal'}</span>
+    <div ref={caja} className={`cw-video${!programada && !reconectando && !enVivo ? ' cw-video--corto' : ''}`} role="group" aria-label={`${nombre}${t.senal === 'alterna' ? ', señal alterna' : ''}`}>
+      {!programada && (
+        <div className="cw-video__estado">
+          {enVivo ? <Etiqueta tono="ganador">En vivo</Etiqueta> : reconectando ? <span className="cw-video__cortado"><Icono nombre="sin-red" tam={16} />Reconectando</span> : <Etiqueta tono="activa">Terminó</Etiqueta>}
         </div>
       )}
-      {sorteo.ensayo && <p className="cl-pie cl-texto-2 cw-s-nota-video">Transmisión de ensayo: el video es un marcador, no hay señal real.</p>}
+      {!programada && (
+        <div className="cw-video__controles">
+          <BotonIcono icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar el sonido' : 'Silenciar'} variante="sobre-video" presionado={silencio} onClick={() => setSilencio(!silencio)} />
+          <button type="button" className="cl-btn-icono cl-vidrio cl-vidrio--oscuro cl-vidrio--circulo" aria-label="Pantalla completa" onClick={pantallaCompleta}>
+            <svg className="cl-icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+            </svg>
+          </button>
+        </div>
+      )}
+      <div className="cw-video__centro">
+        {programada ? (
+          <>
+            <p className="cw-video__titulo">Aún no empieza</p>
+            <p>{fechaHora(sorteo.horaAutorizada)}, hora de Colombia</p>
+          </>
+        ) : reconectando ? (
+          <>
+            <p className="cw-video__titulo">La señal se cortó un momento</p>
+            <p>{t.senal === 'alterna' ? 'El sorteo sigue. Pasamos a la señal alterna.' : 'El sorteo sigue'}</p>
+          </>
+        ) : enVivo && publica && numero ? (
+          <>
+            <p>Número recibido · {horaConSegundos(numero.recibidoEn)}</p>
+            <p className="cw-video__numero">{numero.ultimasCifras}</p>
+            <p>{conectados}</p>
+          </>
+        ) : enVivo ? (
+          <>
+            <p className="cw-video__titulo">{numero ? 'Llegó el número' : 'Esperando el número'}</p>
+            <p>{conectados}</p>
+          </>
+        ) : (
+          <EnlaceDato url={t.grabacion?.enlace} className="cl-btn cl-btn--secundario" alNoDisponible={alAviso}>
+            <Icono nombre="reproducir" />
+            Ver la grabación
+            {duracion > 0 && <span className="cl-oculto">, {cantidad(duracion, 'minuto')}</span>}
+          </EnlaceDato>
+        )}
+      </div>
+      <p className="cw-video__franja">
+        {TEXTO_NIVEL[nivel]}
+        {nivel === 'cinco' && sorteo.rifa.autorizacion ? ` · ${sorteo.rifa.autorizacion}` : ''} · {sorteo.avisoLegal}
+      </p>
     </div>
   );
 }
 
-/** Pasos del sorteo con la línea de apoyo de la mesa: hora con segundos y detalle, o el texto si va pendiente. */
-export function PasosSorteo({ sorteo, conFecha, etiqueta }: { sorteo: SorteoRifa; conFecha?: boolean; etiqueta?: string }) {
-  const linea = (p: PasoTransparencia) => {
-    if (p.estado === 'hecho') {
-      // La lista sellada lleva su fecha y hora (TC3b) o solo el detalle (TC4b: «71.904 boletos · huella …»); los pasos
-      // del número, la hora con segundos (el número se pide a las 20:00:00 en punto).
-      const lista = p.titulo.startsWith('Lista');
-      const cuando = !p.en ? '' : lista ? (conFecha ? fechaHora(p.en) : '') : conFecha ? `${fecha(p.en)} · ${horaConSegundos(p.en)}` : horaConSegundos(p.en);
-      const partes = [cuando, p.detalle];
-      const texto = partes.filter(Boolean).join(' · ');
-      return texto ? { texto, tipo: 'fecha' as const } : null;
-    }
-    return p.detalle ? { texto: p.detalle, tipo: 'texto' as const } : null;
-  };
-  return <PasosTransparencia pasos={sorteo.pasos} linea={linea} etiqueta={etiqueta} />;
-}
-
-/** Número grande en el recuadro gris (TC3b, TC4c, TC4e). */
-export function NumeroDestacado({ rotulo, numero, children }: { rotulo: string; numero: string; children?: ReactNode }) {
+/** Lo que va debajo del video mientras el sorteo va: la cuenta, la espera o el número. */
+export function MarcadorEnVivo({ sorteo }: { sorteo: SorteoRifa }) {
+  const vendidos = sorteo.listaSellada?.vendidos ?? sorteo.rifa.vendidos;
+  if (sorteo.momento === 'antes') {
+    return (
+      <Marcador
+        tono="pino"
+        titulo="Empieza en"
+        detalle={`Cierre de ventas: ${fechaHora(sorteo.rifa.cierreVentas)}${vendidos !== undefined ? ` · ${miles(vendidos)} de ${miles(sorteo.rifa.cantidadBoletos)} vendidos` : ''}`}
+      >
+        <CuentaSorteo horaSorteo={sorteo.horaAutorizada} />
+      </Marcador>
+    );
+  }
+  const n = sorteo.numeroAleatorio;
+  if (n) {
+    return (
+      <Marcador tono="negro" titulo={`Verificando el boleto ${n.ultimasCifras}`} detalle="Miramos si se vendió. Lo comprueba el sistema.">
+        {n.ultimasCifras}
+      </Marcador>
+    );
+  }
+  const pedido = sorteo.pasos.find((p) => p.titulo.startsWith('Número pedido'))?.en;
+  const c = sorteo.confirmaciones;
   return (
-    <div className="s-gris cw-s-destacado">
-      <span className="cl-rotulo">{rotulo}</span>
-      <span className="s-numero-grande">{numero}</span>
-      {children}
-    </div>
+    <Marcador
+      tono="negro"
+      titulo="Número al azar"
+      detalle={
+        sorteo.transmision?.estado === 'reconectando'
+          ? 'El número llega aquí aunque falle el video'
+          : [pedido ? `Pedido a las ${horaConSegundos(pedido)}` : 'Ya lo pedimos', c ? `${c.recibidas} de ${c.pedidas} confirmaciones` : ''].filter(Boolean).join(' · ')
+      }
+    >
+      <PuntosNumero cifras={sorteo.rifa.cifras} />
+    </Marcador>
   );
 }
 
-/** El número al azar con las cifras que cuentan resaltadas (TC3b). */
-export function NumeroAzar({ valor, cifras }: { valor: string; cifras: number }) {
-  const inicio = valor.slice(0, -cifras);
-  const fin = valor.slice(-cifras);
+const TITULOS_PASO = ['Se cierra la lista de boletos', 'Se pide el número al azar', 'Llega el número', 'Las últimas cifras dan el ganador'] as const;
+const ESPERA_PASO = ['', '', 'Unos 90 segundos después', 'Al instante'] as const;
+
+/** Los pasos del sorteo con las palabras de siempre; el estado y las horas salen del repositorio. */
+export function PasosSorteo({ sorteo, etiqueta = 'Los pasos del sorteo' }: { sorteo: SorteoRifa; etiqueta?: string }) {
+  const ahora = useReloj(30_000);
+  const cuatro = sorteo.tipo === 'numero_aleatorio' && sorteo.pasos.length === TITULOS_PASO.length;
+  const vendidos = sorteo.listaSellada?.vendidos;
+  const pasos: PasoHistoria[] = sorteo.pasos.map((p, i) => {
+    // Un cierre que todavía no llega no puede salir como hecho.
+    const falta = p.estado === 'hecho' && p.en !== undefined && ahora !== null && sorteo.momento === 'antes' && Date.parse(p.en) > ahora.getTime();
+    const estado = falta ? 'pendiente' : p.estado === 'en_curso' ? 'actual' : p.estado;
+    if (!cuatro) return { titulo: p.titulo, texto: [p.en ? fechaHora(p.en) : '', p.detalle].filter(Boolean).join(' · '), estado };
+    const cuando = i === 0 ? (p.en ? fechaHora(p.en) : '') : p.en ? (estado === 'hecho' ? horaConSegundos(p.en) : hora(p.en)) : '';
+    const detalle = i === 0 && estado === 'hecho' && vendidos ? `${miles(vendidos)} boletos` : i === 3 && estado !== 'pendiente' ? (p.detalle ?? '') : '';
+    return { titulo: TITULOS_PASO[i], texto: [cuando, detalle].filter(Boolean).join(' · ') || ESPERA_PASO[i], estado };
+  });
+  return <Historia pasos={pasos} etiqueta={etiqueta} />;
+}
+
+/** El número al azar con las cifras que cuentan resaltadas. `completo` lo escribe entero, sin recortar. */
+export function NumeroAzar({ valor, cifras, completo }: { valor: string; cifras: number; completo?: boolean }) {
+  const corto = numeroAleatorioCorto(valor, cifras, 6);
   return (
-    <p className="s-huella cw-s-azar">
-      {inicio}
-      <b className="cw-s-resalte">{fin}</b>
+    <p className={completo ? 'cw-azar cw-azar--completo' : 'cw-azar'}>
+      {completo ? valor.slice(0, -cifras) : corto.inicio}
+      <b>{corto.ultimas}</b>
     </p>
   );
 }
 
-/**
- * TC3c · Detalles técnicos (hoja en celular, diálogo en escritorio): para quien quiera revisar la cadena de bloques
- * por su cuenta. Antes de que llegue el número solo hay la huella de la lista sellada.
- */
-export function DialogoDetallesTecnicos({
-  abierto,
-  alCerrar,
-  sorteo,
-  alAviso,
-}: {
-  abierto: boolean;
-  alCerrar: () => void;
-  sorteo: SorteoRifa;
-  alAviso: (texto: string) => void;
-}) {
+/** Descarga los datos de la prueba en un archivo, para guardarlos o revisarlos con otra herramienta. */
+export function descargarPrueba(s: SorteoRifa) {
+  const n = s.resultado?.numeroAleatorio ?? s.numeroAleatorio;
+  const d = s.detallesTecnicos;
+  const datos = {
+    rifa: { codigo: s.rifa.codigo ?? s.rifa.id, nombre: s.rifa.nombre, rifador: s.rifa.rifador },
+    sorteo: s.horaAutorizada,
+    intento: s.intento,
+    resultado: s.resultado ? { numero: s.resultado.numero, vendido: s.resultado.vendido } : null,
+    numeroAlAzar: n ? { valor: n.valor, cifrasQueCuentan: n.cifras, solicitadoEn: n.solicitadoEn, recibidoEn: n.recibidoEn, ...n.fuente } : null,
+    listaSellada: s.listaSellada ?? null,
+    detallesTecnicos: d ? { contrato: d.contrato, solicitud: d.solicitud, respuesta: d.respuesta, bloque: d.bloque, confirmacionesPedidas: d.confirmacionesPedidas } : null,
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `prueba-sorteo-${s.rifa.codigo ?? s.rifa.id}.json`;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Detalles técnicos: para quien quiera revisar el registro público por su cuenta. */
+export function DialogoDetallesTecnicos({ abierto, alCerrar, sorteo, alAviso }: { abierto: boolean; alCerrar: () => void; sorteo: SorteoRifa; alAviso: (texto: string) => void }) {
   const d = sorteo.detallesTecnicos;
   const huellaLista = d?.huellaLista ?? sorteo.listaSellada?.huella;
+  const enlaces = d?.enlaces ?? [{ texto: 'Lista de vendidos (números, sin nombres)', url: sorteo.listaSellada?.enlace }];
+  const lista = enlaces[0];
   return (
-    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo="Detalles técnicos" className="cw-s-hoja">
-      <div className="cw-s-prueba">
-        <p className="cl-pie cl-texto-2">Para quien quiera revisar la cadena de bloques por su cuenta.</p>
+    <Dialogo
+      abierto={abierto}
+      alCerrar={alCerrar}
+      titulo="Detalles técnicos"
+      className="cw-dialogo--600 cw-pie-apilado"
+      pie={
+        <>
+          {enlaces.slice(1).map((e) => (
+            <EnlaceDato key={e.texto} url={e.url} className="cl-btn cl-btn--secundario" alNoDisponible={alAviso} siempre>
+              <Icono nombre="documento" />
+              Código del contrato
+            </EnlaceDato>
+          ))}
+          {lista && (
+            <EnlaceDato url={lista.url} className="cl-btn" descarga={enlaceAbrible(lista.url)} alNoDisponible={alAviso} siempre>
+              <Icono nombre="descargar" />
+              Lista de vendidos, sin nombres
+            </EnlaceDato>
+          )}
+        </>
+      }
+    >
+      <div className="cw-tecnicos">
+        <p className="cw-apoyo">Para quien quiera revisar el registro público por su cuenta.</p>
         {d ? (
-          <dl className="c2-datos">
-            <div>
-              <dt>Contrato</dt>
-              <dd className="cl-dato" title={d.contrato}>
-                {huellaCorta(d.contrato)}
-              </dd>
-            </div>
-            <div>
-              <dt>Solicitud</dt>
-              <dd className="cl-dato" title={d.solicitud}>
-                {huellaCorta(d.solicitud)}
-              </dd>
-            </div>
-            <div>
-              <dt>Respuesta</dt>
-              <dd className="cl-dato" title={d.respuesta}>
-                {huellaCorta(d.respuesta)}
-              </dd>
-            </div>
-            <div>
-              <dt>Bloque</dt>
-              <dd className="cl-dato">{d.bloque}</dd>
-            </div>
-            <div>
-              <dt>Confirmaciones pedidas</dt>
-              <dd className="cl-dato">{d.confirmacionesPedidas}</dd>
-            </div>
-          </dl>
+          <Filas
+            datos={[
+              ['Contrato', <span key="c" title={d.contrato}>{huellaCorta(d.contrato)}</span>],
+              ['Solicitud', <span key="s" title={d.solicitud}>{huellaCorta(d.solicitud)}</span>],
+              ['Respuesta', <span key="r" title={d.respuesta}>{huellaCorta(d.respuesta)}</span>],
+              ['Bloque', d.bloque],
+              ['Confirmaciones pedidas', d.confirmacionesPedidas],
+              ['Revisó el contrato', [d.auditoria.firma, d.auditoria.fecha].filter(Boolean).join(' · ')],
+            ]}
+          />
         ) : (
-          <p className="cl-cuerpo">
+          <p className="cw-tecnicos__antes">
             El contrato, la solicitud y la respuesta se publican aquí cuando llegue el número, el {fecha(sorteo.horaAutorizada)} a las {hora(sorteo.horaAutorizada)}.
           </p>
         )}
         {huellaLista && (
-          <div className="s-pila-2">
-            <span className="cl-rotulo">Huella de la lista de vendidos</span>
-            <p className="s-huella">{huellaEnGrupos(huellaLista)}</p>
-          </div>
+          <>
+            <h3>Huella de la lista de vendidos</h3>
+            <p className="cw-huella-2026">
+            <span>{huellaEnGrupos(huellaLista)}</span>
+          </p>
+          </>
         )}
         {d && (
-          <ol className="cl-pasos">
-            {d.pasos.map((p, i) => (
-              <li key={p.titulo} className="cl-paso is-pendiente">
-                <span className="cl-paso__marca" aria-hidden="true">
-                  {i + 1}
-                </span>
+          <ol className="cw-numerados">
+            {d.pasos.map((p) => (
+              <li key={p.titulo}>
                 <div>
-                  <p className="cl-paso__titulo">{p.titulo}</p>
-                  <p className="cl-paso__texto">{p.detalle}</p>
+                  <b>{p.titulo}</b>
+                  <p>{p.detalle}</p>
                 </div>
               </li>
             ))}
           </ol>
         )}
-        <div className="cl-grupo-botones cl-grupo-botones--apilado">
-          {(d?.enlaces ?? [{ texto: 'Lista de vendidos (números, sin nombres)', url: sorteo.listaSellada?.enlace }]).map((e, i) => (
-            <EnlaceDato key={e.texto} url={e.url} className="cl-btn cl-btn--secundario cl-btn--bloque" descarga={i === 0 && enlaceAbrible(e.url)} alEnsayo={alAviso} siempre>
-              {i === 0 ? <Icono nombre="descargar" /> : <IconoS nombre="contrato" />}
-              {e.texto}
-            </EnlaceDato>
-          ))}
-        </div>
       </div>
     </Dialogo>
   );
 }
 
-/** Comparte el enlace de la página pública del sorteo (o lo copia, si el navegador no comparte). */
-export function useCompartirSorteo(sorteo: SorteoRifa | null, alAviso: (texto: string) => void) {
-  return async () => {
-    if (!sorteo) return;
-    const codigo = sorteo.rifa.codigo ?? sorteo.rifa.id;
-    const url = `${window.location.origin}/sorteos/${encodeURIComponent(codigo)}`;
-    const texto = `Sorteo de la ${sorteo.rifa.nombre}: ${fechaHora(sorteo.horaAutorizada)}.`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `Sorteo de la ${sorteo.rifa.nombre}`, text: texto, url });
-      } catch {
-        /* la persona cerró el menú */
-      }
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      alAviso('Enlace copiado.');
-    } catch {
-      alAviso(url);
-    }
-  };
+/** Comparte la página pública del sorteo: el menú del teléfono o el diálogo con el enlace. */
+export function useCompartirSorteo(sorteo: SorteoRifa | null) {
+  const nombre = sorteo?.rifa.nombre ?? '';
+  const cuando = sorteo ? fechaHora(sorteo.horaAutorizada) : '';
+  return useCompartirEnlace({
+    titulo: 'Compartir el sorteo',
+    nombre,
+    apoyo: cuando,
+    ...(sorteo?.resultado ? { numero: sorteo.resultado.numero } : {}),
+    ruta: `/sorteos/${encodeURIComponent(sorteo?.rifa.codigo ?? sorteo?.rifa.id ?? '')}`,
+    texto: `Sorteo · ${nombre}: ${cuando}.`,
+  });
 }

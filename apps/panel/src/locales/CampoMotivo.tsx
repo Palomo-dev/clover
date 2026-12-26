@@ -7,16 +7,28 @@ import type { OpcionMotivo } from "@/datos/tipos/comun";
 import { MAXIMO_DETALLE, MINIMO_DETALLE } from "@/reglas/motivo";
 import { Icono } from "./Icono";
 
+/** «Motivo (obligatorio)»: lo que va entre paréntesis sale en gris. */
+export function Rotulo({ texto }: { texto: string }) {
+  const [, antes = texto, nota] = /^(.*?)\s*(\([^)]*\))$/.exec(texto) ?? [];
+  return nota ? (
+    <>
+      {antes} <span className="pn-rotulo-nota">{nota}</span>
+    </>
+  ) : (
+    <>{texto}</>
+  );
+}
+
 export function CampoMotivo({
   id,
   opciones,
-  etiquetaLista = "Motivo",
-  etiquetaDetalle = "Explica el motivo (obligatorio)",
+  etiquetaLista = "Motivo (obligatorio)",
+  etiquetaDetalle = "Explícalo (obligatorio)",
   ayuda = "Queda en la bitácora.",
   valorCodigo,
   valorDetalle,
   error,
-  filas = 4,
+  filas = 3,
   minimo = MINIMO_DETALLE,
   detalleOpcional = false,
 }: {
@@ -39,7 +51,7 @@ export function CampoMotivo({
     <>
       <div className={`cl-campo${error && !valorCodigo ? " is-error" : ""}`}>
         <label className="cl-campo__etiqueta" htmlFor={`${id}-lista`}>
-          {etiquetaLista}
+          <Rotulo texto={etiquetaLista} />
         </label>
         <span className="cl-entrada">
           <select id={`${id}-lista`} name="motivo_codigo" defaultValue={valorCodigo ?? ""} required aria-describedby={error ? idError : undefined}>
@@ -52,12 +64,12 @@ export function CampoMotivo({
               </option>
             ))}
           </select>
-          <Icono nombre="abajo" />
+          <Icono nombre="abajo" tam={16} />
         </span>
       </div>
       <div className={`cl-campo${error ? " is-error" : ""}`}>
         <label className="cl-campo__etiqueta" htmlFor={`${id}-detalle`}>
-          {etiquetaDetalle}
+          <Rotulo texto={etiquetaDetalle} />
         </label>
         <span className="cl-entrada">
           <textarea

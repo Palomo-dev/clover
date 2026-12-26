@@ -4,6 +4,7 @@
  */
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { olvidarSesionApi } from "@/datos/api";
 import { alReemplazarSesion } from "@/datos/sesion";
 import { useApp } from "@/estado/app";
@@ -28,18 +29,20 @@ export function AvisoSesion() {
     router.replace("/alta/bienvenida");
   };
 
+  const escribirASoporte = () => {
+    setMensaje(null);
+    router.push("/cuenta/historial?segmento=soporte");
+  };
+
   return (
-    <Hoja
-      visible={mensaje !== null}
-      onCerrar={ingresar}
-      titulo="Abriste Clover en otro dispositivo"
-      sinCerrar
-      accion={<Boton texto="Ingresar de nuevo" bloque onPress={ingresar} />}
-    >
-      <Texto accessibilityLiveRegion="assertive">{mensaje}</Texto>
-      <Texto nivel="pie" tono="secundario">
-        Por seguridad, tu cuenta solo puede estar abierta en un dispositivo a la vez.
-      </Texto>
+    <Hoja visible={mensaje !== null} onCerrar={ingresar} titulo="Abriste Clover en otro celular">
+      <View style={{ gap: 10 }}>
+        <Texto accessibilityLiveRegion="assertive" style={{ paddingBottom: 10 }}>
+          Por seguridad, tu cuenta solo puede estar abierta en un celular a la vez.
+        </Texto>
+        <Boton texto="Ingresar de nuevo" variante="compra" bloque onPress={ingresar} />
+        <Boton texto="No fui yo" variante="secundario" bloque onPress={escribirASoporte} />
+      </View>
     </Hoja>
   );
 }

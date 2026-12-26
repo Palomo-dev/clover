@@ -1,58 +1,113 @@
 /**
- * Raíz de la pestaña Perfil (sin código): encabezado con nombre, insignia de verificado y
- * «Ver mi perfil público»; filas en el orden de `diseno/rifa/COMUN.md` («Navegación»).
+ * Raíz de la pestaña Perfil (sin código): quién eres en Clover, «Ver mi perfil público» y todo lo demás en tres
+ * grupos: tu perfil, la atención a quienes te compran y tu cuenta.
  */
-import { router, type Href } from "expo-router";
-import { View } from "react-native";
-import { configuracion, useCarga } from "@/datos/repositorio";
-import { useApp } from "@/estado/app";
-import { Avatar, Boton, ErrorCarga, Fila, Lista, Pantalla, Texto, type NombreIcono } from "@/locales";
-import { claro, espacio } from "@/tema";
-import { Esqueleto } from "@/flujos/f7/comun";
-import { paraAvatar } from "@/flujos/f7/perfil";
 import { InsigniaVerificado } from "@clover/ui-movil";
+import { formatearCantidad } from "@clover/datos-rifadores";
+import { router, type Href } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
+import { useCarga } from "@/datos/repositorio";
+import { useApp } from "@/estado/app";
+import { Avatar, Boton, Dialogo, ErrorCarga, Esqueleto, Fila, Grupo, LineaResponsable, Pantalla, Seccion, Texto, type NombreIcono } from "@/locales";
+import { espacio } from "@/tema";
+import { paraAvatar } from "@/flujos/f7/perfil";
 
-const FILAS: { titulo: string; icono: NombreIcono; ruta: Href }[] = [
-  { titulo: "Perfil público", icono: "perfil", ruta: "/cuenta/perfil-publico" },
-  { titulo: "Mis videos", icono: "video", ruta: "/videos" },
-  { titulo: "Historial y cuenta", icono: "historial", ruta: "/cuenta/historial" },
-  { titulo: "Datos bancarios", icono: "banco", ruta: "/cuenta/datos-bancarios" },
-  { titulo: "Grupos", icono: "usuarios", ruta: "/cuenta/grupos" },
-  { titulo: "Respuestas automáticas", icono: "automatica", ruta: "/cuenta/respuestas-automaticas" },
-  { titulo: "Notificaciones", icono: "notificaciones", ruta: "/cuenta/notificaciones" },
-];
+interface FilaPerfil {
+  titulo: string;
+  detalle?: string;
+  icono: NombreIcono;
+  ruta: string;
+}
+
+const plural = (n: number, uno: string, varios: string) => `${formatearCantidad(n)} ${n === 1 ? uno : varios}`;
 
 export default function Perfil() {
   const { setAltaHecha } = useApp();
+  const [saliendo, setSaliendo] = useState(false);
   const rifador = useCarga((r) => r.obtenerRifador());
+  // Los detalles de las filas son de apoyo: si fallan, la fila sale sin ellos.
+  const cuentas = useCarga(async (r) => {
+    const [videos, grupos] = await Promise.all([r.listarVideos().catch(() => null), r.listarGrupos().catch(() => null)]);
+    return { videos, grupos };
+  });
 
   const cerrarSesion = () => {
+    setSaliendo(false);
     setAltaHecha(false);
     router.replace("/alta/bienvenida");
   };
 
+  if (rifador.estado === "error") {
+    return (
+      <Pantalla cabecera={{ titulo: "Perfil", grande: true }}>
+        <ErrorCarga titulo="No pudimos cargar tu perfil" onReintentar={rifador.reintentar} />
+      </Pantalla>
+    );
+  }
+
+  const datos = rifador.estado === "listo" ? rifador.datos : null;
+  const { videos, grupos } = cuentas.estado === "listo" ? cuentas.datos : { videos: null, grupos: null };
+  const enRevision = videos?.filter((v) => v.estado === "En revisión").length ?? 0;
+  const cuenta = datos?.cuentaBancaria;
+
+  const secciones: { titulo: string; filas: FilaPerfil[] }[] = [
+    {
+      titulo: "Tu perfil",
+      filas: [
+        { titulo: "Perfil público", detalle: "Foto, nombre y descripción", icono: "perfil", ruta: "/cuenta/perfil-publico" },
+        {
+          titulo: "Mis videos",
+          detalle: videos ? [plural(videos.length, "video", "videos"), enRevision ? `${formatearCantidad(enRevision)} en revisión` : ""].filter(Boolean).join(" · ") : undefined,
+          icono: "video",
+          ruta: "/videos",
+        },
+      ],
+    },
+    {
+      titulo: "Atención",
+      filas: [
+        { titulo: "Respuestas automáticas", detalle: "Lo que Clover contesta por ti", icono: "automatica", ruta: "/cuenta/respuestas-automaticas" },
+        { titulo: "Grupos", detalle: grupos ? plural(grupos.length, "grupo", "grupos") : undefined, icono: "usuarios", ruta: "/cuenta/grupos" },
+      ],
+    },
+    {
+      titulo: "Tu cuenta",
+      filas: [
+        { titulo: "Historial y documentos", detalle: datos ? plural(datos.rifasRealizadas, "rifa realizada", "rifas realizadas") : undefined, icono: "historial", ruta: "/cuenta/historial" },
+        { titulo: "Datos bancarios", detalle: cuenta ? `${cuenta.banco} · termina en ${cuenta.terminaEn}` : undefined, icono: "banco", ruta: "/cuenta/datos-bancarios" },
+        { titulo: "Notificaciones", icono: "notificaciones", ruta: "/cuenta/notificaciones" },
+        { titulo: "Soporte", icono: "info", ruta: "/cuenta/historial?segmento=soporte" },
+      ],
+    },
+  ];
+
   return (
-    <Pantalla cabecera={{ titulo: "Perfil", atras: false }} conPestanas>
-      {rifador.estado === "error" ? <ErrorCarga mensaje="No pudimos cargar tu perfil." onReintentar={rifador.reintentar} /> : null}
-      {rifador.estado === "cargando" ? (
-        <View style={{ flexDirection: "row", gap: espacio[4], alignItems: "center" }}>
-          <Esqueleto ancho={64} alto={64} />
-          <View style={{ flex: 1, gap: espacio[2] }}>
-            <Esqueleto ancho="70%" alto={20} />
-            <Esqueleto ancho="40%" alto={12} />
-          </View>
-        </View>
-      ) : null}
-      {rifador.estado === "listo" ? (
-        <View style={{ gap: espacio[3] }}>
+    <Pantalla
+      cabecera={{ titulo: "Perfil", grande: true }}
+      contenidoStyle={{ gap: 28 }}
+      encima={
+        <Dialogo
+          visible={saliendo}
+          titulo="¿Cerrar sesión?"
+          texto="Tus rifas siguen en venta. Vuelves a entrar con tu correo."
+          confirmar={{ texto: "Cerrar sesión", peligro: true, onPress: cerrarSesion }}
+          cancelar={{ texto: "Seguir aquí", onPress: () => setSaliendo(false) }}
+        />
+      }
+    >
+      <View style={{ gap: 18 }}>
+        {datos ? (
           <View style={{ flexDirection: "row", gap: espacio[4], alignItems: "center" }}>
-            <Avatar nombre={paraAvatar(rifador.datos.nombre)} tamano={64} />
-            <View style={{ flex: 1, gap: espacio[1] }}>
-              <Texto nivel="h3">{rifador.datos.nombre}</Texto>
-              {rifador.datos.verificado ? (
-                <View style={{ flexDirection: "row", gap: espacio[1], alignItems: "center" }}>
-                  <InsigniaVerificado tamano={20} decorativo />
-                  <Texto nivel="pie">Rifador verificado</Texto>
+            <Avatar nombre={paraAvatar(datos.nombre)} tamano={72} />
+            <View style={{ flex: 1 }}>
+              <Texto nivel="h2">{datos.nombre}</Texto>
+              {datos.verificado ? (
+                <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+                  <InsigniaVerificado tamano={16} decorativo />
+                  <Texto nivel="pieFuerte" tono="verde">
+                    Rifador verificado
+                  </Texto>
                 </View>
               ) : (
                 <Texto nivel="pie" tono="secundario">
@@ -60,30 +115,36 @@ export default function Perfil() {
                 </Texto>
               )}
               <Texto nivel="pie" tono="secundario">
-                {rifador.datos.ciudad}
+                {datos.ciudad} · En Clover desde {datos.enCloverDesde.split("-").reverse().join("/")}
               </Texto>
             </View>
           </View>
-          <Boton
-            texto="Ver mi perfil público"
-            variante="secundario"
-            icono="ojo"
-            onPress={() => router.push({ pathname: "/cuenta/perfil-publico", params: { variante: "completa" } })}
-            bloque
-          />
-        </View>
-      ) : null}
+        ) : (
+          <View accessible accessibilityLabel="Cargando tu perfil" style={{ flexDirection: "row", gap: espacio[4], alignItems: "center" }}>
+            <Esqueleto ancho={72} alto={72} />
+            <View style={{ flex: 1, gap: espacio[2] }}>
+              <Esqueleto ancho="80%" alto={20} />
+              <Esqueleto ancho="50%" alto={12} />
+            </View>
+          </View>
+        )}
+        <Boton texto="Ver mi perfil público" variante="secundario" onPress={() => router.push({ pathname: "/cuenta/perfil-publico", params: { variante: "completa" } })} bloque />
+      </View>
 
-      <Lista>
-        {FILAS.map((f) => (
-          <Fila key={f.titulo} titulo={f.titulo} icono={f.icono} onPress={() => router.push(f.ruta)} />
-        ))}
-        <Fila titulo="Cerrar sesión" icono="salir" onPress={cerrarSesion} chevron={false} />
-        {configuracion.ensayo ? <Fila titulo="Recorrido de pantallas" detalle="Solo en ensayo" icono="tablero" onPress={() => router.push("/recorrido" as Href)} /> : null}
-      </Lista>
-      <Texto nivel="pie" tono="secundario" style={{ color: claro.texto2 }}>
-        Clover Rifadores · Juega con responsabilidad · +18 · Aplican condiciones
-      </Texto>
+      {secciones.map((s) => (
+        <Seccion key={s.titulo} titulo={s.titulo}>
+          <Grupo>
+            {s.filas.map((f) => (
+              <Fila key={f.titulo} titulo={f.titulo} detalle={f.detalle} icono={f.icono} onPress={() => router.push(f.ruta as Href)} />
+            ))}
+          </Grupo>
+        </Seccion>
+      ))}
+
+      <View style={{ gap: espacio[5] }}>
+        <Boton texto="Cerrar sesión" variante="secundario" bloque onPress={() => setSaliendo(true)} />
+        <LineaResponsable />
+      </View>
     </Pantalla>
   );
 }

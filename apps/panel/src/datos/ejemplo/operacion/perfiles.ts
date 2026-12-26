@@ -207,6 +207,7 @@ export function filaPerfil(p: Perfil): FilaPerfil {
     id: p.id, nombre: p.nombre, tipo: p.tipo, ...(p.empresa ? { empresa: p.empresa } : {}), riesgo: p.riesgo,
     recibido: p.recibido, vence: sumarHoras(p.recibido, VENCE_HORAS), estado: p.estado, motivoCola: p.motivoCola,
     ...(p.responsable ? { responsable: p.responsable } : {}),
+    ...(p.decision ? { decidido: p.decision.cuando } : {}),
   };
 }
 
@@ -398,13 +399,13 @@ export function crearPerfiles(ctx: Contexto, est: EstadoOperacion): MetodosPerfi
       return exito(filaPerfil(p), "Perfil rechazado. Queda en la bitácora.");
     },
 
-    async verDocumento(token, id) {
+    async verDocumento(token, id, para) {
       const s = ctx.exigir(token, "perfiles.ver");
       if (!s.ok) return s;
       const p = est.perfiles.get(id);
       if (!p) return falla("no_encontrado", "No encontramos ese perfil.");
       ctx.registrar({
-        actor: { tipo: "persona", clave: s.sesion.persona.clave }, accion: "Vio el documento completo", pantalla: "A3", usuario: id,
+        actor: { tipo: "persona", clave: s.sesion.persona.clave }, accion: para ? `Vio el documento completo · ${para}` : "Vio el documento completo", pantalla: "A3", usuario: id,
       });
       const conPuntos = p.documento.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
       return exito({ documento: `C.C. ${conPuntos}` }, "Queda en la bitácora que viste el documento.");

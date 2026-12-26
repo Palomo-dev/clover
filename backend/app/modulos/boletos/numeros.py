@@ -6,6 +6,7 @@
     cerrar_reservas_activas(db, rifa_id, motivo) -> int  # al cerrar ventas: toda reserva activa → vencida
     ventas(db, rifa_ids, desde=None) -> dict[rifa_id, (boletos, recaudo)]
     formato_numero(n, cantidad_boletos=None) -> «0427», «05427» (ceros según el tamaño, mínimo 4)
+    codigo_publico(codigo) -> «CLV-0427-7KQ2»: así lo ve cualquier persona, también en modo de prueba
 
 Ninguna de estas funciones hace commit, salvo `liberar_reservas_vencidas` cuando se llama como trabajo.
 """
@@ -45,6 +46,14 @@ def inicializar_numeros(db: Session, rifa) -> None:  # type: ignore[no-untyped-d
         ),
         {"r": rifa.id, "n": rifa.cantidad_boletos},
     )
+
+
+# Marca interna de los códigos que nacen fuera de producción. Vive en la base; no sale en nada que vea una persona.
+PREFIJO_ENSAYO = "ENSAYO-"
+
+
+def codigo_publico(codigo: str) -> str:
+    return codigo.removeprefix(PREFIJO_ENSAYO)
 
 
 @dataclass(frozen=True)
@@ -126,8 +135,10 @@ def conteos(db: Session, rifa_id: uuid.UUID, cantidad_boletos: int, vencer: bool
     )
 
 
-def ventas(db: Session, rifa_ids: list[uuid.UUID], desde: datetime | None = None) -> dict[uuid.UUID, tuple[int, int]]:
-    """Boletos no anulados y recaudo por rifa (opcionalmente desde un instante: «ventas de hoy»)."""
+def ventas(
+    db: Session, rifa_ids: list[uuid.UUID], desde: datetime | None = None, hasta: datetime | None = None
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """Boletos no anulados y recaudo por rifa (opcionalmente entre dos instantes: «ventas de hoy»)."""
     if not rifa_ids:
         return {}
     q = (
@@ -137,4 +148,6 @@ def ventas(db: Session, rifa_ids: list[uuid.UUID], desde: datetime | None = None
     )
     if desde is not None:
         q = q.where(Boleto.emitido_en >= desde)
+    if hasta is not None:
+        q = q.where(Boleto.emitido_en <= hasta)
     return {rid: (int(n), int(total)) for rid, n, total in db.execute(q)}

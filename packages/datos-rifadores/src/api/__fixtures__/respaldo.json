@@ -1,0 +1,36 @@
+{
+ "nombre": "Respaldo de entrega Clover",
+ "codigo": "RC-00189",
+ "rifa_codigo": "RF-00189",
+ "estado": "pendiente",
+ "estado_texto": "Falta tu firma",
+ "cumple": null,
+ "aviso": "No es un seguro ni una póliza: es un compromiso de Clover S.A.S.",
+ "costo_texto": "Incluido en la comisión",
+ "cubre_hasta": 900000,
+ "dias_entrega": 30,
+ "vence_entrega": null,
+ "compromiso": {
+  "texto": "Motos del Valle S.A.S. se obliga a entregar Casco integral de la rifa RF-00189 en máximo 30 días después del sorteo. Si no lo hace, autoriza a Clover S.A.S. a comprarlo, hasta $ 900.000, con la plata de las ventas y a cobrarle la diferencia, si la hay.",
+  "version": "2026-12",
+  "huella": null,
+  "firmante": null,
+  "metodo": null,
+  "firmado_en": null
+ },
+ "tope": {
+  "valor": 50000000,
+  "aprobado": null,
+  "superado": false,
+  "texto": null,
+  "pedido_en": null
+ },
+ "poliza": null,
+ "enlace": null,
+ "casos": [],
+ "acciones": {
+  "firmar": true,
+  "hablar_con_clover": false,
+  "subir_poliza": true
+ }
+}

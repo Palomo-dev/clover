@@ -26,13 +26,15 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, proveedores, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.idiomas import nombre_en_espanol
 from app.modulos.acceso import servicio
 from app.modulos.acceso.modelos import Canal, DispositivoPush, Rol, Sesion, Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoReserva, Reserva
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.internacional import servicio as internacional
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 # Preferencias de notificación (C16). «resultados» va siempre activa: «Siempre te avisamos si ganas o no.»
@@ -41,8 +43,16 @@ PREFERENCIAS_BASE: dict[str, bool] = {
     "resultados": True,
     "novedades_rifas": False,  # rifas nuevas según tus intereses
     "mensajes": True,
+    "premios": True,  # premios y entregas
+    "seguidos": False,  # rifas nuevas de quienes sigo
+    "correo": False,  # recibir también por correo las rifas nuevas
+    # Quien rifa. Los avisos de seguridad y de pagos no tienen preferencia: siempre llegan.
+    "preguntas": True,
+    "revisiones": True,
+    "sorteo_entrega": True,
+    "resumen_ventas": False,  # cada día a las 20:00
 }
-PREFERENCIAS_FIJAS = ("resultados",)
+PREFERENCIAS_FIJAS = ("resultados", "premios")
 MAX_INTERESES = 20
 
 # Estados de la rifa en los que un boleto «ganador» todavía tiene un premio por entregar.
@@ -68,13 +78,22 @@ def _tiene_boletos(db: Session, usuario: Usuario) -> bool:
     return db.scalar(select(Boleto.id).where(Boleto.titular_id == usuario.id).limit(1)) is not None
 
 
+def celular_por_confirmar(db: Session, usuario: Usuario) -> str | None:
+    """El celular que escribió en su registro, mientras no lo confirme con un código. No sirve para ingresar."""
+    from app.modulos.jugadores.modelos import DatosJugador
+
+    escrito = db.scalar(select(DatosJugador.celular).where(DatosJugador.usuario_id == usuario.id))
+    return escrito if escrito != usuario.celular_confirmado else None
+
+
 def cuenta(db: Session, usuario: Usuario) -> dict[str, Any]:
     nominativo = _tiene_boletos(db, usuario)
     return {
         "id": str(usuario.id),
         "codigo": usuario.codigo,
         "correo": usuario.correo,
-        "celular": usuario.celular,
+        "celular": usuario.celular_confirmado,
+        "celular_por_confirmar": celular_por_confirmar(db, usuario),
         "alias": usuario.alias,
         "nombres": usuario.nombres,
         "apellidos": usuario.apellidos,
@@ -95,6 +114,8 @@ def cuenta(db: Session, usuario: Usuario) -> dict[str, Any]:
             else None
         ),
         "creado_en": usuario.creado_en,
+        "idioma": usuario.idioma,
+        "pais": usuario.pais,
     }
 
 
@@ -133,7 +154,7 @@ def normalizar_intereses(db: Session, valores: list[str]) -> list[str]:
     salida: list[str] = []
     desconocidos = []
     for v in valores:
-        clave = por_clave.get(str(v).strip().lower())
+        clave = por_clave.get(nombre_en_espanol(str(v).strip()).lower())
         if clave is None:
             desconocidos.append(v)
         elif clave not in salida:
@@ -182,8 +203,19 @@ def actualizar(db: Session, usuario: Usuario, cambios: dict[str, Any]) -> dict[s
         if intereses != list(usuario.intereses or []):
             usuario.intereses = intereses
             cambiados.append("intereses")
+    if "idioma" in cambios:
+        idioma = internacional.idioma_valido(cambios["idioma"])
+        if idioma != usuario.idioma:
+            usuario.idioma = idioma
+            cambiados.append("idioma")
+    if cambios.get("pais") is not None:
+        pais = internacional.activo(db, cambios["pais"]).codigo
+        if pais != usuario.pais:
+            usuario.pais = pais
+            cambiados.append("pais")
     if cambiados:
         auditoria.registrar(db, "usuario.cuenta_actualizada", "usuario", usuario.id, usuario, {"campos": cambiados})
+        eventos.publicar(db, "usuario.cuenta_actualizada", {"usuario_id": str(usuario.id), "campos": cambiados})
         db.commit()
         db.refresh(usuario)
     return cuenta(db, usuario)
@@ -193,7 +225,8 @@ def actualizar(db: Session, usuario: Usuario, cambios: dict[str, Any]) -> dict[s
 
 
 def _destino_libre(db: Session, usuario: Usuario, canal: str, destino: str) -> None:
-    actual = usuario.correo if canal == Canal.CORREO else usuario.celular
+    # Un celular sin confirmar no cuenta como suyo: pedir el código es confirmarlo.
+    actual = usuario.correo if canal == Canal.CORREO else usuario.celular_confirmado
     if actual == destino:
         dato = "correo" if canal == Canal.CORREO else "celular"
         raise ErrorClover("MISMO_DESTINO", f"Ese ya es tu {dato}. Escribe uno nuevo.", 422)
@@ -217,12 +250,27 @@ def confirmar_cambio_contacto(db: Session, usuario: Usuario, canal: str, destino
     destino = servicio.normalizar_destino(canal, destino)
     _destino_libre(db, usuario, canal, destino)
     servicio.verificar_codigo(db, destino, codigo)  # mismo código y mismos intentos que el ingreso (C5)
+    anterior = usuario.correo if canal == Canal.CORREO else usuario.celular_confirmado
     if canal == Canal.CORREO:
         usuario.correo = destino
     else:
+        servicio.liberar_celular(db, destino, usuario.id)
         usuario.celular = destino
+    servicio.contacto_confirmado(usuario, canal, cambiado=True)
     auditoria.registrar(db, "usuario.contacto_cambiado", "usuario", usuario.id, usuario, {"canal": canal})
     try:
+        db.flush()
+        # Al correo o celular de antes: si no fue la persona, ahí se entera.
+        dato = "correo" if canal == Canal.CORREO else "celular"
+        proveedores.obtener("avisos").avisar(
+            db,
+            usuario.id,
+            "seguridad",
+            f"Cambiaste el {dato} de tu cuenta",
+            "Si no lo hiciste tú, escríbenos ya.",
+            correo_a=anterior,
+            enlace=("cuenta", {}),
+        )
         db.commit()
     except IntegrityError as e:  # otra cuenta lo tomó entre la consulta y el guardado
         db.rollback()
@@ -339,11 +387,15 @@ def eliminar(db: Session, usuario: Usuario) -> dict[str, Any]:
     usuario.activo = False
     usuario.correo = None
     usuario.celular = None
+    usuario.correo_confirmado_en = usuario.correo_cambiado_en = None
+    usuario.celular_confirmado_en = usuario.celular_cambiado_en = None
     usuario.alias = None
     usuario.ciudad = None
     usuario.intereses = None
     usuario.preferencias_notificacion = None
+    usuario.idioma = None
     usuario.eliminado_en = ahora
+    eventos.publicar(db, "usuario.cuenta_eliminada", {"usuario_id": str(usuario.id)})
     db.execute(
         update(Sesion).where(Sesion.usuario_id == usuario.id, Sesion.revocada_en.is_(None)).values(revocada_en=ahora)
     )

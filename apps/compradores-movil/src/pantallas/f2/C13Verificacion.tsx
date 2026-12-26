@@ -8,25 +8,19 @@ import { type Reclamo, fechaHora, numeroBoleto } from "@clover/datos-compradores
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Image, View } from "react-native";
+import { useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, Cabecera, Casilla, Desplazable, Esqueleto, Estado, Hoja, Icono, Pantalla, PieFijo, Progreso, Seccion, Texto, useAtrasAndroid, useTema } from "@/locales";
-import { color, esquina, espacio, fuente, margen } from "@/tema";
-import { ListaDatos, abrirDocumento } from "./comun/componentes";
+import { Aviso, Boton, Cabecera, CajaIcono, Casilla, Desplazable, Dock, Enlace, Esqueleto, Estado, Grupo, Hoja, Icono, Pantalla, Progreso, Texto, TituloGrande, useAtrasAndroid, useTema, type NombreIcono } from "@/locales";
+import { esquina, espacio, margen, mono } from "@/tema";
+import { ListaDatos, MensajePaso } from "./comun/componentes";
 import { type Capturas, type LadoFoto, borrarCapturas, guardarCaptura, pedirEnPersona, useCapturas, usePedidoEnPersona } from "./comun/estado";
 import { MOTIVO_RECHAZO, conPunto, textoFaltan } from "./comun/texto";
 
-const TARJETAS: { lado: LadoFoto; titulo: string; texto: string; boton: string; falta: string }[] = [
-  { lado: "frente", titulo: "Cédula · frente", texto: "Lado con tu foto", boton: "Tomar foto", falta: "frente de la cédula" },
-  { lado: "reverso", titulo: "Cédula · respaldo", texto: "Lado con el código de barras", boton: "Tomar foto", falta: "respaldo de la cédula" },
-  { lado: "selfie", titulo: "Selfie con prueba de vida", texto: "Te pediremos girar la cabeza y parpadear", boton: "Empezar", falta: "selfie" },
-];
-
-const CONSEJOS = [
-  "Usa tu cédula original, no fotocopias ni fotos de otra pantalla.",
-  "Busca buena luz y evita el flash y los reflejos.",
-  "Que se vean las cuatro esquinas de la cédula.",
-  "Para la selfie: rostro descubierto, sin gafas oscuras ni gorra.",
+const TARJETAS: { lado: LadoFoto; icono: NombreIcono; titulo: string; texto: string; boton: string; falta: string }[] = [
+  { lado: "frente", icono: "cedula", titulo: "Cédula, frente", texto: "Con buena luz", boton: "Tomar foto", falta: "frente de la cédula" },
+  { lado: "reverso", icono: "cedula", titulo: "Cédula, respaldo", texto: "Sin reflejos", boton: "Tomar foto", falta: "respaldo de la cédula" },
+  { lado: "selfie", icono: "prueba-vida", titulo: "Selfie con prueba de vida", texto: "Sin gafas ni gorra", boton: "Empezar", falta: "selfie" },
 ];
 
 /** En una verificación rechazada, las fotos que no hay que repetir quedan guardadas en el servidor. */
@@ -36,6 +30,7 @@ export default function C13Verificacion() {
   const { boletoId } = useLocalSearchParams<{ boletoId: string }>();
   const repo = useRepositorio();
   const { avisar } = useApp();
+  const abrirDocumento = useDocumento();
   const capturas = useCapturas(boletoId);
   const pedidoEnPersona = usePedidoEnPersona();
   const carga = useCarga(
@@ -65,7 +60,7 @@ export default function C13Verificacion() {
       <Pantalla>
         <Cabecera titulo="Verifica tu identidad" onAtras={volver} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
+          <Estado error icono="alerta" titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
         ) : (
           <View style={{ padding: margen, gap: espacio[4] }}>
             <Esqueleto alto={48} />
@@ -119,7 +114,7 @@ export default function C13Verificacion() {
           <Progreso valor={envio.avance} etiqueta={`Enviando tus fotos, ${envio.avance} %`} />
           <Texto nivel="h3">
             Enviando tus fotos…{" "}
-            <Texto nivel="h3" style={{ fontFamily: fuente.mono, fontWeight: "500" }}>{`${envio.avance} %`}</Texto>
+            <Texto nivel="h3" style={{ ...mono }}>{`${envio.avance} %`}</Texto>
           </Texto>
           <Texto tono="2">No cierres la app hasta que termine.</Texto>
         </View>
@@ -132,43 +127,72 @@ export default function C13Verificacion() {
     const aprobada = identidad === "hecho";
     return (
       <Pantalla>
-        <Cabecera titulo="Verifica tu identidad" onAtras={volver} />
-        <Desplazable contentContainerStyle={{ paddingTop: espacio[6] }}>
-          <CajaResultado icono="verificado" verde={aprobada} />
-          <Texto nivel="h2">{aprobada ? "Identidad verificada" : "Recibimos tus fotos"}</Texto>
-          <Texto>
-            {aprobada
-              ? conPunto(`Ya puedes coordinar la entrega con ${rifador.nombre}`)
-              : `Las revisamos en menos de 24 horas. Te avisamos por notificación${comprador ? ` y a ${comprador.correo}` : ""}.`}
-          </Texto>
-          {!aprobada && enviado ? <ListaDatos filas={[{ rotulo: "Enviadas el", valor: fechaHora(enviado.en), mono: true }]} /> : null}
-          <Boton bloque onPress={() => (aprobada ? router.replace(`/premio/${boletoId}/entrega`) : volver())}>
-            {aprobada ? "Coordinar la entrega" : "Volver a mi premio"}
-          </Boton>
+        <Cabecera onAtras={volver} />
+        <Desplazable>
+          <MensajePaso
+            icono={aprobada ? "verificado" : "reloj"}
+            titulo={aprobada ? "Sí, eres tú" : "Recibimos tus fotos"}
+            texto={
+              aprobada
+                ? `Tu identidad quedó verificada. ${conPunto(`Ya puedes acordar la entrega con ${rifador.nombre}`)}`
+                : `Las revisamos en menos de 24 horas. Te avisamos por notificación${comprador ? ` y a ${comprador.correo}` : ""}.`
+            }
+          >
+            <Boton bloque onPress={() => (aprobada ? router.replace(`/premio/${boletoId}/entrega`) : volver())}>
+              {aprobada ? "Coordinar la entrega" : "Volver a mi premio"}
+            </Boton>
+          </MensajePaso>
+          {!aprobada && enviado ? <ListaDatos filas={[{ rotulo: "Enviadas el", valor: fechaHora(enviado.en) }]} /> : null}
         </Desplazable>
       </Pantalla>
     );
   }
 
+  const hojaEnPersona = (
+    <Hoja
+      visible={enPersona || pedidoEnPersona}
+      onCerrar={cerrarEnPersona}
+      titulo="También en persona"
+      acciones={
+        <>
+          <Boton
+            bloque
+            onPress={() => {
+              cerrarEnPersona();
+              avisar("Te verificarás en persona el día de la entrega.");
+              volver();
+            }}
+          >
+            Verificarme en persona
+          </Boton>
+          <Boton bloque variante="secundario" onPress={cerrarEnPersona}>
+            Volver
+          </Boton>
+        </>
+      }
+    >
+      <Texto>{`Si prefieres no autorizar el uso de tus datos biométricos, muestras tu cédula original a ${conPunto(`${rifador.nombre} el día de la entrega`)} Coordinarla puede tardar un poco más.`}</Texto>
+    </Hoja>
+  );
+
   if (rechazada && !corrigiendo) {
     return (
       <Pantalla>
-        <Cabecera titulo="Verifica tu identidad" onAtras={volver} />
-        <Desplazable contentContainerStyle={{ paddingTop: espacio[6] }}>
-          <CajaResultado icono="alerta" />
-          <Texto nivel="h2">No pudimos verificar tu identidad</Texto>
-          <View style={{ gap: espacio[1] }}>
-            <Texto nivel="cuerpoFuerte">Motivo</Texto>
-            <Texto>{MOTIVO_RECHAZO}</Texto>
-          </View>
-          <Texto>Vuelve a tomar solo esa foto. Las demás quedan guardadas.</Texto>
-          <Boton bloque onPress={() => setCorrigiendo(true)}>
-            Volver a tomar la foto
-          </Boton>
+        <Cabecera onAtras={volver} />
+        <Desplazable>
+          <MensajePaso icono="camara" tono="gris" titulo="Falta una foto clara" texto={`${conPunto(reclamo.rechazo?.motivo ?? MOTIVO_RECHAZO)} Repite solo esa foto; las demás quedaron guardadas.`}>
+            <Boton bloque onPress={() => setCorrigiendo(true)}>
+              Repetir la foto
+            </Boton>
+            <Boton bloque variante="secundario" onPress={() => setEnPersona(true)}>
+              Prefiero hacerlo en persona
+            </Boton>
+          </MensajePaso>
           <Texto nivel="pie" tono="2">
-            Si vuelve a fallar, una persona del equipo de Clover te escribe para ayudarte.
+            Si vuelve a fallar, alguien del equipo de Clover te escribe para ayudarte.
           </Texto>
         </Desplazable>
+        {hojaEnPersona}
       </Pantalla>
     );
   }
@@ -182,178 +206,127 @@ export default function C13Verificacion() {
   const tomar = (lado: LadoFoto) =>
     router.push(lado === "selfie" ? `/verificacion/${boletoId}/selfie` : { pathname: "/verificacion/[boletoId]/camara", params: { boletoId, lado } });
 
+  const siguiente = TARJETAS.find((x) => !efectivas[x.lado]);
+
   return (
-    <Pantalla>
+    <Pantalla sinZonaInferior>
       <Cabecera titulo="Verifica tu identidad" onAtras={volver} />
-      <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
+      <Desplazable>
+        <TituloGrande detalle="Toma menos de 2 minutos. Revisamos en menos de 24 horas.">Dos fotos de tu cédula y una selfie</TituloGrande>
+
         <View style={{ gap: espacio[3] }}>
-          <Texto>
-            Confirmamos que eres la titular del boleto <Texto nivel="dato">{numero}</Texto> antes de entregarte el premio.
-          </Texto>
-          {comprador ? (
-            <ListaDatos filas={[{ rotulo: "Titular del boleto", valor: `${comprador.nombre} ${comprador.apellido} · C.C. terminada en ${comprador.documentoTerminaEn}` }]} />
-          ) : null}
+          {envio.fase === "error" ? <Aviso tono="alerta">No pudimos enviar tus fotos. Revisa tu conexión e intenta de nuevo. Tus fotos siguen aquí.</Aviso> : null}
+          <Grupo>
+            {TARJETAS.map((x, i) => (
+              <FilaCaptura
+                key={x.lado}
+                titulo={x.titulo}
+                texto={x.texto}
+                icono={x.icono}
+                boton={x.boton}
+                uri={efectivas[x.lado]?.uri}
+                repetir={rechazada && x.lado === aRepetir && !capturas[aRepetir]}
+                linea={i < TARJETAS.length - 1}
+                onTomar={() => tomar(x.lado)}
+                onQuitar={() => {
+                  guardarCaptura(boletoId, x.lado, undefined);
+                  tomar(x.lado);
+                }}
+              />
+            ))}
+          </Grupo>
           <Texto nivel="pie" tono="2">
-            Tu cédula debe coincidir con estos datos. Si no coincide,{" "}
-            <Texto
-              nivel="pie"
-              accessibilityRole="link"
-              onPress={() => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "entrega", boletoId } })}
-              style={{ textDecorationLine: "underline" }}
-            >
-              abre un reclamo
-            </Texto>{" "}
-            antes de seguir.
+            Usa tu cédula original y que se vean las cuatro esquinas: no sirven fotocopias ni fotos de otra pantalla.
           </Texto>
         </View>
 
-        <Seccion titulo="Antes de empezar">
-          {CONSEJOS.map((c, i) => (
-            <View key={c} style={{ flexDirection: "row", gap: espacio[3] }}>
-              <Icono nombre={i === 3 ? "prueba-vida" : i === 1 ? "info" : "cedula"} tamano={20} />
-              <Texto style={{ flex: 1 }}>{c}</Texto>
-            </View>
-          ))}
-        </Seccion>
-
-        <Seccion titulo="Tus fotos">
-          {envio.fase === "error" ? <Aviso tono="alerta">No pudimos enviar tus fotos. Revisa tu conexión e intenta de nuevo. Tus fotos siguen aquí.</Aviso> : null}
-          {TARJETAS.map((t) => (
-            <TarjetaCaptura
-              key={t.lado}
-              titulo={t.titulo}
-              texto={t.texto}
-              boton={t.boton}
-              uri={efectivas[t.lado]?.uri}
-              repetir={rechazada && t.lado === aRepetir && !capturas[aRepetir]}
-              onTomar={() => tomar(t.lado)}
-              onQuitar={() => {
-                guardarCaptura(boletoId, t.lado, undefined);
-                tomar(t.lado);
-              }}
+        {comprador ? (
+          <View style={{ gap: espacio[2] }}>
+            <ListaDatos
+              filas={[
+                { rotulo: "Boleto", valor: numero },
+                { rotulo: "A nombre de", valor: `${comprador.nombre} ${comprador.apellido}` },
+                { rotulo: "Documento", valor: `C.C. terminada en ${comprador.documentoTerminaEn}` },
+              ]}
             />
-          ))}
-        </Seccion>
+            <Texto nivel="pie" tono="2">
+              Tu cédula debe coincidir con estos datos.
+            </Texto>
+            <Enlace onPress={() => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "entrega", boletoId } })}>No coincide</Enlace>
+          </View>
+        ) : null}
 
-        <View>
+        <View style={{ gap: espacio[4] }}>
           <Casilla marcada={autoriza} onCambio={setAutoriza} testID="autorizo">
-            Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no estoy obligada a autorizarlo.
+            Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no tengo obligación de autorizarlo.
           </Casilla>
-          <Boton
-            variante="texto"
-            onPress={() => void abrirDocumento(undefined).then((ok) => !ok && avisar("El visor de documentos todavía no está disponible."))}
-            style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}
-          >
-            Lee la política de tratamiento de datos
-          </Boton>
+          <Enlace onPress={() => void abrirDocumento("/legales/politica-datos.pdf")}>Leer la política de datos</Enlace>
+          <Enlace onPress={() => setEnPersona(true)}>Prefiero verificarme en persona</Enlace>
         </View>
 
         <Texto nivel="pie" tono="2">
           Guardamos tus fotos cifradas y las borramos 6 meses después de entregado el premio.
         </Texto>
-        <Boton variante="texto" onPress={() => setEnPersona(true)} style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}>
-          Prefiero verificarme en persona
-        </Boton>
       </Desplazable>
 
-      <PieFijo>
-        <Boton bloque deshabilitado={!listo} onPress={() => void enviar()} testID="enviar">
-          Enviar
-        </Boton>
-        {!listo ? (
-          <Texto nivel="pie" tono="2" alineacion="center" accessibilityLiveRegion="polite">
-            {textoFaltan(faltan)}
-          </Texto>
-        ) : null}
-      </PieFijo>
-
-      <Hoja visible={enPersona || pedidoEnPersona} onCerrar={cerrarEnPersona} titulo="Verificarte en persona">
-        <Texto>{`Si no quieres autorizar el uso de tus datos biométricos, puedes verificarte el día de la entrega mostrando tu cédula original a ${rifador.nombre}. La entrega puede tardar más en coordinarse.`}</Texto>
-        <Boton
-          bloque
-          onPress={() => {
-            cerrarEnPersona();
-            avisar("Te verificarás en persona el día de la entrega.");
-            volver();
-          }}
-        >
-          Elegir verificación en persona
-        </Boton>
-        <Boton bloque variante="texto" onPress={cerrarEnPersona}>
-          Volver
-        </Boton>
-      </Hoja>
+      <Dock nota={listo ? undefined : textoFaltan(faltan)}>
+        {siguiente ? (
+          <Boton variante="compra" onPress={() => tomar(siguiente.lado)}>
+            {siguiente.lado === "frente" ? "Tomar las fotos" : "Seguir con las fotos"}
+          </Boton>
+        ) : (
+          <Boton variante="compra" deshabilitado={!listo} onPress={() => void enviar()} testID="enviar">
+            Enviar
+          </Boton>
+        )}
+      </Dock>
+      {hojaEnPersona}
     </Pantalla>
   );
 }
 
-function CajaResultado({ icono, verde }: { icono: "verificado" | "alerta"; verde?: boolean }) {
-  const tema = useTema();
-  return (
-    <View style={{ width: 64, height: 64, alignItems: "center", justifyContent: "center", backgroundColor: verde ? color.verdeTrebol : tema.superficie, ...esquina.m }}>
-      <Icono nombre={icono} tamano={48} color={color.tinta} />
-    </View>
-  );
-}
-
-/** Tarjeta de captura (nuevo): por hacer, lista (miniatura y check) y a repetir (borde rojo). */
-function TarjetaCaptura({
+/** Una foto por tomar: con su miniatura cuando está lista y en ámbar cuando hay que repetirla. */
+function FilaCaptura({
   titulo,
   texto,
+  icono,
   boton,
   uri,
   repetir,
+  linea,
   onTomar,
   onQuitar,
 }: {
   titulo: string;
   texto: string;
+  icono: NombreIcono;
   boton: string;
   uri?: string;
   repetir?: boolean;
+  linea: boolean;
   onTomar: () => void;
   onQuitar: () => void;
 }) {
   const tema = useTema();
   const lista = Boolean(uri);
   return (
-    <View
-      testID={`captura-${titulo}`}
-      style={{
-        minHeight: 72,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: espacio[3],
-        padding: espacio[3],
-        borderWidth: repetir ? 2 : 1,
-        borderColor: repetir ? tema.error : tema.linea,
-        ...esquina.m,
-      }}
-    >
-      {lista ? (
-        <View style={{ width: 48, height: 48, backgroundColor: tema.superficie2, overflow: "hidden", alignItems: "center", justifyContent: "center", ...esquina.s }}>
-          {uri && uri !== GUARDADA ? <Image source={{ uri }} style={{ width: 48, height: 48 }} accessibilityIgnoresInvertColors /> : <Icono nombre="imagen" tamano={20} color={tema.texto2} />}
-        </View>
-      ) : null}
-      <View style={{ flex: 1, gap: 2 }}>
+    <View testID={`captura-${titulo}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde }}>
+      {uri && uri !== GUARDADA ? <Image source={{ uri }} style={[{ width: 44, height: 44 }, esquina.celda]} accessibilityIgnoresInvertColors /> : <CajaIcono icono={icono} />}
+      <View style={{ flex: 1, gap: 1 }}>
         <Texto nivel="cuerpoFuerte">{titulo}</Texto>
-        {lista ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Icono nombre="check" tamano={16} color={tema.textoVerde} />
-            <Texto nivel="pie">Lista</Texto>
-          </View>
-        ) : (
-          <Texto nivel="pie" tono={repetir ? "error" : "2"}>
-            {repetir ? "Tómala de nuevo" : texto}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {lista ? <Icono nombre="check" tamano={16} /> : repetir ? <Icono nombre="alerta" tamano={16} color={tema.alertaTexto} /> : null}
+          <Texto nivel="pie" tono="2" style={repetir ? { color: tema.alertaTexto } : undefined}>
+            {lista ? "Lista" : repetir ? "Tómala de nuevo" : texto}
           </Texto>
-        )}
+        </View>
       </View>
       {lista ? (
-        <Boton variante="texto" onPress={onQuitar} etiqueta={`Volver a tomar: ${titulo}`}>
-          Volver a tomar
-        </Boton>
+        <Enlace onPress={onQuitar} etiqueta={`Repetir: ${titulo}`}>
+          Repetir
+        </Enlace>
       ) : (
-        <Boton variante="secundario" onPress={onTomar} etiqueta={`${boton}: ${titulo}`}>
+        <Boton compacto variante="secundario" onPress={onTomar} etiqueta={`${boton}: ${titulo}`}>
           {boton}
         </Boton>
       )}

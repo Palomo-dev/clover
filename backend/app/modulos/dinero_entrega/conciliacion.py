@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
@@ -64,6 +64,65 @@ def _exigir_escritura(db: Session, actor: Usuario) -> None:
 
 
 # ---- Corte ------------------------------------------------------------------------------------------
+
+
+def cortes(db: Session, pag: Paginacion, desde: date | None = None, hasta: date | None = None) -> dict[str, Any]:
+    """Los cortes ya leídos, del más nuevo al más viejo, con lo que trajo cada uno. Dos consultas, sin importar cuántos
+    sean."""
+    condiciones = []
+    if desde:
+        condiciones.append(CortePasarela.fecha >= desde)
+    if hasta:
+        condiciones.append(CortePasarela.fecha <= hasta)
+    total = db.scalar(select(func.count()).select_from(CortePasarela).where(*condiciones)) or 0
+    hoja = (
+        select(CortePasarela)
+        .where(*condiciones)
+        .order_by(CortePasarela.fecha.desc())
+        .offset(pag.desde)
+        .limit(pag.por_pagina)
+        .subquery()
+    )
+
+    def de(tipo: str) -> tuple[Any, Any]:
+        es = LineaCorte.tipo == tipo
+        return func.count(LineaCorte.id).filter(es), func.coalesce(func.sum(LineaCorte.monto).filter(es), 0)
+
+    filas = db.execute(
+        select(
+            hoja.c.fecha,
+            hoja.c.corte_en,
+            hoja.c.origen,
+            hoja.c.leido_en,
+            Usuario,
+            *de(TipoLineaCorte.COBRO),
+            *de(TipoLineaCorte.DEVOLUCION),
+            *de(TipoLineaCorte.CONTRACARGO),
+            func.count(LineaCorte.rifa_codigo.distinct()),
+        )
+        .select_from(hoja)
+        .outerjoin(Usuario, Usuario.id == hoja.c.leido_por)
+        .outerjoin(LineaCorte, LineaCorte.corte_id == hoja.c.id)
+        .group_by(hoja.c.fecha, hoja.c.corte_en, hoja.c.origen, hoja.c.leido_en, Usuario.id)
+        .order_by(hoja.c.fecha.desc())
+    ).all()
+    items = []
+    for fecha, corte_en, origen, leido_en, quien, n_c, v_c, n_d, v_d, n_x, v_x, rifas in filas:
+        items.append(
+            {
+                "fecha": fecha,
+                "corte_en": iso(corte_en),
+                "origen": origen,
+                "leido_en": iso(leido_en),
+                "leido_por": comun.persona(db, quien.id) if quien else None,  # None: lo leyó el sistema
+                "rifas": rifas,
+                "cobros": {"cantidad": n_c, "valor": int(v_c)},
+                "devoluciones": {"cantidad": n_d, "valor": int(v_d)},
+                "contracargos": {"cantidad": n_x, "valor": int(v_x)},
+                "neto": int(v_c) - int(v_d) - int(v_x),
+            }
+        )
+    return {"filas": items, "total": total}
 
 
 def leer_corte(
@@ -295,6 +354,137 @@ def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Con
         conc.estado = EstadoConciliacion.CON_DIFERENCIA
     db.flush()
     return conc
+
+
+A_LA_VISTA = RIFAS_CONCILIABLES | {EstadoRifa.EN_VENTA}
+_TOTALES = (
+    "clover_boletos",
+    "clover_valor",
+    "pasarela_pagos",
+    "pasarela_valor",
+    "contracargos_cantidad",
+    "contracargos_valor",
+)
+
+
+def _con_partidas_por_abrir(db: Session, corte: CortePasarela) -> set[uuid.UUID]:
+    """Rifas en las que `calcular` abriría alguna partida: las mismas cuatro reglas, en cuatro consultas."""
+    cobro = (LineaCorte.corte_id == corte.id) & (LineaCorte.tipo == TipoLineaCorte.COBRO)
+
+    def falta(tipo: TipoPartida, referencia: Any) -> Any:
+        return ~exists().where(Partida.rifa_id == Rifa.id, Partida.tipo == tipo, Partida.referencia == referencia)
+
+    con_boleto = exists().where(
+        Boleto.pago_id == Pago.id, Boleto.rifa_id == Rifa.id, Boleto.estado != EstadoBoleto.ANULADO
+    )
+    de_boletos = (Pago.rifa_id == Rifa.id) & (Pago.tipo == TipoPago.COMPRA_BOLETOS)
+    pago_sin_boleto = (
+        select(Rifa.id)
+        .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
+        .join(Pago, (Pago.referencia == LineaCorte.referencia_pago) & de_boletos)
+        .where(cobro, ~con_boleto, falta(TipoPartida.PAGO_SIN_BOLETO, LineaCorte.referencia_pago))
+    )
+    boleto_sin_pago = (
+        select(Rifa.id)
+        .join(Pago, de_boletos)
+        .where(
+            Pago.resuelto_en < corte.corte_en,
+            con_boleto,
+            ~exists().where(
+                cobro, LineaCorte.rifa_codigo == Rifa.codigo, LineaCorte.referencia_pago == Pago.referencia
+            ),
+            falta(TipoPartida.BOLETO_SIN_PAGO, Pago.referencia),
+        )
+    )
+    contracargo = (
+        select(Rifa.id)
+        .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
+        .where(
+            LineaCorte.corte_id == corte.id,
+            LineaCorte.tipo == TipoLineaCorte.CONTRACARGO,
+            falta(TipoPartida.CONTRACARGO, LineaCorte.referencia_pasarela),
+        )
+    )
+    # De un pago cobrado n veces, n - 1 líneas deben tener su partida.
+    con_partida = exists().where(
+        Partida.rifa_id == Rifa.id,
+        Partida.tipo == TipoPartida.COBRO_DUPLICADO,
+        Partida.referencia == LineaCorte.referencia_pasarela,
+    )
+    duplicado = (
+        select(Rifa.id)
+        .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
+        .where(cobro)
+        .group_by(Rifa.id, LineaCorte.referencia_pago)
+        .having(func.count() - 1 > func.count().filter(con_partida))
+    )
+    return {id_ for q in (pago_sin_boleto, boleto_sin_pago, contracargo, duplicado) for id_ in db.scalars(q)}
+
+
+def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
+    """Deja al día la conciliación de todas las rifas con ventas. Da lo mismo que `calcular` una por una, pero suma
+    en la base; `calcular` solo corre en las que tienen algo por abrir. No hace commit. Devuelve cuántas cambiaron."""
+    corte = corte or ultimo_corte(db)
+    rifas = {r.id: r for r in db.scalars(select(Rifa).where(Rifa.estado.in_(A_LA_VISTA)).order_by(Rifa.codigo))}
+    if not rifas:
+        return 0
+    abiertas = set(db.scalars(select(Partida.rifa_id).where(Partida.estado == P.ABIERTA).distinct()))
+    guardadas = {c.rifa_id: c for c in db.scalars(select(Conciliacion).where(Conciliacion.rifa_id.in_(rifas)))}
+    una_por_una = {id_ for id_ in rifas if id_ not in guardadas}
+    una_por_una |= {i for i, c in guardadas.items() if c.estado == EstadoConciliacion.CONCILIADO and i in abiertas}
+    if corte is not None:
+        una_por_una |= _con_partidas_por_abrir(db, corte) & rifas.keys()
+
+    ceros = dict.fromkeys(_TOTALES, 0)
+    totales: dict[uuid.UUID, dict[str, int]] = {i: dict(ceros) for i in rifas}
+    vendido = (
+        select(Boleto.rifa_id, func.count(), func.coalesce(func.sum(Boleto.precio_pagado), 0))
+        .where(Boleto.rifa_id.in_(rifas), Boleto.estado != EstadoBoleto.ANULADO)
+        .group_by(Boleto.rifa_id)
+    )
+    for id_, cantidad, valor in db.execute(vendido):
+        totales[id_].update(clover_boletos=cantidad, clover_valor=int(valor))
+    if corte is not None:
+        por_codigo = {r.codigo: r.id for r in rifas.values()}
+        lineas = (
+            select(LineaCorte.rifa_codigo, LineaCorte.tipo, func.count(), func.sum(LineaCorte.monto))
+            .where(LineaCorte.corte_id == corte.id)
+            .group_by(LineaCorte.rifa_codigo, LineaCorte.tipo)
+        )
+        claves = {
+            TipoLineaCorte.COBRO: ("pasarela_pagos", "pasarela_valor"),
+            TipoLineaCorte.CONTRACARGO: ("contracargos_cantidad", "contracargos_valor"),
+        }
+        for codigo, tipo, cantidad, monto in db.execute(lineas):
+            if codigo in por_codigo and tipo in claves:
+                totales[por_codigo[codigo]].update(zip(claves[tipo], (cantidad, int(monto)), strict=True))
+
+    cambian = 0
+    for id_, conc in guardadas.items():
+        if id_ in una_por_una:
+            continue
+        nuevos: dict[str, Any] = dict(totales[id_])
+        if corte is None:  # sin corte no se toca lo de la pasarela
+            nuevos = {k: nuevos[k] for k in ("clover_boletos", "clover_valor")}
+        else:
+            nuevos["corte_id"] = corte.id
+            nuevos["diferencia"] = nuevos["pasarela_valor"] - nuevos["contracargos_valor"] - nuevos["clover_valor"]
+        if any(getattr(conc, k) != v for k, v in nuevos.items()):
+            for k, v in nuevos.items():
+                setattr(conc, k, v)
+            conc.calculada_en = reloj.ahora()
+            cambian += 1
+    db.flush()
+    for id_ in sorted(una_por_una, key=lambda i: rifas[i].codigo):
+        calcular(db, rifas[id_], corte)
+    return cambian + len(una_por_una)
+
+
+def trabajo_comparar(db: Session) -> int:
+    """Compara contra el último corte aunque nadie abra Finanzas, para que «Pendientes» cuente lo que hay."""
+    n = sincronizar_todas(db)
+    db.commit()
+    return n
 
 
 def _abiertas(db: Session, rifa_id: uuid.UUID) -> int:
@@ -550,23 +740,48 @@ def detalle_conciliacion(db: Session, codigo: str, lector: Usuario) -> dict[str,
     return salida
 
 
-def listar(db: Session, pag: Paginacion, estado: str | None = None) -> dict[str, Any]:
+def listar(
+    db: Session,
+    pag: Paginacion,
+    estado: str | None = None,
+    q: str | None = None,
+    loteria: str | None = None,
+    rifador: str | None = None,
+) -> dict[str, Any]:
+    from app.modulos.dinero_entrega.entregas import rifas_breves
+
     corte = ultimo_corte(db)
-    rifas = db.scalars(
-        select(Rifa).where(Rifa.estado.in_(RIFAS_CONCILIABLES | {EstadoRifa.EN_VENTA})).order_by(Rifa.codigo)
-    ).all()
-    filas = []
-    for rifa in rifas:
-        conc = calcular(db, rifa, corte)
-        if estado and estado != conc.estado:
-            continue
-        filas.append(fila(db, rifa, conc))
-    filas.sort(
-        key=lambda f: (f["estado"] == EstadoConciliacion.CONCILIADO, -f["partidas_abiertas"], f["rifa"]["codigo"])
+    sincronizar_todas(db, corte)
+    total_p, abiertas_p = func.count(Partida.id), func.count(Partida.id).filter(Partida.estado == P.ABIERTA)
+    por_rifa = select(Partida.rifa_id, total_p.label("partidas"), abiertas_p.label("abiertas"))
+    sub = por_rifa.group_by(Partida.rifa_id).subquery()
+    abiertas = func.coalesce(sub.c.abiertas, 0)
+    condiciones = [Rifa.estado.in_(A_LA_VISTA), *comun.filtros_rifa(db, q, loteria, rifador)]
+    if estado:
+        condiciones.append(Conciliacion.estado == estado)
+    base = (
+        select(Rifa, Conciliacion, func.coalesce(sub.c.partidas, 0), abiertas)
+        .join(Conciliacion, Conciliacion.rifa_id == Rifa.id)
+        .outerjoin(sub, sub.c.rifa_id == Rifa.id)
+        .where(*condiciones)
     )
+    total = db.scalar(select(func.count()).select_from(base.with_only_columns(Rifa.id).subquery())) or 0
+    conciliada = case((Conciliacion.estado == EstadoConciliacion.CONCILIADO, 1), else_=0)
+    pagina = db.execute(
+        base.order_by(conciliada, abiertas.desc(), Rifa.codigo).offset(pag.desde).limit(pag.por_pagina)
+    ).all()
+    breves = rifas_breves(db, [r for r, *_ in pagina])
+    filas = [
+        {
+            "rifa": breves[r.id],
+            "estado": c.estado,
+            "diferencia": c.diferencia,
+            "boletos": c.clover_boletos,
+            "pagos": c.pasarela_pagos,
+            "partidas": n,
+            "partidas_abiertas": a,
+        }
+        for r, c, n, a in pagina
+    ]
     db.commit()
-    return {
-        "corte": iso(corte.corte_en) if corte else None,
-        "filas": filas[pag.desde : pag.desde + pag.por_pagina],
-        "total": len(filas),
-    }
+    return {"corte": iso(corte.corte_en) if corte else None, "filas": filas, "total": total}

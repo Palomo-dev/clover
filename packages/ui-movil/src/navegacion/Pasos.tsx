@@ -10,7 +10,7 @@ export type EstadoPaso = "hecho" | "actual" | "pendiente" | "observacion";
 export interface Paso {
   titulo: string;
   detalle?: string;
-  /** Fecha y hora ya formateadas, en mono. */
+  /** Fecha y hora ya formateadas. */
   fecha?: string;
   estado: EstadoPaso;
 }
@@ -37,14 +37,20 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
         const ultimo = i === pasos.length - 1;
         const marca =
           p.estado === "hecho"
-            ? { borderColor: color.tinta, backgroundColor: color.verdeTrebol }
+            ? { borderColor: color.energia, backgroundColor: color.energia }
             : p.estado === "actual"
               ? { borderColor: tema.accion, backgroundColor: tema.accion }
               : p.estado === "observacion"
-                ? { borderColor: tema.texto, backgroundColor: tema.fondo }
-                : { borderColor: color.neutro[400], backgroundColor: tema.fondo };
+                ? { borderColor: tema.alertaSuave, backgroundColor: tema.alertaSuave }
+                : { borderColor: tema.bordeControl, backgroundColor: "transparent" };
         const tintaMarca =
-          p.estado === "hecho" ? color.sobreVerde : p.estado === "actual" ? tema.sobreAccion : p.estado === "observacion" ? tema.texto : tema.texto2;
+          p.estado === "hecho"
+            ? color.sobreEnergia
+            : p.estado === "actual"
+              ? tema.sobreAccion
+              : p.estado === "observacion"
+                ? tema.alertaTexto
+                : tema.textoTerciario;
         return (
           <View
             key={`${i}-${p.titulo}`}
@@ -54,9 +60,7 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
             style={[estilos.paso, !ultimo ? { paddingBottom: espacio[5] } : null]}
           >
             {!ultimo ? (
-              <View
-                style={[estilos.raya, { backgroundColor: p.estado === "hecho" ? color.tinta : tema.linea }]}
-              />
+              <View style={[estilos.raya, { backgroundColor: p.estado === "hecho" ? color.energiaHundida : tema.borde }]} />
             ) : null}
             <View style={[estilos.marca, marca]}>
               {p.estado === "hecho" ? (
@@ -64,12 +68,12 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
               ) : p.estado === "observacion" ? (
                 <Icono nombre="alerta" tamano={16} color={tintaMarca} />
               ) : (
-                <Texto nivel="pie" mono style={{ color: tintaMarca, lineHeight: 14 }}>
+                <Texto nivel="metadato" mono maxFontSizeMultiplier={1.4} style={{ color: tintaMarca, letterSpacing: 0 }}>
                   {String(i + 1)}
                 </Texto>
               )}
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={estilos.texto}>
               <Texto
                 nivel={p.estado === "pendiente" ? "cuerpo" : "cuerpo-fuerte"}
                 tono={p.estado === "pendiente" ? "secundario" : "normal"}
@@ -77,12 +81,12 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
                 {p.titulo}
               </Texto>
               {p.fecha ? (
-                <Texto nivel="pie" mono tono="secundario">
+                <Texto nivel="dato" tono="secundario" style={estilos.fecha}>
                   {p.fecha}
                 </Texto>
               ) : null}
               {p.detalle ? (
-                <Texto nivel="pie" tono="secundario" style={{ marginTop: 2 }}>
+                <Texto nivel="compacto" tono="secundario">
                   {p.detalle}
                 </Texto>
               ) : null}
@@ -96,6 +100,8 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
 
 const estilos = StyleSheet.create({
   paso: { flexDirection: "row", columnGap: espacio[3] },
-  raya: { position: "absolute", left: 11, top: 28, bottom: 4, width: 2 },
-  marca: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  raya: { position: "absolute", left: 13, top: 32, bottom: 4, width: 2, borderRadius: 1 },
+  marca: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  texto: { flex: 1, minWidth: 0, paddingTop: 2 },
+  fecha: { flexShrink: 1 },
 });

@@ -3,13 +3,14 @@ import { type Privacidad, type Visibilidad } from "@clover/datos-compradores";
 import { router, useNavigation } from "expo-router";
 import { volverAtras } from "@/navegacion/volver";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, Cabecera, Dialogo, Esqueleto, Estado, Interruptor, Pantalla, Texto, useAtrasAndroid, useTema } from "@/locales";
+import { Aviso, Boton, Cabecera, Desplazable, Dialogo, Dock, ErrorCarga, Esqueleto, Fila, Grupo, Icono, Interruptor, Pantalla, Seccion, Texto, useAtrasAndroid, useTema, type NombreIcono } from "@/locales";
+import { FilaRadio } from "@/pantallas/cuenta/piezas";
 import { espacio, margen } from "@/tema";
 import { iniciales } from "./comun/datos";
-import { AvatarF3, BotonOpcion, Nota, PieSobrePestanas } from "./comun/piezas";
+import { AvatarF3, Nota } from "./comun/piezas";
 
 type Preferencias = Omit<Privacidad, "bloqueados">;
 
@@ -26,6 +27,8 @@ function iguales(a: Preferencias, b: Preferencias): boolean {
     a.mostrarIntereses === b.mostrarIntereses &&
     a.mostrarPremios === b.mostrarPremios &&
     a.mostrarSiguiendo === b.mostrarSiguiendo &&
+    (a.mostrarGrupos ?? false) === (b.mostrarGrupos ?? false) &&
+    (a.mostrarRifas ?? false) === (b.mostrarRifas ?? false) &&
     a.quienPuedeEscribir === b.quienPuedeEscribir
   );
 }
@@ -33,7 +36,6 @@ function iguales(a: Preferencias, b: Preferencias): boolean {
 export default function C23Privacidad() {
   const repo = useRepositorio();
   const { avisar } = useApp();
-  const tema = useTema();
   const navigation = useNavigation();
   const carga = useCarga((r) => r.privacidad(), []);
   const [editado, setEditado] = useState<Preferencias | null>(null);
@@ -74,7 +76,7 @@ export default function C23Privacidad() {
   };
 
   const guardar = async () => {
-    if (!guardado || !editado) return;
+    if (!guardado || !editado) return false;
     setGuardando(true);
     setErrorGuardar(false);
     try {
@@ -85,16 +87,23 @@ export default function C23Privacidad() {
       avisar("Guardamos tus cambios.");
     } catch {
       setErrorGuardar(true);
+      return false;
     } finally {
       setGuardando(false);
     }
+    return true;
+  };
+
+  const irse = () => {
+    permitirSalida.current = true;
+    if (router.canGoBack()) router.back();
   };
 
   const desbloquear = async (b: { id: string; alias: string }) => {
     try {
       await repo.desbloquear(b.id);
       carga.actualizar((p) => ({ ...p, bloqueados: p.bloqueados.filter((x) => x.id !== b.id) }));
-      avisar(`Desbloqueaste a ${b.alias}.`);
+      avisar(`Desbloqueaste a ${b.alias.replace(/\.$/, "")}.`);
     } catch {
       avisar("No pudimos hacerlo. Intenta de nuevo.");
     }
@@ -105,7 +114,7 @@ export default function C23Privacidad() {
       <Pantalla sinZonaInferior>
         <Cabecera titulo="Privacidad" onAtras={() => volverAtras("/perfil")} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos cargar tu privacidad." accion={{ texto: "Reintentar", onPress: carga.reintentar }} />
+          <ErrorCarga onReintentar={carga.reintentar} />
         ) : (
           <View style={{ paddingHorizontal: margen, gap: espacio[6] }} accessibilityRole="progressbar" accessibilityLabel="Cargando tu privacidad">
             {[0, 1, 2].map((i) => (
@@ -124,79 +133,97 @@ export default function C23Privacidad() {
   return (
     <Pantalla sinZonaInferior>
       <Cabecera titulo="Privacidad" onAtras={volver} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: margen, paddingBottom: espacio[6], gap: espacio[6] }}>
-        <View style={{ gap: espacio[2] }}>
-          <Texto nivel="h3" accessibilityRole="header">
-            Qué se ve en tu perfil
-          </Texto>
-          <View style={{ borderTopWidth: 1, borderTopColor: tema.linea }}>
-            <FilaInterruptor etiqueta="Alias" detalle="Siempre visible" activo onCambio={() => undefined} deshabilitado />
-            <FilaInterruptor etiqueta="Foto" activo={actual.mostrarFoto} onCambio={(v) => cambiar({ mostrarFoto: v })} />
-            <FilaInterruptor etiqueta="Intereses" activo={actual.mostrarIntereses} onCambio={(v) => cambiar({ mostrarIntereses: v })} />
-            <FilaInterruptor etiqueta="A quién sigues" activo={actual.mostrarSiguiendo} onCambio={(v) => cambiar({ mostrarSiguiendo: v })} />
-            <FilaInterruptor
-              etiqueta="Premios ganados"
-              detalle="Muestra la rifa y el número, nunca el valor que cobraste ni tus datos."
-              activo={actual.mostrarPremios}
-              onCambio={(v) => cambiar({ mostrarPremios: v })}
-            />
+      <Desplazable>
+        <Seccion titulo="Qué ven otros compradores">
+          <Grupo>
+            <Fila icono="perfil" titulo="Alias" detalle="Siempre visible" derecha={<Icono nombre="candado" tamano={20} />} />
+            <FilaInterruptor icono="imagen" etiqueta="Foto" activo={actual.mostrarFoto} onCambio={(v) => cambiar({ mostrarFoto: v })} />
+            <FilaInterruptor icono="guardar" etiqueta="Intereses" activo={actual.mostrarIntereses} onCambio={(v) => cambiar({ mostrarIntereses: v })} />
+            <FilaInterruptor icono="usuarios" etiqueta="Grupos" activo={actual.mostrarGrupos ?? false} onCambio={(v) => cambiar({ mostrarGrupos: v })} />
+            <FilaInterruptor icono="boleto" etiqueta="Rifas en las que voy" detalle="Nunca tus números ni cuánto gastas" activo={actual.mostrarRifas ?? false} onCambio={(v) => cambiar({ mostrarRifas: v })} />
+            <FilaInterruptor icono="seguir" etiqueta="A quién sigo" activo={actual.mostrarSiguiendo} onCambio={(v) => cambiar({ mostrarSiguiendo: v })} />
+            <FilaInterruptor icono="ganador" etiqueta="Premios ganados" detalle="La rifa, nunca el valor" activo={actual.mostrarPremios} onCambio={(v) => cambiar({ mostrarPremios: v })} sinLinea />
+          </Grupo>
+          <Nota>Tu nombre, documento, celular, correo y lo que gastas nunca se muestran.</Nota>
+        </Seccion>
+
+        <Seccion titulo="Quién puede escribirte">
+          <View accessibilityRole="radiogroup" accessibilityLabel="Quién puede escribirte">
+            <Grupo>
+              {OPCIONES_ESCRIBIR.map((o, i) => (
+                <FilaRadio
+                  key={o.valor}
+                  texto={o.texto}
+                  detalle={o.valor === "seguidos" ? "Los demás te mandan una solicitud y tú decides" : undefined}
+                  elegida={actual.quienPuedeEscribir === o.valor}
+                  onPress={() => cambiar({ quienPuedeEscribir: o.valor })}
+                  linea={i < OPCIONES_ESCRIBIR.length - 1}
+                />
+              ))}
+            </Grupo>
           </View>
-          <Nota>Tu nombre, documento, celular, correo y boletos nunca se muestran a otros compradores.</Nota>
-        </View>
+          <Nota>Vale también para las invitaciones a grupos. Los canales de tus rifas, tus grupos y los avisos de Clover siguen igual.</Nota>
+        </Seccion>
 
-        <View style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Quién puede escribirte">
-          <Texto nivel="h3" accessibilityRole="header">
-            Quién puede escribirte
-          </Texto>
-          {OPCIONES_ESCRIBIR.map((o) => (
-            <BotonOpcion key={o.valor} texto={o.texto} elegido={actual.quienPuedeEscribir === o.valor} onPress={() => cambiar({ quienPuedeEscribir: o.valor })} />
-          ))}
-          <Texto nivel="pie" tono="2">
-            No cambia los canales de tus rifas, los grupos en los que ya estás ni los avisos de Clover. Las invitaciones a grupos siguen esta misma regla.
-          </Texto>
-        </View>
+        <Seccion titulo="Lo que Clover aprende">
+          <Grupo>
+            <Fila icono="guardar" titulo="Lo que te gusta" detalle="Míralo, cámbialo o apágalo" linea={false} onPress={() => router.push("/gustos")} />
+          </Grupo>
+        </Seccion>
 
-        <View style={{ gap: espacio[2] }}>
-          <Texto nivel="h3" accessibilityRole="header">{`Bloqueados · ${guardado.bloqueados.length}`}</Texto>
+        <Seccion titulo={`Bloqueados · ${guardado.bloqueados.length}`}>
           {guardado.bloqueados.length === 0 ? (
             <Texto tono="2">No has bloqueado a nadie.</Texto>
           ) : (
-            guardado.bloqueados.map((b) => (
-              <View key={b.id} style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 56, borderBottomWidth: 1, borderBottomColor: tema.linea }}>
-                <AvatarF3 iniciales={iniciales(b.alias)} tamano={40} />
-                <Texto style={{ flex: 1 }}>{b.alias}</Texto>
-                <Boton variante="texto" etiqueta={`Desbloquear a ${b.alias}`} onPress={() => setADesbloquear(b)}>
-                  Desbloquear
-                </Boton>
-              </View>
-            ))
+            <Grupo>
+              {guardado.bloqueados.map((b, i) => (
+                <Fila
+                  key={b.id}
+                  titulo={b.alias}
+                  detalle={b.desde}
+                  izquierda={<AvatarF3 iniciales={iniciales(b.alias)} tamano={40} gris />}
+                  linea={i < guardado.bloqueados.length - 1}
+                  derecha={
+                    <Boton compacto variante="secundario" etiqueta={`Desbloquear a ${b.alias}`} onPress={() => setADesbloquear(b)}>
+                      Desbloquear
+                    </Boton>
+                  }
+                />
+              ))}
+            </Grupo>
           )}
-          <Texto nivel="pie" tono="2">
-            Las personas bloqueadas no pueden escribirte, ver tu perfil ni invitarte a grupos. No les avisamos.
-          </Texto>
-        </View>
+          <Nota>No pueden escribirte, ver tu perfil ni invitarte a grupos. No les avisamos.</Nota>
+        </Seccion>
         {errorGuardar ? <Aviso tono="alerta">No pudimos guardar tus cambios. Revisa tu conexión e intenta de nuevo.</Aviso> : null}
-      </ScrollView>
-      <PieSobrePestanas>
+      </Desplazable>
+      <Dock>
         <Boton bloque deshabilitado={!cambios} cargando={guardando} onPress={() => void guardar()}>
           {guardando ? "Guardando…" : "Guardar"}
         </Boton>
-      </PieSobrePestanas>
+      </Dock>
 
       <Dialogo
         visible={salir}
+        onCerrar={() => setSalir(false)}
         titulo="¿Salir sin guardar?"
-        texto="Tus cambios de privacidad no se guardarán."
+        texto="Cambiaste tu privacidad y todavía no la guardas."
         confirmar={{
+          texto: "Guardar y salir",
+          onPress: () => {
+            setSalir(false);
+            void guardar().then((ok) => {
+              if (ok) irse();
+            });
+          },
+        }}
+        cancelar={{
           texto: "Salir sin guardar",
           onPress: () => {
             setSalir(false);
-            permitirSalida.current = true;
             setEditado(null);
-            if (router.canGoBack()) router.back();
+            irse();
           },
         }}
-        cancelar={{ texto: "Seguir editando", onPress: () => setSalir(false) }}
       />
       <Dialogo
         visible={aDesbloquear !== null}
@@ -216,10 +243,10 @@ export default function C23Privacidad() {
   );
 }
 
-function FilaInterruptor(props: { etiqueta: string; detalle?: string; activo: boolean; onCambio: (v: boolean) => void; deshabilitado?: boolean }) {
+function FilaInterruptor({ sinLinea, ...props }: { icono: NombreIcono; etiqueta: string; detalle?: string; activo: boolean; onCambio: (v: boolean) => void; deshabilitado?: boolean; sinLinea?: boolean }) {
   const tema = useTema();
   return (
-    <View style={{ borderBottomWidth: 1, borderBottomColor: tema.linea }}>
+    <View style={{ minHeight: 56, justifyContent: "center", borderBottomWidth: sinLinea ? 0 : 1, borderBottomColor: tema.borde }}>
       <Interruptor {...props} />
     </View>
   );

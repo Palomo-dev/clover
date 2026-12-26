@@ -1,0 +1,41 @@
+/* Calidad del asistente. Solo lo que no está en @clover/ui-web, panel.css, casos.css, dinero.css ni videos.css. */
+
+/* La respuesta original y la corregida, una al lado de la otra */
+.pn-corregir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pn-corregir > div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pn-original{padding:14px 16px;border-radius:0 16px 16px 16px;background:var(--cl-superficie-hundida);line-height:1.375rem;white-space:pre-line;overflow-wrap:anywhere}
+.pn-original mark{padding:1px 3px;border-radius:4px;background:var(--cl-alerta-suave);color:inherit;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.pn-original sup{margin-left:2px;font-size:.625rem;font-weight:700;line-height:1}
+.pn-corregida{display:block;box-sizing:border-box;width:100%;min-height:150px;padding:13px 15px;border:1.5px solid var(--cl-texto-terciario);border-radius:16px 0 16px 16px;background:var(--cl-lienzo);color:var(--cl-texto);font:inherit;line-height:1.375rem;resize:vertical;field-sizing:content}
+.pn-corregida:focus-visible{outline:2px solid var(--cl-foco);outline-offset:1px}
+.pn-corregida:read-only{border-color:var(--cl-borde);resize:none}
+.pn-corregida__pie{display:flex;justify-content:space-between;gap:12px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-corregida__pie > :last-child{flex:none;font-variant-numeric:tabular-nums}
+.pn-corregir + .cl-pliegue{margin-top:16px}
+.pn-cambios{margin:0;padding:0 0 4px 18px;list-style:disc}
+.pn-cambios > li{padding:3px 0}
+
+/* Lo que está mal, con el número que lleva en la respuesta */
+.pn-mal{margin:0;padding:0;list-style:none}
+.pn-mal > li{display:flex;align-items:flex-start;gap:12px;padding:8px 0}
+.pn-mal__num{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cl-alerta-suave);font-family:var(--cl-familia-marca);font-size:.75rem;line-height:1;font-weight:800}
+.pn-mal > li > :last-child{flex:1;min-width:0;padding-top:1px}
+.pn-mensaje + .pn-tenue{margin-top:12px}
+
+/* Consumo por usuario: buscador, tipo y mes; la barra con su cifra */
+.pn-consumo__cabeza{display:flex;align-items:center;gap:16px;padding:16px 20px}
+.pn-consumo__cabeza > .pn-herramientas{flex:0 1 320px}
+.pn-consumo__cabeza > .pn-subcolas{flex:1;margin-top:0}
+.pn-consumo__mes{display:inline-flex;align-items:center;gap:8px;font-family:var(--cl-familia-marca);font-size:.8125rem;font-weight:700}
+.pn-consumo .cl-tabla td:last-child{text-align:right}
+.pn-consumo .pn-tarjeta__texto{text-wrap:pretty}
+.pn-uso{display:flex;align-items:center;gap:10px;font-family:var(--cl-familia-marca);font-weight:700;white-space:nowrap}
+.pn-uso > span{flex:none;width:110px;height:6px;border-radius:999px;background:var(--cl-borde)}
+.pn-uso i{display:block;height:100%;border-radius:999px;background:var(--cl-sobre-energia)}
+.pn-uso .is-lleno{background:var(--cl-accion)}
+@media (max-width:1279px){.pn-uso > span{width:64px}}
+@media (forced-colors:active){.pn-uso > span{border:1px solid CanvasText}.pn-uso i{background:Highlight}}
+
+/* Campos agrupados dentro de un diálogo: el mismo ritmo que sueltos */
+.pn-dialogo__campos{display:flex;flex-direction:column;gap:14px}
+.pn-dialogo__campos > .cl-campo + .cl-campo{margin-top:0}

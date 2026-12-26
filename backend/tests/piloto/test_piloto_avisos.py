@@ -14,7 +14,7 @@ from app.modulos.pagos import servicio as pagos
 from app.modulos.piloto import servicio as piloto
 from app.modulos.piloto.modelos import PilEnvio
 from tests import fabricas
-from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario, ir_a, vender
+from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario, ir_a
 from tests.piloto.conftest import LLAVE, FalsoResend, consentir
 
 
@@ -49,57 +49,16 @@ def _comprar(cliente, db, rifa, token, numeros):  # type: ignore[no-untyped-def]
     return p.json()["referencia"]
 
 
-def test_compra_aprobada_encola_un_solo_aviso_y_el_trabajo_lo_entrega(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_compras_y_sorteos_salen_por_avisos_y_el_piloto_no_los_repite(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    """Los avisos de compra, resultado y premio son del módulo «avisos» (tests/avisos). Aquí solo se comprueba que el
+    piloto ya no manda los suyos: una compra, un correo."""
     rifador, _ = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
-    ana, token = _participante(cliente, db, "ana@correo.com", "1000004821")
-    ref = _comprar(cliente, db, rifa, token, [427])
-    filas = db.scalars(select(PilEnvio)).all()
-    assert len(filas) == 1 and filas[0].plantilla == "boleto_emitido" and filas[0].estado == "pendiente"
-    assert filas[0].clave == f"boleto:{ref}" and filas[0].cuerpo is None  # el texto se arma al enviar
-    # Un aviso repetido del mismo pago no duplica.
-    piloto.al_cambiar_pago(
-        db, {"tipo": "compra_boletos", "hacia": "aprobado", "pagador_id": str(ana.id), "referencia": ref}
-    )
-    db.commit()
-    assert len(db.scalars(select(PilEnvio)).all()) == 1
-    # En ensayo con el notificador simulado, el trabajo deja el aviso en el buzón simulado.
-    assert piloto.enviar_pendientes(db) == 1
-    msg = db.scalar(select(MensajeSimulado).where(MensajeSimulado.destino == "ana@correo.com"))
-    assert (
-        msg.asunto == f"Tu boleto de la rifa {rifa.codigo}" and "0427" in msg.cuerpo and "ENSAYO-CLV-0427" in msg.cuerpo
-    )
-    db.expire_all()
-    fila = db.scalar(select(PilEnvio))
-    assert fila.estado == "enviado" and fila.destino is None
-    assert piloto.enviar_pendientes(db) == 0
-
-
-def test_sorteo_confirmado_avisa_a_cada_titular_y_aparte_al_ganador(cliente, db) -> None:  # type: ignore[no-untyped-def]
-    from tests.test_sorteos import _equipo, _sortear
-
-    rifador, _ = crear_rifador(db)
-    rifa = crear_rifa(db, rifador, estado="en_venta", cantidad=1000)
-    ana, _ = _participante(cliente, db, "ana@correo.com", "1000004821")
-    beto, _ = _participante(cliente, db, "beto@correo.com", "1000004822")
-    intruso, _ = crear_usuario(db, correo="intruso@correo.com", documento="1000004823")  # no invitado
-    vender(db, rifa, [427, 428], ana)
-    vender(db, rifa, [12], beto)
-    vender(db, rifa, [13], intruso)
-    eq = _equipo(db)
-    _sortear(cliente, rifa, eq, "5427")
-    filas = {(f.plantilla, f.estado, f.motivo) for f in db.scalars(select(PilEnvio))}
-    assert filas == {
-        ("aviso_ganador", "pendiente", None),
-        ("resultado_sorteo", "pendiente", None),
-        ("resultado_sorteo", "omitido", "no_invitado"),
-    }
-    assert piloto.enviar_pendientes(db) == 2
-    mios = (f"Ganaste la rifa {rifa.codigo}", f"Resultado de la rifa {rifa.codigo}")
-    buzon = {m.destino: m for m in db.scalars(select(MensajeSimulado).where(MensajeSimulado.asunto.in_(mios)))}
-    assert buzon["ana@correo.com"].asunto == f"Ganaste la rifa {rifa.codigo}"
-    assert buzon["beto@correo.com"].asunto == f"Resultado de la rifa {rifa.codigo}"
-    assert "427" in buzon["beto@correo.com"].cuerpo and "intruso@correo.com" not in buzon
+    _, token = _participante(cliente, db, "ana@correo.com", "1000004821")
+    _comprar(cliente, db, rifa, token, [427])
+    assert db.scalars(select(PilEnvio)).all() == []
+    msg = db.scalars(select(MensajeSimulado).where(MensajeSimulado.destino == "ana@correo.com")).all()
+    assert [m.asunto for m in msg if "boleto" in m.asunto.lower()] == ["Tu boleto 0427 está listo"]
 
 
 def _cola(db, n: int = 1) -> None:  # type: ignore[no-untyped-def]

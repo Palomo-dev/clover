@@ -26,6 +26,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({ getParent: () => null }),
   useIsFocused: () => true,
+  useSegments: () => ["rifa"],
   router: { push: (r: unknown) => mockEmpujar(r), back: jest.fn(), replace: jest.fn(), navigate: jest.fn(), canGoBack: () => false },
 }));
 
@@ -80,13 +81,12 @@ describe("TR1 · tipo de sorteo (pantalla)", () => {
   it("con 1.000 boletos ofrece los dos tipos y no muestra costo", async () => {
     mockParametros = { variante: "tipo-loteria" };
     await montar(<SorteoCrear />);
-    const loteria = await screen.findByRole("radio", { name: /^Con una lotería tradicional/ });
-    const aleatorio = screen.getByRole("radio", { name: /^Con número aleatorio en vivo/ });
+    const loteria = await screen.findByRole("radio", { name: /^Con una lotería/ });
+    const aleatorio = screen.getByRole("radio", { name: /^Con número al azar en vivo/ });
     await waitFor(() => expect(loteria.props.accessibilityState).toMatchObject({ checked: true, disabled: false }));
     expect(aleatorio.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
-    expect(screen.getByText("Rifas de 100, 1.000 o 10.000 boletos.")).toBeTruthy();
-    expect(screen.getByText("Cualquier tamaño del catálogo, también 100.000 boletos.")).toBeTruthy();
-    expect(screen.getByText("Lotería y fecha")).toBeTruthy();
+    expect(aleatorio.props.accessibilityLabel).toMatch(/Sirve para cualquier cantidad de boletos/);
+    expect(screen.getByLabelText(/^Lotería: Lotería de Medellín/)).toBeTruthy();
     expect(screen.queryByText(/costo/i)).toBeNull();
     expect(screen.queryByText(/por cotizar/)).toBeNull();
   });
@@ -96,12 +96,12 @@ describe("TR1 · tipo de sorteo (pantalla)", () => {
     const guardar = jest.spyOn(repo, "guardarBorrador");
     mockParametros = { variante: "tipo-loteria" };
     await montar(<SorteoCrear />, repo);
-    const aleatorio = await screen.findByRole("radio", { name: /^Con número aleatorio en vivo/ });
+    const aleatorio = await screen.findByRole("radio", { name: /^Con número al azar en vivo/ });
     await fireEvent.press(aleatorio);
-    expect(await screen.findByText("Día y hora del sorteo")).toBeTruthy();
-    expect(screen.getByText("Lo que implica")).toBeTruthy();
-    expect(screen.queryByText("Lotería y fecha")).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText("Fecha"), "05/02/2027");
+    expect(await screen.findByText(/^Si el número cae en un boleto sin vender/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByLabelText(/^Lotería: Lotería de Medellín/)).toBeNull());
+    while (!screen.queryByTestId("dia-2027-02-05")) await fireEvent.press(screen.getByRole("button", { name: "Mes siguiente" }));
+    await fireEvent.press(screen.getByTestId("dia-2027-02-05"));
     await fireEvent.changeText(screen.getByLabelText("Hora"), "20:00");
     await waitFor(() => expect(guardar.mock.calls.at(-1)?.[0]).toMatchObject({ tipoSorteo: "aleatorio", fechaSorteo: "2027-02-05", horaSorteo: "20:00", loteria: undefined }), {
       timeout: 5000,
@@ -111,13 +111,13 @@ describe("TR1 · tipo de sorteo (pantalla)", () => {
   it("con 100.000 boletos solo se puede con número aleatorio", async () => {
     mockParametros = { variante: "tipo-aleatorio" };
     await montar(<SorteoCrear />);
-    expect(await screen.findByText("Día y hora del sorteo")).toBeTruthy();
-    const loteria = screen.getByRole("radio", { name: /^Con una lotería tradicional/ });
+    expect(await screen.findByLabelText("Fecha elegida: viernes 5 de febrero de 2027")).toBeTruthy();
+    const loteria = screen.getByRole("radio", { name: /^Con una lotería/ });
     expect(loteria.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByRole("radio", { name: /^Con número aleatorio en vivo/ }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByRole("radio", { name: /^Con número al azar en vivo/ }).props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByText("No disponible para 100.000 boletos: el premio mayor tiene 4 cifras.")).toBeTruthy();
-    expect(screen.getByText("Tu rifa tiene 100.000 boletos: solo se puede con número aleatorio.")).toBeTruthy();
-    expect(screen.getByText("Entre las 08:00 y las 22:00, a más de 30 días. Las ventas cierran el día hábil anterior al sorteo.")).toBeTruthy();
+    expect(screen.getByText("Entre las 08:00 y las 22:00")).toBeTruthy();
+    expect(screen.getByText("Las ventas cierran el día hábil anterior al sorteo.")).toBeTruthy();
     expect(screen.queryByText("Costo del sorteo")).toBeNull();
   });
 
@@ -126,28 +126,28 @@ describe("TR1 · tipo de sorteo (pantalla)", () => {
     const avisar = jest.spyOn(repo, "avisarSorteoAleatorio");
     mockParametros = { variante: "tipo-loteria" };
     await montar(<SorteoCrear />, repo);
-    const aleatorio = await screen.findByRole("radio", { name: /^Con número aleatorio en vivo/ });
+    const aleatorio = await screen.findByRole("radio", { name: /^Con número al azar en vivo/ });
     expect(aleatorio.props.accessibilityState).toMatchObject({ disabled: true, checked: false });
     expect(screen.getByText("Pronto")).toBeTruthy();
-    expect(screen.getByText("Mientras tanto, las rifas de 100.000 boletos no se pueden crear.")).toBeTruthy();
+    expect(screen.getByLabelText(/Lo activamos cuando el generador esté aprobado/)).toBeTruthy();
     expect(screen.queryByText(/costo/i)).toBeNull();
     expect(screen.queryByText(/Variante/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Avisarme cuando esté" }));
     expect(avisar).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("Te avisamos cuando esté disponible.")).toBeTruthy();
+    expect(await screen.findByText("Te avisamos cuando esté")).toBeTruthy();
   });
 
   it("si las reglas traen el costo, se muestra con formatearPesos", async () => {
     const repo = await repoConReglas({ sorteoAleatorio: { disponible: true, horaDesde: "08:00", horaHasta: "22:00", costo: 350_000 } });
     mockParametros = { variante: "tipo-loteria" };
     await montar(<SorteoCrear />, repo);
-    expect(await screen.findByText("Tiene un costo por sorteo: $ 350.000.")).toBeTruthy();
+    expect(await screen.findByRole("radio", { name: /Tiene un costo por sorteo: \$ 350\.000/ })).toBeTruthy();
   });
 
   it("R12 refleja el número aleatorio en el bloque «Sorteo», sin lotería", async () => {
     mockParametros = { variante: "aleatorio" };
     await montar(<Resumen />);
-    expect(await screen.findByText("Número aleatorio en vivo", {}, { timeout: 8000 })).toBeTruthy();
+    expect(await screen.findByText("Número al azar en vivo", {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.getByText("Viernes 05/02/2027 · 20:00")).toBeTruthy();
     expect(screen.queryByText("Lotería")).toBeNull();
     expect(screen.getByText("Últimas tres cifras del número al azar")).toBeTruthy();
@@ -164,14 +164,14 @@ describe("TR2 · día del sorteo", () => {
     expect(textoFalta(2 * 86_400 + 5)).toBe("2 días");
     const pasos = pasosDia(
       [
-        { paso: "a", titulo: "Ventas cerradas", estado: "hecho", fecha: "2027-02-04T20:00:00-05:00", detalle: "71.904 de 100.000" },
+        { paso: "a", titulo: "Ventas cerradas", estado: "hecho", fecha: "2027-02-04T23:00:00-05:00", detalle: "71.904 de 100.000" },
         { paso: "b", titulo: "Prueba de transmisión", estado: "hecho", fecha: "2027-02-05T14:00:00-05:00", detalle: "canal alterno · sin fallas" },
         { paso: "c", titulo: "Sorteo en vivo", estado: "actual", detalle: "Lo conduce el equipo de Clover a las 20:00." },
       ],
       "2027-02-05",
     );
     expect(pasos.map((p) => [p.detalle, p.nota])).toEqual([
-      ["04/02/2027 · 20:00 · 71.904 de 100.000", undefined],
+      ["04/02/2027 · 23:00 · 71.904 de 100.000", undefined],
       ["Hoy 14:00 · canal alterno · sin fallas", undefined],
       [undefined, "Lo conduce el equipo de Clover a las 20:00."],
     ]);
@@ -180,11 +180,11 @@ describe("TR2 · día del sorteo", () => {
   it("preparación: hoy a las 20:00, lista, enlace y avisados", async () => {
     mockParametros = { id: "RF-00231", variante: "preparacion" };
     await montar(<SorteoRifa />);
-    expect(await screen.findByText("Hoy a las 20:00")).toBeTruthy();
-    expect(screen.getByText("Sorteo de hoy")).toBeTruthy();
-    expect(screen.getByText("Todo listo para el sorteo")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Falta 3 h 12 min\. Hoy, 05\/02\/2027 a las 20:00/)).toBeTruthy();
+    expect(screen.getByText("Cómo será")).toBeTruthy();
     expect(screen.getByText("sorteos.clover.co/RF-00231")).toBeTruthy();
-    expect(screen.getByText("También sale en YouTube y Facebook de Clover. Ya avisamos a los 4.812 compradores.")).toBeTruthy();
+    expect(screen.getByText("Ya avisamos a los 4.812 compradores")).toBeTruthy();
+    expect(screen.getByText(/También sale en YouTube y Facebook de Clover/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ver la transmisión en la página del sorteo" })).toBeTruthy();
     expect(screen.queryByText(/Variante/)).toBeNull();
   });
@@ -192,8 +192,8 @@ describe("TR2 · día del sorteo", () => {
   it("sin variante, la rifa con número aleatorio abre el día del sorteo con los datos del repositorio", async () => {
     mockParametros = { id: "RF-00231" };
     await montar(<SorteoRifa />);
-    expect(await screen.findByText("Todo listo para el sorteo")).toBeTruthy();
-    expect(screen.queryByText("Sorteo y resultado")).toBeNull();
+    expect(await screen.findByText("Cómo será")).toBeTruthy();
+    expect(screen.queryByText("Verificación del ganador")).toBeNull();
   });
 
   it("en vivo: audiencia y paso a paso", async () => {
@@ -205,7 +205,7 @@ describe("TR2 · día del sorteo", () => {
     expect(screen.getByText("4.770")).toBeTruthy();
     expect(screen.getByText("Paso a paso")).toBeTruthy();
     expect(screen.getByText("Esperando el número con su prueba")).toBeTruthy();
-    expect(screen.getByText("Res. 0000 de 2026")).toBeTruthy();
+    expect(screen.getByText(/^Res\. 0000 de 2026/)).toBeTruthy();
   });
 
   it("con ganador: boleto, número al azar, prueba e ir a la entrega", async () => {
@@ -213,9 +213,10 @@ describe("TR2 · día del sorteo", () => {
     await montar(<SorteoRifa />);
     expect((await screen.findAllByText("31508")).length).toBeGreaterThan(0);
     expect(screen.getByText("Ana P. · Bucaramanga")).toBeTruthy();
-    expect(screen.getByLabelText("Número al azar: …12731508")).toBeTruthy();
+    expect(screen.getByText(/^No tienes que registrar nada/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Un número que nadie puede escoger/ }));
+    expect(await screen.findByLabelText("Número al azar: …12731508")).toBeTruthy();
     expect(screen.getByText("0x7f3c…a9e1")).toBeTruthy();
-    expect(screen.getByText("No tienes que registrar nada")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Ir a la entrega del premio" }));
     expect(mockEmpujar).toHaveBeenCalledWith("/rifa/RF-00231/entrega");
   });
@@ -226,15 +227,15 @@ describe("TR2 · día del sorteo", () => {
     mockParametros = { id: "RF-00231", variante: "sin-vender" };
     await montar(<SorteoRifa />, repo);
     expect((await screen.findAllByText("86203")).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Estado: Sin vender · próximo a reprogramar")).toBeTruthy();
-    expect(screen.getByLabelText("Nueva fecha propuesta").props.value).toBe("12/02/2027");
+    expect(screen.getByText(/la rifa queda «Próximo a reprogramar»/)).toBeTruthy();
+    expect(screen.getByLabelText("Fecha elegida: viernes 12 de febrero de 2027")).toBeTruthy();
     expect(screen.getByLabelText("Boletos que siguen: 71.904")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Nueva fecha propuesta"), "19/02/2027");
+    await fireEvent.press(screen.getByTestId("dia-2027-02-19"));
     await fireEvent.changeText(screen.getByLabelText("Hora"), "19:00");
     await fireEvent.press(screen.getByRole("button", { name: "Enviar la solicitud" }));
     expect(pedir).toHaveBeenCalledWith("RF-00231", { fecha: "2027-02-19", hora: "19:00" });
     expect(await screen.findByText("Enviaste la solicitud")).toBeTruthy();
-    expect(screen.getByLabelText("Nueva fecha propuesta: 19/02/2027 · 19:00")).toBeTruthy();
+    expect(screen.getByLabelText("Fecha propuesta: 19/02/2027 · 19:00")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Enviar la solicitud" })).toBeNull();
   });
 
@@ -243,19 +244,25 @@ describe("TR2 · día del sorteo", () => {
     const pedir = jest.spyOn(repo, "pedirReprogramacion");
     mockParametros = { id: "RF-00231", variante: "sin-vender" };
     await montar(<SorteoRifa />, repo);
-    await fireEvent.changeText(await screen.findByLabelText("Nueva fecha propuesta"), "01/02/2027");
+    const anterior = await screen.findByLabelText(/^lunes 1 de febrero de 2027, no disponible/);
+    await fireEvent.press(anterior);
     await fireEvent.press(screen.getByRole("button", { name: "Enviar la solicitud" }));
-    expect(await screen.findByText("Elige una fecha después del 05/02/2027.")).toBeTruthy();
-    expect(pedir).not.toHaveBeenCalled();
+    // La fecha anterior no se puede elegir: sale la que ya estaba.
+    expect(pedir).toHaveBeenCalledWith("RF-00231", { fecha: "2027-02-12", hora: "20:00" });
   });
 
   it("R14 de RF-00231 lleva al día del sorteo", async () => {
     mockParametros = { id: "RF-00231" };
     await montar(<Panel />);
-    const tarjeta = await screen.findByLabelText(/^Día del sorteo: 05\/02\/2027 · 20:00/);
+    const tarjeta = await screen.findByLabelText(/^Sorteo: 05\/02\/2027 · 20:00/);
+    // Con las ventas cerradas, el panel ya no cuenta el tiempo ni ofrece compartir.
+    expect(screen.getByText("Recaudo final")).toBeTruthy();
+    expect(screen.queryByText("Compartir")).toBeNull();
+    expect(screen.queryByText("Cierran las ventas en")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ver el sorteo" })).toBeTruthy();
     await fireEvent.press(tarjeta);
     expect(mockEmpujar).toHaveBeenCalledWith("/rifa/RF-00231/sorteo");
-    expect(screen.getAllByText("Número aleatorio en vivo").length).toBeGreaterThan(0);
+    expect(screen.getByText("05/02/2027 · 20:00 · Número al azar en vivo")).toBeTruthy();
   });
 });
 
@@ -272,23 +279,24 @@ describe("TR3 · sello de los boletos", () => {
     const compartir = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
     mockParametros = { id: "RF-00142" };
     await montar(<Sello />);
-    expect(await screen.findByText("Tus 640 boletos vendidos tienen huella")).toBeTruthy();
-    expect(screen.getByLabelText("Boletos sellados: 634 de 640")).toBeTruthy();
-    expect(screen.getByLabelText("Sellados: 634")).toBeTruthy();
-    expect(screen.getByLabelText("Sellando (normal, unas horas): 6")).toBeTruthy();
-    expect(screen.getByLabelText("Con sello demorado: 0")).toBeTruthy();
-    expect(screen.getByLabelText("Último sello: 30/11/2026 · 23:58")).toBeTruthy();
-    expect(screen.queryByText(/Demorados/)).toBeNull();
+    expect(await screen.findByLabelText("Boletos sellados: 634 de 640")).toBeTruthy();
+    expect(screen.queryByText(/demorado/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Compartir el verificador" }));
     expect(compartir.mock.calls[0]?.[0]).toMatchObject({ message: expect.stringContaining("https://clover.co/verificar") });
     compartir.mockRestore();
+    await fireEvent.press(screen.getByText("Detalle técnico"));
+    expect(await screen.findByLabelText("Sellados: 634")).toBeTruthy();
+    expect(screen.getByLabelText("En camino: 6")).toBeTruthy();
+    expect(screen.getByLabelText("Con sello demorado: 0")).toBeTruthy();
+    expect(screen.getByLabelText("Último sello: 30/11/2026 · 23:58")).toBeTruthy();
   });
 
   it("el reporte de sellos (CSV) se comparte en el teléfono", async () => {
     const compartir = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
     mockParametros = { id: "RF-00142" };
     await montar(<Sello />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Descargar el reporte de sellos (CSV)" }));
+    await fireEvent.press(await screen.findByText("Detalle técnico"));
+    await fireEvent.press(await screen.findByText(/^Descargar el reporte/));
     await waitFor(() => expect(compartir).toHaveBeenCalled());
     const mensaje = (compartir.mock.calls[0]?.[0] as { message: string }).message;
     expect(mensaje.split("\n")[0]).toBe("numero,huella,estado,registro,fecha");
@@ -302,12 +310,11 @@ describe("TR3 · sello de los boletos", () => {
     mockParametros = { id: "RF-00142" };
     await montar(<Sello />, repo);
     expect(await screen.findByText("2 boletos con sello demorado")).toBeTruthy();
-    expect(screen.getByLabelText("Sellados: 632")).toBeTruthy();
-    expect(screen.getByLabelText("Con sello demorado: 2")).toBeTruthy();
+    expect(screen.getByLabelText("Boletos sellados: 632 de 640")).toBeTruthy();
+    expect(screen.getByText("6 en camino y 2 demorados.")).toBeTruthy();
     expect(screen.getByLabelText("Boleto 0611: intento 3 de 6. El próximo a las 02:10.")).toBeTruthy();
     expect(screen.getByLabelText("Boleto 0612: intento 3 de 6. El próximo a las 02:10.")).toBeTruthy();
     expect(screen.getByText("Si en 48 horas siguen sin sello, los revisa el equipo de Clover y te avisamos. El sorteo no se mueve por esto.")).toBeTruthy();
-    expect(screen.queryByText(/boletos vendidos tienen huella/)).toBeNull();
   });
 
   it("R14 muestra «N de M sellados» y lleva al sello", async () => {

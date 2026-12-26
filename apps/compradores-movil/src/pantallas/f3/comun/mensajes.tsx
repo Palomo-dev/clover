@@ -1,20 +1,38 @@
-/** Elementos de un hilo de chat (C25, C26): separadores de fecha, burbujas, tarjetas de rifa y avisos de bloqueo. */
-import { avisoBloqueo, fecha, hora, type Rifa } from "@clover/datos-compradores";
+/** Elementos de un hilo de chat (C25, C26): días, burbujas, rifas compartidas y avisos de dato oculto. */
+import { fecha, hora, type Rifa } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { Image, Pressable, View } from "react-native";
-import { Boton, Icono, Texto } from "@/locales";
-import { color, espacio } from "@/tema";
+import { aDataUrl } from "@/datos/documentos";
+import { useCarga } from "@/datos/repositorio";
+import { Enlace, Esqueleto, Texto } from "@/locales";
+import { esquina, espacio } from "@/tema";
 import { AvisoBloqueoChat, Burbuja, MensajeSistema, SeparadorFecha, textoSeparador } from "./chat";
-import { iniciales, idDeAlias } from "./datos";
+import { iniciales } from "./datos";
 import { type MensajeLocal } from "./hilo";
 import { AvatarF3 } from "./piezas";
-import { TarjetaRifaChat } from "./tarjetas";
+import { RifaCompartida } from "./tarjetas";
+
+const FOTO = [{ width: 200, height: 200 }, esquina.chica];
+
+/** Una foto que ya está en el servidor: exige sesión, así que se baja con el repositorio. */
+function FotoMensaje({ ruta }: { ruta: string }) {
+  const foto = useCarga(async (r) => aDataUrl((await r.descargar(ruta)).contenido), [ruta]);
+  if (foto.estado === "error") return <Texto>No pudimos cargar la foto.</Texto>;
+  if (foto.estado === "cargando") return <Esqueleto alto={200} ancho={200} />;
+  return <Image source={{ uri: foto.datos }} style={FOTO} accessibilityLabel="Foto del mensaje" />;
+}
 
 export type FilaHilo = { tipo: "fecha"; clave: string; texto: string } | { tipo: "mensaje"; clave: string; m: MensajeLocal; visto: boolean };
 
 /** Ordena, intercala separadores de fecha y marca «Visto» bajo el último mensaje propio visto. */
 export function construirFilas(mensajes: MensajeLocal[]): FilaHilo[] {
-  const ordenados = [...mensajes].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
+  // Lo que acaba de salir de este teléfono puede venir también del servidor: se ve una vez, con lo que sabe cada uno.
+  const porId = new Map<string, MensajeLocal>();
+  for (const m of mensajes) {
+    const antes = porId.get(m.id);
+    porId.set(m.id, antes ? { ...m, ...antes, imagen: m.imagen, avisoPropio: m.avisoPropio ?? antes.avisoPropio, estadoFotos: antes.estadoFotos } : m);
+  }
+  const ordenados = [...porId.values()].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
   const ultimoPropio = [...ordenados].reverse().find((m) => m.autor === "yo");
   const filas: FilaHilo[] = [];
   let dia = "";
@@ -41,6 +59,8 @@ export interface PropsElemento {
   onReportar: (m: MensajeLocal) => void;
 }
 
+const OCULTO = { telefono: "Ocultamos un dato de contacto.", enlace_pago: "Ocultamos un enlace de pago." } as const;
+
 export function ElementoHilo({ fila, rifas, grupo, rifaConversacion, onLargo, onReintentar, onReportar }: PropsElemento) {
   if (fila.tipo === "fecha") return <SeparadorFecha texto={fila.texto} />;
   const { m } = fila;
@@ -49,114 +69,87 @@ export function ElementoHilo({ fila, rifas, grupo, rifaConversacion, onLargo, on
   const rifa = m.rifaId ? rifas[m.rifaId] : undefined;
   const rifaAviso = rifa ?? rifaConversacion;
   const nombre = m.nombreAutor ?? "";
-  const etiqueta = `${propia ? "Tú" : nombre}, ${hora(m.fecha)}: ${m.texto}`;
+  const autor = grupo && !propia ? nombre : undefined;
+  const enviando = m.estado === "enviando";
+  const error = m.estado === "error";
+  const cuando = `${hora(m.fecha)}${enviando ? " · Enviando…" : fila.visto ? " · Visto" : ""}`;
+
+  const noEnviado = error ? (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLiveRegion="polite">
+      <Texto nivel="pie" tono="error">
+        No se envió ·
+      </Texto>
+      <Enlace onPress={() => onReintentar(m)}>Reintentar</Enlace>
+    </View>
+  ) : null;
 
   let contenido;
   if (m.tipo === "rifa" && rifa) {
     contenido = (
-      <View style={{ alignItems: propia ? "flex-end" : "flex-start" }}>
-        <View style={{ width: "88%" }}>
-          <TarjetaRifaChat
-            rifa={rifa}
-            porcentajeVisible
-            hora={hora(m.fecha)}
-            pie={
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <Texto nivel="datoPie" tono="2">
-                  {rifa.garantias.autorizacion}
-                </Texto>
-                <Boton variante="texto" onPress={() => router.push(`/rifa/${rifa.id}`)} style={{ marginRight: -espacio[3] }}>
-                  Ver la rifa
-                </Boton>
-              </View>
-            }
-          />
-        </View>
+      <View style={{ alignSelf: propia ? "flex-end" : "stretch", width: propia ? "82%" : undefined, gap: 6 }}>
+        {autor ? (
+          <Texto nivel="pie" tono="2">
+            {autor}
+          </Texto>
+        ) : null}
+        <RifaCompartida rifa={rifa} />
       </View>
     );
-  } else if (m.imagen) {
+  } else if (m.imagen || (m.fotos && m.fotos.length > 0)) {
     contenido = (
-      <Burbuja propia={propia} hora={hora(m.fecha)} onLongPress={() => onLargo(m)} etiqueta="Foto">
-        <Image source={{ uri: m.imagen }} style={{ width: 200, height: 200, borderRadius: 8 }} accessibilityLabel="Foto enviada" />
+      <Burbuja propia={propia} hora={error ? undefined : cuando} autor={autor} onLongPress={() => onLargo(m)} etiqueta="Foto" pie={noEnviado}>
+        {m.imagen ? (
+          <View style={{ gap: 4 }}>
+            <Image source={{ uri: m.imagen }} style={FOTO} accessibilityLabel="Foto enviada" />
+            {m.estadoFotos ? <Texto nivel="pie">{Object.values(m.estadoFotos)[0] ?? ""}</Texto> : null}
+          </View>
+        ) : m.fotos?.map((ruta) => (
+              <View key={ruta} style={{ gap: 4 }}>
+                <FotoMensaje ruta={ruta} />
+                {m.estadoFotos?.[ruta] ? <Texto nivel="pie">{m.estadoFotos[ruta]}</Texto> : null}
+              </View>
+            ))}
+        {!m.imagen && m.texto ? <Texto>{m.texto}</Texto> : null}
       </Burbuja>
     );
   } else {
-    const enviando = m.estado === "enviando";
-    const error = m.estado === "error";
     contenido = (
       <Burbuja
-        propia={propia && !error}
-        conBorde={error}
-        hora={enviando ? undefined : hora(m.fecha)}
+        propia={propia}
+        autor={autor}
+        hora={error ? undefined : cuando}
         onLongPress={() => onLargo(m)}
-        etiqueta={etiqueta}
-        pie={
-          enviando ? (
-            <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }} accessibilityLiveRegion="polite">
-              <Icono nombre="reloj" tamano={16} color={color.neutro[600]} />
-              <Texto nivel="pie" tono="2">
-                Enviando…
-              </Texto>
-            </View>
-          ) : error ? (
-            <Pressable onPress={() => onReintentar(m)} accessibilityRole="button" hitSlop={12}>
-              <Texto nivel="pie" tono="2">
-                No se envió. Toca para reintentar.
-              </Texto>
-            </Pressable>
-          ) : fila.visto ? (
-            <Texto nivel="pie" tono="2">
-              Visto
-            </Texto>
-          ) : null
-        }
+        etiqueta={`${propia ? "Tú" : nombre}, ${hora(m.fecha)}: ${m.fotosEnRevision ? "Foto en revisión. " : ""}${m.texto}`}
+        pie={noEnviado}
       >
-        {m.texto}
+        {m.fotosEnRevision ? [m.texto, m.fotosEnRevision === 1 ? "Foto en revisión" : `${m.fotosEnRevision} fotos en revisión`].filter(Boolean).join("\n") : m.texto}
       </Burbuja>
     );
   }
 
   return (
     <View style={{ gap: espacio[2] }}>
-      {grupo && !propia ? (
-        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start" }}>
-          <Pressable onPress={() => router.push(`/comprador/${idDeAlias(nombre)}`)} accessibilityRole="button" accessibilityLabel={`Perfil de ${nombre}`} hitSlop={12}>
-            <AvatarF3 iniciales={iniciales(nombre)} tamano={24} />
+      {autor !== undefined ? (
+        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-end" }}>
+          <Pressable onPress={() => router.push(`/comprador/${encodeURIComponent(nombre)}`)} accessibilityRole="button" accessibilityLabel={`Perfil de ${nombre}`} hitSlop={10}>
+            <AvatarF3 iniciales={iniciales(nombre)} tamano={32} />
           </Pressable>
-          <View style={{ flex: 1, gap: 4 }}>
-            {m.tipo !== "rifa" ? (
-              <Pressable onPress={() => router.push(`/comprador/${idDeAlias(nombre)}`)} accessibilityRole="link" hitSlop={8} style={{ alignSelf: "flex-start" }}>
-                <Texto nivel="pieFuerte" tono="2">
-                  {nombre}
-                </Texto>
-              </Pressable>
-            ) : null}
-            {contenido}
-          </View>
+          <View style={{ flex: 1 }}>{contenido}</View>
         </View>
       ) : (
         contenido
       )}
       {!propia && m.ocultos
         ? m.ocultos.map((o) => (
-            <AvisoBloqueoChat
-              key={o}
-              texto={avisoBloqueo(o)}
-              acciones={
-                o === "enlace_pago" ? (
-                  <>
-                    {rifaAviso ? (
-                      <Boton variante="texto" onPress={() => router.push(`/rifa/${rifaAviso.id}`)}>
-                        Ver la rifa
-                      </Boton>
-                    ) : null}
-                    <Boton variante="texto" icono="reportar" onPress={() => onReportar(m)}>
-                      Reportar
-                    </Boton>
-                  </>
-                ) : undefined
-              }
-            />
+            <View key={o} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 6 }}>
+              <Texto nivel="pie" tono="2">
+                {OCULTO[o]}
+              </Texto>
+              <Enlace onPress={() => onReportar(m)} etiqueta="Reportar este mensaje">
+                Reportar
+              </Enlace>
+              {o === "enlace_pago" && rifaAviso ? <Enlace onPress={() => router.push(`/rifa/${rifaAviso.id}`)}>Ver la rifa</Enlace> : null}
+            </View>
           ))
         : null}
       {propia && m.avisoPropio ? <AvisoBloqueoChat texto={m.avisoPropio} /> : null}

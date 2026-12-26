@@ -155,3 +155,9 @@ export const LECTURA_FACTURA = {
 export const COMPROBANTE = "Comprobante N.º 000000";
 export const POLIZA_NUMERO = "Póliza N.º 000000";
 export const RESOLUCION = "Res. 0000 de 2026";
+
+/** «N.º 000000» sin repetir la palabra que ya dice la etiqueta («Comprobante», «Póliza»). */
+export function soloNumero(texto: string): string {
+  const n = texto.replace(/^(Comprobante|Póliza)\s+/i, "");
+  return n.startsWith("N.º") ? n : `N.º ${n}`;
+}

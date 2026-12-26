@@ -23,6 +23,8 @@ Reglas comunes:
 - La galería con todos los estados está en `apps/galeria/movil` (Expo para web, puerto 8100): `npm run web -w @clover/galeria-movil`.
 - Márgenes seguros: `BarraPestanas`, `HojaInferior` y `Redactar` aceptan `margenInferior`; pásales `useSafeAreaInsets().bottom` de `react-native-safe-area-context`.
 
+> **Diseño 2026.** Las medidas y colores de abajo que no coincidan con [SISTEMA-2026.md](../SISTEMA-2026.md), sección 4, son de la versión anterior.
+
 ## Base
 
 ### ProveedorClover, Negativo y useTema
@@ -357,6 +359,7 @@ Clase: `cl-pasos`, `cl-paso.is-hecho|is-actual|is-observacion|is-pendiente` y `c
 | `Pasos.pasos` | `{ titulo; detalle?; fecha?; estado }[]` | `estado`: hecho, actual, observacion, pendiente |
 | `BarraPasos.actual`, `total` | `number` | «Paso 2 de 6» en mono |
 | `BarraPasos.titulo` | `string` | Nombre del paso |
+| `BarraPasos.nota` | `string` | Algo corto a la derecha («Guardado 09:41»). Con esta prop, el nombre va junto al paso: «Paso 2 de 6 · Números y precio». |
 
 ```tsx
 <Pasos pasos={[{ titulo: "Enviada a revisión", fecha: "28/11/2026 10:42", estado: "hecho" }, { titulo: "Radicada", estado: "actual" }]} />
@@ -380,7 +383,8 @@ Clase: `cl-rifa`, `__cuerpo`, `__nombre`, `__datos`, `__pie`, `__cifras`, `cl-ri
 | `rifador`, `verificado` | | — | Línea del rifador |
 | `destacada` | `boolean` | `false` | Negativo, foto 16:10 y cifras; una por pantalla |
 | `etiqueta` | `ReactNode` | — | Etiqueta extra en el pie |
-| `sello` | `ReactNode` | «Garantías 5/5» | `null` lo quita |
+| `nivel` | `"verificada"`, `"cinco"` | `"verificada"` | Qué dice el sello |
+| `sello` | `ReactNode` | El sello de su nivel | `null` lo quita |
 | `foto`, `accion` | `ReactNode` | marcador, — | Foto y botón (compra en la destacada) |
 | `onPress` | `() => void` | — | Toda la tarjeta responde |
 
@@ -393,13 +397,19 @@ Accesibilidad: con `onPress` es un solo botón con nombre completo («Moto Yamah
 
 ### FotoPremio
 
-Clase: `cl-foto`, `--4x3`, `--16x9`, `__nota`. Props: `proporcion` (`"4:3" | "1:1" | "16:9" | "16:10"`, 1:1), `etiqueta` (nota visible en mono), `imagen` (URL), `alt` (nombre accesible), `tamanoIcono` (32), `tono` (`"fuerte"` = gris 200).
+Clase: `cl-foto`, `--4x3`, `--16x9`, `__nota`. Props: `proporcion` (`"4:3" | "1:1" | "16:9" | "16:10"`, 1:1), `etiqueta` (nota visible en mono), `imagen` (URL), `alt` (nombre accesible), `tamanoIcono` (sale del tamaño de la foto), `categoria` («motos», o un ícono si no es un premio: dibuja la categoría en el marcador sin foto).
 
 ```tsx
 <FotoPremio proporcion="4:3" etiqueta="FOTO DEL PREMIO" />
 ```
 
 Accesibilidad: decorativa salvo con `alt`. Nunca fotos de terceros.
+
+### Ilustracion y TarjetaInteres
+
+Los diez dibujos de categoría viven en `@clover/tokens/categorias` y los usan las cinco apps: cambiar uno allí lo cambia en todas. `Ilustracion { categoria; tamano? = 44; sobreTrebol?; sobreOscuro? }` es decorativa. `TarjetaInteres { categoria; texto; elegida; alAlternar }` es la losa de «¿Qué te gusta?»: dibujo, nombre y marca; elegida, a Trébol pleno.
+
+Accesibilidad: es una casilla (`checkbox`) con su nombre y si está marcada; no depende solo del color.
 
 ### Etiqueta
 
@@ -425,15 +435,15 @@ Clase: `cl-sello`, `__cuenta`; `cl-garantias`, `__cabeza`, `__item`, `__titulo`,
 
 | Prop | Tipo | Para qué |
 | --- | --- | --- |
-| `SelloGarantias.cuenta` | `string` («5/5») | Compacto |
-| `SelloGarantias.resolucion` | `string` | «Autorizada · Res. 0000 de 2026» |
+| `SelloGarantias.nivel` | `"verificada"`, `"cinco"` | «Verificada por Clover» o «5 garantías» |
+| `SelloGarantias.resolucion` | `string` | Solo con `nivel="cinco"` y un número real |
 | `SelloGarantias.transparente` | `boolean` | Dentro de una tarjeta gris |
 | `Garantias.items` | `{ clave; titulo; detalle; icono?; estado?: "lista" \| "pendiente"; comprobante?; alVer? }[]` | Cada garantía |
 | `Garantias.titulo` | `string` | «Garantías» |
 
 ```tsx
-<SelloGarantias resolucion="Res. 0000 de 2026" />
-<Garantias items={[{ clave: "autorizacion", titulo: "Autorización", detalle: "Res. 0000 de 2026", alVer: verComprobante }]} />
+<SelloGarantias nivel="cinco" resolucion={rifa.resolucion} />
+<Garantias items={[{ clave: "autorizacion", titulo: "Autorización", detalle: rifa.resolucion, alVer: verComprobante }]} />
 ```
 
 Accesibilidad: el sello se lee «Garantías 5 de 5»; cada ítem dice su estado («Cumplida», «Pendiente»); con `alVer` es un botón con la pista «Ver comprobante». En negativo y sobre video el sello pasa a translúcido con texto blanco.
@@ -450,24 +460,21 @@ Accesibilidad: `role="progressbar"` con valor 0–100 y texto «64 % vendido, 64
 
 ### Boleto
 
-Clase: `cl-boleto`, `--horizontal`, `__cuerpo`, `__cabeza`, `__rifa`, `__datos`, `__legal`, `__talon`, `__numero`, `__qr`, `__verificacion`, `__codigo`.
-
 | Prop | Tipo | Por defecto | Para qué |
 | --- | --- | --- | --- |
-| `orientacion` | `"vertical" \| "horizontal"` | `"vertical"` | Celular (358 px) o para compartir (680 px) |
-| `numero`, `rifa`, `sorteo`, `valor`, `titular`, `loteria` | `string` | — | Datos en mono |
-| `codigo` | `string` | — | Solo en el vertical |
-| `qr` | `ReactNode` | `QrMarcador` | QR real |
-| `estado` | `"vigente" \| "ganador" \| "no-ganador"` | `"vigente"` | Etiqueta en el talón |
-| `legal` | `string` | línea responsable | |
-| `colorMuesca` | `string` | fondo del tema | Color detrás del boleto |
+| `orientacion` | `"vertical" \| "horizontal"` | `"vertical"` | Celular, o para compartir y escritorio |
+| `numero`, `rifa`, `sorteo`, `valor`, `titular`, `loteria` | `string` | — | Se leen siempre; valor y titular solo se ven en el horizontal |
+| `rifador` | `string` | — | Quién la organiza |
+| `nivel` | `"verificada" \| "cinco"` | — | El sello de la rifa. Sin él no se muestra ninguno |
+| `codigo`, `alCopiar` | `string`, función | — | Código de verificación y su botón «Copiar» |
+| `qr`, `alAbrirQr` | `ReactNode`, función | `QrMarcador` | QR real, y verlo grande |
+| `estado` | `"vigente" \| "por-confirmar" \| "ganador" \| "no-ganador" \| "vencido"` | `"vigente"` | Trébol mientras juega, negro si ganó, gris si ya se sorteó; siempre con palabra |
+| `acciones` | `ReactNode` | — | Botones al pie |
+| `legal` | `string` | — | Línea al pie del talón; la de juego responsable la pone la pantalla |
 
-```tsx
-<Boleto numero="0427" rifa="Moto Yamaha MT-03 2027" sorteo="15/01/2027 23:00" valor="$ 80.000"
-  titular="Laura Restrepo" loteria="Medellín" codigo="CLV-7F3K-0427" />
-```
+Las dos muescas del troquel son **recortes de verdad**: se ve el fondo que haya detrás. No se pintan círculos ni existe `colorMuesca`.
 
-Accesibilidad: se lee como un solo elemento («Boleto N.º 0427. Moto Yamaha MT-03 2027. Sorteo…»). La perforación es SVG (un borde discontinuo de un solo lado no se ve igual en iOS, Android y web). Flota: lleva sombra. `QrMarcador { tamano? = 120 }` se exporta aparte.
+Accesibilidad: se lee como un solo elemento («Boleto N.º 0427. Moto Yamaha MT-03 2027. Sorteo…»). `QrMarcador { tamano? = 120 }` se exporta aparte.
 
 ### CuadriculaNumeros, Numero y LeyendaNumeros
 
@@ -504,7 +511,7 @@ Clase: `cl-video`, `__medio`, `__arriba`, `__info`, `__rifador`, `__premio`, `__
 
 ```tsx
 <Video titulo="Moto Yamaha MT-03 2027" rifador="Motos del Valle S.A.S." precio="$ 80.000" fechaSorteo="15/01/2027 23:00"
-  vendidos={640} total={1000} loteria="Lotería de Medellín" resolucion="Res. 0000 de 2026"
+  vendidos={640} total={1000} loteria="Lotería de Medellín" resolucion={rifa.resolucion}
   alGuardar={guardar} guardados={1204} alElegir={elegir}>
   <VideoView player={reproductor} style={{ flex: 1 }} />
 </Video>

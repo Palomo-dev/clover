@@ -6,7 +6,9 @@ import pytest
 from sqlalchemy import select
 
 from app.core import reloj
-from app.modulos.social_contenido.modelos import Descarte, EstadoVideo, Seguimiento, TerritorioRifa, Vista
+from app.modulos.archivos.modelos import Archivo
+from app.modulos.rifas.modelos import RifaLugar
+from app.modulos.social_contenido.modelos import Descarte, EstadoVideo, Seguimiento, Vista
 from tests.fabricas import cabeceras, crear_rifador, crear_usuario, sesion_para
 from tests.social_contenido.ayudas import rifa_en_venta, video_directo
 
@@ -29,13 +31,13 @@ def _escenario_feed(db):  # type: ignore[no-untyped-def]
         db.commit()
         return x
 
-    # interés 40 + sorteo a 7 días 20 + publicado hace 1 hora 10 = 70
+    # le gusta 35 × 0,6321 = 22,12 · cierra en 6,96 días 20 × 23,04/27 = 17,07 · nueva 15 · variedad 10 → 64,19
     va = video_directo(db, rifa(r1, "Motos", 7), publicado_en=ahora - timedelta(hours=1))
-    # sigue al rifador 30 + sorteo a 60 días 0 + publicado hace 14 días 0 = 30
+    # nada suyo; cambia de rifador y de categoría: 10
     vb = video_directo(db, rifa(r2, "Hogar y muebles", 60), publicado_en=ahora - timedelta(days=14))
-    # sorteo a 33,5 días: 20 × 26,5/53 = 10 · publicado hace 7 días: 10 × (336−168)/312 = 5,3846 → 15,3846
+    # nada suyo; cambia solo de categoría: 5
     vc = video_directo(db, rifa(r1, "Celulares", 33.5), publicado_en=ahora - timedelta(days=7))
-    # interés 40 + sorteo a 100 días 0 + publicado hace 30 días 0 = 40
+    # le gusta 22,12 · cambia solo de rifador 5 → 27,12
     vd = video_directo(db, rifa(r3, "Motos", 100), publicado_en=ahora - timedelta(days=30))
     return laura, token, (va, vb, vc, vd), (r1, r2, r3)
 
@@ -46,15 +48,13 @@ def test_orden_del_feed_con_datos_conocidos(cliente, db) -> None:
     assert r.status_code == 200, r.text
     items = r.json()["items"]
     assert [i["codigo"] for i in items] == [va.codigo, vd.codigo, vb.codigo, vc.codigo]
-    esperados = [70, 40, 30, 15.3846]
+    esperados = [64.19, 27.12, 10, 5]
     for item, esperado in zip(items, esperados, strict=True):
         assert item["puntaje"] == pytest.approx(esperado, abs=0.01), item["codigo"]
     assert items[0]["puntaje_partes"] == pytest.approx(
-        {"interes": 40, "seguido": 0, "sorteo": 20, "novedad": 10}, abs=0.01
+        {"gusto": 22.12, "cierra_pronto": 17.07, "interesa": 0, "nueva": 15, "variedad": 10}, abs=0.01
     )
-    assert items[0]["por_que"][0] == "Te interesa Motos" and "Es nuevo" in items[0]["por_que"]
-    assert items[2]["por_que"] == ["Sigues a Hogar Bogotá S.A.S."]
-    assert "Nunca por suerte" in r.json()["regla"]
+    assert items[0]["por_que"][0] == "Porque te gustan las motos"
 
 
 def test_el_cursor_recorre_todo_sin_repetir_ni_saltar(cliente, db) -> None:
@@ -75,11 +75,11 @@ def test_el_cursor_recorre_todo_sin_repetir_ni_saltar(cliente, db) -> None:
     assert otro.status_code == 422
 
 
-def test_sin_sesion_ordena_solo_por_sorteo_y_novedad(cliente, db) -> None:
+def test_sin_sesion_ordena_por_cierre_novedad_y_variedad(cliente, db) -> None:
     _, _, (va, vb, vc, vd), _ = _escenario_feed(db)
     items = cliente.get("/descubrir").json()["items"]
-    assert [i["codigo"] for i in items] == [va.codigo, vc.codigo, vb.codigo, vd.codigo]
-    assert items[0]["puntaje"] == pytest.approx(30, abs=0.01)
+    assert [i["codigo"] for i in items] == [va.codigo, vb.codigo, vc.codigo, vd.codigo]
+    assert items[0]["puntaje"] == pytest.approx(42.07, abs=0.01)
     assert items[0]["rifador"]["lo_sigo"] is False
 
 
@@ -90,7 +90,7 @@ def test_lo_visto_y_lo_descartado_no_se_repite(cliente, db) -> None:
         assert r.status_code == 200 and r.json()["vistas"] == 1
     assert cliente.put(f"/videos/{vd.codigo}/no-me-interesa", headers=cabeceras(token)).status_code == 200
     items = cliente.get("/descubrir", headers=cabeceras(token)).json()["items"]
-    assert [i["codigo"] for i in items] == [vb.codigo, vc.codigo]
+    assert [i["codigo"] for i in items] == [vc.codigo, vb.codigo]
     assert db.scalar(select(Vista.segundos).where(Vista.usuario_id == laura.id)) == 12
     assert db.scalar(select(Descarte.video_id).where(Descarte.usuario_id == laura.id)) == vd.id
     for v in (vb, vc):
@@ -114,15 +114,32 @@ def test_territorio_autorizado(cliente, db) -> None:
     rifador, _ = crear_rifador(db)
     rifa = rifa_en_venta(db, rifador, con_numeros=False)
     v = video_directo(db, rifa)
-    db.add(TerritorioRifa(rifa_id=rifa.id, alcance="departamental", departamentos=["05"], fuente="prueba"))
+    rifa.tipo_lugar = "departamento"
+    db.add(RifaLugar(rifa_id=rifa.id, codigo="05"))
     db.commit()
-    _, token = crear_usuario(db)
+    _, token = crear_usuario(db, municipio=None)
     assert cliente.get("/descubrir", headers=cabeceras(token)).json()["items"] == []  # no se sabe dónde está
     assert len(cliente.get("/descubrir?departamento=05", headers=cabeceras(token)).json()["items"]) == 1
+    assert len(cliente.get("/descubrir?municipio=05001", headers=cabeceras(token)).json()["items"]) == 1
     assert cliente.get("/descubrir?departamento=11", headers=cabeceras(token)).json()["items"] == []
-    assert cliente.get(f"/videos/{v.codigo}?departamento=11", headers=cabeceras(token)).status_code == 404
-    assert cliente.get(f"/videos/{v.codigo}?departamento=05", headers=cabeceras(token)).status_code == 200
+    # Con `todas` sale, marcada; y un video abierto por su enlace se ve desde cualquier lugar.
+    fuera = cliente.get("/descubrir?departamento=11&todas=true", headers=cabeceras(token)).json()["items"]
+    assert [i["rifa"]["puede_comprar_aqui"] for i in fuera] == [False]
+    assert fuera[0]["rifa"]["lugar"]["texto"] == "Antioquia"
+    lejos = cliente.get(f"/videos/{v.codigo}?departamento=11", headers=cabeceras(token))
+    assert lejos.status_code == 200 and lejos.json()["rifa"]["puede_comprar_aqui"] is False
+    cerca = cliente.get(f"/videos/{v.codigo}?departamento=05", headers=cabeceras(token))
+    assert cerca.json()["rifa"]["puede_comprar_aqui"] is True
     assert cliente.get("/descubrir?departamento=Antioquia").status_code == 422
+    # Sin decir dónde está, cuenta el municipio de su registro (Medellín).
+    _, registrada = crear_usuario(db)
+    assert len(cliente.get("/descubrir", headers=cabeceras(registrada)).json()["items"]) == 1
+    guardar = cliente.put(f"/videos/{v.codigo}/guardado", headers=cabeceras(registrada))
+    assert guardar.status_code == 200
+    assert len(cliente.get("/cuenta/guardados", headers=cabeceras(registrada)).json()["items"]) == 1
+    de_lejos = "/cuenta/guardados?municipio=11001"
+    assert cliente.get(de_lejos, headers=cabeceras(registrada)).json()["items"] == []
+    assert len(cliente.get(f"{de_lejos}&todas=true", headers=cabeceras(registrada)).json()["items"]) == 1
 
 
 def test_videos_de_quien_me_bloqueo_o_bloquee_no_salen(cliente, db) -> None:
@@ -170,6 +187,10 @@ def test_contenido_del_video_con_rango(cliente, db) -> None:
     assert parte.status_code == 206 and parte.content == MP4[4:12]
     assert parte.headers["content-range"] == f"bytes 4-11/{len(MP4)}"
     assert cliente.get(f"/videos/{v['codigo']}/contenido", headers={"Range": "bytes=9999-"}).status_code == 416
+    # Si el archivo se perdió del almacén, 404 y no un error del servidor.
+    db.scalar(select(Archivo).where(Archivo.proposito == "video_contenido")).ruta_interna = f"2026/01/01/{'0' * 32}.mp4"
+    db.commit()
+    assert cliente.get(f"/videos/{v['codigo']}/contenido").status_code == 404
 
 
 def test_opciones_de_intereses(cliente, db) -> None:

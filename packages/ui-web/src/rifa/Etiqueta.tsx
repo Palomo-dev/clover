@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
+import { TextoApp } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
 
@@ -7,22 +8,23 @@ export type TonoEtiqueta = "activa" | "ganador" | "exito" | "pendiente" | "neutr
 
 export interface EtiquetaProps extends HTMLAttributes<HTMLSpanElement> {
   /**
-   * «activa» negra (En venta); «ganador» verde con texto negro (Ganador, Destacada);
-   * «exito» Verde Texto (Autorizada, Pagado); «pendiente» gris; «neutra» con borde;
-   * «alerta» negra con borde (Rechazado, Riesgo alto: nunca roja); «dato» en mono (Res. 0000 de 2026).
+   * «activa» negra (En venta); «ganador» Trébol con texto negro (Ganador, Destacada);
+   * «exito» Menta con texto Pino (Autorizada, Pagado); «pendiente» gris hundida; «neutra» con borde sutil;
+   * «alerta» en alerta suave, siempre con ícono (Rechazado, Riesgo alto); «dato» para un código (Res. 0000 de 2026).
    */
   tono: TonoEtiqueta;
-  /** Ícono de 16 px antes del texto. */
+  /** Ícono de 16 px antes del texto. La de alerta trae el suyo si no pides otro. */
   icono?: NombreIcono;
   children: ReactNode;
 }
 
-/** Etiqueta de estado de 24 px con esquina ganadora (cl-etiqueta). Dice el estado con palabra, no solo con color. */
+/** Etiqueta de estado de 24 px en cápsula (cl-etiqueta). Dice el estado con palabra, no solo con color. */
 export function Etiqueta({ tono, icono, className, children, ...resto }: EtiquetaProps) {
+  const dibujo = icono ?? (tono === "alerta" ? "alerta" : undefined);
   return (
     <span className={cx("cl-etiqueta", `cl-etiqueta--${tono}`, className)} {...resto}>
-      {icono && <Icono nombre={icono} tamano={16} />}
-      {children}
+      {dibujo && <Icono nombre={dibujo} tamano={16} />}
+      <TextoApp>{children}</TextoApp>
     </span>
   );
 }

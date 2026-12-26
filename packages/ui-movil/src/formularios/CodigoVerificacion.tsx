@@ -1,9 +1,10 @@
 import { useRef, useState, type ComponentRef } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, radio } from "@clover/tokens";
+import { espacio, esquina } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
 import { ariaWeb, useCampo } from "./contextoCampo";
+import { estiloSuperficie, useColorAlerta } from "./control";
 
 export interface CodigoVerificacionProps {
   /** Cifras del código (6 por defecto). */
@@ -37,10 +38,12 @@ export function CodigoVerificacion({
   testID,
 }: CodigoVerificacionProps) {
   const tema = useTema();
+  const colorAlerta = useColorAlerta();
   const campo = useCampo();
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const [foco, setFoco] = useState(false);
   const conError = error ?? campo?.error ?? false;
+  const inactivo = deshabilitado || (campo?.deshabilitado ?? false);
   const cifras = valor.slice(0, longitud).split("");
   const actual = Math.min(cifras.length, longitud - 1);
   return (
@@ -53,14 +56,11 @@ export function CodigoVerificacion({
               key={i}
               style={[
                 estilos.casilla,
-                {
-                  borderColor: conError ? tema.error : resaltada ? tema.texto : tema.lineaControl,
-                  borderWidth: conError || resaltada ? 2 : 1,
-                  backgroundColor: tema.fondo,
-                },
+                estiloSuperficie(tema, { foco: resaltada, error: conError, deshabilitado: inactivo, colorAlerta }),
               ]}
             >
-              <Texto nivel="h3" mono>
+              {/* Tope de 1,4: con la letra al máximo la cifra no cabría en la celda. El campo real no tiene tope. */}
+              <Texto nivel="precio" maxFontSizeMultiplier={1.4} style={inactivo ? { color: tema.textoDeshabilitado } : null}>
                 {cifras[i] ?? ""}
               </Texto>
             </View>
@@ -76,7 +76,7 @@ export function CodigoVerificacion({
           alCambiar(limpio);
           if (limpio.length === longitud) alCompletar?.(limpio);
         }}
-        editable={!(deshabilitado || campo?.deshabilitado)}
+        editable={!inactivo}
         maxLength={longitud}
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -95,6 +95,6 @@ export function CodigoVerificacion({
 
 const estilos = StyleSheet.create({
   fila: { flexDirection: "row", gap: espacio[2] },
-  casilla: { flex: 1, height: 56, borderRadius: radio.s, alignItems: "center", justifyContent: "center" },
+  casilla: { flex: 1, minHeight: 60, ...esquina.celda, alignItems: "center", justifyContent: "center" },
   invisible: { opacity: 0, color: "transparent" },
 });

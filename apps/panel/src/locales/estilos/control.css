@@ -1,0 +1,159 @@
+/* Ingreso, bitácora, configuración y fiscalización. Solo lo que no está en @clover/ui-web ni en panel.css. Prefijo pn-, colores y radios de los tokens. */
+
+/* Ingreso --------------------------------------------------------------------- */
+.pn-ingreso{display:flex;height:100dvh}
+.pn-ingreso__marca{position:relative;flex:none;display:flex;flex-direction:column;width:min(560px,42%);padding:48px;box-sizing:border-box;overflow:hidden;border-radius:0 0 72px 0;background:var(--cl-texto-secundario);color:#FFF}
+.pn-ingreso__logo{display:flex;align-items:center;gap:12px}
+.pn-ingreso__logo b{font-family:var(--cl-familia-marca);font-size:1.625rem;font-weight:800;letter-spacing:-.04em}
+.pn-ingreso__giro{position:absolute;right:-70px;top:250px;opacity:.14}
+.pn-ingreso__frase{position:relative;margin-top:auto}
+.pn-ingreso__frase > p:first-child{font-family:var(--cl-familia-marca);font-size:clamp(2.25rem,3.6vw,3.25rem);line-height:1.04;font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+.pn-ingreso__frase > p + p{max-width:400px;margin-top:16px;font-size:1rem;line-height:1.5rem;color:#CFE9DB}
+.pn-ingreso__area{flex:1;display:flex;min-width:0;padding:48px;overflow:auto}
+.pn-ingreso__columna{width:420px;max-width:100%;margin:auto}
+.pn-ingreso__nota{margin-bottom:28px}
+.pn-ingreso__paso,.pn-ingreso__sesion{font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-ingreso__columna h1{margin:6px 0}
+.pn-ingreso__campos{display:grid;gap:16px;margin:24px 0 0;padding:0;border:0}
+fieldset.pn-ingreso__campos{gap:8px}
+.pn-ingreso__ojo{display:grid;place-items:center;width:36px;height:36px;margin-right:-8px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+.pn-ingreso__pie{display:flex;align-items:center;gap:8px;margin-top:20px}
+.pn-ingreso__pie > .pn-boton-enlace{margin-left:auto}
+.pn-ingreso__sesion{margin-top:20px}
+.pn-ingreso__bloqueo > h1{margin-top:18px}
+.pn-ingreso__bloqueo > :is(.cl-datos,p.pn-tenue,.cl-btn){margin-top:20px}
+
+/* Bitácora, y las tablas a todo el ancho del grupo ------------------------------ */
+.pn-control{display:grid;gap:12px}
+.pn-tarjeta:has(> .cl-tabla){flex:none}
+.pn-barra-filtros{padding:16px 20px 14px}
+.pn-barra-filtros .pn-herramientas{flex-wrap:wrap}
+.pn-barra-filtros .cl-entrada{flex:0 1 300px}
+.pn-tarjeta > .pn-puestos{margin:0;padding:14px 20px 4px}
+.pn-tarjeta > .cl-tabla tbody tr{position:relative}
+.pn-tarjeta > .cl-tabla td{height:58px;padding-block:8px;box-sizing:border-box}
+.pn-tarjeta > .cl-tabla tfoot :is(th,td){height:48px;border-top:1px solid var(--cl-borde);border-bottom:0;font-size:var(--cl-tipografia-escala-compacto-size);font-weight:700;color:var(--cl-texto)}
+.pn-enlace-tabla{color:inherit;text-decoration:none}
+.pn-enlace-tabla::after{content:"";position:absolute;inset:0}
+.pn-enlace-tabla:focus-visible{outline:0}
+.pn-enlace-tabla:focus-visible::after{outline:2px solid var(--cl-foco);outline-offset:-2px}
+.pn-rejilla-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+.pn-ct-casillas{width:100%;min-width:0;margin:0;padding:0;border:0}
+.pn-ct-casillas > legend{margin-bottom:4px;padding:0}
+.pn-ct-casillas__dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+.pn-ct-casillas .cl-casilla{gap:10px;padding-block:3px}
+.pn-ct-casillas .cl-casilla input{width:20px;height:20px;border-radius:7px 0 7px 7px}
+.pn-bitacora th:nth-child(1){width:190px}
+.pn-bitacora th:nth-child(2){width:216px}
+.pn-bitacora th:nth-child(4){width:168px}
+.pn-bitacora.is-angosta th:nth-child(1){width:130px}
+.pn-bitacora.is-angosta th:nth-child(2){width:132px}
+.pn-dos-columnas{display:grid;grid-template-columns:minmax(0,620fr) minmax(0,500fr);gap:12px;align-items:start}
+@media (max-width:1199px){.pn-dos-columnas{grid-template-columns:minmax(0,1fr)}.pn-dos-columnas > :last-child{order:-1}}
+.cl-detalle__estado > .pn-cerrar{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;margin:-4px -8px -4px auto}
+.pn-ct-cambio{display:flex;align-items:center;gap:12px}
+.pn-ct-cambio > .pn-caja-gris{flex:1;min-width:0;align-self:stretch}
+.pn-ct-cambio > .cl-icono{flex:none}
+.pn-caja-gris.is-nuevo{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-caja-gris.is-nuevo .pn-etiqueta{color:inherit}
+.pn-ct-cambio__texto{font-weight:600;overflow-wrap:anywhere}
+.pn-ct-huella{font-family:var(--cl-familia-tecnica);font-size:.75rem;line-height:1.125rem;overflow-wrap:anywhere}
+.pn-ct-enlaces{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px}
+.pn-segmentado button{height:36px}
+:is(.pn-rejilla-2,.pn-rejilla-3) > .cl-campo{margin:0}
+
+/* Configuración ------------------------------------------------------------------- */
+.pn-ct-ventas{display:flex;align-items:center;gap:20px;padding:24px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-ct-ventas.is-suspendidas{background:var(--cl-lienzo);color:var(--cl-texto)}
+.pn-ct-ventas__caja{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:22px 0 22px 22px;background:var(--cl-sobre-energia);color:#FFF}
+.is-suspendidas > .pn-ct-ventas__caja{background:var(--cl-alerta);color:var(--cl-sobre-alerta)}
+.pn-ct-ventas > div{flex:1;min-width:0}
+.pn-ct-ventas p{max-width:640px;margin-top:4px}
+.pn-ct-ventas > .cl-btn{flex:none}
+.pn-ct-pendiente{display:grid;gap:16px;padding:0 20px 20px}
+.pn-tarjeta > .cl-detalle__acciones,.pn-tarjeta > .cl-acciones{position:static}
+.pn-ct-pie{padding:14px 20px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-ct-texto{margin-top:-8px;padding-bottom:12px}
+.pn-ct-cambios th:nth-child(1){width:30%}
+.pn-ct-cambios th:nth-child(n+2){width:16%}
+.pn-ct-ajustes th:nth-child(1){width:56%}
+.pn-ct-ajustes th:nth-child(2){width:16%}
+.pn-ct-ajustes .cl-entrada{width:180px;height:38px;min-height:38px}
+.pn-ct-ajustes .cl-entrada.is-cambiado{border-color:var(--cl-texto);box-shadow:inset 0 0 0 1px var(--cl-texto)}
+.pn-ct-barra{margin:0 0 4px}
+.pn-tarjeta__cabeza > .cl-etiqueta--activa{color:var(--cl-sobre-accion)}
+.pn-tarjeta > .pn-ct-cambios td{height:46px}
+.pn-ct-tamano{font-family:var(--cl-familia-marca);font-size:1.125rem;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pn-ct-categorias{display:grid;grid-template-columns:minmax(0,615fr) minmax(0,515fr);gap:12px;align-items:start}
+.pn-ct-lista{margin:0;padding:0 20px 12px;list-style:none}
+.pn-ct-lista > li{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--cl-borde)}
+.pn-ct-categorias > :first-child .pn-ct-lista > li{min-height:49px}
+.pn-ct-lista > li > :is(b,span:not(.cl-etiqueta)){flex:1;min-width:0}
+.pn-ct-lista > li > .cl-icono{flex:none;color:var(--cl-texto-terciario)}
+.pn-ct-categorias .pn-ct-pie{border-top:1px solid var(--cl-borde)}
+.pn-ct-persona{display:flex;align-items:center;gap:12px}
+.pn-ct-persona > .cl-avatar{flex:none}
+.pn-tarjeta > .pn-ct-matriz tbody :is(th,td){height:44px;padding-block:4px}
+.pn-ct-matriz tbody th{position:static;font-size:inherit;font-weight:600;color:var(--cl-texto);background:none;text-align:left}
+.pn-ct-matriz tbody tr:last-child th{border-bottom:0}
+.pn-ct-matriz .cl-icono{color:var(--cl-texto)}
+
+/* Fiscalización --------------------------------------------------------------------- */
+.pn-ct-franja{margin-left:12px;font-size:.8125rem}
+.pn-ct-cifras{margin-bottom:12px}
+.pn-ct-cifras > .cl-cifra{padding:14px 20px}
+.pn-ct-cifras .cl-cifra__nombre{font-size:.75rem;line-height:1rem}
+.pn-ct-cifras .cl-cifra__valor{font-size:1.75rem;line-height:2.125rem}
+.pn-ct-cifras .cl-cifra__detalle{font-size:.75rem;line-height:1rem}
+.pn-ct-pestanas{display:grid;gap:10px;justify-items:start}
+.pn-ct-ayuda{margin-top:6px}
+.pn-ct-fiscal th{white-space:nowrap}
+.pn-ct-fiscal .pn-ct-ver{position:relative;z-index:1;width:1%;white-space:nowrap}
+.pn-ct-fiscal.is-rifas th:nth-child(1){width:30%}
+.pn-ct-fiscal.is-ventas th:nth-child(1){width:26%}
+.pn-ct-fiscal.is-ventas th:nth-child(6){width:20%}
+.pn-ct-fiscal.is-resultados th:nth-child(1){width:26%}
+.pn-ct-fiscal.is-derechos th:nth-child(1){width:24%}
+.pn-ct-gana{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.pn-ct-mayor{font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn-ct-mayor mark{padding:2px 4px;border-radius:7px 0 7px 7px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-ct-mayor.is-grande{display:block;font-size:2.25rem;line-height:2.625rem;letter-spacing:-.01em}
+.pn-ct-mayor.is-grande mark{padding:0 6px;border-radius:12px 0 12px 12px}
+.pn-ct-resultado{display:flex;align-items:flex-start;gap:24px}
+.pn-ct-resultado > div > :last-child{margin-top:4px}
+.pn-ct-resultado > .pn-flecha{align-self:center;margin-top:16px;color:var(--cl-texto-secundario)}
+.pn-ct-resultado > p{margin-left:auto;text-align:right}
+.pn-ct-resultado > p > *{display:block}
+.pn-ct-resultado > p > b{font-weight:600}
+.pn-ct-resultado > p > :last-child{color:var(--cl-texto-terciario)}
+.pn-ct-vendidos{display:block;width:100%;height:12px;margin-bottom:16px;border:0;border-radius:999px;overflow:hidden;appearance:none;background:var(--cl-superficie-hundida)}
+.pn-ct-vendidos::-webkit-progress-bar{background:var(--cl-superficie-hundida)}
+.pn-ct-vendidos::-webkit-progress-value{border-radius:999px;background:var(--cl-texto-secundario)}
+.pn-ct-vendidos::-moz-progress-bar{border-radius:999px;background:var(--cl-texto-secundario)}
+.pn-ct-falta{color:var(--cl-texto-terciario)}
+.pn-ct-razon{margin-top:14px}
+.pn-ct-visor{min-height:300px;align-items:center}
+.pn-ct-hoja{box-sizing:border-box;width:360px;padding:32px 30px;background:var(--cl-lienzo);box-shadow:0 0 0 1px var(--cl-borde)}
+.pn-ct-hoja h3{margin-top:18px;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;font-weight:800;letter-spacing:-.02em}
+.pn-ct-hoja p{margin-top:8px;color:var(--cl-texto-terciario)}
+.pn-ct-hoja .cl-datos{margin-top:16px}
+.pn-ct-paginas{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-variant-numeric:tabular-nums}
+.pn-ct-numero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 28px;border-radius:24px 0 24px 24px;background:var(--cl-sobre-energia);color:#FFF}
+.pn-ct-numero p > span{display:block;font-size:.875rem;font-weight:500;color:var(--cl-energia)}
+.pn-ct-numero p > b{display:block;font-family:var(--cl-familia-marca);font-size:3.75rem;line-height:4.25rem;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pn-ct-numero > div{display:grid;gap:8px;justify-items:end;font-weight:500}
+.pn-ct-paso{display:flex;align-items:center;gap:20px}
+.pn-ct-paso > span{flex:none}
+.pn-ct-gris{background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.pn-ct-registro.cl-tabla :is(th,td){height:40px;padding-inline:0}
+.pn-ct-formato{display:flex;align-items:center;gap:12px;color:var(--cl-texto-terciario)}
+.pn-ct-numeros{margin-top:12px;border-top:1px solid var(--cl-borde)}
+.pn-ct-numeros[open]{padding-bottom:4px}
+.pn-ct-registro tbody :is(th,td){position:static;background:none;font-family:var(--cl-familia-tecnica);font-size:.75rem;font-weight:400;text-align:left;color:var(--cl-texto)}
+.pn-ct-registro th:first-child{width:49%}
+.pn-ct-registro tbody tr:last-child :is(th,td){border-bottom:0}
+.pn-ct-publico{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.pn-ct-publico > .cl-cifra{padding:0;background:none;box-shadow:none}
+.pn-ct-publico > p{padding-bottom:8px;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-ct-lugares{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.pn-ct-lugares dd{margin:0}

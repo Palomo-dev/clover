@@ -1,8 +1,8 @@
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, esquina, medida } from "@clover/tokens";
+import { color, espacio, esquina, medida, sombra } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Boton, Icono, useTema } from "../base";
-import { Dato, LineaResponsableInterna, sans } from "./_comun";
+import { Dato, LineaResponsableInterna, sans, titular } from "./_comun";
 
 export type ClaveMedio = "pse" | "nequi" | "tarjeta" | "daviplata";
 
@@ -61,10 +61,9 @@ export function Pasarela({
       testID={testID}
       style={[
         {
-          ...esquina.l,
-          borderWidth: 1,
-          borderColor: tema.linea,
-          backgroundColor: tema.fondo,
+          ...esquina.tarjeta,
+          ...sombra.tarjeta,
+          backgroundColor: tema.superficieElevada,
           padding: espacio[4],
           gap: espacio[4],
         },
@@ -73,15 +72,15 @@ export function Pasarela({
     >
       <View style={{ gap: espacio[1] }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
-          <Text accessibilityRole="header" style={[sans("cuerpo", "seminegrita"), { color: tema.texto }]}>
+          <Text accessibilityRole="header" style={[titular(800), { color: tema.texto }]}>
             Pasarela de pagos
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[1] }}>
-            <Icono nombre="candado" tamano={16} color={tema.texto2} />
-            <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>Pago seguro</Text>
+            <Icono nombre="candado" tamano={16} color={tema.textoTerciario} />
+            <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>Pago seguro</Text>
           </View>
         </View>
-        <Text testID="pasarela-proveedor" style={[sans("pie", "medio"), { color: tema.texto2 }]}>
+        <Text testID="pasarela-proveedor" style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>
           {`Pago procesado por ${proveedor}`}
         </Text>
       </View>
@@ -89,7 +88,7 @@ export function Pasarela({
       <View
         accessible
         accessibilityLabel={`${concepto}. Total: ${total}`}
-        style={{ gap: espacio[2], padding: espacio[3], ...esquina.m, backgroundColor: tema.superficie }}
+        style={{ gap: espacio[2], padding: espacio[3], ...esquina.chica, backgroundColor: tema.pagina }}
       >
         <Text style={[sans("cuerpo"), { color: tema.texto }]}>{concepto}</Text>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: espacio[3] }}>
@@ -121,10 +120,11 @@ export function Pasarela({
                   alignItems: "center",
                   gap: espacio[3],
                   paddingHorizontal: espacio[3],
-                  ...esquina.s,
-                  borderWidth: elegido ? 2 : 1,
-                  borderColor: elegido ? tema.texto : tema.linea,
-                  backgroundColor: pressed ? tema.superficie : tema.fondo,
+                  ...esquina.chica,
+                  borderWidth: 2,
+                  borderColor: elegido ? tema.textoSecundario : "transparent",
+                  boxShadow: elegido ? undefined : `inset 0 0 0 1px ${tema.borde}`,
+                  backgroundColor: elegido ? color.energia : pressed ? tema.superficieHundida : tema.superficieElevada,
                 })}
               >
                 <Icono nombre={ICONO_MEDIO[m.clave]} />
@@ -134,14 +134,11 @@ export function Pasarela({
                     width: 24,
                     height: 24,
                     borderRadius: 12,
-                    borderWidth: 2,
-                    borderColor: elegido ? tema.texto : tema.lineaControl,
-                    alignItems: "center",
-                    justifyContent: "center",
+                    borderWidth: elegido ? 7 : 2,
+                    borderColor: elegido ? tema.accion : tema.bordeCampo,
+                    backgroundColor: color.lienzo,
                   }}
-                >
-                  {elegido ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tema.texto }} /> : null}
-                </View>
+                />
               </Pressable>
             );
           })}
@@ -149,8 +146,8 @@ export function Pasarela({
       </View>
 
       <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start" }}>
-        <Icono nombre="info" tamano={20} color={tema.texto2} />
-        <Text style={[sans("pie", "regular"), { color: tema.texto2, flex: 1 }]}>
+        <Icono nombre="info" tamano={20} color={tema.textoTerciario} />
+        <Text style={[sans("pie", "regular"), { color: tema.textoTerciario, flex: 1 }]}>
           {`Pagas en la página segura de ${proveedor}. Clover no te pide ni guarda los datos de tu tarjeta ni de tu banco.`}
         </Text>
       </View>

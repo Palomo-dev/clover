@@ -1,67 +1,109 @@
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+const ruta = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), params: '' }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: ruta.push, replace: ruta.replace, back: vi.fn() }),
   usePathname: () => '/rifas',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(ruta.params),
 }));
 
 import { ProveedorDatos } from '@/datos/proveedor';
-import { BarraPestanas, NavSuperior } from './navegacion';
+import { BarraPestanas, BarraTableta, CabeceraCelular, MenuLado, NavSuperior } from './navegacion';
 
-function conProveedor(nodo: React.ReactNode) {
-  return render(<ProveedorDatos>{nodo}</ProveedorDatos>);
+async function conProveedor(nodo: React.ReactNode) {
+  const r = render(<ProveedorDatos>{nodo}</ProveedorDatos>);
+  await act(async () => {});
+  return r;
 }
+const CINCO = ['descubrir', 'rifas', 'boletos', 'mensajes', 'perfil'];
 
-describe('navegación: nunca hay un ancho sin las cinco secciones', () => {
-  afterEach(cleanup);
-  beforeEach(() => {
-    // Visitante: sin sesión de ejemplo.
-    window.localStorage.setItem('clover-compradores-sesion', 'no');
+beforeEach(() => {
+  ruta.push.mockClear();
+  ruta.replace.mockClear();
+  ruta.params = '';
+  window.localStorage.removeItem('clover-menu-contraido');
+});
+afterEach(cleanup);
+
+describe('navegación del visitante: nunca hay un ancho sin las cinco secciones', () => {
+  beforeEach(() => window.localStorage.setItem('clover-compradores-sesion', 'no'));
+
+  it.each([
+    ['menú lateral', <MenuLado key="m" activa="rifas" />],
+    ['barra de tableta', <BarraTableta key="t" activa="rifas" />],
+    ['barra de celular', <BarraPestanas key="c" activa="rifas" />],
+  ])('%s: Boletos, Mensajes y Perfil pasan por ingresar y vuelven', async (_, nodo) => {
+    const { container } = await conProveedor(nodo);
+    const enlace = (s: string) => container.querySelector(`[data-seccion="${s}"]`);
+    expect(CINCO.map((s) => enlace(s)?.getAttribute('href'))).toEqual([
+      '/descubrir',
+      '/rifas',
+      '/ingresar?volver=%2Fboletos',
+      '/ingresar?volver=%2Fmensajes',
+      '/ingresar?volver=%2Fperfil',
+    ]);
+    expect(enlace('rifas')?.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelectorAll('[aria-current="page"]').length).toBe(1);
   });
 
-  it('la cabecera del visitante enlaza las cinco secciones; Boletos, Mensajes y Perfil pasan por ingresar', async () => {
-    const { container } = conProveedor(<NavSuperior activa="rifas" />);
-    await act(async () => {});
-    const href = (s: string) => container.querySelector(`[data-seccion="${s}"]`)?.getAttribute('href');
-    expect(href('descubrir')).toBe('/descubrir');
-    expect(href('rifas')).toBe('/rifas');
-    expect(href('boletos')).toBe('/ingresar?volver=%2Fboletos');
-    expect(href('mensajes')).toBe('/ingresar?volver=%2Fmensajes');
-    expect(href('perfil')).toBe('/ingresar?volver=%2Fperfil');
+  it('en una página que no es de las cinco, ninguna queda marcada', async () => {
+    const { container } = await conProveedor(<BarraPestanas activa={null} />);
+    expect(container.querySelector('[aria-current]')).toBeNull();
   });
 
-  it('la barra de pestañas de celular también está para el visitante', async () => {
-    const { container } = conProveedor(<BarraPestanas activa="rifas" />);
-    await act(async () => {});
-    for (const s of ['descubrir', 'rifas', 'boletos', 'mensajes', 'perfil']) {
-      expect(container.querySelector(`.cl-tabbar [data-seccion="${s}"]`)).not.toBeNull();
-    }
-  });
-
-  it('el menú «Más» es un botón con aria-expanded que se cierra con Escape y devuelve el foco', async () => {
-    conProveedor(<NavSuperior activa="rifas" />);
-    await act(async () => {});
+  it('«Más opciones» tiene aria-expanded, se cierra con Escape y devuelve el foco', async () => {
+    await conProveedor(<NavSuperior />);
     const boton = screen.getByRole('button', { name: 'Más opciones' });
     expect(boton.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(boton);
     expect(boton.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('link', { name: 'Verificar un boleto' }).length).toBe(2);
+    expect(screen.getByRole('link', { name: 'Verificar un boleto' }).getAttribute('href')).toBe('/verificar');
+    expect(screen.getByRole('link', { name: 'Ayuda' }).getAttribute('href')).toBe('/perfil/cuenta#ayuda');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(boton.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(boton);
   });
 
-  it('el botón de buscar abre el campo y Escape lo cierra devolviendo el foco', async () => {
-    conProveedor(<NavSuperior activa="rifas" />);
-    await act(async () => {});
-    const boton = screen.getByRole('button', { name: 'Buscar una rifa o un premio' });
-    fireEvent.click(boton);
-    expect(boton.getAttribute('aria-expanded')).toBe('true');
-    expect(document.getElementById('cw-panel-buscar')).not.toBeNull();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(boton.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(boton);
+  it('ofrece ingresar arriba, en cada ancho', async () => {
+    await conProveedor(<NavSuperior />);
+    expect(screen.getByRole('link', { name: 'Ingresar' }).getAttribute('href')).toBe('/ingresar?volver=%2Fperfil');
+    cleanup();
+    await conProveedor(<CabeceraCelular />);
+    expect(screen.getByRole('link', { name: 'Ingresar' }).getAttribute('href')).toBe('/ingresar');
+  });
+});
+
+describe('menú lateral', () => {
+  beforeEach(() => window.localStorage.setItem('clover-compradores-sesion', 'no'));
+
+  it('se contrae, lo recuerda y conserva los nombres', async () => {
+    const { container, unmount } = await conProveedor(<MenuLado activa="rifas" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Contraer menú' }));
+    expect(window.localStorage.getItem('clover-menu-contraido')).toBe('1');
+    expect(container.querySelector('.cl-menu-sitio')?.classList.contains('is-contraido')).toBe(true);
+    unmount();
+    await conProveedor(<MenuLado activa="rifas" />);
+    expect(screen.getByRole('link', { name: 'Boletos' })).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }));
+    expect(window.localStorage.getItem('clover-menu-contraido')).toBe('0');
+  });
+});
+
+describe('buscador de la barra superior', () => {
+  it('lleva a Rifas con lo que se escribió', async () => {
+    await conProveedor(<NavSuperior />);
+    const campo = screen.getByRole('searchbox', { name: 'Busca un premio o un rifador' });
+    fireEvent.change(campo, { target: { value: ' moto yamaha ' } });
+    fireEvent.submit(campo);
+    expect(ruta.push).toHaveBeenCalledWith('/rifas?q=moto%20yamaha');
+  });
+
+  it('en Rifas muestra la búsqueda puesta y al borrarla conserva los filtros', async () => {
+    ruta.params = 'q=yamaha&precio=50-100';
+    await conProveedor(<NavSuperior />);
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('yamaha');
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar la búsqueda' }));
+    expect(ruta.replace).toHaveBeenCalledWith('/rifas?precio=50-100', { scroll: false });
   });
 });

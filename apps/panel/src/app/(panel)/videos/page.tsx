@@ -1,375 +1,466 @@
 /**
- * A13 · Moderación de videos. Cola ordenada por riesgo (lo que el asistente marcó
- * como riesgoso primero) y detalle con vista previa, chequeos, transcripción e
- * historial. Diseño: diseno/panel/fuente/A13*.html.
+ * A13 · Videos. La cola va por riesgo (lo que el asistente marcó primero) y por vencimiento.
+ * El detalle muestra el video con sus chequeos al lado, lo que dice, lo que muestra y quién lo sube.
  */
-import Link from "next/link";
-import { Verificado } from "@clover/ui-web";
-import type { CSSProperties } from "react";
-import { obtenerRepositorio } from "@/datos";
+import { Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado, type ReglaPanel } from "@clover/ui-web";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { IdUsuario, IdVideo, Riesgo } from "@/datos/tipos/comun";
-import { CHEQUEOS_VIDEO, POR_PAGINA_MODERACION, TEXTO_HALLAZGO, type CodigoChequeoVideo, type PestanaVideos } from "@/datos/tipos/moderacion";
-import { aprobarVideo, soltarElemento, tomarElemento } from "@/acciones/moderacion";
-import { EnlaceFila, param, urlCon, type Parametros } from "@/locales/cola";
-import { fecha, fechaHora, hora, NOMBRE_LOTERIA, numero, pesos } from "@/locales/formato";
-import { Icono } from "@/locales/Icono";
-import { exigirPantalla } from "@/locales/sesion";
-import { tienePermiso } from "@/reglas/permisos";
-import { DialogoAprobarVideo, DialogoRechazarVideo } from "@/locales/moderacion/dialogos";
-import { BotonFormulario } from "@/locales/moderacion/formularios";
+import { frenada } from "@/datos/tipos/automatica";
 import {
-  AvisoBloqueo, BuscadorG3, CabeceraG3, conMono, EtiquetaRiesgo, FechaApilada, FiltroChip, HistorialG3, ListaChequeos,
-  LineaResponsable, PaginacionG3, PestanasG3, SugerenciaG3,
-} from "@/locales/moderacion/piezas";
-import { aliasesDe, venceTexto } from "@/locales/moderacion/servidor";
-import { mmss, motivoRechazoVideo } from "@/locales/moderacion/textos";
-import { VistaPrevia } from "@/locales/moderacion/VistaPrevia";
+  CHEQUEOS_VIDEO, FILTROS_CHEQUEO_API, POR_PAGINA_MODERACION, type Chequeo, type DetalleVideo, type EtiquetaHallazgo, type PestanaVideos,
+} from "@/datos/tipos/moderacion";
+import { soltarElemento, tomarElemento } from "@/acciones/moderacion";
+import { Historial, Razon, Sugerencia, nombreActor } from "@/locales/bloques";
+import { param, urlCon, type Parametros } from "@/locales/cola";
+import { Dialogo, PieDialogo } from "@/locales/Dialogo";
+import { ColaSinFilas, DetalleVacio } from "@/locales/estados";
+import { cuando, fecha, fechaHora, hora, NOMBRE_LOTERIA, numero, pesos } from "@/locales/formato";
+import { Icono } from "@/locales/Icono";
+import {
+  BarraDecision, BotonConCandado, BotonEnlace, Cola, EnlaceTexto, Fila, Herramientas, Pagina, PanelFiltros, Pestanas, VencenHoy, type Filtro,
+} from "@/locales/marco";
+import { EnlaceAccion } from "@/locales/moderacion/EnlaceAccion";
+import { aliasesDe } from "@/locales/moderacion/servidor";
+import { mmss, motivoRechazoVideo, textoMotivo } from "@/locales/moderacion/textos";
+import { DialogoAprobarVideo, DialogoRechazarVideo, IrA, Reproductor, VideoVertical } from "@/locales/moderacion/videos";
+import { ConMono, Etiq, EtiquetaRiesgo, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
+import { exigirPantalla } from "@/locales/sesion";
+import { listaDe } from "@/locales/servidor/lista";
+import { SemaforoRevision } from "@/locales/servidor/Semaforo";
+import { DialogosVideoServidor, SeccionPremiosVideo } from "@/locales/servidor/videos";
+import { tienePermiso } from "@/reglas/permisos";
 
-export const metadata = { title: "Moderación de videos" };
+export const metadata = { title: "Videos" };
 
 const RUTA = "/videos";
 const PESTANAS: PestanaVideos[] = ["por_revisar", "aprobados", "rechazados", "todos"];
+/** La fecha del detalle: cuándo vence lo pendiente, o cuándo se decidió o se retiró. */
+const cuandoFue = (d: DetalleVideo) => (d.estado === "por_revisar" ? d.vence : (d.retiro?.cuando ?? d.decision?.cuando ?? d.recibido));
 
+const VENCE = { por_revisar: "Vence", aprobado: "Aprobado", rechazado: "Rechazado", retirado: "Retirado" } as const;
+
+const CHEQUEO: Record<string, string> = {
+  autorizacion: "La autorización coincide",
+  sello: "El sello coincide",
+  en_venta: "La rifa está en venta",
+  promesas: "Sin promesas de ganar",
+  efectivo: "Sin dinero en efectivo",
+  adultos: "Solo adultos",
+};
+const HALLAZGO: Record<EtiquetaHallazgo, string> = {
+  promesa_ganar: "Promesa",
+  escasez_falsa: "Escasez falsa",
+  coincide_rifa: "Coincide",
+  no_coincide_rifa: "No coincide",
+  dinero_efectivo: "Dinero en efectivo",
+  posible_menor: "Posible menor de edad",
+  audio_incompleto: "Audio incompleto",
+};
+
+const REGLAS: [string, string][] = [
+  ["Nivel correcto", "Muestra el número de autorización si la rifa lo tiene. Si es Verificada por Clover, no dice «legal», «oficial» ni «autorizada»."],
+  ["Rifa en venta", "Descubrir solo muestra rifas que se pueden comprar."],
+  ["Sin promesas", "Nada de «gana seguro», números de suerte ni últimos boletos que no son."],
+  ["Sin dinero en efectivo", "Ni billetes ni lujo ostentoso."],
+  ["Solo adultos", "No aparecen menores de edad."],
+  ["Todo dentro de Clover", "Sin teléfonos, correos ni enlaces de pago."],
+];
+
+function regla(c: Chequeo): ReglaPanel {
+  const mal = c.estado === "no_cumple";
+  const detalle = [c.evidencia, mal && c.confianza !== null && `confianza ${c.confianza} %`].filter(Boolean).join(" · ");
+  return {
+    clave: c.codigo,
+    texto: CHEQUEO[c.codigo] ?? c.texto,
+    ...(detalle ? { detalle } : {}),
+    estado: mal ? "no-cumple" : c.estado === "cumple" ? "cumple" : "falta",
+    ...(c.estado === "no_aplica" ? { dice: "No aplica" } : {}),
+  };
+}
+
+function Hallazgo({ etiqueta }: { etiqueta?: EtiquetaHallazgo }) {
+  if (!etiqueta) return null;
+  return etiqueta === "coincide_rifa" ? <Etiq texto={HALLAZGO[etiqueta]} tono="exito" icono="check" /> : <Etiq texto={HALLAZGO[etiqueta]} tono="alerta" />;
+}
+
+function Rifador({ d }: { d: DetalleVideo }) {
+  const r = d.rifador;
+  return (
+    <SeccionDetalle titulo="Rifador" accion={<EnlaceTexto href={`/perfiles?id=${r.id}`}>Ver perfil</EnlaceTexto>}>
+      <div className="pn-quien">
+        <span className="cl-avatar" aria-hidden="true">
+          {r.iniciales}
+        </span>
+        <div>
+          <b>{r.nombre}</b>
+          {r.verificado && (
+            <p>
+              <Verificado etiqueta="Verificado" />
+            </p>
+          )}
+        </div>
+      </div>
+      <Datos
+        filas={[
+          ...(r.rifasRealizadas !== undefined ? [{ etiqueta: "Rifas", valor: numero(r.rifasRealizadas) }] : []),
+          { etiqueta: "Videos publicados", valor: numero(r.videosPublicados) },
+          { etiqueta: "Rechazados en 90 días", valor: numero(r.rechazados90.length) },
+          ...(r.premiosEntregados !== undefined ? [{ etiqueta: "Premios entregados", valor: numero(r.premiosEntregados) }] : []),
+          { etiqueta: "Sanciones vigentes", valor: r.sancionesVigentes.length === 0 ? "Ninguna" : r.sancionesVigentes.map((s) => s.id).join(", ") },
+        ]}
+      />
+      {r.rechazados90.length > 0 && (
+        <div className="pn-rechazados">
+          {r.rechazados90.map((x) => (
+            <p key={x.id}>
+              {x.id} · {fecha(x.cuando)} · {motivoRechazoVideo(x.motivo)}
+            </p>
+          ))}
+        </div>
+      )}
+    </SeccionDetalle>
+  );
+}
+
+/** A13. Estados: ?id= · ?filtros=1 · ?accion=rechazar · aprobar · retirar · premio (con ?premio=) · reglas. */
 export default async function Videos({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A13");
   const repo = obtenerRepositorio();
-  const pestana = (PESTANAS.find((x) => x === param(p, "pestana")) ?? "por_revisar") as PestanaVideos;
-  const pagina = Math.max(1, Number(param(p, "pagina") ?? 1) || 1);
+  const pestana = PESTANAS.find((x) => x === param(p, "pestana")) ?? "por_revisar";
   const riesgo = param(p, "riesgo") as Riesgo | undefined;
-  const chequeo = param(p, "chequeo") as CodigoChequeoVideo | undefined;
+  const chequeo = param(p, "chequeo");
   const rifador = param(p, "rifador") as IdUsuario | undefined;
   const busqueda = param(p, "q");
   const cola = await repo.colaVideos(token, {
-    pestana, pagina, ...(riesgo ? { riesgo } : {}), ...(chequeo ? { chequeo } : {}), ...(rifador ? { rifador } : {}), ...(busqueda ? { busqueda } : {}),
+    pestana,
+    pagina: Math.max(1, Number(param(p, "pagina") ?? 1) || 1),
+    ...(riesgo ? { riesgo } : {}),
+    ...(chequeo ? { chequeo } : {}),
+    ...(rifador ? { rifador } : {}),
+    ...(busqueda ? { busqueda } : {}),
   });
   const id = (param(p, "id") ?? cola.elementos[0]?.id) as IdVideo | undefined;
   const d = id ? await repo.detalleVideo(token, id) : null;
   const equipo = await repo.equipo();
   const alias = d ? await aliasesDe(repo, d.historial) : {};
   const accion = param(p, "accion");
-  const volver = urlCon(RUTA, p, { accion: undefined });
+  const con = (a: string) => urlCon(RUTA, p, { ...(d ? { id: d.id } : {}), accion: a });
+  const conApi = fuenteDeDatos() === "api";
+  // Lo que solo tiene el servidor: qué premio sale en cada momento y la señal del asistente sobre lo que dice.
+  const [premios, senal] = await Promise.all([
+    d && conApi ? repo.premiosVideo(token, d.id).then((x) => (x.ok ? x.valor : null)) : null,
+    d && conApi && d.estado === "por_revisar" && !d.sugerencia
+      ? repo
+          .riesgoContenido(token, { texto: d.transcripcionTexto ?? "", subtitulos: d.textoEnPantalla.map((x) => x.texto), rifa: d.rifa.id })
+          .then((x) => (x.ok && x.valor.nivel !== "bajo" ? x.valor.sugerencia : undefined))
+      : undefined,
+  ]);
+  const sugerencia = d?.sugerencia ?? senal;
+  const puedeRetirar = conApi && d?.estado === "aprobado" && tienePermiso(sesion, "videos.decidir");
+  const volver = urlCon(RUTA, p, { accion: undefined, premio: undefined });
   const despues = urlCon(RUTA, p, { accion: undefined, id: undefined });
-  const puedeDecidir = tienePermiso(sesion, "videos.decidir");
+  const ahora = sesion.ahora;
   const r = cola.resumen;
 
-  const filaActual = cola.elementos.findIndex((f) => f.id === d?.id);
-  const siguiente = cola.elementos.slice(filaActual + 1).find((f) => !f.bloqueo && f.estado === "por_revisar");
+  const siguiente = cola.elementos.slice(cola.elementos.findIndex((f) => f.id === d?.id) + 1).find((f) => !f.bloqueo && f.estado === "por_revisar");
   const fallido = d?.chequeos.find((c) => c.estado === "no_cumple");
-  const decidible = Boolean(d && d.estado === "por_revisar" && puedeDecidir);
-  const bloqueado = Boolean(d?.bloqueo);
-  const vacia = cola.total === 0 && pestana === "por_revisar" && !riesgo && !chequeo && !rifador && !busqueda;
+  const decidible = Boolean(d && d.estado === "por_revisar" && tienePermiso(sesion, "videos.decidir"));
+  const propio = d?.responsable?.clave === sesion.persona.clave;
+  const vence = r.masAntiguo ? cuando(r.masAntiguo.vence, ahora) : "";
+
+  const filtros: Filtro[] = [
+    { nombre: "riesgo", etiqueta: "Riesgo", opciones: [{ valor: "", texto: "Todos" }, { valor: "alto", texto: "Riesgo alto" }, { valor: "medio", texto: "Riesgo medio" }, { valor: "bajo", texto: "Riesgo bajo" }] },
+    { nombre: "chequeo", etiqueta: "Chequeo que no cumple", opciones: [{ valor: "", texto: "Cualquiera" }, ...(fuenteDeDatos() === "api" ? FILTROS_CHEQUEO_API : CHEQUEOS_VIDEO).map((c) => ({ valor: c.codigo, texto: c.filtro }))] },
+    { nombre: "rifador", etiqueta: "Rifador", opciones: [{ valor: "", texto: "Todos" }, ...cola.rifadores.map((x) => ({ valor: x.id, texto: x.nombre }))] },
+  ];
+
+  const lista = (
+    <Cola
+      etiqueta="Cola de videos"
+      ruta={RUTA}
+      parametros={p}
+      rotulos={["Rifa y rifador", pestana === "por_revisar" ? "Vence" : pestana === "todos" ? "Fecha" : "Decidido"]}
+      total={cola.total}
+      pagina={cola.pagina}
+      porPagina={cola.porPagina ?? POR_PAGINA_MODERACION.A13}
+      herramientas={<Herramientas ruta={RUTA} parametros={p} buscar="Video, rifa o rifador" filtros={filtros} />}
+      vacia={
+        <ColaSinFilas ruta={RUTA} parametros={p} filtros={filtros} ninguno="Ningún video" titulo={pestana === "por_revisar" ? "Quedaste al día" : "No hay videos en esta pestaña."} />
+      }
+    >
+      {cola.elementos.map((f) => (
+        <Fila
+          key={f.id}
+          href={urlCon(RUTA, p, { id: f.id, accion: undefined, filtros: undefined })}
+          elegida={f.id === d?.id}
+          titulo={f.rifa}
+          detalle={`${f.id} · ${f.rifador}`}
+          dato={cuando(f.estado === "por_revisar" ? f.vence : (f.decidido ?? f.recibido), ahora)}
+          datoDetalle={f.estado === "por_revisar" ? `Riesgo ${f.riesgo}` : f.estado === "aprobado" ? "Publicado" : f.estado === "retirado" ? "Retirado" : "Rechazado"}
+        />
+      ))}
+    </Cola>
+  );
 
   return (
-    <div className="cl-panel-area" style={{ "--cl-detalle-ancho": "640px" } as CSSProperties}>
-      <section className="cl-panel-cola" aria-label="Cola de videos">
-        <CabeceraG3 titulo="Moderación de videos" derecha={<Link className="px-g3-enlace px-g3-enlace--pie" href="/configuracion">Ver reglas de contenido</Link>} />
-        <p className="px-g3-resumen">
-          {r.porRevisar} por revisar · {r.riesgoAlto} riesgo alto · {r.riesgoMedio} riesgo medio · {r.riesgoBajo} riesgo bajo
-          {r.masAntiguo && ` · el más antiguo: ${fechaHora(r.masAntiguo.recibido)} · ${venceTexto(r.masAntiguo.vence, sesion.ahora, fechaHora, hora)}`}
-        </p>
-        <PestanasG3
+    <Pagina
+      titulo="Videos"
+      {...(vence.startsWith("hoy") ? { marcas: <VencenHoy n={1} texto={`El primero vence ${vence}`} /> } : {})}
+      descripcion={r.porRevisar > 0 ? `${r.porRevisar} por revisar · ${r.riesgoAlto} con riesgo alto · plazo de 24 horas` : "Nada por revisar · plazo de 24 horas"}
+      acciones={
+        <BotonEnlace icono="documento" href={con("reglas")}>
+          Reglas de contenido
+        </BotonEnlace>
+      }
+      pestanas={
+        <Pestanas
+          etiqueta="Estado de los videos"
           ruta={RUTA}
+          parametros={p}
           actual={pestana}
           pestanas={[
             { codigo: "por_revisar", texto: "Por revisar", conteo: cola.conteos.por_revisar },
             { codigo: "aprobados", texto: "Aprobados" },
             { codigo: "rechazados", texto: "Rechazados" },
             { codigo: "todos", texto: "Todos" },
+            ...(fuenteDeDatos() === "api" && tienePermiso(sesion, "fotos.decidir") ? [{ codigo: "fotos", texto: "Fotos", href: "/videos/fotos" }] : []),
+            ...(conApi && tienePermiso(sesion, "descubrir.ver") ? [{ codigo: "descubrir", texto: "Orden de Descubrir", href: "/videos/descubrir" }] : []),
           ]}
         />
-        <div className="cl-panel-herramientas px-g3-herr">
-          <BuscadorG3 ruta={RUTA} parametros={p} texto="Buscar video, rifa o rifador" id="a13-buscar" />
-          <FiltroChip nombre="Riesgo" clave="riesgo" todos="Todos" ruta={RUTA} parametros={p}
-            opciones={[{ valor: "alto", texto: "Riesgo alto" }, { valor: "medio", texto: "Riesgo medio" }, { valor: "bajo", texto: "Riesgo bajo" }]} />
-          <FiltroChip nombre="Chequeo" clave="chequeo" todos="Cualquiera" ruta={RUTA} parametros={p}
-            opciones={CHEQUEOS_VIDEO.map((c) => ({ valor: c.codigo, texto: c.filtro }))} />
-          <FiltroChip nombre="Rifador" clave="rifador" todos="Todos" ruta={RUTA} parametros={p}
-            opciones={cola.rifadores.map((x) => ({ valor: x.id, texto: x.nombre }))} />
-        </div>
-        <p className="px-g3-ayuda">Orden: riesgo alto primero y, dentro de cada riesgo, lo que vence antes. Cada video vence 24 horas después de recibido.</p>
-        {cola.total === 0 ? (
-          <div className="px-g3-vacio">
-            <div className="cl-estado" role="status">
-              <span className="cl-icono-caja cl-icono-caja--l"><Icono nombre="verificado" tam={32} /></span>
-              <h2 className="cl-estado__titulo">{vacia ? "No hay videos por revisar." : "No hay videos con este filtro."}</h2>
-              <p className="cl-estado__texto">
-                {vacia ? "Lo nuevo aparece aquí apenas llegue." : <Link className="px-g3-enlace" href={RUTA}>Quitar filtros</Link>}
-              </p>
-            </div>
-          </div>
+      }
+      cola={lista}
+    >
+      {param(p, "filtros") === "1" ? (
+        <PanelFiltros ruta={RUTA} parametros={p} filtros={filtros} resultado={`${cola.total} ${cola.total === 1 ? "video" : "videos"} con estos filtros`} />
+      ) : !d ? (
+        cola.total === 0 && pestana === "por_revisar" && !busqueda ? (
+          <DetalleVacio titulo="Nada por revisar" texto="Te avisamos en la campana cuando llegue un video." />
         ) : (
-          <div className="cl-tabla-envoltura">
-            <table className="cl-tabla px-g3-tabla">
-              <caption className="cl-oculto">Videos {pestana === "por_revisar" ? "por revisar" : ""}, por riesgo y vencimiento</caption>
-              <colgroup><col style={{ width: 116 }} /><col /><col style={{ width: 96 }} /><col style={{ width: 120 }} /></colgroup>
-              <thead>
-                <tr><th scope="col">Id</th><th scope="col">Rifa</th><th scope="col">Riesgo</th><th scope="col" className="cl-tabla__num">{pestana === "por_revisar" ? "Recibido" : "Decidido"}</th></tr>
-              </thead>
-              <tbody>
-                {cola.elementos.map((f) => (
-                  <tr key={f.id} aria-selected={f.id === d?.id}>
-                    <td className="cl-tabla__dato">
-                      <EnlaceFila href={urlCon(RUTA, p, { id: f.id, accion: undefined })} etiqueta={`${f.id}, ${f.rifa}`}>{f.id}</EnlaceFila>
-                    </td>
-                    <td>
-                      <div className="px-g3-celda">
-                        <span className="px-g3-mini"><Icono nombre="reproducir" /></span>
-                        <div>
-                          <span className="px-una-linea">{f.rifa}</span>
-                          <span className="cl-tabla__sub px-una-linea">{f.rifador}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td><EtiquetaRiesgo riesgo={f.riesgo} /></td>
-                    <td className="cl-tabla__num"><FechaApilada iso={pestana === "por_revisar" ? f.recibido : (f.decidido ?? f.recibido)} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <PaginacionG3 mostrados={cola.elementos.length} total={cola.total} pagina={cola.pagina} porPagina={cola.porPagina ?? POR_PAGINA_MODERACION.A13} ruta={RUTA} parametros={p}
-          {...(cola.total === 0 ? { derecha: <span>Actualizado {fechaHora(sesion.ahora)}</span> } : {})} />
-      </section>
-
-      {!d ? (
-        <aside className="cl-detalle" aria-label="Detalle del video">
-          <div className="px-g3-detalle-vacio">
-            <div className="cl-pila" style={{ alignItems: "center" }}>
-              <span className="cl-icono-caja"><Icono nombre="video" /></span>
-              <p>Elige un video de la cola para revisarlo.</p>
-            </div>
-          </div>
-        </aside>
+          <DetalleVacio titulo={cola.total === 0 ? "Aquí ves cada video" : "Elige un video"} texto="Completo, con los chequeos y lo que dice." />
+        )
       ) : (
-        <aside className="cl-detalle" aria-labelledby="detalle-titulo">
-          <div className="cl-detalle__cabeza">
-            <div className="px-g3-fila">
-              <h2 className="cl-h3 cl-mono" id="detalle-titulo">{d.id}</h2>
-              <span className={`cl-etiqueta cl-etiqueta--${d.estado === "por_revisar" ? "pendiente" : "neutra"}`}>
-                {d.estado === "por_revisar" ? "En revisión" : d.estado === "aprobado" ? "Aprobado" : "Rechazado"}
-              </span>
-              <EtiquetaRiesgo riesgo={d.riesgo} larga />
-            </div>
-            <p className="px-g3-meta">
-              Recibido {fechaHora(d.recibido)} · Vence {fechaHora(d.vence)}
-              <br />
-              Duración {mmss(d.duracion)} · {d.resolucion.ancho} × {d.resolucion.alto}
-            </p>
-            {d.estado === "por_revisar" && (
-              <LineaResponsable responsable={d.responsable} equipo={equipo} propia={sesion.persona.clave}
-                accion={puedeDecidir && !bloqueado ? (
-                  <BotonFormulario accion={d.responsable ? soltarElemento : tomarElemento} ocultos={{ id: d.id, volver }} texto={d.responsable ? "Soltar" : "Tomar"} clase="px-g3-enlace px-g3-terciario" />
-                ) : undefined} />
-            )}
-            {d.bloqueo && <AvisoBloqueo bloqueo={d.bloqueo} equipo={equipo} que="este video" />}
-          </div>
-          <div className="cl-detalle__cuerpo">
-            <div className="px-g3-video">
-              <VistaPrevia id={d.id} duracion={d.duracion} marcas={d.marcas} rifador={d.rifador.nombre} verificado={d.rifador.verificado} rifa={d.rifa.nombre}
-                datos={`${pesos(d.rifa.precio)} · ${Math.round((d.rifa.vendidos / d.rifa.boletos) * 100)} % vendido · Sorteo ${fecha(d.rifa.sorteo)}`}
-                {...(d.rifa.autorizacion ? { autorizacion: d.rifa.autorizacion } : {})}
-                {...(d.aprobarBloqueado ? { aviso: "Los videos solo se publican para rifas en venta. Este no puede salir en Descubrir." } : {})} />
-              <div className="cl-pila cl-pila--4">
-                <SugerenciaG3 s={d.sugerencia} {...(decidible && !bloqueado && d.borrador ? { hrefUsar: urlCon(RUTA, p, { id: d.id, accion: "rechazar" }) } : {})} />
-                <div className="cl-tarjeta px-g3-tarjeta">
-                  <div className="px-g3-titulo">
-                    <div><span className="cl-rotulo">Rifa</span><p className="cl-cuerpo-fuerte">{d.rifa.nombre}</p></div>
-                    <span className={`cl-etiqueta cl-etiqueta--${d.rifa.estado === "en_venta" ? "activa" : "pendiente"}`}>
-                      {d.rifa.estado === "en_venta" ? "En venta" : d.rifa.estado === "sorteo_por_confirmar" ? "Sorteo por confirmar" : d.rifa.estado}
-                    </span>
-                  </div>
-                  <dl className="cl-datos">
-                    {d.rifa.autorizacion && <div><dt>Autorización</dt><dd className="cl-dato">{d.rifa.autorizacion}</dd></div>}
-                    <div><dt>Id</dt><dd className="cl-dato">{d.rifa.id}</dd></div>
-                    <div><dt>Fecha del sorteo</dt><dd className="cl-dato">{fechaHora(d.rifa.sorteo)}</dd></div>
-                    <div><dt>Lotería</dt><dd>{NOMBRE_LOTERIA[d.rifa.loteria]}</dd></div>
-                  </dl>
-                </div>
-              </div>
-            </div>
-
-            <section className="cl-seccion" aria-labelledby="chequeos-titulo">
-              <div>
-                <h3 className="cl-cuerpo-fuerte" id="chequeos-titulo">Chequeos</h3>
-                <p className="px-g3-sub">Los calcula el asistente. Revísalos tú antes de decidir.</p>
-              </div>
-              <ListaChequeos chequeos={d.chequeos} />
-            </section>
-
-            <section className="cl-seccion" aria-labelledby="fotogramas-titulo">
-              <h3 className="cl-cuerpo-fuerte" id="fotogramas-titulo">Fotogramas</h3>
-              <div className="px-g3-fotogramas">
-                {d.fotogramas.map((f) => (
-                  <figure key={f.inicio} className={f.hallazgo ? "is-hallazgo" : undefined}>
-                    <span></span>
-                    <figcaption>{mmss(f.inicio)}{f.hallazgo && <span className="cl-oculto"> (con hallazgo)</span>}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
-
-            <div className="cl-pila cl-pila--4">
-              <div className="cl-tarjeta px-g3-tarjeta">
-                <span className="cl-rotulo">Venta de la rifa</span>
-                <dl className="cl-datos px-g3-tres">
-                  <div><dt>Boletos</dt><dd className="cl-dato">{numero(d.rifa.boletos)} a {pesos(d.rifa.precio)}</dd></div>
-                  <div><dt>Disponibles</dt><dd className="cl-dato">{numero(d.rifa.disponibles)}</dd></div>
-                  {d.rifa.enVentaDesde && <div><dt>En venta desde</dt><dd className="cl-dato">{fecha(`${d.rifa.enVentaDesde}T12:00:00-05:00`)}</dd></div>}
-                </dl>
-                <div className="cl-progreso">
-                  <div className="cl-progreso__barra"><span style={{ "--valor": `${Math.round((d.rifa.vendidos / d.rifa.boletos) * 100)}%` } as CSSProperties}></span></div>
-                  <div className="cl-progreso__texto">
-                    <span>Vendidos <b className="cl-mono">{numero(d.rifa.vendidos)} ({Math.round((d.rifa.vendidos / d.rifa.boletos) * 100)} %)</b></span>
-                  </div>
-                </div>
-                <Link className="px-g3-enlace px-g3-enlace--pie" href={`/rifas?id=${d.rifa.id}`}>Abrir la rifa</Link>
-              </div>
-              <div className="cl-tarjeta px-g3-tarjeta">
-                <div className="px-g3-ficha">
-                  <span className="cl-avatar cl-avatar--s cl-avatar--rifador" aria-hidden="true">{d.rifador.iniciales}</span>
-                  <div>
-                    <p className="cl-cuerpo-fuerte">{d.rifador.nombre}</p>
-                    {d.rifador.verificado && <Verificado etiqueta="Rifador verificado" />}
-                  </div>
-                </div>
-                <dl className="cl-datos">
-                  <div><dt>Rifas realizadas</dt><dd className="cl-dato">{d.rifador.rifasRealizadas}</dd></div>
-                  <div><dt>Premios entregados</dt><dd className="cl-dato">{d.rifador.premiosEntregados}</dd></div>
-                  <div><dt>Videos publicados</dt><dd className="cl-dato">{d.rifador.videosPublicados}</dd></div>
-                  <div>
-                    <dt>Sanciones vigentes</dt>
-                    <dd>{d.rifador.sancionesVigentes.length === 0 ? "Ninguna" : <span className="cl-mono">{d.rifador.sancionesVigentes.map((s) => s.id).join(", ")}</span>}</dd>
-                  </div>
-                </dl>
-                <div>
-                  <p className="cl-pie">Videos rechazados en 90 días: <span className="cl-mono">{d.rifador.rechazados90.length}</span></p>
-                  {d.rifador.rechazados90.map((x) => (
-                    <p key={x.id} className="px-g3-sub">
-                      <span className="cl-mono">{x.id} · {fecha(x.cuando)}</span> · {motivoRechazoVideo(x.motivo)}
-                    </p>
-                  ))}
-                </div>
-                {d.rifador.reportesAbiertos.map((x) => (
-                  <p key={x.reporte} className="px-g3-sub">
-                    Hay un reporte abierto sobre otro video de este rifador: <span className="cl-mono">{x.reporte} ({x.video})</span>.{" "}
-                    <Link className="px-g3-enlace" href={`/reportes?id=${x.reporte}`}>Ver en Reportes</Link>
-                  </p>
-                ))}
-                <Link className="px-g3-enlace px-g3-enlace--pie" href={`/perfiles?id=${d.rifador.id}`}>Ver perfil</Link>
-              </div>
-            </div>
-
-            <div className="px-g3-dos">
-              <section className="cl-seccion" aria-labelledby="trans-titulo">
-                <div>
-                  <h3 className="cl-cuerpo-fuerte" id="trans-titulo">Transcripción</h3>
-                  <p className="px-g3-sub">
-                    {d.transcripcionIncompleta
-                      ? `Generada automáticamente. Quedó incompleta (confianza ${d.transcripcionIncompleta} %).`
-                      : "Generada automáticamente. Haz clic en una marca de tiempo para ir a ese momento."}
-                  </p>
-                </div>
-                <ol className="px-g3-trans">
-                  {d.transcripcion.map((l) => (
-                    <li key={l.inicio}>
-                      <time>{mmss(l.inicio)}</time>
-                      {l.etiqueta ? (
-                        <div>
-                          <span>{l.trozos.map((t, i) => (t.hallazgo ? <mark key={i}>{t.texto}</mark> : <span key={i}>{t.texto}</span>))}</span>
-                          <span className="cl-etiqueta cl-etiqueta--pendiente">{TEXTO_HALLAZGO[l.etiqueta]}</span>
-                        </div>
-                      ) : (
-                        <div>{l.trozos.map((t, i) => (t.hallazgo ? <mark key={i}>{t.texto}</mark> : <span key={i}>{t.texto}</span>))}</div>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-              <section className="cl-seccion" aria-labelledby="pantalla-titulo">
-                <div>
-                  <h3 className="cl-cuerpo-fuerte" id="pantalla-titulo">Texto en pantalla</h3>
-                  <p className="px-g3-sub">Lectura automática del texto que aparece en el video.</p>
-                </div>
-                <ol className="px-g3-trans px-g3-trans--rango">
-                  {d.textoEnPantalla.map((t) => (
-                    <li key={`${t.inicio}-${t.texto}`}>
-                      <time>{mmss(t.inicio)}–{mmss(t.fin)}</time>
-                      {t.etiqueta ? (
-                        <div>
-                          <span>{t.etiqueta === "coincide_rifa" ? t.texto : <mark>{t.texto}</mark>}</span>
-                          <span className={`cl-etiqueta cl-etiqueta--${t.etiqueta === "coincide_rifa" ? "neutra" : "pendiente"}`}>{TEXTO_HALLAZGO[t.etiqueta]}</span>
-                        </div>
-                      ) : (
-                        <div>{t.texto}</div>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            </div>
-
-            <HistorialG3 eventos={d.historial} equipo={equipo} alias={alias} hrefBitacora={`/bitacora?q=${d.id}`} />
-          </div>
-
-          {decidible && (
-            <div className="cl-acciones px-g3-acciones">
-              <p className="px-razon" id="a13-razon">
-                <Icono nombre="info" />
-                {bloqueado
-                  ? "Otra persona tiene este video. Puedes verlo, pero no decidir."
-                  : d.aprobarBloqueado
-                    ? "Para aprobar, la rifa tiene que estar en venta. Rechazar pide motivo y una nota para el rifador."
-                    : "Rechazar pide motivo y una nota para el rifador. Aprobar con un chequeo que no cumple también pide motivo."}
-              </p>
-              <div className="cl-acciones__botones">
-                {siguiente ? (
-                  <Link className="cl-btn cl-btn--texto" href={urlCon(RUTA, p, { id: siguiente.id, accion: undefined })}>Siguiente sin decidir</Link>
+        <Detalle
+          titulo={d.rifa.nombre}
+          referencia={`${d.id} · ${d.rifa.id} · ${d.duracion} segundos`}
+          vence={{ etiqueta: VENCE[d.estado], valor: cuando(cuandoFue(d), ahora) }}
+          estado={
+            d.estado === "por_revisar" ? (
+              <>
+                {d.riesgo === "alto" ? <Etiq texto="Riesgo alto" tono="activa" /> : <EtiquetaRiesgo riesgo={d.riesgo} largo />}
+                {propio ? (
+                  <Etiq texto="Tuyo" tono="base" />
+                ) : d.responsable ? (
+                  <Etiq texto={`Lo tiene ${NOMBRE_PERSONA[d.responsable.clave]}`} tono="base" icono="candado" />
                 ) : (
-                  <span className="cl-btn cl-btn--texto" aria-disabled="true">Siguiente sin decidir</span>
+                  <Etiq texto="Sin asignar" tono="base" />
                 )}
-                {bloqueado ? (
+              </>
+            ) : d.estado === "aprobado" ? (
+              <Etiq texto="Publicado" tono="exito" icono="check" />
+            ) : (
+              <Etiq texto={d.estado === "retirado" ? "Retirado" : "Rechazado"} tono="alerta" />
+            )
+          }
+          acciones={
+            decidible ? (
+              <BarraDecision
+                responsable={
                   <>
-                    <button type="button" className="cl-btn cl-btn--secundario" disabled aria-describedby="a13-razon">Rechazar</button>
-                    <button type="button" className="cl-btn" disabled aria-describedby="a13-razon">Aprobar</button>
+                    {!d.bloqueo && <EnlaceAccion accion={d.responsable ? soltarElemento : tomarElemento} ocultos={{ id: d.id, volver }} texto={d.responsable ? "Soltar" : "Tomar"} />}
+                    {!d.bloqueo && siguiente && " · "}
+                    {siguiente && <EnlaceTexto href={urlCon(RUTA, p, { id: siguiente.id, accion: undefined })}>Siguiente</EnlaceTexto>}
+                  </>
+                }
+                notas={
+                  (d.bloqueo || d.aprobarBloqueado) && (
+                    <Razon id="a13-razon">
+                      {d.bloqueo ? `${NOMBRE_PERSONA[d.bloqueo.por]} lo revisa desde las ${hora(d.bloqueo.desde)}. Puedes verlo, pero no decidir.` : "Para aprobar, la rifa tiene que estar en venta."}
+                    </Razon>
+                  )
+                }
+              >
+                {d.bloqueo ? (
+                  <>
+                    <BotonConCandado id="a13">Rechazar</BotonConCandado>
+                    <BotonConCandado id="a13">Aprobar</BotonConCandado>
                   </>
                 ) : (
                   <>
-                    <Link className="cl-btn cl-btn--secundario" href={urlCon(RUTA, p, { id: d.id, accion: "rechazar" })} scroll={false}>Rechazar</Link>
+                    <BotonEnlace tono="rechazar" href={con("rechazar")} scroll={false}>
+                      Rechazar
+                    </BotonEnlace>
                     {d.aprobarBloqueado ? (
-                      <button type="button" className="cl-btn" disabled aria-describedby="a13-razon">Aprobar</button>
-                    ) : fallido ? (
-                      <Link className="cl-btn" href={urlCon(RUTA, p, { id: d.id, accion: "aprobar" })} scroll={false}>Aprobar</Link>
+                      <BotonConCandado id="a13">Aprobar</BotonConCandado>
                     ) : (
-                      <BotonFormulario accion={aprobarVideo} ocultos={{ id: d.id, volver: despues }} texto="Aprobar" />
+                      <BotonEnlace tono={fallido ? "blanco" : "aprobar"} href={con("aprobar")} scroll={false}>
+                        {fallido ? "Aprobar" : "Aprobar y publicar"}
+                      </BotonEnlace>
                     )}
                   </>
                 )}
+              </BarraDecision>
+            ) : d.estado !== "por_revisar" ? (
+              <BarraDecision
+                responsable={
+                  d.estado === "rechazado"
+                    ? "El rifador puede subir uno corregido."
+                    : d.estado === "retirado"
+                      ? `Ya no se ve en Descubrir.${d.decision ? ` Lo había aprobado ${NOMBRE_PERSONA[d.decision.quien]}.` : ""}`
+                    : d.decision && `Lo aprobó ${NOMBRE_PERSONA[d.decision.quien]}.`
+                }
+              >
+                {puedeRetirar && (
+                  <BotonEnlace tono="rechazar" href={con("retirar")} scroll={false}>
+                    Retirar
+                  </BotonEnlace>
+                )}
+              </BarraDecision>
+            ) : undefined
+          }
+        >
+          <Reproductor key={d.id} inicio={d.marcas[0] ?? 0}>
+            <SeccionDetalle>
+              <div className="pn-video-lado">
+                <VideoVertical
+                  id={d.id}
+                  duracion={d.duracion}
+                  marcas={d.marcas}
+                  rifador={d.rifador.nombre}
+                  rifa={d.rifa.nombre}
+                  datos={`${pesos(d.rifa.precio)} · ${d.rifa.estado === "en_venta" ? "juega" : "jugó"} el ${fecha(d.rifa.sorteo)}`}
+                  cinco={Boolean(d.rifa.autorizacion)}
+                  {...(d.archivo ? { archivo: d.archivo } : {})}
+                />
+                <div>
+                  <h3 className="cl-h3">Chequeos</h3>
+                  <ListaReglas reglas={d.chequeos.map(regla)} />
+                </div>
               </div>
-            </div>
+            </SeccionDetalle>
+            <SemaforoRevision {...(d.revision ? { revision: d.revision } : {})} enlace={tienePermiso(sesion, "revision.ver")} />
+            {d.estado === "por_revisar" && sugerencia && (
+              <SeccionDetalle>
+                <Sugerencia sugerencia={sugerencia} />
+              </SeccionDetalle>
+            )}
+            {d.retiro && (
+              <SeccionDetalle titulo="Por qué se retiró">
+                <p>{d.retiro.motivo ? `«${d.retiro.motivo}»` : `${d.retiro.texto}.`}</p>
+                <p className="pn-tenue">
+                  {d.retiro.quien ? NOMBRE_PERSONA[d.retiro.quien] : d.retiro.origen === "rifador" ? d.rifador.nombre : "El sistema"} · {fechaHora(d.retiro.cuando)}
+                </p>
+              </SeccionDetalle>
+            )}
+            {d.decision?.motivo && (
+              <SeccionDetalle titulo={d.estado === "rechazado" ? "Lo que le escribimos al rifador" : "Por qué se aprobó"}>
+                <p>«{d.decision.motivo.detalle}»</p>
+                <p className="pn-tenue">
+                  {[d.decision.motivo.codigo, ...(d.decision.motivo.otros ?? [])].map(textoMotivo).join(", ")} · {NOMBRE_PERSONA[d.decision.quien]} · {fechaHora(d.decision.cuando)}
+                </p>
+                {d.decision.motivo.notaInterna && <p className="pn-tenue">Nota interna: {d.decision.motivo.notaInterna}</p>}
+              </SeccionDetalle>
+            )}
+            {premios && <SeccionPremiosVideo premios={premios} editable={d.estado !== "retirado"} href={(x) => urlCon(RUTA, p, { id: d.id, accion: "premio", premio: x })} />}
+            <SeccionDetalle titulo="Lo que dice">
+              {d.transcripcionIncompleta && (
+                <p className="pn-nota" role="note">
+                  <Icono nombre="volumen" />
+                  <span>La transcripción quedó incompleta (confianza {d.transcripcionIncompleta} %). Escucha esa parte antes de decidir.</span>
+                </p>
+              )}
+              {d.transcripcion.length === 0 && <p>{d.transcripcionTexto ? `«${d.transcripcionTexto}»` : "Este video no tiene voz, o todavía no la hemos pasado a texto."}</p>}
+              <ol className="pn-dicho">
+                {d.transcripcion.map((l) => (
+                  <li key={l.inicio}>
+                    <IrA segundo={l.inicio} />
+                    <p>{l.trozos.map((t, i) => (t.hallazgo ? <mark key={i}>{t.texto}</mark> : <span key={i}>{t.texto}</span>))}</p>
+                    {l.etiqueta && <Hallazgo etiqueta={l.etiqueta} />}
+                  </li>
+                ))}
+              </ol>
+            </SeccionDetalle>
+          </Reproductor>
+          {d.textoEnPantalla.length > 0 && (
+            <SeccionDetalle titulo="Texto en pantalla">
+              <ol className="pn-dicho pn-dicho--rango">
+                {d.textoEnPantalla.map((t) => (
+                  <li key={`${t.inicio}-${t.texto}`}>
+                    <span>
+                      {mmss(t.inicio)}–{mmss(t.fin)}
+                    </span>
+                    <p>{t.texto}</p>
+                    {t.etiqueta && <Hallazgo etiqueta={t.etiqueta} />}
+                  </li>
+                ))}
+              </ol>
+            </SeccionDetalle>
           )}
-          {d.decision && (
-            <div className="cl-acciones px-g3-acciones">
-              <p className="px-razon">
-                {d.estado === "aprobado" ? "Aprobado" : "Rechazado"} por {equipo.find((x) => x.clave === d.decision?.quien)?.nombre} el{" "}
-                <span className="cl-mono">{fechaHora(d.decision.cuando)}</span>
-                {d.decision.motivo ? <> · {conMono(d.decision.motivo.detalle)}</> : null}
+          <Rifador d={d} />
+          {d.rifador.reportesAbiertos.map((x) => (
+            <SeccionDetalle key={x.reporte}>
+              <p className="pn-nota" role="note">
+                <Icono nombre="reportar" />
+                <span>Hay un reporte abierto sobre otro video de este rifador ({x.video}).</span>
+                <EnlaceTexto href={`/reportes?id=${x.reporte}`}>Ver {x.reporte}</EnlaceTexto>
               </p>
-            </div>
-          )}
-        </aside>
+            </SeccionDetalle>
+          ))}
+          <SeccionDetalle>
+            <Pliegue icono="boleto" titulo="La rifa" detalle={`${d.rifa.estado === "en_venta" ? "En venta" : "Fuera de venta"} · ${numero(d.rifa.vendidos)} de ${numero(d.rifa.boletos)} vendidos`}>
+              <Datos
+                filas={[
+                  { etiqueta: "Rifa", valor: <EnlaceTexto href={`/rifas?id=${d.rifa.id}`}>{d.rifa.id}</EnlaceTexto> },
+                  ...(d.rifa.autorizacion ? [{ etiqueta: "Autorización", valor: d.rifa.autorizacion }] : [{ etiqueta: "Nivel", valor: "Verificada por Clover" }]),
+                  { etiqueta: "Sorteo", valor: `${NOMBRE_LOTERIA[d.rifa.loteria]} · ${fechaHora(d.rifa.sorteo)}` },
+                  { etiqueta: "Boletos", valor: `${numero(d.rifa.boletos)} a ${pesos(d.rifa.precio)}` },
+                  { etiqueta: "Disponibles", valor: numero(d.rifa.disponibles) },
+                  ...(d.rifa.enVentaDesde ? [{ etiqueta: "En venta desde", valor: fecha(`${d.rifa.enVentaDesde}T12:00:00-05:00`) }] : []),
+                  { etiqueta: "Video recibido", valor: fechaHora(d.recibido) },
+                  { etiqueta: "Tamaño del video", valor: `${d.resolucion.ancho} × ${d.resolucion.alto}` },
+                ]}
+              />
+            </Pliegue>
+          </SeccionDetalle>
+          <Historial
+            eventos={d.historial.map((e) => ({ ...e, quien: e.actor.tipo === "usuario" ? (e.actor.id === d.rifador.id ? d.rifador.nombre : (alias[e.actor.id] ?? e.actor.id)) : nombreActor(e.actor, equipo) }))}
+            hrefBitacora={`/bitacora?q=${d.id}`}
+          />
+        </Detalle>
       )}
 
-      {d && decidible && !bloqueado && (
+      <Dialogo titulo="Lo que revisamos en un video" detalle="Un video se publica si cumple todo esto." abierto={accion === "reglas"} hrefCerrar={volver} ancho={600}>
+        <dl className="pn-reglas-texto">
+          {REGLAS.map(([titulo, texto]) => (
+            <div key={titulo}>
+              <dt>{titulo}</dt>
+              <dd>
+                <ConMono texto={texto} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <PieDialogo hrefCerrar={volver} cancelar="Cerrar" />
+      </Dialogo>
+      {d && conApi && (
+        <DialogosVideoServidor
+          d={d}
+          premios={premios}
+          premio={param(p, "premio")}
+          accion={accion}
+          volver={volver}
+          motivos={accion === "retirar" ? await listaDe(repo, token, "retiro_video") : []}
+          puedeRetirar={puedeRetirar}
+        />
+      )}
+      {d && decidible && !d.bloqueo && (
         <>
-          <DialogoRechazarVideo abierto={accion === "rechazar"} hrefCerrar={volver} hrefDespues={despues} id={d.id} rifador={d.rifador.nombre}
-            {...(d.borrador ? { borrador: d.borrador } : {})} />
-          {fallido && !d.aprobarBloqueado && (
-            <DialogoAprobarVideo abierto={accion === "aprobar"} hrefCerrar={volver} hrefDespues={despues} id={d.id} chequeo={fallido.texto} />
+          <DialogoRechazarVideo key={`r-${d.id}`} abierto={accion === "rechazar"} hrefCerrar={volver} hrefDespues={despues} id={d.id} rifador={d.rifador.nombre} {...(d.borrador ? { borrador: d.borrador } : {})} />
+          {!d.aprobarBloqueado && (
+            <DialogoAprobarVideo key={`a-${d.id}`} abierto={accion === "aprobar"} hrefCerrar={volver} hrefDespues={despues} id={d.id} rifa={d.rifa.id} {...(fallido ? { chequeo: CHEQUEO[fallido.codigo] ?? fallido.texto } : {})} frenado={frenada(d.revision)} />
           )}
         </>
       )}
-    </div>
+    </Pagina>
   );
 }

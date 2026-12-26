@@ -22,6 +22,7 @@ Thumbs.db
 # Node (apps web de otras sesiones)
 node_modules/
 .next/
+.next-*/
 dist/
 build/
 .turbo/
@@ -45,3 +46,12 @@ backend/almacen/
 .instalando/
 test-results/
 playwright-report/
+
+# Fotos de revisión de compradores móvil
+apps/compradores-movil/capturas/nuevo/
+apps/compradores-movil/capturas/alto/
+apps/rifadores-movil/capturas/*/
+
+# Capturas de comparación del rediseño (cientos de MB): se regeneran con rediseno/capturar
+apps/*/rediseno/antes/
+apps/*/rediseno/despues/

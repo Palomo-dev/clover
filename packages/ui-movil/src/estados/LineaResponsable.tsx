@@ -7,14 +7,17 @@ export interface LineaResponsableProps {
   testID?: string;
 }
 
+/** Con espacio duro antes de cada «·»: si la línea se parte, el punto se queda arriba. */
+export const TEXTO_RESPONSABLE = "Juega con responsabilidad\u00A0· +18\u00A0· Aplican condiciones";
+
 /** Línea obligatoria en toda pantalla donde se compra (equivale a cl-responsable). */
 export function LineaResponsable({
-  children = "Juega con responsabilidad · +18 · Aplican condiciones",
+  children = TEXTO_RESPONSABLE,
   style,
   testID,
 }: LineaResponsableProps) {
   return (
-    <Texto testID={testID} nivel="pie" mono tono="secundario" centrado balanceado style={style}>
+    <Texto testID={testID} nivel="legal" tono="secundario" centrado balanceado style={style}>
       {children}
     </Texto>
   );

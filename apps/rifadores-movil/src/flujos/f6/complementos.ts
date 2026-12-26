@@ -31,6 +31,8 @@ export interface CompradorPanel {
   boletos: number;
   /** Hora de la compra de hoy. */
   hora: string;
+  /** Con la API: fecha y hora completas de la compra (no todas son de hoy). */
+  cuando?: string;
   /** Número que compró (si se conoce), para el detalle de la celda. */
   numero?: number;
 }
@@ -138,8 +140,8 @@ export const DOCUMENTOS_EMPRESA: DocumentoEmpresa[] = [
 export const VENCE_CERTIFICADO: FechaISO = "2026-12-02";
 
 export const DOCUMENTOS_RIFAS = [
-  { nombre: "Pólizas", detalle: "13 pólizas · Vigente: Póliza N.º 000000", icono: "poliza" },
-  { nombre: "Resoluciones de autorización", detalle: "13 resoluciones · Última: Res. 0000 de 2026", icono: "autorizacion" },
+  { nombre: "Pólizas", detalle: "12 pólizas · Rifas anteriores", icono: "poliza" },
+  { nombre: "Resoluciones de autorización", detalle: "12 resoluciones · Rifas anteriores", icono: "autorizacion" },
   { nombre: "Actas de entrega", detalle: "12 actas", icono: "entregas" },
   { nombre: "Liquidaciones", detalle: "12 liquidaciones", icono: "finanzas" },
 ] as const;

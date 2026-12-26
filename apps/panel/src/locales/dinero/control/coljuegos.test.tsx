@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { filtrosBitacora, parametrosFiltroBitacora, resumenFiltrosBitacora, textoEvento, textosFiltroBitacora } from "./filtros";
-import { resumenNumeros, SeccionGanador, SeccionNumeros, tituloNumeros } from "./fiscal";
+import { NumerosPorEstado, resumenNumeros, SeccionGanador, tituloNumeros } from "./fiscal";
 import { SeccionVentas } from "./ventas";
 
 afterEach(cleanup);
@@ -29,17 +29,17 @@ describe("A-25 · filtros de código de usuario y evento (A10 y A12)", () => {
 });
 
 describe("A-14 · interruptor general de ventas (A11)", () => {
-  const props = { hrefSuspender: "/configuracion?accion=suspender", hrefReanudar: "/configuracion?accion=proponer&objeto=ventas" };
+  const props = { ahora: "2026-12-04T11:00:00-05:00", hrefSuspender: "/configuracion?accion=suspender", hrefReanudar: "/configuracion?accion=proponer&objeto=ventas" };
 
   it("activas: muestra el estado y «Suspender ventas» a quien puede", () => {
     render(<SeccionVentas ventas={{ suspendidas: false, texto: "Ventas activas" }} suspender reanudar {...props} />);
     expect(screen.getByText("Ventas activas")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Suspender ventas" }).getAttribute("href")).toBe(props.hrefSuspender);
-    expect(screen.queryByRole("link", { name: "Pedir la reanudación" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Pedir que se reanuden" })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("suspendidas: aviso, último cambio con motivo y «Pedir la reanudación»", () => {
+  it("suspendidas: aviso, último cambio con motivo y «Pedir que se reanuden»", () => {
     render(
       <SeccionVentas
         ventas={{
@@ -54,9 +54,11 @@ describe("A-14 · interruptor general de ventas (A11)", () => {
         {...props}
       />,
     );
-    expect(screen.getByRole("status").textContent).toMatch(/reservar y pagar están bloqueados en todas las rifas/);
-    expect(screen.getByText(/Último cambio: Valentina Ortiz/).textContent).toContain("Motivo: Falla de la pasarela de pagos · La pasarela no confirma pagos.");
-    expect(screen.getByRole("link", { name: "Pedir la reanudación" })).toBeTruthy();
+    const aviso = screen.getByRole("status").textContent;
+    expect(aviso).toContain("Nadie puede reservar ni pagar boletos en ninguna rifa.");
+    expect(aviso).toContain("Las suspendió Valentina Ortiz hoy a las 10:50. Falla de la pasarela de pagos: la pasarela no confirma pagos.");
+    expect(aviso).toContain("Coljuegos 2025 §4");
+    expect(screen.getByRole("link", { name: "Pedir que se reanuden" }).getAttribute("href")).toBe(props.hrefReanudar);
     expect(screen.queryByRole("link", { name: "Suspender ventas" })).toBeNull();
   });
 
@@ -73,18 +75,18 @@ describe("A-14 · interruptor general de ventas (A11)", () => {
 describe("A-10 y A-05 · ficha fiscal (A12)", () => {
   const numeros = { autorizado: 0, disponible: 360, reservado: 0, vendido: 640, no_vendido: 0, ganador: 0 };
 
-  it("la línea de la tabla solo lleva los estados que no están en cero", () => {
+  it("el resumen de números solo lleva los estados que no están en cero", () => {
     expect(resumenNumeros(numeros)).toBe("D 360 · V 640");
     expect(tituloNumeros(numeros)).toBe("Disponible: 360 · Vendida: 640");
   });
 
-  it("la tarjeta «Números» muestra los seis estados, aunque estén en 0", () => {
-    render(<SeccionNumeros numeros={{ ...numeros, vendido: 1000, disponible: 0 }} />);
-    for (const t of ["Autorizada", "Disponible", "Reservada", "Vendida", "No vendida", "Ganadora"]) expect(screen.getByText(t)).toBeTruthy();
+  it("«Números por estado» muestra los seis estados, aunque estén en 0", () => {
+    render(<NumerosPorEstado numeros={{ ...numeros, vendido: 1000, disponible: 0 }} />);
+    for (const t of ["Autorizada", "Disponible", "Reservada", "Vendida", "No vendida", "Ganadora"]) expect(screen.getByText(new RegExp(`^${t} \\(`))).toBeTruthy();
     expect(screen.getByText("1.000")).toBeTruthy();
   });
 
-  it("la tarjeta «Ganador» separa nombres y apellidos y nunca muestra la dirección", () => {
+  it("la sección «Ganador» separa nombres y apellidos y nunca muestra la dirección", () => {
     render(
       <SeccionGanador
         usuario={{ id: "US-105038", alias: "mario.p" }}

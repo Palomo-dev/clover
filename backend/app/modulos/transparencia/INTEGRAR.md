@@ -1,6 +1,11 @@
 # `transparencia` · pedidos a la integradora
 
-Estado: **en construcción, no listo para integrar** hasta que la integradora agregue la plaza (pedido 1): sin ella
+Estado: **integrado el 24/12/2026** (migraciones `0024` a `0026`; cambios para las apps en `docs/api/CAMBIOS.md`). Lo que
+no se atendió: el evento `boleto.emitido` y las columnas `sello_*` del pedido 4 (el módulo ya guarda la huella en la misma
+transacción del pago y el estado del sello vive en `trn_*`), instalar `opentimestamps` (quedó en `requirements.txt`, falta el
+candado) y los permisos del panel web (son de esa app). `local.py` ya no hace falta. Lo que sigue es el texto original.
+
+Estado anterior: **en construcción, no listo para integrar** hasta que la integradora agregue la plaza (pedido 1): sin ella
 `test_modulos_marco.py::test_las_tablas_de_cada_modulo_llevan_su_prefijo` falla con `KeyError: 'transparencia'` en
 `pruebas --todo`. Lo demás del módulo no depende de ningún pedido: todo tiene sustituto.
 
@@ -66,7 +71,7 @@ Cuando exista `rifas.tipo_sorteo`, este módulo lo usa solo (`sellado.tipo_sorte
 Pedidos al núcleo para cuando lo agregue:
 - R9 (crear rifa) debe dejar elegir `gna` y, con `gna`, no exigir lotería ni fecha de un sorteo de lotería: la fecha y
   hora la elige el rifador (TR1b). Hoy `crear_rifa` amarra la fecha a la lotería.
-- El catálogo de tamaños: 100.000 boletos solo con `gna` (TR1b); lo decide el usuario (D-06).
+- El catálogo de tamaños: decidido el 25/12/2026, 100.000 boletos con los dos tipos (D-06).
 - Migrar las filas de `trn_config_sorteo` a la columna nueva.
 
 ## 6. Enganche con el cierre de ventas
@@ -104,7 +109,8 @@ Se siembran solos con el módulo (`registro.PERMISOS`, `comun.PARAMETROS`):
   `lectura=True`), `transparencia.sorteo` (los mismos), `transparencia.transmision` y `transparencia.sellos`
   (operaciones, superadministrador, administrador). Pedido: sumarlos a la matriz de A11 en
   `apps/panel/src/reglas/permisos.ts` para que el panel los muestre.
-- 27 parámetros con fuente (3 «ley», el resto «supuesto»). `correo_autoridad` es un marcador: lo define la autoridad.
+- 32 parámetros con fuente (3 «ley», el resto «supuesto»). `correo_autoridad` llega vacío: lo define la
+  autoridad.
 
 ## 9. Lo que no toqué
 

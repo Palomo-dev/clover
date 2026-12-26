@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AppState, View } from "react-native";
 import { Cabecera, Cargando, Desplazable, Pantalla } from "@/locales";
 import { PermisoNegado, PermisoPrevio, usePermiso } from "@/permisos/permisos";
+import { margen } from "@/tema";
 
 export interface TextosCamara {
   previa: { texto: string; puntos?: string[] };
@@ -46,7 +47,7 @@ export function ConCamara({ textos, onCerrar, onAhoraNo, children }: { textos: T
         <Cargando texto="Abriendo la cámara…" />
       ) : (
         <Desplazable>
-          <View style={{ marginHorizontal: -16 }}>
+          <View style={{ marginHorizontal: -margen }}>
             {negado ? (
               <PermisoNegado forma="camara" titulo="La cámara está desactivada" texto={textos.negado.texto} alternativa={textos.negado.alternativa} />
             ) : (

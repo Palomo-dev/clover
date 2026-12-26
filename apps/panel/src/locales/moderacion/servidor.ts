@@ -14,9 +14,3 @@ export async function aliasesDe(repo: Repositorio, eventos: EventoHistorial[], e
   );
   return salida;
 }
-
-/** «vence hoy a las 14:16» o «vence el 05/12/2026 08:47». */
-export function venceTexto(vence: string, ahora: string, fh: (iso: string) => string, h: (iso: string) => string): string {
-  const dia = (iso: string) => fh(iso).slice(0, 10);
-  return dia(vence) === dia(ahora) ? `vence hoy a las ${h(vence)}` : `vence el ${fh(vence)}`;
-}

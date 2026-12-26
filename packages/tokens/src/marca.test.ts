@@ -5,8 +5,8 @@ import { iconos, iconosOficiales, nombresIcono } from "./iconos";
 import { logoDataUri, logos } from "./logos";
 
 describe("íconos y logos", () => {
-  it("trae los 88 íconos, con los 8 oficiales del manual", () => {
-    expect(nombresIcono).toHaveLength(88);
+  it("trae los 99 íconos, con los 8 oficiales del manual", () => {
+    expect(nombresIcono).toHaveLength(99);
     for (const n of iconosOficiales) expect(iconos[n]).toBeDefined();
   });
 

@@ -22,10 +22,10 @@ describe('TR2 · día del sorteo (variante A: transmite Clover)', () => {
     const repo = crearRepositorioEjemplo();
     const r = await repo.obtenerRifa('RF-00231');
     expect([r.titulo, r.boletos, r.precio, r.premio.valor, r.tipoSorteo, r.fechaSorteo, r.horaSorteo, r.cierreVentas]).toEqual([
-      'Yamaha Tracer 9 GT 2027', 100_000, 2_000, 82_000_000, 'aleatorio', '2027-02-05', '20:00', '2027-02-04T20:00:00-05:00',
+      'Yamaha Tracer 9 GT 2027', 100_000, 2_000, 82_000_000, 'aleatorio', '2027-02-05', '20:00', '2027-02-04T23:00:00-05:00',
     ]);
-    // El premio cumple el 40 % de lo emitido.
-    expect(r.premio.valor).toBeGreaterThanOrEqual(0.4 * r.boletos * r.precio);
+    // El premio cumple el mínimo de lo emitido.
+    expect(r.premio.valor).toBeGreaterThanOrEqual((REGLAS.porcentajes.premioMinimo.valor / 100) * r.boletos * r.precio);
     const d = await repo.obtenerDiaSorteo('RF-00231');
     expect(d?.estado).toBe('preparacion');
     expect(d?.conduce).toBe('clover');

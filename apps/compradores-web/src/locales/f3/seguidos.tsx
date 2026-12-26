@@ -1,94 +1,93 @@
 'use client';
 
-/** Compradores a quienes sigue Laura: para invitar a un grupo (C26 y C27). */
+/** Compradores a quienes sigue la persona: para invitar a un grupo (C26 y C27). */
 import { useState } from 'react';
-import type { PerfilComprador } from '@clover/datos-compradores';
+import { ErrorDatos, type PerfilComprador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
-import { Esqueleto } from '@/locales';
-import { avisar, Modal } from './comunes';
-import { perfilPorAlias } from './perfil-publico';
-import { siguiendoDe } from './brechas';
+import { useRepositorio } from '@/datos/proveedor';
+import { Esqueleto, Icono } from '@/locales';
+import { Av, avisar, compartir, copiar, Modal, puedeCompartir } from './comunes';
 
 export function useSeguidos() {
   return useConsulta<PerfilComprador[]>(async (r) => {
     const yo = await r.sesion();
     if (!yo) return [];
-    const publico = await r.perfilComprador(yo.id).catch(() => null);
-    const compradores = siguiendoDe(publico ?? {}).filter((s) => !s.rifadorId);
-    const perfiles = await Promise.all(compradores.map((s) => perfilPorAlias(r, s.nombre).catch(() => null)));
+    // De cada persona hace falta saber si recibe invitaciones.
+    const compradores = (await r.seguidos()).filter((p) => p.tipo === 'comprador');
+    const perfiles = await Promise.all(compradores.map((p) => r.perfilComprador(p.id).catch(() => null)));
     return perfiles.filter((p): p is PerfilComprador => p !== null);
   }, []);
 }
 
-/** Casillas de personas que sigue: marcadas por defecto las que reciben invitaciones. */
-export function ListaSeguidos({
-  seguidos,
-  marcados,
-  alCambiar,
-}: {
-  seguidos: PerfilComprador[];
-  marcados: string[];
-  alCambiar: (ids: string[]) => void;
-}) {
-  if (seguidos.length === 0) return <p className="cl-cuerpo cl-texto-2">Todavía no sigues a ningún comprador. Invita con el enlace.</p>;
+/** Casillas de personas que sigue. Quien no recibe invitaciones se ve, pero no se puede marcar. */
+export function ListaSeguidos({ seguidos, marcados, alCambiar }: { seguidos: PerfilComprador[]; marcados: string[]; alCambiar: (ids: string[]) => void }) {
+  if (seguidos.length === 0) return <p>Todavía no sigues a ningún comprador. Invita con el enlace.</p>;
   return (
-    <>
+    <div className="cw-m-personas">
       {seguidos.map((p) => (
-        <label
-          key={p.id}
-          className={`cl-casilla cw-f3-casilla-persona${p.aceptaMensajes ? '' : ' is-inactiva'}`}
-          style={{ alignItems: 'center', minHeight: 44, paddingBlock: 2 }}
-        >
+        <label key={p.id} className={`cl-casilla cw-m-persona${p.aceptaMensajes ? '' : ' is-deshabilitado'}`}>
+          <Av nombre={p.alias} tam={40} siglas={p.iniciales} apagado={!p.aceptaMensajes} />
+          <span className="cw-m-fila__texto">
+            <b>{p.alias}</b>
+            <small>{p.aceptaMensajes ? 'Recibe invitaciones' : 'No recibe invitaciones de ti'}</small>
+          </span>
           <input
             type="checkbox"
             disabled={!p.aceptaMensajes}
             checked={marcados.includes(p.id)}
             onChange={(e) => alCambiar(e.target.checked ? [...marcados, p.id] : marcados.filter((x) => x !== p.id))}
           />
-          <span className="cl-avatar" aria-hidden="true">
-            {p.iniciales}
-          </span>
-          <span className="cl-casilla__texto">
-            {p.alias}
-            {!p.aceptaMensajes && <small className="cl-pie cl-texto-2"> · No recibe invitaciones de ti</small>}
-          </span>
         </label>
       ))}
-    </>
+    </div>
   );
 }
 
-export function InvitarSeguidos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+/** «Invitar»: el enlace del grupo y las personas que sigues. */
+export function InvitarAlGrupo({ abierto, alCerrar, enlace, grupo, grupoId }: { abierto: boolean; alCerrar: () => void; enlace: string; grupo: string; grupoId: string }) {
+  const repo = useRepositorio();
   const s = useSeguidos();
   const [marcados, setMarcados] = useState<string[]>([]);
   return (
     <Modal
       abierto={abierto}
       alCerrar={alCerrar}
-      titulo="Invitar a quienes sigues"
+      titulo="Invitar"
       pie={
         <button
           type="button"
-          className="cl-btn"
+          className="cl-btn cl-btn--bloque"
           disabled={marcados.length === 0}
           onClick={() => {
             alCerrar();
-            avisar('Les llega una invitación. Entran al grupo solo si la aceptan.');
+            const personas = marcados;
             setMarcados([]);
+            repo.invitarAGrupo(grupoId, personas).then(
+              () => avisar('Les llega una invitación. Entran al grupo solo si la aceptan.'),
+              (e: unknown) => avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos invitar. Intenta de nuevo.', 'error'),
+            );
           }}
         >
-          Invitar
+          {marcados.length > 0 ? `Invitar a ${marcados.length}` : 'Invitar'}
         </button>
       }
     >
-      {s.estado === 'cargando' ? (
-        <Esqueleto alto={88} />
-      ) : (
-        <div className="cw-f3-pila" style={{ gap: 0 }}>
-          <ListaSeguidos seguidos={s.datos ?? []} marcados={marcados} alCambiar={setMarcados} />
-          <p className="cl-campo__ayuda">Les llega una invitación. Entran al grupo solo si la aceptan.</p>
-        </div>
+      <div className="cw-m-enlace">
+        <input type="text" value={enlace} readOnly aria-label="Enlace del grupo" onFocus={(e) => e.target.select()} />
+        <button type="button" className="cl-btn cl-btn--compacto" onClick={() => void copiar(enlace)}>
+          <Icono nombre="copiar" tam={20} />
+          Copiar
+        </button>
+      </div>
+      {puedeCompartir() && (
+        <button type="button" className="cl-btn cl-btn--texto cl-btn--compacto" onClick={() => void compartir(`/g/${enlace.split('/').pop() ?? ''}`, grupo)}>
+          <Icono nombre="compartir" tam={20} />
+          Compartir enlace
+        </button>
       )}
+      <h3 className="cw-m-subtitulo">Personas que sigues</h3>
+      {s.estado === 'cargando' ? <Esqueleto alto={88} /> : <ListaSeguidos seguidos={s.datos ?? []} marcados={marcados} alCambiar={setMarcados} />}
+      <p className="cw-m-letra">Entran al grupo solo si aceptan.</p>
     </Modal>
   );
 }

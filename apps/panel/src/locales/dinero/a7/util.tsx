@@ -1,29 +1,46 @@
 /**
- * A7 Finanzas · lógica de presentación sin estado: qué hacer con cada acción del
- * detalle (botón, botón bloqueado con su razón, o nada), textos de las razones,
- * línea 2 de las filas y textos por pestaña. Sirve en servidor y en cliente.
+ * A7 Finanzas · lógica de presentación sin estado: qué hacer con cada acción del detalle
+ * (botón, botón con candado y su razón, o nada), qué dice cada fila de la cola y los textos
+ * por pestaña. Sirve en servidor y en cliente. `presentar` lo usa también TA3.
  */
-import type { ClavePersona, Persona } from "@/datos/tipos/comun";
-import type { Bloqueo, PestanaFinanzas, Retencion, SegmentoDesembolsos } from "@/datos/tipos/dinero";
-import { fecha, fechaHora, pesos } from "@/locales/formato";
-import { nombrePersona } from "../piezas";
+import type { ClavePersona, Permiso, Persona } from "@/datos/tipos/comun";
+import type {
+  Bloqueo, EstadoDesembolso, EstadoDevolucion, FilaConciliacion, FilaContracargo, FilaDerechos, FilaDesembolso, FilaDevolucion,
+  PestanaFinanzas, SegmentoDesembolsos,
+} from "@/datos/tipos/dinero";
+import { ETIQUETA_CONTRACARGO } from "@/datos/tipos/dinero";
+import type { Parametros } from "@/locales/cola";
+import { fechaHora, pesos } from "@/locales/formato";
+import { diaCorto, nombrePersona } from "../piezas";
 
 export const RUTA = "/finanzas";
 
+/** Lo que cada detalle necesita saber de la sesión y de la URL. */
+export interface ContextoA7 {
+  yo: ClavePersona;
+  equipo: Persona[];
+  /** Parámetros de la URL con el `id` elegido (aunque haya llegado por omisión). */
+  p: Parametros;
+  /** Día de la historia, «2026-12-04». */
+  hoy: string;
+  permisos: Permiso[];
+}
+
 export const PESTANAS: { codigo: PestanaFinanzas; texto: string }[] = [
+  { codigo: "desembolsos", texto: "Desembolsos" },
   { codigo: "conciliacion", texto: "Conciliación" },
   { codigo: "derechos", texto: "Derechos" },
-  { codigo: "comisiones", texto: "Comisiones" },
-  { codigo: "desembolsos", texto: "Desembolsos" },
   { codigo: "devoluciones", texto: "Devoluciones" },
   { codigo: "contracargos", texto: "Contracargos" },
+  { codigo: "comisiones", texto: "Comisiones" },
 ];
 
-export const SEGMENTOS: { codigo: SegmentoDesembolsos; texto: string; conConteo: boolean }[] = [
-  { codigo: "abiertos", texto: "Abiertos", conConteo: true },
-  { codigo: "por_aprobar", texto: "Por aprobar", conConteo: true },
-  { codigo: "retenidos", texto: "Retenidos", conConteo: true },
-  { codigo: "pagados", texto: "Pagados", conConteo: false },
+export const SEGMENTOS: { codigo: SegmentoDesembolsos; texto: string }[] = [
+  { codigo: "abiertos", texto: "Abiertos" },
+  { codigo: "por_aprobar", texto: "Por aprobar" },
+  { codigo: "solos", texto: "Solos" },
+  { codigo: "retenidos", texto: "Retenidos" },
+  { codigo: "pagados", texto: "Pagados" },
 ];
 
 export function leerPestana(v: string | undefined): PestanaFinanzas {
@@ -34,7 +51,7 @@ export function leerSegmento(v: string | undefined): SegmentoDesembolsos {
   return SEGMENTOS.some((s) => s.codigo === v) ? (v as SegmentoDesembolsos) : "abiertos";
 }
 
-/** Ayuda gris bajo cada cola (g2 §3). */
+/** Una línea bajo la cola. */
 export const AYUDA: Record<Exclude<PestanaFinanzas, "comisiones">, string> = {
   desembolsos: "Un desembolso se puede pedir cuando la entrega está cerrada. Quien lo pide no lo aprueba.",
   conciliacion: "Una rifa se concilia cuando cada pago de la pasarela tiene su boleto y cada diferencia tiene explicación.",
@@ -43,13 +60,21 @@ export const AYUDA: Record<Exclude<PestanaFinanzas, "comisiones">, string> = {
   contracargos: "Un contracargo se responde con evidencia antes de la fecha límite del banco.",
 };
 
-/** Cola vacía (g2 §6). */
-export const VACIO: Record<Exclude<PestanaFinanzas, "comisiones">, string> = {
-  desembolsos: "No hay desembolsos por aprobar.",
-  conciliacion: "No hay partidas abiertas en la conciliación.",
-  derechos: "No hay derechos por verificar.",
-  devoluciones: "No hay devoluciones por aprobar.",
-  contracargos: "No hay contracargos por responder.",
+/** Cola vacía sin búsqueda ni filtros. */
+export const VACIO: Record<Exclude<PestanaFinanzas, "comisiones">, { titulo: string; texto: string }> = {
+  desembolsos: { titulo: "No hay desembolsos", texto: "Llegan cuando se cierra la entrega de una rifa." },
+  conciliacion: { titulo: "Todo está conciliado", texto: "Las diferencias se abren con el corte diario de la pasarela." },
+  derechos: { titulo: "No hay derechos por verificar", texto: "Llegan cuando un rifador consigna los de su rifa." },
+  devoluciones: { titulo: "No hay devoluciones", texto: "Llegan de la conciliación, de los reclamos o de una rifa suspendida." },
+  contracargos: { titulo: "No hay contracargos", texto: "Llegan cuando un banco le avisa a la pasarela." },
+};
+
+export const VACIO_SEGMENTO: Record<SegmentoDesembolsos, { titulo: string; texto: string }> = {
+  abiertos: VACIO.desembolsos,
+  por_aprobar: { titulo: "No hay desembolsos por aprobar", texto: "Llegan cuando alguien del equipo los pide." },
+  solos: { titulo: "Ningún pago sale solo", texto: "Aquí quedan los que cumplen todo y salen sin que nadie los pida." },
+  retenidos: { titulo: "No hay desembolsos retenidos", texto: "Aquí quedan los que esperan la entrega o una revisión." },
+  pagados: { titulo: "Todavía no hay pagados", texto: "Aparecen aquí con su comprobante." },
 };
 
 /** «No pudimos cargar los desembolsos.» */
@@ -60,6 +85,15 @@ export const QUE_SE_CARGA: Record<PestanaFinanzas, string> = {
   comisiones: "las comisiones",
   devoluciones: "las devoluciones",
   contracargos: "los contracargos",
+};
+
+/** «10 desembolsos», al pie de los filtros. */
+export const NOMBRE_FILAS: Record<Exclude<PestanaFinanzas, "comisiones">, [string, string]> = {
+  desembolsos: ["desembolso", "desembolsos"],
+  conciliacion: ["rifa", "rifas"],
+  derechos: ["rifa", "rifas"],
+  devoluciones: ["devolución", "devoluciones"],
+  contracargos: ["contracargo", "contracargos"],
 };
 
 /** Qué hacer con una acción del detalle. */
@@ -81,24 +115,24 @@ export function textoBloqueo(b: Bloqueo, yo: ClavePersona, equipo: Persona[]): s
   switch (b.razon) {
     case "pidio_el_desembolso":
       return !b.quien || b.quien === yo
-        ? "No puedes aprobarlo: tú lo pediste. Quien pide un desembolso no lo aprueba."
+        ? "No puedes aprobarlo: tú lo pediste. Lo aprueba otra persona de Finanzas o el superadministrador."
         : `Lo pidió ${quien}${cuando ? ` el ${cuando}` : ""}. Quien pide un desembolso no lo aprueba.`;
     case "pidio_la_devolucion":
       return !b.quien || b.quien === yo
-        ? "No puedes aprobarla: tú la pediste. Quien pide una devolución no la aprueba."
+        ? "No puedes aprobarla: tú la pediste. La aprueban otras dos personas."
         : `La pidió ${quien}${cuando ? ` el ${cuando}` : ""}. Quien pide una devolución no la aprueba.`;
     case "ya_aprobaste":
-      return "Ya diste la primera aprobación.";
+      return "Ya diste la primera aprobación. La segunda la da otra persona.";
     case "propusiste_el_cambio":
       return "Lo propusiste tú. Lo aprueba otra persona con permiso.";
     case "entrega_abierta":
-      return "La entrega no está cerrada. Los pagos al rifador solo salen con la entrega cerrada.";
+      return "Los pagos al rifador solo salen con la entrega cerrada.";
     case "partidas_abiertas": {
       const n = b.cantidad ?? 0;
       return n === 1 ? "Falta 1 partida por resolver." : `Faltan ${n} partidas por resolver.`;
     }
     case "pago_incompleto":
-      return `Falta ${pesos(b.cantidad ?? 0)}`;
+      return `Faltan ${pesos(b.cantidad ?? 0)} para poder verificar.`;
     case "sin_permiso":
       return "Tu rol no tiene permiso para esto.";
     case "solo_lectura":
@@ -108,21 +142,51 @@ export function textoBloqueo(b: Bloqueo, yo: ClavePersona, equipo: Persona[]): s
   }
 }
 
-/** Línea 2 del valor de un desembolso retenido: «Entrega vencida 29/11/2026», «Sorteo por confirmar». */
-export function textoRetencion(r: Retencion): string {
-  switch (r.causa) {
-    case "entrega":
-      return `${r.vencida ? "Entrega vencida" : "Entrega vence"} ${fecha(`${r.venceEntrega}T12:00:00-05:00`)}`;
-    case "sorteo":
-      return "Sorteo por confirmar";
-    case "manual":
-      return `Retenido el ${fecha(r.cuando)}`;
-  }
+// ───────────────────────────── Qué dice cada fila ─────────────────────────────
+
+const ESTADO_DESEMBOLSO: Partial<Record<EstadoDesembolso, string>> = {
+  por_pedir: "Por pedir",
+  en_transferencia: "En transferencia",
+  devuelto_banco: "Devuelto por el banco",
+};
+
+/** «Vence hoy», «1 de 2 · 07/12», «Retenido», «Falta el sorteo», «Pagado 04/12». */
+export function lineaDesembolso(f: FilaDesembolso, hoy: string): string {
+  if (f.estado === "retenido") return f.retencion?.causa === "sorteo" ? "Falta el sorteo" : "Retenido";
+  if (f.estado === "pagado") return f.pagado ? `Pagado ${diaCorto(f.pagado, hoy)}` : "Pagado";
+  const fijo = ESTADO_DESEMBOLSO[f.estado];
+  if (fijo) return fijo;
+  if (f.estado === "aprobacion_1") return f.vence ? `1 de 2 · ${diaCorto(f.vence, hoy)}` : "1 de 2";
+  return f.vence ? `Vence ${diaCorto(f.vence, hoy)}` : "Por aprobar";
 }
 
-/** Fecha sin hora («2026-12-07») a «07/12/2026». */
-export function dia(f: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(f) ? fecha(`${f}T12:00:00-05:00`) : fecha(f);
+export function lineaConciliacion(f: FilaConciliacion): string {
+  if (f.estado === "conciliado") return "Conciliada";
+  return f.partidasAbiertas > 0 ? plural(f.partidasAbiertas, "abierta", "abiertas") : "Por conciliar";
+}
+
+export function lineaDerechos(f: FilaDerechos, hoy: string): string {
+  if (f.estado === "girado") return f.girado ? `Girado ${diaCorto(f.girado, hoy)}` : "Girado";
+  if (f.estado === "pago_incompleto") return `Faltan ${pesos(f.valor - f.consignado)}`;
+  return f.estado === "verificado" ? "Verificado" : "Por verificar";
+}
+
+const ESTADO_DEVOLUCION: Record<Exclude<EstadoDevolucion, "aprobacion_1">, string> = {
+  por_aprobar: "Por aprobar",
+  retenida: "Retenida",
+  devuelta: "Devuelta",
+  en_pago: "En pago",
+  fallida: "Falló el pago",
+  anulada: "Anulada",
+};
+
+export function lineaDevolucion(f: FilaDevolucion, hoy: string): string {
+  if (f.estado === "aprobacion_1") return f.vence ? `1 de 2 · ${diaCorto(f.vence, hoy)}` : "1 de 2";
+  return ESTADO_DEVOLUCION[f.estado];
+}
+
+export function lineaContracargo(f: FilaContracargo, hoy: string): string {
+  return f.estado === "por_responder" ? `Vence ${diaCorto(f.vence, hoy)}` : ETIQUETA_CONTRACARGO[f.estado].texto;
 }
 
 /** «2026-11» → «Sorteos de noviembre de 2026». */
@@ -133,27 +197,16 @@ export function textoPeriodo(periodo: string): string {
   return m ? `Sorteos de ${m} de ${anio}` : periodo;
 }
 
+/** «Noviembre de 2026», en el selector del mes. */
+export function nombreMes(periodo: string): string {
+  const t = textoPeriodo(periodo).replace("Sorteos de ", "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /** Plural sencillo: «1 partida», «3 partidas», «1 abierta», «2 abiertas». */
 export function plural(n: number, uno: string, varios: string): string {
   return `${n.toLocaleString("es-CO")} ${n === 1 ? uno : varios}`;
 }
 
-/** Fechas, horas e ids dentro de un texto del repositorio, en Mono. */
-const DATO = /(MV-\d{6}|RF-\d{5}|CS-\d{4}|\d{2}\/\d{2}\/\d{4}(?: \d{2}:\d{2})?|\b\d{2}:\d{2}\b|\$ [\d.]+)/g;
-
-export function ConDatos({ texto }: { texto: string }) {
-  const partes = texto.split(DATO);
-  return (
-    <>
-      {partes.map((p, i) =>
-        i % 2 === 1 ? (
-          <span key={i} className="cl-dato">
-            {p}
-          </span>
-        ) : (
-          p
-        ),
-      )}
-    </>
-  );
-}
+/** Una devolución que la pasarela no pudo entregar se vuelve a enviar; no pide otra aprobación. */
+export const puedeReintentar = (d: { estado: string }, c: ContextoA7) => d.estado === "fallida" && c.permisos.includes("finanzas.devolver");

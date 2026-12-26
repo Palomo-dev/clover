@@ -1,33 +1,44 @@
 'use client';
 
 /**
- * TC5 · Página pública del sorteo (`/sorteos/[rifa]`, el enlace único de la rifa: `sorteos/RF-00231`). Sin sesión:
- * navegación de visitante y pie. En vivo: se suscribe al sorteo y, cuando cambia de estado, vuelve a leer la página
- * pública (cancela al salir). Escritorio (mesa de 1440): el video con el número a la izquierda y «Así va el sorteo» y
- * «La rifa» a la derecha; celular: lo mismo en una columna.
- * El dominio: el recuadro «Variante · dominio» de la mesa es una nota de diseño; la página muestra su enlace.
+ * TC5 · Página pública del sorteo (tableros SorteoPublico y SorteoPublicoT): el enlace único de la rifa, sin sesión.
+ * En vivo se suscribe al sorteo y, cuando cambia de estado, vuelve a leer la página pública (cancela al salir).
  * Revisión: `?estado=antes|en_vivo|numero_recibido|senal_caida|resultado|sin_vender`.
  */
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { fechaHora, miles, pesos, type PaginaPublicaSorteo, type SorteoRifa } from '@clover/datos-compradores';
+import { fecha, fechaHora, horaConSegundos, miles, pesos, type PaginaPublicaSorteo, type SorteoRifa } from '@clover/datos-compradores';
+import { BotonIcono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
-import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
-import { Cargando, Esqueleto, Icono, Marco, TEXTO_RESPONSABLE } from '@/locales';
-import { ErrorZona, useAvisoBreve } from '@/locales/f2';
-import { useEstadoRevision } from '@/locales/sorteo/comun';
-import { AnuncioSorteo, ESCENARIOS, PasosSorteo, RedesSorteo, VideoSorteo, useCompartirSorteo } from '@/locales/sorteo/sorteo';
+import { obtenerRepositorio } from '@/datos/proveedor';
+import { Icono, Marco, Pagina } from '@/locales';
+import { Cargando, Columnas, Encabezado, Esqueleto, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
+import { useSinRed } from '@/locales/f1/comun';
+import { Filas, Franja, useAviso } from '@/locales/f2/comunes';
+import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
+import {
+  AnuncioSorteo,
+  ESCENARIOS,
+  Marcador,
+  MarcadorEnVivo,
+  PasosSorteo,
+  RedesSorteo,
+  TusBoletos,
+  VideoSorteo,
+  useCompartirSorteo,
+  useNivelSorteo,
+} from '@/locales/sorteo/sorteo';
 
 export default function PaginaPublica() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
   const simular = useEstadoRevision(ESCENARIOS);
   const opciones = simular ? { simular } : undefined;
   const consulta = useConsulta((repo) => repo.paginaPublicaSorteo(rifaId, opciones), [rifaId, simular]);
-  const { mostrar, aviso } = useAvisoBreve();
+  const { mostrar, aviso } = useAviso();
   const [vivo, setVivo] = useState<PaginaPublicaSorteo | null>(null);
   const pagina = vivo ?? (consulta.estado === 'listo' ? consulta.datos : null);
-  const compartir = useCompartirSorteo(pagina, mostrar);
+  const { compartir, dialogo } = useCompartirSorteo(pagina);
+  const sinRed = useSinRed();
 
   // En vivo: cada cambio de estado del sorteo vuelve a leer la página pública (los pasos cortos y el enlace).
   const recargar = consulta.recargar;
@@ -62,33 +73,39 @@ export default function PaginaPublica() {
   }, [rifaId, simular, listo]);
 
   return (
-    <Marco activa={null} pie>
-      <div className="cw-pagina cw-s-publica">
-        <div className="cw-contenedor">
-          {pagina ? (
-            <Contenido pagina={pagina} alAviso={mostrar} alCompartir={() => void compartir()} />
-          ) : consulta.estado === 'error' ? (
-            <div className="cw-s-error">
-              <ErrorZona titulo="No pudimos abrir el sorteo" texto="Revisa tu conexión e intenta de nuevo." alReintentar={recargar} />
-            </div>
-          ) : (
-            <Cargando etiqueta="Cargando el sorteo">
-              <div className="cw-s-dos" aria-hidden="true">
-                <Esqueleto ancho="100%" alto={420} />
-                <Esqueleto ancho="100%" alto={420} />
+    <Marco
+      activa={null}
+      pie
+      celular={{ titulo: 'El sorteo', acciones: pagina ? <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> : undefined }}
+    >
+      {pagina ? (
+        <Pagina className="cw-sorteo cw-sorteo--publico">
+          <Contenido pagina={pagina} alAviso={(t) => mostrar(t, 'info')} alCompartir={() => void compartir()} />
+        </Pagina>
+      ) : consulta.estado === 'error' ? (
+        <Pagina className="cw-llena">
+          {sinRed ? <EstadoSinConexion alReintentar={recargar} /> : <EstadoErrorCarga titulo="No pudimos abrir el sorteo" alReintentar={recargar} />}
+        </Pagina>
+      ) : (
+        <Pagina className="cw-sorteo cw-sorteo--publico">
+          <Cargando etiqueta="Cargando el sorteo">
+            <div className="cw-sorteo__esqueleto">
+              <Esqueleto ancho={420} alto={44} />
+              <div className="cw-columnas">
+                <div>
+                  <Esqueleto alto={440} />
+                  <Esqueleto alto={128} />
+                </div>
+                <div>
+                  <Esqueleto alto={260} />
+                  <Esqueleto alto={300} />
+                </div>
               </div>
-            </Cargando>
-          )}
-        </div>
-      </div>
-      {pagina && (
-        <div className="cw-s-pie-publico">
-          <div className="cw-contenedor">
-            <span>{TEXTO_RESPONSABLE}</span>
-            <span>{pagina.pie}</span>
-          </div>
-        </div>
+            </div>
+          </Cargando>
+        </Pagina>
       )}
+      {dialogo}
       {aviso}
     </Marco>
   );
@@ -100,104 +117,88 @@ function firmaDe(s: SorteoRifa): string {
 }
 
 function Contenido({ pagina, alAviso, alCompartir }: { pagina: PaginaPublicaSorteo; alAviso: (t: string) => void; alCompartir: () => void }) {
-  const { comprador } = useSesion();
   const r = pagina.rifa;
+  const nivel = useNivelSorteo(r.id);
   const vendidos = pagina.listaSellada?.vendidos ?? r.vendidos;
-  const enlace = pagina.enlace.replace(/^https?:\/\//, '');
+  const res = pagina.resultado;
+  const termino = pagina.momento !== 'antes' && pagina.momento !== 'en_vivo';
   return (
     <>
       <AnuncioSorteo sorteo={pagina} />
-      <p className="c2-meta cw-s-enlace-unico">
-        {enlace} <span className="cl-texto-2">· enlace único de esta rifa</span>
-      </p>
-      <div className="cw-s-dos cw-s-dos--publica">
-        <div className="cl-pila cl-pila--5 cw-s-col">
-          {pagina.tipo === 'numero_aleatorio' ? (
-            <VideoSorteo sorteo={pagina} publica />
-          ) : (
-            pagina.conLoteria && (
-              <div className="s-gris cl-pila" style={{ gap: 8 }}>
-                <p className="cl-cuerpo-fuerte">{pagina.conLoteria.titulo}</p>
-                <p className="cl-cuerpo">{pagina.conLoteria.explicacion}</p>
-              </div>
-            )
-          )}
-          {pagina.transmision?.estado === 'reconectando' && pagina.transmision.corte && (
-            <div className="cl-aviso cl-aviso--tinta" role="status">
-              <Icono nombre="info" />
-              <div>
-                <p className="cl-cuerpo-fuerte">{pagina.transmision.corte.titulo}</p>
-                <p className="cl-pie">{pagina.transmision.corte.texto}</p>
-              </div>
-            </div>
-          )}
-          <div className="cw-s-encabezado cw-s-encabezado--publica">
-            <div className="cl-pila" style={{ gap: 4 }}>
-              <h1 className="cl-h2">Sorteo de la {r.nombre}</h1>
-              <p className="c2-meta">
-                {[fechaHora(pagina.horaAutorizada), r.ciudad, r.rifador].filter(Boolean).join(' · ')}
-              </p>
-            </div>
-            <RedesSorteo
-              sorteo={pagina}
-              alAviso={alAviso}
-              extra={
-                <button type="button" className="s-red cw-s-red-boton" onClick={alCompartir}>
-                  <Icono nombre="compartir" />
-                  Compartir
-                </button>
-              }
-            />
-          </div>
-        </div>
-        <aside className="cl-pila cl-pila--4 cw-s-lado-publico" aria-label="El sorteo y la rifa">
-          <div className="s-caja">
-            <h2 className="cl-h3">Así va el sorteo</h2>
-            <PasosSorteo sorteo={pagina} />
-          </div>
-          <div className="s-caja">
-            <h2 className="cl-h3">La rifa</h2>
-            <dl className="c2-datos">
-              <div>
-                <dt>Boletos</dt>
-                <dd className="cl-dato">{miles(r.cantidadBoletos)}</dd>
-              </div>
-              {vendidos !== undefined && (
-                <div>
-                  <dt>Vendidos</dt>
-                  <dd className="cl-dato">{miles(vendidos)}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Valor del boleto</dt>
-                <dd className="cl-dato">{pesos(r.precioBoleto)}</dd>
-              </div>
-              <div>
-                <dt>Premio</dt>
-                <dd className="cl-dato">{pesos(r.valorPremio)}</dd>
-              </div>
-              <div>
-                <dt>Autorización</dt>
-                <dd className="cl-dato">{r.autorizacion}</dd>
-              </div>
-            </dl>
-            {comprador ? (
-              pagina.tusBoletos.length > 0 ? (
-                <p className="cl-pie cl-texto-2">
-                  {pagina.tusBoletos.length > 1 ? 'Tus boletos' : 'Tu boleto'}: <span className="cl-dato">{pagina.tusBoletos.join(', ')}</span>.
-                </p>
-              ) : (
-                <p className="cl-pie cl-texto-2">Las ventas cerraron el {fechaHora(r.cierreVentas)}.</p>
-              )
+      <Encabezado
+        titulo={`Sorteo: ${r.nombre}`}
+        apoyo={[`${fechaHora(pagina.horaAutorizada)}, hora de Colombia`, r.rifador, r.ciudad].filter(Boolean).join(' · ')}
+        acciones={
+          <button type="button" className="cl-btn cl-btn--secundario cw-solo-escritorio" onClick={alCompartir}>
+            <Icono nombre="compartir" />
+            Compartir
+          </button>
+        }
+      />
+      <Columnas
+        className="cw-sorteo__columnas"
+        etiquetaLateral="El sorteo y la rifa"
+        lateral={
+          <>
+            <Tarjeta className="cw-sorteo__pasos">
+              <h2>{termino ? 'Así fue el sorteo' : 'Así va el sorteo'}</h2>
+              <PasosSorteo sorteo={pagina} />
+            </Tarjeta>
+            <Tarjeta className="cw-sorteo__rifa">
+              <h2>La rifa</h2>
+              <Filas
+                datos={[
+                  ['Boletos', miles(r.cantidadBoletos)],
+                  vendidos !== undefined && ['Vendidos', miles(vendidos)],
+                  ['Valor del boleto', pesos(r.precioBoleto)],
+                  ['Premio', pesos(r.valorPremio)],
+                  ['Cierre de ventas', fechaHora(r.cierreVentas)],
+                  ['Autorización', nivel === 'cinco' && r.autorizacion ? r.autorizacion : 'Todavía no tiene'],
+                ]}
+              />
+            </Tarjeta>
+            <TusBoletos sorteo={pagina} />
+          </>
+        }
+      >
+        {pagina.tipo === 'numero_aleatorio' ? (
+          <>
+            <VideoSorteo sorteo={pagina} nivel={nivel} publica alAviso={alAviso} />
+            {res ? (
+              <Marcador
+                tono={res.vendido ? 'negro' : 'menta'}
+                titulo={res.vendido ? 'Ganó el boleto' : 'Número sorteado'}
+                detalle={res.vendido ? `${fecha(res.numeroAleatorio.recibidoEn)} · ${horaConSegundos(res.numeroAleatorio.recibidoEn)}` : 'Boleto sin vender. Se fija una nueva fecha.'}
+                grande
+              >
+                {res.numero}
+              </Marcador>
             ) : (
-              <p className="cl-pie cl-texto-2">
-                Las ventas cerraron el {fechaHora(r.cierreVentas)}.{' '}
-                <Link href={`/ingresar?volver=${encodeURIComponent(`/sorteos/${r.codigo ?? r.id}`)}`}>Ingresa</Link> para ver tus boletos.
-              </p>
+              <MarcadorEnVivo sorteo={pagina} />
             )}
-          </div>
-        </aside>
-      </div>
+          </>
+        ) : (
+          pagina.conLoteria && (
+            <div className="cw-loteria cl-bloque--pino">
+              <h2>{pagina.conLoteria.titulo}</h2>
+              <p>{pagina.conLoteria.explicacion}</p>
+              <EnlaceDato url={pagina.conLoteria.enlaceResultados.url} className="cl-btn cl-btn--compra" alNoDisponible={alAviso}>
+                <Icono nombre="enlace" />
+                {pagina.conLoteria.enlaceResultados.texto}
+              </EnlaceDato>
+            </div>
+          )
+        )}
+        {pagina.falla && (
+          <Franja icono="info" tono="ambar" className="cw-sorteo__falla">
+            {pagina.falla}
+          </Franja>
+        )}
+        <RedesSorteo sorteo={pagina} alAviso={alAviso} className="cw-sorteo__sueltas" />
+        <p className="cw-apoyo cw-sorteo__nota">
+          Enlace de este sorteo: <b>{pagina.enlace.replace(/^https?:\/\//, '')}</b>. {pagina.pie}
+        </p>
+      </Columnas>
     </>
   );
 }

@@ -2,6 +2,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { espacio } from "@clover/tokens";
 import { Giro } from "../base/Giro";
 import { Texto } from "../base/Texto";
+import { estiloFamilia } from "../base/tipografia";
 
 export interface CargandoProps {
   /** «Cargando rifas». */
@@ -30,7 +31,9 @@ export function Cargando({ texto, negativo, tamano = 56, style, testID }: Cargan
       style={[estilos.cargando, style]}
     >
       <Giro tamano={tamano} negativo={negativo} />
-      {texto ? <Texto nivel="rotulo">{texto}</Texto> : null}
+      {texto ? <Texto nivel="compacto" tono="verde" centrado style={estiloFamilia(600)}>
+          {texto}
+        </Texto> : null}
     </View>
   );
 }

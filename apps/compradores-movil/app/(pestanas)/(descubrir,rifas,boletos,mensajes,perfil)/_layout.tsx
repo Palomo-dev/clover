@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { color } from "@/tema";
+import { claro } from "@/tema";
 
 /** Pila de cada pestaña. Las rutas compartidas (ficha, boleto, perfiles…) se apilan en la pestaña actual. */
 export const unstable_settings = {
@@ -11,5 +11,5 @@ export const unstable_settings = {
 };
 
 export default function PilaPestana() {
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.papel } }} />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />;
 }

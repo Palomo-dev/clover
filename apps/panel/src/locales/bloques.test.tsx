@@ -16,8 +16,8 @@ describe("bloques del panel", () => {
   it("la sugerencia del asistente dice que decide una persona", () => {
     render(<Sugerencia sugerencia={{ accion: "Devolver al rifador", motivo: "El premio es el 38,3 %.", confianza: 88 }} />);
     expect(screen.getByRole("note", { name: "Sugerencia del asistente" })).toBeTruthy();
-    expect(screen.getByText("Confianza 88 %")).toBeTruthy();
-    expect(screen.getByText("Es una sugerencia. Decide una persona.")).toBeTruthy();
+    expect(screen.getByText(/confianza 88 %/)).toBeTruthy();
+    expect(screen.getByText(/Decide una persona\./)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -33,7 +33,7 @@ describe("bloques del panel", () => {
       />,
     );
     expect(screen.getByText(/Valentina Ortiz/)).toBeTruthy();
-    expect(screen.getByText("04/12/2026 09:30")).toBeTruthy();
+    expect(screen.getByText(/04\/12 09:30/)).toBeTruthy();
     expect(screen.getByText("Falta la segunda aprobación")).toBeTruthy();
   });
 
@@ -58,14 +58,16 @@ describe("bloques del panel", () => {
         eventos={[{ cuando: "2026-12-04T09:30:00-05:00", actor: { tipo: "persona", clave: "vortiz" }, accion: "Pidió reabrir la rifa" }]}
       />,
     );
-    expect(screen.getByText("Valentina Ortiz · Pidió reabrir la rifa")).toBeTruthy();
+    const fila = screen.getByRole("listitem");
+    expect(fila.textContent).toContain("04/12 09:30");
+    expect(fila.textContent).toContain("Valentina Ortiz pidió reabrir la rifa");
     expect(screen.getByRole("link", { name: "Ver todo en la bitácora" }).getAttribute("href")).toBe("/bitacora?rifa=RF-00160");
   });
 
   it("el campo de motivo es obligatorio y muestra el error enlazado", () => {
     render(<CampoMotivo id="m" opciones={[{ codigo: "a", texto: "Opción A" }]} error="Escribe el motivo con al menos 10 caracteres." />);
-    const lista = screen.getByLabelText("Motivo") as HTMLSelectElement;
-    const texto = screen.getByLabelText("Explica el motivo (obligatorio)") as HTMLTextAreaElement;
+    const lista = screen.getByLabelText("Motivo (obligatorio)") as HTMLSelectElement;
+    const texto = screen.getByLabelText(/^Explícalo/) as HTMLTextAreaElement;
     expect(lista.required).toBe(true);
     expect(texto.required).toBe(true);
     expect(texto.getAttribute("aria-invalid")).toBe("true");

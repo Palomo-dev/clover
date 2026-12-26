@@ -1,7 +1,7 @@
 """Consultas de la bitácora para el panel (A10, A12): filtros, paginación, nombres y exportación.
 
     Filtros(...)                                     # desde, hasta, entidad, entidad_id, actor_id, rifa_codigo,
-                                                     # quien, accion, q
+                                                     # quien, accion, q, tipo, evento, origen
     pagina(db, filtros, pag) -> (list[dict], total)  # eventos enriquecidos, del más reciente al más antiguo
     evento(db, id) -> dict                           # detalle (con huella_anterior)
     exportar_csv(db, filtros, actor) -> (str, int)   # CSV + evento «bitacora.exportada» (hace commit)
@@ -16,7 +16,7 @@ import io
 import json
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -27,6 +27,7 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.auditoria import clasificacion as C
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.rifas.modelos import Rifa
@@ -37,12 +38,12 @@ MAXIMO_EXPORTACION = 50_000  # filas por archivo; más que eso, acota las fechas
 
 @dataclass(frozen=True)
 class FormatoExtra:
-    """Formato de exportación de la bitácora que aporta un módulo integrado (hoy «pdf», de soporte_control).
+    """Formato de exportación de la bitácora que aporta un módulo integrado (hoy «pdf» y «xlsx», de soporte_control).
     `generar(db, filtros, actor) -> (bytes, filas)` deja «bitacora.exportada» y hace commit."""
 
     generar: Callable[[Session, "Filtros", Usuario], tuple[bytes, int]]
     tipo_contenido: str
-    nombre_archivo: str
+    extension: str
 
 
 _FORMATOS_EXTRA: dict[str, FormatoExtra] = {}
@@ -70,9 +71,17 @@ class Filtros:
     quien: str | None = None
     accion: str | None = None
     q: str | None = None
+    # Varios valores: con que coincida uno basta (app/modulos/auditoria/clasificacion.py).
+    tipo: list[str] = field(default_factory=list)
+    evento: list[str] = field(default_factory=list)
+    origen: list[str] = field(default_factory=list)
 
     def usados(self) -> dict[str, Any]:
-        return {k: (str(v) if not isinstance(v, str) else v) for k, v in asdict(self).items() if v not in (None, "")}
+        return {
+            k: ", ".join(v) if isinstance(v, list) else str(v)
+            for k, v in asdict(self).items()
+            if v not in (None, "", [])
+        }
 
 
 def _patron(texto: str) -> str:
@@ -91,6 +100,9 @@ def _condiciones(db: Session, f: Filtros) -> list[Any]:
         conds.append(E.entidad == f.entidad)
     if f.entidad_id:
         conds.append(E.entidad_id == f.entidad_id)
+    for valores, columna in ((f.tipo, C.TIPO), (f.evento, C.EVENTO), (f.origen, C.ORIGEN)):
+        if valores:
+            conds.append(columna.in_(valores))
     if f.actor_id:
         conds.append(E.actor_id == f.actor_id)
     if f.accion:
@@ -173,8 +185,16 @@ def _enriquecer(db: Session, eventos: list[EventoAuditoria], detalle: bool = Fal
         ):
             codigos_sorteo[str(sid)] = cod
 
+    ids = [e.id for e in eventos]
+    clases = {
+        id_: (tipo, evento, origen)
+        for id_, tipo, evento, origen in db.execute(
+            select(EventoAuditoria.id, C.TIPO, C.EVENTO, C.ORIGEN).where(EventoAuditoria.id.in_(ids))
+        )
+    }
     salida = []
     for e in eventos:
+        tipo, clase_evento, origen = clases[e.id]
         datos = e.datos or {}
         rifa_codigo = None
         if e.entidad == "rifa" and e.entidad_id:
@@ -208,6 +228,9 @@ def _enriquecer(db: Session, eventos: list[EventoAuditoria], detalle: bool = Fal
             "entidad": e.entidad,
             "entidad_id": e.entidad_id,
             "rifa_codigo": rifa_codigo,
+            "tipo": tipo,
+            "evento": clase_evento,
+            "origen": origen,
             "datos": datos,
             "huella": e.huella,
         }
@@ -274,7 +297,7 @@ def exportar_csv(db: Session, f: Filtros, actor: Usuario, formato: str = "csv") 
     if formato != "csv":
         raise ErrorClover(
             "FORMATO_NO_DISPONIBLE",
-            "Por ahora la bitácora se exporta solo en CSV" + (" o PDF." if "pdf" in _FORMATOS_EXTRA else "."),
+            "Por ahora la bitácora se exporta solo en CSV" + (", Excel o PDF." if "pdf" in _FORMATOS_EXTRA else "."),
             422,
             detalles={"formato": formato},
         )

@@ -11,7 +11,8 @@
  * en `ctx.rifas`): el grupo 1 arma los suyos en A6 con otros ids (RF-00301, RF-00306, RF-00313).
  * Hay que unificarlos cuando exista el módulo del backend.
  */
-import type { ClavePersona, FechaHora, IdRifa, IdUsuario, Motivo, Sesion } from "../../tipos/comun";
+import type { TablaCsv } from "../../archivos";
+import type { ClavePersona, Fecha, FechaHora, IdRifa, IdUsuario, Motivo, Sesion } from "../../tipos/comun";
 import type {
   ColaSellado, DetalleLote, DetalleSelloFiscal, DetalleSorteoFiscal, DetalleTransmision, FilaLote, FilaSelloFiscal,
   FilaSorteoFiscal, FilaTransmision, IntentoLote, PasoLote, RepositorioDinero, RifaSorteo, TablaTransparencia,
@@ -122,6 +123,10 @@ interface SorteoAleatorio {
   reprogramado: boolean;
   respuesta: FechaHora;
   vendidos: number;
+  listaCerrada: FechaHora;
+  ganadorVendido?: Fecha;
+  avisado?: FechaHora;
+  nuevaFecha?: FechaHora;
   acta: ClavePersona[];
   transmision: Omit<DetalleTransmision, "rifa" | "horaAutorizada">;
 }
@@ -130,7 +135,7 @@ const SORTEOS_ALEATORIOS: SorteoAleatorio[] = [
   {
     rifa: { id: "RF-00155", nombre: "Moto Honda CB 190R", rifador: "Motos del Valle S.A.S.", boletos: 100_000, autorizacion: "Res. 0000 de 2026" },
     fecha: h("2026-11-24T18:00"), numero: "04471", aleatorio: "84 213 904 471", resultado: "ganador_vendido", reprogramado: false,
-    respuesta: h("2026-11-24T18:01:12"), vendidos: 68_215, acta: ["agomez", "vortiz"],
+    respuesta: h("2026-11-24T18:01:12"), vendidos: 68_215, listaCerrada: h("2026-11-24T17:45"), ganadorVendido: "2026-11-19", acta: ["agomez", "vortiz"],
     transmision: {
       alAire: { desde: h("2026-11-24T17:55"), hasta: h("2026-11-24T18:11") }, unicos: 2_341, fallas: { cantidad: 0 },
       grabacion: { duracion: "00:16:20", huella: hex("grabacion|RF-00155") }, destinos: ["Página pública", "app", "YouTube", "Facebook"],
@@ -142,13 +147,13 @@ const SORTEOS_ALEATORIOS: SorteoAleatorio[] = [
   {
     rifa: { id: "RF-00154", nombre: "Kia Picanto 2027", rifador: "Autos del Eje S.A.S.", boletos: 100_000, autorizacion: "Res. 0000 de 2026" },
     fecha: h("2026-11-26T19:00"), numero: "86203", aleatorio: "51 773 186 203", resultado: "sin_vender", reprogramado: true,
-    respuesta: h("2026-11-26T19:01:29"), vendidos: 71_904, acta: ["jtorres", "vortiz"],
+    respuesta: h("2026-11-26T19:01:29"), vendidos: 71_904, listaCerrada: h("2026-11-26T18:45"), avisado: h("2026-11-26T19:20"), nuevaFecha: h("2026-12-10T19:00"), acta: ["jtorres", "vortiz"],
     transmision: {
       alAire: { desde: h("2026-11-26T18:55"), hasta: h("2026-11-26T19:12") }, unicos: 9_870, fallas: { cantidad: 1, segundos: 5 },
       grabacion: { duracion: "00:17:02", huella: hex("grabacion|RF-00154") }, destinos: ["Página pública", "app", "YouTube", "Facebook"],
       pico: 4_981, dispositivos: [{ nombre: "Android", porcentaje: 58 }, { nombre: "iPhone", porcentaje: 27 }, { nombre: "PC", porcentaje: 13 }],
       ubicaciones: [{ nombre: "Valle", porcentaje: 41 }, { nombre: "Antioquia", porcentaje: 19 }, { nombre: "Bogotá", porcentaje: 16 }],
-      fallasLista: [{ cuando: h("2026-11-26T19:01:02"), texto: "principal caída · alterna en 5 s" }],
+      fallasLista: [{ cuando: h("2026-11-26T19:01:02"), texto: "se cayó la señal principal · la señal de respaldo entró sola" }],
       nota: "Las cifras de YouTube y Facebook son las que cada red entrega y no traen dispositivo ni ubicación por espectador.",
     },
   },
@@ -157,7 +162,7 @@ const SORTEOS_ALEATORIOS: SorteoAleatorio[] = [
 // ═════════════════════════════ Implementación ═════════════════════════════
 
 export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & {
-  exportarFilas(reporte: "sorteos" | "sellos" | "transmisiones", desde: string, hasta: string): { cabecera: string[]; filas: (string | number | undefined)[][] };
+  exportarFilas(reporte: "sorteos" | "sellos" | "transmisiones", desde: string, hasta: string): TablaCsv;
 } {
   void est;
   const lotes = new Map(lotesIniciales().map((l) => [l.id, l]));
@@ -240,7 +245,7 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
   function sorteos(): FilaSorteoFiscal[] {
     const aleatorios: FilaSorteoFiscal[] = SORTEOS_ALEATORIOS.map((s) => ({
       rifa: s.rifa, tipo: "aleatorio", fecha: s.fecha, numero: s.numero, transaccion: hex(`tx|${s.rifa.id}`).slice(0, 64).replace(/^/, "0x"),
-      resultado: s.resultado, reprogramado: s.reprogramado,
+      resultado: s.resultado, reprogramado: s.reprogramado, ...(s.nuevaFecha ? { nuevaFecha: s.nuevaFecha } : {}),
     }));
     const loterias: FilaSorteoFiscal[] = RIFAS_FISCALIZACION
       .map((id) => ctx.rifas.get(id))
@@ -427,7 +432,7 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
         .filter((x) => (pestana === "reprogramados" ? x.reprogramado : x.tipo === pestana))
         .filter((x) => coincide(`${x.rifa.id} ${x.rifa.nombre} ${x.numero ?? ""}`, f.busqueda));
       return exito<TablaTransparencia<FilaSorteoFiscal>>({
-        resumen: { periodo: "Noviembre de 2026", aleatorio: todos.filter((x) => x.tipo === "aleatorio").length, loteria: todos.filter((x) => x.tipo === "loteria").length },
+        resumen: { periodo: "Noviembre de 2026", aleatorio: todos.filter((x) => x.tipo === "aleatorio").length, loteria: todos.filter((x) => x.tipo === "loteria").length, reprogramados: todos.filter((x) => x.reprogramado).length },
         filas: paginar(filas, f.pagina, f.porPagina),
       });
     },
@@ -447,7 +452,8 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
           ...f, comprobacion: { cuando: r.cuando, coincide: true, texto: "El número, la hora y el contrato coinciden con lo publicado." },
           fechaHora: a.respuesta, numeroCompleto: `…${a.aleatorio.replace(/\s/g, "").slice(-8, -5)} ${a.numero}`, horaAutorizada: a.fecha, solicitud: a.fecha,
           vendidos: { cantidad: a.vendidos, huella: hex(`vendidos-lista|${rifa}`) }, contrato: `0x${hex(`contrato|GNA`).slice(0, 40)}`,
-          auditoria: "[firma] · 10/2026 · sin críticas ni altas", acta: { firmadaPor: [...a.acta], fecha: sumarHoras(a.fecha, 0.5) },
+          auditoria: "10/2026 · sin fallas graves", acta: { firmadaPor: [...a.acta], fecha: sumarHoras(a.fecha, 0.5) }, listaCerrada: a.listaCerrada,
+          ...(a.ganadorVendido ? { ganadorVendido: a.ganadorVendido } : {}), ...(a.avisado ? { avisado: a.avisado } : {}),
           enlaces: [
             { texto: "Explorador de bloques", ruta: "" },
             { texto: "Grabación", ruta: "" },
@@ -470,7 +476,9 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
         enlaces: res ? [{ texto: "Acta del resultado", ruta: `/fiscalizacion/comprobante?rifa=${rifa}&tipo=acta_resultado` }] : [],
       };
       if (res) d.fechaHora = res.confirmado;
+      if (x && !aleatoria) d.loteria = x.loteria;
       const seg = INFO_RIFAS[rifa]?.segundaFuente;
+      if (seg) d.segundaFuente = seg;
       if (res) d.fuentes = `Publicación oficial y segunda fuente${seg ? ` registrada el ${seg.slice(8, 10)}/${seg.slice(5, 7)}/${seg.slice(0, 4)} ${seg.slice(11, 16)}` : ""}`;
       return exito(d, "Queda en la bitácora como consulta.");
     },
@@ -525,25 +533,24 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
     exportarFilas(reporte, desde, hasta) {
       if (reporte === "sorteos") {
         return {
-          cabecera: ["Id", "Rifa", "Tipo", "Fecha", "Número", "Transacción o premio mayor", "Resultado"],
+          claves: ["codigo", "nombre", "tipo", "fecha_sorteo", "ganador", "premio_mayor", "transaccion", "resultado"],
           filas: sorteos().filter((x) => fechaEnRango(x.fecha, desde, hasta)).map((x) => [
-            x.rifa.id, x.rifa.nombre, x.tipo === "aleatorio" ? "Número aleatorio" : "Lotería", x.fecha.slice(0, 16).replace("T", " "),
-            x.numero ?? "—", x.transaccion ?? x.premioMayor ?? "—", x.resultado,
+            x.rifa.id, x.rifa.nombre, x.tipo, x.fecha, x.numero, x.premioMayor, x.transaccion, x.resultado,
           ]),
         };
       }
       if (reporte === "transmisiones") {
         return {
-          cabecera: ["Id", "Sorteo", "Hora autorizada", "Al aire", "Únicos", "Fallas"],
+          claves: ["codigo", "nombre", "autorizada", "inicio", "fin", "personas", "cortes", "segundos_cortados"],
           filas: SORTEOS_ALEATORIOS.filter((a) => fechaEnRango(a.fecha, desde, hasta)).map((a) => [
-            a.rifa.id, a.rifa.nombre, a.fecha.slice(0, 16).replace("T", " "), `${a.transmision.alAire.desde.slice(11, 16)}–${a.transmision.alAire.hasta.slice(11, 16)}`,
-            a.transmision.unicos, `${a.transmision.fallas.cantidad}${a.transmision.fallas.segundos ? ` · ${a.transmision.fallas.segundos} s` : ""}`,
+            a.rifa.id, a.rifa.nombre, a.fecha, a.transmision.alAire.desde, a.transmision.alAire.hasta,
+            a.transmision.unicos, a.transmision.fallas.cantidad, a.transmision.fallas.segundos ?? 0,
           ]),
         };
       }
       // §15.2.11: todos los campos de la tabla «boletos en blockchain».
       return {
-        cabecera: ["rifa", "boleto", "hash_boleto", "id_blockchain", "fecha_firma_blockchain", "registro_anchor", "id_anchor", "estado_anchor", "ruta_pdf", "hash_pdf", "altura_block", "ruta_ots", "hash_ots", "firma"],
+        claves: ["rifa", "boleto", "hash_boleto", "id_blockchain", "fecha_firma_blockchain", "registro_anchor", "id_anchor", "estado_anchor", "ruta_pdf", "hash_pdf", "altura_block", "ruta_ots", "hash_ots", "firma"],
         filas: sellos().map((f) => {
           const r = registroDe(f);
           return [f.rifa.id, formatoBoleto(f.boleto, f.rifa.boletos), f.huella, r.idBlockchain, r.fechaFirmaBlockchain, r.registroAnchor, r.idAnchor, r.estadoAnchor, r.rutaPdf, r.hashPdf, r.alturaBlock, r.rutaOts, r.hashOts, r.firma];

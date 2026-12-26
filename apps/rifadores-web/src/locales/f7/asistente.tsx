@@ -1,119 +1,93 @@
 'use client';
 
 /**
- * Asistente de Clover (R27): conversación guionizada que comparten la página `/asistente` y el
- * panel de 400 de la cabecera. Siempre se identifica como «Inteligencia artificial» y nada
- * cambia sin confirmación (diálogo antes/después). Las cifras salen del repositorio.
+ * Asistente de Clover (R27): la conversación que comparten la página `/asistente` y el panel que se abre desde cualquier
+ * pantalla. Las respuestas y sus tarjetas salen del repositorio. Siempre dice que es una inteligencia artificial y nada
+ * cambia sin que se confirme viendo el antes y el después.
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
-  formatearCantidad,
-  formatearFecha,
-  formatearPesos,
+  ErrorRepositorio,
+  formatearHora,
   formatearPorcentaje,
-  loteria,
+  frasePendientes,
+  pendientesDeBorrador,
   simular,
+  type BloqueAsistente,
   type BorradorRifa,
+  type DatoBloque,
+  type MensajeAsistente,
+  type PasoAsistente,
   type Rifa,
-  type ReglasRifa,
-  type Rifador,
   type SugerenciaAsistente,
   type Video,
 } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Boton, Chip, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/dialogo';
-import { Icono } from '@/locales/icono';
-import { AutorAsistente, DialogoAntesDespues, DialogoConfirmar, LineasEsqueleto, ListaChequeo, tituloRevision, type DatosAviso, type FilaChequeo } from './comun';
-import { disponibles, fraseSorteoYPrecio } from './logica';
-import { ConCifras } from './texto';
+import { Dialogo, MiniaturaPremio, horaAhora } from '@/locales/kit';
+import { AvatarIA, Caja, Confirmar, MenuMas, copiar, useAvisos, useEstable } from '@/locales/f7m/comun';
+import { Compositor } from '@/locales/f7m/compositor';
+import { AntesDespues } from '@/locales/f7m/dialogos';
+import { sinCortar } from '@/locales/f5/comun';
+import { topesDe } from '@/locales/f5/minima';
+import { pasoGuardado, PASOS, pasosDe } from '@/locales/f5/pasos';
+import { preguntaPorMinimo, TarjetaMinimo, textoMinimo } from './asistente-minimo';
 
-// ---------------------------------------------------------------- Escena (datos de la rifa)
+export const NOTA_ASISTENTE = 'El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación.';
+export const SOPORTE = '/historial?estado=soporte';
+
+// ---------------------------------------------------------------- De qué se habla
 
 export type Contexto = 'crear-rifa' | 'video' | 'chat' | 'pregunta';
+export type Juego = 'crear' | 'video';
+type Pendientes = BloqueAsistente & { tipo: 'pendientes' };
 
-export const PASOS_CREAR = ['Premio', 'Números y precio', 'Sorteo', 'Evidencias', 'Póliza', 'Resumen'] as const;
-const RUTAS_PASOS = ['premio', 'numeros', 'sorteo', 'evidencias', 'poliza', 'resumen'] as const;
+/** «Paso 4 de 6»: sin el de la garantía en una «Verificada por Clover». */
+export function textoPaso(n: number, conPoliza: boolean): string {
+  const pasos = pasosDe(conPoliza);
+  return `${Math.max(1, pasos.filter((p) => p.n <= n).length)} de ${pasos.length}`;
+}
 
-/** Paso de crear rifa según la ruta (`/crear/evidencias` → 4). */
+/** Paso de crear rifa según la ruta (`/crear/evidencias` → 5). */
 export function pasoDeRuta(ruta: string): number {
-  const i = RUTAS_PASOS.findIndex((p) => ruta.startsWith(`/crear/${p}`));
-  return i >= 0 ? i + 1 : 4;
+  return PASOS.find((p) => ruta.startsWith(p.ruta))?.n ?? 5;
 }
 
-export function rutaPaso(n: number): string {
-  return `/crear/${RUTAS_PASOS[n - 1] ?? 'evidencias'}`;
-}
+export const rutaPaso = (n: number): string => PASOS[n - 1]?.ruta ?? '/crear/evidencias';
+/** Los pasos del servidor en los de la web («Dónde» y «Sorteo» van juntos allá). */
+const PASO_WEB: Record<PasoAsistente, number> = { premio: 1, numeros: 2, sorteo: 4, evidencias: 5, poliza: 6, resumen: 7 };
+const PASO_API: PasoAsistente[] = ['premio', 'numeros', 'sorteo', 'sorteo', 'evidencias', 'poliza', 'resumen'];
 
 export interface Escena {
+  /** Sin rifas ni borrador: la conversación es general. */
+  general: boolean;
   titulo: string;
-  producto: string;
-  boletos: number;
-  precio: number;
-  valorPremio: number;
-  fechaSorteo: string;
-  horaSorteo: string;
-  loteria: string;
+  categoria: string | undefined;
   porcentajeMinimo: number;
-  totalEmitido: number;
-  premioMinimo: number;
-  adelanto: number;
-  disponibles: number;
-  rifador: string;
-  nit: string;
-  ciudad: string;
-  factura: string;
-  /** Descripción actual del premio en el borrador (o la del ejemplo de creación). */
-  descripcionAntes: string;
-  /** Video en revisión para los subtítulos (variante B). */
+  /** Precio del boleto de la rifa que se arma y hasta dónde llega una compra mínima. */
+  precio: number | undefined;
+  topes: { topeBoletos: number; topePesos: number };
+  /** Video en revisión. */
   video: Video | null;
-  rifa: Rifa;
+  rifa: Rifa | null;
   borrador: BorradorRifa | null;
+  /** Se está armando una rifa: hay borrador, o es el ejemplo. */
+  creando: boolean;
+  paso: number;
+  conPoliza: boolean;
+  pendientes: Pendientes;
   sugerencias: Record<Contexto, SugerenciaAsistente[]>;
-}
-
-/** Descripción del premio del ejemplo de creación (10/11/2026, diseno/rifa/f7.md R27). */
-const DESCRIPCION_EJEMPLO = 'Moto MT03 nueva modelo 2027.';
-
-function armarEscena(rifa: Rifa, reglas: ReglasRifa, rifador: Rifador, borrador: BorradorRifa | null, videos: Video[], sugerencias: Record<Contexto, SugerenciaAsistente[]>): Escena {
-  const b = borrador;
-  const boletos = b?.boletos ?? rifa.boletos;
-  const precio = b?.precio ?? rifa.precio;
-  const valorPremio = b?.premio.valor ?? rifa.premio.valor;
-  const s = simular({ boletos, precio, valorPremio, porcentajes: reglas.porcentajes });
-  const titulo = b?.premio.nombre ?? rifa.titulo;
-  return {
-    titulo,
-    producto: titulo.replace(/^Moto\s+/, ''),
-    boletos,
-    precio,
-    valorPremio,
-    fechaSorteo: b?.fechaSorteo ?? rifa.fechaSorteo,
-    horaSorteo: rifa.horaSorteo,
-    loteria: loteria(b?.loteria ?? rifa.loteria).nombre,
-    porcentajeMinimo: reglas.porcentajes.premioMinimo.valor,
-    totalEmitido: s.totalEmitido,
-    premioMinimo: s.premioMinimo,
-    adelanto: s.adelanto.total,
-    disponibles: disponibles(rifa),
-    rifador: rifador.nombre,
-    nit: rifador.nit ?? '',
-    ciudad: rifador.ciudad,
-    factura: rifa.evidencias.find((e) => e.id === 'factura')?.archivo ?? 'factura.pdf',
-    descripcionAntes: b?.premio.descripcion || DESCRIPCION_EJEMPLO,
-    video: videos.find((v) => v.estado === 'En revisión') ?? null,
-    rifa,
-    borrador: b,
-    sugerencias,
-  };
+  ejemplo: boolean;
 }
 
 export function useEscena() {
-  return useDatos(async (r) => {
-    const [rifas, reglas, rifador, borrador, videos, crear, video, chat, pregunta] = await Promise.all([
+  return useDatos(async (r): Promise<Escena> => {
+    const [rifas, reglas, b, videos, crear, video, chat, pregunta] = await Promise.all([
       r.listarRifas(),
       r.obtenerReglas(),
-      r.obtenerRifador(),
       r.obtenerBorrador(),
       r.listarVideos(),
       r.sugerenciasAsistente('crear-rifa'),
@@ -121,246 +95,254 @@ export function useEscena() {
       r.sugerenciasAsistente('chat'),
       r.sugerenciasAsistente('pregunta'),
     ]);
-    const rifa = rifas.find((x) => x.estado === 'En venta') ?? rifas[0];
-    if (!rifa) throw new Error('No encontramos tu rifa.');
-    return armarEscena(rifa, reglas, rifador, borrador, videos, { 'crear-rifa': crear, video, chat, pregunta });
+    const rifa = rifas.find((x) => x.estado === 'En venta') ?? rifas[0] ?? null;
+    const ejemplo = r.origen !== 'api';
+    const conPoliza = !reglas.porcentajes.sinPagoPrevio;
+    const boletos = b?.boletos ?? (ejemplo ? rifa?.boletos : undefined);
+    const precio = b?.precio ?? (ejemplo ? rifa?.precio : undefined);
+    const valorPremio = b?.premio.valor ?? (ejemplo ? rifa?.premio.valor : undefined) ?? 0;
+    const adelanto = conPoliza && boletos && precio ? simular({ boletos, precio, valorPremio, porcentajes: reglas.porcentajes }).adelanto.total : 0;
+    return {
+      general: !rifa && !b,
+      titulo: b?.premio.nombre || (b ? 'Tu rifa' : (rifa?.titulo ?? 'Tu rifa')),
+      categoria: b?.premio.categoria ?? rifa?.premio.categoria,
+      porcentajeMinimo: reglas.porcentajes.premioMinimo.valor,
+      precio,
+      topes: topesDe(reglas),
+      video: videos.find((v) => v.estado === 'En revisión') ?? null,
+      rifa,
+      borrador: b,
+      creando: Boolean(b) || (ejemplo && Boolean(rifa)),
+      paso: b ? pasoGuardado(b, conPoliza).n : 5,
+      conPoliza,
+      pendientes: pendientesDeBorrador(b, adelanto, !b && ejemplo && Boolean(rifa)),
+      sugerencias: { 'crear-rifa': crear, video, chat, pregunta },
+      ejemplo,
+    };
   }, []);
-}
-
-// ---------------------------------------------------------------- Textos guionizados
-
-export function textoDescripcion(e: Escena): string {
-  return `${e.titulo}, nueva, 0 kilómetros. Se entrega matriculada a nombre de quien gane, con SOAT por un año y garantía de fábrica. Factura a nombre de ${e.rifador.replace(/\.$/, '')}. Valor del premio: ${formatearPesos(e.valorPremio)}. Entrega en nuestra sede de ${e.ciudad}.`;
-}
-
-/** «Otra versión»: la propuesta del repositorio (sugerenciasAsistente('crear-rifa')). */
-function otraDescripcion(e: Escena): string {
-  return e.sugerencias['crear-rifa'].find((s) => s.aplicable)?.texto ?? textoDescripcion(e);
-}
-
-function filasGuion(e: Escena): [string, string, string][] {
-  return [
-    ['00:00–00:05', 'La moto completa, de frente.', `Esta es la ${e.producto} que rifamos en Clover.`],
-    ['00:05–00:15', 'Detalles: tablero, llantas, factura en la mano.', 'Es nueva, 0 kilómetros, y se entrega matriculada y con SOAT.'],
-    ['00:15–00:25', 'Tú a cuadro, junto a la moto.', `Son ${formatearCantidad(e.boletos)} boletos a ${formatearPesos(e.precio)}. El sorteo es el ${formatearFecha(e.fechaSorteo)} con la ${e.loteria}.`],
-    ['00:25–00:30', 'La moto de lado.', 'La autorización y la póliza están en la ficha. Solo para mayores de 18. Juega con responsabilidad.'],
-  ];
-}
-
-function filasSubtitulos(e: Escena): [string, string, boolean][] {
-  const corto = e.producto.replace(/^Yamaha\s+/, '');
-  return [
-    ['00:00', `Hoy probamos la ${corto} que rifamos.`, false],
-    ['00:06', `Mírenla en la vía, en ${e.ciudad}.`, false],
-    ['00:12', `Boleto a ${formatearPesos(e.precio)}. Sorteo el ${formatearFecha(e.fechaSorteo)}.`, false],
-    ['00:18', `${e.loteria}. ${formatearCantidad(e.boletos)} boletos.`, false],
-    ['00:21', 'Seguro te la llevas.', true],
-    ['00:24', 'Juega con responsabilidad. Solo mayores de 18.', false],
-  ];
-}
-
-/** Texto del video que propone el guion (resumen). */
-export function textoVideoDelGuion(e: Escena): string {
-  return `Así es la ${e.producto} que rifamos. ${fraseSorteoYPrecio({ fechaSorteo: e.fechaSorteo, loteria: e.rifa.loteria, precio: e.precio })}`;
-}
-
-function filasRevision(e: Escena): FilaChequeo[] {
-  return [
-    { regla: 'Vertical (9:16)', cumple: true },
-    { regla: `Ligado a ${e.titulo}, en venta`, cumple: true },
-    { regla: `Se ve el premio: ${e.producto.replace(/\s+\d{4}$/, '')}`, cumple: true },
-    { regla: 'Solo adultos en cámara', cumple: true },
-    { regla: 'Fecha del sorteo y precio', cumple: false, observacion: <p>No se oye ni se lee la fecha del sorteo. Agrégala al texto del video.</p> },
-    { regla: 'Sin promesas', cumple: false, observacion: <p>En el segundo <span className="w7-dato">00:21</span> dices “seguro te la llevas”. Es una promesa de ganar. Graba de nuevo ese tramo o córtalo.</p> },
-    { regla: 'Sin dinero en efectivo ni lujo ostentoso', cumple: true },
-    { regla: 'Sin menores de edad', cumple: true },
-    { regla: 'Sin teléfonos, enlaces ni datos de pago', cumple: true },
-  ];
 }
 
 // ---------------------------------------------------------------- Conversación
 
-type Adjunto = { tipo: 'factura' | 'video'; texto: string };
+interface Adjunto {
+  icono: NombreIcono;
+  texto: string;
+}
 
 export type Item =
-  | { id: number; k: 'dia'; texto: string }
   | { id: number; k: 'presentacion' }
-  | { id: number; k: 'chips'; juego: 'crear' | 'video' }
-  | { id: number; k: 'propia'; texto: string; adjunto?: Adjunto }
-  | { id: number; k: 'calculo' }
-  | { id: number; k: 'descripcion'; texto: string }
-  | { id: number; k: 'factura'; archivo: string }
+  | { id: number; k: 'propia'; texto: string; hora: string; adjunto?: Adjunto; archivo?: File; /** Por qué no salió. */ error?: string }
+  | { id: number; k: 'mensaje'; mensaje: MensajeAsistente }
   | { id: number; k: 'falta' }
-  | { id: number; k: 'guion' }
-  | { id: number; k: 'subtitulos' }
-  | { id: number; k: 'revision' }
+  /** ¿Conviene una compra mínima? `precio`, si no es el de la rifa que se está viendo. */
+  | { id: number; k: 'minimo'; precio?: number }
+  | { id: number; k: 'no-lee' }
+  | { id: number; k: 'leyendo' }
   | { id: number; k: 'sugeridas'; contexto: Contexto }
-  | { id: number; k: 'texto'; texto: string; usar?: string }
-  | { id: number; k: 'espera'; texto: string };
+  | { id: number; k: 'aplicada'; que: 'descripcion' | 'factura'; texto: string; accionId: string; puedeDeshacer: boolean }
+  | { id: number; k: 'texto'; texto: string }
+  | { id: number; k: 'espera' };
 
 /** Pieza del hilo antes de tener `id`. */
 type SinId<T> = T extends unknown ? Omit<T, 'id'> : never;
 export type NuevoItem = SinId<Item>;
 
-export type Aplicable = 'descripcion' | 'factura' | 'guion' | 'subtitulos';
-type DialogoAsistente = Aplicable | 'borrar' | 'como' | null;
+/** Lo que se confirma en un diálogo. */
+export type DialogoAsistente = (BloqueAsistente & { tipo: 'sugerencia' | 'factura' | 'guion' }) | 'borrar' | 'como' | null;
 
-const RE_FUERA_DE_REGLAS = /compren\s+r[aá]pido|quedan\s+poquitos|[uú]ltimos\s+boletos|que\s+compren\s+ya/i;
+export const CHIPS: Record<Juego, readonly (readonly [string, string])[]> = {
+  crear: [
+    ['falta', 'Qué me falta'],
+    ['descripcion', 'Mejorar la descripción'],
+    ['factura', 'Leer mi factura'],
+    ['regla', 'La regla del premio'],
+    ['minimo', 'Poner una compra mínima'],
+  ],
+  video: [
+    ['guion', 'Un guion de 30 segundos'],
+    ['subtitulos', 'Escribir los subtítulos'],
+    ['revision', 'Revisar antes de enviar'],
+  ],
+};
 
-export function useConversacion(escena: Escena, inicial: NuevoItem[], dialogoInicial: DialogoAsistente = null) {
+/** Lo que pregunta cada atajo. */
+const preguntaDe = (chip: string, e: Escena): string =>
+  ({
+    regla: `¿Cómo funciona la regla del ${formatearPorcentaje(e.porcentajeMinimo)}?`,
+    descripcion: 'Ayúdame a mejorar la descripción',
+    otra: 'Escribe otra versión de la descripción',
+    falta: '¿Qué me falta para enviarla a revisión?',
+    minimo: '¿Me conviene poner un mínimo?',
+    guion: 'Hazme un guion de 30 segundos',
+    'otro-guion': 'Escribe otro guion',
+    subtitulos: 'Ponle subtítulos a mi video',
+    revision: 'Revisa mi video antes de enviarlo',
+  })[chip] ?? chip;
+
+const MAX_ARCHIVO = 10 * 1024 * 1024;
+const SIN_RED = 'No se envió. Elige para reintentar';
+const porQue = (e: unknown, siNo: string) => (e instanceof ErrorRepositorio && e.codigoApi && e.codigo !== 'red' ? e.message : siNo);
+const iconoArchivo = (nombre: string): NombreIcono => (/\.pdf$/i.test(nombre) ? 'factura' : 'imagen');
+
+/** Un mensaje guardado, como pieza del hilo. */
+const itemDe = (m: MensajeAsistente): NuevoItem => (m.autor === 'yo' ? { k: 'propia', texto: m.texto, hora: m.instante ? formatearHora(m.instante) : '' } : { k: 'mensaje', mensaje: m });
+
+interface OpcionesConversacion {
+  juego?: Juego;
+  /** Conversación guardada que se sigue. */
+  charla?: { id: string; mensajes: MensajeAsistente[] };
+  /** Paso de crear en el que se abrió. */
+  paso?: number;
+  /** Cambió la lista: empezó una o se borró. */
+  alCambiar?: () => void;
+  alBorrar?: () => void;
+}
+
+export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 'crear', charla, paso, alCambiar, alBorrar }: OpcionesConversacion = {}) {
   const repo = useRepositorio();
   const router = useRouter();
-  const sec = useRef(inicial.length);
-  const [items, setItems] = useState<Item[]>(() => inicial.map((x, i) => ({ ...x, id: i }) as Item));
-  const [dialogo, setDialogo] = useState<DialogoAsistente>(dialogoInicial);
-  const [aplicadas, setAplicadas] = useState<Aplicable[]>([]);
-  const [descripcion, setDescripcion] = useState(escena.descripcionAntes);
-  const [propuesta, setPropuesta] = useState(textoDescripcion(escena));
-  const [aviso, setAviso] = useState<DatosAviso | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const avisos = useAvisos();
+  const { mostrar } = avisos;
+  const primeros = charla ? charla.mensajes.map(itemDe) : inicial;
+  const sec = useRef(primeros.length);
+  const [items, setItems] = useState<Item[]>(() => primeros.map((x, i) => ({ ...x, id: i }) as Item));
+  const [dialogo, setDialogo] = useState<DialogoAsistente>(null);
+  const [ocupado, setOcupado] = useState(false);
+  /** Propuestas que ya se resolvieron en esta visita: sus botones se apagan. */
+  const [resueltas, setResueltas] = useState<string[]>([]);
+  const [deshechas, setDeshechas] = useState<string[]>([]);
+  /** Lo aplicado cambió la rifa guardada en el servidor. */
+  const [aplico, setAplico] = useState(false);
+  /** La conversación se crea con el primer mensaje: abrir el asistente no deja una vacía. */
+  const idCharla = useRef<Promise<string> | null>(charla ? Promise.resolve(charla.id) : null);
 
-  const agregar = useCallback((...nuevos: NuevoItem[]) => {
-    setItems((xs) => [...xs, ...nuevos.map((n) => ({ ...n, id: ++sec.current }) as Item)]);
-  }, []);
-  const conEspera = useCallback(
-    (texto: string, ms: number, despues: NuevoItem[]) => {
-      const id = ++sec.current;
-      setItems((xs) => [...xs, { id, k: 'espera', texto }]);
-      setTimeout(() => {
-        setItems((xs) => [...xs.filter((x) => x.id !== id), ...despues.map((n) => ({ ...n, id: ++sec.current }) as Item)]);
-      }, ms);
-    },
-    [],
-  );
+  const conId = (n: NuevoItem) => ({ ...n, id: ++sec.current }) as Item;
+  const agregar = useCallback((...nuevos: NuevoItem[]) => setItems((xs) => [...xs, ...nuevos.map(conId)]), []);
 
-  const chip = (c: string) => {
-    switch (c) {
-      case 'regla':
-        agregar({ k: 'propia', texto: `Explícame la regla del ${formatearPorcentaje(escena.porcentajeMinimo)}.` });
-        conEspera('Escribiendo…', 600, [{ k: 'calculo' }]);
-        break;
-      case 'descripcion':
-        agregar({ k: 'propia', texto: 'Redacta la descripción.' });
-        conEspera('Escribiendo…', 600, [{ k: 'descripcion', texto: propuesta }]);
-        break;
-      case 'factura':
-        agregar({ k: 'propia', texto: 'Lee mi factura.', adjunto: { tipo: 'factura', texto: escena.factura } });
-        conEspera(`Leyendo ${escena.factura}…`, 1200, [{ k: 'factura', archivo: escena.factura }]);
-        break;
-      case 'falta':
-        agregar({ k: 'propia', texto: '¿Qué me falta?' });
-        conEspera('Escribiendo…', 600, [{ k: 'falta' }]);
-        break;
-      case 'guion':
-        agregar({ k: 'propia', texto: 'Hazme un guion de 30 segundos para un video de la moto.' });
-        conEspera('Escribiendo…', 600, [{ k: 'guion' }]);
-        break;
-      case 'subtitulos':
-        agregar({ k: 'propia', texto: 'Hazle subtítulos.', adjunto: { tipo: 'video', texto: `prueba-manejo.mp4 · ${escena.video?.duracion ?? '00:28'}` } });
-        conEspera('Escribiendo…', 900, [{ k: 'subtitulos' }]);
-        break;
-      case 'revision':
-        agregar({ k: 'propia', texto: 'Revisa mi video antes de enviarlo.' });
-        conEspera('Escribiendo…', 900, [{ k: 'revision' }]);
-        break;
+  const abrir = () => {
+    if (!idCharla.current) {
+      const rifaId = escena.borrador?.id ?? escena.rifa?.id;
+      const pasoApi = escena.creando ? PASO_API[(paso ?? escena.paso) - 1] : undefined;
+      const nueva = repo.crearCharlaAsistente(rifaId ? { rifaId, ...(pasoApi ? { paso: pasoApi } : {}) } : undefined).then((x) => x.id);
+      nueva.catch(() => (idCharla.current = null));
+      idCharla.current = nueva;
+    }
+    return idCharla.current;
+  };
+
+  const consultar = async (texto: string, idPropia: number, archivo?: File) => {
+    const id = ++sec.current;
+    const primera = !idCharla.current;
+    setItems((xs) => [...xs.map((x) => (x.id === idPropia && x.k === 'propia' ? { id: x.id, k: x.k, texto: x.texto, hora: x.hora, ...(x.adjunto ? { adjunto: x.adjunto } : {}), ...(x.archivo ? { archivo: x.archivo } : {}) } : x)), { id, k: archivo ? 'leyendo' : 'espera' }]);
+    try {
+      const mensaje = await repo.enviarAlAsistente(await abrir(), texto, archivo ? { archivo, nombre: archivo.name } : undefined);
+      setItems((xs) => [...xs.filter((x) => x.id !== id), { id: ++sec.current, k: 'mensaje', mensaje }]);
+      if (primera) alCambiar?.();
+    } catch (e) {
+      const error = porQue(e, SIN_RED);
+      setItems((xs) => xs.filter((x) => x.id !== id).map((x) => (x.id === idPropia && x.k === 'propia' ? { ...x, error } : x)));
     }
   };
 
-  const preguntar = async (texto: string) => {
+  const preguntar = (texto: string) => {
     const t = texto.trim();
     if (!t) return;
-    setError(null);
-    agregar({ k: 'propia', texto: t });
-    if (RE_FUERA_DE_REGLAS.test(t)) {
-      const usar = `Quedan ${formatearCantidad(escena.disponibles)} boletos de ${formatearCantidad(escena.boletos)}. Sorteo el ${formatearFecha(escena.fechaSorteo)}.`;
-      conEspera('Escribiendo…', 600, [
-        { k: 'texto', texto: `No puedo escribir que quedan pocos si no es exacto, ni presionar a comprar. Puedo ayudarte con un texto claro: “${usar}”`, usar },
-      ]);
-      return;
-    }
     const id = ++sec.current;
-    setItems((xs) => [...xs, { id, k: 'espera', texto: 'Escribiendo…' }]);
-    try {
-      const m = await repo.preguntarAsistente(t);
-      setItems((xs) => [...xs.filter((x) => x.id !== id), { id: ++sec.current, k: 'texto', texto: m.texto }]);
-    } catch {
-      setItems((xs) => xs.filter((x) => x.id !== id));
-      setError('No se envió. Toca para reintentar.');
-    }
+    setItems((xs) => [...xs, { id, k: 'propia', texto: t, hora: horaAhora() }]);
+    if (preguntaPorMinimo(t)) return agregar({ k: 'minimo' });
+    void consultar(t, id);
   };
 
   const adjuntar = (f: File | undefined) => {
     if (!f) return;
-    const legible = /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= 10 * 1024 * 1024;
-    agregar({ k: 'propia', texto: 'Lee mi factura.', adjunto: { tipo: 'factura', texto: f.name } });
-    conEspera(`Leyendo ${f.name}…`, 1200, [
-      legible ? { k: 'factura', archivo: f.name } : { k: 'texto', texto: 'No pude leer este archivo. Sube la factura en PDF, de máximo 10 MB.' },
-    ]);
+    const legible = /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= MAX_ARCHIVO;
+    const id = ++sec.current;
+    setItems((xs) => [...xs, { id, k: 'propia', texto: '', hora: horaAhora(), adjunto: { icono: iconoArchivo(f.name), texto: f.name }, archivo: f }]);
+    if (legible) void consultar('Lee mi factura', id, f);
+    else agregar({ k: 'no-lee' });
   };
 
-  const aplicar = async (que: Aplicable) => {
+  /** Con datos reales, «Lee mi factura» abre el selector; con el ejemplo se usa la del ejemplo. */
+  const elegirFactura = useRef<() => void>(() => undefined);
+  /** El compositor dice cómo abrir su selector de archivos. */
+  const alElegirFactura = useCallback((abrir: () => void) => void (elegirFactura.current = abrir), []);
+  const chip = (c: string) => {
+    if (c !== 'factura') return preguntar(preguntaDe(c, escena));
+    if (escena.ejemplo) adjuntar(new File(['ejemplo'], 'factura-moto.pdf', { type: 'application/pdf' }));
+    else elegirFactura.current();
+  };
+
+  const aplicar = async (b: BloqueAsistente & { tipo: 'sugerencia' | 'factura' | 'guion' }) => {
+    setOcupado(true);
+    try {
+      const r = await repo.confirmarCambioAsistente(b.accionId);
+      setResueltas((x) => [...x, b.accionId]);
+      if (b.tipo === 'guion') {
+        if (escena.rifa) router.push(`/videos/nuevo?estado=eligiendo&rifa=${encodeURIComponent(escena.rifa.id)}&texto=${encodeURIComponent(b.resumen)}`);
+      } else {
+        setAplico(true);
+        agregar({ k: 'aplicada', que: b.tipo === 'factura' ? 'factura' : 'descripcion', texto: r.aviso, accionId: b.accionId, puedeDeshacer: r.puedeDeshacer });
+      }
+    } catch (e) {
+      mostrar(porQue(e, 'No pudimos aplicar el cambio. Todo sigue como estaba.'), { icono: 'alerta' });
+    }
+    setOcupado(false);
     setDialogo(null);
-    if (que === 'descripcion') {
-      const antes = descripcion;
-      setDescripcion(propuesta);
-      if (escena.borrador) await repo.guardarBorrador({ ...escena.borrador, premio: { ...escena.borrador.premio, descripcion: propuesta } });
-      agregar({ k: 'texto', texto: 'Listo. Cambié la descripción del premio.' });
-      setAplicadas((a) => [...a, 'descripcion']);
-      setAviso({
-        texto: 'Cambiamos la descripción.',
-        deshacer: () => {
-          setDescripcion(antes);
-          setAplicadas((a) => a.filter((x) => x !== 'descripcion'));
-          if (escena.borrador) void repo.guardarBorrador({ ...escena.borrador, premio: { ...escena.borrador.premio, descripcion: antes } });
-          setAviso({ texto: 'Volvimos a la descripción anterior.' });
-        },
-      });
-      return;
-    }
-    if (que === 'guion') {
-      router.push(`/videos/nuevo?estado=eligiendo&rifa=${encodeURIComponent(escena.rifa.id)}&texto=${encodeURIComponent(textoVideoDelGuion(escena))}`);
-      return;
-    }
-    setAplicadas((a) => [...a, que]);
-  };
-
-  const deshacer = (que: Aplicable) => {
-    if (que === 'descripcion') {
-      setDescripcion(escena.descripcionAntes);
-      setAviso({ texto: 'Volvimos a la descripción anterior.' });
-    }
-    setAplicadas((a) => a.filter((x) => x !== que));
-  };
-
-  const borrar = () => {
-    setDialogo(null);
-    setItems([
-      { id: ++sec.current, k: 'presentacion' },
-      { id: ++sec.current, k: 'chips', juego: items.some((x) => x.k === 'chips' && x.juego === 'video') ? 'video' : 'crear' },
-    ]);
   };
 
   return {
     items,
+    juego,
     chip,
     preguntar,
     adjuntar,
+    alElegirFactura,
     dialogo,
     setDialogo,
+    ocupado,
     aplicar,
-    deshacer,
-    aplicadas,
-    descripcion,
-    propuesta,
-    otraVersion: () => {
-      const nueva = propuesta === textoDescripcion(escena) ? otraDescripcion(escena) : textoDescripcion(escena);
-      setPropuesta(nueva);
-      agregar({ k: 'descripcion', texto: nueva });
+    aplico,
+    resuelta: (accionId: string) => resueltas.includes(accionId),
+    deshecha: (accionId: string) => deshechas.includes(accionId),
+    agregar,
+    descartar: (accionId: string) => {
+      setResueltas((x) => [...x, accionId]);
+      agregar({ k: 'texto', texto: 'Listo. No cambié nada.' });
+      // Si no llega, la propuesta igual vence sola.
+      repo.descartarCambioAsistente(accionId).catch(() => undefined);
     },
-    aviso,
-    setAviso,
-    error,
-    borrar,
+    deshacer: async (accionId: string) => {
+      try {
+        mostrar(await repo.deshacerCambioAsistente(accionId));
+        setDeshechas((x) => [...x, accionId]);
+      } catch (e) {
+        mostrar(porQue(e, 'No pudimos deshacer el cambio. Inténtalo de nuevo.'), { icono: 'alerta' });
+      }
+    },
+    pausar: async () => {
+      try {
+        agregar({ k: 'texto', texto: await repo.pausarAsistente() });
+      } catch (e) {
+        mostrar(porQue(e, 'No pudimos guardarlo. Inténtalo de nuevo.'), { icono: 'alerta' });
+      }
+    },
+    reintentar: (it: Item & { k: 'propia' }) => void consultar(it.archivo ? 'Lee mi factura' : it.texto, it.id, it.archivo),
+    copiarTexto: async (t: string, dicho = 'Copiaste el texto.') => mostrar((await copiar(t)) ? dicho : 'Tu navegador no dejó copiar el texto.', { icono: 'copiar' }),
+    avisos: avisos.dibujo,
+    borrar: async () => {
+      setOcupado(true);
+      try {
+        if (idCharla.current) await repo.borrarCharlaAsistente(await idCharla.current);
+        idCharla.current = null;
+        setItems([]);
+        alCambiar?.();
+        alBorrar?.();
+      } catch (e) {
+        mostrar(porQue(e, 'No pudimos borrar la conversación. Inténtalo de nuevo.'), { icono: 'alerta' });
+      }
+      setOcupado(false);
+      setDialogo(null);
+    },
   };
 }
 
@@ -368,482 +350,559 @@ export type Conversacion = ReturnType<typeof useConversacion>;
 
 // ---------------------------------------------------------------- Piezas del hilo
 
-function Burbuja({ children }: { children: ReactNode }) {
+/** Respuesta del asistente: su firma y el contenido sobre la página, sin burbuja. */
+function Respuesta({ texto, equipo, children }: { texto?: ReactNode; equipo?: boolean; children?: ReactNode }) {
   return (
-    <div className="cl-burbuja cl-burbuja--asistente">
-      <AutorAsistente />
+    <div className="rw-ia-respuesta">
+      <p className="rw-ia-firma">
+        {equipo ? null : <AvatarIA lado={22} />}
+        <span>{equipo ? 'Equipo de Clover' : <>Asistente · <span>Inteligencia artificial</span></>}</span>
+      </p>
+      {texto ? <p>{typeof texto === 'string' ? sinCortar(texto) : texto}</p> : null}
       {children}
     </div>
   );
 }
 
-export function ListaFalta({ e, sinMargen }: { e: Escena; sinMargen?: boolean }) {
-  const ir = (paso: number) => rutaPaso(paso);
-  const filas: { texto: ReactNode; listo: boolean; paso: number }[] = [
-    { texto: 'Premio, fotos y video', listo: true, paso: 1 },
-    {
-      texto: (
-        <>
-          Números y precio: <span className="w7-d">{formatearCantidad(e.boletos)}</span> boletos a <span className="w7-d">{formatearPesos(e.precio)}</span>
-        </>
-      ),
-      listo: true,
-      paso: 2,
-    },
-    {
-      texto: (
-        <>
-          Sorteo: <span className="w7-d">{`${formatearFecha(e.fechaSorteo)} · ${e.horaSorteo}`}</span> · {e.loteria}
-        </>
-      ),
-      listo: true,
-      paso: 3,
-    },
-    { texto: 'Factura', listo: true, paso: 4 },
-    { texto: 'Serial y número de motor', listo: false, paso: 4 },
-    { texto: 'Prueba de propiedad (tarjeta de propiedad o certificado)', listo: false, paso: 4 },
-    {
-      texto: (
-        <>
-          Póliza por <span className="w7-d">{formatearPesos(e.valorPremio)}</span>: cotízala o sube la tuya
-        </>
-      ),
-      listo: false,
-      paso: 5,
-    },
-  ];
-  const listos = filas.filter((f) => f.listo).length;
+const Botones = ({ children }: { children: ReactNode }) => <div className="rw-ia-botones">{children}</div>;
+
+export function ListaFalta({ b, conPoliza }: { b: Pendientes; conPoliza: boolean }) {
+  const { listos, total } = b;
+  const primera = b.filas.find((p) => !p.listo);
   return (
     <>
-      <div className="cl-progreso" style={sinMargen ? undefined : { margin: '12px 0 4px' }}>
-        <div className="cl-progreso__barra" role="progressbar" aria-valuenow={listos} aria-valuemin={0} aria-valuemax={filas.length} aria-label="Lo que falta" style={{ height: 6 }}>
-          <span style={{ ['--valor' as string]: `${Math.round((listos * 100) / filas.length)}%` }} />
-        </div>
-        <div className="cl-progreso__texto">
-          <span>
-            {listos} de {filas.length} listos
-          </span>
-        </div>
+      <div className="rw-ia-avance">
+        <p>
+          <b>
+            Llevas {listos} de {total}
+          </b>
+          <span>{total === listos ? 'Todo listo' : `Faltan ${total - listos}`}</span>
+        </p>
+        <progress value={listos} max={total} aria-label={`Llevas ${listos} de ${total}`} />
       </div>
-      <div>
-        {filas.map((f, i) => (
-          <div key={i} className="w7-pendiente">
-            {f.listo ? <Icono nombre="check-circulo" tamano={20} className="w7-ok" /> : <span className="w7-circulo" aria-hidden="true" />}
-            <span>
-              {f.texto}
-              {f.listo ? null : (
-                <>
-                  <br />
-                  <a className="cl-btn cl-btn--texto" href={ir(f.paso)}>
-                    Ir al paso
-                  </a>
-                </>
-              )}
-            </span>
-            <b>{f.listo ? 'Listo' : 'Falta'}</b>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-export function PieAdelanto({ e, estilo }: { e: Escena; estilo?: CSSProperties }) {
-  return (
-    <p className="w7-pie" style={estilo}>
-      Al final pagas por adelantado <span className="w7-mono">{formatearPesos(e.adelanto)}</span> en derechos, comisión y póliza. Porcentajes de ejemplo. Los valores finales los
-      confirma Clover.
-    </p>
-  );
-}
-
-export function BloqueGuion({ e, compacto }: { e: Escena; compacto?: boolean }) {
-  return (
-    <div className={`w7-guion${compacto ? ' w7-guion--compacto' : ''}`}>
-      {filasGuion(e).map(([t, imagen, dices]) => (
-        <div key={t} className="w7-guion__fila">
-          <span className="w7-dato">{t}</span>
-          <div className="w7-pila-1">
-            <p className="w7-pie">Imagen: {imagen}</p>
-            <p>
-              <span className="w7-fuerte">Dices:</span> <ConCifras texto={dices} />
-            </p>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function BloqueSubtitulos({ e }: { e: Escena }) {
-  return (
-    <div className="w7-subs">
-      {filasSubtitulos(e).map(([t, s, alerta]) => (
-        <div key={t} className={`w7-subs__fila${alerta ? ' is-alerta' : ''}`}>
-          <span className="w7-dato">{t}</span>
-          <span>
-            <ConCifras texto={s} />
-          </span>
-          {alerta ? <Icono nombre="alerta" tamano={16} etiqueta="Promesa de ganar" /> : <span />}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function ListaRevision({ e, lado }: { e: Escena; lado?: boolean }) {
-  return <ListaChequeo filas={filasRevision(e)} lado={lado} />;
-}
-
-export { tituloRevision };
-
-function TarjetaDatosFactura({ e }: { e: Escena }) {
-  const filas: [string, ReactNode, string, boolean][] = [
-    ['Vendedor', 'Distribuidora de motos (marcador)', 'Leído', true],
-    ['A nombre de', `${e.rifador} · NIT ${e.nit}`, 'Coincide con tu cuenta', true],
-    ['Producto', e.producto, 'Coincide con tu rifa', true],
-    ['Estado', 'Nueva, 0 kilómetros', 'Cumple la regla', true],
-    ['Fecha', <span key="f" className="w7-mono" style={{ fontSize: 14 }}>05/11/2026</span>, 'Leído', true],
-    ['Valor con IVA', <span key="v" className="w7-mono" style={{ fontSize: 14 }}>{formatearPesos(e.valorPremio)}</span>, 'Coincide con tu rifa', true],
-    ['Serial (VIN)', <span key="s" className="w7-mono" style={{ fontSize: 14 }}>000000000000000?0</span>, 'Revisar', false],
-    ['Número de motor', <span key="m" className="w7-mono" style={{ fontSize: 14 }}>000000?00</span>, 'Revisar', false],
-  ];
-  return (
-    <div className="w7-datos" aria-label="Datos detectados en la factura">
-      {filas.map(([etq, valor, estado, ok]) => (
-        <FilaDato key={etq} etiqueta={etq} valor={valor} estado={estado} ok={ok} />
-      ))}
-    </div>
-  );
-}
-
-function FilaDato({ etiqueta, valor, estado, ok }: { etiqueta: string; valor: ReactNode; estado: string; ok: boolean }) {
-  return (
-    <>
-      <span>{etiqueta}</span>
-      <span>{valor}</span>
-      <span>
-        <Icono nombre={ok ? 'check' : 'alerta'} tamano={16} />
-        {estado}
-      </span>
-    </>
-  );
-}
-
-/** Una pieza del hilo. */
-export function PiezaHilo({ item, e, c, compacto }: { item: Item; e: Escena; c: Conversacion; compacto?: boolean }) {
-  switch (item.k) {
-    case 'dia':
-      return <span className="cl-chat__dia">{item.texto}</span>;
-    case 'presentacion':
-      return (
-        <Burbuja>
-          <p>Hola. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a crear tu rifa y tus videos. Puedo equivocarme: revisa lo que te sugiero. No cambio nada sin que lo confirmes.</p>
-        </Burbuja>
-      );
-    case 'chips': {
-      const lista =
-        item.juego === 'video'
-          ? [
-              ['guion', 'Guion para un video'],
-              ['subtitulos', 'Subtítulos para mi video'],
-              ['revision', 'Revisa mi video'],
-            ]
-          : [
-              ['regla', `Explícame la regla del ${formatearPorcentaje(e.porcentajeMinimo)}`],
-              ['descripcion', 'Redacta la descripción'],
-              ['factura', 'Lee mi factura'],
-              ['falta', '¿Qué me falta?'],
-            ];
-      return (
-        <div className="cl-chips" style={{ flexWrap: 'wrap' }} role="group" aria-label="Preguntas de inicio">
-          {lista.map(([id, t]) => (
-            <button key={id} className="cl-chip" type="button" onClick={() => c.chip(id ?? '')}>
-              <ConCifras texto={t ?? ''} />
-            </button>
-          ))}
-        </div>
-      );
-    }
-    case 'propia':
-      return (
-        <div className="cl-burbuja cl-burbuja--propia">
-          {item.adjunto ? (
-            <span className="w7-adjunto">
-              {item.adjunto.tipo === 'video' ? (
-                <span className="w7-mini w7-mini--48 w7-mini--adjunto">
-                  <Icono nombre="reproducir" tamano={16} />
-                </span>
+      <ul className="rw-m-lista">
+        {b.filas.map((p) => {
+          const n = PASO_WEB[p.paso];
+          return (
+            <li key={p.texto}>
+              {p.listo ? (
+                <div>
+                  <span>
+                    <b>{p.texto}</b>
+                  </span>
+                  <Icono nombre="check" tamano={20} etiqueta="Listo" />
+                </div>
               ) : (
-                <Icono nombre="factura" tamano={20} />
+                <Link href={rutaPaso(n)}>
+                  <span>
+                    <b>{p.texto}</b>
+                    <small>
+                      Paso {textoPaso(n, conPoliza).split(' ')[0]} · {PASOS[n - 1]?.nombre}
+                    </small>
+                  </span>
+                  <Icono nombre="adelante" tamano={20} />
+                </Link>
               )}
-              <span className="w7-mono-pie" style={{ color: '#fff' }}>
-                {item.adjunto.tipo === 'factura' ? `${item.adjunto.texto} · 1 página · 820 KB` : item.adjunto.texto}
-              </span>
-            </span>
-          ) : null}
-          {item.texto}
+            </li>
+          );
+        })}
+      </ul>
+      {b.pie ? <p className="rw-m-apoyo">{b.pie}</p> : null}
+      <Boton bloque href={rutaPaso(primera ? PASO_WEB[primera.paso] : 7)} comoEnlace={Link}>
+        {!primera ? 'Revisar y enviar' : primera.texto === 'Factura del premio' ? 'Subir la factura' : 'Seguir donde ibas'}
+      </Boton>
+    </>
+  );
+}
+
+function TablaDatos({ filas }: { filas: readonly DatoBloque[] }) {
+  return (
+    <dl className="rw-ia-datos">
+      {filas.map((f) => (
+        <div key={f.etiqueta}>
+          <dt>
+            {f.etiqueta}
+            {f.nota ? (
+              <small>
+                {f.revisar ? <Icono nombre="alerta" tamano={16} /> : null}
+                {sinCortar(f.nota)}
+              </small>
+            ) : null}
+          </dt>
+          <dd>{sinCortar(f.valor)}</dd>
         </div>
-      );
-    case 'calculo': {
-      const filas: [string, string][] = [
-        ['Boletos', formatearCantidad(e.boletos)],
-        ['Precio del boleto', formatearPesos(e.precio)],
-        ['Total emitido', formatearPesos(e.totalEmitido)],
-        [`Premio mínimo (${formatearPorcentaje(e.porcentajeMinimo)})`, formatearPesos(e.premioMinimo)],
-        ['Tu premio', formatearPesos(e.valorPremio)],
-      ];
-      const otroPrecio = e.precio + 10_000;
-      const otroMinimo = Math.round((e.boletos * otroPrecio * e.porcentajeMinimo) / 100);
+      ))}
+    </dl>
+  );
+}
+
+const conAlerta = (cumple: boolean) => <Caja icono={cumple ? 'check' : 'alerta'} lado={44} />;
+
+/** Una tarjeta de la respuesta. */
+function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion }) {
+  const lista = 'accionId' in b && c.resuelta(b.accionId);
+  switch (b.tipo) {
+    case 'calculo':
       return (
-        <Burbuja>
-          <p style={{ marginBottom: 12 }}>
-            El premio debe valer al menos el {formatearPorcentaje(e.porcentajeMinimo)} del total de boletos emitidos. Así queda tu rifa:
-          </p>
-          <div className="r7-calculo">
-            {filas.map(([a, b]) => (
-              <FilaCalculo key={a} a={a} b={b} />
-            ))}
+        <>
+          <div className="rw-ia-regla">
+            <b>Tu premio debe valer al menos</b>
+            <strong>{sinCortar(b.minimo)}</strong>
+            <span>{sinCortar(b.detalle)}</span>
           </div>
-          <p className="w7-fila" style={{ margin: '12px 0' }}>
-            <Icono nombre="check" tamano={16} />
-            {e.valorPremio === e.premioMinimo ? 'Cumples, justo en el mínimo.' : 'Cumples.'}
+          <p className="rw-ia-cumple">
+            <Icono nombre={b.cumple ? 'check' : 'alerta'} tamano={20} />
+            {sinCortar(b.estado)}
           </p>
-          <p>
-            <ConCifras
-              texto={`Si subes el precio a ${formatearPesos(otroPrecio)}, el premio tendría que valer al menos ${formatearPesos(otroMinimo)}. Es una regla legal: si no se cumple, no se puede enviar la rifa a revisión.`}
-            />
-          </p>
-        </Burbuja>
+          {e.creando ? (
+            <Botones>
+              <Boton compacto variante="secundario" href={rutaPaso(2)} comoEnlace={Link}>
+                Ver números y precio
+              </Boton>
+            </Botones>
+          ) : null}
+        </>
       );
-    }
-    case 'descripcion':
+    case 'pendientes':
+      return <ListaFalta b={b} conPoliza={e.conPoliza} />;
+    case 'sugerencia':
       return (
-        <Burbuja>
-          <p style={{ marginBottom: 12 }}>Esta es una propuesta con los datos de tu rifa. Revísala:</p>
-          <div className="w7-tarjeta-sug">
-            <span className="cl-campo__etiqueta w7-fuerte">Sugerencia · Descripción del premio</span>
-            <p>
-              <ConCifras texto={item.texto} />
-            </p>
-            <div className="cl-grupo-botones">
-              <button className="cl-btn" type="button" onClick={() => c.setDialogo('descripcion')}>
-                Aplicar a la descripción
-              </button>
-              <button className="cl-btn cl-btn--texto" type="button" onClick={c.otraVersion}>
-                Otra versión
-              </button>
-              <button className="cl-btn cl-btn--texto" type="button" onClick={() => void navigator.clipboard?.writeText(item.texto)}>
-                <Icono nombre="copiar" tamano={20} />
-                Copiar
-              </button>
-            </div>
-          </div>
-        </Burbuja>
+        <>
+          <p className="rw-ia-propuesta">{sinCortar(b.texto)}</p>
+          <Botones>
+            {b.cambio ? (
+              <>
+                <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
+                  Usar este texto
+                </Boton>
+                <Boton compacto variante="secundario" onClick={() => c.chip('otra')}>
+                  Escribir otra
+                </Boton>
+              </>
+            ) : null}
+            <Boton compacto variante={b.cambio ? 'secundario' : 'principal'} icono="copiar" onClick={() => void c.copiarTexto(b.texto)}>
+              {b.cambio ? 'Copiar' : 'Copiar este texto'}
+            </Boton>
+          </Botones>
+        </>
       );
     case 'factura':
       return (
-        <Burbuja>
-          <p style={{ marginBottom: 12 }}>Leí la factura. Confirma que estos datos estén bien antes de usarlos:</p>
-          <TarjetaDatosFactura e={e} />
-          <p style={{ margin: '12px 0' }}>No pude leer bien el serial ni el número de motor: esa parte de la foto está borrosa. Compáralos con la moto o sube una foto más nítida.</p>
-          <div className="cl-grupo-botones">
-            <button className="cl-btn" type="button" onClick={() => c.setDialogo('factura')}>
-              Usar estos datos
-            </button>
-            <a className="cl-btn cl-btn--secundario" href={rutaPaso(4)}>
-              Corregir un dato
-            </a>
-            <a className="cl-btn cl-btn--texto" href={rutaPaso(4)}>
-              Subir otra foto
-            </a>
-          </div>
-        </Burbuja>
-      );
-    case 'falta':
-      return (
-        <Burbuja>
-          <p>Llevas 4 de 7. Esto es lo que falta para enviar la rifa a revisión:</p>
-          <ListaFalta e={e} />
-          <PieAdelanto e={e} estilo={{ marginTop: 8 }} />
-        </Burbuja>
+        <>
+          <TablaDatos filas={b.filas} />
+          {b.nota ? <p>{sinCortar(b.nota)}</p> : null}
+          <Botones>
+            <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
+              Llenar pruebas
+            </Boton>
+            <Boton compacto variante="secundario" deshabilitado={lista} onClick={() => c.descartar(b.accionId)}>
+              No, gracias
+            </Boton>
+            <ElegirArchivo alElegir={c.adjuntar} secundario />
+          </Botones>
+        </>
       );
     case 'guion':
       return (
-        <Burbuja>
-          <p style={{ marginBottom: 12 }}>Este guion cumple las reglas de contenido. Grábalo en vertical, con buena luz y sin dinero en cámara.</p>
-          <BloqueGuion e={e} compacto={compacto} />
-          <div className="cl-grupo-botones" style={{ marginTop: 16 }}>
-            <button className="cl-btn" type="button" onClick={() => c.setDialogo('guion')}>
-              Usar este guion en un video
-            </button>
-            <button className="cl-btn cl-btn--texto" type="button" onClick={() => void navigator.clipboard?.writeText(filasGuion(e).map((f) => f.join(' · ')).join('\n'))}>
-              <Icono nombre="copiar" tamano={20} />
-              Copiar guion
-            </button>
-            <button className="cl-btn cl-btn--texto" type="button" onClick={() => c.chip('guion')}>
-              Otra versión
-            </button>
-          </div>
-        </Burbuja>
+        <>
+          <ol className="rw-ia-guion">
+            {b.tramos.map((f) => (
+              <li key={f.tiempo}>
+                <b>{f.tiempo}</b>
+                <span>
+                  {f.dices}
+                  <small>Se ve: {f.imagen}</small>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <Botones>
+            {e.rifa?.estado === 'En venta' ? (
+              <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
+                Usar como texto
+              </Boton>
+            ) : null}
+            <Boton compacto variante="secundario" onClick={() => c.chip('otro-guion')}>
+              Escribir otro
+            </Boton>
+            <Boton compacto variante="secundario" icono="copiar" onClick={() => void c.copiarTexto(b.tramos.map((f) => `${f.tiempo}: ${f.dices} (se ve: ${f.imagen})`).join('\n'))}>
+              Copiar
+            </Boton>
+          </Botones>
+        </>
       );
     case 'subtitulos':
       return (
-        <Burbuja>
-          <p style={{ marginBottom: 12 }}>Escuché tu video. Estos son los subtítulos:</p>
-          <BloqueSubtitulos e={e} />
-          <p style={{ marginTop: 12 }}>
-            Ojo: en el <span className="w7-d">00:21</span> dices “seguro te la llevas”. Es una promesa de ganar y el video puede ser rechazado. Te sugiero grabar de nuevo ese tramo o
-            cortarlo.
-          </p>
-          <div className="cl-grupo-botones" style={{ marginTop: 16 }}>
-            <button className="cl-btn" type="button" onClick={() => c.setDialogo('subtitulos')}>
-              Agregar subtítulos al video
-            </button>
-            <a className="cl-btn cl-btn--texto" href="/videos/nuevo?estado=eligiendo">
-              Editar subtítulos
-            </a>
+        <>
+          <div className="rw-ia-subtitulos">
+            <span className="rw-ia-video">
+              <MiniaturaPremio categoria={e.categoria} tono="pino" className="rw-ia-video__foto" />
+              {e.video?.duracion ? <b>{e.video.duracion}</b> : null}
+            </span>
+            <ol>
+              {b.lineas.map((f) => (
+                <li key={f.tiempo}>
+                  <small>
+                    {f.tiempo}
+                    {f.alerta ? <Icono nombre="alerta" tamano={16} etiqueta="Revisar" /> : null}
+                  </small>
+                  {sinCortar(f.texto)}
+                </li>
+              ))}
+            </ol>
           </div>
-        </Burbuja>
+          {b.observaciones.map((o) => (
+            <p key={o}>{o}</p>
+          ))}
+          <p className="rw-m-apoyo">Cópialos y ponlos con tu editor de video. Clover todavía no los pega al video.</p>
+          <Botones>
+            <Boton compacto icono="copiar" onClick={() => void c.copiarTexto(b.lineas.map((f) => `${f.tiempo} ${f.texto}`).join('\n'), 'Copiaste los subtítulos.')}>
+              Copiar los subtítulos
+            </Boton>
+            <Boton compacto variante="secundario" href="/videos/nuevo?estado=eligiendo" comoEnlace={Link}>
+              Cambiar el video
+            </Boton>
+          </Botones>
+        </>
       );
     case 'revision':
       return (
-        <Burbuja>
-          <h3 className="cl-h3" style={{ margin: '4px 0 12px' }}>
-            {tituloRevision(2)}
-          </h3>
-          <ListaRevision e={e} />
-          <p className="w7-pie" style={{ marginTop: 12 }}>
-            Esta revisión es una ayuda y puede equivocarse. La decisión final la toma una persona del equipo de Clover.
-          </p>
-          <a className="cl-btn cl-btn--secundario" href="/videos/nuevo" style={{ marginTop: 12 }}>
-            Volver al video
-          </a>
-        </Burbuja>
+        <>
+          <ul className="rw-m-lista">
+            {b.filas.map((f) => (
+              <li key={f.regla}>
+                <div>
+                  {conAlerta(f.cumple)}
+                  <span>
+                    <b>{f.regla}</b>
+                    {f.observacion ? <small>{f.observacion}</small> : null}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="rw-m-apoyo">{b.pie}</p>
+          <Botones>
+            <Boton compacto href="/videos/nuevo" comoEnlace={Link}>
+              Cambiar el video
+            </Boton>
+          </Botones>
+        </>
       );
-    case 'sugeridas':
-      return e.sugerencias[item.contexto].length ? (
-        <div className="w7-pila-2">
-          <span className="w7-sugeridas__cabeza">
-            <Icono nombre="asistente" tamano={16} />
-            Sugerida por el asistente · Inteligencia artificial
-          </span>
-          {e.sugerencias[item.contexto].map((s) => (
-            <div key={s.id} className="w7-tarjeta-sug">
-              <span className="cl-campo__etiqueta w7-fuerte">{s.titulo}</span>
-              <p>
-                <ConCifras texto={s.texto} />
-              </p>
-              {s.aplicable ? (
-                <button className="cl-btn cl-btn--texto" type="button" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => void navigator.clipboard?.writeText(s.texto)}>
-                  <Icono nombre="copiar" tamano={20} />
-                  Copiar
-                </button>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ) : null;
-    case 'texto':
+    case 'garantias':
       return (
-        <Burbuja>
-          <p>{item.texto}</p>
-          {item.usar ? (
-            <button className="cl-btn cl-btn--secundario w7-btn-chico" type="button" style={{ marginTop: 12 }} onClick={() => void navigator.clipboard?.writeText(item.usar ?? '')}>
-              Usar este texto
-            </button>
-          ) : null}
-        </Burbuja>
+        <>
+          <ul className="rw-m-lista">
+            {b.filas.map((f) => (
+              <li key={f.titulo}>
+                <div>
+                  {conAlerta(f.cumple)}
+                  <span>
+                    <b>{f.titulo}</b>
+                    <small>{sinCortar(f.explicacion)}</small>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {b.aviso ? <p className="rw-m-apoyo">{b.aviso}</p> : null}
+          <Botones>
+            <Boton compacto variante="secundario" href={`/rifas/${b.rifaId}`} comoEnlace={Link}>
+              Ver la rifa
+            </Boton>
+          </Botones>
+        </>
       );
-    case 'espera':
+    case 'pausa':
       return (
-        <div className="cl-burbuja cl-burbuja--asistente" role="status">
-          <AutorAsistente />
-          <p className="w7-pie" style={{ margin: '4px 0 8px' }}>
-            {item.texto}
-          </p>
-          <LineasEsqueleto lineas={2} />
-        </div>
+        <Botones>
+          <Boton compacto variante="secundario" onClick={() => void c.pausar()}>
+            {b.texto}
+          </Boton>
+        </Botones>
       );
   }
 }
 
-function FilaCalculo({ a, b }: { a: string; b: string }) {
+/** Una pieza del hilo. */
+export function PiezaHilo({ item, e, c }: { item: Item; e: Escena; c: Conversacion }) {
+  switch (item.k) {
+    case 'presentacion':
+      return (
+        <Respuesta texto="Hola. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a crear tu rifa y tus videos. Puedo equivocarme: revisa lo que te sugiero. No cambio nada sin que lo confirmes." />
+      );
+    case 'propia':
+      return (
+        <>
+          <div className="cl-burbuja cl-burbuja--propia">
+            {item.adjunto ? (
+              <span className="rw-ia-adjunto">
+                <Icono nombre={item.adjunto.icono} tamano={20} />
+                {item.adjunto.texto}
+              </span>
+            ) : null}
+            {sinCortar(item.texto)}
+            {item.hora ? <span className="cl-burbuja__hora">{item.hora}</span> : null}
+          </div>
+          {item.error === SIN_RED ? (
+            <button className="rw-m-reintentar" type="button" onClick={() => c.reintentar(item)}>
+              <Icono nombre="alerta" tamano={20} />
+              {SIN_RED}
+            </button>
+          ) : item.error ? (
+            // El servidor dijo por qué (tope del mes, número de tarjeta): repetirlo igual no sirve.
+            <p className="rw-m-reintentar rw-at-porque" role="alert">
+              <Icono nombre="alerta" tamano={20} />
+              {item.error}
+            </p>
+          ) : null}
+        </>
+      );
+    case 'mensaje':
+      return (
+        <Respuesta texto={item.mensaje.texto} equipo={item.mensaje.autor === 'equipo'}>
+          {item.mensaje.bloques.map((b, i) => (
+            <Bloque key={i} b={b} e={e} c={c} />
+          ))}
+        </Respuesta>
+      );
+    case 'falta':
+      return e.creando || e.general ? (
+        <Respuesta texto={frasePendientes(e.pendientes)}>
+          <ListaFalta b={e.pendientes} conPoliza={e.conPoliza} />
+        </Respuesta>
+      ) : (
+        <Respuesta texto="No tienes una rifa a medio armar. Si empiezas una, te digo qué le falta para enviarla.">
+          <Botones>
+            <Boton compacto href="/crear/premio" comoEnlace={Link}>
+              Crear una rifa
+            </Boton>
+          </Botones>
+        </Respuesta>
+      );
+    case 'minimo': {
+      const precio = item.precio ?? e.precio;
+      return (
+        <Respuesta texto={textoMinimo(precio, e.topes)}>
+          <TarjetaMinimo precio={precio} topes={e.topes} hayBorrador={Boolean(e.borrador)} ejemplo={e.ejemplo && e.creando} />
+        </Respuesta>
+      );
+    }
+    case 'leyendo':
+      return (
+        <Respuesta texto="Leyendo tu factura…">
+          <div className="rw-ia-leyendo" role="status">
+            <i />
+            <small>Suele tardar menos de 20 segundos.</small>
+          </div>
+        </Respuesta>
+      );
+    case 'no-lee':
+      return (
+        <Respuesta texto="No alcanzo a leer este archivo. Prueba con el PDF que te dio el vendedor, de máximo 10 MB, o con una foto clara en JPG o PNG.">
+          <Botones>
+            <ElegirArchivo alElegir={c.adjuntar} />
+          </Botones>
+        </Respuesta>
+      );
+    case 'sugeridas':
+      return e.sugerencias[item.contexto].length ? (
+        <Respuesta texto="Con lo que tienes en pantalla, te propongo:">
+          {e.sugerencias[item.contexto].map((s) => (
+            <div key={s.id} className="rw-ia-propuesta">
+              <b>{s.titulo}</b>
+              <p>{sinCortar(s.texto)}</p>
+              {s.aplicable ? (
+                <Boton compacto variante="secundario" icono="copiar" onClick={() => void c.copiarTexto(s.texto)}>
+                  Copiar
+                </Boton>
+              ) : null}
+            </div>
+          ))}
+        </Respuesta>
+      ) : null;
+    case 'aplicada':
+      return (
+        <Respuesta texto={item.texto}>
+          <Botones>
+            {/* Enlace normal, no de la app: así «crear» vuelve a leer la rifa con el cambio puesto. */}
+            <Boton compacto {...(item.que === 'descripcion' ? { href: `${rutaPaso(1)}?sigue=1` } : { href: `${rutaPaso(5)}?sigue=1` })} {...(e.ejemplo ? { comoEnlace: Link } : {})}>
+              {item.que === 'descripcion' ? 'Ver el premio' : 'Ver las pruebas'}
+            </Boton>
+            {!item.puedeDeshacer ? null : c.deshecha(item.accionId) ? (
+              <span className="rw-m-apoyo">Lo deshiciste.</span>
+            ) : (
+              <Boton compacto variante="secundario" onClick={() => void c.deshacer(item.accionId)}>
+                Deshacer
+              </Boton>
+            )}
+          </Botones>
+        </Respuesta>
+      );
+    case 'texto':
+      return <Respuesta texto={item.texto} />;
+    case 'espera':
+      return (
+        <Respuesta>
+          <div role="status">
+            <p>Escribiendo una respuesta…</p>
+            <span className="rw-ia-puntos" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+        </Respuesta>
+      );
+  }
+}
+
+function ElegirArchivo({ alElegir, secundario }: { alElegir: (f: File | undefined) => void; secundario?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <span>{a}</span>
-      <span className="w7-mono" style={{ fontSize: 14 }}>
-        {b}
-      </span>
+      <Boton compacto variante={secundario ? 'secundario' : 'principal'} onClick={() => ref.current?.click()}>
+        Elegir otro archivo
+      </Boton>
+      <input
+        ref={ref}
+        type="file"
+        accept="application/pdf,image/jpeg,image/png"
+        hidden
+        onChange={(ev) => {
+          alElegir(ev.target.files?.[0]);
+          ev.target.value = '';
+        }}
+      />
     </>
   );
 }
 
-// ---------------------------------------------------------------- Redactar
+// ---------------------------------------------------------------- Inicio, contexto y caja de escribir
 
-export function Redactar({ c, compacto }: { c: Conversacion; compacto?: boolean }) {
+/** De qué se está hablando: lleva a esa pantalla. */
+export function ContextoAsistente({ e, juego, paso }: { e: Escena; juego: Juego; paso?: number }) {
+  if (e.general) return null;
+  const n = paso ?? e.paso;
+  const [icono, texto, href]: [NombreIcono, string, string] =
+    juego === 'video'
+      ? ['video', `Video: ${e.video?.titulo ?? e.titulo}`, '/videos']
+      : e.creando
+        ? ['rifas', `Creando: ${e.titulo} · Paso ${textoPaso(n, e.conPoliza)}`, rutaPaso(n)]
+        : ['rifas', `Tu rifa: ${e.titulo}`, `/rifas/${e.rifa?.id ?? ''}`];
+  return (
+    <Link className="rw-ia-contexto" href={href}>
+      <Icono nombre={icono} tamano={20} />
+      <span>{texto}</span>
+      <Icono nombre="adelante" tamano={20} />
+    </Link>
+  );
+}
+
+/** Lo primero que se ve: qué puede hacer, en filas que ya preguntan. */
+export function InicioAsistente({ e, c, nivel = 1 }: { e: Escena; c: Conversacion; nivel?: 1 | 2 }) {
+  const Titulo = nivel === 1 ? 'h1' : 'h2';
+  const video = c.juego === 'video';
+  const filas: [string, NombreIcono, string][] = video
+    ? [
+        ['guion', 'editar', 'Un guion de 30 segundos'],
+        ['subtitulos', 'mensajes', 'Escribir los subtítulos'],
+        ['revision', 'check', 'Revisar antes de enviar'],
+      ]
+    : e.general
+      ? [
+          ['falta', 'check', '¿Qué necesito para crear una rifa?'],
+          ['regla', 'info', `¿Cómo funciona la regla del ${formatearPorcentaje(e.porcentajeMinimo)}?`],
+        ]
+      : [
+          ['falta', 'check', '¿Qué me falta para enviarla?'],
+          ['descripcion', 'editar', 'Ayúdame con la descripción'],
+          ['factura', 'factura', 'Lee mi factura'],
+          ['regla', 'info', `¿Cómo funciona la regla del ${formatearPorcentaje(e.porcentajeMinimo)}?`],
+        ];
+  return (
+    <div className="rw-ia-inicio">
+      <AvatarIA lado={64} />
+      <Titulo>{video ? '¿Te ayudo con el video?' : '¿En qué te ayudo con tu rifa?'}</Titulo>
+      <p>{video ? 'Escribo un guion corto y los subtítulos, y lo reviso antes de que lo envíes.' : 'Reviso qué te falta, leo tu factura y te ayudo a escribir. Tú decides qué se cambia.'}</p>
+      <ul className="rw-m-lista">
+        {filas.map(([id, icono, texto]) => (
+          <li key={id}>
+            <button type="button" onClick={() => c.chip(id)}>
+              <Caja icono={icono} lado={44} />
+              <span>
+                <b>{texto}</b>
+              </span>
+              <Icono nombre="adelante" tamano={20} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Atajos cuando ya hay conversación. */
+export function ChipsAsistente({ e, c }: { e: Escena; c: Conversacion }) {
+  const ocupado = c.items.some((x) => x.k === 'espera' || x.k === 'leyendo' || (x.k === 'propia' && x.error === SIN_RED));
+  if (!c.items.length || ocupado || e.general) return null;
+  const ultima = [...c.items].reverse().find((x) => x.k === 'mensaje')?.mensaje.bloques[0]?.tipo;
+  return (
+    <div className="rw-ia-chips" role="group" aria-label="Preguntas de inicio">
+      {CHIPS[c.juego]
+        .filter(([id]) => c.juego === 'crear' || id !== ultima)
+        .map(([id, texto]) => (
+          <Chip key={id} alPresionar={() => c.chip(id)}>
+            {id === 'regla' ? `La regla del ${formatearPorcentaje(e.porcentajeMinimo)}` : texto}
+          </Chip>
+        ))}
+    </div>
+  );
+}
+
+export function Redactar({ c }: { c: Conversacion }) {
   const [texto, setTexto] = useState('');
+  const camara = useRef<HTMLInputElement>(null);
+  const imagen = useRef<HTMLInputElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
-  const enviar = () => {
-    if (!texto.trim()) return;
-    void c.preguntar(texto);
-    setTexto('');
+  const { alElegirFactura } = c;
+  useEffect(() => alElegirFactura(() => archivo.current?.click()), [alElegirFactura]);
+  const elegido = (ev: React.ChangeEvent<HTMLInputElement>) => {
+    c.adjuntar(ev.target.files?.[0]);
+    ev.target.value = '';
   };
   return (
-    <form
-      className="w7-redactar"
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        enviar();
+    <Compositor
+      libre
+      etiqueta="Pregunta lo que quieras"
+      valor={texto}
+      alCambiar={setTexto}
+      alEnviar={() => {
+        c.preguntar(texto);
+        setTexto('');
       }}
-    >
-      <button className="cl-btn-icono" type="button" aria-label="Adjuntar" onClick={() => archivo.current?.click()}>
-        <Icono nombre="adjuntar" />
-      </button>
-      <input
-        ref={archivo}
-        className="cl-oculto"
-        type="file"
-        accept="application/pdf,image/jpeg,image/png"
-        tabIndex={-1}
-        aria-label="Adjuntar un archivo"
-        onChange={(ev) => {
-          c.adjuntar(ev.target.files?.[0]);
-          ev.target.value = '';
-        }}
-      />
-      <label className="cl-entrada">
-        <textarea
-          style={{ height: compacto ? 48 : 72 }}
-          placeholder="Pregúntale al asistente"
-          aria-label="Pregúntale al asistente"
-          value={texto}
-          onChange={(ev) => setTexto(ev.target.value)}
-          onKeyDown={(ev) => {
-            if (ev.key === 'Enter' && !ev.shiftKey) {
-              ev.preventDefault();
-              enviar();
-            }
-          }}
-        />
-      </label>
-      {compacto ? (
-        <button
-          className="cl-btn-icono cl-btn-icono--tinta"
-          type="submit"
-          aria-label="Enviar"
-          disabled={!texto.trim()}
-          style={texto.trim() ? undefined : { background: 'var(--cl-superficie-2)', color: 'var(--cl-texto-3)' }}
-        >
-          <Icono nombre="enviar" />
-        </button>
-      ) : (
-        <button className="cl-btn" type="submit" disabled={!texto.trim()}>
-          <Icono nombre="enviar" tamano={20} />
-          Enviar
-        </button>
-      )}
-    </form>
+      nota={NOTA_ASISTENTE}
+      adjuntar={
+        <>
+          <MenuMas
+            etiqueta="Adjuntar"
+            titulo="Adjuntar"
+            icono="mas"
+            variante="normal"
+            lado="izquierda"
+            ancho={340}
+            filas={[
+              { icono: 'camara', texto: 'Tomar una foto', alElegir: () => camara.current?.click() },
+              { icono: 'imagen', texto: 'Elegir una imagen', alElegir: () => imagen.current?.click() },
+              { icono: 'documento', texto: 'Elegir un archivo', apoyo: 'PDF, JPG o PNG hasta 10 MB', alElegir: () => archivo.current?.click() },
+            ]}
+          />
+          <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={elegido} />
+          <input ref={imagen} type="file" accept="image/jpeg,image/png" hidden onChange={elegido} />
+          <input ref={archivo} type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Adjuntar un archivo" hidden onChange={elegido} />
+        </>
+      }
+    />
   );
 }
 
@@ -867,116 +926,115 @@ export function useSoltarArchivo(c: Conversacion) {
   };
 }
 
+/** «…» de la conversación con el asistente. */
+export function MenuAsistente({ c }: { c: Conversacion }) {
+  return (
+    <MenuMas
+      etiqueta="Más opciones"
+      titulo="Asistente de Clover"
+      filas={[
+        { icono: 'info', texto: 'Cómo funciona', alElegir: () => c.setDialogo('como') },
+        { icono: 'automatica', texto: 'Respuestas automáticas', href: '/respuestas-automaticas' },
+        { icono: 'perfil', texto: 'Hablar con una persona', href: SOPORTE },
+        { icono: 'eliminar', texto: 'Borrar la conversación', alElegir: () => c.setDialogo('borrar'), deshabilitada: !c.items.length },
+      ]}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- Diálogos
 
-export function DialogosAsistente({ c, e }: { c: Conversacion; e: Escena }) {
-  const cerrar = () => c.setDialogo(null);
-  switch (c.dialogo) {
-    case 'descripcion':
+const COMO_FUNCIONA: [NombreIcono, string, string][] = [
+  ['mensajes', 'Es una inteligencia artificial', 'No es una persona y puede equivocarse. Revisa lo que te propone.'],
+  ['check', 'Tú confirmas cada cambio', 'Te muestra el antes y el después, y lo puedes deshacer.'],
+  ['ojo-tachado', 'No ve todo', 'No ve tus datos bancarios, tu cédula ni tus mensajes privados.'],
+  ['perfil', 'Siempre hay una persona', 'Si no sabe algo, te pasa con el equipo de Clover. El equipo puede revisar lo que hablas aquí para mejorar el asistente.'],
+];
+
+export function DialogosAsistente({ c }: { c: Conversacion }) {
+  const cerrar = useEstable(() => c.setDialogo(null));
+  const d = c.dialogo;
+  if (!d) return null;
+  if (d === 'borrar')
+    return <Confirmar titulo="¿Borrar esta conversación?" texto="Se borran las preguntas y las respuestas. Los cambios que ya aplicaste en tu rifa se quedan." si="Borrar" peligro ocupado={c.ocupado} alSi={() => void c.borrar()} alNo={cerrar} />;
+  if (d === 'como')
+    return (
+      <Dialogo abierto alCerrar={cerrar} titulo="Cómo funciona" ancho={600} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
+        <ul className="rw-ia-como">
+          {COMO_FUNCIONA.map(([icono, titulo, texto]) => (
+            <li key={titulo}>
+              <Caja icono={icono} lado={44} />
+              <div>
+                <h3>{titulo}</h3>
+                <p>{texto}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Dialogo>
+    );
+  const comun = { compra: true, ancho: 600, ocupado: c.ocupado, alSi: () => void c.aplicar(d), alNo: cerrar } as const;
+  switch (d.tipo) {
+    case 'sugerencia':
       return (
-        <DialogoAntesDespues
-          titulo="¿Cambiar la descripción del premio?"
-          ancho={640}
-          donde={
-            <>
-              <Icono nombre="premio" tamano={20} />
-              <span>Paso 1 · Premio · Descripción</span>
-            </>
-          }
-          antes={c.descripcion}
-          despues={
-            <u>
-              <ConCifras texto={c.propuesta} />
-            </u>
-          }
-          pie="Puedes editarla después en el paso Premio."
-          alConfirmar={() => void c.aplicar('descripcion')}
-          alCerrar={cerrar}
-        />
+        <Confirmar titulo="¿Cambiar la descripción?" si="Aplicar el cambio" no="Dejarla como está" {...comun}>
+          <AntesDespues antes={d.cambio?.antes || 'Está vacía.'} despues={d.cambio?.despues ?? d.texto} />
+          <p className="rw-m-apoyo">La puedes editar después en el paso Premio.</p>
+        </Confirmar>
       );
     case 'factura':
       return (
-        <Dialogo etiqueta="¿Llenar el paso Evidencias con estos datos?" alCerrar={cerrar} ancho={640}>
-          <h2 className="cl-h3">¿Llenar el paso Evidencias con estos datos?</h2>
-          <ul className="w7-lista-dialogo">
-            <li>
-              <Icono nombre="factura" tamano={20} />
-              <span>
-                Factura: <span className="w7-d">{e.factura}</span>
-              </span>
-            </li>
-            <li>
-              <Icono nombre="premio" tamano={20} />
-              <span>
-                Valor del premio en la factura: <span className="w7-d">{formatearPesos(e.valorPremio)}</span>
-              </span>
-            </li>
-            <li>
-              <Icono nombre="fecha" tamano={20} />
-              <span>
-                Fecha de la factura: <span className="w7-d">05/11/2026</span>
-              </span>
-            </li>
-            <li>
-              <Icono nombre="alerta" tamano={20} />
-              <span>Serial y número de motor: quedan vacíos para que los escribas tú.</span>
-            </li>
-          </ul>
-          <p className="w7-pie">Nada se envía a revisión todavía.</p>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={cerrar}>
-              Cancelar
-            </button>
-            <button className="cl-btn" type="button" data-foco-inicial onClick={() => void c.aplicar('factura')}>
-              Sí, llenar
-            </button>
-          </div>
-        </Dialogo>
+        <Confirmar titulo="¿Llenar las pruebas?" si="Llenar pruebas" {...comun}>
+          <TablaDatos filas={d.cambios} />
+          <p className="rw-m-apoyo">Compara el serial con el del premio antes de enviar. Clover lo revisa. Nada se envía a revisión todavía.</p>
+        </Confirmar>
       );
     case 'guion':
       return (
-        <DialogoAntesDespues
-          titulo="¿Poner el guion como texto del video?"
-          antes="(vacío)"
-          despues={
-            <u>
-              <ConCifras texto={textoVideoDelGuion(e)} />
-            </u>
-          }
-          pie="El guion completo queda en tus notas del video; el texto del video es el resumen."
-          confirmar="Sí, usar"
-          alConfirmar={() => void c.aplicar('guion')}
-          alCerrar={cerrar}
-        />
-      );
-    case 'subtitulos':
-      return (
-        <DialogoConfirmar titulo="¿Agregar estos subtítulos?" confirmar="Sí, agregar" alCerrar={cerrar} alConfirmar={() => void c.aplicar('subtitulos')}>
-          <p>Se sobreimprimen en “{e.video?.titulo ?? 'tu video'}”. Puedes quitarlos antes de enviarlo a revisión.</p>
-        </DialogoConfirmar>
-      );
-    case 'borrar':
-      return (
-        <DialogoConfirmar titulo="¿Borrar la conversación con el asistente?" confirmar="Borrar" alCerrar={cerrar} alConfirmar={c.borrar}>
-          <p>Se borra este historial. Lo que ya aplicaste a tu rifa no cambia.</p>
-        </DialogoConfirmar>
-      );
-    case 'como':
-      return (
-        <Dialogo etiqueta="Cómo funciona el asistente" alCerrar={cerrar}>
-          <h2 className="cl-h3">Cómo funciona el asistente</h2>
-          <p>
-            El Asistente de Clover es una inteligencia artificial. Lee los datos de tu rifa y los archivos que le envías para ayudarte. No ve tus datos bancarios. Puede equivocarse:
-            todo lo que cambia algo te pide confirmación. Lo que hablas aquí lo puede revisar el equipo de Clover para mejorar el asistente.
-          </p>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn" type="button" onClick={cerrar}>
-              Entendido
-            </button>
+        <Confirmar titulo="¿Ponerlo como texto del video?" si="Aplicar el cambio" {...comun}>
+          <div className="rw-m-cambio">
+            <div className="is-nuevo">
+              <b>Va a decir</b>
+              <p>{sinCortar(d.resumen)}</p>
+            </div>
           </div>
-        </Dialogo>
+          <p className="rw-m-apoyo">Se abre un video nuevo con este texto.</p>
+        </Confirmar>
       );
-    default:
-      return null;
   }
+}
+
+/** Piezas ya puestas, para ver un momento de la conversación (`?estado=`). */
+export function hiloDe(variante: string, e: Escena): NuevoItem[] {
+  if (!e.ejemplo) return [];
+  const hora = formatearHora('2026-11-30T09:41:00-05:00');
+  const factura: Adjunto = { icono: 'factura', texto: 'factura-moto.pdf' };
+  switch (variante) {
+    case 'leyendo':
+      return [{ k: 'propia', texto: '', hora, adjunto: factura }, { k: 'leyendo' }];
+    case 'escribiendo':
+      return [{ k: 'propia', texto: 'Escribe otra, más corta', hora }, { k: 'espera' }];
+    case 'error':
+      return [{ k: 'propia', texto: '¿Qué me falta para enviarla a revisión?', hora, error: SIN_RED }];
+    case 'tope':
+      return [{ k: 'propia', texto: 'Escribe otra, más corta', hora, error: 'Llegaste al tope de uso del asistente de este mes. Vuelve el 01/12/2026.' }];
+    case 'minimo':
+      return [{ k: 'propia', texto: '¿Me conviene poner un mínimo?', hora }, { k: 'minimo', precio: 2_000 }];
+    case 'no-lee':
+      return [{ k: 'propia', texto: '', hora, adjunto: { icono: 'imagen', texto: 'foto-factura.heic' } }, { k: 'no-lee' }];
+    default:
+      return [];
+  }
+}
+
+/** `?estado=descripcion` y `?estado=factura` (con el ejemplo): la pregunta ya hecha al entrar. */
+export function usePreguntaInicial(variante: string, e: Escena, c: Conversacion) {
+  const hacer = useEstable(() => c.chip(variante));
+  const toca = e.ejemplo && (variante === 'descripcion' || variante === 'factura');
+  const hecha = useRef(false);
+  useEffect(() => {
+    if (!toca || hecha.current) return;
+    hecha.current = true;
+    hacer();
+  }, [toca, hacer]);
 }

@@ -1,5 +1,5 @@
-import { CargandoG2 } from "@/locales/dinero/a8/Estados";
+import { CargandoCola } from "@/locales/estados";
 
 export default function Cargando() {
-  return <CargandoG2 titulo="Reclamos y fraude" columnas={["Id", "Estado", "Vence"]} filas={5} />;
+  return <CargandoCola titulo="Reclamos y fraude" filas={5} />;
 }

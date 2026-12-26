@@ -1,18 +1,23 @@
-import Link from "next/link";
+import { TarjetaAviso } from "@/locales/estados";
+import { EnlaceQuieto, Pagina } from "@/locales/marco";
 
 export const metadata = { title: "Sin permiso" };
 
 export default function SinPermiso() {
   return (
-    <div className="cl-estado" role="alert" style={{ margin: "auto" }}>
-      <h1 className="cl-estado__titulo">Tu rol no tiene acceso a esta pantalla.</h1>
-      <p className="cl-estado__texto">Si lo necesitas, pídeselo a un superadministrador. Queda en la bitácora.</p>
-      <p className="cl-estado__codigo">ERR-403</p>
-      <div className="cl-grupo-botones">
-        <Link className="cl-btn cl-btn--secundario" href="/">
-          Volver al inicio
-        </Link>
-      </div>
-    </div>
+    <Pagina titulo="">
+      <TarjetaAviso
+        nivel={1}
+        rol="alert"
+        icono="candado"
+        titulo="Tu rol no tiene acceso a esta pantalla."
+        texto="Si lo necesitas, pídeselo a un superadministrador. Este intento queda en la bitácora."
+        codigo="ERR-403"
+      >
+        <EnlaceQuieto className="cl-btn" href="/">
+          Volver al tablero
+        </EnlaceQuieto>
+      </TarjetaAviso>
+    </Pagina>
   );
 }

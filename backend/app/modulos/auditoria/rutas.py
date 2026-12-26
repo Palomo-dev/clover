@@ -4,6 +4,7 @@
 (paginado, con nombres y código de rifa) y `/admin/bitacora/exportaciones` (CSV que deja registro).
 """
 
+import hashlib
 import uuid
 from datetime import datetime
 from typing import Any
@@ -13,11 +14,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import reloj
 from app.core.db import obtener_db
 from app.core.paginacion import Pagina, Paginacion, paginacion
+from app.documentos import archivos
 from app.modulos.acceso.dependencias import lectura_panel, requiere_exportar, requiere_permiso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import consultas, servicio
+from app.modulos.auditoria.clasificacion import Evento, Origen, Tipo
 
 router = APIRouter(prefix="/admin/bitacora", tags=["Panel · Bitácora"])
 
@@ -81,6 +85,9 @@ class EventoPanel(EventoSalida):
     codigo: str = Field(description="Id legible: «BT-0000039»")
     actor: ActorEvento | None = Field(description="null cuando actuó el sistema")
     rifa_codigo: str | None
+    tipo: Tipo
+    evento: Evento | None = Field(description="Lo que hizo quien compra; null en lo demás")
+    origen: Origen
 
 
 class EventoDetalle(EventoPanel):
@@ -100,8 +107,13 @@ def _filtros(
     quien: str | None = Query(None, max_length=120, description="Nombre, usuario del panel, correo o «sistema»"),
     accion: str | None = Query(None, max_length=80, description="Acción exacta o prefijo: «rifa» trae «rifa.*»"),
     q: str | None = Query(None, max_length=120, description="Texto libre en acción, entidad y datos"),
+    tipo: list[Tipo] = Query(default_factory=list, description="Se puede repetir"),
+    evento: list[Evento] = Query(default_factory=list, description="Se puede repetir"),
+    origen: list[Origen] = Query(default_factory=list, description="Se puede repetir"),
 ) -> consultas.Filtros:
-    return consultas.Filtros(desde, hasta, entidad, entidad_id, actor_id, rifa_codigo, quien, accion, q)
+    return consultas.Filtros(
+        desde, hasta, entidad, entidad_id, actor_id, rifa_codigo, quien, accion, q, tipo, evento, origen
+    )
 
 
 @router.get(
@@ -130,6 +142,18 @@ def evento(
     return salida
 
 
+def _adjunto(extension: str) -> str:
+    return f'attachment; filename="{archivos.nombre("bitacora", reloj.hoy_bogota(), ext=extension)}"'
+
+
+def _cabeceras(extension: str, contenido: bytes, filas: int) -> dict[str, str]:
+    return {
+        "Content-Disposition": _adjunto(extension),
+        "X-Huella": hashlib.sha256(contenido).hexdigest(),
+        "X-Filas": str(filas),
+    }
+
+
 class FiltrosExportacion(BaseModel):
     entidad: str | None = Field(default=None, max_length=40)
     entidad_id: str | None = Field(default=None, max_length=64)
@@ -138,6 +162,9 @@ class FiltrosExportacion(BaseModel):
     quien: str | None = Field(default=None, max_length=120)
     accion: str | None = Field(default=None, max_length=80)
     q: str | None = Field(default=None, max_length=120)
+    tipo: list[Tipo] = Field(default_factory=list)
+    evento: list[Evento] = Field(default_factory=list)
+    origen: list[Origen] = Field(default_factory=list)
 
 
 class PedidoExportacion(BaseModel):
@@ -149,12 +176,16 @@ class PedidoExportacion(BaseModel):
 
 @router.post(
     "/exportaciones",
-    summary="Exportar la bitácora en CSV (o PDF si soporte_control está activo); deja «bitacora.exportada» (A10, A12)",
+    summary="Exportar la bitácora en CSV, PDF o Excel; deja «bitacora.exportada» (A10, A12)",
     response_class=Response,
     responses={
         200: {
-            "content": {"text/csv": {}, "application/pdf": {}},
-            "description": "Archivo CSV (UTF-8) o PDF con marca de agua y huella",
+            "content": {"text/csv": {}, "application/pdf": {}, archivos.EXCEL: {}},
+            "description": "Archivo CSV (UTF-8), o PDF o Excel con la marca, quién lo exportó y la huella de los datos",
+            "headers": {
+                "X-Huella": {"description": "SHA-256 del archivo entregado", "schema": {"type": "string"}},
+                "X-Filas": {"description": "Registros exportados", "schema": {"type": "integer"}},
+            },
         }
     },
 )
@@ -170,14 +201,8 @@ def exportar(
         return Response(
             content=datos,
             media_type=extra.tipo_contenido,
-            headers={"Content-Disposition": f'attachment; filename="{extra.nombre_archivo}"', "X-Filas": str(filas)},
+            headers=_cabeceras(extra.extension, datos, filas),
         )
     contenido, filas = consultas.exportar_csv(db, f, actor, cuerpo.formato)
-    return Response(
-        content=contenido.encode("utf-8"),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": 'attachment; filename="bitacora-clover.csv"',
-            "X-Filas": str(filas),
-        },
-    )
+    archivo = contenido.encode("utf-8")
+    return Response(content=archivo, media_type="text/csv; charset=utf-8", headers=_cabeceras("csv", archivo, filas))

@@ -50,6 +50,11 @@ def test_hasta_el_umbral_basta_una_aprobacion_de_otra_persona(cliente, db):
     # 10 vendidos + 1 de Laura: el desembolso queda muy por debajo de $ 20.000.000.
     esc, liq = _hasta_liquidar(cliente, db, vendidos_extra=10)
     assert liq["desembolso"] < 20_000_000
+
+    def lo_que_ve_el_rifador() -> str:
+        d = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/liquidacion", headers=esc.rifador.h).json()
+        return d["estado_desembolso"]
+
     assert cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h).status_code == 200
     r = cliente.post(_url(esc, "/aprobacion"), headers=esc.eq.camila.h, json={"revisado": True})
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "MISMA_PERSONA"
@@ -58,7 +63,9 @@ def test_hasta_el_umbral_basta_una_aprobacion_de_otra_persona(cliente, db):
     r = cliente.post(_url(esc, "/aprobacion"), headers=esc.eq.sofia.h, json={"revisado": True})
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "en_transferencia" and r.json()["aprobaciones_requeridas"] == 1
+    assert lo_que_ve_el_rifador() == "pendiente_aprobacion"
     assert a.aviso_banco(cliente, r.json()["movimiento"], esc.eq.sofia).json()["efecto"] == "desembolso_transferido"
+    assert lo_que_ve_el_rifador() == "transferido"
     assert a.saldo(db, "rifador_por_pagar", esc.rifa.id) == 0
     a.libro_cuadra(db)
 
@@ -129,6 +136,11 @@ def test_retener_y_liberar(cliente, db):
 
 def test_el_banco_devuelve_la_transferencia(cliente, db):
     esc, _ = _hasta_liquidar(cliente, db, vendidos_extra=10)
+
+    def cuenta() -> dict:
+        return cliente.get("/rifador/cuenta-bancaria", headers=esc.rifador.h).json()
+
+    assert cuenta()["estado"] == "confirmada"
     cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h)
     d = cliente.post(_url(esc, "/aprobacion"), headers=esc.eq.sofia.h, json={"revisado": True}).json()
     r = a.aviso_banco(cliente, d["movimiento"], esc.eq.camila, "devuelta")
@@ -136,8 +148,12 @@ def test_el_banco_devuelve_la_transferencia(cliente, db):
     r17 = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/desembolso", headers=esc.rifador.h).json()
     assert r17["estado"] == "Pago devuelto" and r17["pago_devuelto"]["accion"] == "Revisar datos bancarios"
     assert a.saldo(db, "banco_clover", esc.rifa.id) == 0  # no salió dinero
+    c = cuenta()  # la cuenta dice lo mismo que el pago
+    assert (c["estado"], c["estado_visible"]) == ("devuelta", "Por corregir")
+    assert c["devuelta_en"] and c["motivo_devolucion"] == r17["pago_devuelto"]["motivo"]
     # Se pide de nuevo y sale con otra referencia.
     assert cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h).status_code == 200
+    assert cuenta()["estado"] == "confirmada"
     d2 = cliente.post(_url(esc, "/aprobacion"), headers=esc.eq.sofia.h, json={"revisado": True}).json()
     assert d2["referencia_banco"] != d["referencia_banco"]
     assert a.aviso_banco(cliente, d2["movimiento"], esc.eq.camila).json()["efecto"] == "desembolso_transferido"

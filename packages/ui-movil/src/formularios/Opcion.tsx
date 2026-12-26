@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, medida } from "@clover/tokens";
+import { color, espacio, esquina, medida } from "@clover/tokens";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
-import { estiloFoco, type EstadoPulsable } from "../base/interaccion";
+import { ProveedorTema, useNombreTema, useTema } from "../base/tema";
+import { useReducirMovimiento } from "../base/movimiento";
+import { estiloFoco, estiloPulsado, type EstadoPulsable } from "../base/interaccion";
+import { ContextoOpcionTarjeta } from "./contextoOpciones";
 
 export interface OpcionProps {
   seleccionada: boolean;
@@ -15,9 +17,16 @@ export interface OpcionProps {
   testID?: string;
 }
 
-/** Botón de radio (equivale a cl-casilla con radio). Va dentro de GrupoOpciones. */
+/**
+ * Botón de radio (equivale a cl-casilla con radio). Dentro de GrupoOpciones es una tarjeta chica:
+ * la elegida va en Menta con borde Pino y su radio marcado; suelta, es una fila.
+ */
 export function Opcion({ seleccionada, alElegir, children, descripcion, deshabilitado = false, style, testID }: OpcionProps) {
   const tema = useTema();
+  const nombre = useNombreTema();
+  const reducir = useReducirMovimiento();
+  const tarjeta = useContext(ContextoOpcionTarjeta);
+  const enMenta = tarjeta && seleccionada;
   return (
     <Pressable
       testID={testID}
@@ -27,29 +36,52 @@ export function Opcion({ seleccionada, alElegir, children, descripcion, deshabil
       accessibilityHint={descripcion}
       disabled={deshabilitado}
       onPress={alElegir}
-      style={(e: EstadoPulsable) => [estilos.fila, estiloFoco(e, tema), style]}
+      style={(e: EstadoPulsable) => [
+        estilos.fila,
+        tarjeta
+          ? [
+              estilos.tarjeta,
+              esquina.chica,
+              enMenta
+                ? { backgroundColor: color.energia, borderColor: color.autoridad, borderWidth: 2, paddingHorizontal: espacio[4] - 1, paddingVertical: espacio[4] - 1 }
+                : { backgroundColor: tema.superficieElevada, borderColor: tema.borde },
+              deshabilitado ? null : estiloPulsado(e, reducir),
+            ]
+          : null,
+        estiloFoco(e, tema),
+        style,
+      ]}
     >
-      <View
-        style={[
-          estilos.circulo,
-          {
-            borderColor: seleccionada ? tema.accion : tema.lineaControl,
-            backgroundColor: seleccionada ? tema.accion : tema.fondo,
-            opacity: deshabilitado ? 0.5 : 1,
-          },
-        ]}
-      >
-        {seleccionada ? <View style={[estilos.punto, { backgroundColor: tema.sobreAccion }]} /> : null}
-      </View>
-      <View style={{ flex: 1 }}>
-        {typeof children === "string" ? <Texto>{children}</Texto> : children}
-        {descripcion ? (
-          <Texto nivel="pie" tono="secundario">
-            {descripcion}
-          </Texto>
-        ) : null}
-      </View>
+      {/* Sobre Menta el texto y el control toman los papeles del bloque Menta. */}
+      <ProveedorTema nombre={enMenta ? "menta" : nombre}>
+        <Marca seleccionada={seleccionada} deshabilitado={deshabilitado} />
+        <View style={estilos.texto}>
+          {typeof children === "string" ? <Texto>{children}</Texto> : children}
+          {descripcion ? (
+            <Texto nivel="compacto" tono="secundario">
+              {descripcion}
+            </Texto>
+          ) : null}
+        </View>
+      </ProveedorTema>
     </Pressable>
+  );
+}
+
+/** Anillo grueso en la elegida: se distingue sin color. */
+function Marca({ seleccionada, deshabilitado }: { seleccionada: boolean; deshabilitado: boolean }) {
+  const tema = useTema();
+  return (
+    <View
+      style={[
+        estilos.circulo,
+        {
+          borderColor: seleccionada ? tema.accion : tema.bordeCampo,
+          borderWidth: seleccionada ? 7 : 2,
+          opacity: deshabilitado ? 0.5 : 1,
+        },
+      ]}
+    />
   );
 }
 
@@ -61,6 +93,7 @@ const estilos = StyleSheet.create({
     minHeight: medida.areaTactil,
     paddingVertical: espacio[3],
   },
-  circulo: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  punto: { width: 10, height: 10, borderRadius: 5 },
+  tarjeta: { borderWidth: 1, padding: espacio[4], paddingVertical: espacio[4] },
+  texto: { flex: 1, minWidth: 0 },
+  circulo: { width: 24, height: 24, borderRadius: 12, backgroundColor: color.lienzo },
 });

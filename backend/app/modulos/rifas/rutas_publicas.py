@@ -13,12 +13,15 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
+from app.core.idiomas import ESPANOL, nombre
 from app.core.paginacion import Pagina, Paginacion, paginacion
-from app.modulos.acceso.dependencias import usuario_opcional
+from app.modulos.acceso.dependencias import idioma_pedido, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.rifas import catalogo_publico
 from app.modulos.rifas import esquemas as base
 from app.modulos.rifas.esquemas import GarantiasSalida
+from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, PremioBreve, PremioPublico
 
 router = APIRouter(tags=["Rifas · compradores"])
 
@@ -42,21 +45,44 @@ class TarjetaRifa(base.TarjetaRifa):
     categoria_codigo: str | None = Field(default=None, description="Código de la lista única de categorías")
     grupo: str | None = Field(default=None, description="Grupo de la categoría (chip de C1), p. ej. «tecnologia»")
     grupo_nombre: str | None = None
+    compra_minima: int = Field(default=1, description="Boletos por compra como mínimo. 1: sin mínimo")
+    pago_minimo: int | None = Field(default=None, description="Lo que cuesta la compra mínima, en pesos")
+    lugar: base.LugarSalida
+    puede_comprar_aqui: bool | None = Field(
+        default=None, description="Si se vende donde está la persona. null: no sabemos dónde está"
+    )
+    es_combo: bool = Field(default=False, description="Varios premios para la misma persona")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Solo en un combo")
 
 
 class CatalogoSalida(Pagina[TarjetaRifa]):
     """Página uniforme de tarjetas, más el texto de la fila de resultados."""
 
     texto: str = Field(description="«3 rifas en venta»")
+    tu_lugar: base.LugarPersonaSalida = Field(description="El lugar con que se armó la lista")
+    fuera_de_tu_lugar: int = Field(description="Rifas con estos filtros que no se venden ahí (se ven con todas=true)")
 
 
 class RifadorFicha(base.RifadorFicha):
     id: str | None = Field(default=None, description="Código público y estable del rifador («US-100214»)")
 
 
+class GastosPublicos(base.BaseModel):
+    """«Gastos e impuestos»: quién los paga y cuánto es el impuesto."""
+
+    quien_paga: QUIEN_PAGA
+    texto: str
+    impuesto: int
+
+
 class FichaSalida(base.FichaSalida):
     """C2 · Ficha de la rifa."""
 
+    es_combo: bool = Field(default=False, description="Varios premios para la misma persona")
+    premios: list[PremioPublico] = Field(default_factory=list, description="Uno por uno; el primero es la portada")
+    suma_texto: str | None = Field(default=None, description="En un combo: «3 premios por $ 220.000.000»")
+    quien_gana_texto: str | None = Field(default=None, description="En un combo: «Una persona gana los 3»")
+    gastos: GastosPublicos | None = Field(default=None, description="Si la rifa dice quién paga los gastos")
     rifador: RifadorFicha
     rifador_id: str | None = Field(default=None, description="Código público del rifador («US-100214»)")
     ancho_numero: int | None = Field(default=None, description="Cifras con que se muestra un número: 0427 → 4")
@@ -65,9 +91,35 @@ class FichaSalida(base.FichaSalida):
     preguntas: int = Field(default=0, description="Preguntas visibles de la rifa (C20; 0 sin la capa social)")
     categoria_codigo: str | None = None
     grupo: str | None = None
+    compra_minima: int = Field(default=1, description="Boletos por compra como mínimo. 1: sin mínimo")
+    compra_minima_vigente: int = Field(
+        default=1, description="El mínimo que se exige ahora: 1 si quedan menos boletos que `compra_minima`"
+    )
+    pago_minimo: int | None = Field(default=None, description="Lo que cuesta la compra mínima, en pesos")
+    lugar: base.LugarSalida
+    puede_comprar_aqui: bool | None = Field(
+        default=None, description="Si se vende donde está la persona. null: no sabemos dónde está"
+    )
+    tu_lugar: base.LugarPersonaSalida
 
 
 # ---- Rutas --------------------------------------------------------------------------------------------
+
+
+MUNICIPIO = Query(
+    None, max_length=5, description="Dónde está quien mira: código DANE del municipio (por omisión, el de su registro)"
+)
+DEPARTAMENTO = Query(None, max_length=2, description="Si no se sabe el municipio: código DANE del departamento")
+
+
+def _en_idioma(dato: dict[str, Any], idioma: str) -> dict[str, Any]:
+    """Los nombres de catálogo de una tarjeta o una ficha y de sus premios. Los códigos no cambian."""
+    if idioma == ESPANOL:
+        return dato
+    salida = {k: nombre(v, idioma) if k in ("categoria", "grupo_nombre") and v else v for k, v in dato.items()}
+    if salida.get("premios"):
+        salida["premios"] = [_en_idioma(p, idioma) if isinstance(p, dict) else p for p in salida["premios"]]
+    return salida
 
 
 def _lista(valor: str | None) -> list[str]:
@@ -81,6 +133,8 @@ def catalogo(
         None, max_length=600, description="Varias categorías (códigos o nombres) separadas por comas"
     ),
     grupo: str | None = Query(None, max_length=60, description="Código de grupo de /categorias/catalogo"),
+    combos: bool | None = Query(None, description="true: solo combos. false: solo rifas de un premio"),
+    sin_compra_minima: bool = Query(False, description="true: solo las que se compran desde 1 boleto"),
     precio_min: int | None = Query(None, ge=0),
     precio_max: int | None = Query(None, ge=0),
     sorteo_desde: date | None = None,
@@ -90,15 +144,22 @@ def catalogo(
     cantidad_max: int | None = Query(None, ge=1, description="Tramo: hasta esta cantidad de boletos"),
     loteria: str | None = Query(None, max_length=32),
     q: str | None = Query(None, max_length=80, description="Busca un premio o un rifador"),
-    orden: Literal["sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas"] = Query(
+    orden: Literal["sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas", "cercania"] = Query(
         "sorteo_cercano",
-        description="recomendadas: primero tus intereses (con sesión), luego el sorteo más cercano",
+        description="recomendadas: primero tus intereses (con sesión), luego el sorteo más cercano. cercania: primero "
+        "las de tu municipio, luego las de tu departamento y luego las de todo el país",
+    ),
+    municipio: str | None = MUNICIPIO,
+    departamento: str | None = DEPARTAMENTO,
+    todas: bool = Query(
+        False, description="Incluye también las que no se venden donde está la persona (puede_comprar_aqui=false)"
     ),
     pag: Paginacion = Depends(paginacion),
     usuario: Usuario | None = Depends(usuario_opcional),
+    idioma: str = Depends(idioma_pedido),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    return catalogo_publico.listar(
+    salida = catalogo_publico.listar(
         db,
         categoria=categoria,
         precio_min=precio_min,
@@ -112,15 +173,28 @@ def catalogo(
         pag=pag,
         categorias=_lista(categorias),
         grupo=grupo,
+        combos=combos,
+        sin_compra_minima=sin_compra_minima,
         cantidad_min=cantidad_min,
         cantidad_max=cantidad_max,
         usuario=usuario,
+        persona=lugar_persona.de_consulta(db, usuario, municipio, departamento),
+        todas=todas,
     )
+    return {**salida, "items": [_en_idioma(t, idioma) for t in salida["items"]]}
 
 
 @router.get("/rifas/{codigo}", response_model=FichaSalida, summary="Ficha de la rifa (C2)")
-def ficha(codigo: str, db: Session = Depends(obtener_db)) -> dict[str, Any]:
-    return catalogo_publico.ficha(db, codigo)
+def ficha(
+    codigo: str,
+    municipio: str | None = MUNICIPIO,
+    departamento: str | None = DEPARTAMENTO,
+    usuario: Usuario | None = Depends(usuario_opcional),
+    idioma: str = Depends(idioma_pedido),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    persona = lugar_persona.de_consulta(db, usuario, municipio, departamento)
+    return _en_idioma(catalogo_publico.ficha(db, codigo, persona), idioma)
 
 
 @router.get(

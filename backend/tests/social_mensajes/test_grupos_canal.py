@@ -30,6 +30,8 @@ def test_crear_invitar_aceptar_y_escribir(cliente: Any, db: Any) -> None:
     assert g["mi_rol"] == "creador" and g["miembros"] == 1
     assert [i["invitado"] for i in g["invitaciones"]] == [True, True]
     assert g["enlace"]["activo"] is True and g["enlace"]["codigo"]
+    ficha = cliente.get(f"/conversaciones/{g['id']}", headers=h(t_laura)).json()
+    assert ficha["miembros"] == 1 and ficha["foto_url"] is None
     # Nadie entra sin aceptar: Andrés todavía no lee el chat.
     assert cliente.get(f"/conversaciones/{g['id']}/mensajes", headers=h(t_andres)).status_code == 404
     inv = cliente.get("/grupos/invitaciones", headers=h(t_andres)).json()["items"]
@@ -58,14 +60,19 @@ def test_crear_invitar_aceptar_y_escribir(cliente: Any, db: Any) -> None:
 
 def test_entrar_por_enlace_y_enlace_nuevo(cliente: Any, db: Any) -> None:
     _laura, t_laura = comprador(db, "laura.r")
-    _juan, t_juan = comprador(db, "juanpa.88")
+    juan, t_juan = comprador(db, "juanpa.88")
     g = _grupo(cliente, t_laura).json()
     cod = g["enlace"]["codigo"]
     vista = cliente.get(f"/grupos/enlace/{cod}", headers=h(t_juan)).json()
     assert vista["nombre"] == "Moteros de Medellín" and vista["ya_eres_miembro"] is False
     # Sin enlace ni invitación no entra.
     assert cliente.post(f"/grupos/{g['id']}/union", json={}, headers=h(t_juan)).status_code == 404
-    assert cliente.post(f"/grupos/{g['id']}/union", json={"enlace": cod}, headers=h(t_juan)).status_code == 200
+    # Con el enlace pide entrar: hasta que lo acepten no lee nada.
+    r = cliente.post(f"/grupos/{g['id']}/union", json={"enlace": cod}, headers=h(t_juan))
+    assert r.status_code == 200 and r.json()["mi_estado"] == "solicitado"
+    assert cliente.get(f"/conversaciones/{g['id']}/mensajes", headers=h(t_juan)).status_code == 404
+    aceptar = f"/grupos/{g['id']}/solicitudes/{juan.id}/aceptacion"
+    assert cliente.post(aceptar, headers=h(t_laura)).status_code == 200
     # Otro enlace: el anterior deja de servir.
     nuevo = cliente.post(f"/grupos/{g['id']}/enlace", headers=h(t_laura)).json()["enlace"]
     assert nuevo != cod

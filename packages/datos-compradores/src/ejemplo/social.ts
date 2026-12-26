@@ -13,6 +13,7 @@ import type {
   Pregunta,
   Privacidad,
   MensajeReclamo,
+  MotivoReporte,
   ReclamoCuenta,
   RespuestaAsistente,
 } from '../tipos';
@@ -90,17 +91,66 @@ export const perfiles: PerfilComprador[] = [
     siguiendo: ['Motos del Valle S.A.S.', 'Electro Hogar Cali S.A.S.', 'andres.m', 'caro.g'],
     premios: [{ rifa: 'Nevera Samsung 400 L', fecha: '2026-11-26T23:00:00-05:00' }],
     aceptaMensajes: true,
+    seguidores: 6,
   },
   {
     // C22. La especificación muestra el chip «Deportes»; la categoría oficial (C18) es «Deportes y bicicletas».
     id: 'andres-m',
+    loSigo: true,
     alias: 'andres.m',
     iniciales: 'AM',
     intereses: ['Motos', 'Deportes y bicicletas', 'Viajes'],
     aceptaMensajes: true,
+    ciudad: 'Medellín',
+    meSigue: true,
+    seguidores: 24,
+    enCloverDesde: 2026,
+    grupos: [{ id: 'g-moteros-medellin', nombre: 'Moteros de Medellín', miembros: 24 }],
+    rifas: [
+      { id: MOTO, nombre: 'Moto Yamaha MT-03 2027', fechaSorteo: '2027-01-15T23:00:00-05:00' },
+      { id: 'lavadora-20kg', nombre: 'Lavadora 20 kg' },
+    ],
   },
-  { id: 'caro-g', alias: 'caro.g', iniciales: 'CG', aceptaMensajes: true },
-  { id: 'juanpa-88', alias: 'juanpa.88', iniciales: 'JP', aceptaMensajes: true },
+  {
+    id: 'caro-g',
+    alias: 'caro.g',
+    iniciales: 'CG',
+    ciudad: 'Medellín',
+    intereses: ['Motos', 'Viajes'],
+    aceptaMensajes: true,
+    loSigo: true,
+    meSigue: true,
+    seguidores: 24,
+    enCloverDesde: 2026,
+    grupos: [{ id: 'g-moteros-medellin', nombre: 'Moteros de Medellín', miembros: 24 }],
+    rifas: [{ id: MOTO, nombre: 'Moto Yamaha MT-03 2027', fechaSorteo: '2027-01-15T23:00:00-05:00' }],
+  },
+  { id: 'juanpa-88', alias: 'juanpa.88', iniciales: 'JP', ciudad: 'Itagüí', aceptaMensajes: true, meSigue: true },
+  {
+    id: 'dani-rz',
+    alias: 'dani.rz',
+    iniciales: 'DR',
+    ciudad: 'Bello',
+    intereses: ['Motos', 'Viajes'],
+    aceptaMensajes: true,
+    meSigue: true,
+    seguidores: 18,
+    enCloverDesde: 2026,
+    rifas: [{ id: MOTO, nombre: 'Moto Yamaha MT-03 2027' }],
+  },
+  { id: 'mafe-t', alias: 'mafe.t', iniciales: 'MT', ciudad: 'Cali', intereses: ['Tecnología'], aceptaMensajes: true, meSigue: true, rifas: [{ id: 'iphone-17-pro', nombre: 'iPhone 17 Pro' }] },
+  { id: 'sofi-v', alias: 'sofi.v', iniciales: 'SV', ciudad: 'Envigado', aceptaMensajes: true, meSigue: true },
+  // Todavía no sigue a Laura: su primer mensaje le llega como solicitud.
+  {
+    id: 'nico-p',
+    alias: 'nico.p',
+    iniciales: 'NP',
+    ciudad: 'Medellín',
+    intereses: ['Motos'],
+    aceptaMensajes: true,
+    notaMensajes: 'Tu primer mensaje le llega como solicitud.',
+    rifas: [{ id: MOTO, nombre: 'Moto Yamaha MT-03 2027' }],
+  },
   { id: 'tienda-motos-ya', alias: 'tienda.motos.ya', iniciales: 'TM', aceptaMensajes: false },
   { id: 'pablo-c', alias: 'pablo.c', iniciales: 'PC', aceptaMensajes: false },
 ];
@@ -118,6 +168,10 @@ export const privacidad: Privacidad = {
   mostrarIntereses: true,
   mostrarSiguiendo: true,
   mostrarPremios: true,
+  // Apagados por defecto: la persona los activa si quiere.
+  mostrarCiudad: false,
+  mostrarGrupos: false,
+  mostrarRifas: false,
   quienPuedeEscribir: 'seguidos',
   bloqueados: [
     { id: 'tienda-motos-ya', alias: 'tienda.motos.ya' },
@@ -163,7 +217,7 @@ export const conversaciones: Conversacion[] = [
     id: 'canal-moto-yamaha-mt03',
     tipo: 'canal',
     nombre: 'Moto Yamaha MT-03 2027',
-    vistaPrevia: 'Póliza al día: sigue vigente y cubre el valor total del premio.',
+    vistaPrevia: 'Premio revisado: vimos la moto y su factura.',
     fecha: '2026-11-30T09:00:00-05:00',
     noLeidos: 0,
     rifaId: MOTO,
@@ -252,7 +306,7 @@ const R_JUEGO_PROBLEMATICO: RespuestaAsistente = {
   sugerencias: ['Sí, por hoy no'],
 };
 
-const PREGUNTA_RESERVA = '¿Lo reservo? Lo apartamos 10:00 minutos a tu nombre mientras pagas.';
+const PREGUNTA_RESERVA = '¿Lo reservo? Lo apartamos 10 minutos a tu nombre mientras pagas.';
 
 /** C31: resumen con confirmación explícita. El repositorio revisa si el número sigue libre. */
 const R_RESERVAR_0427: RespuestaAsistente = {
@@ -293,7 +347,7 @@ export const mensajes: Mensaje[] = [
   { id: 'm-cm-1', conversacionId: 'canal-moto-yamaha-mt03', autor: 'otro', nombreAutor: 'Motos del Valle S.A.S.', fecha: '2026-11-28T18:00:00-05:00', tipo: 'texto', titulo: 'Recordatorio del sorteo', texto: 'El sorteo es el 15/01/2027 a las 23:00. El ganador sale de las últimas cifras del premio mayor de la Lotería de Medellín.', rifaId: MOTO },
   { id: 'm-cm-2', conversacionId: 'canal-moto-yamaha-mt03', autor: 'sistema', nombreAutor: 'Clover', fecha: '2026-11-29T12:00:00-05:00', tipo: 'texto', titulo: 'Avance de ventas', texto: 'Van 640 de 1.000 boletos vendidos.', rifaId: MOTO },
   { id: 'm-cm-3', conversacionId: 'canal-moto-yamaha-mt03', autor: 'otro', nombreAutor: 'Motos del Valle S.A.S.', fecha: '2026-11-29T16:30:00-05:00', tipo: 'texto', texto: 'La MT-03 de cerca', videoId: 'v-mt03-cerca', rifaId: MOTO },
-  { id: 'm-cm-4', conversacionId: 'canal-moto-yamaha-mt03', autor: 'otro', nombreAutor: 'Motos del Valle S.A.S.', fecha: hoy('09:00'), tipo: 'texto', titulo: 'Póliza al día', texto: 'La póliza N.º 000000 sigue vigente y cubre el valor total del premio: $ 32.000.000.', rifaId: MOTO },
+  { id: 'm-cm-4', conversacionId: 'canal-moto-yamaha-mt03', autor: 'sistema', nombreAutor: 'Clover', fecha: hoy('09:00'), tipo: 'texto', titulo: 'Premio revisado', texto: 'Clover vio la moto y su factura, y tiene los soportes. Puedes ver los comprobantes en las garantías de la rifa.', rifaId: MOTO },
 
   // C28, variante ventas cerradas · Canal del iPhone 17 Pro
   { id: 'm-ci-1', conversacionId: 'canal-iphone-17-pro', autor: 'sistema', nombreAutor: 'Clover', fecha: '2026-11-28T14:00:00-05:00', tipo: 'texto', texto: 'Ventas cerradas: 100 de 100 boletos. El sorteo es el 02/12/2026 a las 23:00 con la Lotería de Manizales.', rifaId: 'iphone-17-pro' },
@@ -345,14 +399,70 @@ export const grupos: Grupo[] = [
     nombre: 'Moteros de Medellín',
     miembros: [
       { id: 'andres-m', alias: 'andres.m', admin: true },
-      { id: 'laura-r', alias: 'laura.r' },
+      { id: 'laura-r', alias: 'laura.r', admin: true },
       { id: 'caro-g', alias: 'caro.g' },
       { id: 'juanpa-88', alias: 'juanpa.88' },
     ],
     rifas: [MOTO, 'iphone-17-pro'],
     compartidasPor: { [MOTO]: 'andres.m', 'iphone-17-pro': 'caro.g' },
     enlaceInvitacion: 'clover.co/g/M3D4L', // marcador
+    cantidadMiembros: 24,
+    solicitudesPendientes: 1,
+    soyAdmin: true,
   },
+  // Grupos públicos de «Comunidad»: Laura todavía no está.
+  { id: 'g-rodando-antioquia', nombre: 'Rodando Antioquia', descripcion: 'Salidas en moto los domingos.', miembros: [], cantidadMiembros: 86, rifas: [], enlaceInvitacion: 'clover.co/g/R0DAN', publico: true, categoria: 'Motos', estado: 'fuera' },
+  { id: 'g-viajeros-eje', nombre: 'Viajeros del Eje', descripcion: 'Planes y rutas por el Eje Cafetero.', miembros: [], cantidadMiembros: 41, rifas: [], enlaceInvitacion: 'clover.co/g/V1AJE', publico: true, categoria: 'Viajes', estado: 'fuera' },
+  { id: 'g-casa-nueva', nombre: 'Casa nueva', descripcion: 'Para quienes sueñan con estrenar.', miembros: [], cantidadMiembros: 19, rifas: [], enlaceInvitacion: 'clover.co/g/C4SA9', publico: true, categoria: 'Hogar', estado: 'fuera' },
+];
+
+/** Quién sigue a Laura (C21: 6). */
+export const seguidoresLaura = ['caro-g', 'andres-m', 'juanpa-88', 'dani-rz', 'mafe-t', 'sofi-v'];
+
+/** Quién pide entrar a cada grupo que administra Laura. */
+export const solicitudesGrupos: Record<string, string[]> = { 'g-moteros-medellin': ['nico-p'] };
+
+/** Por qué se sugiere a cada persona en Comunidad: la rifa por la que van los dos. */
+export const vanPorLoMismo: { id: string; rifaId: string }[] = [
+  { id: 'juanpa-88', rifaId: MOTO },
+  { id: 'dani-rz', rifaId: MOTO },
+  { id: 'mafe-t', rifaId: 'iphone-17-pro' },
+];
+
+/** La solicitud de mensaje de dani.rz (tablero SolicitudMensaje). Vive aparte de la bandeja hasta que la acepte. */
+export const solicitudesRecibidas: Conversacion[] = [
+  {
+    id: 'c-dani-rz',
+    tipo: 'comprador',
+    nombre: 'dani.rz',
+    vistaPrevia: 'Hola, Laura. ¿También vas por la moto? Estoy armando un grupo para rodar.',
+    fecha: '2026-11-30T08:12:00-05:00',
+    noLeidos: 1,
+    contraparteId: 'dani-rz',
+    solicitud: 'recibida',
+  },
+];
+export const mensajeSolicitud: Mensaje = {
+  id: 'm-dani-1',
+  conversacionId: 'c-dani-rz',
+  autor: 'otro',
+  nombreAutor: 'dani.rz',
+  fecha: '2026-11-30T08:12:00-05:00',
+  tipo: 'texto',
+  texto: 'Hola, Laura. ¿También vas por la moto? Estoy armando un grupo para rodar.',
+};
+
+/** Motivos de un reporte (C29), los mismos códigos de la API. */
+export const motivosReporte: MotivoReporte[] = [
+  { codigo: 'pago_por_fuera', texto: 'Pide pagar por fuera de Clover' },
+  { codigo: 'datos_contacto', texto: 'Pide datos personales o claves' },
+  { codigo: 'suplantacion', texto: 'Se hace pasar por otra persona' },
+  { codigo: 'estafa', texto: 'La rifa o el premio no son reales' },
+  { codigo: 'acoso', texto: 'Acoso o insultos' },
+  { codigo: 'sexual_violento', texto: 'Contenido sexual o violento' },
+  { codigo: 'spam', texto: 'Es publicidad' },
+  { codigo: 'menores', texto: 'Creo que es menor de edad' },
+  { codigo: 'otro', texto: 'Otro motivo' },
 ];
 
 /** Enlace (marcador) del grupo recién creado en C27. */

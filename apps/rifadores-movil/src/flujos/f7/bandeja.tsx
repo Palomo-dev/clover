@@ -1,13 +1,16 @@
 /**
- * Bandeja (R22, R25): Fila de conversación, Fila fijada del asistente, Banda de acceso con
- * contador y Acciones al deslizar. El deslizamiento usa PanResponder (sin gesture-handler);
- * las mismas acciones están en «mantener presionado» y en las acciones de accesibilidad.
+ * Bandeja de Mensajes: tarjeta con filas de conversación, las acciones al deslizar y la fila del asistente.
+ * El deslizamiento usa PanResponder (sin gesture-handler); las mismas acciones están en «mantener presionado» y en las
+ * acciones de accesibilidad.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { Avatar } from "@clover/ui-movil";
+import { Children, useEffect, useState, type ReactNode } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
-import { Icono, Insignia, Texto, type NombreIcono } from "@/locales";
-import { claro, color, esquina, espacio, margen } from "@/tema";
-import { AvatarAsistente, FragmentoOculto } from "./chat";
+import { Icono, Insignia, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
+import { claro, color, espacio, esquina, sombra } from "@/tema";
+import { iniciales, LogoAsistente, Resaltado } from "./chat";
+
+export { iniciales };
 
 export interface AccionDeslizar {
   texto: string;
@@ -16,20 +19,10 @@ export interface AccionDeslizar {
   onPress: () => void;
 }
 
-const ANCHO_ACCION = 80;
+const ANCHO_ACCION = 88;
 
 /** Fila que se desliza: a la izquierda muestra `derecha` (silenciar, archivar); a la derecha, `izquierda`. */
-export function FilaDeslizable({
-  children,
-  derecha = [],
-  izquierda,
-  abierta,
-}: {
-  children: ReactNode;
-  derecha?: AccionDeslizar[];
-  izquierda?: AccionDeslizar;
-  abierta?: boolean;
-}) {
+export function FilaDeslizable({ children, derecha = [], izquierda, abierta }: { children: ReactNode; derecha?: AccionDeslizar[]; izquierda?: AccionDeslizar; abierta?: boolean }) {
   const maxIzq = -ANCHO_ACCION * derecha.length;
   const maxDer = izquierda ? ANCHO_ACCION : 0;
   // Valor animado, posición de reposo y gesto viven en un solo objeto creado una vez.
@@ -61,6 +54,7 @@ export function FilaDeslizable({
     fila.fijar(abierta ? maxIzq : 0);
   }, [abierta, maxIzq, fila]);
 
+  const todas = [...derecha, ...(izquierda ? [izquierda] : [])];
   const cerrarY = (a: AccionDeslizar) => () => {
     fila.mover(0);
     a.onPress();
@@ -76,10 +70,10 @@ export function FilaDeslizable({
         ))}
       </View>
       <Animated.View
-        style={{ transform: [{ translateX: fila.x }], backgroundColor: color.papel }}
+        style={{ transform: [{ translateX: fila.x }], backgroundColor: claro.superficieElevada }}
         {...fila.handlers}
-        accessibilityActions={[...derecha, ...(izquierda ? [izquierda] : [])].map((a) => ({ name: a.texto, label: a.texto }))}
-        onAccessibilityAction={(e) => [...derecha, ...(izquierda ? [izquierda] : [])].find((a) => a.texto === e.nativeEvent.actionName)?.onPress()}
+        accessibilityActions={todas.map((a) => ({ name: a.texto, label: a.texto }))}
+        onAccessibilityAction={(e) => todas.find((a) => a.texto === e.nativeEvent.actionName)?.onPress()}
       >
         {children}
       </Animated.View>
@@ -88,31 +82,59 @@ export function FilaDeslizable({
 }
 
 function BotonDeslizar({ accion, onPress }: { accion: AccionDeslizar; onPress: () => void }) {
-  const tinta = accion.oscura ? color.papel : color.tinta;
+  const tinta = accion.oscura ? color.lienzo : color.sobreEnergia;
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={[estilos.accion, { backgroundColor: accion.oscura ? color.tinta : accion.icono === "check" ? claro.superficie2 : claro.linea }]}
-    >
-      <Icono nombre={accion.icono} tamano={24} color={tinta} />
-      <Texto nivel="pie" style={{ color: tinta }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accion.texto} style={[estilos.accion, { backgroundColor: accion.oscura ? color.estructura : color.energia }]}>
+      <Icono nombre={accion.icono} tamano={20} color={tinta} />
+      <Texto nivel="rotulo" centrado style={{ color: tinta }}>
         {accion.texto}
       </Texto>
     </Pressable>
   );
 }
 
-// ---------------------------------------------------------------- Fila de conversación
+// ---------------------------------------------------------------- Tarjeta y fila de conversación
+
+/** Tarjeta blanca con filas de borde a borde (las acciones al deslizar llegan a la orilla) y una línea entre ellas. */
+export function TarjetaFilas({ children }: { children: ReactNode }) {
+  const tema = useTema();
+  return (
+    <View style={[esquina.tarjeta, sombra.tarjeta, { backgroundColor: tema.superficieElevada }]}>
+      <View style={[esquina.tarjeta, { overflow: "hidden", paddingVertical: 5 }]}>
+        {Children.toArray(children).map((h, i) => (
+          <View key={i}>
+            {i > 0 ? <View style={{ height: 1, marginHorizontal: espacio[4], backgroundColor: tema.borde }} /> : null}
+            {h}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export interface DatosFila {
   titulo: string;
-  segunda: ReactNode;
+  /** Una línea chica debajo del título («Creado por ti»). */
+  segunda?: ReactNode;
   vista: ReactNode;
   cuando: string;
   sinLeer?: number;
+  silenciada?: boolean;
+  /** Lo buscado, para resaltarlo en el título. */
+  termino?: string;
   avatar: { tipo: "persona"; nombre: string } | { tipo: "icono"; icono: NombreIcono };
   etiqueta: string;
+}
+
+/** Quién es: círculo Menta para una persona; caja Menta para un grupo y Pino para el canal. */
+export function AvatarConversacion({ avatar, lado = 48 }: { avatar: DatosFila["avatar"]; lado?: 44 | 48 }) {
+  if (avatar.tipo === "persona") return <Avatar nombre={avatar.nombre} iniciales={iniciales(avatar.nombre)} tamano={48} decorativo style={{ width: lado, height: lado, borderRadius: lado / 2 }} />;
+  const canal = avatar.icono === "canal";
+  return (
+    <View style={[esquina.celda, { width: lado, height: lado, alignItems: "center", justifyContent: "center", backgroundColor: canal ? color.autoridad : color.energia }]}>
+      <Icono nombre={avatar.icono} tamano={20} color={canal ? color.energia : color.sobreEnergia} />
+    </View>
+  );
 }
 
 export function FilaConversacion({ datos, onPress, onLargo }: { datos: DatosFila; onPress: () => void; onLargo?: () => void }) {
@@ -120,106 +142,82 @@ export function FilaConversacion({ datos, onPress, onLargo }: { datos: DatosFila
     <Pressable
       onPress={onPress}
       onLongPress={onLargo}
+      delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={datos.etiqueta}
-      accessibilityHint="Mantén presionado para más acciones"
-      style={({ pressed }) => [estilos.fila, pressed && { backgroundColor: claro.superficie }]}
+      accessibilityHint={onLargo ? "Mantén presionado para más acciones" : undefined}
+      style={({ pressed }) => [estilos.fila, pressed ? { backgroundColor: claro.superficieHundida } : null]}
     >
-      {datos.avatar.tipo === "persona" ? (
-        <View style={estilos.avatarPersona}>
-          <Texto nivel="cuerpoFuerte">{iniciales(datos.avatar.nombre)}</Texto>
-        </View>
-      ) : (
-        <View style={estilos.avatarIcono}>
-          <Icono nombre={datos.avatar.icono} tamano={24} />
-        </View>
-      )}
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "baseline" }}>
-          <Texto nivel="cuerpoFuerte" numberOfLines={1} style={{ flex: 1 }}>
-            {datos.titulo}
-          </Texto>
-          <Texto nivel="pie" mono tono="secundario">
-            {datos.cuando}
-          </Texto>
-        </View>
+      <AvatarConversacion avatar={datos.avatar} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Texto nivel="cuerpoFuerte" numberOfLines={1}>
+          <Resaltado texto={datos.titulo} termino={datos.termino} />
+        </Texto>
         {datos.segunda}
-        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center" }}>
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: espacio[1], overflow: "hidden" }}>{datos.vista}</View>
-          {datos.sinLeer ? <Insignia valor={datos.sinLeer} /> : null}
-        </View>
+        {datos.vista}
+      </View>
+      <View style={estilos.derecha}>
+        <Texto nivel="datoPie" tono="secundario">
+          {datos.cuando}
+        </Texto>
+        {datos.sinLeer ? <Insignia valor={datos.sinLeer} /> : datos.silenciada ? <Icono nombre="silencio" tamano={16} color={claro.textoTerciario} etiqueta="Silenciada" /> : null}
       </View>
     </Pressable>
   );
 }
 
-export const iniciales = (alias: string) =>
-  alias
-    .replace(/[^a-záéíóúñ.\s_]/gi, "")
-    .split(/[.\s_]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-
-/** Vista previa a una línea; «Enlace oculto» y «Teléfono oculto» se pintan como fragmento oculto. */
-export function VistaPrevia({ texto, automatica }: { texto: string; automatica?: boolean }) {
-  const oculto = /(Enlace oculto|Teléfono oculto)$/.exec(texto);
-  const antes = oculto ? texto.slice(0, oculto.index).trim() : texto;
+/** Lo último que se dijo, en una línea: en negro si está sin leer. */
+export function VistaPrevia({ texto, sinLeer, termino }: { texto: string; sinLeer?: boolean; termino?: string }) {
   return (
-    <>
-      {automatica ? <Icono nombre="automatica" tamano={16} color={claro.texto2} /> : null}
-      <Texto tono="secundario" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {antes}
-      </Texto>
-      {oculto ? <FragmentoOculto aviso={oculto[1] === "Enlace oculto" ? "enlace-pago" : "telefono"} /> : null}
-    </>
+    <Texto nivel={sinLeer ? "pieFuerte" : "pie"} tono={sinLeer ? "primario" : "secundario"} numberOfLines={1}>
+      <Resaltado texto={texto} termino={termino} />
+    </Texto>
   );
 }
 
-// ---------------------------------------------------------------- Fila fijada y banda
+// ---------------------------------------------------------------- Asistente y preguntas
 
 export function FilaAsistente({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Asistente de Clover, inteligencia artificial. Fijado" style={estilos.asistente}>
-      <AvatarAsistente tamano={48} />
-      <View style={{ flex: 1, gap: 2 }}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Asistente de Clover, inteligencia artificial. ¿En qué te ayudo con tu rifa?"
+      style={({ pressed }) => [estilos.fila, pressed ? { backgroundColor: claro.superficieHundida } : null]}
+    >
+      <LogoAsistente tamano={48} />
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="cuerpoFuerte">Asistente de Clover</Texto>
-        <Texto nivel="pie" tono="secundario">
+        <Texto nivel="datoPie" tono="secundario">
           Inteligencia artificial
         </Texto>
-        <Texto numberOfLines={1}>Te ayudo con tus rifas, tus videos y tus respuestas.</Texto>
+        <Texto nivel="pie" tono="secundario" numberOfLines={1}>
+          ¿En qué te ayudo con tu rifa?
+        </Texto>
       </View>
-      <Icono nombre="fijar" tamano={16} etiqueta="Fijado" />
     </Pressable>
   );
 }
 
 export function BandaPreguntas({ cuenta, onPress }: { cuenta: number; onPress: () => void }) {
+  const titulo = cuenta === 1 ? "1 pregunta sin responder" : `${cuenta} preguntas sin responder`;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Tienes ${cuenta} preguntas sin responder. Son públicas.`} style={estilos.banda}>
-      <View style={estilos.avatarIcono}>
-        <Icono nombre="preguntar" tamano={24} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto nivel="cuerpoFuerte">
-          Tienes <Texto nivel="cuerpoFuerte" mono>{cuenta}</Texto> preguntas sin responder
-        </Texto>
+    <Tarjeta onPress={onPress} etiqueta={`${titulo}. Son públicas, en la ficha de tu rifa`} style={estilos.banda}>
+      <Icono nombre="info" tamano={24} color={claro.textoSecundario} />
+      <View style={{ flex: 1 }}>
+        <Texto nivel="cuerpoFuerte">{titulo}</Texto>
         <Texto nivel="pie" tono="secundario">
-          Son públicas: las ven todos en la ficha de la rifa.
+          Son públicas, en la ficha de tu rifa
         </Texto>
       </View>
-      <Icono nombre="adelante" tamano={20} />
-    </Pressable>
+      <Icono nombre="adelante" tamano={20} color={claro.textoTerciario} />
+    </Tarjeta>
   );
 }
 
-
 const estilos = StyleSheet.create({
-  accion: { width: ANCHO_ACCION, alignItems: "center", justifyContent: "center", gap: 4 },
-  fila: { flexDirection: "row", gap: espacio[3], paddingHorizontal: margen, paddingVertical: espacio[3], borderBottomWidth: 1, borderBottomColor: claro.linea },
-  avatarPersona: { width: 48, height: 48, borderRadius: 24, backgroundColor: claro.superficie2, alignItems: "center", justifyContent: "center" },
-  avatarIcono: { ...esquina.s, width: 48, height: 48, backgroundColor: claro.superficie2, alignItems: "center", justifyContent: "center" },
-  asistente: { flexDirection: "row", gap: espacio[3], alignItems: "center", backgroundColor: claro.superficie, paddingHorizontal: margen, paddingVertical: espacio[4] },
-  banda: { ...esquina.m, flexDirection: "row", alignItems: "center", gap: espacio[3], borderWidth: 1, borderColor: claro.linea, padding: espacio[4], marginHorizontal: margen },
+  accion: { width: ANCHO_ACCION, alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 4 },
+  fila: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 68, paddingHorizontal: espacio[4], paddingVertical: 10 },
+  derecha: { alignSelf: "flex-start", alignItems: "flex-end", gap: 5, minWidth: 34, paddingTop: 3 },
+  banda: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
 });

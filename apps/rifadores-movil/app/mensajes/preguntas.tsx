@@ -1,301 +1,418 @@
 /**
- * R26 · Preguntas de sus rifas. Pendientes y respondidas; responder en público con ayuda
- * opcional del asistente (la sugerencia solo llena el compositor). `?variante=` respondiendo ·
- * sugerencia · sugerencia-cargando · confirmar · promesa · respondidas · vacio · ocultar ·
- * cargando · error.
+ * R26 · Preguntas de tus rifas. Pendientes y respondidas, son públicas; responder abre su propia pantalla, con una
+ * propuesta del asistente que solo llena el campo. `?variante=` respondiendo · sugerencia · sugerencia-cargando ·
+ * confirmar · promesa · telefono · vacia · respondidas · opciones · filtro · vacio · ocultar · cargando · error.
  */
+import { AreaTexto, Campo } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import { formatearFecha, formatearHora, type Pregunta, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Boton, BotonIcono, ErrorCarga, Hoja, Icono, Pantalla, Segmentado, Texto, Vacio } from "@/locales";
-import { claro, color, esquina, espacio, margen } from "@/tema";
-import { BurbujaAsistente, ChipSugerido, Compositor, LineaSugerido } from "@/flujos/f7/chat";
-import { AvisoBreve, BloqueGris, Enlace, Esqueleto, FilaAccion, HojaAntesDespues, LineasEsqueleto, useAvisoBreve } from "@/flujos/f7/comun";
-import { MAX_NOVEDAD, PREGUNTAS_F7, RESPONDIDAS_TOTAL, type PreguntaF7 } from "@/flujos/f7/guion";
+import { Boton, BotonIcono, Dialogo, ErrorCarga, Esqueleto, Fila, Hoja, Icono, Lista, MiniaturaPremio, Pantalla, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
+import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
+import { AvisoAbajo, FilaRadio, FirmaAsistente, LineaSugerido, TarjetaAsistente, useAviso } from "@/flujos/f7/chat";
+import { MAX_NOVEDAD, PREGUNTAS_F7, RESPONDIDAS_F7, RESPONDIDAS_TOTAL, type PreguntaF7 } from "@/flujos/f7/guion";
+import { DialogoPublicar } from "@/flujos/f7/menus";
 import { errorContacto, promesaEn } from "@/flujos/f7/ocultos";
 
 type Pestana = "pendientes" | "respondidas";
+type Respondida = PreguntaF7 & { cuandoRespuesta?: string; rifaId?: string };
+
+const deApi = (p: Pregunta): Respondida => ({ id: p.id, repoId: p.id, rifaId: p.rifaId, alias: p.alias, cuando: `${formatearFecha(p.instante)}, ${formatearHora(p.instante)}`, texto: p.texto, sugerencia: "", ...(p.respuesta ? { respuesta: p.respuesta } : {}) });
+
+const RIFA = "RF-00142";
+const DE_RESPONDER = ["respondiendo", "sugerencia", "sugerencia-cargando", "confirmar", "promesa", "telefono", "vacia"];
+const PROMESA = "Compra varios boletos y seguro te la ganas.";
+
+/** «08:14» es de hoy; «29/11/2026», de ayer. */
+const cuando = (t: string) => (t.includes(":") && !t.includes("/") ? `Hoy, ${t}` : t.startsWith("30/11/2026 ") ? `Hoy, ${t.slice(11)}` : t === "29/11/2026" ? "Ayer" : t);
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export default function Preguntas() {
   const { variante = "" } = useLocalSearchParams<{ variante?: string }>();
   const repo = useRepositorio();
-  const zona = useSafeAreaInsets();
-  const carga = useCarga(async (r) => ({ preguntas: await r.listarPreguntas(), rifas: await r.listarRifas() }));
-  const respondiendoInicial = ["respondiendo", "sugerencia", "sugerencia-cargando", "confirmar", "promesa"].includes(variante) ? "q4" : null;
-  const [pestana, setPestana] = useState<Pestana>(variante === "respondidas" ? "respondidas" : "pendientes");
-  const [pendientes, setPendientes] = useState<PreguntaF7[]>(variante === "vacio" ? [] : PREGUNTAS_F7);
-  const [respondidas, setRespondidas] = useState<(PreguntaF7 & { cuandoRespuesta?: string })[]>(
-    PREGUNTAS_F7.map((p, i) => ({ ...p, respuesta: p.sugerencia, cuandoRespuesta: i === 0 ? "30/11/2026 09:22" : undefined })),
-  );
-  const [activa, setActiva] = useState<string | null>(respondiendoInicial);
-  const [sugerencia, setSugerencia] = useState<"no" | "cargando" | "lista">(variante === "respondiendo" ? "lista" : variante === "sugerencia-cargando" ? "cargando" : "no");
-  const actual = pendientes.find((p) => p.id === activa);
-  const [texto, setTexto] = useState(
-    variante === "sugerencia" || variante === "confirmar" ? (actual?.sugerencia ?? "") : variante === "promesa" ? "Tranquila, ganar es fácil: compra varios boletos." : "",
-  );
-  const [deSugerencia, setDeSugerencia] = useState(variante === "sugerencia" || variante === "confirmar");
-  const [intento, setIntento] = useState(false);
-  const [confirmar, setConfirmar] = useState(variante === "confirmar");
-  const [ignorada, setIgnorada] = useState(false);
-  const [hojaCambio, setHojaCambio] = useState(false);
-  const [opciones, setOpciones] = useState<PreguntaF7 | null>(null);
+  /** Con la API las preguntas son las del servidor; el guion solo existe en el ejemplo. */
+  const api = repo.origen === "api";
+  const carga = useCarga(async (r) => ({ rifas: await r.listarRifas(), preguntas: r.origen === "api" ? (await r.listarPreguntas()).map(deApi) : [] }));
+  const [pestana, setPestana] = useState<Pestana>(variante === "respondidas" || variante === "opciones" ? "respondidas" : "pendientes");
+  const [pendientes, setPendientes] = useState<Respondida[]>(api || variante === "vacio" ? [] : PREGUNTAS_F7);
+  const [respondidas, setRespondidas] = useState<Respondida[]>(api ? [] : RESPONDIDAS_F7);
+  const [activa, setActiva] = useState<PreguntaF7 | null>(DE_RESPONDER.includes(variante) ? (PREGUNTAS_F7[3] ?? null) : null);
+  const [opciones, setOpciones] = useState<Respondida | null>(variante === "opciones" ? (respondidas[0] ?? null) : null);
   const [ocultar, setOcultar] = useState<PreguntaF7 | null>(variante === "ocultar" ? (PREGUNTAS_F7[0] ?? null) : null);
-  const [hojaRifa, setHojaRifa] = useState(false);
+  const [hojaRifa, setHojaRifa] = useState(variante === "filtro");
+  const [rifaId, setRifaId] = useState<string | null>(api ? null : RIFA);
   const [publicadas, setPublicadas] = useState(0);
-  const toast = useAvisoBreve();
-
-  useEffect(() => {
-    if (sugerencia !== "cargando" || variante === "sugerencia-cargando") return;
-    const t = setTimeout(() => setSugerencia("lista"), 1200);
-    return () => clearTimeout(t);
-  }, [sugerencia, variante]);
+  const { aviso, mostrar, cerrar } = useAviso();
+  const delServidor = api && carga.estado === "listo" ? carga.datos.preguntas : null;
+  // Cada carga nueva del servidor reemplaza las dos listas.
+  const [cargadas, setCargadas] = useState<Respondida[] | null>(null);
+  if (delServidor && delServidor !== cargadas) {
+    setCargadas(delServidor);
+    setPendientes(delServidor.filter((p) => !p.respuesta));
+    setRespondidas(delServidor.filter((p) => p.respuesta));
+  }
 
   if (variante === "error" || carga.estado === "error") {
     return (
-      <Pantalla cabecera={{ titulo: "Preguntas" }}>
-        <ErrorCarga mensaje="No pudimos cargar las preguntas." onReintentar={carga.reintentar} />
+      <Pantalla>
+        <ErrorCarga titulo="No pudimos cargar las preguntas" mensaje="Siguen guardadas. Vuelve a intentar." onReintentar={carga.reintentar} />
       </Pantalla>
     );
   }
-  const cargando = variante === "cargando" || carga.estado === "cargando";
-  const rifa = carga.estado === "listo" ? carga.datos.rifas.find((r) => r.estado === "En venta") : undefined;
-  const tituloRifa = rifa?.titulo ?? "Moto Yamaha MT-03 2027";
+  const cargando = variante === "cargando" || carga.estado !== "listo";
+  const rifas = carga.estado === "listo" ? carga.datos.rifas.filter((r) => r.estado === "En venta") : [];
+  const rifa = rifas.find((r) => r.id === rifaId);
+  // Todas las preguntas del ejemplo son de la moto.
+  const deEsta = api || rifaId === null || rifaId === RIFA;
+  const deRifa = (ps: Respondida[]) => (api && rifaId ? ps.filter((p) => p.rifaId === rifaId) : ps);
+  const lista: Respondida[] = !deEsta ? [] : deRifa(pestana === "pendientes" ? pendientes : respondidas);
+  const totalRespondidas = api ? deRifa(respondidas).length : deEsta ? RESPONDIDAS_TOTAL + publicadas + (variante === "vacio" ? PREGUNTAS_F7.length : 0) : 0;
 
-  const errorRespuesta =
-    intento && !texto.trim()
-      ? "Escribe tu respuesta."
-      : errorContacto(texto, {
-          telefono: "Quita el número de teléfono. Las respuestas públicas no pueden tener datos de contacto.",
-          "enlace-pago": "Quita el enlace. Las respuestas públicas no pueden tener enlaces.",
-        });
-  const promesa = !ignorada ? promesaEn(texto) : null;
-
-  const empezar = (p: PreguntaF7, sugerir: boolean) => {
-    setActiva(p.id);
-    setTexto("");
-    setDeSugerencia(false);
-    setIntento(false);
-    setSugerencia(sugerir ? "cargando" : "no");
+  const verFicha = (p: Respondida) => router.push({ pathname: "/rifa/[id]/panel", params: { id: p.rifaId ?? RIFA } });
+  const reportar = () => mostrar("Recibimos tu reporte. Clover lo revisa.");
+  const quitar = (p: PreguntaF7) => {
+    setPendientes((ps) => ps.filter((x) => x.id !== p.id));
+    setRespondidas((rs) => rs.filter((x) => x.id !== p.id));
   };
-  const cerrarRespuesta = () => {
-    setActiva(null);
-    setTexto("");
-    setSugerencia("no");
-  };
-  const publicar = async () => {
-    if (!actual) return;
-    setConfirmar(false);
-    await repo.responderPregunta(actual.repoId, texto).catch(() => undefined);
-    setPendientes((ps) => ps.filter((p) => p.id !== actual.id));
-    setRespondidas((rs) => [{ ...actual, respuesta: texto, cuandoRespuesta: "30/11/2026 09:41" }, ...rs.filter((r) => r.id !== actual.id)]);
-    setPublicadas((n) => n + 1);
-    cerrarRespuesta();
-    toast.mostrar("Publicamos tu respuesta.");
-  };
-
-  const tarjeta = (p: PreguntaF7, resaltada = false) => (
-    <View key={p.id} style={[estilos.tarjeta, resaltada && { borderColor: color.tinta }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-        <Texto nivel="pie" style={{ fontWeight: "600", flex: 1 }}>
-          {p.alias}
-        </Texto>
-        <Texto nivel="pie" mono tono="secundario">
-          {p.cuando}
-        </Texto>
-        {!resaltada ? <BotonIcono icono="mas-opciones" etiqueta={`Opciones de la pregunta de ${p.alias}`} onPress={() => setOpciones(p)} /> : null}
-      </View>
-      <Texto>{p.texto}</Texto>
-      {!resaltada ? (
-        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center", flexWrap: "wrap" }}>
-          <Boton texto="Responder" variante="secundario" onPress={() => empezar(p, false)} />
-          <Boton texto="Sugerir respuesta" variante="texto" icono="asistente" onPress={() => empezar(p, true)} />
-        </View>
-      ) : null}
-    </View>
+  const dialogoOcultar = (
+    <Dialogo
+      visible={Boolean(ocultar)}
+      titulo="¿Ocultar esta pregunta?"
+      texto="Deja de verse en la ficha. Queda registrado que la ocultaste y Clover puede revisarlo."
+      confirmar={{
+        texto: "Ocultar",
+        peligro: true,
+        onPress: () => {
+          if (ocultar) quitar(ocultar);
+          setOcultar(null);
+          setActiva(null);
+          mostrar("Ocultaste la pregunta.");
+        },
+      }}
+      cancelar={{ texto: "Cancelar", onPress: () => setOcultar(null) }}
+    />
   );
 
-  const encima = actual ? (
-    <>
-      {promesa ? (
-        <View style={{ paddingHorizontal: margen }}>
-          <BurbujaAsistente>
-            <Texto>“{promesa.charAt(0).toUpperCase() + promesa.slice(1)}” es una promesa. Te sugiero explicar cómo se elige al ganador.</Texto>
-            <View style={{ flexDirection: "row", gap: espacio[2] }}>
-              <Boton texto="Usar sugerencia" variante="secundario" onPress={() => setHojaCambio(true)} />
-              <Boton texto="Ignorar" variante="texto" onPress={() => setIgnorada(true)} />
-            </View>
-          </BurbujaAsistente>
-        </View>
-      ) : null}
-      <Texto nivel="pie" tono="secundario" numberOfLines={1} style={{ paddingHorizontal: margen }}>
-        Respuesta pública a {actual.alias}
-      </Texto>
-      {deSugerencia && texto ? <LineaSugerido onQuitar={() => (setTexto(""), setDeSugerencia(false))} /> : null}
-    </>
-  ) : null;
+  if (activa && !cargando) {
+    return (
+      <>
+        <Responder
+          key={activa.id}
+          pregunta={activa}
+          variante={variante}
+          onCerrar={() => setActiva(null)}
+          onOcultar={() => setOcultar(activa)}
+          onReportar={reportar}
+          avisoFuera={<AvisoAbajo aviso={aviso} onCerrar={cerrar} />}
+          onPublicar={async (texto) => {
+            await repo.responderPregunta(activa.repoId, texto);
+            const editada = !pendientes.some((p) => p.id === activa.id);
+            setPendientes((ps) => ps.filter((p) => p.id !== activa.id));
+            setRespondidas((rs) => [{ ...activa, respuesta: texto, cuandoRespuesta: api ? "Hoy" : "Hoy, 09:43" }, ...rs.filter((r) => r.id !== activa.id)]);
+            if (!editada) setPublicadas((n) => n + 1);
+            setActiva(null);
+            setPestana("respondidas");
+            mostrar("Tu respuesta ya está en la ficha.");
+          }}
+        />
+        {dialogoOcultar}
+      </>
+    );
+  }
+
+  const deOpciones = (accion: (p: Respondida) => void) => () => {
+    const p = opciones;
+    setOpciones(null);
+    if (p) accion(p);
+  };
 
   return (
-    <Pantalla fija cabecera={{ titulo: "Preguntas", atras: actual ? cerrarRespuesta : true }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: margen, gap: espacio[4] }} keyboardShouldPersistTaps="handled">
-        {actual ? (
-          <>
-            {tarjeta(actual, true)}
-            {sugerencia === "cargando" ? (
-              <BurbujaAsistente pie="Estoy escribiendo una propuesta…">
-                <LineasEsqueleto lineas={3} />
-              </BurbujaAsistente>
-            ) : null}
-            {sugerencia === "lista" ? (
-              <BurbujaAsistente ancha pie="Revísala antes de publicar. Puede equivocarse.">
-                <Texto>Te propongo esta respuesta con las reglas de tu rifa:</Texto>
-                <ChipSugerido bloque texto={actual.sugerencia} onPress={() => (setTexto(actual.sugerencia), setDeSugerencia(true), setSugerencia("no"))} />
-              </BurbujaAsistente>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Segmentado<Pestana>
-              etiqueta="Preguntas"
-              opciones={[
-                { valor: "pendientes", texto: `Pendientes ${pendientes.length}` },
-                { valor: "respondidas", texto: `Respondidas ${RESPONDIDAS_TOTAL + publicadas}` },
-              ]}
-              valor={pestana}
-              onCambiar={setPestana}
-            />
-            <Pressable onPress={() => setHojaRifa(true)} accessibilityRole="button" accessibilityLabel={`Rifa: ${tituloRifa}. Cambiar`} style={estilos.chipRifa}>
-              <Texto nivel="pie">{tituloRifa}</Texto>
-              <Icono nombre="abajo" tamano={16} />
-            </Pressable>
-            <BloqueGris texto="Las preguntas y tus respuestas son públicas: las ve cualquiera en la ficha de la rifa." />
-            {cargando ? (
-              [0, 1, 2].map((i) => <Esqueleto key={i} alto={140} />)
-            ) : pestana === "pendientes" ? (
-              pendientes.length === 0 ? (
-                <Vacio icono="preguntar" titulo="No tienes preguntas pendientes" texto="Las preguntas nuevas de tus rifas aparecen aquí." />
-              ) : (
-                pendientes.map((p) => tarjeta(p))
-              )
-            ) : (
-              respondidas.map((p) => (
-                <View key={p.id} style={estilos.tarjeta}>
-                  <View style={{ flexDirection: "row", gap: espacio[2] }}>
-                    <Texto nivel="pie" style={{ fontWeight: "600", flex: 1 }}>
-                      {p.alias}
-                    </Texto>
-                    <Texto nivel="pie" mono tono="secundario">
-                      {p.cuando}
-                    </Texto>
-                  </View>
-                  <Texto>{p.texto}</Texto>
-                  <View style={estilos.respuesta}>
-                    <Texto>{p.respuesta}</Texto>
-                    {p.cuandoRespuesta ? (
-                      <Texto nivel="pie" mono tono="secundario">
-                        Respondida por ti · {p.cuandoRespuesta}
-                      </Texto>
-                    ) : null}
-                  </View>
-                  <View style={{ flexDirection: "row", gap: espacio[4] }}>
-                    <Enlace texto="Editar" onPress={() => (setPendientes((ps) => [p, ...ps.filter((x) => x.id !== p.id)]), setActiva(p.id), setTexto(p.respuesta ?? ""))} pequeno />
-                    <Enlace texto="Ver en la ficha" onPress={() => router.push({ pathname: "/rifa/[id]/panel", params: { id: "RF-00142" } })} pequeno />
-                  </View>
-                </View>
-              ))
-            )}
-          </>
-        )}
-      </ScrollView>
-
-      {actual ? (
-        <View>
-          <Compositor
-            valor={texto}
-            onCambiar={(v) => (setTexto(v), setIgnorada(false), !v && setDeSugerencia(false))}
-            onEnviar={() => {
-              setIntento(true);
-              if (texto.trim() && !errorRespuesta) setConfirmar(true);
-            }}
-            placeholder="Escribe tu respuesta"
-            textoBoton="Responder"
-            max={MAX_NOVEDAD}
-            bloqueado={Boolean(errorRespuesta)}
-            error={errorRespuesta}
-            encima={encima}
-            autoFocus={variante === ""}
-          />
-          <Texto nivel="pie" tono="secundario" style={{ paddingHorizontal: margen, paddingBottom: espacio[2] + zona.bottom, backgroundColor: color.papel }}>
-            Se publica en la ficha de la rifa con tu nombre.
-          </Texto>
-        </View>
-      ) : null}
-
-      <AvisoBreve texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} onCerrar={toast.cerrar} abajo={espacio[4] + zona.bottom} />
-
-      <Hoja
-        visible={confirmar}
-        onCerrar={() => setConfirmar(false)}
-        titulo="¿Publicar tu respuesta?"
-        accion={
-          <>
-            <Boton texto="Publicar" onPress={() => void publicar()} bloque />
-            <Boton texto="Seguir editando" variante="secundario" onPress={() => setConfirmar(false)} bloque />
-          </>
-        }
-      >
-        <Texto>
-          Se verá en la ficha de {tituloRifa} y le avisamos a {actual?.alias}.
-        </Texto>
-      </Hoja>
-
-      <HojaAntesDespues
-        visible={hojaCambio}
-        titulo="¿Cambiar tu respuesta?"
-        antes={texto}
-        despues={PREGUNTAS_F7[3]?.sugerencia ?? ""}
-        onConfirmar={() => (setTexto(PREGUNTAS_F7[3]?.sugerencia ?? ""), setDeSugerencia(true), setHojaCambio(false), setIgnorada(true))}
-        onCancelar={() => setHojaCambio(false)}
+    <Pantalla contenidoStyle={{ gap: espacio[4] }} encima={<AvisoAbajo aviso={aviso} onCerrar={cerrar} />}>
+      <TituloGrande>Preguntas</TituloGrande>
+      <Segmentado<Pestana>
+        etiqueta="Preguntas"
+        opciones={[
+          { valor: "pendientes", texto: `Pendientes ${deEsta ? deRifa(pendientes).length : 0}` },
+          { valor: "respondidas", texto: `Respondidas ${totalRespondidas}` },
+        ]}
+        valor={pestana}
+        onCambiar={setPestana}
       />
-
-      <Hoja visible={Boolean(opciones)} onCerrar={() => setOpciones(null)} accion={<Boton texto="Cancelar" variante="secundario" onPress={() => setOpciones(null)} bloque />}>
-        <FilaAccion icono="ojo-tachado" texto="Ocultar pregunta" onPress={() => (setOcultar(opciones), setOpciones(null))} />
-        <FilaAccion icono="reportar" texto="Reportar" onPress={() => (setOpciones(null), toast.mostrar("Recibimos tu reporte. El equipo de Clover lo revisa."))} />
-      </Hoja>
-      <Hoja
-        visible={Boolean(ocultar)}
-        onCerrar={() => setOcultar(null)}
-        titulo="¿Ocultar esta pregunta?"
-        accion={
-          <>
-            <Boton
-              texto="Ocultar"
-              onPress={() => {
-                setPendientes((ps) => ps.filter((p) => p.id !== ocultar?.id));
-                setOcultar(null);
-                toast.mostrar("Ocultamos la pregunta.");
-              }}
-              bloque
-            />
-            <Boton texto="Cancelar" variante="secundario" onPress={() => setOcultar(null)} bloque />
-          </>
-        }
-      >
-        <Texto>Deja de verse en la ficha. Úsalo solo si es ofensiva o no tiene que ver con la rifa. Queda registrado.</Texto>
-      </Hoja>
-      <Hoja visible={hojaRifa} onCerrar={() => setHojaRifa(false)} titulo="Elige la rifa" accion={<Boton texto="Listo" onPress={() => setHojaRifa(false)} bloque />}>
-        <Texto>{tituloRifa}</Texto>
-        <Texto nivel="pie" tono="secundario">
-          Solo aparecen tus rifas con preguntas.
+      <Tarjeta onPress={() => setHojaRifa(true)} etiqueta={`Rifa: ${rifa?.titulo ?? "todas"}. Cambiar`} style={{ flexDirection: "row", alignItems: "center", padding: 8, paddingRight: 14 }}>
+        {rifa ? <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={36} /> : <MiniaturaPremio lado={36} />}
+        <Texto nivel="cuerpoFuerte" numberOfLines={1} style={{ flex: 1, fontSize: 15, lineHeight: 20 }}>
+          {rifa?.titulo ?? "Todas tus rifas"}
         </Texto>
+        <Icono nombre="abajo" tamano={20} color={claro.textoTerciario} />
+      </Tarjeta>
+      <Texto nivel="pie" tono="secundario">
+        Las ve cualquiera en la ficha de la rifa, con tu respuesta.
+      </Texto>
+
+      {cargando ? (
+        <View accessibilityLabel="Cargando las preguntas" accessibilityRole="progressbar">
+          <Lista>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={{ gap: 10, paddingVertical: 16 }}>
+                <Esqueleto ancho="35%" alto={12} />
+                <Esqueleto ancho="80%" alto={18} />
+              </View>
+            ))}
+          </Lista>
+        </View>
+      ) : lista.length ? (
+        <Lista>
+          {lista.map((p) => (
+            <FilaPregunta
+              key={p.id}
+              pregunta={p}
+              respuesta={pestana === "respondidas" ? p.respuesta : undefined}
+              onPress={() => (pestana === "respondidas" ? setOpciones(p) : setActiva(p))}
+            />
+          ))}
+        </Lista>
+      ) : pestana === "pendientes" ? (
+        <View style={{ paddingTop: 56, gap: espacio[4] }}>
+          <View style={[esquina.bloque, { width: 72, height: 72, alignItems: "center", justifyContent: "center", backgroundColor: color.protagonista }]}>
+            <Icono nombre="check" tamano={32} color={color.sobreProtagonista} />
+          </View>
+          <View style={{ gap: espacio[2] }}>
+            <Texto nivel="h1">{deEsta ? "Respondiste todo" : "Sin preguntas"}</Texto>
+            <Texto tono="secundario">Cuando alguien pregunte algo nuevo, te avisamos.</Texto>
+          </View>
+          {deEsta ? <Boton bloque variante="secundario" texto="Ver las respondidas" onPress={() => setPestana("respondidas")} /> : null}
+        </View>
+      ) : (
+        <Texto tono="secundario">Todavía no has respondido preguntas de esta rifa.</Texto>
+      )}
+
+      <Hoja visible={Boolean(opciones)} onCerrar={() => setOpciones(null)} titulo="Esta pregunta">
+        <Lista suelta>
+          <Fila icono="editar" titulo="Editar la respuesta" onPress={deOpciones(setActiva)} />
+          <Fila icono="ojo" titulo="Ver en la ficha" onPress={deOpciones(verFicha)} />
+          {/* Ocultar y reportar una pregunta todavía no salen del equipo: con la API no se ofrecen. */}
+          {api ? null : <Fila icono="ojo-tachado" titulo="Ocultar la pregunta" detalle="Queda registrado" onPress={deOpciones(setOcultar)} />}
+          {api ? null : <Fila icono="reportar" titulo="Reportar" onPress={deOpciones(reportar)} />}
+        </Lista>
       </Hoja>
+      {dialogoOcultar}
+      <HojaRifa visible={hojaRifa} rifas={rifas} elegida={rifaId} pendientes={(id) => (api ? pendientes.filter((p) => p.rifaId === id).length : id === RIFA ? pendientes.length : 0)} total={api ? pendientes.length + respondidas.length : RESPONDIDAS_TOTAL + PREGUNTAS_F7.length} onElegir={setRifaId} onCerrar={() => setHojaRifa(false)} />
     </Pantalla>
   );
 }
 
-const estilos = StyleSheet.create({
-  tarjeta: { ...esquina.m, borderWidth: 1, borderColor: claro.linea, padding: espacio[4], gap: espacio[2] },
-  chipRifa: { flexDirection: "row", alignItems: "center", gap: espacio[1], alignSelf: "flex-start", minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: claro.lineaControl, paddingHorizontal: espacio[4] },
-  respuesta: { ...esquina.s, backgroundColor: claro.superficie, padding: espacio[3], gap: espacio[1] },
-});
+function HojaRifa({ visible, rifas, elegida, pendientes, total, onElegir, onCerrar }: { visible: boolean; rifas: Rifa[]; elegida: string | null; pendientes: (id: string) => number; total: number; onElegir: (id: string | null) => void; onCerrar: () => void }) {
+  return (
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="¿De qué rifa?" accion={<Boton bloque texto="Listo" onPress={onCerrar} />}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Rifa">
+        <Lista suelta>
+          <FilaRadio marcada={elegida === null} titulo="Todas" detalle={`${total} preguntas`} onPress={() => onElegir(null)} />
+          {rifas.map((r) => (
+            <FilaRadio
+              key={r.id}
+              marcada={elegida === r.id}
+              titulo={r.titulo}
+              detalle={`${r.autorizacion ? "5 garantías" : "Verificada por Clover"} · ${pendientes(r.id) ? `${pendientes(r.id)} pendientes` : "Sin pendientes"}`}
+              onPress={() => onElegir(r.id)}
+            />
+          ))}
+        </Lista>
+      </View>
+    </Hoja>
+  );
+}
+
+/** «karen.h · Hoy, 08:14», la pregunta y, si ya la tiene, su respuesta. */
+function FilaPregunta({ pregunta, respuesta, onPress }: { pregunta: Respondida; respuesta?: string; onPress: () => void }) {
+  const fecha = pregunta.cuandoRespuesta ?? cuando(pregunta.cuando);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${pregunta.alias}, ${fecha}: ${pregunta.texto}${respuesta ? ` Tu respuesta: ${respuesta}` : ""}`}
+      accessibilityHint={respuesta ? "Abre las opciones" : "Abre para responder"}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 }, pressed ? { opacity: 0.6 } : null]}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Texto nivel="datoPie" tono="secundario">
+          {pregunta.alias} · {fecha}
+        </Texto>
+        <Texto style={[estiloFamilia(700), { fontSize: 17, lineHeight: 23 }]}>{pregunta.texto}</Texto>
+        {respuesta ? <Texto style={[estiloFamilia(500), { fontSize: 15, lineHeight: 21, marginTop: 2 }]}>{respuesta}</Texto> : null}
+      </View>
+      <Icono nombre="adelante" tamano={20} color={claro.textoTerciario} />
+    </Pressable>
+  );
+}
+
+function Responder({
+  pregunta,
+  variante,
+  onCerrar,
+  onOcultar,
+  onReportar,
+  onPublicar,
+  avisoFuera,
+}: {
+  pregunta: PreguntaF7;
+  variante: string;
+  onCerrar: () => void;
+  onOcultar: () => void;
+  onReportar: () => void;
+  onPublicar: (texto: string) => Promise<void>;
+  avisoFuera: ReactNode;
+}) {
+  const propuesta = pregunta.sugerencia;
+  /** El servidor no propone respuestas a preguntas: sin propuesta no hay tarjeta del asistente. */
+  const sinPropuesta = !propuesta;
+  const yaDecia = pregunta.respuesta ?? "";
+  const conPropuesta = variante === "sugerencia" || variante === "confirmar";
+  const [texto, setTexto] = useState(yaDecia || (conPropuesta ? propuesta : variante === "promesa" ? PROMESA : variante === "telefono" ? "Llámanos al 300 000 0000 y te explicamos." : ""));
+  const [deSugerencia, setDeSugerencia] = useState(conPropuesta);
+  const [cargando, setCargando] = useState(variante === "sugerencia-cargando" || !DE_RESPONDER.includes(variante));
+  const [borrada, setBorrada] = useState(variante === "vacia");
+  const [ignorada, setIgnorada] = useState(false);
+  const [confirmar, setConfirmar] = useState(variante === "confirmar");
+  const [opciones, setOpciones] = useState(false);
+  const { aviso, mostrar, cerrar } = useAviso();
+
+  useEffect(() => {
+    if (!cargando || variante === "sugerencia-cargando") return;
+    const t = setTimeout(() => setCargando(false), 1200);
+    return () => clearTimeout(t);
+  }, [cargando, variante]);
+
+  const contacto = errorContacto(texto, {
+    telefono: "Quita el teléfono. Tus compradores te escriben por Clover.",
+    "enlace-pago": "Quita el enlace. Los boletos solo se pagan dentro de Clover.",
+  });
+  const vacia = !texto.trim();
+  const error = contacto ?? (borrada && vacia ? "Escribe tu respuesta." : null);
+  const promesa = ignorada || contacto || sinPropuesta ? null : promesaEn(texto);
+  const usar = () => {
+    setTexto(propuesta);
+    setDeSugerencia(true);
+    setIgnorada(false);
+    setBorrada(false);
+  };
+
+  return (
+    <Pantalla
+      cabecera={{ titulo: "Responder", cerrar: onCerrar, acciones: sinPropuesta ? undefined : <BotonIcono relleno icono="mas-opciones" etiqueta="Opciones de la pregunta" onPress={() => setOpciones(true)} /> }}
+      contenidoStyle={{ gap: espacio[4] }}
+      accion={
+        <>
+          <Texto nivel="datoPie" tono="secundario" centrado>
+            Se publica en la ficha de la rifa con tu nombre.
+          </Texto>
+          <Boton
+            bloque
+            variante="compra"
+            texto="Publicar respuesta"
+            deshabilitado={Boolean(contacto) || vacia}
+            onPress={() => setConfirmar(true)}
+          />
+        </>
+      }
+      encima={
+        <>
+          {avisoFuera}
+          <AvisoAbajo aviso={aviso} onCerrar={cerrar} />
+        </>
+      }
+    >
+      <View style={{ gap: 6 }}>
+        <Texto nivel="datoPie" tono="secundario">
+          {pregunta.alias} · {cuando(pregunta.cuando)}
+        </Texto>
+        <Texto nivel="h1" style={{ fontSize: 28, lineHeight: 33 }}>
+          {pregunta.texto}
+        </Texto>
+      </View>
+      <Campo etiqueta="Tu respuesta" ayuda={`${texto.length} de ${MAX_NOVEDAD}`} error={error ?? undefined}>
+        <AreaTexto
+          valor={texto}
+          onChangeText={(v) => {
+            setTexto(v);
+            setIgnorada(false);
+            // Si se borró todo, el campo pide la respuesta.
+            setBorrada(!v.trim());
+            if (!v) setDeSugerencia(false);
+          }}
+          filas={5}
+          maxLength={MAX_NOVEDAD}
+          marcador="Escribe tu respuesta"
+        />
+      </Campo>
+      {promesa ? (
+        <TarjetaAsistente>
+          <Texto style={estiloFamilia(500)}>«{mayuscula(promesa)}» es una promesa y nadie puede asegurarla. Prueba con esto:</Texto>
+          <Texto style={estiloFamilia(700)}>«{propuesta}»</Texto>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+            <Boton compacto texto="Usar este texto" onPress={usar} />
+            <Boton compacto variante="secundario" texto="Dejar el mío" onPress={() => setIgnorada(true)} />
+          </View>
+        </TarjetaAsistente>
+      ) : deSugerencia && !vacia ? (
+        <LineaSugerido
+          para="publicar"
+          onQuitar={() => {
+            setTexto(yaDecia);
+            setDeSugerencia(false);
+          }}
+        />
+      ) : sinPropuesta ? null : vacia && cargando ? (
+        <Tarjeta style={{ padding: 18 }}>
+          <FirmaAsistente tamano={26} texto="Escribiendo una propuesta…" />
+          <View style={{ gap: 10 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Esqueleto alto={14} />
+            <Esqueleto alto={14} ancho="92%" />
+            <Esqueleto alto={14} ancho="60%" />
+          </View>
+        </Tarjeta>
+      ) : vacia ? (
+        <TarjetaAsistente titulo="Propuesta del asistente · Inteligencia artificial">
+          <Texto style={estiloFamilia(500)}>{propuesta}</Texto>
+          <Texto nivel="pie" tono="secundario">
+            Revísala antes de publicar. Puede equivocarse.
+          </Texto>
+          <Boton compacto texto="Usar esta respuesta" onPress={usar} style={{ alignSelf: "flex-start" }} />
+        </TarjetaAsistente>
+      ) : null}
+
+      <DialogoPublicar
+        visible={confirmar}
+        titulo="¿Publicar tu respuesta?"
+        texto="La ve cualquiera en la ficha de la rifa. Puedes editarla después."
+        onCerrar={() => setConfirmar(false)}
+        onPublicar={() => {
+          setConfirmar(false);
+          onPublicar(texto.trim()).catch(() => mostrar("No pudimos publicar. Tu texto sigue aquí.", { icono: "alerta" }));
+        }}
+      />
+      <Hoja visible={opciones} onCerrar={() => setOpciones(false)} titulo="Esta pregunta">
+        <Lista suelta>
+          <Fila
+            icono="ojo-tachado"
+            titulo="Ocultar la pregunta"
+            detalle="Queda registrado"
+            onPress={() => {
+              setOpciones(false);
+              onOcultar();
+            }}
+          />
+          <Fila
+            icono="reportar"
+            titulo="Reportar"
+            onPress={() => {
+              setOpciones(false);
+              onReportar();
+            }}
+          />
+        </Lista>
+      </Hoja>
+    </Pantalla>
+  );
+}

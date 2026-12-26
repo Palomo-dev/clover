@@ -1,101 +1,110 @@
 "use client";
 /**
- * Formularios de TA1 y TA2 en la página (no en diálogo): armar, aprobar el armado, firmar
- * el acta, el procedimiento de falla y la prueba del canal alterno. Ninguno pide, repite
- * ni elige un número.
+ * Formularios de la cabina y la transmisión en la página (no en diálogo): armar, aprobar el
+ * armado, firmar el acta, el procedimiento de falla y la prueba del canal alterno. Ninguno
+ * pide, repite ni elige un número.
  */
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useId, useState, type FormEvent } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
+import { Icono } from "@/locales/Icono";
+import { conservar } from "@/locales/envio";
 
 const INICIAL: EstadoAccion = {};
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
 
-/** Formulario con un botón; `children` son los campos. Muestra el error del servidor. */
+const Ocultos = ({ ocultos }: { ocultos: Record<string, string> }) => (
+  <>
+    {Object.entries(ocultos).map(([k, v]) => (
+      <input key={k} type="hidden" name={k} value={v} />
+    ))}
+  </>
+);
+
+const ErrorForma = ({ texto }: { texto: string | undefined }) =>
+  texto ? (
+    <p className="cl-campo__error" role="alert">
+      {texto}
+    </p>
+  ) : null;
+
+/** Formulario con un botón Trébol y, si la pide, una casilla que hay que marcar. Muestra el error del servidor. */
 export function FormularioAccion({
   accion,
   ocultos,
   textoBoton,
-  secundario = false,
-  children,
+  casilla,
   etiqueta,
 }: {
   accion: Accion;
   ocultos: Record<string, string>;
   textoBoton: string;
-  secundario?: boolean;
-  children?: ReactNode;
+  casilla?: { nombre: string; texto: string; falta: string };
   etiqueta: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, INICIAL);
+  const [falta, setFalta] = useState(false);
+  const id = useId();
+  function revisar(e: FormEvent<HTMLFormElement>) {
+    const marcada = !casilla || new FormData(e.currentTarget).has(casilla.nombre);
+    setFalta(!marcada);
+    if (marcada) conservar(enviar)(e);
+    else e.preventDefault();
+  }
+  const error = falta ? casilla?.falta : estado.ok === false ? estado.mensaje : undefined;
   return (
-    <form action={enviar} className="cl-pila" style={{ gap: 12 }} aria-label={etiqueta} noValidate>
-      {Object.entries(ocultos).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
-      {children}
-      {estado.ok === false && (
-        <p className="px-error-negativo" role="alert">
-          {estado.mensaje}
-        </p>
+    <form action={enviar} onSubmit={revisar} className="pn-forma" aria-label={etiqueta} noValidate>
+      <Ocultos ocultos={ocultos} />
+      {casilla && (
+        <label className="cl-casilla" htmlFor={id}>
+          <input id={id} type="checkbox" name={casilla.nombre} aria-invalid={falta || undefined} onChange={() => setFalta(false)} />
+          <span className="cl-casilla__texto">{casilla.texto}</span>
+        </label>
       )}
-      <button type="submit" className={`cl-btn cl-btn--bloque${secundario ? " cl-btn--secundario" : ""}`} disabled={enviando}>
+      <ErrorForma texto={error} />
+      <button type="submit" className="cl-btn cl-btn--compra" disabled={enviando}>
         {textoBoton}
       </button>
     </form>
   );
 }
 
-/** TA1e · «Qué hacer · con doble control». Reenviar es pregunta abierta: se ve, pero no se puede elegir. */
-export function FormularioFalla({
-  accion,
-  ocultos,
-  hasta,
-  opciones,
-  firmas,
-}: {
+/** «Qué hacer, con doble control». Reenviar está por definir con la autoridad: se ve, pero no se puede elegir. */
+export function FormularioFalla({ accion, ocultos, hasta, opciones }: {
   accion: Accion;
   ocultos: Record<string, string>;
-  /** «20:30»: hasta cuándo se sigue esperando. */
+  /** «10:50»: hasta cuándo se sigue esperando. */
   hasta: string;
   opciones: OpcionMotivo[];
-  firmas: ReactNode;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, INICIAL);
   const [codigo, setCodigo] = useState(opciones[0]?.codigo ?? "");
+  const [opcion, setOpcion] = useState("seguir_esperando");
+  const caminos = [
+    { valor: "seguir_esperando", titulo: `Seguir esperando hasta las ${hasta}`, detalle: "La solicitud original todavía puede responder." },
+    { valor: "reenviar", titulo: "Reenviar la misma solicitud", detalle: "No disponible: falta que la autoridad diga si se permite el mismo día." },
+    { valor: "suspender_reprogramar", titulo: "Suspender y pedir reprogramación", detalle: "La autoridad pone la nueva fecha." },
+  ];
   return (
-    <form action={enviar} className="cl-pila" style={{ gap: 16 }} aria-label="Qué hacer con la falla" noValidate>
-      {Object.entries(ocultos).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
-      <fieldset className="px-ta-opciones">
-        <legend className="cl-solo-lector">Qué hacer</legend>
-        <label className="cl-casilla">
-          <input type="radio" name="opcion" value="seguir_esperando" defaultChecked />
-          <span className="cl-casilla__texto">
-            <b>Seguir esperando</b> hasta las {hasta}. La solicitud original puede responder todavía.
-          </span>
-        </label>
-        <label className="cl-casilla is-deshabilitada" title="Por definir con Coljuegos">
-          <input type="radio" name="opcion" value="reenviar" disabled aria-describedby="ta-reenviar" />
-          <span className="cl-casilla__texto">
-            <b>Reenviar la misma solicitud</b> (más gas). Se publica que hubo un reenvío.{" "}
-            <span id="ta-reenviar" className="cl-pie cl-texto-2">
-              Por definir con Coljuegos: no se puede elegir.
+    <form action={enviar} onSubmit={conservar(enviar)} className="pn-forma" aria-label="Qué hacer con la falla" noValidate>
+      <Ocultos ocultos={ocultos} />
+      <fieldset className="pn-caminos">
+        <legend className="cl-oculto">Qué hacer</legend>
+        {caminos.map((c) => (
+          <label key={c.valor}>
+            <input type="radio" name="opcion" value={c.valor} checked={opcion === c.valor} disabled={c.valor === "reenviar"} onChange={() => setOpcion(c.valor)} />
+            <span>
+              <b>{c.titulo}</b>
+              <small>{c.detalle}</small>
             </span>
-          </span>
-        </label>
-        <label className="cl-casilla">
-          <input type="radio" name="opcion" value="suspender_reprogramar" />
-          <span className="cl-casilla__texto">
-            <b>Suspender y pedir reprogramación</b> a la autoridad.
-          </span>
-        </label>
+            {c.valor === "reenviar" && <Icono nombre="candado" tam={16} />}
+          </label>
+        ))}
       </fieldset>
       <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="ta-motivo-codigo">
-          Motivo (queda en el acta)
+        <label className="cl-oculto" htmlFor="ta-motivo-codigo">
+          Motivo
         </label>
         <span className="cl-entrada">
           <select id="ta-motivo-codigo" name="motivo_codigo" value={codigo} onChange={(e) => setCodigo(e.target.value)}>
@@ -105,69 +114,106 @@ export function FormularioFalla({
               </option>
             ))}
           </select>
+          <Icono nombre="abajo" tam={16} />
         </span>
       </div>
       <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="ta-motivo-detalle">
-          Detalle del motivo
+        <label className="cl-oculto" htmlFor="ta-motivo-detalle">
+          Explica el motivo
         </label>
         <span className="cl-entrada">
-          <input id="ta-motivo-detalle" name="motivo_detalle" defaultValue="" placeholder="Sin respuesta en 10 min; red congestionada" />
+          <input id="ta-motivo-detalle" name="motivo_detalle" defaultValue="" placeholder="Explica el motivo: queda en el acta" />
         </span>
       </div>
-      {firmas}
-      {estado.ok === false && (
-        <p className="px-error-negativo" role="alert">
-          {estado.mensaje}
-        </p>
-      )}
-      <button type="submit" className="cl-btn cl-btn--bloque" disabled={enviando}>
+      <ErrorForma texto={estado.ok === false ? estado.mensaje : undefined} />
+      <button type="submit" className="cl-btn cl-btn--compra" disabled={enviando}>
         Proponer y pedir la segunda firma
       </button>
     </form>
   );
 }
 
-/** TA2c · lista de la prueba del canal alterno. */
-export function FormularioPrueba({
-  accion,
-  ocultos,
-  lista,
-  notas,
-}: {
+/** Lista de la prueba del canal alterno y sus notas: dos piezas de un mismo formulario. */
+export function FormularioPrueba({ accion, ocultos, lista, notas }: {
   accion: Accion;
   ocultos: Record<string, string>;
   lista: { codigo: string; texto: string; ok: boolean }[];
   notas?: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, INICIAL);
+  const [ok, setOk] = useState(() => new Set(lista.filter((i) => i.ok).map((i) => i.codigo)));
   return (
-    <form action={enviar} className="cl-pila" style={{ gap: 16 }} aria-label="Lista de la prueba" noValidate>
-      {Object.entries(ocultos).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
-      {lista.map((i) => (
-        <label key={i.codigo} className="cl-casilla">
-          <input type="checkbox" name="ok" value={i.codigo} defaultChecked={i.ok} />
-          <span className="cl-casilla__texto">{i.texto}</span>
-        </label>
-      ))}
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="ta-notas">
-          Notas
-        </label>
-        <span className="cl-entrada">
-          <input id="ta-notas" name="notas" defaultValue={notas ?? ""} placeholder="Todo en orden salvo el gráfico; repetir a las 16:00" />
-        </span>
-      </div>
-      {estado.ok === false && (
-        <p className="px-error-negativo" role="alert">
-          {estado.mensaje}
-        </p>
-      )}
-      <button type="submit" className="cl-btn cl-btn--bloque" disabled={enviando}>
-        Guardar la prueba
-      </button>
+    <form action={enviar} onSubmit={conservar(enviar)} className="pn-escena__pila" aria-label="Lista de la prueba" noValidate>
+      <Ocultos ocultos={ocultos} />
+      <section className="pn-pieza" aria-label="Lista de la prueba">
+        <div className="pn-pieza__cabeza">
+          <h2>Lista de la prueba</h2>
+          <span className="pn-tenue" aria-live="polite">
+            {ok.size} de {lista.length}
+          </span>
+        </div>
+        <div className="pn-lista-prueba">
+          {lista.map((i) => (
+            <label key={i.codigo} className="cl-casilla">
+              <input
+                type="checkbox"
+                name="ok"
+                value={i.codigo}
+                checked={ok.has(i.codigo)}
+                onChange={(e) => {
+                  const nueva = new Set(ok);
+                  if (e.target.checked) nueva.add(i.codigo);
+                  else nueva.delete(i.codigo);
+                  setOk(nueva);
+                }}
+              />
+              <span className="cl-casilla__texto">{i.texto}</span>
+            </label>
+          ))}
+        </div>
+      </section>
+      <section className="pn-pieza" aria-label="Notas">
+        <div className="pn-pieza__cabeza">
+          <h2 id="ta-notas-titulo">Notas</h2>
+        </div>
+        <div className="pn-forma">
+          <span className="cl-entrada">
+            <input id="ta-notas" name="notas" aria-labelledby="ta-notas-titulo" defaultValue={notas ?? ""} placeholder="Todo en orden salvo el gráfico; repetir a las 16:00" />
+          </span>
+          <ErrorForma texto={estado.ok === false ? estado.mensaje : undefined} />
+          <button type="submit" className="cl-btn cl-btn--compra" disabled={enviando}>
+            Guardar la prueba
+          </button>
+        </div>
+      </section>
     </form>
+  );
+}
+
+const LARGO_AVISO = 80;
+
+/** Texto del aviso en pantalla, con su cuenta: «47 de 80». */
+export function CampoAviso() {
+  const [texto, setTexto] = useState("");
+  return (
+    <div className="cl-campo">
+      <label className="cl-campo__etiqueta" htmlFor="tx-aviso">
+        Texto del aviso
+      </label>
+      <span className="cl-entrada">
+        <input
+          id="tx-aviso"
+          name="aviso"
+          value={texto}
+          maxLength={LARGO_AVISO}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder="Estamos esperando el número del servicio de azar"
+          aria-describedby="tx-aviso-cuenta"
+        />
+      </span>
+      <p className="cl-campo__ayuda" id="tx-aviso-cuenta">
+        {texto.length} de {LARGO_AVISO}
+      </p>
+    </div>
   );
 }

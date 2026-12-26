@@ -17,18 +17,29 @@ def _al_iniciar() -> None:
     """Suscripciones a eventos, proveedores, propósitos de archivo, acciones de doble aprobación. Idempotente."""
     from app.core import eventos, proveedores
     from app.modulos.archivos import tipos
-    from app.modulos.social_mensajes import canal, decisiones, reportes, sanciones, servicio
+    from app.modulos.social_mensajes import (
+        canal,
+        decisiones,
+        entrada_grupos,
+        reportes,
+        sanciones,
+        servicio,
+        solicitudes,
+    )
 
     fotos = tipos.LimiteArchivo(frozenset({tipos.JPG, tipos.PNG, tipos.WEBP}), 10 * tipos.MB)
     for proposito in PROPOSITOS:
         tipos.registrar_proposito(proposito, fotos)
     proveedores.registrar("sanciones", sanciones.ProveedorSanciones())
     proveedores.registrar("mensajeria", servicio.ProveedorMensajeria())
+    proveedores.registrar("grupos", entrada_grupos.ProveedorGrupos())
     for tipo in ("mensaje", "conversacion", "grupo", "canal"):
         proveedores.registrar_objetivo_reporte(tipo, reportes.ObjetivoConversacion(tipo))
     decisiones.registrar_acciones()
     eventos.suscribir("rifa.estado_cambiado", canal.al_cambiar_estado_rifa)
     eventos.suscribir("sorteo.confirmado", canal.al_confirmar_sorteo)
+    eventos.suscribir("seguimiento.creado", solicitudes.al_seguir)
+    eventos.suscribir("usuario.bloqueado", solicitudes.al_bloquear)
 
 
 def _sembrar_ensayo(db):  # type: ignore[no-untyped-def]
@@ -41,6 +52,7 @@ MODULO = Modulo(
     nombre="social_mensajes",
     descripcion="Social: mensajes, grupos, canal de la rifa, reportes y sanciones",
     routers=[rutas.router, rutas.router_grupos, rutas.router_reportes, rutas_panel.router],
+    permisos={r: ["fotos.decidir"] for r in ("superadministrador", "administrador", "operaciones", "moderacion")},
     motivos=reglas.MOTIVOS,
     parametros=reglas.PARAMETROS,
     sembrar_ensayo=_sembrar_ensayo,
@@ -50,6 +62,7 @@ MODULO = Modulo(
         ("C24", "GET", "/mensajes/contador", "No leídos para la barra de pestañas"),
         ("C25", "POST", "/conversaciones", "Abrir un chat uno a uno (con la rifa a la vista)"),
         ("C25", "GET", "/conversaciones/{ident}", "Encabezado, tarjeta de la rifa y si puedes escribir"),
+        ("R23", "GET", "/conversaciones/{ident}/comprador", "Quien me escribe, visto por el rifador"),
         ("C25", "GET", "/conversaciones/{ident}/mensajes", "Mensajes con cursor"),
         ("C25", "POST", "/conversaciones/{ident}/mensajes", "Enviar (filtro de contacto y pago)"),
         ("C25", "POST", "/mensajes/revision", "Aviso antes de enviar"),
@@ -59,7 +72,20 @@ MODULO = Modulo(
         ("C25", "GET", "/mensajes/eventos", "Tiempo real por SSE"),
         ("C25", "WS", "/mensajes/tiempo-real", "Tiempo real por WebSocket"),
         ("C25", "GET", "/mensajes/adjuntos/{referencia}", "Foto de un mensaje"),
+        ("C24", "GET", "/mensajes/solicitudes", "Solicitudes de mensaje"),
+        ("C24", "POST", "/mensajes/solicitudes/{ident}/aceptacion", "Aceptar la solicitud"),
+        ("C24", "POST", "/mensajes/solicitudes/{ident}/rechazo", "Rechazar la solicitud"),
+        ("C24", "POST", "/mensajes/solicitudes/{ident}/bloqueo", "Rechazar y bloquear"),
         ("R25", "GET", "/grupos", "Mis grupos"),
+        ("C26", "GET", "/grupos/publicos", "Buscar grupos públicos"),
+        ("C22", "GET", "/grupos/para-invitar", "Mis grupos para invitar a alguien"),
+        ("C26", "GET", "/grupos/{ident}/solicitudes", "Quién pide entrar"),
+        ("C26", "POST", "/grupos/{ident}/solicitudes/{persona}/aceptacion", "Aceptar a quien pide entrar"),
+        ("C26", "POST", "/grupos/{ident}/solicitudes/{persona}/rechazo", "No aceptar a quien pide entrar"),
+        ("C26", "DELETE", "/grupos/{ident}/solicitud", "Retirar mi solicitud"),
+        ("C26", "GET", "/grupos/{ident}/invitables", "A quién puedo invitar"),
+        ("C26", "GET", "/grupos/{ident}/foto", "Foto del grupo"),
+        ("R25", "POST", "/grupos/{ident}/cierre", "Cerrar el grupo"),
         ("C27", "POST", "/grupos", "Crear un grupo"),
         ("C26", "GET", "/grupos/{ident}", "Detalle del grupo"),
         ("C26", "PATCH", "/grupos/{ident}", "Editar el grupo"),
@@ -72,6 +98,7 @@ MODULO = Modulo(
         ("C26", "POST", "/grupos/{ident}/union", "Entrar al grupo"),
         ("C26", "POST", "/grupos/{ident}/invitacion/rechazo", "Rechazar la invitación"),
         ("C27", "POST", "/grupos/{ident}/enlace", "Otro enlace"),
+        ("R25", "DELETE", "/grupos/{ident}/enlace", "Revocar el enlace"),
         ("C26", "DELETE", "/grupos/{ident}/miembros/{miembro}", "Quitar del grupo"),
         ("C26", "PATCH", "/grupos/{ident}/miembros/{miembro}", "Nombrar administrador"),
         ("C26", "POST", "/grupos/{ident}/salida", "Salir del grupo"),
@@ -91,6 +118,8 @@ MODULO = Modulo(
         ("A14", "POST", "/admin/reportes/{codigo}/sancion", "Sancionar"),
         ("A14", "POST", "/admin/reportes/{codigo}/descarte", "Descartar"),
         ("A14", "POST", "/admin/reportes/{codigo}/reclamo", "Pasar a Reclamos y fraude"),
+        ("A14", "GET", "/admin/fotos", "Fotos por revisar"),
+        ("A14", "POST", "/admin/fotos/{codigo}/decision", "Publicar o rechazar una foto"),
         ("A15", "GET", "/admin/sanciones", "Cola de sanciones"),
         ("A15", "GET", "/admin/sanciones/{codigo}", "Detalle de sanción o apelación"),
         ("A15", "POST", "/admin/sanciones/{codigo}/levantamiento", "Levantar"),

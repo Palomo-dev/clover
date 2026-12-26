@@ -1,6 +1,6 @@
-"""Generador de números aleatorios simulado (ensayo): determinista y sin red. Todo dice «ENSAYO».
+"""Generador de números aleatorios simulado (ensayo): determinista y sin red. Todo dice «simulado».
 
-El número sale de SHA-256(«clover-ensayo-gna» ‖ semilla ‖ solicitud), y la semilla la fija el sistema antes de armar:
+El número sale de SHA-256(«clover-simulado-gna» ‖ semilla ‖ solicitud), y la semilla la fija el sistema antes de armar:
 huella de la lista de vendidos sellada, rifa e intento. Nadie la elige y la «prueba» se recalcula con `verificar`.
 NO es Chainlink VRF ni lo pretende: el real está declarado en `azar_chainlink.py` (fase 3, sin aprobar).
 
@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from app.core import reloj
+
+DOMINIO, DOMINIO_VIEJO = "clover-simulado-gna", "clover-ensayo-gna"
 
 
 @dataclass
@@ -32,7 +34,7 @@ class Respuesta:
 
 class GeneradorSimulado:
     nombre = "simulado"
-    servicio = "Generador de ensayo (simulado)"
+    servicio = "Generador simulado"
     es_real = False
 
     def __init__(self) -> None:
@@ -51,9 +53,9 @@ class GeneradorSimulado:
     def info(self, ajustes: dict[str, Any]) -> dict[str, Any]:
         return {
             "servicio": self.servicio,
-            "red": "ENSAYO (sin cadena de bloques)",
-            "contrato": "ENSAYO-0x0000000000000000000000000000000000000000",
-            "auditoria": {"firma": "[ensayo: sin auditoría]", "fecha": None, "criticas_o_altas": 0, "valida": True},
+            "red": "Simulada (sin cadena de bloques)",
+            "contrato": "simulado-0x0000000000000000000000000000000000000000",
+            "auditoria": {"firma": "[simulado: sin auditoría]", "fecha": None, "criticas_o_altas": 0, "valida": True},
             "saldo_solicitudes": 99,
             "confirmaciones": 0,
             "explorador": None,
@@ -61,7 +63,7 @@ class GeneradorSimulado:
 
     def solicitar(self, semilla: str, ajustes: dict[str, Any]) -> Solicitud:
         ahora = reloj.ahora()
-        ref = "ensayo-sol-" + hashlib.sha256(f"SOLICITUD|{semilla}".encode()).hexdigest()[:40]
+        ref = "simulado-sol-" + hashlib.sha256(f"SOLICITUD|{semilla}".encode()).hexdigest()[:40]
         if self._silenciar:
             self._silenciar = False
             self._mudas.add(ref)
@@ -81,13 +83,13 @@ class GeneradorSimulado:
             return None
         numero = self._numero(semilla, ref)
         return Respuesta(
-            ref="ensayo-resp-" + hashlib.sha256(f"RESPUESTA|{ref}".encode()).hexdigest()[:40],
+            ref="simulado-resp-" + hashlib.sha256(f"RESPUESTA|{ref}".encode()).hexdigest()[:40],
             recibida_en=base + timedelta(seconds=segundos),
             numero=numero,
             prueba={
-                "tipo": "ENSAYO",
-                "nota": "Prueba simulada de ensayo: no es Chainlink VRF.",
-                "algoritmo": "sha256('clover-ensayo-gna|' + semilla + '|' + solicitud)",
+                "tipo": "SIMULADA",
+                "nota": "Prueba simulada: no es Chainlink VRF.",
+                "algoritmo": f"sha256('{DOMINIO}|' + semilla + '|' + solicitud)",
                 "semilla": semilla,
                 "solicitud": ref,
             },
@@ -95,13 +97,15 @@ class GeneradorSimulado:
 
     def verificar(self, numero: int, prueba: dict[str, Any]) -> bool:
         try:
-            return self._numero(prueba["semilla"], prueba["solicitud"]) == numero
+            # Las pruebas de antes se calcularon con el dominio viejo, que va escrito en su algoritmo.
+            dominio = DOMINIO_VIEJO if DOMINIO_VIEJO in str(prueba.get("algoritmo")) else DOMINIO
+            return self._numero(prueba["semilla"], prueba["solicitud"], dominio) == numero
         except (KeyError, TypeError):
             return False
 
     @staticmethod
-    def _numero(semilla: str, ref: str) -> int:
-        return int.from_bytes(hashlib.sha256(f"clover-ensayo-gna|{semilla}|{ref}".encode()).digest(), "big")
+    def _numero(semilla: str, ref: str, dominio: str = DOMINIO) -> int:
+        return int.from_bytes(hashlib.sha256(f"{dominio}|{semilla}|{ref}".encode()).digest(), "big")
 
     def url_transaccion(self, ref: str | None, ajustes: dict[str, Any]) -> str | None:
         return None

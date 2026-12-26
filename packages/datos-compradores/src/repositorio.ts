@@ -57,7 +57,23 @@ import type {
   Departamento,
   ParametrosCompra,
   FechaISO,
+  ArchivoDescargado,
+  Comunidad,
+  DocumentoDescarga,
+  EntregaRifador,
+  GrupoResumen,
+  MotivoReporte,
+  ObjetoReporte,
+  Persona,
+  MotivoRespaldo,
+  RespaldoPremio,
+  RespaldoPublico,
+  TuLugar,
 } from './tipos';
+import type { MetodosAvisos } from './avisos';
+import type { MetodosGustos } from './gustos';
+import type { MetodosInternacional } from './internacional';
+import type { MetodosRegalos } from './regalos';
 
 export type CodigoError =
   | 'no_encontrado'
@@ -102,6 +118,20 @@ export type CodigoError =
   | 'ventas_suspendidas'
   /** 422 UBICACION_REQUERIDA (A-08, producción): pedir el permiso de ubicación y volver a intentar. */
   | 'ubicacion_requerida'
+  /** 422 COMPRA_MINIMA: la rifa pide más boletos. `detalle.minimo`; el mensaje ya dice cuántos faltan. */
+  | 'compra_minima'
+  /** 403 FUERA_DEL_LUGAR_DE_VENTA: la rifa no se vende donde vive la persona. El mensaje dice dónde se vende. */
+  | 'fuera_de_lugar'
+  /** 422 LUGAR_DESCONOCIDO: la rifa es local y no se sabe dónde está la persona. Activar la ubicación o completar el municipio. */
+  | 'lugar_desconocido'
+  /** 409 del premio y del respaldo: todavía no se puede o ya se hizo. El mensaje dice por qué; `detalle.codigoApi` cuál es. */
+  | 'paso_no_disponible'
+  /** 409 PLAZO_VIGENTE: el rifador todavía está a tiempo. `detalle.detalles.vence`. */
+  | 'plazo_vigente'
+  /** 409 CODIGO_YA_USADO: el código de entrega ya se usó al recibir el premio. */
+  | 'codigo_usado'
+  /** 422 de un formulario corto (los datos de un regalo, un motivo): el mensaje va bajo el campo de `detalle.campo`. */
+  | 'datos_invalidos'
   | 'desconocido';
 
 export class ErrorDatos extends Error {
@@ -137,11 +167,21 @@ export interface FiltroRifas {
   precioMaximo?: number;
   loteria?: Loteria;
   tamano?: TamanoRifa;
+  /** Solo rifas con varios premios. */
+  combos?: boolean;
+  /** Rifas que se venden en un municipio (DANE, 5 cifras) o en un departamento (2 cifras). */
+  municipio?: string;
+  departamento?: string;
+  /** También las que no se venden donde vive la persona (por defecto, la API las deja por fuera). */
+  todas?: boolean;
+  /** Solo rifas que se pueden comprar de a un boleto. */
+  sinMinimo?: boolean;
   /** Fecha de sorteo hasta (ISO). */
   sorteoAntesDe?: string;
   /** Fecha de sorteo desde (ISO): «Más adelante» de C1. */
   sorteoDespuesDe?: string;
-  orden?: 'recomendadas' | 'sorteo_cercano' | 'precio_menor' | 'mas_vendidas' | 'recientes';
+  /** `cercania`: las de su municipio, luego las de su departamento y luego las de todo el país. */
+  orden?: 'recomendadas' | 'sorteo_cercano' | 'precio_menor' | 'mas_vendidas' | 'recientes' | 'cercania';
 }
 
 /** Opciones de `pagar`. */
@@ -185,6 +225,11 @@ export interface OpcionesVerificacion {
 export interface OpcionesMunicipios {
   /** Código DANE del departamento (2 cifras). */
   departamento?: string;
+}
+
+/** De cuál premio de un combo se habla. Sin `premioId`, el último que devolvió `reclamo` para ese boleto. */
+export interface OpcionesPremio {
+  premioId?: Id;
 }
 
 export interface ElementoDescubrir {
@@ -236,11 +281,30 @@ export interface BloqueNumeros {
 /** Máximo de números por llamada a `numeros()`. */
 export const MAXIMO_NUMEROS_POR_CONSULTA = 1000;
 
+/** Lo que acompaña un mensaje; con esto el texto puede ir vacío. */
+export interface OpcionesMensaje {
+  fotos?: (ArchivoSubido | ImagenDocumento)[];
+  /** Comparte una rifa: se ve como tarjeta. */
+  rifaId?: Id;
+}
+
+export interface OpcionesGrupo {
+  descripcion?: string;
+  /** Foto del grupo. En la API pasa por revisión antes de que la vean los demás. */
+  foto?: ImagenDocumento;
+  /** `false`: sin enlace de invitación. Por defecto lo lleva. */
+  enlace?: boolean;
+  /** Sale en la comunidad y cualquiera puede pedir entrar. Necesita `categoria`. */
+  publico?: boolean;
+  /** Código del grupo de categorías («motos»). */
+  categoria?: string;
+}
+
 export interface FiltroPreguntas {
   filtro?: 'recientes' | 'respondidas' | 'sin_responder';
 }
 
-export interface RepositorioCompradores {
+export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional {
   /** Qué implementación es, para mostrar la banda de ensayo o avisos. */
   readonly modo: 'ejemplo' | 'api';
 
@@ -257,7 +321,11 @@ export interface RepositorioCompradores {
   cuenta(): Promise<Cuenta>;
   /** `resultados` y `pasosPremio` siempre quedan activas. */
   guardarNotificaciones(prefs: PreferenciasNotificacion): Promise<void>;
-  abrirReclamo(tema: string, detalle: string, rifaId?: Id): Promise<{ id: Id }>;
+  /**
+   * C16 · Abre un reclamo. `adjuntos`: hasta 3 fotos o PDF (Blob/File en la web, URI o `{uri}` en el móvil, o una
+   * referencia «ARC-…»). En la API se suben antes; si uno falla, el reclamo no se abre y el error llega a la app.
+   */
+  abrirReclamo(tema: string, detalle: string, rifaId?: Id, adjuntos?: (string | ArchivoSubido | ImagenDocumento)[]): Promise<{ id: Id }>;
   /**
    * Cambia alias, nombre, apellido o ciudad (C16). Devuelve la persona actualizada.
    * Nombre y apellido no cambian si ya hay boletos a su nombre (`datos_nominativos`).
@@ -275,6 +343,10 @@ export interface RepositorioCompradores {
   eliminarCuenta(): Promise<void>;
   /** Reclamo de soporte con su detalle y mensajes (C16). */
   reclamoCuenta(id: Id): Promise<ReclamoCuentaDetalle>;
+  /** C16 · Agrega información a un reclamo abierto. Devuelve el reclamo con su conversación al día. */
+  escribirEnReclamo(id: Id, texto: string): Promise<ReclamoCuentaDetalle>;
+  /** C16 · Cierra un reclamo propio. No se puede volver a abrir. */
+  cerrarReclamo(id: Id): Promise<ReclamoCuentaDetalle>;
 
   // Descubrir e intereses (C17, C18)
   descubrir(): Promise<ElementoDescubrir[]>;
@@ -285,6 +357,8 @@ export interface RepositorioCompradores {
   /** Lista única de categorías y sus grupos (los chips de C1 son los grupos). */
   catalogoCategorias(): Promise<CatalogoCategorias>;
   rifas(filtro?: FiltroRifas): Promise<Rifa[]>;
+  /** El lugar con que se arma el catálogo y cuántas rifas quedan por fuera porque no se venden ahí. */
+  lugarCatalogo(filtro?: FiltroRifas): Promise<{ lugar: TuLugar; fuera: number }>;
   rifa(id: Id): Promise<{ rifa: Rifa; rifador: Rifador }>;
   comprobantes(rifaId: Id): Promise<Comprobante[]>;
 
@@ -323,7 +397,8 @@ export interface RepositorioCompradores {
   boleto(id: Id): Promise<BoletoConRifa>;
   lineaTiempo(rifaId: Id): Promise<EventoLinea[]>;
   resultado(rifaId: Id): Promise<ResultadoSorteo>;
-  reclamo(boletoId: Id): Promise<Reclamo>;
+  /** En un combo, `premioId` elige el premio; sin él, el primero que falte por entregar. */
+  reclamo(boletoId: Id, opciones?: OpcionesPremio): Promise<Reclamo>;
   /** Premios del comprador, por reclamar o entregados (C12). */
   premios(): Promise<Reclamo[]>;
   /**
@@ -335,15 +410,38 @@ export interface RepositorioCompradores {
     archivos: { cedula: (string | ImagenDocumento)[]; selfie: string | ImagenDocumento },
     opciones?: OpcionesVerificacion,
   ): Promise<Reclamo>;
-  aceptarEntrega(boletoId: Id, direccion: string): Promise<Reclamo>;
+  aceptarEntrega(boletoId: Id, direccion: string, opciones?: OpcionesPremio): Promise<Reclamo>;
   /** `fecha`: AAAA-MM-DD (o ISO); `franja`: «Entre 09:00 y 12:00» o «09:00-12:00». */
-  proponerEntrega(boletoId: Id, fecha: string, franja: string, comentario?: string): Promise<Reclamo>;
+  proponerEntrega(boletoId: Id, fecha: string, franja: string, comentario?: string, opciones?: OpcionesPremio & { /** Dónde recibirlo, si propone antes que el rifador. */ direccion?: string }): Promise<Reclamo>;
   /**
    * `archivo`: referencia «ARC-…», URI local (móvil), Blob/File (web) o nombre y tamaño. En la API hace falta
    * el contenido: `{ nombre, tamano, contenido }`, el Blob o la URI (propósito `declaracion_jurada`).
    */
-  subirDeclaracion(boletoId: Id, archivo: string | ArchivoSubido | ImagenDocumento): Promise<Reclamo>;
-  confirmarRecibido(boletoId: Id): Promise<Reclamo>;
+  subirDeclaracion(boletoId: Id, archivo: string | ArchivoSubido | ImagenDocumento, opciones?: OpcionesPremio): Promise<Reclamo>;
+  confirmarRecibido(boletoId: Id, opciones?: OpcionesPremio): Promise<Reclamo>;
+  /** Código de entrega nuevo, en `codigoEntrega.codigo` (y por correo); el anterior deja de servir. Uno por boleto, aunque sea combo. */
+  pedirCodigoEntrega(boletoId: Id): Promise<Reclamo>;
+
+  // Respaldo de entrega Clover: si el rifador no entrega, Clover responde
+  /** Revisa un respaldo por su código, sin sesión: «RC-00142», «142». Si no existe, `no_encontrado` con el mensaje. */
+  respaldo(codigo: string): Promise<RespaldoPublico>;
+  /** El respaldo de un premio ganado. En un combo, de uno de los premios. */
+  respaldoPremio(boletoId: Id, opciones?: OpcionesPremio): Promise<RespaldoPremio>;
+  /** Pide que Clover responda. `direccion`: de 8 a 200 letras, solo la ve el equipo que entrega. */
+  pedirRespaldo(boletoId: Id, pedido: { motivo: MotivoRespaldo; direccion: string; detalle?: string }, opciones?: OpcionesPremio): Promise<RespaldoPremio>;
+  /** Acepta el premio equivalente o prefiere esperar el original. */
+  responderRespaldo(boletoId: Id, acepta: boolean, opciones?: OpcionesPremio): Promise<RespaldoPremio>;
+  /** Confirma que recibió lo que Clover le entregó. */
+  confirmarRespaldo(boletoId: Id, opciones?: OpcionesPremio): Promise<RespaldoPremio>;
+
+  // Descargas: comprobantes, boletos, actas y certificados
+  /**
+   * Documentos que se pueden bajar de un boleto (comprobante, prueba del sello, acta y declaración si ganó) o de una
+   * rifa (reglamento, acta del resultado, prueba del sorteo). El repositorio de ejemplo no tiene: lista vacía.
+   */
+  documentos(de: { boletoId: Id } | { rifaId: Id }): Promise<DocumentoDescarga[]>;
+  /** Baja un documento de `documentos` por su `ruta`. */
+  descargar(ruta: string): Promise<ArchivoDescargado>;
 
   // Verificador público (C15), sin sesión
   verificarBoleto(codigo: string): Promise<VerificacionBoleto>;
@@ -352,7 +450,10 @@ export interface RepositorioCompradores {
   rifador(id: Id): Promise<Rifador>;
   rifasDeRifador(id: Id): Promise<{ activas: Rifa[]; pasadas: RifaPasada[] }>;
   videosDeRifador(id: Id): Promise<Video[]>;
-  seguir(rifadorId: Id, seguir: boolean): Promise<void>;
+  /** Premios que ya entregó un rifador, del más nuevo al más viejo. */
+  entregasDeRifador(id: Id): Promise<EntregaRifador[]>;
+  /** Sigue o deja de seguir a un rifador o a un comprador. */
+  seguir(usuarioId: Id, seguir: boolean): Promise<void>;
   preguntas(rifaId: Id, filtro?: FiltroPreguntas): Promise<Pregunta[]>;
   preguntar(rifaId: Id, texto: string): Promise<Pregunta>;
 
@@ -363,14 +464,45 @@ export interface RepositorioCompradores {
   bloquear(id: Id): Promise<void>;
   desbloquear(id: Id): Promise<void>;
 
+  // Comunidad: seguir, amistades y descubrir gente
+  /** A quién sigue una persona (sin id, quien tiene la sesión). Vacío si no lo muestra. */
+  seguidos(id?: Id): Promise<Persona[]>;
+  seguidores(id?: Id): Promise<Persona[]>;
+  /** Personas que se siguen entre sí con quien tiene la sesión. */
+  amigos(): Promise<Persona[]>;
+  comunidad(): Promise<Comunidad>;
+  /** Busca personas y grupos públicos por nombre (desde 3 letras). */
+  buscarEnComunidad(texto: string): Promise<Pick<Comunidad, 'personas' | 'grupos'>>;
+
   // Mensajes (C24 a C29)
   conversaciones(): Promise<Conversacion[]>;
   conversacion(id: Id): Promise<Conversacion>;
   mensajes(conversacionId: Id): Promise<Mensaje[]>;
   /** En ejemplo: eco local, con la regla de ocultar teléfonos y enlaces. */
-  enviarMensaje(conversacionId: Id, texto: string): Promise<Mensaje>;
+  enviarMensaje(conversacionId: Id, texto: string, opciones?: OpcionesMensaje): Promise<Mensaje>;
+  /** Silencia o archiva una conversación. */
+  ajustarConversacion(id: Id, ajustes: { silenciada?: boolean; archivada?: boolean }): Promise<void>;
+  /** Primeros mensajes de personas que no sigues: se aceptan o se rechazan (no se le avisa a quien escribió). */
+  solicitudesMensajes(): Promise<Conversacion[]>;
+  responderSolicitudMensaje(conversacionId: Id, aceptar: boolean): Promise<void>;
+  /** Quien no es miembro ve un grupo público sin la lista de miembros (`estado: 'fuera'`). */
   grupo(id: Id): Promise<Grupo>;
-  crearGrupo(nombre: string, invitados: Id[]): Promise<Grupo>;
+  crearGrupo(nombre: string, invitados: Id[], opciones?: OpcionesGrupo): Promise<Grupo>;
+  /** Lo que se ve al abrir un enlace de invitación, antes de pedir entrar. */
+  grupoPorEnlace(codigo: string): Promise<GrupoResumen>;
+  /** Pide entrar (con o sin enlace) o acepta una invitación. Con enlace también queda como solicitud. */
+  unirseAGrupo(id: Id, enlace?: string): Promise<Grupo>;
+  /** Retira la solicitud para entrar o rechaza la invitación. */
+  retirarseDeGrupo(id: Id): Promise<void>;
+  invitacionesGrupos(): Promise<GrupoResumen[]>;
+  /** Quién pide entrar (administradores). */
+  solicitudesGrupo(id: Id): Promise<Persona[]>;
+  responderSolicitudGrupo(id: Id, personaId: Id, aceptar: boolean): Promise<void>;
+  invitarAGrupo(id: Id, personas: Id[]): Promise<void>;
+  quitarMiembro(id: Id, personaId: Id): Promise<void>;
+  salirDeGrupo(id: Id): Promise<void>;
+  compartirRifaEnGrupo(id: Id, rifaId: Id): Promise<void>;
+  motivosReporte(objeto: ObjetoReporte): Promise<MotivoReporte[]>;
   reportar(reporte: Reporte): Promise<{ id: Id }>;
 
   // Asistente (C30, C31): siempre identificado como inteligencia artificial
@@ -438,6 +570,6 @@ export interface RepositorioCompradores {
   ): () => void;
   /** TC5 · Página pública del sorteo (enlace único de la rifa, sin cuenta): el sorteo con su enlace y la nota del dominio. */
   paginaPublicaSorteo(rifaId: Id, opciones?: OpcionesSorteo): Promise<PaginaPublicaSorteo>;
-  /** TC4a · «Avisarme 15 minutos antes»: activa o quita el recordatorio del sorteo. Pide sesión. */
+  /** TC4a · «Recordarme el sorteo»: activa o quita el aviso. Pide sesión, no boleto. Falla con `paso_no_disponible` si ya no alcanza a salir. */
   recordarSorteo(rifaId: Id, activar: boolean): Promise<RecordatorioSorteo>;
 }

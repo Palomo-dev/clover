@@ -1,5 +1,5 @@
-import { CargandoCola } from "@/locales/operacion/estados";
+import { CargandoCola } from "@/locales/estados";
 
 export default function Cargando() {
-  return <CargandoCola titulo="Sorteos" columnas={["Rifa y sorteo","Estado"]} />;
+  return <CargandoCola titulo="Sorteos" filas={6} />;
 }

@@ -68,7 +68,10 @@ def sembrar_nucleo(db: Session) -> None:
             {"f": dt.date.fromisoformat(fecha), "n": nombre},
         )
     _parametros(db, list(PARAMETROS_BASE))
+    from app.modulos.internacional import servicio as internacional
     from app.modulos.jugadores import municipios
+
+    internacional.sembrar(db)  # países y textos legales
 
     municipios.sembrar(db)  # DIVIPOLA del DANE (catálogo)
 

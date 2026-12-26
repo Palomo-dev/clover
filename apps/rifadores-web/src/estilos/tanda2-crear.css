@@ -1,0 +1,375 @@
+/* Segunda tanda: cuenta con código, respaldo, envío sin pago, compra mínima, dónde se vende, combos y evidencias. */
+
+/* ---- R5 · código de la cuenta */
+.rw-b5-cuenta{margin-bottom:20px}
+.rw-al-debajo + .rw-al-nota{margin-top:20px}
+
+/* ---- Respaldo de entrega (rw-rc) */
+.rw-rc{overflow:hidden;border-radius:var(--cl-esquina-bloque);background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-flotante)}
+.rw-rc :where(h2,p,dl,dd,figure){margin:0}
+.rw-rc__cabeza{padding:28px 32px 30px;background:var(--cl-autoridad);color:var(--cl-sobre-autoridad)}
+.rw-rc__cabeza > div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:28px;margin-bottom:26px}
+.rw-rc__cabeza p{font-size:.9375rem;line-height:1.25rem;font-weight:600;color:var(--cl-energia)}
+.rw-rc__cabeza h2{font-family:var(--cl-familia-marca);font-size:3.75rem;line-height:4rem;letter-spacing:-.05em;font-weight:800;color:inherit}
+.rw-rc__cuerpo{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:32px;padding:24px 32px}
+.rw-rc__cuerpo dl > div{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:47px;padding:8px 0}
+.rw-rc__cuerpo dl > div + div{border-top:1px solid var(--cl-borde)}
+.rw-rc__cuerpo dt{font-size:.9375rem;line-height:1.375rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-rc__cuerpo dd{font-size:.9375rem;line-height:1.375rem;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.rw-rc__cuerpo .is-total dd{font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:800}
+.rw-rc__cuerpo figure{display:grid;justify-items:center;gap:6px;padding-bottom:4px}
+.rw-rc__cuerpo figure > :first-child{width:136px;height:136px}
+.rw-rc__cuerpo figcaption{font-size:.8125rem;line-height:1.125rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-rc__pie{padding:16px 32px 20px;background:var(--cl-superficie);font-size:.875rem;line-height:1.3125rem;font-weight:500}
+.rw-rc__boton button{display:flex;align-items:center;gap:14px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rw-rc__boton button > .cl-icono:last-child{flex:none;color:var(--cl-texto-terciario)}
+.rw-rc__texto{padding:16px 20px;border-radius:20px;background:var(--cl-superficie);color:var(--cl-texto)}
+.rw-rc__texto + .rw-r-filas{margin-top:8px}
+.rw-rc__info{margin:10px 0 0;padding:0}
+.rw-rc__codigo{margin-top:18px}
+.rw-rc__codigo .cl-codigo{max-width:320px}
+.rw-rc__codigo .cl-codigo input{background:var(--cl-superficie)}
+.rw-rc__poliza{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;margin-top:18px}
+.rw-rc__ancho{grid-column:1/-1}
+.rw-rc-pagina{display:grid;grid-template-columns:minmax(0,1fr) 352px;align-items:start;gap:28px}
+.rw-dialogo .rw-al-error{margin-top:14px}
+@media (max-width:1023.98px){
+  .rw-rc-pagina{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:767.98px){
+  .rw-rc__cabeza{padding:20px 20px 22px}
+  .rw-rc__cabeza > div{margin-bottom:18px}
+  .rw-rc__cabeza h2{font-size:2.75rem;line-height:3rem}
+  .rw-rc__cuerpo{grid-template-columns:minmax(0,1fr);justify-items:center;gap:18px;padding:12px 20px 20px}
+  .rw-rc__cuerpo dl{width:100%}
+  .rw-rc__pie{padding:14px 20px 18px}
+  .rw-rc__poliza{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ---- ¿Dónde se vende? (rw-lu) */
+.rw-caja{appearance:none;flex:none;display:grid;place-items:center;width:24px;height:24px;margin:0;border:2px solid var(--cl-borde-campo);border-radius:8px 0 8px 8px;background:var(--cl-superficie-elevada);cursor:pointer}
+.rw-caja:checked{border-color:var(--cl-accion);background:var(--cl-accion)}
+.rw-caja:checked::after{content:"";width:12px;height:7px;border:solid var(--cl-protagonista);border-width:0 0 3px 3px;border-radius:1px;transform:translateY(-2px) rotate(-45deg)}
+.rw-caja:focus-visible{outline:0}
+.rw-lu-opciones{display:grid;gap:10px}
+.rw-lu-opciones + .rw-lu-internacional{margin-top:-8px}
+.rw-lu-opcion{padding:16px;border:0;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta);color:inherit;font:inherit}
+.rw-lu-opcion > label,.rw-lu-internacional{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer}
+.rw-lu-opcion.is-elegida{box-shadow:0 0 0 2px var(--cl-accion)}
+.rw-lu-opcion.is-elegida > label .cl-icono-caja{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.rw-lu-opcion.is-mal{box-shadow:0 0 0 2px var(--cl-alerta)}
+.rw-lu-opcion:has(> label :focus-visible){outline:2px solid var(--cl-foco);outline-offset:4px}
+.rw-lu-internacional > .cl-icono:last-child{flex:none;color:var(--cl-texto-terciario)}
+.rw-lu-dentro{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid var(--cl-borde)}
+.rw-lu-dentro b{font-weight:600}
+.rw-lu-vacio{font-size:1rem;line-height:1.5rem;font-weight:600;color:var(--cl-texto-terciario)}
+.rw-lu-opcion .cl-campo__error{margin-top:6px}
+.rw-lu-segmentado{display:flex;margin-top:12px}
+.rw-lu-segmentado > *{flex:1}
+.rw-lu-fichas{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.rw-lu-ficha{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:var(--cl-energia);color:var(--cl-sobre-energia);font:inherit;font-size:.875rem;font-weight:700;cursor:pointer}
+.rw-lu-ficha::after{content:"";position:absolute;inset:-2px 0}
+.rw-lu-ficha--mas{background:none;color:var(--cl-texto)}
+.rw-lu-quienes p{margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600}
+.rw-lu-quienes h2{margin:4px 0 0;font-family:var(--cl-familia-marca);font-size:2rem;line-height:2.25rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.rw-lu-quienes .rw-lu-autoriza{margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--cl-sobre-energia) 18%,transparent)}
+.rw-lu-nota:first-child{margin-top:0!important}
+.rw-lu-buscar{position:relative;display:flex;align-items:center;gap:10px;height:52px;margin:4px 0 6px;padding:0 8px 0 16px;border:1px solid var(--cl-borde-campo);border-radius:999px;background:var(--cl-superficie-elevada)}
+.rw-lu-buscar:focus-within{border-color:var(--cl-autoridad);box-shadow:inset 0 0 0 1px var(--cl-autoridad)}
+.rw-lu-buscar > .cl-icono{flex:none}
+.rw-lu-buscar input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:1rem;font-weight:500}
+.rw-lu-buscar button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+.rw-lu-lista{max-height:min(420px,50vh);margin-inline:-8px;padding-inline:8px;overflow-y:auto}
+.rw-lu-esqueleto{display:grid;gap:14px;padding-block:10px}
+.rw-lu-nada{margin:0;padding:20px 0;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-lu-falla{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 0}
+.rw-lu-falla p{flex:1;min-width:180px;margin:0;font-weight:500}
+.rw-lu-paises{margin:12px 0 0;padding:0;list-style:none}
+.rw-lu-paises li{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 0}
+.rw-lu-paises li + li{border-top:1px solid var(--cl-borde)}
+.rw-lu-paises li > .cl-icono{flex:none;color:var(--cl-texto-secundario)}
+@media (max-width:767.98px){
+  .rw-lu-opcion{padding:14px}
+  .rw-lu-lista{max-height:46vh}
+}
+
+/* ---- Compra mínima (rw-mi) */
+.rw-mi-fila{gap:12px;width:100%;border:0;font:inherit;text-align:left;color:inherit}
+.rw-mi-fila__texto{flex:1;min-width:0}
+.rw-mi-fila__texto b,.rw-mi-fila__texto small{display:block}
+.rw-mi-fila__texto b{font-size:1rem;line-height:1.375rem;font-weight:700}
+.rw-mi-fila__texto small{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-mi-fila__texto small:first-child{font-size:.8125rem;line-height:1.125rem;font-weight:600}
+.rw-mi-fila > .cl-icono:last-child{flex:none;color:var(--cl-texto-terciario)}
+.rw-mi-fila.is-puesta .cl-icono-caja{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.rw-mi-fila.is-mal{box-shadow:0 0 0 2px var(--cl-alerta)}
+button.rw-mi-fila{cursor:pointer}
+.rw-mi-fila + .rw-c-enlace{align-self:flex-start;margin-top:-10px;gap:6px}
+.rw-mi-opciones{display:grid;gap:8px;margin-top:14px}
+.rw-mi-opcion{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 16px;border-radius:20px;background:var(--cl-superficie);cursor:pointer}
+.rw-mi-opcion b{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rw-mi-opcion.is-elegida{border-radius:20px 0 20px 20px;background:var(--cl-superficie-elevada);box-shadow:inset 0 0 0 2px var(--cl-accion)}
+.rw-mi-opcion:has(:focus-visible){outline:2px solid var(--cl-foco);outline-offset:2px}
+.rw-mi-opcion.is-bloqueada{color:var(--cl-texto-terciario);cursor:not-allowed}
+.rw-mi-opciones + .rw-c-pequeno{font-size:.8125rem!important}
+.rw-mi-otra{margin-top:16px}
+.rw-mi-otra .rw-c-precio > span{font-family:var(--cl-familia-texto,inherit);font-size:.9375rem;font-weight:500;letter-spacing:0;color:var(--cl-texto-terciario)}
+.rw-mi-cuenta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0!important;padding:14px 18px!important;border-radius:20px!important;font-weight:600}
+.rw-mi-cuenta b{font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:800;white-space:nowrap}
+.rw-mi-tabla{margin-top:10px}
+.rw-c-previa__desde{display:block;margin-top:8px;font-size:.875rem;line-height:1.25rem;font-weight:700}
+
+/* ---- Revisa y envía, sin pago */
+.rw-c-acuerdos .rw-c-nota{margin-top:0}
+.rw-c-acuerdos .rw-r-lista{margin-top:16px}
+.rw-c-fallo{display:flex;align-items:center;gap:12px;margin:0;font-size:.9375rem;line-height:1.375rem;font-weight:600}
+.rw-c-fallo .cl-icono{flex:none}
+.rw-c-form > .rw-c-fallo + .rw-c-datos{margin-top:-8px}
+.rw-c-respalda{display:flex;align-items:flex-start;gap:16px;margin-top:14px}
+.rw-c-respalda .cl-icono-caja{flex:none;width:44px;height:44px;background:var(--cl-superficie-elevada);color:var(--cl-sobre-energia)}
+.rw-c-respalda h2{margin:0;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700}
+.rw-c-respalda p{margin:0;font-size:.9375rem;line-height:1.375rem;font-weight:500}
+.rw-c-respalda .rw-c-enlace{min-height:36px;margin-bottom:-6px}
+@media (max-width:767.98px){
+  .rw-c-respalda{gap:12px}
+}
+.rw-mi-vista .rw-encabezado{margin-bottom:24px}
+.rw-mi-vista__titulo{margin:0 0 12px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.rw-mi-vista__cuenta{display:flex;justify-content:space-between;gap:12px;margin:0;font-size:.9375rem;line-height:1.375rem;font-weight:600}
+.rw-mi-vista__numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:8px;margin-top:12px}
+.rw-mi-vista__numeros > *{display:grid;place-items:center;min-width:0;height:48px;border-radius:14px 0 14px 14px;font-family:var(--cl-familia-marca);font-size:1.0625rem;letter-spacing:-.02em}
+.rw-mi-vista__numeros b{background:var(--cl-accion);color:var(--cl-sobre-accion);font-weight:800}
+.rw-mi-vista__numeros i{border:2px dashed var(--cl-borde-campo)}
+.rw-mi-vista__notas{margin:12px 0 0;list-style:none}
+.rw-mi-vista__notas li{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 0}
+.rw-mi-vista__notas li + li{border-top:1px solid var(--cl-borde)}
+
+/* ---- Combos (rw-co) */
+.rw-co-dibujo{display:grid;place-items:center;overflow:hidden;width:100%;height:100%;min-width:0;min-height:0}
+.rw-co-dibujo svg{width:78%;height:78%}
+.rw-co-dibujo .cl-ilustracion{width:52%;height:52%;max-width:96px}
+.rw-co-dibujo img{width:100%;height:100%;object-fit:cover}
+.rw-co-dibujo--pino{background:var(--cl-autoridad);color:var(--cl-sobre-autoridad)}
+.rw-co-dibujo--trebol{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.rw-co-dibujo--menta{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.rw-co-dibujo--tinta{background:var(--cl-estructura);color:var(--cl-sobre-accion)}
+.rw-co-mosaico{display:grid;grid-template-columns:3fr 2fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;overflow:hidden;background:var(--cl-superficie-elevada)}
+.rw-co-mosaico > :first-child{grid-row:1/-1}
+.rw-co-mosaico--1{grid-template-columns:1fr}
+.rw-co-mosaico--2 > *{grid-row:1/-1}
+.rw-co-mosaico--4{grid-template-rows:repeat(3,minmax(0,1fr))}
+.rw-co-mosaico--5{grid-template-columns:3fr 2fr 2fr}
+.rw-co-muestra{height:196px;border-radius:var(--cl-esquina-bloque)}
+.rw-co-ejemplo{margin-top:12px!important;font-size:.9375rem;line-height:1.375rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-co-tipos{display:grid;gap:12px}
+.rw-co-tipo{display:flex;align-items:center;gap:14px;padding:18px;cursor:pointer}
+.rw-co-tipo .cl-icono-caja{width:56px;height:56px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.rw-co-tipo.is-elegida{box-shadow:0 0 0 2px var(--cl-accion)}
+.rw-co-tipo.is-elegida .cl-icono-caja{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.rw-co-tipo.is-mal{box-shadow:0 0 0 2px var(--cl-alerta)}
+.rw-co-tipo:has(:focus-visible){outline:2px solid var(--cl-foco);outline-offset:4px}
+.rw-co-tipo b{font-family:var(--cl-familia-marca);font-size:1.1875rem;line-height:1.5rem;letter-spacing:-.02em}
+.rw-co-premios:focus{outline:0}
+.rw-co-filas{margin:0 0 12px;padding:4px 16px;list-style:none}
+.rw-co-filas > li{display:flex;align-items:center;gap:10px;padding:12px 0}
+.rw-co-filas > li + li{border-top:1px solid var(--cl-borde)}
+.rw-co-filas > li.is-moviendo{opacity:.5}
+.rw-co-asa{display:grid;place-items:center;flex:none;width:44px;height:72px;margin:0 -13px 0 -16px;padding:0;border:0;border-radius:12px;background:none;cursor:grab}
+.rw-co-asa span{width:10px;height:18px;background:radial-gradient(circle,var(--cl-texto-terciario) 1.6px,transparent 2px) 0 0/6px 6px}
+.rw-co-foto{flex:none;width:72px;height:72px;border-radius:18px 0 18px 18px}
+.rw-co-fila__texto{flex:1;min-width:0}
+.rw-co-fila__texto .cl-etiqueta{margin-bottom:4px}
+.rw-co-fila__texto h2{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700;overflow-wrap:anywhere}
+.rw-co-fila__texto p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-co-fila__texto > b{font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:800}
+.rw-co-falta{font-weight:600;color:var(--cl-alerta-texto)}
+.rw-co-menu{flex:none;margin-right:-10px}
+.rw-co-mas{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:76px;padding:0 16px;border:2px dashed var(--cl-borde-campo);border-radius:22px 0 22px 22px;background:none;color:var(--cl-texto-secundario);font-family:var(--cl-familia-marca);font-size:1.0625rem;letter-spacing:-.02em;font-weight:700;cursor:pointer}
+.rw-co-mas + .rw-co-mas{margin-top:12px}
+.rw-co-mas:hover{background:var(--cl-superficie-hundida)}
+.rw-co-premios > .rw-c-pequeno{margin-top:12px;font-size:.875rem;line-height:1.25rem}
+.rw-co-premios > .cl-campo__error{margin-top:10px}
+.rw-co-lleno{display:flex;align-items:center;gap:10px;margin-top:0!important}
+.rw-co-aviso{display:flex;align-items:center;gap:10px;margin-top:16px;padding:6px 16px;border-radius:20px 0 20px 20px;background:var(--cl-accion);color:var(--cl-sobre-accion);font-size:.9375rem;line-height:1.25rem;font-weight:600}
+.rw-co-aviso > .cl-icono{flex:none;color:var(--cl-energia)}
+.rw-co-aviso span{flex:1}
+.rw-co-aviso button{min-height:44px;padding:0;border:0;background:none;color:var(--cl-energia);font:inherit;font-size:.875rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px;cursor:pointer}
+.rw-co-titulo{margin:0 0 12px!important;padding:0;font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:800}
+.rw-co-lista{margin:0;padding-inline:16px;list-style:none}
+.rw-co-lista > li{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 0}
+.rw-co-lista > li + li{border-top:1px solid var(--cl-borde)}
+.rw-co-mini{flex:none;width:48px;height:48px;border-radius:14px 0 14px 14px}
+.rw-co-valor{flex:none;font-family:var(--cl-familia-marca);font-size:1rem;letter-spacing:-.02em;font-weight:800;white-space:nowrap}
+.rw-co-suma{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px;padding:18px 20px;border-radius:var(--cl-esquina-bloque);background:var(--cl-autoridad);color:var(--cl-sobre-autoridad)}
+.rw-co-suma p{margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-energia)}
+.rw-co-suma strong{display:block;font-family:var(--cl-familia-marca);font-size:2.25rem;line-height:2.625rem;letter-spacing:-.05em;font-weight:800;white-space:nowrap}
+.rw-co-suma > .cl-icono{flex:none;color:var(--cl-energia)}
+.rw-co-agregar__dibujo{display:grid;place-items:center;flex:none;width:44px;height:44px}
+.rw-co-falla{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.rw-co-falla p{flex:1;margin:0}
+.rw-co-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.rw-co-incluye{display:grid;gap:2px;min-width:0;margin:6px 0 0;padding:0;border:0}
+.rw-co-incluye legend{margin-bottom:4px!important}
+.rw-co-fotos:focus{outline:0}
+.rw-co-fotos h2{margin:0 0 10px;font-size:.875rem;line-height:1.25rem;font-weight:700;color:var(--cl-texto-secundario)}
+.rw-co-fotos__portada{position:relative;height:190px;overflow:hidden;border-radius:var(--cl-esquina-bloque)}
+.is-error > .rw-co-fotos__portada{outline:2px solid var(--cl-alerta)}
+.rw-co-fotos__cuenta{position:absolute;right:12px;bottom:12px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.72);color:var(--cl-sobre-accion);font-size:.8125rem;line-height:1.125rem;font-weight:700}
+.rw-co-fotos__rejilla{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.rw-co-fotos__rejilla > .rw-c-foto{height:70px;border-radius:16px 0 16px 16px}
+.rw-co-fotos__poner{display:block;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:none;cursor:pointer}
+.rw-co-fotos__poner:focus-visible{outline:3px solid var(--cl-foco);outline-offset:-3px}
+.rw-co-fotos > :is(.cl-campo__error,.rw-c-pequeno){margin-top:10px}
+.rw-co-consejo{display:flex;align-items:flex-start;gap:12px;margin:16px 0 0!important;padding:16px;border-radius:var(--cl-esquina-tarjeta);font-size:.875rem;line-height:1.25rem;font-weight:500}
+.rw-co-consejo .cl-icono{flex:none}
+.rw-co-contador{margin-top:14px!important}
+@media (max-width:767.98px){
+  .rw-co-muestra{height:164px}
+  .rw-co-suma strong{font-size:2rem;line-height:2.375rem}
+}
+.rw-co-foto--64{width:64px;height:64px;border-radius:16px 0 16px 16px}
+.rw-co-papeles button{gap:12px;padding:14px 0}
+.rw-co-nombre{display:block;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700;overflow-wrap:anywhere}
+.rw-co-detalle{display:block;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.rw-co-papeles .cl-etiqueta{margin:6px 0 0}
+.rw-co-lateral{height:220px;margin-bottom:16px;border-radius:var(--cl-esquina-bloque)}
+.rw-co-arreglos{margin-top:8px}
+.rw-c-doc > :is(.cl-campo,.cl-casilla,.rw-co-dos,.rw-co-incluye){margin-top:14px}
+/* Garantía y resumen de un combo */
+.rw-co-titular{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.rw-co-titular .rw-encabezado,.rw-co-titular > div{margin:0}
+.rw-co-garantia{height:150px;border-radius:var(--cl-esquina-bloque)}
+.rw-co-bloque{padding:20px;border-radius:var(--cl-esquina-bloque)}
+.rw-co-bloque h2{margin:12px 0 0;font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:800}
+.rw-co-bloque p{margin:6px 0 0;font-size:1rem;line-height:1.4375rem;font-weight:500}
+.rw-co-bloque--menta{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.rw-co-bloque--pino{background:var(--cl-autoridad);color:var(--cl-sobre-autoridad)}
+.rw-co-bloque--pino > .cl-icono{color:var(--cl-protagonista)}
+.rw-co-bloque--pino p{color:var(--cl-energia)}
+.rw-c-pagas.rw-c-sin-pago h2{font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:800}
+.rw-c-pagas.rw-c-sin-pago p{margin-top:6px}
+.rw-pasos__lateral > section + .rw-c-pagas{margin-top:20px}
+/* Tableta: una sola columna; los botones van al final, después de lo que lleva y lo que pagas. */
+@media (min-width:768px) and (max-width:1023px){
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago,.rw-c-medio){display:flex;flex-direction:column;gap:0}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago,.rw-c-medio) :is(.rw-pasos__principal,.rw-pasos__lateral){display:contents}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago,.rw-c-medio) .rw-pasos__lateral > :first-child{margin-top:28px}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago,.rw-c-medio) .rw-c-pie{order:9}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago,.rw-c-medio) .rw-c-pie--solo-atras{order:10}
+}
+.rw-c-quedan + .rw-c-previa{margin-top:20px}
+.rw-r-estado + .rw-co-papeles{margin-top:12px}
+
+/* Panel de la rifa: compra mínima, dónde se vende y premios de un combo */
+.rw-p-resumen--lado .rw-p-resumen__lateral{display:grid;gap:28px}
+.rw-p-resumen--lado .rw-p-viene{margin-top:0}
+.rw-p-resumen--lado .rw-p-titulo + .rw-p-garantias{margin-top:-16px}
+.rw-pp-barra{flex:1;min-width:0}
+.rw-pp-barra p{display:flex;justify-content:space-between;gap:12px;font-size:.9375rem;line-height:1.375rem;font-weight:600}
+.rw-pp-barra b{font-family:var(--cl-familia-marca);font-weight:800}
+.rw-pp-barra__via{display:block;height:6px;margin-top:6px;overflow:hidden;border-radius:999px;background:var(--cl-superficie-hundida)}
+.rw-pp-barra__via i{display:block;height:100%;border-radius:inherit;background:var(--cl-protagonista)}
+.rw-pp-barras{display:grid;gap:12px;margin-top:12px;padding:16px 18px}
+.rw-pp-atrae{margin-top:28px}
+.rw-pp-atrae .rw-c-tarjeta{display:grid;gap:16px;margin-top:12px;padding:20px 18px 16px}
+.rw-pp-atrae__fila{display:flex;align-items:center;gap:12px}
+.rw-pp-donde{display:grid;gap:20px;max-width:calc(100% - 404px)}
+.rw-pp-donde > *{min-width:0}
+.rw-pp-donde .rw-p-nota{margin-top:12px}
+.rw-pp-lugar{padding:24px 28px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-pino) var(--cl-sobre-energia);color:var(--cl-superficie-elevada)}
+.rw-p .rw-pp-lugar h2{font-size:clamp(1.875rem,4vw,2.75rem);line-height:1.1;letter-spacing:-.05em;overflow-wrap:break-word}
+.rw-pp-lugar small{display:block;margin-bottom:4px;font-family:var(--cl-familia-texto);font-size:.875rem;line-height:1.25rem;letter-spacing:0;font-weight:600;color:var(--cl-energia)}
+.rw-pp-lugar p{margin-top:8px;font-size:.9375rem;line-height:1.375rem;font-weight:600}
+@media (max-width:1023px){.rw-pp-donde{max-width:none}}
+@media (max-width:767px){.rw-pp-donde .rw-migas{display:none}.rw-pp-lugar{padding:20px}}
+
+/* Asistente: proponer una compra mínima */
+.rw-ia-minimo{display:grid;gap:10px;max-width:480px;padding:16px}
+.rw-ia-minimo > div{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.rw-ia-minimo b,.rw-ia-minimo small{display:block}
+.rw-ia-minimo small{font-size:.875rem;line-height:1.25rem;color:var(--cl-texto-terciario)}
+.rw-ia-minimo .cl-icono-caja{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+
+/* Video de un combo: los premios que salen */
+.rw-vp{display:grid;grid-template-columns:minmax(0,640px) 320px;justify-content:center;align-items:start;gap:104px;padding-top:40px}
+.rw-vp__apoyo{margin-top:6px;font-size:1.0625rem;line-height:1.5rem;color:var(--cl-texto-terciario)}
+.rw-vp__franja{display:flex;gap:4px;height:56px;margin-top:20px}
+.rw-vp__franja > span{flex:1 1 0;min-width:56px;overflow:hidden;border-radius:14px 0 14px 14px}
+.rw-vp__franja .rw-co-dibujo svg{height:78%;width:auto}
+.rw-vp__franja .is-falta{opacity:.4}
+.rw-vp__lista{margin-top:12px}
+.rw-vp__aviso{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:.9375rem;line-height:1.375rem;font-weight:600}
+.rw-vp__aviso .cl-icono{flex:none}
+.rw-vp__principal > .rw-c-enlace{margin-top:4px}
+.rw-vp__botones{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.rw-vp__muestra{position:relative;display:block;width:100%;aspect-ratio:320/500;padding:0;overflow:hidden;border:0;border-radius:var(--cl-esquina-bloque);background:var(--cl-autoridad);cursor:pointer}
+.rw-vp__muestra > span:last-child{position:absolute;inset:0;display:grid;place-items:center;width:60px;height:60px;margin:auto;border-radius:50%;background:color-mix(in srgb,var(--cl-autoridad) 62%,transparent);color:var(--cl-superficie-elevada)}
+@media (max-width:1279px){.rw-vp{grid-template-columns:minmax(0,1fr) 300px;gap:48px}}
+@media (max-width:1023px){.rw-vp{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:28px}.rw-vp__video{width:320px;margin-inline:auto}}
+@media (max-width:767px){.rw-vp{padding-top:16px}.rw-vp__video{width:min(260px,100%)}.rw-vp__botones .cl-btn{flex:1 1 100%}}
+.rw-ia-minimo > .rw-ia-cumple{margin:0}
+
+/* ---- Entrega y pago de un combo (R16, R17) ---- */
+.cl-bloque.rw-ec-bloque.rw-ec-bloque{gap:0;padding:20px;align-items:flex-start}
+.rw-ec-bloque h2{margin-top:14px;font-family:var(--cl-familia-marca);font-size:2.25rem;line-height:2.4375rem;letter-spacing:-.045em;font-weight:800}
+.rw-ec-bloque > p{margin-top:8px;font-size:1rem;line-height:1.4375rem;font-weight:600}
+.rw-ec-bloque.cl-bloque--pino h2{color:var(--cl-sobre-autoridad)}
+.rw-ec-bloque.rw-ec-bloque--atraso{background:var(--cl-reserva);color:var(--cl-sobre-reserva)}
+.rw-ec-bloque.rw-ec-bloque--atraso :is(h2,p){color:var(--cl-sobre-reserva)}
+.rw-ec-barra{display:flex;gap:6px;width:100%;margin-top:18px}
+.rw-ec-barra i{flex:1;height:9px;border-radius:99px;background:color-mix(in srgb,currentColor 22%,transparent)}
+.rw-ec-barra .is-hecho{background:var(--cl-protagonista)}
+.cl-bloque--trebol .rw-ec-barra .is-hecho,.rw-ec-bloque--atraso .rw-ec-barra .is-hecho{background:var(--cl-accion)}
+.rw-ec-barra .is-atraso{background:var(--cl-superficie-elevada)}
+.rw-ec-lista{margin-top:12px;padding:2px 16px}
+.rw-ec-lista > a{display:flex;align-items:center;gap:12px;padding:14px 0;color:inherit;text-decoration:none}
+.rw-ec-lista > a + a{border-top:1px solid var(--cl-borde)}
+.rw-ec-lista > a > .cl-icono{flex:none;color:var(--cl-texto-terciario)}
+.rw-ec-lista .cl-etiqueta{margin:6px 0 0}
+.rw-ec-aviso{display:flex;gap:12px;margin-top:16px;padding:16px;font-size:.875rem;line-height:1.25rem;font-weight:500}
+.rw-ec-aviso .cl-icono{flex:none}
+.rw-ec-migas{margin:0 0 16px}
+.rw-ec-foto{width:100%;height:190px;border-radius:var(--cl-esquina-tarjeta)}
+.rw-ec-archivo{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 16px}
+.rw-ec-archivo .cl-icono-caja{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-bloque--pino.rw-ec-guardado .rw-monto b{color:var(--cl-sobre-autoridad)}
+.rw-ec-guardado > .cl-icono{margin-bottom:12px;color:var(--cl-energia)}
+@media (max-width:767px){
+  .rw-ec-bloque h2{font-size:1.875rem;line-height:2.125rem}
+  .rw-ec-foto{height:170px}
+}
+.rw-r-previa .rw-c-nota{margin-top:18px}
+
+/* Celular · revisar y enviar: lo que cuesta, la rifa, y después el reglamento y las casillas, como en la app. */
+@media (max-width:767px){
+  .rw-c-form > .rw-c-fallo{order:1}
+  .rw-c-form > .rw-c-acuerdos{order:6}
+  .rw-pasos__lateral > .rw-c-tira{order:7}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago){display:flex;flex-direction:column;gap:0}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago) :is(.rw-pasos__principal,.rw-pasos__lateral,.rw-c-form){display:contents}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago) .rw-c-fallo{margin-bottom:12px}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago) .rw-c-pagas{margin-top:0}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago) .rw-c-respalda{order:7;margin-top:20px}
+  .rw-pasos__cuerpo:has(.rw-c-sin-pago) .rw-pasos__lateral > :not(.rw-c-pagas,.rw-c-pie,section:has(> .rw-co-lista)){order:8;margin-top:28px}
+  .rw-pasos__cuerpo:has(.rw-c-medio,.rw-c-sin-pago) .rw-c-acuerdos{margin-top:20px}
+  .rw-pasos__cuerpo:has(.rw-c-medio,.rw-c-sin-pago) .rw-pasos__lateral > section:has(> .rw-co-lista){order:3;margin:0 0 20px}
+}
+
+/* Entrega de un combo en celular: el mosaico en la barra y dos botones largos, uno debajo del otro. */
+.rw-ec-mosaico{flex:none;width:40px;height:40px;gap:2px;margin-right:4px;border-radius:12px 0 12px 12px}
+@media (max-width:767px){
+  .rw-fija.rw-ec-dos{flex-direction:column-reverse;align-items:stretch;gap:8px}
+  .rw-fija.rw-ec-dos .cl-btn{flex:none}
+  .rw-raiz:has(.rw-fija.rw-ec-dos) .rw-pie{padding-bottom:168px}
+}
+
+/* En celular, el orden de la app: el video antes de lo que reconocimos, quien ganó antes de los premios y el dibujo antes de la cita. */
+@media (max-width:767px){
+  .rw-vp__video{order:-1;width:min(220px,100%)}
+  .rw-dos:has(.rw-ec-lista),.rw-dos:has(.rw-titulo):has(.rw-ec-foto){display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .rw-dos:has(.rw-ec-lista) > *,.rw-dos:has(.rw-titulo):has(.rw-ec-foto) > *{display:contents}
+  .rw-dos:has(.rw-ec-lista) .rw-ec-bloque{order:-2}
+  .rw-dos:has(.rw-ec-lista) .rw-persona{order:-1;margin-top:12px}
+  .rw-dos:has(.rw-ec-lista) .rw-dos__lateral .rw-h2{margin-top:28px}
+  .rw-dos:has(.rw-titulo) .rw-ec-foto{order:-1;margin-bottom:20px}
+}

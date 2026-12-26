@@ -4,20 +4,21 @@ ensayo (reloj y buzón simulado)."""
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import idiomas, reloj
 from app.core.config import obtener_settings
 from app.core.db import obtener_db
 from app.core.dinero import formato_pb
 from app.core.errores import NoEncontrado
-from app.modulos.acceso.dependencias import requiere_permiso
+from app.core.idiomas import IDIOMAS
+from app.modulos.acceso.dependencias import idioma_pedido, requiere_permiso
 from app.modulos.acceso.modelos import MensajeSimulado, Usuario
 from app.modulos.acceso.servicio import normalizar_destino
-from app.modulos.catalogo import servicio
+from app.modulos.catalogo import niveles, servicio, ventas
 
 router = APIRouter()
 
@@ -41,6 +42,16 @@ class InfoEntorno(BaseModel):
     ingreso_celular: bool = Field(
         default=True, description="false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular"
     )
+    nivel_garantias_defecto: str = Field(
+        description="Nivel con que se envían las rifas nuevas: «verificada» o «cinco_garantias»"
+    )
+    hay_operador: bool = Field(description="false: la plataforma todavía no tiene operador que autorice")
+    pais: str = Field(default="CO", description="El país donde se vende hoy")
+    moneda: str = Field(default="COP", description="La moneda de todos los montos (ISO)")
+    zona_horaria: str = "America/Bogota"
+    idiomas: list[str] = Field(default=list(IDIOMAS), description="Idiomas que se pueden elegir")
+    ventas_suspendidas: bool = Field(default=False, description="true: reservar y pagar responden VENTAS_SUSPENDIDAS")
+    aviso_ventas: str | None = Field(default=None, description="Texto para mostrar mientras estén suspendidas")
 
 
 @router.get("/salud", tags=["Plataforma"], summary="Comprobación de vida")
@@ -54,8 +65,9 @@ def salud() -> dict[str, str]:
     tags=["Plataforma"],
     summary="Entorno actual: los clientes pintan la banda de ensayo con esto",
 )
-def entorno() -> InfoEntorno:
+def entorno(request: Request, db: Session = Depends(obtener_db)) -> InfoEntorno:
     s = obtener_settings()
+    suspendidas = ventas.suspendidas(db)
     visible = not s.es_produccion
     return InfoEntorno(
         entorno=s.entorno.value,
@@ -66,6 +78,10 @@ def entorno() -> InfoEntorno:
         reloj_desplazado=reloj.desplazamiento() != timedelta(0),
         version=VERSION,
         ingreso_celular=s.ingreso_celular,
+        nivel_garantias_defecto=niveles.nivel_defecto(db),
+        hay_operador=niveles.hay_operador(),
+        ventas_suspendidas=suspendidas,
+        aviso_ventas=idiomas.mensaje(ventas.TEXTO_PUBLICO, idiomas.de_peticion(request))[0] if suspendidas else None,
     )
 
 
@@ -163,6 +179,7 @@ class LoteriaSalida(BaseModel):
     dia: str
     hora_sorteo: str
     primera_fecha_posible: date
+    resultados_url: str | None = Field(default=None, description="Página de la lotería con sus resultados")
 
 
 _DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
@@ -174,7 +191,7 @@ _DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domi
     tags=["Catálogo"],
     summary="Loterías habilitadas y su primera fecha posible (R9)",
 )
-def loterias(db: Session = Depends(obtener_db)) -> list[LoteriaSalida]:
+def loterias(idioma: str = Depends(idioma_pedido), db: Session = Depends(obtener_db)) -> list[LoteriaSalida]:
     salida = []
     for lot in servicio.listar_loterias(db):
         fechas = servicio.fechas_validas(db, lot.codigo)
@@ -183,9 +200,10 @@ def loterias(db: Session = Depends(obtener_db)) -> list[LoteriaSalida]:
                 codigo=lot.codigo,
                 nombre=lot.nombre,
                 dia_semana=lot.dia_semana,
-                dia=_DIAS[lot.dia_semana],
+                dia=idiomas.nombre(_DIAS[lot.dia_semana], idioma),
                 hora_sorteo=lot.hora_sorteo.strftime("%H:%M"),
                 primera_fecha_posible=fechas[0].fecha,
+                resultados_url=lot.resultados_url,
             )
         )
     return salida
@@ -215,7 +233,7 @@ def fechas(
             sorteo_en=f.sorteo_en.astimezone(reloj.ZONA_NEGOCIO),
             cierre_ventas_en=f.cierre_ventas_en.astimezone(reloj.ZONA_NEGOCIO),
         )
-        for f in servicio.fechas_validas(db, codigo, desde, hasta)
+        for f in servicio.fechas_validas(db, codigo, desde, hasta, niveles.parametros_vigentes(db))
     ]
 
 
@@ -225,8 +243,8 @@ def fechas(
     tags=["Catálogo"],
     summary="Nombres de las categorías usables (forma de la primera ronda; ver /categorias/catalogo)",
 )
-def categorias(db: Session = Depends(obtener_db)) -> list[str]:
-    return [c.nombre for c in servicio.categorias(db)]
+def categorias(idioma: str = Depends(idioma_pedido), db: Session = Depends(obtener_db)) -> list[str]:
+    return [idiomas.nombre(c.nombre, idioma) for c in servicio.categorias(db)]
 
 
 class CategoriaSalida(BaseModel):
@@ -258,20 +276,22 @@ class CatalogoCategorias(BaseModel):
     tags=["Catálogo"],
     summary="Lista única de categorías con su código, su grupo para compradores y su estado (C1, R7, A11)",
 )
-def catalogo_categorias(db: Session = Depends(obtener_db)) -> CatalogoCategorias:
+def catalogo_categorias(idioma: str = Depends(idioma_pedido), db: Session = Depends(obtener_db)) -> CatalogoCategorias:
     usables = {c.codigo for c in servicio.categorias(db)}
     todas = servicio.categorias(db, solo_usables=False)
     grupos: dict[str, GrupoSalida] = {}
     for c in todas:
-        g = grupos.setdefault(c.grupo, GrupoSalida(codigo=c.grupo, nombre=c.grupo_nombre, categorias=[]))
+        g = grupos.setdefault(
+            c.grupo, GrupoSalida(codigo=c.grupo, nombre=idiomas.nombre(c.grupo_nombre, idioma), categorias=[])
+        )
         g.categorias.append(c.codigo)
     return CatalogoCategorias(
         categorias=[
             CategoriaSalida(
                 codigo=c.codigo,
-                nombre=c.nombre,
+                nombre=idiomas.nombre(c.nombre, idioma),
                 grupo=c.grupo,
-                grupo_nombre=c.grupo_nombre,
+                grupo_nombre=idiomas.nombre(c.grupo_nombre, idioma),
                 orden=c.orden,
                 estado=c.estado,
                 disponible_para_crear=c.codigo in usables,
@@ -293,17 +313,14 @@ class FestivoSalida(BaseModel):
     "/calendario/festivos",
     response_model=list[FestivoSalida],
     tags=["Catálogo"],
-    summary="Festivos de Colombia para contar días hábiles (A5, A7, R4)",
+    summary="Festivos de Colombia de cualquier año, calculados con la ley Emiliani (A5, A7, R4, R9)",
 )
-def festivos(anio: int = Query(..., ge=2020, le=2100), db: Session = Depends(obtener_db)) -> list[FestivoSalida]:
-    from app.modulos.catalogo.modelos import Festivo
-
-    filas = db.scalars(
-        select(Festivo)
-        .where(Festivo.fecha >= date(anio, 1, 1), Festivo.fecha <= date(anio, 12, 31))
-        .order_by(Festivo.fecha)
-    )
-    return [FestivoSalida(fecha=f.fecha, nombre=f.nombre) for f in filas]
+def festivos(
+    anio: int = Query(..., ge=2020, le=2100),
+    idioma: str = Depends(idioma_pedido),
+    db: Session = Depends(obtener_db),
+) -> list[FestivoSalida]:
+    return [FestivoSalida(fecha=f, nombre=idiomas.nombre(n, idioma)) for f, n in servicio.festivos_con_nombre(db, anio)]
 
 
 # ---- Herramientas de ensayo -----------------------------------------------------------------------

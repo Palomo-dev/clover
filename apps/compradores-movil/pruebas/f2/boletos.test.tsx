@@ -22,12 +22,12 @@ describe("C9 · Boletos", () => {
       </ProveedorDePrueba>,
     );
     expect(await screen.findByText("4 rifas · 4 boletos")).toBeTruthy();
-    expect(screen.getByText("Requiere tu acción")).toBeTruthy();
+    expect(screen.getByText("Reclama antes del 26/11/2027")).toBeTruthy();
     expect(screen.getByText("Próximos sorteos")).toBeTruthy();
-    expect(screen.getByText("Sorteos realizados")).toBeTruthy();
-    expect(screen.getByText("Faltan 46 días")).toBeTruthy();
-    expect(screen.getByText("Faltan 2 días")).toBeTruthy();
-    expect(screen.getByText("Ganó el 0076")).toBeTruthy();
+    expect(screen.getByText("Ya se jugaron")).toBeTruthy();
+    expect(screen.getByText("Faltan 46 días · Medellín")).toBeTruthy();
+    expect(screen.getByText("Faltan 2 días · Manizales")).toBeTruthy();
+    expect(screen.getByText("Ganó el 0076 · Boyacá")).toBeTruthy();
     await fireEvent.press(screen.getByText("Reclamar mi premio"));
     expect(routerMock().push).toHaveBeenCalledWith("/premio/b-0058");
   });
@@ -40,7 +40,7 @@ describe("C9 · Boletos", () => {
     );
     await screen.findByText("4 rifas · 4 boletos");
     await fireEvent.press(screen.getByText("Por sortear"));
-    expect(screen.queryByText("Requiere tu acción")).toBeNull();
+    expect(screen.queryByText("Reclamar mi premio")).toBeNull();
     expect(screen.getByText("iPhone 17 Pro")).toBeTruthy();
     expect(screen.queryByText("Televisor 55 pulgadas 4K")).toBeNull();
   });
@@ -76,8 +76,9 @@ describe("C10 · Detalle de boleto", () => {
     );
     expect(await screen.findByText("CLV-0427-7KQ2")).toBeTruthy();
     expect(screen.getAllByText("0427").length).toBeGreaterThan(0);
-    expect(screen.getByText("Línea de tiempo de la rifa")).toBeTruthy();
-    expect(screen.getByText("Laura Restrepo · C.C. terminada en 4821")).toBeTruthy();
+    expect(screen.getByText("Cómo va la rifa")).toBeTruthy();
+    expect(screen.getByText("Laura Restrepo")).toBeTruthy();
+    expect(screen.getByText("C.C. *4821")).toBeTruthy();
     await fireEvent.press(screen.getByText("Verificar"));
     expect(routerMock().push).toHaveBeenCalledWith("/verificar/CLV-0427-7KQ2");
   });
@@ -103,14 +104,14 @@ describe("C11 · Resultado del sorteo", () => {
         <C11Resultado />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Ganaste")).toBeTruthy();
+    expect(await screen.findByText("¡Ganaste!")).toBeTruthy();
     expect(screen.getByText("Número ganador")).toBeTruthy();
-    expect(screen.getByText("Tienes hasta el 26/12/2026 para empezar. Reclamar no tiene costo.")).toBeTruthy();
+    expect(screen.getByText("Tienes hasta el 26/11/2027 para empezar. Reclamar no tiene costo.")).toBeTruthy();
     await fireEvent.press(screen.getByText("Reclamar mi premio"));
     expect(routerMock().push).toHaveBeenCalledWith("/premio/b-0058");
   });
 
-  it("no ganador: sin verde ni compra, con la evidencia como acción principal", async () => {
+  it("no ganador: sin invitar a comprar otra vez, con la evidencia a la vista", async () => {
     parametros({ id: "televisor-55-4k" });
     await render(
       <ProveedorDePrueba repositorio={repoCon()}>
@@ -118,9 +119,31 @@ describe("C11 · Resultado del sorteo", () => {
       </ProveedorDePrueba>,
     );
     expect(await screen.findByText("Esta vez no ganaste")).toBeTruthy();
-    expect(screen.queryByText("Juega con responsabilidad · +18 · Aplican condiciones")).toBeNull();
+    expect(screen.getByText("Juega con responsabilidad · +18 · Aplican condiciones")).toBeTruthy();
+    expect(screen.queryByText(/[Cc]omprar/)).toBeNull();
     await fireEvent.press(screen.getAllByText("Ver la evidencia")[0]!);
-    expect(await screen.findByText("Evidencia del resultado")).toBeTruthy();
+    expect(await screen.findByText("Resultado oficial")).toBeTruthy();
+  });
+
+  it.each([
+    ["sin nueva fecha", undefined, /Se fija una nueva fecha y te avisamos\./, "Avisarme la nueva fecha"],
+    ["con nueva fecha", "2026-12-09T23:00:00-05:00", /Se sortea de nuevo el 09\/12\/2026\./, /./],
+  ])("si el número no se vendió, nadie ganó y el boleto sigue: %s", async (_, nuevaFecha, frase, boton) => {
+    parametros({ id: "televisor-55-4k" });
+    const base = repoCon();
+    const original = base.resultado.bind(base);
+    const resultado = async (id: string) => ({ ...(await original(id)), sinVender: nuevaFecha ? { nuevaFecha } : {} });
+    await render(
+      <ProveedorDePrueba repositorio={Object.assign(base, { resultado })}>
+        <C11Resultado />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("No hubo ganador en este intento")).toBeTruthy();
+    expect(screen.getByText(frase)).toBeTruthy();
+    expect(screen.getByText("Número sorteado")).toBeTruthy();
+    expect(screen.getByRole("button", { name: boton === "Avisarme la nueva fecha" ? boton : /Avisarme|Recordarme/ })).toBeTruthy();
+    expect(screen.queryByText("Esta vez no ganaste")).toBeNull();
+    expect(screen.queryByText(/coordina la entrega/)).toBeNull();
   });
 
   it("sin resultado: estamos confirmando", async () => {

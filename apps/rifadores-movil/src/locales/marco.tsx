@@ -1,29 +1,91 @@
 /**
- * Marco de pantalla nativo: cabecera de 56 px, contenido desplazable con «arrastrar para
- * actualizar», barra de acción fija sobre la zona segura, hoja inferior con asa y banda de ensayo.
+ * Marco de pantalla: zonas seguras, cabecera, contenido desplazable, dock de vidrio, hoja, diálogo y
+ * aviso emergente. Lo visible sale de `@clover/ui-movil`.
  */
+import {
+  BarraPasos as BarraPasosBase,
+  Cabecera as CabeceraBase,
+  Dialogo as DialogoBase,
+  HojaInferior,
+  LineaResponsable,
+  Notificacion,
+  ProveedorTema,
+  Vidrio,
+} from "@clover/ui-movil";
 import { router } from "expo-router";
-import { type ReactNode } from "react";
+import { StatusBar } from "expo-status-bar";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   View,
+  type LayoutChangeEvent,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { configuracion } from "../datos/repositorio";
-import { claro, color, espacio, margen, medida, sombra } from "../tema";
-import { BotonIcono } from "./controles";
+import { useMargenInferior } from "../navegacion/visibilidad";
+import { claro, espacio, margen, negativo } from "../tema";
+import { Boton } from "./controles";
+import type { NombreIcono } from "./Icono";
 import { Texto } from "./Texto";
 
-// ---------------------------------------------------------------- Cabecera
+export { LineaResponsable, Vidrio };
+
+/* ---------- Lo que flota abajo ---------- */
+
+/** El dock flota sobre el contenido: avisa su alto para que el contenido deje ese hueco al final. */
+const ContextoDock = createContext<{ alto: number; medir: (alto: number) => void }>({ alto: 0, medir: () => undefined });
+
+/** Pon el contenido y su `BarraAccion` dentro cuando la pantalla no usa `Pantalla` (cámara, video, chat). */
+export function ProveedorDock({ children }: { children: ReactNode }) {
+  const [alto, medir] = useState(0);
+  const valor = useMemo(() => ({ alto, medir }), [alto]);
+  return <ContextoDock.Provider value={valor}>{children}</ContextoDock.Provider>;
+}
+
+/** Hueco que el contenido deja al final para lo que flota: el dock, la barra de pestañas o la zona segura. */
+export function useHuecoInferior(): number {
+  const inferior = useMargenInferior();
+  const { alto } = useContext(ContextoDock);
+  return alto > 0 ? alto : inferior;
+}
+
+/** Dock: bandeja de vidrio pegada abajo; el contenido pasa por detrás. Los hijos van en columna. */
+export function BarraAccion({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const inferior = useMargenInferior();
+  const { medir } = useContext(ContextoDock);
+  useEffect(() => () => medir(0), [medir]);
+  return (
+    <View onLayout={(e: LayoutChangeEvent) => medir(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+      <Vidrio modo="claro" forma="bandeja" style={[{ paddingTop: 14, paddingHorizontal: margen, paddingBottom: 14 + inferior, gap: espacio[2] }, style]}>
+        {children}
+      </Vidrio>
+    </View>
+  );
+}
+
+/** Dock con una cifra a la izquierda («$ 6.400.000», «Pagas ahora») y el botón a la derecha. */
+export function DockConCifra({ cifra, detalle, children }: { cifra: string; detalle: string; children: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+      <View style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${detalle}: ${cifra}`}>
+        <Texto nivel="h3" accessibilityRole="text" numberOfLines={1} adjustsFontSizeToFit>
+          {cifra}
+        </Texto>
+        <Texto nivel="rotulo" tono="verde">
+          {detalle}
+        </Texto>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/* ---------- Cabecera ---------- */
 
 export interface PropsCabecera {
   titulo?: string;
@@ -31,239 +93,196 @@ export interface PropsCabecera {
   atras?: boolean | (() => void);
   /** «cerrar» en lugar de «atrás» (pantallas modales y pasos). */
   cerrar?: () => void;
+  /** Entre volver y el título: el avatar del chat. */
+  inicio?: ReactNode;
   acciones?: ReactNode;
   sobreTinta?: boolean;
-  linea?: boolean;
-  /** Texto bajo el título (p. ej. «Paso 2 de 6»). */
   subtitulo?: string;
-  /** Subtítulo en Geist Mono (cuentas como «1 de 4»). */
-  subtituloMono?: boolean;
-  /** Título de pantalla raíz en 28 px (R22 «Mensajes»). */
+  verificado?: boolean;
+  /** Título de pantalla raíz: 34 en la familia de marca, sin botón de volver. */
   grande?: boolean;
+  /** La firma de Clover, en Inicio. */
+  marca?: boolean;
 }
 
-export function Cabecera({ titulo, atras = true, cerrar, acciones, sobreTinta, linea, subtitulo, subtituloMono, grande }: PropsCabecera) {
+export function Cabecera({ titulo, atras = true, cerrar, acciones, inicio, sobreTinta, subtitulo, verificado, grande, marca }: PropsCabecera) {
   const volver = typeof atras === "function" ? atras : () => (router.canGoBack() ? router.back() : router.replace("/"));
-  return (
-    <View
-      style={[
-        estilos.cabecera,
-        { backgroundColor: sobreTinta ? color.tinta : color.papel },
-        linea && { borderBottomWidth: 1, borderBottomColor: sobreTinta ? color.neutro[800] : claro.linea },
-      ]}
-    >
-      <View style={estilos.cabeceraIzq}>
-        {cerrar ? (
-          <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={cerrar} sobreTinta={sobreTinta} />
-        ) : atras ? (
-          <BotonIcono icono="atras" etiqueta="Volver" onPress={volver} sobreTinta={sobreTinta} />
-        ) : null}
+  if (grande) {
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 60, paddingHorizontal: margen, paddingTop: espacio[2], paddingBottom: espacio[2] }}>
+        <Texto nivel="h1" style={{ flex: 1 }}>
+          {titulo}
+        </Texto>
+        {acciones ? <View style={{ flexDirection: "row", gap: espacio[2] }}>{acciones}</View> : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, paddingLeft: cerrar || atras ? 0 : espacio[3] }}>
-        {titulo ? (
-          <Texto nivel={grande ? "h2" : "cuerpoFuerte"} tono={sobreTinta ? "sobreTinta" : "primario"} numberOfLines={1} accessibilityRole="header">
-            {titulo}
-          </Texto>
-        ) : null}
-        {subtitulo ? (
-          <Texto nivel="pie" mono={subtituloMono} tono={sobreTinta ? "sobreTinta2" : "secundario"} numberOfLines={1}>
-            {subtitulo}
-          </Texto>
-        ) : null}
-      </View>
-      <View style={[estilos.cabeceraLado, { justifyContent: "flex-end" }]}>{acciones}</View>
-    </View>
+    );
+  }
+  const cabecera = (
+    <CabeceraBase
+      variante={marca ? "logo" : "titulo"}
+      titulo={titulo}
+      subtitulo={subtitulo}
+      verificado={verificado}
+      alVolver={cerrar ?? (atras ? volver : undefined)}
+      iconoVolver={cerrar ? "cerrar" : "atras"}
+      inicio={inicio}
+      acciones={acciones}
+    />
   );
+  return sobreTinta ? <ProveedorTema nombre="negativo">{cabecera}</ProveedorTema> : cabecera;
 }
 
-// ---------------------------------------------------------------- Pantalla
+/* ---------- Pantalla ---------- */
 
 export interface PropsPantalla {
   children: ReactNode;
   cabecera?: PropsCabecera | false;
-  /** Barra de acción fija abajo (botones principales). */
+  /** Lo que va en el dock (los botones principales). */
   accion?: ReactNode;
   /** Arrastrar para actualizar. */
   onActualizar?: () => void;
   actualizando?: boolean;
-  /** Fondo negro (R1 arriba, cámara). */
+  /** En negro: cámara y video. */
   sobreTinta?: boolean;
-  /** Sin ScrollView (chat, cámara). */
+  /** Sin desplazamiento (chat, cámara): el contenido deja su hueco con `useHuecoInferior()`. */
   fija?: boolean;
-  /** La pantalla tiene la barra de pestañas debajo: no suma la zona segura inferior. */
-  conPestanas?: boolean;
+  /** Fijo entre la cabecera y el contenido: la barra de pasos, los chips. */
+  bajoCabecera?: ReactNode;
+  /** Flota sobre el contenido, encima del dock (un `AvisoEmergente`). */
+  encima?: ReactNode;
   contenidoStyle?: StyleProp<ViewStyle>;
-  scrollProps?: ScrollViewProps;
+  scrollProps?: ScrollViewProps & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>> };
+  testID?: string;
 }
 
-export function Pantalla({
-  children,
-  cabecera = {},
-  accion,
-  onActualizar,
-  actualizando = false,
-  sobreTinta,
-  fija,
-  conPestanas,
-  contenidoStyle,
-  scrollProps,
-}: PropsPantalla) {
+export function Pantalla(props: PropsPantalla) {
+  return (
+    <ProveedorTema nombre={props.sobreTinta ? "negativo" : "claro"}>
+      <ProveedorDock>
+        <Marco {...props} />
+      </ProveedorDock>
+    </ProveedorTema>
+  );
+}
+
+function Marco({ children, cabecera = {}, accion, onActualizar, actualizando = false, sobreTinta, fija, bajoCabecera, encima, contenidoStyle, scrollProps, testID }: PropsPantalla) {
   const zona = useSafeAreaInsets();
-  const fondo = sobreTinta ? color.tinta : color.papel;
-  const inferior = conPestanas ? 0 : zona.bottom;
+  const hueco = useHuecoInferior();
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: fondo }}
+      testID={testID}
+      style={{ flex: 1, backgroundColor: sobreTinta ? negativo.fondo : claro.pagina, paddingTop: zona.top }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={{ paddingTop: zona.top, backgroundColor: cabecera && cabecera.sobreTinta ? color.tinta : fondo }}>
-        {configuracion.ensayo ? <BandaEnsayo /> : null}
-        {cabecera ? <Cabecera sobreTinta={sobreTinta} {...cabecera} /> : null}
-      </View>
+      <StatusBar style={sobreTinta ? "light" : "dark"} />
+      {cabecera ? <Cabecera {...cabecera} /> : null}
+      {bajoCabecera ? <View style={{ paddingHorizontal: margen, paddingTop: espacio[1], paddingBottom: espacio[2] }}>{bajoCabecera}</View> : null}
       {fija ? (
         <View style={[{ flex: 1 }, contenidoStyle]}>{children}</View>
       ) : (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={[estilos.contenido, !accion && { paddingBottom: espacio[6] + inferior }, contenidoStyle]}
           keyboardShouldPersistTaps="handled"
-          refreshControl={
-            onActualizar ? <RefreshControl refreshing={actualizando} onRefresh={onActualizar} tintColor={sobreTinta ? color.papel : color.tinta} /> : undefined
-          }
+          refreshControl={onActualizar ? <RefreshControl refreshing={actualizando} onRefresh={onActualizar} tintColor={sobreTinta ? negativo.texto : claro.texto} /> : undefined}
           {...scrollProps}
+          contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: margen, paddingTop: espacio[2], gap: espacio[5] }, contenidoStyle, { paddingBottom: hueco + espacio[6] }]}
         >
           {children}
         </ScrollView>
       )}
-      {accion ? <BarraAccion inferior={inferior}>{accion}</BarraAccion> : null}
+      {encima}
+      {accion ? <BarraAccion>{accion}</BarraAccion> : null}
     </KeyboardAvoidingView>
   );
 }
 
-export function BarraAccion({ children, inferior = 0 }: { children: ReactNode; inferior?: number }) {
-  return <View style={[estilos.barraAccion, { paddingBottom: espacio[3] + inferior }]}>{children}</View>;
+/** Título grande de una pantalla, con una frase debajo si hace falta. */
+export function TituloGrande({ children, detalle, derecha }: { children: string; detalle?: string; derecha?: ReactNode }) {
+  return (
+    <View style={{ gap: espacio[1] }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[3] }}>
+        <Texto nivel="h1" style={{ flex: 1 }}>
+          {children}
+        </Texto>
+        {derecha}
+      </View>
+      {detalle ? <Texto tono="secundario">{detalle}</Texto> : null}
+    </View>
+  );
 }
 
-// ---------------------------------------------------------------- Hoja inferior
+/* ---------- Hoja y diálogo ---------- */
 
 export interface PropsHoja {
   visible: boolean;
   onCerrar: () => void;
   titulo?: string;
-  children: ReactNode;
-  /** Botones fijos al pie de la hoja. */
+  children?: ReactNode;
+  /** Botones al pie, siempre a la vista. */
   accion?: ReactNode;
-  alta?: boolean;
-  /** Sin la X de cerrar (se cierra con el velo, el asa o un botón propio). */
-  sinCerrar?: boolean;
+  /** No se puede cerrar mientras algo termina (un pago, la sesión reemplazada). */
+  bloqueada?: boolean;
+  testID?: string;
 }
 
-/** Hoja inferior con asa, velo y cierre por toque fuera o botón atrás de Android. */
-export function Hoja({ visible, onCerrar, titulo, children, accion, alta, sinCerrar }: PropsHoja) {
-  const zona = useSafeAreaInsets();
+export function Hoja({ visible, onCerrar, titulo = "", accion, ...resto }: PropsHoja) {
+  const { bottom } = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCerrar} statusBarTranslucent>
-      <KeyboardAvoidingView style={estilos.hojaRaiz} behavior={Platform.OS === "ios" ? "padding" : undefined} enabled={Platform.OS === "ios"}>
-        <Pressable style={estilos.velo} onPress={onCerrar} accessibilityRole="button" accessibilityLabel="Cerrar la hoja" />
-        <View
-          style={[estilos.hoja, alta && { minHeight: "85%" }, { paddingBottom: espacio[4] + zona.bottom }]}
-          accessibilityViewIsModal
-        >
-          <View style={estilos.asa} importantForAccessibility="no" />
-          {titulo ? (
-            <View style={estilos.hojaCabeza}>
-              <Texto nivel="h3" style={{ flex: 1 }}>
-                {titulo}
-              </Texto>
-              {sinCerrar ? null : <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={onCerrar} />}
-            </View>
-          ) : null}
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: espacio[4], paddingBottom: espacio[2] }} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-          {accion ? <View style={{ gap: espacio[2], paddingTop: espacio[3] }}>{accion}</View> : null}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <ProveedorTema nombre="claro">
+      <HojaInferior abierta={visible} alCerrar={onCerrar} titulo={titulo} acciones={accion} margenInferior={bottom} {...resto} />
+    </ProveedorTema>
   );
 }
 
-// ---------------------------------------------------------------- Banda de ensayo
+export interface PropsDialogo {
+  visible: boolean;
+  titulo: string;
+  texto?: string;
+  children?: ReactNode;
+  confirmar: { texto: string; onPress: () => void; peligro?: boolean };
+  cancelar?: { texto: string; onPress: () => void };
+  /** Al tocar fuera o volver atrás. Sin esto vale lo mismo que `cancelar`. */
+  onCerrar?: () => void;
+}
 
-export function BandaEnsayo() {
+/** Para confirmar algo destructivo, un pago o una publicación. */
+export function Dialogo({ visible, titulo, texto, children, confirmar, cancelar, onCerrar }: PropsDialogo) {
   return (
-    <View style={estilos.banda} accessibilityRole="text" accessibilityLabel="Entorno de ensayo. Ninguna compra es real.">
-      <View style={estilos.bandaRotulo}>
-        <Texto nivel="pie" mono style={{ color: color.tinta }}>
-          ENSAYO
-        </Texto>
-      </View>
-      <Texto nivel="pie" tono="sobreTinta" numberOfLines={1}>
-        Entorno de ensayo · Ninguna compra es real
-      </Texto>
+    <ProveedorTema nombre="claro">
+      <DialogoBase
+        abierto={visible}
+        alCerrar={onCerrar ?? cancelar?.onPress ?? confirmar.onPress}
+        titulo={titulo}
+        descripcion={texto}
+        conCerrar={false}
+        cerrarConVelo={Boolean(cancelar)}
+        acciones={
+          <>
+            <Boton bloque variante={confirmar.peligro ? "destructivo" : "primario"} texto={confirmar.texto} onPress={confirmar.onPress} />
+            {cancelar ? <Boton bloque variante="secundario" texto={cancelar.texto} onPress={cancelar.onPress} /> : null}
+          </>
+        }
+      >
+        {children}
+      </DialogoBase>
+    </ProveedorTema>
+  );
+}
+
+/** Aviso negro que flota encima del dock o de la barra. Va en `encima` de `Pantalla`. */
+export function AvisoEmergente({ texto, icono, visible }: { texto: string; icono?: NombreIcono; visible: boolean }) {
+  const hueco = useHuecoInferior();
+  if (!visible) return null;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: margen, right: margen, bottom: hueco + espacio[3] }}>
+      <Notificacion icono={icono}>{texto}</Notificacion>
     </View>
   );
 }
 
-// ---------------------------------------------------------------- Barra de pasos
+/* ---------- Pasos ---------- */
 
-/** Barra segmentada de pasos (asistente de crear rifa): «Paso 2 de 6 · Números y precio». */
-export function BarraPasos({ actual, total, nombre }: { actual: number; total: number; nombre: string }) {
-  return (
-    <View style={{ gap: espacio[2] }} accessible accessibilityLabel={`Paso ${actual} de ${total}: ${nombre}`}>
-      <View style={{ flexDirection: "row", gap: 4 }}>
-        {Array.from({ length: total }, (_, i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: i < actual - 1 ? color.verdeTrebol : i === actual - 1 ? color.tinta : claro.superficie2,
-            }}
-          />
-        ))}
-      </View>
-      <Texto nivel="pie" tono="secundario">
-        Paso <Texto nivel="pie" mono tono="secundario">{actual}</Texto> de <Texto nivel="pie" mono tono="secundario">{total}</Texto> · {nombre}
-      </Texto>
-    </View>
-  );
+/** «Paso 2 de 6 · Números y precio», con lo que va a la derecha («Guardado 09:41»). */
+export function BarraPasos({ actual, total, nombre, derecha = "" }: { actual: number; total: number; nombre: string; derecha?: string }) {
+  return <BarraPasosBase actual={actual} total={total} titulo={nombre} nota={derecha} />;
 }
-
-const estilos = StyleSheet.create({
-  cabecera: { height: medida.cabeceraAlto, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
-  cabeceraIzq: { flexDirection: "row", alignItems: "center" },
-  cabeceraLado: { flexDirection: "row", alignItems: "center" },
-  contenido: { paddingHorizontal: margen, paddingTop: espacio[2], gap: espacio[5] },
-  barraAccion: {
-    paddingHorizontal: margen,
-    paddingTop: espacio[3],
-    gap: espacio[2],
-    backgroundColor: color.papel,
-    borderTopWidth: 1,
-    borderTopColor: claro.linea,
-  },
-  hojaRaiz: { flex: 1, justifyContent: "flex-end" },
-  velo: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.48)" },
-  hoja: {
-    backgroundColor: color.papel,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 0,
-    paddingHorizontal: margen,
-    paddingTop: espacio[2],
-    maxHeight: "92%",
-    ...sombra[2],
-  },
-  asa: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: color.neutro[300], marginBottom: espacio[2] },
-  hojaCabeza: { flexDirection: "row", alignItems: "center", marginBottom: espacio[2] },
-  banda: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio[2],
-    backgroundColor: color.neutro[800],
-    paddingHorizontal: margen,
-    paddingVertical: 6,
-  },
-  bandaRotulo: { backgroundColor: color.papel, paddingHorizontal: 6, borderRadius: 2 },
-});

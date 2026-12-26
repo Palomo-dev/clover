@@ -12,8 +12,7 @@ export const CELULAR_EJEMPLO = "300 000 0000";
 export const LINEA_VERIFICACION = {
   enviada: "03/03/2025 · 10:15",
   aprobada: { revisada: "03/03/2025 · 10:42", aprobada: "03/03/2025 · 10:42" },
-  revision: { desde: "Desde 03/03/2025 · 10:16", limite: "05/03/2025 · 18:00", limiteDia: "05/03/2025" },
-  videollamada: { limite: "06/03/2025 · 18:00" },
+  revision: { desde: "03/03/2025 · 10:16", limite: "2025-03-05T18:00:00-05:00", limiteDia: "05/03/2025" },
   rechazada: { revisada: "03/03/2025 · 14:30", rechazada: "03/03/2025 · 14:30" },
 } as const;
 
@@ -32,41 +31,47 @@ export const BANCOS = [
 
 export type IdMotivo = "reverso" | "frente" | "selfie" | "camara" | "vencida";
 
-/** Catálogo de motivos de rechazo (R4, mismo texto del panel A3). */
-export const MOTIVOS: Record<IdMotivo, { motivo: string; pasos: string[]; boton: string; titulo: string }> = {
+/** Catálogo de motivos de rechazo (R4, los mismos del panel A3). `corto`: la frase de Inicio. */
+export const MOTIVOS: Record<IdMotivo, { titulo: string; motivo: string; corto: string; pasos: string[]; boton: string; botonCorto: string }> = {
   reverso: {
-    titulo: "Falta corregir una foto",
-    motivo: "El reverso de la cédula quedó cortado: no se ven los números de la parte de abajo.",
-    pasos: [
-      "Pon la cédula sobre una superficie oscura.",
-      "Aleja un poco el celular hasta ver las cuatro esquinas.",
-      "Toma de nuevo solo el reverso.",
-    ],
-    boton: "Corregir la foto del reverso",
+    titulo: "El reverso quedó\ncortado",
+    motivo: "No se ven los números de la parte de abajo.",
+    corto: "Quedó cortado el reverso de tu cédula",
+    pasos: ["Pon la cédula sobre una superficie oscura", "Aleja un poco el celular hasta ver las cuatro esquinas", "Toma de nuevo solo el reverso"],
+    boton: "Repetir el reverso",
+    botonCorto: "Repetir la foto",
   },
   frente: {
-    titulo: "Falta corregir una foto",
-    motivo: "La foto del frente está borrosa y no se leen tus datos.",
-    pasos: ["Toma de nuevo el frente con buena luz y el celular quieto."],
-    boton: "Corregir la foto del frente",
+    titulo: "No se lee\ntu cédula",
+    motivo: "La foto del frente salió borrosa y no se ven tus datos.",
+    corto: "No se lee el frente de tu cédula",
+    pasos: ["Sácala del estuche", "Ponla sobre una mesa, sin flash", "Espera a que la guía se ponga verde"],
+    boton: "Repetir el frente",
+    botonCorto: "Repetir la foto",
   },
   selfie: {
-    titulo: "Falta corregir una foto",
-    motivo: "La selfie no coincide con la foto de tu cédula.",
-    pasos: ["Repite la selfie mirando de frente, sin gafas ni gorra. Si cambiaste mucho de aspecto, pide videollamada."],
+    titulo: "La selfie\nno coincide",
+    motivo: "La cara no se parece a la de la cédula. Suele pasar por poca luz.",
+    corto: "La selfie no coincide con tu cédula",
+    pasos: ["Pon la luz de frente", "Quítate gafas y gorra", "Sigue las cuatro instrucciones"],
     boton: "Repetir la selfie",
+    botonCorto: "Repetir la selfie",
   },
   camara: {
-    titulo: "Falta corregir una foto",
-    motivo: "El nombre de la cédula no coincide con el representante legal del certificado de Cámara de Comercio.",
-    pasos: ["Revisa que el certificado sea el más reciente o que se verifique la persona que figura como representante legal."],
+    titulo: "El representante\nno coincide",
+    motivo: "El nombre de la cédula no es el del representante legal en el certificado de Cámara de Comercio.",
+    corto: "El representante no coincide con el certificado",
+    pasos: ["Revisa que el certificado sea el más reciente", "Debe verificarse la persona que figura como representante legal"],
     boton: "Revisar mis datos",
+    botonCorto: "Revisar mis datos",
   },
   vencida: {
-    titulo: "Falta corregir una foto",
+    titulo: "Tu cédula\nno está vigente",
     motivo: "La cédula está vencida o reportada.",
-    pasos: ["Verifícate con tu cédula vigente. Si crees que es un error, escríbenos."],
+    corto: "Tu cédula está vencida o reportada",
+    pasos: ["Verifícate con tu cédula vigente", "Si crees que es un error, escríbenos"],
     boton: "Hablar con soporte",
+    botonCorto: "Hablar con soporte",
   },
 };
 

@@ -14,7 +14,7 @@ export type Pesos = number;
 export type FechaISO = string;
 export type Id = string;
 
-export type Loteria = 'Medellín' | 'Manizales' | 'Bogotá' | 'Boyacá';
+export type Loteria = 'Medellín' | 'Manizales' | 'Bogotá' | 'Boyacá' | 'Valle';
 
 /** Cantidad de boletos de una rifa: cualquier entero positivo (100, 1.000, 100.000…). */
 export type CantidadBoletos = number;
@@ -70,15 +70,97 @@ export interface Garantias {
   /** «Póliza N.º 000000» */
   poliza: string;
   polizaVigente: boolean;
+  /** «Respaldo RC-00142»: la entrega la respalda Clover en vez de una aseguradora. No es un seguro ni una póliza. */
+  respaldo?: string;
   /** «Comprobante N.º 000000» */
   derechos: string;
   derechosPagados: boolean;
+}
+
+/**
+ * Lo que se puede decir de una rifa: «verificada» (revisada y aprobada por Clover, todavía sin autorización de
+ * operador) o «cinco» (las cinco garantías, con número de autorización).
+ */
+export type NivelRifa = 'verificada' | 'cinco';
+
+/** Un premio de una rifa con varios (combo). La rifa de un solo premio no los trae: es el de `Rifa`. */
+export interface PremioRifa {
+  id: Id;
+  /** 1, 2, 3… en el orden en que se muestran. */
+  orden: number;
+  nombre: string;
+  /** Marca, modelo o talla en una línea. */
+  detalle?: string;
+  valor: Pesos;
+  descripcion?: string;
+  /** Categoría de la lista única: «Motos». */
+  categoria?: string;
+  portada?: string;
+  fotos?: string[];
+  /** «Se entrega en 15 días hábiles». */
+  entregaTexto?: string;
+  /** Días para entregarlo después del sorteo: 30, o 90 si es una vivienda. */
+  entregaDias?: number;
+  tipo?: 'vivienda' | 'vehiculo' | 'articulo';
+  /** Lo propio de cada tipo, listo para mostrar: «Área · 48 m²», «Color · Blanco». */
+  datos?: DatoPremio[];
+  /** Clover ya revisó sus papeles. */
+  revisado?: boolean;
+  /** «Certificado de tradición», «Factura»… Vacío si todavía no se revisa. */
+  papeles?: string[];
+}
+
+export interface DatoPremio {
+  rotulo: string;
+  valor: string;
+}
+
+/** Impuesto, escritura y traspasos del premio, y quién los paga. */
+export interface GastosPremio {
+  quienPaga?: 'rifador' | 'ganador';
+  /** «Los paga el rifador: escritura, registro, traspasos e impuesto del premio.» */
+  texto?: string;
+  nota?: string;
+  filas: { clave: string; titulo: string; detalle: string; monto?: Pesos }[];
+}
+
+/** Una regla de la ficha con su título: «Cuándo se entrega». */
+export interface ReglaRifa {
+  titulo: string;
+  texto: string;
+}
+
+/** Dónde está quien mira, con lo que se sabe. `origen` dice de dónde salió. */
+export interface TuLugar {
+  /** DANE, 5 cifras. */
+  municipio?: string;
+  municipioNombre?: string;
+  /** DANE, 2 cifras. */
+  departamento?: string;
+  departamentoNombre?: string;
+  origen: 'consulta' | 'registro' | 'dispositivo' | 'reserva' | 'desconocido';
+}
+
+/** Dónde se vende una rifa: todo el país, unos departamentos o unos municipios. */
+export interface LugarVenta {
+  tipo: 'pais' | 'departamento' | 'municipio';
+  /** País (ISO): «CO». */
+  pais: string;
+  /** Códigos DANE del departamento (2 cifras) o del municipio (5). Vacío en todo el país. */
+  codigos: string[];
+  lugares: { codigo: string; nombre: string; departamento?: string }[];
+  /** «Todo el país», «Santiago de Cali (Valle del Cauca)». */
+  texto: string;
 }
 
 export interface Comprobante {
   id: Id;
   tipo: 'autorizacion' | 'poliza' | 'derechos' | 'premio' | 'rifador';
   titulo: string;
+  /** Lo que dice el servidor de esta garantía. Sin esto, la pantalla usa sus textos. */
+  cumplida?: boolean;
+  descripcion?: string;
+  dato?: string;
   /** Pares rótulo-valor que se muestran en la lista de datos. */
   datos: { rotulo: string; valor: string }[];
   /** Ruta del documento (PDF de ejemplo o de la API). */
@@ -138,6 +220,12 @@ export interface Rifa {
   estado: EstadoRifa;
   rifadorId: Id;
   garantias: Garantias;
+  /** Nivel de garantías, si la fuente lo dice. Se lee con `nivelDe`, que ante la duda da el que menos promete. */
+  nivel?: NivelRifa;
+  /** Foto principal del premio, si el rifador la subió. */
+  portada?: string;
+  /** Fotos del premio; la primera es la portada. */
+  fotos?: string[];
   reglas: string[];
   preguntas: number;
   /** Solo cuando ya se jugó. */
@@ -156,6 +244,26 @@ export interface Rifa {
   rifadorVerificado?: boolean;
   /** Ventas suspendidas por Clover (norma, A-14): no se puede reservar ni pagar. Solo cuando lo están. */
   ventasSuspendidas?: VentasSuspendidas;
+  /** Varios premios con un solo boleto ganador. `nombre` y `valorPremio` son los del combo entero. */
+  esCombo?: boolean;
+  premios?: PremioRifa[];
+  /** «Una sola persona gana los 3 premios…». */
+  quienGanaTexto?: string;
+  /** Mínimo de boletos por compra, si la rifa lo pide (más de 1). Cuando quedan menos, baja a los que quedan. */
+  compraMinima?: number;
+  /** Lo que se paga por la compra mínima. */
+  pagoMinimo?: Pesos;
+  /** Dónde se vende. Sin el dato, no se dice nada. */
+  lugar?: LugarVenta;
+  /** Si quien mira puede comprar según el lugar de su registro. Sin el dato (no se sabe dónde vive), no viene. */
+  puedeComprarAqui?: boolean;
+  /** «Los 3 premios suman $ 220.000.000». */
+  sumaTexto?: string;
+  gastos?: GastosPremio;
+  /** Las reglas con su título, si la fuente las trae así. `reglas` sigue con solo el texto. */
+  reglasTituladas?: ReglaRifa[];
+  /** El lugar con que el servidor decidió `puedeComprarAqui`. */
+  tuLugar?: TuLugar;
 }
 
 /** Interruptor de ventas (norma, A-14), global o de una rifa. */
@@ -233,6 +341,10 @@ export interface ResultadoSorteo {
   confirmadoEn: FechaISO;
   fuentes: Fuente[];
   acta?: string;
+  /** Página de la lotería con sus resultados, si se conoce. */
+  resultadosUrl?: string;
+  /** Salió un número que nadie compró: no hay ganador y se sortea de nuevo. `nuevaFecha`, si ya la hay. */
+  sinVender?: { nuevaFecha?: FechaISO };
 }
 
 /** Celda de la cuadrícula de números. */
@@ -313,6 +425,8 @@ export interface EventoLinea {
   fecha: FechaISO;
   titulo: string;
   hecho: boolean;
+  /** Ya empezó y sigue: «En venta» mientras se vende. */
+  enCurso?: boolean;
 }
 
 /** Estado de un boleto en el verificador público: además de los de `EstadoBoleto`, «anulado». */
@@ -341,6 +455,7 @@ export type VerificacionBoleto =
         | 'cifras'
         | 'reglaSorteo'
         | 'garantias'
+        | 'nivel'
         | 'resultado'
       >;
       rifador: Pick<Rifador, 'nombre' | 'verificado'>;
@@ -402,11 +517,173 @@ export interface Reclamo {
   franjas?: string[];
   /** Aviso antifraude («Reclamar tu premio no tiene costo…»). */
   aviso?: string;
+  /**
+   * Código que se le da a quien entrega el premio. Llega por correo. `codigo` solo viene en la
+   * respuesta de `pedirCodigoEntrega`, una vez.
+   */
+  codigoEntrega?: { codigo?: string; generadoEn?: FechaISO; vence?: FechaISO; validadoEn?: FechaISO; bloqueado: boolean; ayuda?: string };
   /** Premio y número ganador, para el encabezado de C12. */
   premio?: { nombre: string; valor: Pesos };
   numero?: string;
   /** La entrega está en pausa mientras Clover revisa un caso. */
   pausada?: boolean;
+  /** En un combo: el premio del que habla este reclamo. Cada premio tiene su propia entrega. */
+  premioId?: Id;
+  /** En un combo: el avance de todos los premios. */
+  combo?: ComboReclamo;
+  /** Si le toca a quien ganó proponer el día, aunque el rifador no haya propuesto. Sin el dato, sí puede. */
+  puedeProponer?: boolean;
+  /** Hasta cuándo tiene el rifador para entregar este premio. Corre desde que se verifica la identidad. */
+  venceEntrega?: FechaISO;
+  /** El trámite de escritura y registro, si el premio es una vivienda. */
+  vivienda?: ViviendaReclamo;
+}
+
+/** Los pasos para que una vivienda quede a nombre de quien ganó. */
+export interface ViviendaReclamo {
+  pasos: {
+    codigo: 'identidad' | 'tradicion' | 'escritura' | 'registro' | 'certificado' | 'llaves';
+    texto: string;
+    estado: 'hecho' | 'actual' | 'pendiente';
+    fecha?: FechaISO;
+    detalle?: string;
+  }[];
+  cita?: { notaria: string; fecha: FechaISO; hora: string };
+  gastos?: { quienPaga?: 'rifador' | 'ganador'; texto?: string };
+}
+
+/** Cómo va un premio de un combo. Los mismos códigos de la API. */
+export type EstadoPremioCombo =
+  | 'validada'
+  | 'prescrito'
+  | 'acta_en_revision'
+  | 'por_corregir'
+  | 'atrasado'
+  | 'espera_identidad'
+  | 'en_registro'
+  | 'en_escritura'
+  | 'cita_acordada'
+  | 'por_coordinar'
+  | 'recibido';
+
+export interface PremioComboReclamo {
+  id: Id;
+  orden: number;
+  nombre: string;
+  valor: Pesos;
+  entregado: boolean;
+  /** Texto del estado: «En escritura». */
+  estado?: string;
+  estadoCodigo?: EstadoPremioCombo;
+  /** Hay una fecha propuesta sin aceptar y de quién es: `mia` espera respuesta, `rifador` espera la de quien ganó. */
+  propuesta?: 'mia' | 'rifador';
+  categoriaCodigo?: string;
+  /** Hasta cuándo se puede reclamar. */
+  venceReclamo?: FechaISO;
+  /** Hasta cuándo tiene el rifador para entregarlo. No hay fecha hasta que se verifica la identidad. */
+  venceEntrega?: FechaISO;
+  /** Lo mismo que `venceEntrega`: la app del celular todavía lo lee con este nombre. */
+  vence?: FechaISO;
+  /** Pasó la fecha y no ha llegado: responde quien respalda la entrega. */
+  vencida?: boolean;
+  pausada?: boolean;
+  cita?: { fecha: FechaISO; franja: string; lugar?: string };
+  citaNotaria?: { notaria: string; fecha: FechaISO; hora: string };
+  recibidoEn?: FechaISO;
+}
+
+// ---- Respaldo de entrega Clover: hace las veces de la póliza. No es un seguro ni una póliza. ----
+
+/** Lo que cualquiera ve al revisar un código («RC-00142»), sin datos de quien ganó. */
+export interface RespaldoPublico {
+  codigo: string;
+  estado: 'activo' | 'en_uso' | 'cerrado' | 'anulado';
+  /** «En uso: Clover está respondiendo». */
+  estadoTexto: string;
+  emitido: FechaISO;
+  /** «Clover S.A.S.» */
+  responde: string;
+  texto: string;
+  rifa: { id: Id; premio: string; premios: string[] };
+  rifador: string;
+  cubreHasta: Pesos;
+  diasEntrega: number;
+  /** De dónde salió la plata de cada entrega que Clover hizo por este respaldo. */
+  usos: number;
+  aviso: string;
+  /** Enlace corto para compartirlo o ponerlo en el QR: «clover.co/rc/00142». */
+  enlace?: string;
+  /** Ruta del PDF para `descargar`. */
+  documento?: string;
+  /** Del sorteo, de cuando Clover empezó a responder y de la entrega: solo si la fuente las trae. */
+  fechaSorteo?: FechaISO;
+  enUsoDesde?: FechaISO;
+  entregadoEn?: FechaISO;
+  /** Cuándo se cerró, si ya está cerrado. */
+  cerradoEn?: FechaISO;
+}
+
+export type MotivoRespaldo = 'no_entregado' | 'otra_cosa' | 'danado';
+
+export type EstadoCasoRespaldo =
+  | 'por_llamar'
+  | 'por_cotizar'
+  | 'espera_ganador'
+  | 'por_aprobar'
+  | 'compra_aprobada'
+  | 'entregado'
+  | 'cancelado';
+
+/** Lo que Clover está haciendo para que quien ganó reciba su premio. */
+export interface CasoRespaldo {
+  codigo: string;
+  estado: EstadoCasoRespaldo;
+  motivo: MotivoRespaldo;
+  pedidoEn: FechaISO;
+  direccion: string;
+  /** `detalle`: cuándo pasó o para cuándo se espera, si la fuente lo dice. */
+  pasos: { clave: 'pediste' | 'rifador' | 'premio' | 'entrega'; texto: string; hecho: boolean; detalle?: string; /** Cuándo pasó, si ya pasó. */ en?: FechaISO }[];
+  /** Un premio equivalente que quien ganó puede aceptar o no. */
+  propuesta?: { descripcion: string; detalle?: string; valor: Pesos; porQue?: string; foto?: string };
+  /** El premio equivalente que quien ganó ya aceptó: es el que va a recibir. */
+  equivalenteAceptado?: { descripcion: string; valor: Pesos; porQue?: string; foto?: string };
+  cita?: { fecha: FechaISO; franja?: string };
+  recibidoEn?: FechaISO;
+  entregadoEn?: FechaISO;
+  /** Quién del equipo de Clover lleva el caso, si la fuente lo dice. */
+  atiende?: string;
+  /** Falta la declaración jurada para cerrar el caso. */
+  faltaDeclaracion: boolean;
+}
+
+/** El respaldo visto desde un premio ganado: si ya se puede pedir y cómo va el caso. */
+export interface RespaldoPremio {
+  rifaId: Id;
+  premio: string;
+  valorPremio?: Pesos;
+  /** «RC-00142». Sin código, la rifa la cubre una póliza. */
+  respaldo?: string;
+  enlace?: string;
+  aviso?: string;
+  puedePedir: boolean;
+  /** Por qué todavía no se puede pedir. `codigo` es el de la API: «PLAZO_VIGENTE». */
+  porQueNo?: { codigo: string; texto: string };
+  venceRifador?: FechaISO;
+  caso?: CasoRespaldo;
+  puedeResponder: boolean;
+  puedeConfirmar: boolean;
+}
+
+/** Los premios de un combo ganado y cómo va la entrega de cada uno. */
+export interface ComboReclamo {
+  nombre: string;
+  valor: Pesos;
+  total: number;
+  entregados: number;
+  /** «Recibiste 1 de 3 premios». */
+  texto?: string;
+  ayuda?: string;
+  premios: PremioComboReclamo[];
 }
 
 export type VarianteReclamo =
@@ -462,8 +739,94 @@ export interface Privacidad {
   mostrarIntereses: boolean;
   mostrarPremios: boolean;
   mostrarSiguiendo: boolean;
+  /** Ciudad, grupos y rifas en las que participa: apagados hasta que la persona los prenda. */
+  mostrarCiudad?: boolean;
+  mostrarGrupos?: boolean;
+  mostrarRifas?: boolean;
   quienPuedeEscribir: Visibilidad;
-  bloqueados: { id: Id; alias: string }[];
+  /** `desde`: «Desde el 14/11/2026», si se sabe. */
+  bloqueados: { id: Id; alias: string; desde?: string }[];
+}
+
+/** Una persona en una lista: seguidores, seguidos, amigos, comunidad o miembros. */
+export interface Persona {
+  /** La rifa por la que van los dos, si por eso se la sugieren. */
+  rifaEnComun?: { id: Id; nombre: string };
+  id: Id;
+  nombre: string;
+  tipo: 'comprador' | 'rifador';
+  alias?: string;
+  ciudad?: string;
+  verificado?: boolean;
+  foto?: string;
+  loSigo?: boolean;
+  meSigue?: boolean;
+  /** Se siguen los dos. */
+  esAmigo?: boolean;
+  esYo?: boolean;
+  /** Por qué sale en la comunidad: «También le gustan las motos». */
+  motivo?: string;
+}
+
+/** Un grupo visto desde afuera: en la comunidad, en un enlace o en una invitación. */
+export interface GrupoResumen {
+  id: Id;
+  nombre: string;
+  descripcion?: string;
+  cantidadMiembros: number;
+  categoria?: string;
+  publico?: boolean;
+  /** Reglas del grupo, para leerlas antes de pedir entrar. */
+  reglas?: string;
+  estado: EstadoEnGrupo;
+  invitadoPor?: string;
+  /** Ruta de la foto del grupo: se baja con la sesión. */
+  foto?: string;
+}
+
+/** `fuera`: no es miembro; `solicitado`: pidió entrar y espera respuesta; `invitado`: puede aceptar. */
+export type EstadoEnGrupo = 'miembro' | 'solicitado' | 'invitado' | 'fuera';
+
+/** «Tu gente en Clover»: solo sale quien eligió mostrarse. */
+export interface Comunidad {
+  personas: Persona[];
+  grupos: GrupoResumen[];
+  personasVacio?: string;
+  gruposVacio?: string;
+  nota?: string;
+}
+
+/** Premio entregado por un rifador (su perfil). */
+export interface EntregaRifador {
+  rifaId: Id;
+  premio: string;
+  numeroGanador: string;
+  fechaSorteo: FechaISO;
+  entregadoEn: FechaISO;
+  ciudad?: string;
+}
+
+/** Motivo de la lista de reportes (C29). */
+export interface MotivoReporte {
+  codigo: string;
+  texto: string;
+}
+
+/** Documento que se puede descargar: comprobante, boletos, acta, certificado. */
+export interface DocumentoDescarga {
+  clave: string;
+  titulo: string;
+  detalle?: string;
+  /** Con qué se pide a `descargar`. */
+  ruta: string;
+  formato: string;
+}
+
+/** Archivo descargado, listo para guardar o compartir. */
+export interface ArchivoDescargado {
+  nombre: string;
+  tipo: string;
+  contenido: Blob;
 }
 
 export interface PerfilComprador {
@@ -476,6 +839,22 @@ export interface PerfilComprador {
   premios?: { rifa: string; fecha: FechaISO }[];
   /** Si su privacidad le deja recibir mensajes de quien mira. */
   aceptaMensajes: boolean;
+  /** Por qué no recibe mensajes, o que el primero le llega como solicitud. */
+  notaMensajes?: string;
+  seguidores?: number;
+  loSigo?: boolean;
+  meSigue?: boolean;
+  esAmigo?: boolean;
+  esRifador?: boolean;
+  bloqueadoPorMi?: boolean;
+  foto?: string;
+  /** Grupos y rifas: solo si la persona prendió esos permisos. `tuTambien`: quien mira también está. */
+  grupos?: { id: Id; nombre: string; miembros?: number; tuTambien?: boolean; foto?: string }[];
+  rifas?: { id: Id; nombre: string; tuTambien?: boolean; fechaSorteo?: FechaISO }[];
+  /** Año en que abrió su cuenta. */
+  enCloverDesde?: number;
+  /** «Tienen en común 1 grupo y 1 rifa» */
+  enComun?: string;
 }
 
 export type TipoConversacion = 'asistente' | 'rifador' | 'comprador' | 'grupo' | 'canal';
@@ -491,10 +870,17 @@ export interface Conversacion {
   fijada?: boolean;
   silenciada?: boolean;
   rifaId?: Id;
+  /** Ruta de la foto del grupo: se baja con sesión (`descargar`). */
+  foto?: string;
   miembros?: number;
   /** Para chats uno a uno: id del rifador o del comprador. */
   contraparteId?: Id;
   bloqueada?: boolean;
+  /** Si no puede escribir: por qué («Espera a que acepte tu solicitud»). */
+  noPuedeEscribir?: string;
+  /** Un primer mensaje que todavía no han aceptado. `recibida`: la acepta o rechaza quien mira. */
+  solicitud?: 'recibida' | 'enviada';
+  archivada?: boolean;
 }
 
 export type TipoMensaje = 'texto' | 'rifa' | 'aviso_bloqueo' | 'sistema' | 'compra';
@@ -512,6 +898,12 @@ export interface Mensaje {
   /** Datos ocultos por la regla del chat (teléfonos, enlaces de pago). */
   ocultos?: ('telefono' | 'enlace_pago')[];
   estado?: 'enviando' | 'enviado' | 'visto' | 'error';
+  /** Rutas de las fotos: se piden con `descargar` (exigen sesión). */
+  fotos?: string[];
+  /** Por ruta: qué pasa con una foto propia que todavía no se ve («En revisión»). */
+  estadoFotos?: Record<string, string>;
+  /** De otra persona: cuántas fotos esperan revisión. No llegan. */
+  fotosEnRevision?: number;
   /** Título de una publicación de canal (C28): «Póliza al día». */
   titulo?: string;
   /** Video que acompaña una publicación de canal (C28). */
@@ -526,8 +918,24 @@ export interface Grupo {
   miembros: { id: Id; alias: string; admin?: boolean }[];
   rifas: Id[];
   /** Alias de quien compartió cada rifa (C26, pestaña «Rifas»). */
+  /** Qué pasa con la foto que acaba de subir quien administra: «En revisión». Solo la ve esa persona. */
+  fotoEnRevision?: string;
   compartidasPor?: Record<Id, string>;
+  /** Ruta de la foto en la API: necesita sesión, así que se pide con `descargar`. */
+  foto?: string;
+  /** Vacío si el grupo no tiene enlace o quien mira no es miembro. */
   enlaceInvitacion: string;
+  descripcion?: string;
+  publico?: boolean;
+  categoria?: string;
+  /** Cuántas personas hay; quien no es miembro ve el número, no la lista. */
+  cantidadMiembros?: number;
+  reglas?: string;
+  /** Sin el dato, quien mira es miembro. */
+  estado?: EstadoEnGrupo;
+  soyAdmin?: boolean;
+  /** Cuántas personas piden entrar (administradores). */
+  solicitudesPendientes?: number;
 }
 
 export type ObjetoReporte = 'video' | 'perfil' | 'mensaje' | 'grupo' | 'pregunta' | 'conversacion' | 'rifa';
@@ -535,9 +943,11 @@ export type ObjetoReporte = 'video' | 'perfil' | 'mensaje' | 'grupo' | 'pregunta
 export interface Reporte {
   objeto: ObjetoReporte;
   objetoId: Id;
+  /** Texto del motivo o su código (`motivosReporte`). */
   motivo: string;
   detalle?: string;
-  evidencia?: string[];
+  /** Capturas: el archivo (Blob/File o URI). Un nombre suelto solo le sirve al repositorio de ejemplo. */
+  evidencia?: (string | ArchivoSubido | ImagenDocumento)[];
 }
 
 /**
@@ -570,7 +980,10 @@ export interface Cuenta {
 }
 
 /** Datos de la cuenta que la persona puede cambiar (C16). */
-export type DatosCuenta = Partial<Pick<Comprador, 'nombre' | 'apellido' | 'alias' | 'correo' | 'celular' | 'ciudad'>>;
+export type DatosCuenta = Partial<Pick<Comprador, 'nombre' | 'apellido' | 'alias' | 'correo' | 'celular' | 'ciudad'>> & {
+  /** Foto del perfil (JPG o PNG); `null` la quita. */
+  foto?: ImagenDocumento | null;
+};
 
 /** Mensaje dentro de un reclamo de soporte. */
 export interface MensajeReclamo {
@@ -578,6 +991,8 @@ export interface MensajeReclamo {
   autor: 'yo' | 'soporte';
   fecha: FechaISO;
   texto: string;
+  /** Cuántos archivos van con el mensaje. */
+  adjuntos?: number;
 }
 
 /** Reclamo de soporte con su detalle y la conversación con soporte (C16). */
@@ -615,6 +1030,8 @@ export interface RespuestaAsistente {
   confirmacion?: { pregunta: string; accion: 'reservar' | 'pagar'; rifaId: Id; numeros: string[] };
   /** Rifa cuyo Sello de garantías completo se muestra (C30). */
   garantiasDe?: Id;
+  /** Preguntaron por una rifa que no se vende donde está la persona: se ofrece ver las de su ciudad. */
+  porLugar?: { rifaId: Id; ciudad?: string };
   /** Texto que va después de las tarjetas o los boletos. */
   textoFinal?: string;
   acciones?: AccionAsistente[];
@@ -679,6 +1096,8 @@ export interface DatosJugador {
   municipio: Municipio;
   /** Dirección de residencia (plan Coljuegos A-05; dato sensible). Opcional en el tipo por compatibilidad; la validación la exige. */
   direccion?: string;
+  /** ¿Es (o fue hace poco) una persona expuesta políticamente? Sin valor: no lo ha dicho. Optativo. */
+  expuestaPoliticamente?: boolean;
   /** Autorización de tratamiento de datos (Ley 1581 de 2012). */
   autorizaDatos: boolean;
 }

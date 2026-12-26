@@ -10,7 +10,7 @@ export interface ListaProps {
   testID?: string;
 }
 
-/** Lista de filas (equivale a cl-lista). */
+/** Lista de filas (equivale a cl-lista), sin caja: las separa una línea sutil. */
 export function Lista({ children, sinLineaFinal = false, style, testID }: ListaProps) {
   return (
     <View testID={testID} role="list" style={[{ overflow: "hidden" }, style]}>

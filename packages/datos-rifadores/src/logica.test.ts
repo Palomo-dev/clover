@@ -40,11 +40,11 @@ import {
 
 describe('formatos', () => {
   it('pesos con punto de miles y signo menos tipográfico', () => {
-    expect(formatearPesos(80_000)).toBe('$ 80.000');
-    expect(formatearPesos(71_672_000)).toBe('$ 71.672.000');
-    expect(formatearPesos(0)).toBe('$ 0');
-    expect(formatearPesos(-2_320_000)).toBe('− $ 2.320.000');
-    expect(formatearPesos(1_120_000, { signo: true })).toBe('+ $ 1.120.000');
+    expect(formatearPesos(80_000)).toBe('$\u00a080.000');
+    expect(formatearPesos(71_672_000)).toBe('$\u00a071.672.000');
+    expect(formatearPesos(0)).toBe('$\u00a00');
+    expect(formatearPesos(-2_320_000)).toBe('−\u00a0$\u00a02.320.000');
+    expect(formatearPesos(1_120_000, { signo: true })).toBe('+\u00a0$\u00a01.120.000');
   });
 
   it('fechas, horas, boletos y porcentajes', () => {
@@ -199,9 +199,9 @@ describe('validaciones', () => {
     expect(validarTitular('Andrés Gómez', 'Motos del Valle S.A.S.')).toBe('La cuenta debe estar a tu nombre.');
   });
 
-  it('regla del 40 % como error de formulario', () => {
+  it('premio mínimo (30 %) como error de formulario', () => {
     expect(validarPremioMinimo(1000, 80_000, 32_000_000, REGLAS)).toBeNull();
-    expect(validarPremioMinimo(1000, 90_000, 32_000_000, REGLAS)).toContain('$ 36.000.000');
+    expect(validarPremioMinimo(1000, 120_000, 32_000_000, REGLAS)).toContain('$\u00a036.000.000');
   });
 });
 

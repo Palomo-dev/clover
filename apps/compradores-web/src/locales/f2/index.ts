@@ -1,6 +1,7 @@
 export * from './formato';
 export * from './premio';
 export * from './piezas';
+export * from './comunes';
 export * from './modal';
 export * from './boleto';
 export * from './proceso';

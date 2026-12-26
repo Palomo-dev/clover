@@ -68,12 +68,14 @@ MAQUINA_ENTREGA = MaquinaEstados[EstadoEntrega](
             _E.ANULADA,
             _E.PRESCRITA,
         ],
-        _E.POR_COORDINAR: [_E.PROPUESTA_RIFADOR, _E.ANULADA],
-        _E.PROPUESTA_RIFADOR: [_E.PROPUESTA_RIFADOR, _E.PROPUESTA_GANADOR, _E.AGENDADA, _E.ANULADA],
-        _E.PROPUESTA_GANADOR: [_E.PROPUESTA_RIFADOR, _E.AGENDADA, _E.ANULADA],
-        _E.AGENDADA: [_E.PROPUESTA_RIFADOR, _E.ACTA_POR_REVISAR, _E.ANULADA],
+        # A CERRADA sin pasar por el acta del rifador solo llega `entregas.cerrar_por_clover`: la entregó Clover con el
+        # respaldo, con su propia acta.
+        _E.POR_COORDINAR: [_E.PROPUESTA_RIFADOR, _E.PROPUESTA_GANADOR, _E.CERRADA, _E.ANULADA],
+        _E.PROPUESTA_RIFADOR: [_E.PROPUESTA_RIFADOR, _E.PROPUESTA_GANADOR, _E.AGENDADA, _E.CERRADA, _E.ANULADA],
+        _E.PROPUESTA_GANADOR: [_E.PROPUESTA_RIFADOR, _E.AGENDADA, _E.CERRADA, _E.ANULADA],
+        _E.AGENDADA: [_E.PROPUESTA_RIFADOR, _E.ACTA_POR_REVISAR, _E.CERRADA, _E.ANULADA],
         _E.ACTA_POR_REVISAR: [_E.CERRADA, _E.CORRECCION_PEDIDA, _E.ANULADA],
-        _E.CORRECCION_PEDIDA: [_E.ACTA_POR_REVISAR, _E.ANULADA],
+        _E.CORRECCION_PEDIDA: [_E.ACTA_POR_REVISAR, _E.CERRADA, _E.ANULADA],
         _E.CERRADA: [],
         _E.ANULADA: [],
         _E.PRESCRITA: [],
@@ -107,7 +109,14 @@ class Entrega(Base):
         check_enum("estado", EstadoEntrega),
         check_enum("declaracion_estado", EstadoDeclaracion),
         CheckConstraint("propuesta_por IS NULL OR propuesta_por IN ('rifador', 'ganador')", name="propuesta_por"),
-        Index("uq_de_entregas_rifa_activa", "rifa_id", unique=True, postgresql_where=text("estado <> 'anulada'")),
+        # Una entrega activa por premio: en una rifa de un solo premio, una por rifa (orden 1).
+        Index(
+            "uq_de_entregas_premio_activa",
+            "rifa_id",
+            "orden",
+            unique=True,
+            postgresql_where=text("estado <> 'anulada'"),
+        ),
         Index("ix_de_entregas_estado", "estado", "vence_en"),
         Index("ix_de_entregas_ganador", "ganador_id"),
     )
@@ -120,6 +129,9 @@ class Entrega(Base):
         server_default=text("'EN-' || lpad(nextval('de_entrega_codigo_seq')::text, 6, '0')"),
     )
     rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False)
+    # El premio que se entrega. En un combo hay una entrega por premio, con su plazo, su acta y su declaración.
+    premio_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("premios_rifa.id"), index=True)
+    orden: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
     sorteo_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sorteos.id"), nullable=False)
     boleto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("boletos.id"), nullable=False)
     ganador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
@@ -175,6 +187,11 @@ class Entrega(Base):
     # A-19 (RQ-144, RQ-145): plazo para presentar la declaración jurada desde la entrega del premio.
     declaracion_vence_en: Mapped[datetime | None]
     declaracion_vencida_en: Mapped[datetime | None]
+    # Vivienda: certificado al día, cita en la notaría, escritura, registro y certificado nuevo (vivienda.py).
+    tramite: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    prorrogas: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     creada_en: Mapped[datetime] = creado_en()
     actualizada_en: Mapped[datetime] = creado_en()
 
@@ -297,7 +314,13 @@ _CODIGO_MV = "'MV-' || lpad(nextval('de_movimiento_seq')::text, 6, '0')"
 
 class Desembolso(Base):
     __tablename__ = "de_desembolsos"
-    __table_args__ = (check_enum("estado", EstadoDesembolso), CheckConstraint("valor >= 0", name="valor_no_negativo"))
+    __table_args__ = (
+        check_enum("estado", EstadoDesembolso),
+        CheckConstraint("valor >= 0", name="valor_no_negativo"),
+        # Un pago lo aprueba una persona o el sistema, nunca los dos.
+        CheckConstraint("NOT (aprobado_por_sistema AND aprobado_por IS NOT NULL)", name="un_solo_aprobador"),
+        Index("ix_de_desembolsos_programado", "programado_para", postgresql_where=text("programado_para IS NOT NULL")),
+    )
 
     id: Mapped[uuid.UUID] = id_uuid()
     codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
@@ -312,6 +335,8 @@ class Desembolso(Base):
     retencion_detalle: Mapped[str | None] = mapped_column(Text)
     retenido_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     pedido_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    # Combos: se pide solo al validar la última acta. `pedido_por` es quien la validó, y no puede aprobar el pago.
+    pedido_automatico: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     pedido_en: Mapped[datetime | None]
     vence: Mapped[datetime | None]
     aprobacion1_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
@@ -328,6 +353,13 @@ class Desembolso(Base):
     transferido_en: Mapped[datetime | None]
     comprobante: Mapped[str | None] = mapped_column(String(24), unique=True)
     devuelto_motivo: Mapped[str | None] = mapped_column(Text)
+    # Pagos que salen solos: cuándo sale, qué se comprobó, quién lo frenó y si lo aprobó el sistema.
+    programado_para: Mapped[datetime | None]
+    evaluacion: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    frenado_en: Mapped[datetime | None]
+    frenado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    frenado_motivo: Mapped[str | None] = mapped_column(Text)
+    aprobado_por_sistema: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     creado_en: Mapped[datetime] = creado_en()
 
 
@@ -599,6 +631,26 @@ class Contracargo(Base):
     resuelto_en: Mapped[datetime | None]
     anulacion_boleto: Mapped[str | None] = mapped_column(String(24))  # hecha | pendiente_integracion
     cargado_a: Mapped[str | None] = mapped_column(String(32))  # cuenta que asumió la pérdida
+
+
+class GiroDerechos(Base):
+    """Derechos de explotación girados al operador: uno por rifa. El dinero se mueve en el banco; aquí queda el registro
+    con su soporte, sus dos personas y su asiento."""
+
+    __tablename__ = "de_giros_derechos"
+    __table_args__ = (CheckConstraint("valor > 0", name="valor_positivo"),)
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), unique=True, nullable=False)
+    valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    girado_en: Mapped[date] = mapped_column(nullable=False)
+    referencia: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    soporte_ref: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    transaccion_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    aprobacion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("aprobaciones.id"), nullable=False)
+    pedido_por: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    aprobado_por: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    registrado_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
 # ---- Avisos externos e idempotencia del libro --------------------------------------------------------

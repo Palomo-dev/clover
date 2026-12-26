@@ -1,3 +1,4 @@
-/* Geist y Geist Mono (OFL) de diseno/marca/fonts. Respaldo: system-ui. */
-@font-face{font-family:"Geist";src:url("../fuentes/Geist-VariableFont_wght.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist Mono";src:url("../fuentes/GeistMono-VariableFont_wght.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:swap}
+/* Plus Jakarta Sans e Inter (OFL 1.1, de Google Fonts), recortadas a latín con todas sus funciones, incluida tnum.
+   Licencias en ../fuentes. Se vuelven a generar con herramientas/fuentes.py. */
+@font-face{font-family:"Plus Jakarta Sans";src:url("../fuentes/web/PlusJakartaSans-wght.woff2") format("woff2");font-weight:400 800;font-style:normal;font-display:swap}
+@font-face{font-family:"Inter";src:url("../fuentes/web/Inter-wght.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}

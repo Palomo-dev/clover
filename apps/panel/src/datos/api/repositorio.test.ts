@@ -2,12 +2,14 @@
  * Repositorio «api» (segunda ronda) con `fetch` simulado. Las respuestas siguen los
  * esquemas del contrato (están tipadas con `./contrato`). Nunca se llama a la API real.
  */
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type * as C from "./contrato";
 import { RUTAS_CONTRATO } from "./contrato";
 import { crearRepositorioApi, type PaginaApi, type RepositorioApi } from "./index";
 import { crearRepositorioEjemplo } from "../ejemplo";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
+import { respuestaArchivo } from "../../locales/dinero/control/respuesta";
 
 // ───────────────────────────── API simulada ─────────────────────────────
 
@@ -18,7 +20,7 @@ interface Llamada {
   cuerpo: unknown;
   token?: string;
 }
-type Manejador = (l: Llamada) => { estado?: number; cuerpo?: unknown; texto?: string } | undefined;
+type Manejador = (l: Llamada) => { estado?: number; cuerpo?: unknown; bytes?: Uint8Array<ArrayBuffer>; cabeceras?: Record<string, string> } | undefined;
 
 const errorApi = (codigo: string, mensaje: string, detalles: Record<string, unknown> = {}) => ({ error: { codigo, mensaje, detalles } });
 
@@ -28,11 +30,16 @@ function pagina<T>(items: T[], l: Llamada): PaginaApi<T> {
   return { items: items.slice((p - 1) * pp, p * pp), total: items.length, pagina: p, por_pagina: pp, paginas: Math.ceil(items.length / pp) };
 }
 
+/** La dirección entera: `consulta` solo guarda el último valor de un nombre repetido. */
+let direcciones: string[] = [];
+
 function apiFalsa() {
+  direcciones = [];
   const llamadas: Llamada[] = [];
   const rutas = new Map<string, Manejador>();
   const fetchFalso: typeof fetch = async (entrada, init) => {
     const url = new URL(String(entrada));
+    direcciones.push(url.pathname + url.search);
     const h = (init?.headers ?? {}) as Record<string, string>;
     const l: Llamada = {
       metodo: init?.method ?? "GET",
@@ -49,7 +56,7 @@ function apiFalsa() {
       if (m === l.metodo && re.test(l.ruta)) {
         const r = fn(l);
         if (!r) continue;
-        if (r.texto !== undefined) return new Response(r.texto, { status: r.estado ?? 200, headers: { "Content-Type": "text/csv; charset=utf-8" } });
+        if (r.bytes) return new Response(r.bytes, { status: r.estado ?? 200, headers: r.cabeceras });
         return new Response(r.cuerpo === undefined ? null : JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
       }
     }
@@ -87,7 +94,7 @@ const usuarios: Record<string, C.UsuarioPublico> = {
 
 const entorno: C.InfoEntorno = {
   entorno: "ensayo", es_ensayo: true, banda: { visible: true, texto: "Entorno de ensayo · Ninguna compra es real" },
-  modo_operador: "simulado", hora_servidor: AHORA, reloj_desplazado: false, version: "0.2.0",
+  modo_operador: "simulado", hora_servidor: AHORA, reloj_desplazado: false, version: "0.2.0", nivel_garantias_defecto: "verificada", hay_operador: false,
 };
 
 const tamanos: C.TamanoSalida[] = [
@@ -104,7 +111,7 @@ const parametros: C.ParametrosSalida = {
   tamanos_rifa: tamanos,
 };
 
-const persona = (id: string, nombre: string): C.PersonaPanel => ({ id, nombre });
+const persona = (id: string, nombre: string): C.app__modulos__sorteos__esquemas__PersonaPanel => ({ id, nombre });
 const ref = (clave: string, nombre: string): C.PersonaRef => ({ id: `u-${clave}`, codigo: "US-1", nombre, clave });
 
 function aprobacion(extra: Partial<C.AprobacionSalida> = {}): C.AprobacionSalida {
@@ -134,17 +141,17 @@ function filaRifa(codigo: string, estado: string, extra: Partial<C.RifaPanelFila
     total_emitido: 9_000_000, porcentaje_premio: "38,3 %", loteria: "Lotería de Bogotá",
     fecha_sorteo: "2027-01-15T23:00:00-05:00", enviada_en: "2026-12-03T10:00:00-05:00", reglas: "5 de 6 cumplen",
     rifador_codigo: "US-200005", loteria_codigo: "bogota", reglas_que_fallan: ["premio_minimo"], vendidos: 0, riesgo: "medio",
-    vence: "2026-12-06T10:00:00-05:00", responsable: null, modo_operador: "simulado", ...extra,
+    vence: "2026-12-06T10:00:00-05:00", responsable: null, modo_operador: "simulado", nivel_garantias: "cinco_garantias", ...extra,
   };
 }
 
 function detalleRifa(codigo: string, estado: string, extra: Partial<C.RifaPanelDetalle> = {}): C.RifaPanelDetalle {
   return {
-    codigo, estado, modo_operador: "simulado",
+    codigo, estado, modo_operador: "simulado", nivel_garantias: "cinco_garantias",
     premio: { nombre: `Premio ${codigo}`, categoria: "Motos", descripcion: "Nueva", valor: 3_450_000, fotos: ["a.jpg"], portada: null, video: null },
-    numeros: { cantidad: 100, precio: 90_000, total_emitido: 9_000_000, numeracion: null, ayuda: null, ayuda_precio: null, regla_40: null },
+    numeros: { cantidad: 100, precio: 90_000, total_emitido: 9_000_000, numeracion: null, ayuda: null, ayuda_precio: null, regla_40: null, compra_minima_detalle: {} as C.CompraMinimaSalida },
     sorteo: {
-      loteria: { codigo: "bogota", nombre: "Lotería de Bogotá", juega: "jueves" }, fecha_sorteo: "2026-12-03T22:30:00-05:00",
+      lugar: {} as C.SorteoSalida["lugar"], loteria: { codigo: "bogota", nombre: "Lotería de Bogotá", juega: "jueves" }, fecha_sorteo: "2026-12-03T22:30:00-05:00",
       fecha_texto: null, cierre_texto: null, cierre_ventas_en: "2026-12-03T19:30:00-05:00", ganador: null, como_se_elige: null,
       ejemplo: null, rango: null, regla_no_vendido: null, siguiente_sorteo: null,
     },
@@ -160,7 +167,7 @@ function detalleRifa(codigo: string, estado: string, extra: Partial<C.RifaPanelD
     historial: [{ desde: "en_revision", hacia: "aprobada", actor: "Andrea Gómez", motivo: null, ocurrido_en: "2026-12-01T10:00:00-05:00" }],
     tramites: [],
     ...extra,
-  };
+  } as C.RifaPanelDetalle;
 }
 
 function tramite(codigo: string, paso: C.FilaTramite["paso"], extra: Partial<C.FilaTramite> = {}): C.FilaTramite {
@@ -204,7 +211,8 @@ function evento(id: number, extra: Partial<C.EventoPanel> = {}): C.EventoPanel {
   return {
     id, ocurrido_en: AHORA, actor_id: "u-andrea", actor_rol: "operaciones", accion: "rifa.devuelta", entidad: "rifa", entidad_id: "x",
     datos: { motivo: "Premio bajo" }, huella: String(id).repeat(64).slice(0, 64), codigo: `BT-${String(id).padStart(7, "0")}`,
-    actor: { id: "u-andrea", codigo: "US-200000", nombre: "Andrea Gómez", clave: "agomez", roles: ["operaciones"] }, rifa_codigo: "RF-00170", ...extra,
+    actor: { id: "u-andrea", codigo: "US-200000", nombre: "Andrea Gómez", clave: "agomez", roles: ["operaciones"] }, rifa_codigo: "RF-00170",
+    tipo: "rechazo_rifa", evento: null, origen: "persona", ...extra,
   };
 }
 
@@ -286,7 +294,6 @@ describe("A1 · usuario y contraseña, y código del segundo paso", () => {
     expect(s?.persona).toMatchObject({ clave: "agomez", nombre: "Andrea Gómez", rol: "operaciones", rolTexto: "Operaciones" });
     expect(s?.permisos).toEqual(usuarios.agomez?.permisos);
     expect(s?.entorno).toBe("ensayo");
-    expect(repo.ctx.sesiones.get(p2.valor.token)).toBe("agomez");
   });
 
   it("401 CREDENCIALES_INVALIDAS → «credenciales» con los intentos que quedan; 423 → cuenta bloqueada", async () => {
@@ -307,7 +314,6 @@ describe("A1 · usuario y contraseña, y código del segundo paso", () => {
     api.en("GET /usuarios/yo", () => ({ estado: 401, cuerpo: errorApi("NO_AUTENTICADO", "Cerramos tu sesión porque no hubo actividad.", { motivo: "inactividad" }) }));
     expect(await repo.sesion(t)).toBeNull();
     expect(await repo.motivoCierre(t)).toBe("inactividad");
-    expect(repo.ctx.sesiones.has(t)).toBe(false);
   });
 
   it("una escritura que recibe el 401 por inactividad también cierra la sesión", async () => {
@@ -318,11 +324,10 @@ describe("A1 · usuario y contraseña, y código del segundo paso", () => {
     expect(await repo.motivoCierre(t)).toBe("inactividad");
   });
 
-  it("salir cierra la sesión en la API y en el ejemplo", async () => {
+  it("salir cierra la sesión en la API", async () => {
     const t = await ingresar("agomez");
     await repo.salir(t);
     expect(api.llamadas.at(-1)).toMatchObject({ metodo: "DELETE", ruta: "/acceso/sesiones/actual", token: t });
-    expect(repo.ctx.sesiones.has(t)).toBe(false);
     expect(await repo.sesion(t)).toBeNull();
   });
 
@@ -351,22 +356,25 @@ describe("permisos del servidor, pendientes y equipo", () => {
     expect(s?.persona.rol).toBe("fiscalizacion");
   });
 
-  it("menú y A2 salen de GET /admin/pendientes (sin consultas con por_pagina=1)", async () => {
-    const delEjemplo = await repo.pendientes();
+  it("menú y A2 salen de GET /admin/pendientes, sin pedir otras colas", async () => {
     await ingresar("agomez");
     const p: C.Pendientes = {
       A3: { pendientes: 2, vencen_hoy: 1, vencidos: 0, mas_antiguo: "2026-12-04T09:00:00-05:00" },
       A4: { pendientes: 3, vencen_hoy: null, vencidos: null, mas_antiguo: null },
       A5: { pendientes: 2, vencen_hoy: null, vencidos: null, mas_antiguo: null },
       A6: { pendientes: 4, vencen_hoy: 0, vencidos: 4, mas_antiguo: null },
+      A7: { pendientes: 9, vencen_hoy: 0, vencidos: 0, mas_antiguo: null },
       aprobaciones: { pendientes: 1, vencen_hoy: null, vencidos: null, mas_antiguo: null },
+      segunda_aprobacion: { personas: 2, falta: false, texto: null },
       calculado_en: AHORA,
     };
     api.en("GET /admin/pendientes", () => ({ cuerpo: p }));
-    expect(await repo.pendientes()).toMatchObject({ A3: 2, A4: 3, A5: 2, A6: 4, A7: delEjemplo.A7, A13: delEjemplo.A13 });
+    expect(await repo.pendientes()).toMatchObject({ A3: 2, A4: 3, A5: 2, A6: 4, A7: 9, A13: 0 });
+    expect(api.llamadas.map((l) => l.ruta)).not.toContain("/admin/finanzas/resumen");
+    expect(api.llamadas.map((l) => l.ruta)).not.toContain("/admin/tramites");
     const t = await repo.tablero(tokenPeticion as string);
     expect(t?.colas.find((c) => c.cola === "A3")).toMatchObject({ pendientes: 2, vencenHoy: 1, masAntiguo: "2026-12-04T09:00:00-05:00", riesgoAlto: null });
-    expect(api.llamadas.some((l) => l.consulta.por_pagina === "1")).toBe(false);
+    expect(api.llamadas.filter((l) => l.consulta.por_pagina === "1").map((l) => l.ruta)).not.toContain("/admin/verificaciones");
   });
 
   it("el equipo sale de GET /admin/equipo", async () => {
@@ -419,10 +427,33 @@ describe("A3 · perfiles", () => {
     expect(no).toEqual({ ok: false, error: "dato_invalido", mensaje: "Con este motivo no se puede permitir un nuevo intento." });
   });
 
-  it("detalle: historial desde /admin/bitacora/eventos", async () => {
+  it("detalle: historial desde /admin/bitacora/eventos, sin las consultas", async () => {
+    api.en("GET /admin/verificaciones/{id}", () => ({ cuerpo: { ...verificacion(1), responsable: { ...persona("u-valentina", "Valentina Ortiz"), clave: "vortiz" } } }));
+    api.en("GET /admin/bitacora/eventos", (l) => ({ cuerpo: pagina([evento(10, { accion: "panel.verificacion_consultada" }), evento(9, { accion: "verificacion.aprobada" })], l) }));
     const d = await repo.detallePerfil(t, "US-200101");
     expect(d?.historial[0]).toMatchObject({ quien: "Andrea Gómez", actor: { tipo: "persona", clave: "agomez" } });
+    expect(d?.historial).toHaveLength(1);
+    expect(d?.responsable).toBe("vortiz");
     expect(api.llamadas.some((l) => l.ruta === "/admin/bitacora/eventos" && l.consulta.entidad_id === "ver-1")).toBe(true);
+  });
+
+  it("pasar el caso manda a quién y el motivo; el documento completo pide motivo y no lleva el número en la dirección", async () => {
+    api.en("POST /admin/verificaciones/{id}/asignacion", () => ({ cuerpo: { mensaje: "Le pasaste el caso a Valentina Ortiz." } }));
+    api.en("POST /admin/verificaciones/{id}/documento", () => ({ cuerpo: { tipo: "C.C.", numero: "7374448599", terminado_en: "8599", visto_en: AHORA } }));
+    const m = { codigo: "fin_de_turno", detalle: "" };
+    expect(await repo.pasarAOtraPersona(t, { pantalla: "A3", id: "US-200101" }, "vortiz", m)).toMatchObject({ ok: true, mensaje: "Le pasaste el caso a Valentina Ortiz." });
+    expect(api.escrituras().at(-1)).toMatchObject({ ruta: "/admin/verificaciones/ver-1/asignacion", cuerpo: { responsable: "vortiz", motivo_codigo: "fin_de_turno" } });
+    const ver = await repo.verDocumento(t, "US-200101", undefined as never, { codigo: "comprobar_identidad", detalle: "Comparo la foto." });
+    expect(ver).toMatchObject({ ok: true, valor: { documento: "C.C. 7374448599" } });
+    expect(api.escrituras().at(-1)).toMatchObject({ metodo: "POST", ruta: "/admin/verificaciones/ver-1/documento", cuerpo: { motivo_codigo: "comprobar_identidad", motivo_detalle: "Comparo la foto." } });
+    expect(JSON.stringify(api.llamadas.map((l) => [l.ruta, l.consulta]))).not.toContain("7374448599");
+  });
+
+  it("pasar una rifa o un trámite va a su propia ruta", async () => {
+    api.en("POST /admin/rifas/{codigo}/asignacion", () => ({ cuerpo: {} }));
+    api.en("POST /admin/tramites/{codigo}/asignacion", () => ({ estado: 409, cuerpo: errorApi("YA_ES_RESPONSABLE", "Ese trámite ya lo tiene esa persona.") }));
+    expect(await repo.pasarAOtraPersona(t, { pantalla: "A4", id: "RF-00170" }, "vortiz")).toMatchObject({ ok: true });
+    expect(await repo.pasarAOtraPersona(t, { pantalla: "A5", id: "RF-00170" }, "vortiz")).toMatchObject({ ok: false, mensaje: "Ese trámite ya lo tiene esa persona." });
   });
 });
 
@@ -582,6 +613,24 @@ describe("A6 · sorteos", () => {
     expect(api.escrituras().at(-1)).toMatchObject({ ruta: "/admin/sorteos/sor-1/pedidos-captura", cuerpo: { fuente: 2, nota: "La serie del boletín no se lee bien." } });
   });
 
+  it("pedir la confirmación: se elige a otra persona y el sorteo sigue sin confirmar", async () => {
+    const pueden = [persona("u-daniel", "Daniel Cárdenas"), persona("u-sofia", "Sofía Lara")];
+    sorteo = { ...sorteo, pueden_confirmar: pueden } as C.SorteoDetalle;
+    const antes = await repo.detalleSorteo(t, "RF-00245");
+    // Nadie se lo pide a sí mismo.
+    expect(antes?.aQuienPedir).toEqual([{ id: "u-sofia", nombre: "Sofía Lara" }]);
+    expect(antes?.acciones.map((a) => a.accion)).toContain("pedir_confirmacion");
+    api.en("POST /admin/sorteos/{id}/pedidos-confirmacion", () => {
+      sorteo = { ...sorteo, pedido_confirmacion: { responsable: pueden[1], pedido_por: persona("u-julian", "Julián Torres"), pedido_en: AHORA, nota: "Antes de las 6." } } as C.SorteoDetalle;
+      return { cuerpo: sorteo };
+    });
+    expect(await repo.pedirConfirmacion(t, "RF-00245", "u-sofia", " Antes de las 6. ")).toMatchObject({ ok: true, mensaje: "Le pedimos a Sofía Lara que confirme. El sorteo sigue sin confirmar." });
+    expect(api.escrituras().at(-1)).toMatchObject({ ruta: "/admin/sorteos/sor-1/pedidos-confirmacion", cuerpo: { responsable: "u-sofia", nota: "Antes de las 6." } });
+    const d = await repo.detalleSorteo(t, "RF-00245");
+    expect(d?.pedidoConfirmacion).toBeDefined();
+    expect(d?.separacion.confirmo).toBeUndefined();
+  });
+
   it("corrección con doble aprobación: pedir, quien pide no aprueba, aprobar y rechazar", async () => {
     sorteo = sorteoDetalle({ estado: "confirmado", rifa_estado: "sorteada", separacion: { ...sorteoDetalle().separacion, confirmo: persona("u-daniel", "Daniel Cárdenas"), puedes_pedir_correccion: true, razon_correccion: null } });
     const ap = aprobacion({ codigo: "DA-00002", accion: "sorteo.corregir", objeto_tipo: "sorteo", objeto_id: "sor-1", rifa_codigo: "RF-00245", datos: { fuentes: [{ fuente: 1, nombre_fuente: "Fe de erratas", numero_premio_mayor: "5291", serie: "531", evidencia_ref: "e1.pdf" }, { fuente: 2, nombre_fuente: "Boletín corregido", numero_premio_mayor: "5291", serie: "531", evidencia_ref: "e2.pdf" }], antes: { numero_premio_mayor: "5290", serie: "531", numero_ganador: "0090" }, despues: { numero_premio_mayor: "5291", serie: "531", numero_ganador: "0091" } } });
@@ -616,14 +665,19 @@ describe("A10 bitácora · A11 configuración", () => {
     const t = await ingresar("agomez");
     api.en("GET /admin/bitacora/eventos", (l) => ({ cuerpo: pagina([evento(3), evento(2), evento(1, { actor: null, actor_id: null, actor_rol: "sistema", accion: "semilla.cargada", rifa_codigo: null })], l) }));
     api.en("GET /admin/bitacora/eventos/{id}", () => ({ cuerpo: { ...evento(2), huella_anterior: "a".repeat(64) } satisfies C.EventoDetalle }));
-    api.en("POST /admin/bitacora/exportaciones", () => ({ texto: "﻿codigo;fecha;accion\r\nBT-0000003;x;y\r\nBT-0000002;x;y\r\n" }));
+    api.en("POST /admin/bitacora/exportaciones", () => ({
+      bytes: new TextEncoder().encode("\ufeffcodigo,ocurrido_en\r\nBT-0000003,x\r\nBT-0000002,x\r\n"),
+      cabeceras: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="clover-bitacora-2026-12-04.csv"', "X-Filas": "2" },
+    }));
     const r = await repo.bitacoraTabla(t, { rifa: "RF-00170", quien: "agomez", desde: "2026-12-01", pagina: 1, porPagina: 2 });
     if (!r.ok) throw new Error(r.mensaje);
-    expect(api.llamadas.filter((l) => l.ruta === "/admin/bitacora/eventos").at(-1)?.consulta).toMatchObject({ rifa_codigo: "RF-00170", quien: "agomez", desde: "2026-12-01", pagina: "1", por_pagina: "2" });
+    expect(api.llamadas.filter((l) => l.ruta === "/admin/bitacora/eventos").at(-1)?.consulta).toMatchObject({ rifa_codigo: "RF-00170", quien: "agomez", desde: "2026-12-01T00:00:00-05:00", pagina: "1", por_pagina: "2" });
     expect(r.valor.filas.total).toBe(3);
     expect(r.valor.filas.elementos[0]).toMatchObject({ id: "BT-0000003", responsable: "Andrea Gómez", responsableDetalle: "Operaciones", accion: "Devolvió la rifa al rifador", rifa: { id: "RF-00170" }, origen: "persona" });
-    const porTipo = await repo.bitacoraTabla(t, { tipos: ["otro"] });
-    expect(porTipo.ok && porTipo.valor.filas.elementos.map((f) => f.id)).toEqual(["BT-0000001"]);
+    // Los filtros van al servidor, y cada uno admite varios valores (el nombre se repite).
+    await repo.bitacoraTabla(t, { tipos: ["entrega", "sorteo"], origenes: ["persona"] });
+    expect(direcciones.at(-1)).toContain("tipo=entrega&tipo=sorteo");
+    expect(direcciones.at(-1)).toContain("origen=persona");
     const reg = await repo.registroBitacora(t, "BT-0000002");
     expect(reg).toMatchObject({ ok: true, valor: { id: "BT-0000002", anterior: "BT-0000001", actor: { tipo: "persona", clave: "agomez" }, usuario: "US-200000" } });
     expect(api.llamadas.at(-1)?.ruta).toBe("/admin/bitacora/eventos/2");
@@ -632,59 +686,158 @@ describe("A10 bitácora · A11 configuración", () => {
     expect(api.escrituras().at(-1)?.cuerpo).toMatchObject({ formato: "csv", desde: "2026-12-01T00:00:00-05:00", hasta: "2026-12-04T23:59:59-05:00", filtros: { rifa_codigo: "RF-00170" } });
   });
 
-  it("A11: proponer un cambio de parámetro va a /admin/aprobaciones (en puntos básicos); aprobar y rechazar", async () => {
+  /** `GET /admin/configuracion`: lo que el panel lee de ahí. */
+  const conf = (extra: Record<string, unknown> = {}) => ({
+    vigente_desde: "2026-12-01T00:00:00-05:00", pendientes: [], programados: [], tamanos: [], categorias: [], categorias_prohibidas: [], equipo: [],
+    loterias: [{ codigo: "bogota", dia_semana: 3, hora_sorteo: "23:00", habilitada: true, rifas_abiertas: 2, resultados_url: "https://loteria.example/resultados" }],
+    parametros: [
+      { clave: "pasarela_pb", unidad: "pb", valor: 290, descripcion: "Pasarela.", pendiente: { codigo: "DA-00009" } },
+      { clave: "piso_pb", unidad: "pb", valor: 3000, descripcion: "Piso del premio." },
+    ],
+    matriz: { ...PERMISOS_POR_ROL, finanzas: ["configuracion.proponer", "bitacora.ver"] },
+    puedes: { proponer: true, editar: true, aprobar: true },
+    ...extra,
+  });
+  const cambio = (codigo: string, datos: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    codigo, accion: `configuracion.${String(datos.seccion)}`, estado: "pendiente", motivo: { codigo: "tarifa_proveedor", detalle: "La pasarela subió la tarifa." }, datos,
+    primera: { quien: { clave: "crios", nombre: "Camila Ríos" }, cuando: AHORA }, segunda: null, puedes_aprobar: true, puedes_rechazar: true, razon: null, ...extra,
+  });
+  const historial = () => {
+    api.en("GET /admin/configuracion/historial", (l) => ({ cuerpo: pagina([], l) }));
+    api.en("GET /admin/ventas/suspension", () => ({ cuerpo: { suspendidas: false, reanudacion: null, puedes_suspender: true, puedes_reanudar: true } }));
+  };
+
+  it("A11: proponer un cambio va a /admin/configuracion/cambios (en puntos básicos); aprobar y rechazar", async () => {
     const t = await ingresar("dcardenas");
-    const ap = aprobacion({ codigo: "DA-00009", accion: "configuracion.cambiar_parametro", objeto_tipo: "parametro", objeto_id: "pasarela_pb", rifa_codigo: null, datos: { valor: 310 } });
-    api.en("POST /admin/aprobaciones", () => ({ estado: 201, cuerpo: ap }));
+    const ap = cambio("DA-00009", { seccion: "parametro", objeto: "pasarela_pb", antes: 290, valor: 310 });
+    api.en("GET /admin/configuracion", () => ({ cuerpo: conf() }));
+    api.en("POST /admin/configuracion/cambios", () => ({ estado: 201, cuerpo: ap }));
     api.en("POST /admin/aprobaciones/{id}/aprobacion", () => ({ cuerpo: { ...ap, estado: "aprobada" } }));
     api.en("POST /admin/aprobaciones/{id}/rechazo", () => ({ cuerpo: { ...ap, estado: "rechazada" } }));
     const r = await repo.proponerCambioConfiguracion(t, { objeto: { tipo: "ajuste", clave: "pasarela" }, nuevo: 3.1, vigenteDesde: "2027-01-01", motivo: { codigo: "tarifa_proveedor", detalle: "La pasarela subió la tarifa." } });
     expect(r).toMatchObject({ ok: true, valor: { id: "DA-00009", objeto: { tipo: "ajuste", clave: "pasarela" }, nuevo: 3.1, anterior: 2.9, estado: "pendiente" } });
-    expect(api.escrituras().at(-1)?.cuerpo).toEqual({ accion: "configuracion.cambiar_parametro", objeto_id: "pasarela_pb", motivo_codigo: "tarifa_proveedor", motivo_detalle: "La pasarela subió la tarifa.", datos: { valor: 310 } });
-    expect(await repo.aprobarCambioConfiguracion(t, "CF-DA-00009" as never, { leido: true })).toMatchObject({ ok: true, valor: { estado: "aprobado" } });
+    expect(api.escrituras().at(-1)?.cuerpo).toMatchObject({ seccion: "parametro", objeto: "pasarela_pb", cambio: { valor: 310 }, motivo_codigo: "tarifa_proveedor", motivo_detalle: "La pasarela subió la tarifa." });
+    expect(await repo.aprobarCambioConfiguracion(t, "DA-00009" as never, { leido: true })).toMatchObject({ ok: true, valor: { estado: "aprobado" } });
     expect(await repo.rechazarCambioConfiguracion(t, "DA-00009" as never, { codigo: "otro", detalle: "No hay comunicado todavía." })).toMatchObject({ ok: true, valor: { estado: "rechazado" } });
-    expect(await repo.proponerCambioConfiguracion(t, { objeto: { tipo: "tamano", boletos: 100000 }, nuevo: "habilitado", vigenteDesde: "2027-01-01", motivo: { codigo: "otro", detalle: "Lo aprobó la autoridad." } })).toMatchObject({ ok: false, error: "estado_invalido" });
   });
 
-  it("A11: matriz, equipo y cambios pendientes desde la API", async () => {
+  it("A11: matriz, loterías y cambios pendientes salen de GET /admin/configuracion", async () => {
     const t = await ingresar("dcardenas");
-    const matriz: C.MatrizPermisos = { roles: [], permisos: [], matriz: { ...PERMISOS_POR_ROL, finanzas: ["configuracion.proponer", "bitacora.ver"] }, solo_lectura: ["fiscalizacion"] };
-    api.en("GET /admin/permisos", () => ({ cuerpo: matriz }));
-    api.en("GET /admin/equipo", () => ({ cuerpo: [] }));
-    api.en("GET /admin/aprobaciones", (l) => ({ cuerpo: pagina([aprobacion({ codigo: "DA-00009", accion: "configuracion.cambiar_parametro", objeto_id: "pasarela_pb", datos: { valor: 310 }, puedes_aprobar: true, puedes_rechazar: true, razon: null })], l) }));
+    historial();
+    api.en("GET /admin/configuracion", () => ({
+      cuerpo: conf({
+        pendientes: [
+          cambio("DA-00009", { seccion: "parametro", objeto: "pasarela_pb", antes: 290, valor: 310 }),
+          cambio("DA-00010", { seccion: "parametro", objeto: "piso_pb", antes: 3000, valor: 2550 }, { puedes_aprobar: false, puedes_rechazar: false, razon: "Tú pediste este cambio: la segunda aprobación la da otra persona del equipo." }),
+          cambio("DA-00011", { seccion: "loteria", objeto: "bogota", antes: { resultados_url: null }, cambio: { resultados_url: "https://loteria.example/r" } }),
+        ],
+      }),
+    }));
     const c = await repo.configuracion(t);
     if (!c.ok) throw new Error(c.mensaje);
     expect(c.valor.matriz.find((f) => f.codigo === "porcentajes")?.valores).toMatchObject({ finanzas: "proponer", superadministrador: "si", operaciones: "no" });
     expect(c.valor.ajustes.find((a) => a.clave === "pasarela")).toMatchObject({ valor: 2.9, pendiente: "DA-00009" });
+    expect(c.valor.loterias[0]).toMatchObject({ loteria: "bogota", dia: "jueves", cuantasAbiertas: 2, paginaResultados: "https://loteria.example/resultados" });
     expect(c.valor.acciones.proponer).toBe(true);
     expect(c.valor.acciones.cambios["DA-00009" as never]).toEqual({ aprobar: true, rechazar: true });
+    expect(c.valor.acciones.cambios["DA-00010" as never]).toEqual({ aprobar: { razon: "propusiste_el_cambio" }, rechazar: { razon: "propusiste_el_cambio" } });
+    expect(c.valor.cambios.find((x) => x.id === "DA-00010")).toMatchObject({ nombre: "Piso del premio", anterior: "30 %", nuevo: "25,5 %" });
+    expect(c.valor.cambios.find((x) => x.id === "DA-00011")).toMatchObject({ nombre: "Lotería de Bogotá · Página de resultados", anterior: "Sin página", nuevo: "https://loteria.example/r" });
+  });
+
+  it("A11: la página de resultados de una lotería se pide con su enlace", async () => {
+    const t = await ingresar("dcardenas");
+    api.en("POST /admin/configuracion/cambios", () => ({ estado: 201, cuerpo: cambio("DA-00012", {}) }));
+    expect(await repo.proponerPaginaResultados(t, "bogota", "https://loteria.example/r", { codigo: "otro", detalle: "Es la página oficial." })).toMatchObject({ ok: true });
+    expect(api.escrituras().at(-1)?.cuerpo).toEqual({ seccion: "loteria", objeto: "bogota", cambio: { resultados_url: "https://loteria.example/r" }, motivo_codigo: "otro", motivo_detalle: "Es la página oficial." });
   });
 });
 
 // ───────────────────────────── Lo que no cubre la API ─────────────────────────────
 
-describe("lo que la API no cubre sale del ejemplo", () => {
-  it("moderación, reclamos y alertas son las del ejemplo y no llaman a la API (A7 y A8 ya van por la API: dinero.test.ts)", async () => {
-    const ejemplo = crearRepositorioEjemplo("ensayo");
-    const r = crearRepositorioApi("ensayo", { base: "http://api.prueba", fetch: api.fetch, ejemplo, tokenDeLaPeticion: async () => null });
-    const delEjemplo = [
-      "colaVideos", "colaReportes", "colaSanciones", "colaAsistente", "colaReclamos",
-      "pedirConfirmacion", "pasarAOtraPersona", "verDocumento", "fiscalRifas", "descartarAlerta",
-    ] as const;
-    for (const m of delEjemplo) expect(r[m], m).toBe(ejemplo[m]);
-    const p1 = await r.ingresar("agomez", CONTRASENA_DE_PRUEBA);
-    if (!p1.ok) throw new Error(p1.mensaje);
-    const p2 = await r.verificarCodigo(p1.valor.intento, "123456");
-    if (!p2.ok) throw new Error(p2.mensaje);
+describe("archivos con la marca (docs/documentos.md)", () => {
+  /** Todos los valores de byte: si algo los lee como texto, los mayores de 127 se dañan. */
+  const conFirma = (firma: string) => new Uint8Array([...new TextEncoder().encode(firma), ...Array.from({ length: 256 }, (_, i) => i)]);
+  const rango = { desde: "2026-10-01", hasta: "2026-12-04" };
+  const EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+  it("bitácora en PDF: bytes intactos hasta la respuesta, nombre de la cabecera y huella de los bytes", async () => {
+    const t = await ingresar("agomez");
+    const pdf = conFirma("%PDF-1.7");
+    api.en("POST /admin/bitacora/exportaciones", () => ({
+      bytes: pdf, cabeceras: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="clover-bitacora-2026-12-04.pdf"', "X-Filas": "57" },
+    }));
+    const x = await repo.exportarBitacora(t, { formato: "pdf", ...rango });
+    if (!x.ok) throw new Error(x.mensaje);
+    expect(x.valor).toMatchObject({ nombre: "clover-bitacora-2026-12-04.pdf", tipoContenido: "application/pdf", registros: 57, huella: createHash("sha256").update(pdf).digest("hex") });
+    expect(api.escrituras().at(-1)?.cuerpo).toMatchObject({ formato: "pdf" });
+    const res = respuestaArchivo(x.valor);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(pdf);
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="clover-bitacora-2026-12-04.pdf"');
+  });
+
+  it("reporte de A12 en Excel por POST /fiscalizacion/exportaciones, con X-Huella, X-Filas y X-Exportacion", async () => {
+    const t = await ingresar("fiscal.01");
+    const xlsx = conFirma("PK");
+    api.en("POST /fiscalizacion/exportaciones", () => ({
+      bytes: xlsx,
+      cabeceras: {
+        "Content-Type": EXCEL, "Content-Disposition": 'attachment; filename="clover-reporte-rifas-2026-10-01-2026-12-04.xlsx"',
+        "X-Huella": "e".repeat(64), "X-Filas": "13", "X-Exportacion": "EX-00012",
+      },
+    }));
+    const x = await repo.exportarFiscalizacion(t, { reporte: "rifas", formato: "xlsx", ...rango, filtros: { loteria: "boyaca", busqueda: "moto" } });
+    expect(x).toMatchObject({ ok: true, valor: { nombre: "clover-reporte-rifas-2026-10-01-2026-12-04.xlsx", tipoContenido: EXCEL, contenido: xlsx, registros: 13, huella: "e".repeat(64), exportacion: "EX-00012" } });
+    expect(api.escrituras().at(-1)?.cuerpo).toEqual({ reporte: "rifas", formato: "xlsx", ...rango, loteria: "boyaca", q: "moto" });
+  });
+
+  it("PDF_MUY_LARGO llega con el mensaje del servidor", async () => {
+    const t = await ingresar("fiscal.01");
+    const mensaje = "Son 3.120 registros y en PDF caben 2.000. Expórtalo en Excel o acota las fechas.";
+    api.en("POST /fiscalizacion/exportaciones", () => ({ estado: 422, cuerpo: errorApi("PDF_MUY_LARGO", mensaje) }));
+    expect(await repo.exportarFiscalizacion(t, { reporte: "ventas", formato: "pdf", ...rango })).toMatchObject({ ok: false, mensaje });
+  });
+
+  it("el acta y los demás comprobantes bajan del archivo que da la ficha", async () => {
+    const t = await ingresar("fiscal.01");
+    const pdf = conFirma("%PDF-1.7");
+    api.en("GET /fiscalizacion/rifas/{codigo}/acta.pdf", () => ({
+      bytes: pdf, cabeceras: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="clover-acta-resultado-rf-00144.pdf"' },
+    }));
+    const ACTA = { tipo: "acta_resultado", nombre: "Acta", fecha: "2026-10-08T11:20:00-05:00", disponible: true, referencia: "AC-1", archivo: "/fiscalizacion/rifas/RF-00144/acta.pdf" };
+    api.en("GET /fiscalizacion/rifas/{codigo}", () => ({ cuerpo: { comprobantes: [ACTA] } }));
+    expect(await repo.descargarComprobante(t, "RF-00144", "acta_resultado")).toMatchObject({ ok: true, valor: { nombre: "clover-acta-resultado-rf-00144.pdf", contenido: pdf } });
+    api.en("GET /fiscalizacion/rifas/{codigo}", () => ({ cuerpo: { comprobantes: [{ tipo: "pago_derechos", nombre: "Pago", fecha: "2026-10-08T11:20:00-05:00", disponible: true, referencia: "MV-1", archivo: null }] } }));
+    expect(await repo.comprobanteFiscal(t, "RF-00144", "pago_derechos")).toMatchObject({ ok: true, valor: { disponible: true, fecha: "2026-10-08" } });
+    // Sin archivo en el servidor: se dice, y no se arma uno.
+    expect(await repo.descargarComprobante(t, "RF-00144", "pago_derechos")).toMatchObject({ ok: false });
+    expect(await repo.descargarComprobante(t, "RF-00144", "acta_entrega")).toMatchObject({ ok: false, error: "no_encontrado" });
+  });
+
+  it("lo que el servidor no entrega lo dice; no sale un archivo de ejemplo", async () => {
+    const t = await ingresar("agomez");
+    const noEsta = { ok: false, error: "no_encontrado" };
+    expect(await repo.descargarCortePasarela(t)).toMatchObject(noEsta);
+    expect(await repo.exportarPartidas(t, "RF-00151")).toMatchObject(noEsta);
+  });
+});
+
+describe("con la API nunca se mezclan datos de ejemplo", () => {
+  it("lo que no tiene ruta dice que no está disponible y no llama al servidor", async () => {
+    const t = await ingresar("agomez");
     const antes = api.llamadas.length;
-    const videos = await r.colaVideos(p2.valor.token, {});
-    expect(videos.elementos.length).toBeGreaterThan(0);
+    expect(await repo.pedirSaldoDerechos(t, {} as never, {} as never)).toMatchObject({ ok: false });
     expect(api.llamadas.slice(antes)).toHaveLength(0);
+  });
+
+  it("si el servidor no responde la cola, no salen filas inventadas", async () => {
+    const t = await ingresar("agomez");
+    await expect(Promise.resolve(repo.colaVideos(t, {})).then((x) => x.elementos)).rejects.toBeTruthy();
   });
 
   it("todas las rutas que llama el repositorio están en el contrato", async () => {
     const t = await ingresar("agomez");
-    api.en("GET /admin/pendientes", () => ({ cuerpo: { A3: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A4: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A5: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A6: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, aprobaciones: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, calculado_en: AHORA } satisfies C.Pendientes }));
+    api.en("GET /admin/pendientes", () => ({ cuerpo: { A3: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A4: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A5: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A6: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, A7: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, aprobaciones: { pendientes: 0, vencen_hoy: 0, mas_antiguo: null }, segunda_aprobacion: { personas: 2, falta: false, texto: null }, calculado_en: AHORA } satisfies C.Pendientes }));
     for (const ruta of ["/admin/verificaciones", "/admin/rifas", "/admin/sorteos", "/admin/tramites", "/admin/bitacora/eventos", "/admin/aprobaciones"]) {
       api.en(`GET ${ruta}`, (l) => ({ cuerpo: pagina([], l) }));
     }

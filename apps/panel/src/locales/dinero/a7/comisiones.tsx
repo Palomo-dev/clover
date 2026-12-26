@@ -1,127 +1,116 @@
 /**
- * A7 Finanzas · pestaña «Comisiones» (g2 §4): sin cola ni detalle. Selector de periodo,
- * cuatro cifras y una tabla a todo el ancho con la fila «Total».
+ * A7 Finanzas · pestaña «Comisiones»: sin cola ni detalle. Cuatro cifras del mes, el selector
+ * del mes y una tabla a todo el ancho con la fila «Total».
  */
-import { ETIQUETA_DESEMBOLSO, type InformeComisiones } from "@/datos/tipos/dinero";
-import { fecha, numero, porcentaje, pesos } from "@/locales/formato";
+import { Cifra } from "@clover/ui-web";
+import type { EstadoDesembolso, InformeComisiones } from "@/datos/tipos/dinero";
+import { ETIQUETA_DESEMBOLSO } from "@/datos/tipos/dinero";
+import { fecha, porcentaje, pesos } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
+import { Etiq } from "@/locales/operacion/piezas";
+import { sinSigla } from "../piezas";
 import { EtiquetaA7 } from "./cola";
-import { RUTA, textoPeriodo } from "./util";
+import { nombreMes, plural, RUTA, textoPeriodo } from "./util";
+
+function Estado({ estado }: { estado: EstadoDesembolso }) {
+  if (estado === "aprobacion_1") return <Etiq texto="1 de 2" tono="activa" />;
+  if (estado === "retenido") return <Etiq texto="Retenido" tono="base" />;
+  if (estado === "pagado") return <Etiq texto="Pagado" tono="exito" icono="check" />;
+  if (estado === "por_aprobar") return <Etiq texto="Por aprobar" />;
+  return <EtiquetaA7 etiqueta={ETIQUETA_DESEMBOLSO[estado]} />;
+}
 
 export function Comisiones({ informe }: { informe: InformeComisiones }) {
   const t = informe.totales;
   const com = porcentaje(informe.comisionPorcentaje);
   const pas = porcentaje(informe.pasarelaPorcentaje);
-  const cifras = [
-    { nombre: "Vendido", valor: t.vendido },
-    { nombre: `Comisión de Clover ${com}`, valor: t.comision },
-    { nombre: `Costo de pasarela ${pas}`, valor: t.pasarela },
-    { nombre: "Neto para rifadores", valor: t.neto },
-  ];
+  const periodos = informe.periodos.includes(informe.periodo) ? informe.periodos : [informe.periodo, ...informe.periodos];
   return (
-    <section className="px-a7-informe" aria-label="Comisiones">
-      <form action={RUTA} method="get" className="px-a7-periodo">
-        <input type="hidden" name="pestana" value="comisiones" />
-        <label className="cl-oculto" htmlFor="a7-periodo">
-          Periodo
-        </label>
-        <span className="cl-entrada">
-          <select id="a7-periodo" name="periodo" defaultValue={informe.periodo}>
-            {(informe.periodos.includes(informe.periodo) ? informe.periodos : [informe.periodo, ...informe.periodos]).map((x) => (
-              <option key={x} value={x}>
-                {textoPeriodo(x)}
-              </option>
-            ))}
-          </select>
-          <Icono nombre="abajo" />
-        </span>
-        <button type="submit" className="cl-btn cl-btn--secundario">
-          Ver
-        </button>
-      </form>
-      <ul className="px-a7-cifras" aria-label="Totales del periodo">
-        {cifras.map((x) => (
-          <li key={x.nombre} className="cl-cifra">
-            <span className="cl-cifra__nombre">{x.nombre}</span>
-            <span className="cl-cifra__valor">{pesos(x.valor)}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="px-g2-tabla-ancha">
-        <table className="cl-tabla px-a7-comisiones">
+    <div className="pn-comisiones">
+      <div className="pn-cifras">
+        <Cifra etiqueta="Vendido" valor={pesos(t.vendido)} detalle={plural(t.rifas, "rifa", "rifas")} />
+        <Cifra etiqueta="Comisión de Clover" valor={pesos(t.comision)} detalle={`${com} de lo vendido`} />
+        <Cifra etiqueta="Pasarela" valor={pesos(t.pasarela)} detalle={`${pas} de lo vendido`} />
+        <Cifra className="pn-cifra-menta" etiqueta="Neto para rifadores" valor={pesos(t.neto)} />
+      </div>
+      <section className="pn-tarjeta" aria-labelledby="comisiones-titulo">
+        <div className="pn-tarjeta__cabeza">
+          <h2 className="cl-h3" id="comisiones-titulo">
+            {textoPeriodo(informe.periodo)}
+          </h2>
+          <form action={RUTA} method="get" className="pn-botones">
+            <input type="hidden" name="pestana" value="comisiones" />
+            <label className="pn-mes">
+              <span className="cl-oculto">Mes de los sorteos</span>
+              <Icono nombre="fecha" tam={16} />
+              <select name="periodo" defaultValue={informe.periodo}>
+                {periodos.map((x) => (
+                  <option key={x} value={x}>
+                    {nombreMes(x)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="cl-btn cl-btn--secundario cl-btn--compacto">
+              Ver el mes
+            </button>
+          </form>
+        </div>
+        <table className="cl-tabla cl-tabla--estatica">
           <caption className="cl-oculto">Comisiones de los {textoPeriodo(informe.periodo).toLowerCase()}</caption>
-          <colgroup>
-            <col style={{ width: 120 }} />
-            <col style={{ width: 232 }} />
-            <col style={{ width: 152 }} />
-            <col style={{ width: 136 }} />
-            <col style={{ width: 120 }} />
-            <col style={{ width: 128 }} />
-            <col style={{ width: 136 }} />
-            <col />
-          </colgroup>
           <thead>
             <tr>
-              <th scope="col">Id</th>
               <th scope="col">Rifa</th>
-              <th scope="col">Fecha del sorteo</th>
-              <th scope="col" className="cl-tabla__num">
-                Vendido
-              </th>
-              <th scope="col" className="cl-tabla__num">
-                Comisión {com}
-              </th>
-              <th scope="col" className="cl-tabla__num">
-                Pasarela {pas}
-              </th>
-              <th scope="col" className="cl-tabla__num">
-                Neto
-              </th>
+              <th scope="col">Sorteo</th>
+              <th scope="col" className="cl-tabla__num">Vendido</th>
+              <th scope="col" className="cl-tabla__num">Comisión {com}</th>
+              <th scope="col" className="cl-tabla__num">Pasarela {pas}</th>
+              <th scope="col" className="cl-tabla__num">Neto</th>
               <th scope="col">Estado</th>
             </tr>
           </thead>
           <tbody>
             {informe.filas.length === 0 ? (
-              <tr className="cl-tabla__vacia">
-                <td colSpan={8}>No hay sorteos en este periodo.</td>
+              <tr>
+                <td colSpan={7}>No hay sorteos en este periodo.</td>
               </tr>
             ) : (
               informe.filas.map((f) => (
                 <tr key={f.rifa.id}>
-                  <td className="cl-tabla__dato">{f.rifa.id}</td>
                   <td>
-                    <span className="px-g2-nombre">{f.rifa.nombre}</span>
-                    <span className="cl-tabla__sub">{f.rifa.rifador}</span>
+                    <b className="pn-fuerte">{f.rifa.nombre}</b>
+                    <p className="pn-pequeno pn-tenue">
+                      {f.rifa.id} · {sinSigla(f.rifa.rifador)}
+                    </p>
                   </td>
-                  <td className="cl-tabla__dato">{fecha(f.rifa.sorteo)}</td>
-                  <td className="cl-tabla__num cl-tabla__dato">{pesos(f.vendido)}</td>
-                  <td className="cl-tabla__num cl-tabla__dato">{pesos(f.comision)}</td>
-                  <td className="cl-tabla__num cl-tabla__dato">{pesos(f.pasarela)}</td>
-                  <td className="cl-tabla__num cl-tabla__dato">{pesos(f.neto)}</td>
+                  <td>{fecha(f.rifa.sorteo).slice(0, 5)}</td>
+                  <td className="cl-tabla__num">{pesos(f.vendido)}</td>
+                  <td className="cl-tabla__num">{pesos(f.comision)}</td>
+                  <td className="cl-tabla__num">{pesos(f.pasarela)}</td>
+                  <td className="cl-tabla__num">{pesos(f.neto)}</td>
                   <td>
-                    <EtiquetaA7 etiqueta={ETIQUETA_DESEMBOLSO[f.estadoDesembolso]} />
+                    <Estado estado={f.estadoDesembolso} />
                   </td>
                 </tr>
               ))
             )}
           </tbody>
           <tfoot>
-            <tr className="px-a7-total">
+            <tr>
               <th scope="row">Total</th>
-              <td>{numero(t.rifas)} {t.rifas === 1 ? "rifa" : "rifas"}</td>
               <td />
-              <td className="cl-tabla__num cl-tabla__dato">{pesos(t.vendido)}</td>
-              <td className="cl-tabla__num cl-tabla__dato">{pesos(t.comision)}</td>
-              <td className="cl-tabla__num cl-tabla__dato">{pesos(t.pasarela)}</td>
-              <td className="cl-tabla__num cl-tabla__dato">{pesos(t.neto)}</td>
+              <td className="cl-tabla__num">{pesos(t.vendido)}</td>
+              <td className="cl-tabla__num">{pesos(t.comision)}</td>
+              <td className="cl-tabla__num">{pesos(t.pasarela)}</td>
+              <td className="cl-tabla__num">{pesos(t.neto)}</td>
               <td />
             </tr>
           </tfoot>
         </table>
-      </div>
-      <p className="px-g2-ayuda">
-        La comisión y la pasarela se calculan sobre lo vendido. Los derechos de explotación (14 % del total emitido) los paga el rifador por adelantado y no se descuentan aquí.
-      </p>
-    </section>
+        <p className="pn-tarjeta__texto">
+          La comisión y la pasarela se calculan sobre lo vendido. Los derechos los paga el rifador por adelantado y no se descuentan aquí.
+        </p>
+      </section>
+    </div>
   );
 }

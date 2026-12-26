@@ -1,119 +1,132 @@
 /**
- * Piezas del flujo 3 que la base no tiene: avatar de cualquier tamaño, insignia de verificado,
- * pestañas de sección, botón de opción, menú en hoja, pie sobre la barra de pestañas, chip de sugerencia,
- * contador de no leídos, marcador de premio y boleto compacto.
+ * Piezas de perfiles, mensajes y asistente. Se arman con las compartidas de `@clover/ui-movil`: avatar con su sello,
+ * pestañas, opción, menú en hoja, sugerencia, contador de no leídos, boleto en fila y cifras del perfil.
  */
 import { fecha, numeroBoleto, type EstadoBoleto, type Rifa } from "@clover/datos-compradores";
+import { Avatar as AvatarBase, InsigniaVerificado, Opcion, Pestanas } from "@clover/ui-movil";
 import { type ReactNode } from "react";
-import { Image, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
-import { Boton, Etiqueta, Hoja, Icono, Logo, Texto, useTema, type NombreIcono } from "@/locales";
-import { color, esquina, espacio, fuente, margen } from "@/tema";
-import { InsigniaVerificado } from "@clover/ui-movil";
+import { Image, Pressable, ScrollView, View, type ViewStyle } from "react-native";
+import { aDataUrl } from "@/datos/documentos";
+import { useCarga } from "@/datos/repositorio";
+import { FichaNumero } from "@/pantallas/f2/comun/componentes";
+import { Chip, Etiqueta, Fila, Hoja, Icono, Interruptor, Logo, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
+import { color, esquina, espacio, margen } from "@/tema";
+import { iniciales as siglas } from "./datos";
 
 /* ---------- Avatar ---------- */
 
+/** La foto de un grupo se baja con la sesión. Mientras llega, o si falla, se ve el dibujo. */
+export function FotoGrupo({ ruta, tamano, mientras }: { ruta: string; tamano: number; mientras: ReactNode }) {
+  const c = useCarga(async (r) => (ruta.startsWith("/") ? aDataUrl((await r.descargar(ruta)).contenido) : ruta), [ruta]);
+  if (c.estado !== "listo") return <>{mientras}</>;
+  return <Image source={{ uri: c.datos }} accessibilityElementsHidden importantForAccessibility="no" style={{ width: tamano, height: tamano, borderRadius: tamano / 2 }} />;
+}
+
+/** Grupo en la bandeja y en la cabecera de su chat. */
+export function AvatarChatGrupo({ foto, tamano }: { foto?: string; tamano: number }) {
+  const dibujo = (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: tamano, height: tamano, borderRadius: tamano / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.energia }}>
+      <Icono nombre="usuarios" tamano={24} color={color.sobreEnergia} />
+    </View>
+  );
+  return foto ? <FotoGrupo ruta={foto} tamano={tamano} mientras={dibujo} /> : dibujo;
+}
+
+const TAMANOS = [32, 40, 48, 64, 72] as const;
+
+/** Personas en círculo Menta; rifadores, grupos y canales en Pino con la Esquina Ganadora. El sello va en la esquina. */
 export function AvatarF3({
-  iniciales,
+  iniciales = "",
   tamano = 40,
   empresa,
   icono,
   foto,
   gris,
-  cargando,
+  sello,
 }: {
   iniciales?: string;
   tamano?: number;
   empresa?: boolean;
+  /** Grupo o canal. */
   icono?: NombreIcono;
   foto?: string | null;
   /** Atenuado (perfil bloqueado). */
   gris?: boolean;
-  cargando?: boolean;
+  /** Rifador verificado. */
+  sello?: boolean;
 }) {
-  const forma: ViewStyle = empresa
-    ? { borderTopLeftRadius: tamano / 4, borderBottomLeftRadius: tamano / 4, borderBottomRightRadius: tamano / 4, borderTopRightRadius: 0 }
-    : { borderRadius: tamano / 2 };
-  const nivel = tamano >= 64 ? "h2" : tamano >= 40 ? "cuerpoFuerte" : "pieFuerte";
+  const cercano = TAMANOS.reduce((a, b) => (Math.abs(b - tamano) < Math.abs(a - tamano) ? b : a));
+  const medidaSello = tamano >= 64 ? 24 : 16;
+  const forma = tamano >= 64 ? esquina.tarjeta : tamano <= 32 ? { borderRadius: 10, borderTopRightRadius: 0 } : esquina.celda;
   return (
-    <View
-      importantForAccessibility="no-hide-descendants"
-      style={[{ width: tamano, height: tamano, backgroundColor: color.neutro[200], alignItems: "center", justifyContent: "center", overflow: "hidden", opacity: gris ? 0.5 : 1 }, forma]}
-    >
-      {foto ? (
-        <Image source={{ uri: foto }} style={{ width: tamano, height: tamano }} />
-      ) : icono ? (
-        <Icono nombre={icono} tamano={tamano >= 64 ? 32 : tamano >= 40 ? 20 : 16} color={color.tinta} />
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: tamano, height: tamano, alignItems: "center", justifyContent: "center", opacity: gris ? 0.45 : 1 }}>
+      {icono && !foto ? (
+        <View style={[{ width: tamano, height: tamano, alignItems: "center", justifyContent: "center", backgroundColor: color.autoridad }, forma]}>
+          <Icono nombre={icono} tamano={tamano >= 64 ? 32 : tamano >= 40 ? 24 : 16} color={color.energia} />
+        </View>
       ) : (
-        <Texto nivel={nivel} style={{ color: color.tinta, fontSize: tamano <= 24 ? 10 : undefined, lineHeight: tamano <= 24 ? 12 : undefined }}>
-          {iniciales ?? ""}
-        </Texto>
+        <View style={cercano === tamano ? null : { transform: [{ scale: tamano / cercano }] }}>
+          <AvatarBase nombre={iniciales} iniciales={iniciales} tamano={cercano} rifador={empresa || Boolean(icono)} imagen={foto ?? undefined} decorativo />
+        </View>
       )}
-      {cargando ? <View style={{ position: "absolute", inset: 0, backgroundColor: "rgba(255,255,255,0.6)", alignItems: "center", justifyContent: "center" }} /> : null}
+      {sello ? (
+        <View style={{ position: "absolute", right: -medidaSello / 4, bottom: -medidaSello / 4 }}>
+          <InsigniaVerificado tamano={medidaSello} decorativo />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** Avatar del asistente: símbolo de Clover en negativo sobre círculo Tinta. */
+/** El símbolo de Clover en negativo sobre un círculo negro: el asistente y los avisos de Clover. */
 export function AvatarAsistente({ tamano = 48 }: { tamano?: number }) {
   return (
-    <View importantForAccessibility="no-hide-descendants" style={{ width: tamano, height: tamano, borderRadius: tamano / 2, backgroundColor: color.tinta, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      <Logo nombre="simbolo_negativo_sinfondo" ancho={Math.round(tamano * 0.6)} />
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: tamano, height: tamano, borderRadius: tamano / 2, backgroundColor: color.estructura, alignItems: "center", justifyContent: "center", overflow: "hidden" }}
+    >
+      <Logo nombre="appicon_1024_negativo" ancho={tamano} />
     </View>
   );
 }
 
-/** Insignia de rifador verificado: el sello ondulado de `@clover/ui-movil` (reemplaza al escudo, 01/12/2026). */
-export function Insignia({ tamano = 20, etiqueta = "Rifador verificado por Clover" }: { tamano?: 16 | 20; etiqueta?: string }) {
-  return <InsigniaVerificado tamano={tamano} etiqueta={etiqueta} />;
-}
-
-/* ---------- Pestañas de sección ---------- */
+/* ---------- Pestañas y opciones ---------- */
 
 export function PestanasSeccion<T extends string>({ opciones, valor, onCambio, etiqueta }: { opciones: readonly { valor: T; texto: string }[]; valor: T; onCambio: (v: T) => void; etiqueta: string }) {
-  const tema = useTema();
+  return <Pestanas pestanas={opciones.map((o) => ({ clave: o.valor, etiqueta: o.texto }))} activa={valor} alCambiar={onCambio} etiqueta={etiqueta} />;
+}
+
+export function BotonOpcion({ texto, elegido, onPress, detalle, deshabilitado }: { texto: string; elegido: boolean; onPress: () => void; detalle?: string; deshabilitado?: boolean }) {
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={etiqueta} style={{ flexDirection: "row", gap: espacio[5], paddingHorizontal: margen, borderBottomWidth: 1, borderBottomColor: tema.linea, backgroundColor: tema.fondo }}>
-      {opciones.map((o) => {
-        const activa = o.valor === valor;
-        return (
-          <Pressable
-            key={o.valor}
-            onPress={() => onCambio(o.valor)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activa }}
-            accessibilityLabel={o.texto}
-            style={{ minHeight: 48, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: activa ? tema.texto : "transparent" }}
-          >
-            <Texto nivel={activa ? "cuerpoFuerte" : "cuerpo"} tono={activa ? "1" : "2"}>
-              {o.texto}
-            </Texto>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Opcion seleccionada={elegido} alElegir={onPress} descripcion={detalle} deshabilitado={deshabilitado}>
+      {texto}
+    </Opcion>
   );
 }
 
-/* ---------- Botón de opción ---------- */
-
-export function BotonOpcion({ texto, elegido, onPress, detalle, deshabilitado }: { texto: string; elegido: boolean; onPress: () => void; detalle?: string; deshabilitado?: boolean }) {
+/** Una persona para invitar a un grupo. Quien no recibe invitaciones se ve, pero no se puede elegir. */
+export function FilaInvitar({ alias, foto, recibe, elegida, onCambio, linea }: { alias: string; foto?: string | null; recibe: boolean; elegida: boolean; onCambio: (v: boolean) => void; linea: boolean }) {
   const tema = useTema();
+  const detalle = recibe ? "Recibe invitaciones" : "No recibe invitaciones de ti";
   return (
     <Pressable
-      onPress={onPress}
-      disabled={deshabilitado}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: elegido, disabled: Boolean(deshabilitado) }}
-      accessibilityLabel={texto}
-      style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 48, paddingVertical: espacio[2] }}
+      disabled={!recibe}
+      onPress={() => onCambio(!elegida)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: elegida, disabled: !recibe }}
+      aria-checked={elegida}
+      accessibilityLabel={`${alias}. ${detalle}`}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 10, borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde, opacity: pressed ? 0.6 : 1 })}
     >
-      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: elegido ? tema.texto : color.neutro[500], alignItems: "center", justifyContent: "center" }}>
-        {elegido ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tema.texto }} /> : null}
+      <AvatarF3 iniciales={siglas(alias)} tamano={48} foto={foto} gris={!recibe} />
+      <View style={{ flex: 1, gap: 1 }}>
+        <Texto nivel="cuerpoFuerte">{alias}</Texto>
+        <Texto nivel="pie" tono="2">
+          {detalle}
+        </Texto>
       </View>
-      <View style={{ flex: 1 }}>
-        <Texto tono={deshabilitado ? "3" : "1"}>{texto}</Texto>
-        {detalle ? <Texto nivel="pie" tono="2">{detalle}</Texto> : null}
-      </View>
+      {elegida ? <Icono nombre="check" tamano={24} color={color.autoridad} /> : null}
     </Pressable>
   );
 }
@@ -122,83 +135,57 @@ export function BotonOpcion({ texto, elegido, onPress, detalle, deshabilitado }:
 
 export interface OpcionMenu {
   texto: string;
-  icono?: NombreIcono;
+  detalle?: string;
+  icono: NombreIcono;
   onPress: () => void;
+  /** Es algo que se prende y se apaga: sale con interruptor y el menú sigue abierto. */
+  activo?: boolean;
 }
 
-/** Menú «más» como Hoja inferior: opciones en filas de 56 y «Cancelar» al final. */
-export function MenuHoja({ visible, onCerrar, opciones, titulo }: { visible: boolean; onCerrar: () => void; opciones: OpcionMenu[]; titulo?: string }) {
-  const tema = useTema();
+/** Menú «más»: una hoja con las acciones en una tarjeta. */
+export function MenuHoja({ visible, onCerrar, opciones, titulo = "Opciones", children }: { visible: boolean; onCerrar: () => void; opciones: OpcionMenu[]; titulo?: string; children?: ReactNode }) {
   return (
     <Hoja visible={visible} onCerrar={onCerrar} titulo={titulo}>
+      {children}
       <View>
-        {opciones.map((o) => (
-          <Pressable
-            key={o.texto}
-            accessibilityRole="button"
-            accessibilityLabel={o.texto}
-            onPress={() => {
-              onCerrar();
-              o.onPress();
-            }}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 56, borderBottomWidth: 1, borderBottomColor: tema.linea, backgroundColor: pressed ? tema.superficie : "transparent" })}
-          >
-            {o.icono ? <Icono nombre={o.icono} tamano={24} /> : null}
-            <Texto style={{ flex: 1 }}>{o.texto}</Texto>
-          </Pressable>
-        ))}
+        {opciones.map((o, i) =>
+          o.activo === undefined ? (
+            <Fila
+              key={o.texto}
+              titulo={o.texto}
+              detalle={o.detalle}
+              icono={o.icono}
+              linea={i < opciones.length - 1}
+              onPress={() => {
+                onCerrar();
+                o.onPress();
+              }}
+            />
+          ) : (
+            <View key={o.texto} style={{ borderBottomWidth: i < opciones.length - 1 ? 1 : 0, borderBottomColor: color.borde }}>
+              <Interruptor etiqueta={o.texto} detalle={o.detalle} icono={o.icono} activo={o.activo} onCambio={o.onPress} />
+            </View>
+          ),
+        )}
       </View>
-      <Boton variante="texto" bloque onPress={onCerrar}>
-        Cancelar
-      </Boton>
     </Hoja>
   );
 }
 
-/* ---------- Pie fijo sobre la barra de pestañas ---------- */
+/* ---------- Sugerencias ---------- */
 
-/** Como `PieFijo`, pero sin reservar la zona segura: la barra de pestañas ya la reserva. */
-export function PieSobrePestanas({ children }: { children: ReactNode }) {
-  const tema = useTema();
-  return <View style={{ borderTopWidth: 1, borderTopColor: tema.linea, backgroundColor: tema.fondo, paddingHorizontal: margen, paddingVertical: espacio[3], gap: espacio[2] }}>{children}</View>;
-}
-
-/* ---------- Chip de sugerencia ---------- */
-
-/** Chip que envía una pregunta lista (se distingue del Chip de filtro porque envía). */
-export function ChipSugerencia({ texto, onPress, grande }: { texto: string; onPress: () => void; grande?: boolean }) {
-  const tema = useTema();
+/** Una pregunta lista: al tocarla se envía. */
+export function ChipSugerencia({ texto, onPress, icono }: { texto: string; onPress: () => void; icono?: NombreIcono }) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={texto}
-      accessibilityHint="Envía esta pregunta"
-      hitSlop={{ top: 4, bottom: 4 }}
-      style={({ pressed }) => ({
-        minHeight: grande ? 56 : 40,
-        paddingHorizontal: espacio[4],
-        borderWidth: 1,
-        borderColor: tema.linea,
-        backgroundColor: pressed ? tema.superficie : tema.fondo,
-        justifyContent: grande ? "space-between" : "center",
-        alignItems: "center",
-        flexDirection: "row",
-        gap: espacio[2],
-        ...(grande ? esquina.m : { borderRadius: 999 }),
-      })}
-    >
-      <Texto numberOfLines={grande ? 2 : 1} style={grande ? { flex: 1 } : undefined}>
-        {texto}
-      </Texto>
-      {grande ? <Icono nombre="adelante" tamano={20} /> : null}
-    </Pressable>
+    <Chip onPress={onPress} icono={icono}>
+      {texto}
+    </Chip>
   );
 }
 
 export function FilaSugerencias({ sugerencias, onElegir }: { sugerencias: string[]; onElegir: (s: string) => void }) {
   return (
-    <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: espacio[2], paddingHorizontal: margen, paddingVertical: espacio[2] }}>
+    <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: espacio[2], paddingHorizontal: margen, paddingVertical: espacio[1] }}>
       {sugerencias.map((s) => (
         <ChipSugerencia key={s} texto={s} onPress={() => onElegir(s)} />
       ))}
@@ -211,121 +198,91 @@ export function FilaSugerencias({ sugerencias, onElegir }: { sugerencias: string
 export function ContadorNoLeidos({ n }: { n: number }) {
   if (n <= 0) return null;
   return (
-    <View accessible accessibilityLabel={`${n} sin leer`} style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: color.tinta, alignItems: "center", justifyContent: "center" }}>
-      <Texto nivel="datoPie" style={{ color: color.papel }}>
-        {String(n)}
+    <View accessible accessibilityLabel={`${n} sin leer`} style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: color.protagonista, alignItems: "center", justifyContent: "center" }}>
+      <Texto nivel="datoPie" style={{ color: color.sobreProtagonista }}>
+        {n > 99 ? "99+" : String(n)}
       </Texto>
     </View>
   );
 }
 
-/* ---------- Marcador de premio ---------- */
-
-/** Marcador de imagen cuadrado con el ícono de premio (Tarjeta de rifa compacta). */
-export function MarcadorPremio({ tamano = 56, icono = "premio" }: { tamano?: number; icono?: NombreIcono }) {
-  const tema = useTema();
+/** Nota corta, en gris. */
+export function Nota({ children, centrada }: { children: string; centrada?: boolean }) {
   return (
-    <View importantForAccessibility="no-hide-descendants" style={{ width: tamano, height: tamano, backgroundColor: tema.superficie2, alignItems: "center", justifyContent: "center", ...esquina.s }}>
-      <Icono nombre={icono} tamano={tamano >= 56 ? 24 : 20} color={tema.texto2} />
-    </View>
+    <Texto nivel="pie" tono="2" alineacion={centrada ? "center" : undefined}>
+      {children}
+    </Texto>
   );
 }
 
-/* ---------- Caja gris con esquina ganadora ---------- */
-
-export function CajaGris({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ backgroundColor: color.neutro[50], padding: espacio[4], gap: espacio[2], ...esquina.m }, style]}>{children}</View>;
-}
-
-/** Nota pequeña con ícono (candado, info…). */
-export function Nota({ icono = "candado", children, centrada }: { icono?: NombreIcono; children: string; centrada?: boolean }) {
-  const tema = useTema();
-  return (
-    <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start", justifyContent: centrada ? "center" : "flex-start" }}>
-      <View style={{ paddingTop: 1 }}>
-        <Icono nombre={icono} tamano={16} color={tema.texto2} />
-      </View>
-      <Texto nivel="pie" tono="2" style={centrada ? { textAlign: "center", flexShrink: 1 } : { flex: 1 }}>
-        {children}
-      </Texto>
-    </View>
-  );
-}
-
-/* ---------- Boleto compacto ---------- */
+/* ---------- Boleto en fila ---------- */
 
 const ESTADO_BOLETO: Record<EstadoBoleto, { texto: string; tono: "activa" | "pendiente" | "ganador" | "neutra"; icono?: NombreIcono }> = {
   en_venta: { texto: "En venta", tono: "activa" },
-  sorteo_pendiente: { texto: "Sorteo pendiente", tono: "pendiente", icono: "reloj" },
+  sorteo_pendiente: { texto: "Por confirmar", tono: "pendiente", icono: "reloj" },
   ganador: { texto: "Ganador", tono: "ganador", icono: "ganador" },
-  no_ganador: { texto: "No ganador", tono: "neutra" },
+  no_ganador: { texto: "No ganó", tono: "neutra" },
 };
 
-export function textoEstadoBoleto(e: EstadoBoleto): string {
-  return ESTADO_BOLETO[e].texto;
-}
-
-/** Boleto compacto: número en mono, rifa, sorteo y Etiqueta de estado. */
-export function BoletoCompacto({ numero, rifa, estado, onPress, grande, extra }: { numero: string; rifa: Rifa; estado: EstadoBoleto; onPress?: () => void; grande?: boolean; extra?: ReactNode }) {
-  const tema = useTema();
+/** Un boleto en una línea: su número, la rifa y cuándo se sortea. */
+export function BoletoCompacto({ numero, rifa, estado, onPress }: { numero: string; rifa: Rifa; estado: EstadoBoleto; onPress?: () => void }) {
   const e = ESTADO_BOLETO[estado];
   const num = numeroBoleto(numero, rifa.cifras);
-  const contenido = (
-    <>
-      <View style={{ minWidth: 64, paddingHorizontal: espacio[2], height: grande ? 64 : 48, alignItems: "center", justifyContent: "center", backgroundColor: tema.superficie, ...esquina.s }}>
-        <Texto style={{ fontFamily: fuente.mono, fontWeight: "500", fontSize: grande ? 28 : 16, lineHeight: grande ? 32 : 24, color: tema.texto }}>{num}</Texto>
-      </View>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Texto nivel="cuerpoFuerte" numberOfLines={2}>
-          {rifa.nombre}
-        </Texto>
-        <Texto nivel="datoPie" tono="2">{`Sorteo ${fecha(rifa.fechaSorteo)}`}</Texto>
-        <Etiqueta tono={e.tono} icono={e.icono}>
-          {e.texto}
-        </Etiqueta>
-        {extra}
-      </View>
-    </>
-  );
-  const estilo: ViewStyle = { flexDirection: "row", gap: espacio[3], alignItems: "center", padding: espacio[3], borderWidth: 1, borderColor: tema.linea, ...esquina.m, backgroundColor: tema.fondo };
-  const etiqueta = `Boleto ${num}, ${rifa.nombre}, sorteo ${fecha(rifa.fechaSorteo)}, ${e.texto}`;
-  if (!onPress) {
-    return (
-      <View style={estilo} accessible accessibilityLabel={etiqueta}>
-        {contenido}
-      </View>
-    );
-  }
+  const cuando = `${estado === "en_venta" ? "Sortea" : "Se sorteó"} el ${fecha(rifa.fechaSorteo)}`;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etiqueta} style={({ pressed }) => [estilo, pressed ? { opacity: 0.85 } : null]}>
-      {contenido}
-    </Pressable>
+    <Tarjeta onPress={onPress} etiqueta={`Boleto ${num}, ${rifa.nombre}, ${cuando}, ${e.texto}`}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+        <FichaNumero numero={num} tono={estado === "ganador" ? "ganador" : estado === "no_ganador" ? "apagado" : "normal"} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <Texto nivel="cuerpoFuerte" numberOfLines={1}>
+            {rifa.nombre}
+          </Texto>
+          <Texto nivel="pie" tono="2">
+            {cuando}
+          </Texto>
+          {estado === "en_venta" ? null : (
+            <Etiqueta tono={e.tono} icono={e.icono} style={{ marginTop: 6 }}>
+              {e.texto}
+            </Etiqueta>
+          )}
+        </View>
+      </View>
+    </Tarjeta>
   );
 }
 
-/* ---------- Cifra (C19, C21) ---------- */
+/* ---------- Cifras del perfil ---------- */
 
-export function Cifra({ valor, texto, onPress, borde }: { valor: string; texto: string; onPress?: () => void; borde?: boolean }) {
-  const tema = useTema();
-  const contenido = (
-    <>
-      <Texto style={{ fontFamily: fuente.mono, fontWeight: "500", fontSize: 20, lineHeight: 25, color: tema.texto }}>{valor}</Texto>
-      <Texto nivel="pie" tono="2">
-        {texto}
-      </Texto>
-    </>
-  );
-  const estilo: ViewStyle = { flex: 1, gap: 2, paddingHorizontal: espacio[3], borderLeftWidth: borde ? 1 : 0, borderLeftColor: tema.linea, minHeight: 48, justifyContent: "center" };
-  if (!onPress) {
-    return (
-      <View style={estilo} accessible accessibilityLabel={`${valor} ${texto}`}>
-        {contenido}
-      </View>
-    );
-  }
+export interface CifraPerfil {
+  valor: string;
+  texto: string;
+  onPress?: () => void;
+}
+
+/** Cifras grandes con su nombre debajo; en `columnas` parejas y alineadas a la izquierda. */
+export function Cifras({ cifras, columnas = 3 }: { cifras: CifraPerfil[]; columnas?: 2 | 3 }) {
+  const estilo: ViewStyle = { width: columnas === 2 ? "50%" : "33.33%", minHeight: 48, justifyContent: "center" };
   return (
-    <Pressable style={estilo} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${valor} ${texto}`}>
-      {contenido}
-    </Pressable>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: espacio[2] }}>
+      {cifras.map((c) => {
+        const contenido = (
+          <>
+            <Texto nivel="h2">{c.valor}</Texto>
+            <Texto nivel="pie" tono="2">
+              {c.texto}
+            </Texto>
+          </>
+        );
+        return c.onPress ? (
+          <Pressable key={c.texto} style={estilo} onPress={c.onPress} accessibilityRole="button" accessibilityLabel={`${c.valor} ${c.texto}`}>
+            {contenido}
+          </Pressable>
+        ) : (
+          <View key={c.texto} style={estilo} accessible accessibilityLabel={`${c.valor} ${c.texto}`}>
+            {contenido}
+          </View>
+        );
+      })}
+    </View>
   );
 }

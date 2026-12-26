@@ -26,7 +26,7 @@ from app.modulos.archivos import servicio, tipos
 from app.modulos.archivos.almacen import AlmacenLocal, AlmacenNoConfigurado, RutaAlmacenInvalida
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.auditoria.modelos import EventoAuditoria
-from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa
+from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, Rifa
 from tests.fabricas import cabeceras, crear_fiscalizador, crear_rifa, crear_rifador, crear_usuario
 
 # --- Archivos mínimos válidos ------------------------------------------------------------------------------
@@ -434,3 +434,45 @@ def test_abrir_publico_sin_permisos_pero_nunca_lo_sensible(cliente, db, almacen_
     db.expire_all()
     with pytest.raises(ErrorClover):
         servicio.abrir_publico(db, foto)
+
+
+# --- La autoridad: solo la factura y la póliza del premio ------------------------------------------------------
+
+
+def test_fiscalizacion_abre_solo_factura_y_poliza_y_queda_en_la_bitacora(cliente, db):
+    rifador, token = crear_rifador(db)
+    fiscal, t_fiscal = crear_fiscalizador(db)
+    rifa = crear_rifa(db, rifador, estado="en_venta")
+    factura = _subir(cliente, token, PDF).json()["referencia"]
+    foto = _subir(cliente, token, JPG, "foto_premio", "moto.jpg").json()["referencia"]
+    poliza = _subir(cliente, token, PDF, "poliza", "poliza.pdf").json()["referencia"]
+    suelta = _subir(cliente, token, PDF).json()["referencia"]
+    evidencia = db.scalar(
+        select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "factura")
+    )
+    evidencia.archivo_ref = factura
+    db.scalar(
+        select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "foto").limit(1)
+    ).archivo_ref = foto
+    rifa.poliza_documento_ref = poliza
+    db.commit()
+    h = cabeceras(t_fiscal)
+    for ref in (factura, poliza):
+        r = cliente.get(f"/archivos/{ref}/contenido", headers=h)
+        assert r.status_code == 200 and r.content == PDF, r.text
+    for ref in (foto, suelta):
+        assert cliente.get(f"/archivos/{ref}/contenido", headers=h).status_code == 404
+    db.expire_all()
+    vistas = db.scalars(
+        select(EventoAuditoria).where(
+            EventoAuditoria.accion == "fiscalizacion.consulta", EventoAuditoria.actor_id == fiscal.id
+        )
+    ).all()
+    assert [(e.entidad_id, e.datos["consulta"], e.datos["archivo"]) for e in vistas] == [
+        (rifa.codigo, "factura", factura),
+        (rifa.codigo, "poliza", poliza),
+    ]
+    # Una rifa que todavía no llega a la autoridad tampoco muestra su factura.
+    db.get(Rifa, rifa.id).estado = "borrador"
+    db.commit()
+    assert cliente.get(f"/archivos/{factura}/contenido", headers=h).status_code == 404

@@ -1,0 +1,68 @@
+/* Listas, resumen y capas 2026: hoja inferior, diálogo y notificación. */
+
+/* Lista: filas sin cajas; el separador empieza donde empieza el texto ----------- */
+.cl-lista{display:flex;flex-direction:column}
+.cl-lista__fila{position:relative;display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:60px;padding:var(--cl-espacio-2) 0;color:inherit;text-decoration:none}
+.cl-lista__fila::after{content:"";position:absolute;inset:auto 0 0;height:1px;background:var(--cl-borde)}
+.cl-lista__fila--icono::after{left:calc(44px + var(--cl-espacio-3))}
+.cl-lista--sin-final > .cl-lista__fila:last-child::after{display:none}
+a.cl-lista__fila,button.cl-lista__fila{transition:transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+a.cl-lista__fila:active,button.cl-lista__fila:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-lista__fila > .cl-icono:last-child{color:var(--cl-texto-terciario);margin-left:auto}
+.cl-lista__texto{flex:1;min-width:0;font-weight:600}
+.cl-lista__texto small{display:block;font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:400;color:var(--cl-texto-terciario)}
+.cl-lista__dato{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-dato-size);line-height:var(--cl-tipografia-escala-dato-line);font-weight:600;white-space:nowrap;color:var(--cl-texto)}
+
+/* Resumen de compra ------------------------------------------------------------- */
+.cl-resumen{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.cl-resumen__fila{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cl-espacio-3);font-size:var(--cl-tipografia-escala-cuerpo-size);line-height:var(--cl-tipografia-escala-cuerpo-line)}
+.cl-resumen__fila dt,.cl-resumen__fila > span:first-child{color:var(--cl-texto-terciario)}
+.cl-resumen__fila dd,.cl-resumen__fila > span:last-child{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-dato-size);line-height:var(--cl-tipografia-escala-dato-line);font-weight:600;text-align:right}
+.cl-resumen__fila.is-fuerte dt{color:var(--cl-texto);font-weight:600}
+.cl-resumen__total{margin-top:var(--cl-espacio-1);padding-top:var(--cl-espacio-3);border-top:1px solid var(--cl-borde)}
+.cl-resumen__total dt,.cl-resumen__total > span:first-child{color:var(--cl-texto);font-weight:600}
+.cl-resumen__total dd,.cl-resumen__total > span:last-child{font-size:var(--cl-tipografia-escala-precio-size);line-height:var(--cl-tipografia-escala-precio-line);letter-spacing:var(--cl-tipografia-escala-precio-tracking);font-weight:800}
+
+/* Velo, hoja inferior y diálogo ---------------------------------------------------- */
+.cl-velo{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:var(--cl-velo-modal)}
+/* Las maquetas usan el velo absoluto; en una app real cubre la ventana, encima de todo. */
+.cl-velo--fijo{position:fixed;z-index:50}
+.cl-velo--centro{justify-content:center;align-items:center;padding:var(--cl-espacio-4)}
+.cl-hoja{position:relative;display:flex;flex-direction:column;gap:var(--cl-espacio-4);padding:var(--cl-espacio-2) var(--cl-margen-movil) calc(var(--cl-espacio-5) + env(safe-area-inset-bottom));
+  background:var(--cl-lienzo);color:var(--cl-texto);border-radius:var(--cl-esquina-hoja);box-shadow:var(--cl-elevacion-capa)}
+.cl-hoja::before{content:"";flex:none;align-self:center;width:40px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--cl-texto) 24%,transparent)}
+.cl-velo > .cl-hoja{max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain}
+.cl-hoja:focus{outline:0}
+.cl-hoja .cl-seccion__titulo{align-items:center}
+.cl-velo--fijo > .cl-hoja{animation:cl-entra var(--cl-mov-transicion) var(--cl-mov-curva) both}
+.cl-velo > .cl-dialogo{width:min(100%,440px);padding:var(--cl-espacio-5) var(--cl-margen-movil) var(--cl-margen-movil);border-radius:28px 0 28px 28px}
+.cl-dialogo::before{display:none}
+.cl-dialogo__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--cl-espacio-3)}
+.cl-dialogo__cabeza .cl-btn-icono{margin:-10px -12px -10px 0}
+/* Acciones a todo el ancho: apiladas en la hoja; en el diálogo, lado a lado si caben. */
+.cl-hoja > .cl-grupo-botones{margin-top:var(--cl-espacio-1)}
+.cl-dialogo > .cl-grupo-botones > .cl-btn{flex:1 1 160px}
+
+/* Notificación: cápsula negra flotante. Con varias líneas conserva la forma. */
+.cl-toast{--cl-texto:#FFFFFF;--cl-texto-secundario:#FFFFFF;--cl-superficie-hundida:rgba(255,255,255,.16);--cl-foco:#FFFFFF;
+  display:flex;align-items:center;gap:var(--cl-espacio-3);min-height:56px;padding:var(--cl-espacio-1) var(--cl-espacio-5) var(--cl-espacio-1) var(--cl-espacio-4);border-radius:28px;
+  background:#000;color:#fff;font-size:var(--cl-tipografia-escala-cuerpo-size);line-height:var(--cl-tipografia-escala-cuerpo-line);font-weight:500;box-shadow:var(--cl-elevacion-flotante)}
+.cl-toast > .cl-icono{width:24px;height:24px;color:var(--cl-energia)}
+.cl-toast__texto{flex:1;min-width:0}
+.cl-toast .cl-btn-icono,.cl-toast .cl-btn--texto{color:#fff;margin-left:auto}
+.cl-toast > .cl-btn-icono:last-child,.cl-toast > .cl-btn--texto:last-child{margin-right:calc(-1*var(--cl-espacio-4))}
+
+/* Sección ------------------------------------------------------------------------- */
+.cl-seccion{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.cl-seccion__titulo{display:flex;align-items:baseline;justify-content:space-between;gap:var(--cl-espacio-3)}
+
+/* Tarjeta de rifa, ítem de garantías, contexto del chat y fila de lista como <button>
+   (alPresionar sin href): sin los estilos del navegador, para que se vean igual que el <a>. */
+button.cl-rifa,button.cl-garantias__item,button.cl-chat__contexto,button.cl-lista__fila{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
+button.cl-garantias__item,button.cl-lista__fila{background:none}
+button.cl-lista__fila{padding-inline:0}
+
+@media (forced-colors:active){
+  .cl-hoja,.cl-toast{border:1px solid CanvasText}
+  .cl-lista__fila::after{forced-color-adjust:none;background:CanvasText}
+}

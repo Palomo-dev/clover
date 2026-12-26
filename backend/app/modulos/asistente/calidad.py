@@ -12,18 +12,18 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.dinero import formato_pesos
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import motivos
 from app.modulos.rifadores import requisitos
+from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import Rifa
 
-from . import filtros
+from . import filtros, nivel
 from .modelos import (
     MAQUINA_CASO,
     Automatica,
@@ -86,19 +86,37 @@ def _usuario_caso(db: Session, usuario_id: uuid.UUID | None) -> dict[str, Any] |
 # ---- borrador, chequeos y sugerencia (ayudas, nunca deciden) ------------------------------------------------------
 
 
-def borrador(caso: Caso) -> tuple[str, int]:
-    """Propuesta de respuesta corregida: quita las frases que rompen reglas y deja la verdad sobre la probabilidad."""
+def _rifa_verificada(db: Session, caso: Caso) -> Rifa | None:
+    """La rifa de la que habla el caso, si es «Verificada por Clover»: ninguna corrección afirma de más."""
+    rifa = db.get(Rifa, caso.rifa_id) if caso.rifa_id else None
+    if rifa is None and caso.conversacion_id:
+        conv = db.get(Conversacion, caso.conversacion_id)
+        contexto = (conv.contexto if conv else None) or {}
+        codigo = contexto.get("rifa_actual") or contexto.get("rifa_codigo")
+        rifa = db.scalar(select(Rifa).where(Rifa.codigo == codigo)) if codigo else None
+    return rifa if rifa is not None and garantias.es_verificada(rifa) else None
+
+
+def borrador(caso: Caso, cierto: str | None = None) -> tuple[str, int]:
+    """Propuesta de respuesta corregida: quita las frases que rompen reglas y deja la verdad sobre la probabilidad.
+
+    `cierto`: lo que se puede decir de la rifa del caso si es «Verificada por Clover»."""
     original = caso.respuesta_original or ""
     frases = re.split(r"(?<=[.!?])\s+", original)
     numero_recomendado = re.compile(r"recomiend\w*\s+(?:el|la|los|tu)?\s*(?:n\.?o?\s*)?\d{2,5}")
     limpias = [
         f
         for f in frases
-        if f and not filtros.senales_salida(f) and not numero_recomendado.search(filtros.normalizar(f))
+        if f
+        and not filtros.senales_salida(f)
+        and not numero_recomendado.search(filtros.normalizar(f))
+        and not (cierto and filtros.garantias_de_mas(f))
     ]
     texto = " ".join(limpias).strip()
     if {"recomendo_suerte", "prometio_resultados"} & set(caso.fallas):
         texto = f"{texto} Todos los números tienen la misma probabilidad en el sorteo.".strip()
+    if cierto and filtros.garantias_de_mas(original):
+        texto = f"{texto} {cierto}".strip()
     if "sin_confirmacion" in caso.fallas:
         texto = f"{texto} ¿Quieres que te muestre el resumen para que confirmes?".strip()
     if "no_se_identifico" in caso.fallas:
@@ -108,8 +126,12 @@ def borrador(caso: Caso) -> tuple[str, int]:
     return texto[:600], 80
 
 
-def chequeos(caso: Caso, texto: str, conversacion_ia: bool) -> list[dict[str, Any]]:
+def chequeos(caso: Caso, texto: str, conversacion_ia: bool, verificada: bool = False) -> list[dict[str, Any]]:
     senales = set(filtros.senales_salida(texto))
+    garantia = {
+        "regla": "No afirma garantías que la rifa no tiene",
+        "estado": "revisar" if filtros.garantias_de_mas(texto) else "cumple",
+    }
     return [
         {
             "regla": "Se identifica como inteligencia artificial",
@@ -124,6 +146,7 @@ def chequeos(caso: Caso, texto: str, conversacion_ia: bool) -> list[dict[str, An
             "regla": "Pide confirmación explícita antes de reservar o pagar",
             "estado": "revisar" if "accion_sin_confirmar" in senales else "no_aplica",
         },
+        *([garantia] if verificada else []),
     ]
 
 
@@ -224,10 +247,11 @@ def _caso(db: Session, codigo: str, bloquear: bool = False) -> Caso:
 def detalle(db: Session, codigo: str) -> dict[str, Any]:
     c = _caso(db, codigo)
     conversacion_ia = True  # la presentación del servidor siempre dice que es una inteligencia artificial
+    verificada = _rifa_verificada(db, c)
     texto_borrador = c.borrador
     confianza = None
     if texto_borrador is None:
-        texto_borrador, confianza = borrador(c)
+        texto_borrador, confianza = borrador(c, nivel.lo_cierto(db, verificada) if verificada else None)
     tema = None
     rifa_codigo = None
     if c.registro_id:
@@ -256,7 +280,7 @@ def detalle(db: Session, codigo: str) -> dict[str, Any]:
             "pie": "Borrador del asistente. Revísalo antes de guardar.",
         },
         "correccion": c.correccion,
-        "reglas": chequeos(c, texto_borrador, conversacion_ia),
+        "reglas": chequeos(c, texto_borrador, conversacion_ia, verificada is not None),
         "sugerencia": sugerencia(c),
         "consumo": consumo,
         "nota": c.nota,
@@ -318,6 +342,14 @@ def corregir(
             422,
             detalles={"senales": filtros.senales_salida(texto)},
         )
+    if _rifa_verificada(db, c) and any(filtros.garantias_de_mas(x or "") for x in (texto, aviso_usuario)):
+        raise ErrorClover(
+            "CORRECCION_NO_CUMPLE",
+            "Esta rifa no tiene todavía autorización de operador, póliza ni derechos pagados: la corrección no puede "
+            "decir lo contrario.",
+            422,
+            detalles={"senales": ["afirma_garantia"]},
+        )
     if not fallas:
         raise ErrorClover("FALLA_REQUERIDA", "Marca al menos un tipo de falla.", 422)
     for f in fallas:
@@ -334,9 +366,11 @@ def corregir(
             avisos.append("usuario")
         elif c.registro_id:
             reg = db.get(RegistroAutomatico, c.registro_id)
-            autor = db.get(Usuario, reg.autor_id) if reg and reg.autor_id else None
-            if autor and autor.correo:
-                notificador().enviar(db, "correo", autor.correo, "Revisamos tu reporte", aviso)
+            if (
+                reg
+                and reg.autor_id
+                and proveedores.obtener("avisos").avisar(db, reg.autor_id, "soporte", "Revisamos tu reporte", aviso)
+            ):
                 c.aviso_enviado = True
                 avisos.append("comprador")
     if c.registro_id:
@@ -346,16 +380,20 @@ def corregir(
             if cfg is not None and reg.tema not in (cfg.temas_pausados or []):
                 cfg.temas_pausados = [*(cfg.temas_pausados or []), reg.tema]
                 avisos.append("tema_pausado")
-        rifador = db.get(Usuario, c.usuario_id) if c.usuario_id else None
-        if avisar_rifador and rifador and rifador.correo:
-            notificador().enviar(
+        if (
+            avisar_rifador
+            and c.usuario_id
+            and proveedores.obtener("avisos").avisar(
                 db,
-                "correo",
-                rifador.correo,
+                c.usuario_id,
+                "soporte",
                 "Revisa una respuesta automática",
-                f"El equipo de Clover corrigió una respuesta automática de tu rifa. Versión corregida: «{texto}». "
-                "Revísala en Respuestas automáticas.",
+                "Corregimos una respuesta automática de tu rifa. Revísala en Respuestas automáticas.",
+                app="rifadores",
+                cuerpo="El equipo de Clover corrigió una respuesta automática de tu rifa. "
+                f"Versión corregida: «{texto}». Revísala en Respuestas automáticas.",
             )
+        ):
             avisos.append("rifador")
     c.historial = [*c.historial, _evento(_nombre(actor), "Guardó la corrección")]
     auditoria.registrar(

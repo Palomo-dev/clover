@@ -1,0 +1,56 @@
+{
+ "rifa": "RF-00231",
+ "nombre": "Yamaha Tracer 9 GT 2027",
+ "tipo_sorteo": "gna",
+ "variante": "A",
+ "variante_texto": "Clover conduce y transmite el sorteo. Tú compartes el enlace y, si quieres, lo retransmites.",
+ "sorteo": {
+  "intento": 1,
+  "estado": "programado",
+  "estado_texto": "Programado",
+  "programado_para": "2026-12-26T20:00:00-05:00",
+  "faltan_segundos": 139088
+ },
+ "preparacion": [
+  {
+   "que": "Ventas cerradas",
+   "hecho": true,
+   "detalle": "24/12/2026 · 23:00 · 1.500 de 100.000"
+  },
+  {
+   "que": "Boletería reportada a la autoridad",
+   "hecho": true,
+   "detalle": "24/12/2026 · 23:00"
+  },
+  {
+   "que": "Lista de vendidos sellada",
+   "hecho": true,
+   "detalle": "huella 4cd5ed62"
+  },
+  {
+   "que": "Prueba de transmisión",
+   "hecho": true,
+   "detalle": "prueba 05:18 · canal alterno · sin fallas"
+  },
+  {
+   "que": "Sorteo en vivo",
+   "hecho": false,
+   "detalle": "Lo conduce el equipo de Clover."
+  }
+ ],
+ "enlace": "https://sorteos.clover.co/RF-00231",
+ "redes": [
+  "youtube",
+  "facebook"
+ ],
+ "audiencia": null,
+ "resultado": null,
+ "el_numero_no_lo_pides_tu": "Lo pide el sistema a la hora en punto. No puedes adelantarlo ni repetirlo.",
+ "reprogramacion": {
+  "necesaria": false,
+  "motivo": null,
+  "boletos_que_siguen": 1500,
+  "ultima": null,
+  "pregunta_abierta": "Si cada nuevo intento necesita aprobación de la autoridad o se puede pactar de antemano (DUDAS D-22)."
+ }
+}

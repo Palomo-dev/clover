@@ -194,7 +194,7 @@ try {
     const libresYa = await evaluar('document.querySelectorAll(\'[role="gridcell"]:not([aria-disabled])\').length');
     if (libresYa < cuantos) {
       await evaluar(`(() => {
-        const b = [...document.querySelectorAll('.cw-f1-rango')].find((r) => r.offsetParent !== null && !r.disabled && /\\d+ disponibles/.test(r.textContent) && Number(/(\\d+) disponibles/.exec(r.textContent)[1]) >= ${cuantos});
+        const b = [...document.querySelectorAll('.cw-num__bloque')].find((r) => r.offsetParent !== null && !r.disabled && /\\d+ libres?$/.test(r.textContent) && Number(/(\\d+) libres?$/.exec(r.textContent)[1]) >= ${cuantos});
         b?.click();
         return Boolean(b);
       })()`);
@@ -238,16 +238,16 @@ try {
     console.log(`C6: ${await ruta()}`);
     await espera(2500);
     if (negar) {
-      const aviso = await evaluar(`[...document.querySelectorAll('.cl-aviso')].map((a) => a.textContent.trim()).find((t) => /ubicación/.test(t)) ?? null`);
+      const aviso = await evaluar(`[...document.querySelectorAll('.cl-aviso, .cw-tarjeta')].map((a) => a.textContent.trim()).find((t) => /ubicación/.test(t)) ?? null`);
       console.log(`C6 · aviso de ubicación: ${aviso}`);
-      await foto('C6-ubicacion-negada', '.cw-f1-c6-principal');
+      await foto('C6-ubicacion-negada', '.cw-com__form');
       await clic('Salir de la compra').catch(() => undefined);
     } else {
       await clic('PSE');
       await espera(300);
       await clic('Pagar');
-      await esperar('!!document.querySelector(".cw-f1-btn-pasarela")', 10000, 'pasarela');
-      await evaluar('document.querySelector(".cw-f1-btn-pasarela").click(), true');
+      await esperar('!!document.querySelector(".cw-pasarela .cl-btn--compra")', 10000, 'pasarela');
+      await evaluar('document.querySelector(".cw-pasarela .cl-btn--compra").click(), true');
       await esperar('/\\/boleto$/.test(location.pathname)', 60000, 'C7');
       const pago = await cuerpoDe(/\/reservas\/[^/]+\/pagos$/);
       console.log(`POST /reservas/{id}/pagos · ubicacion: ${JSON.stringify(pago?.ubicacion ?? null)} · medio: ${pago?.medio ?? '?'}`);
@@ -294,6 +294,8 @@ try {
     await clic('Correo');
     await espera(300);
     await escribir('input[type="email"]', correo);
+    // Ingresar pide decir que se tienen 18 años o más.
+    await evaluar('document.querySelector("main .cl-casilla input:not(:checked)")?.click()');
     // La API pide esperar un minuto entre códigos (`ESPERA_PARA_REENVIAR`).
     await espera(Math.max(0, ultimoCodigo + 62000 - Date.now()));
     const desde = Date.now() - 2000;
@@ -309,7 +311,7 @@ try {
     const siguen = numeros.filter((x) => texto.includes(x));
     console.log(`Al volver: ${await ruta()} · ${enC6 ? 'la reserva' : 'la selección'} con ${siguen.join(', ') || 'NADA'} (antes: ${numeros.join(', ')})`);
     if (siguen.length !== numeros.length) salida = 1;
-    await foto('sesion-de-vuelta', enC6 ? '.cw-f1-c6-resumen' : '.cw-f1-c4-resumen');
+    await foto('sesion-de-vuelta', enC6 ? '.cw-com__lado' : '.cw-num__tuyos');
     token = await evaluar("localStorage.getItem('clover-compradores-token')");
     console.log(`Token vigente ahora: ${token}`);
     void nuevo;
@@ -373,7 +375,7 @@ try {
       { nombre: 'C15-huella-no-coincide', reglas: { verificador: false }, ruta: `/verificar?codigo=${codigo}`, foco: '[aria-label="Huella del boleto"]' },
       { nombre: 'C2-ventas-en-pausa', reglas: { pausa: 'Coljuegos pidió revisar esta rifa.' }, ruta: `/rifas/${RIFA}`, foco: ancho < 768 ? '#c2-pausa-movil' : '#c2-pausa' },
       { nombre: 'C4-ventas-en-pausa', reglas: { pausa: 'Coljuegos pidió revisar esta rifa.' }, ruta: `/rifas/${RIFA}/numeros`, foco: '#c4-pausa' },
-      { nombre: 'C4-no-vendido', reglas: { noVendido: true }, ruta: `/rifas/${RIFA}/numeros`, foco: '.cw-f1-c4-leyenda', bloque: '0700' },
+      { nombre: 'C4-no-vendido', reglas: { noVendido: true }, ruta: `/rifas/${RIFA}/numeros`, foco: '.cw-num__leyenda', bloque: '0700' },
     ];
     const solo = opcion('solo');
     for (const f of fotos.filter((x) => !solo || x.nombre === solo)) {
@@ -381,7 +383,7 @@ try {
       await ir(f.ruta, 4500);
       if (f.bloque) {
         // El bloque que abre C4 está agotado: se va a uno con números sin vender.
-        await evaluar(`[...document.querySelectorAll('.cw-f1-rango')].find((r) => r.offsetParent !== null && r.textContent.startsWith(${JSON.stringify(f.bloque)}))?.click()`);
+        await evaluar(`[...document.querySelectorAll('.cw-num__bloque')].find((r) => r.offsetParent !== null && r.textContent.startsWith(${JSON.stringify(f.bloque)}))?.click()`);
         await espera(2500);
       }
       const hay = await evaluar(`!!document.querySelector(${JSON.stringify(f.foco)})`);

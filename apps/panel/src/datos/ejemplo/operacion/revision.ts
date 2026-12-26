@@ -10,7 +10,7 @@ import type {
   ChequeoRegla, DetalleRevision, FilaRevision, PestanaRifas, ReglaTamano, RepositorioOperacion,
 } from "../../tipos/operacion";
 import {
-  MOTIVO_POR_REGLA, MOTIVOS_DEVOLVER_RIFA, MOTIVOS_REABRIR_RIFA, MOTIVOS_RECHAZO_REAPERTURA, MOTIVOS_RECHAZO_RIFA,
+  MOTIVO_POR_REGLA, motivosDevolverRifa, MOTIVOS_REABRIR_RIFA, MOTIVOS_RECHAZO_REAPERTURA, MOTIVOS_RECHAZO_RIFA, PISO_PREMIO,
 } from "../../tipos/operacion";
 import { cifrasDe, puedeSegundaAprobacion, tamanoDe, tamanoPorValidar } from "../../../reglas";
 import { fecha, numero, pesos, porcentaje } from "../../../locales/formato";
@@ -121,11 +121,12 @@ const SEMILLAS: SemillaRevision[] = [
     sugerencia: { accion: "Devolver al rifador", motivo: "La póliza cubre $ 1.900.000 y el premio vale $ 2.150.000.", confianza: 91 },
   },
   {
-    id: "RF-00172", riesgo: "medio", recibido: T("2026-12-02", "08:15"), categoria: "Electrodomésticos",
+    id: "RF-00172", riesgo: "medio", recibido: T("2026-12-02", "08:15"), categoria: "Electrodomésticos", nivel: "verificada", pagos: [],
+    descripcion: "20 kg, inverter. Nueva, en caja.",
     sugerencia: {
-      accion: "Devolver al rifador",
-      motivo: "En la foto 1 la caja se ve abierta: el premio podría ser usado. Pide una foto de la caja sellada con el serial.",
-      confianza: 54,
+      accion: "Aprobar",
+      motivo: "Factura, serial y fotos coinciden. Hogar Bogotá S.A.S. tiene otra rifa con resultado por confirmar: tenlo en cuenta.",
+      confianza: 79,
     },
   },
   { id: "RF-00174", riesgo: "bajo", recibido: T("2026-12-01", "19:50"), categoria: "Electrodomésticos", otrasDelMes: ["RF-00160"] },
@@ -221,7 +222,7 @@ const SEMILLAS: SemillaRevision[] = [
     },
   },
   {
-    id: "RF-00137", riesgo: "alto", recibido: T("2026-11-22", "14:40"), estado: "rechazada", categoria: "Bonos",
+    id: "RF-00137", riesgo: "alto", recibido: T("2026-11-22", "14:40"), estado: "rechazada", categoria: "Bonos", nivel: "verificada", pagos: [],
     rechazo: {
       quien: "jtorres", cuando: T("2026-11-24", "16:47"),
       motivo: { codigo: "premio_dinero_o_usado", detalle: "El premio es un bono canjeable por dinero en efectivo." },
@@ -270,7 +271,7 @@ export function bitacoraRelleno(revisiones: Revision[], rifas: Map<IdRifa, Rifa>
         lista.push(ev(sumarHoras(r.recibido, 1 / 60), ASISTENTE, `Marcó riesgo alto (confianza ${r.sugerencia?.confianza ?? 80} %)`, { pantalla: "A4", rifa: r.id }));
       }
       if (r.devolucion) {
-        const textos = r.devolucion.motivos.map((m) => textoOpcion(MOTIVOS_DEVOLVER_RIFA, m).toLowerCase()).join("; ");
+        const textos = r.devolucion.motivos.map((m) => textoOpcion(motivosDevolverRifa(r.nivel), m).toLowerCase()).join("; ");
         lista.push(ev(r.devolucion.cuando, P(r.devolucion.quien), `Devolvió la rifa: ${textos}`, { pantalla: "A4", rifa: r.id }));
       }
       return lista;
@@ -297,7 +298,9 @@ const pb = (p: Parametros, clave: string, def: number) => {
 
 export function chequeo(r: Revision, rifa: Rifa, p: Parametros = PARAMETROS_EJEMPLO): ChequeoRegla[] {
   const total = rifa.boletos * rifa.precio;
-  const minimo = Math.ceil(total * pb(p, "premio_minimo_pb", 4000));
+  const nivel = r.nivel ?? "autorizada";
+  const piso = PISO_PREMIO[nivel];
+  const minimo = Math.ceil(total * pb(p, piso.parametro, piso.pb));
   const pct = porcentajeDe(rifa.premio, total);
   const creada = rifa.creada ?? r.recibido;
   // A-16: los días mínimos se cuentan desde la solicitud (el envío a revisión), no desde la creación.
@@ -345,8 +348,10 @@ export function chequeo(r: Revision, rifa: Rifa, p: Parametros = PARAMETROS_EJEM
         : `Falta el pago de ${pesos(derechosEsperados)}`,
     },
   );
+  // Una Verificada por Clover no lleva póliza ni derechos: esas reglas no se le piden.
+  const suyas = nivel === "verificada" ? filas.filter((f) => f.codigo !== "poliza" && f.codigo !== "derechos") : filas;
   // Lo que no cumple va primero (como en el diseño).
-  return [...filas.filter((f) => !f.cumple), ...filas.filter((f) => f.cumple)];
+  return [...suyas.filter((f) => !f.cumple), ...suyas.filter((f) => f.cumple)];
 }
 
 function reglasQueFallan(r: Revision, rifa: Rifa, p?: Parametros) {
@@ -360,6 +365,7 @@ export function filaRevision(r: Revision, rifa: Rifa, p?: Parametros): FilaRevis
     premio: rifa.premio, porcentajePremio: porcentajeDe(rifa.premio, total), loteria: rifa.loteria,
     recibido: r.recibido, vence: sumarHoras(r.recibido, VENCE_HORAS), estado: r.estado,
     reglasQueFallan: reglasQueFallan(r, rifa, p),
+    ...(r.nivel ? { nivel: r.nivel } : {}),
     ...(r.responsable ? { responsable: r.responsable } : {}),
     ...(r.aprobacion ? { aprobacion: r.aprobacion } : {}),
     ...(r.rechazo ? { rechazo: r.rechazo } : {}),
@@ -434,6 +440,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
         .filter((x) => x.r.estado === PESTANAS[pestana])
         .filter((x) => !filtro.riesgo || x.r.riesgo === filtro.riesgo)
         .filter((x) => !filtro.loteria || x.rifa.loteria === filtro.loteria)
+        .filter((x) => !filtro.nivel || (x.r.nivel ?? "autorizada") === filtro.nivel)
         .filter((x) => !filtro.responsable || x.r.responsable === filtro.responsable)
         .filter((x) => !filtro.regla || chequeo(x.r, x.rifa, ctx.parametros).some((c) => c.codigo === filtro.regla && !c.cumple))
         .filter((x) => coincide(filtro.busqueda, x.rifa.nombre, x.rifa.id, x.rifa.rifador))
@@ -472,7 +479,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
           ...(r.precioReferencia ? { precioReferencia: r.precioReferencia } : {}),
         },
         propiedad: { ...r.factura, aNombreDelRifador: r.factura.aNombreDe === rifa.rifador },
-        poliza: { ...r.poliza, tomador: rifa.rifador },
+        ...(r.nivel === "verificada" ? {} : { poliza: { ...r.poliza, tomador: rifa.rifador } }),
         pagos: r.pagos,
         rifadorDetalle: {
           id: rifa.rifadorId, nombre: rifa.rifador, tipoPersona: r.rifador.tipoPersona, ciudad: usuario?.ciudad ?? "",
@@ -528,7 +535,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       return detalle;
     },
 
-    async aprobarRifa(token, id) {
+    async aprobarRifa(token, id, nota) {
       const s = ctx.exigir(token, "rifas.decidir");
       if (!s.ok) return s;
       const x = buscar(id);
@@ -543,8 +550,9 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       r.aprobacion = { quien, cuando };
       rifa.estado = "aprobada";
       est.aprobaciones.set(id, { quien, cuando });
-      ctx.registrar({ actor: P(quien), accion: "Aprobó la rifa", pantalla: "A4", rifa: id });
-      crearTramitePorRadicar(ctx, est, rifa, r, { quien, cuando });
+      ctx.registrar({ actor: P(quien), accion: "Aprobó la rifa", pantalla: "A4", rifa: id, ...(nota ? { detalle: nota } : {}) });
+      // Una Verificada por Clover no se radica: el rifador la publica cuando quiera.
+      if (r.nivel !== "verificada") crearTramitePorRadicar(ctx, est, rifa, r, { quien, cuando });
       return exito(filaRevision(r, rifa, ctx.parametros), "Rifa aprobada. Queda en la bitácora.");
     },
 
@@ -559,13 +567,13 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       if (r.excluidos.includes(quien)) return falla("separacion_funciones", "No puedes decidir esta rifa: la rechazaste antes.");
       if (devolucion.motivos.length === 0) return falla("motivo_requerido", "Elige al menos un motivo de la lista.");
       for (const codigo of devolucion.motivos) {
-        const e = revisarMotivo({ codigo, detalle: devolucion.mensaje }, MOTIVOS_DEVOLVER_RIFA);
+        const e = revisarMotivo({ codigo, detalle: devolucion.mensaje }, motivosDevolverRifa(r.nivel));
         if (e) return e;
       }
       r.estado = "devuelta";
       r.devolucion = { quien, cuando: ctx.ahora(), ...devolucion };
       rifa.estado = "devuelta";
-      const textos = devolucion.motivos.map((m) => textoOpcion(MOTIVOS_DEVOLVER_RIFA, m).toLowerCase()).join("; ");
+      const textos = devolucion.motivos.map((m) => textoOpcion(motivosDevolverRifa(r.nivel), m).toLowerCase()).join("; ");
       ctx.registrar({
         actor: P(quien), accion: `Devolvió la rifa: ${textos}`, pantalla: "A4", rifa: id,
         detalle: `${devolucion.partioDelAsistente ? "Partió de la redacción del asistente. " : ""}${devolucion.mensaje}`,

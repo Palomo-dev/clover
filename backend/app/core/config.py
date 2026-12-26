@@ -22,6 +22,8 @@ class ModoOperador(StrEnum):
     SIMULADO = "simulado"
     ALIADO = "aliado"
     PROPIO = "propio"
+    # Todavía no hay contrato con un operador: solo rifas «Verificadas por Clover» (catalogo/niveles.py).
+    SIN_OPERADOR = "sin_operador"
 
 
 SECRETO_DE_EJEMPLO = "cambia-este-secreto-de-ensayo"
@@ -43,9 +45,9 @@ class Settings(BaseSettings):
     banco_secreto: str = ""
     # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.
     secreto_app: str = SECRETO_APP_DE_EJEMPLO
-    url_verificador: str = "https://ensayo.clover.example/verificar"
+    url_verificador: str = "https://clover.example/verificar"
     # Dirección pública de las apps (enlaces para compartir rifas: {url_publica}/r/RF-00142)
-    url_publica: str = "https://ensayo.clover.example"
+    url_publica: str = "https://clover.example"
     # Carpeta del almacén local de archivos (vacía = backend/almacen). Solo local y ensayo.
     almacen_carpeta: str = ""
 
@@ -55,7 +57,7 @@ class Settings(BaseSettings):
     otp_reenvio_segundos: int = 60
     otp_bloqueo_minutos: int = 10
 
-    # Adaptadores (piloto): notificador «simulado» (buzón) o «correo» (Resend); almacén «local» o «s3».
+    # Adaptadores (piloto): notificador «simulado» (buzón) o «correo» (Amazon SES); almacén «local» o «s3».
     notificador: str = Field(default="simulado", pattern="^(simulado|correo)$")
     almacen: str = Field(default="local", pattern="^(local|s3)$")
     # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
@@ -69,7 +71,9 @@ class Settings(BaseSettings):
     # Ubicación de la compra obligatoria: vacío = sí en producción, no fuera (sin ubicación queda la marca).
     ubicacion_compra_obligatoria: bool | None = None
 
+    # Trabajos en segundo plano (app/trabajos.py). 0 los apaga. El rápido es para lo que espera una persona.
     trabajos_intervalo_segundos: int = 30
+    trabajos_intervalo_rapido_segundos: int = Field(default=5, ge=1)
     limite_consultas_minuto: int = 30
     cors_origenes: str = "http://localhost:3000"
     log_nivel: str = "INFO"
@@ -129,8 +133,8 @@ class Settings(BaseSettings):
                 )
             if not self.banco_secreto or self.banco_secreto in (SECRETO_DE_EJEMPLO, self.pasarela_secreto):
                 raise ValueError("En producción CLOVER_BANCO_SECRETO debe venir de un gestor de secretos (propio).")
-        elif self.modo_operador != ModoOperador.SIMULADO:
-            raise ValueError("En local y ensayo el operador debe ser simulado: ninguna rifa es real.")
+        elif self.modo_operador not in (ModoOperador.SIMULADO, ModoOperador.SIN_OPERADOR):
+            raise ValueError("En local y ensayo el operador debe ser simulado (o ninguno): ninguna rifa es real.")
         return self
 
 

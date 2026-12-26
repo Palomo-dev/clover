@@ -1,15 +1,13 @@
-/**
- * C3 · Garantías. Cada sello con su comprobante, en el orden fijo, y «Reportar esta rifa».
- * Verificación, no venta: sin botón de compra.
- */
+/** C3 · Garantías: qué revisó Clover, con su comprobante, y qué falta. Verificación, no venta: sin botón de compra. */
+import { cuantosPremios, esCombo, nivelDe } from "@clover/datos-compradores";
+import { Bloque, FRASE_SIN_AUTORIZACION, InsigniaVerificado } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { RefreshControl, View } from "react-native";
 import { useCarga } from "@/datos/repositorio";
-import { Boton, Cabecera, Desplazable, Esqueleto, Estado, LineaResponsable, Pantalla, Texto, useTema } from "@/locales";
-import { esquina, espacio } from "@/tema";
-import { garantia, ORDEN_GARANTIAS } from "./comun/garantias";
-import { IconoEnContenedor } from "./comun/piezas";
+import { Cabecera, CajaIcono, Desplazable, Enlace, ErrorCarga, Esqueleto, Grupo, LineaResponsable, Pantalla, Texto, useTema } from "@/locales";
 import { volverAtras } from "@/navegacion/volver";
+import { color, esquina, espacio } from "@/tema";
+import { garantiasDe, type Garantia } from "./comun/garantias";
 
 export default function C3Garantias() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,81 +19,84 @@ export default function C3Garantias() {
     [id],
   );
 
+  const datos = carga.estado === "listo" ? carga.datos : null;
+  const cinco = datos ? nivelDe(datos.rifa) === "cinco" : false;
+
   return (
     <Pantalla sinZonaInferior testID="c3">
-      <Cabecera titulo="Garantías" onAtras={() => volverAtras()} />
-      {carga.estado === "error" ? (
-        <Estado
-          icono="alerta"
-          titulo="No pudimos cargar las garantías"
-          texto="Revisa tu conexión e inténtalo de nuevo."
-          accion={{ texto: "Reintentar", onPress: carga.reintentar, variante: "secundario" }}
-        />
-      ) : (
-        <Desplazable
-          refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}
-          contentContainerStyle={{ gap: espacio[5], paddingTop: espacio[2] }}
-        >
-          <View style={{ gap: espacio[1] }}>
-            <Texto nivel="h2">Garantías de esta rifa</Texto>
-            {carga.estado === "listo" ? (
-              <Texto nivel="pie" tono="2">{`${carga.datos.rifa.nombre} · ${carga.datos.rifador.nombre}`}</Texto>
-            ) : (
-              <Esqueleto alto={14} ancho="70%" />
-            )}
-          </View>
-          <Texto tono="2">Cada sello tiene su comprobante. Clover los revisa antes de publicar la rifa.</Texto>
-
-          <View style={{ gap: 12 }}>
-            {carga.estado === "listo"
-              ? ORDEN_GARANTIAS.map((tipo) => {
-                  const g = garantia(tipo, carga.datos.rifa, carga.datos.rifador);
-                  const comprobante = carga.datos.comprobantes.find((c) => c.tipo === tipo);
-                  return (
-                    <FilaGarantia
-                      key={tipo}
-                      titulo={g.titulo}
-                      insignia={tipo === "rifador"}
-                      descripcion={g.descripcion}
-                      dato={g.dato}
-                      onVer={comprobante ? () => router.push(`/rifa/${id}/garantias/${comprobante.id}`) : undefined}
-                    />
-                  );
-                })
-              : Array.from({ length: 5 }, (_, i) => <Esqueleto key={i} alto={120} style={esquina.m} />)}
-          </View>
-
-          <View style={{ gap: espacio[1], alignItems: "flex-start" }}>
-            <Texto nivel="pie" tono="2">
-              ¿Ves algo que no cuadra?
-            </Texto>
-            <Boton variante="texto" style={{ paddingHorizontal: 0 }} onPress={() => router.push(`/reportar?tipo=rifa&id=${id}`)}>
-              Reportar esta rifa
-            </Boton>
-          </View>
-          <LineaResponsable />
-        </Desplazable>
-      )}
+      <Cabecera titulo="Garantías" subtitulo={datos?.rifa.nombre} onAtras={() => volverAtras()} />
+      <Desplazable refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />} contentContainerStyle={{ gap: espacio[4] }}>
+        {carga.estado === "error" ? (
+          <ErrorCarga onReintentar={carga.reintentar} />
+        ) : !datos ? (
+          <>
+            <Esqueleto alto={128} />
+            {Array.from({ length: 4 }, (_, i) => (
+              <Esqueleto key={i} alto={120} />
+            ))}
+          </>
+        ) : (
+          <>
+            <Bloque tono={cinco ? "trebol" : "pino"} style={{ gap: 6 }}>
+              <View style={{ marginBottom: espacio[3] }}>
+                <InsigniaVerificado tamano={40} decorativo />
+              </View>
+              <Texto nivel="h1" style={{ fontSize: 30, lineHeight: 34 }}>
+                {cinco ? "5 garantías" : "Verificada por Clover"}
+              </Texto>
+              <Texto tono="2">
+                {esCombo(datos.rifa)
+                  ? `Los ${cuantosPremios(datos.rifa)} premios se revisan y se respaldan por aparte.${cinco ? "" : ` ${FRASE_SIN_AUTORIZACION}`}`
+                  : cinco ? "Cada una tiene su comprobante. Clover los revisa antes de publicar la rifa." : `Revisamos a quien rifa y el premio. ${FRASE_SIN_AUTORIZACION}`}
+              </Texto>
+            </Bloque>
+            <Grupo>
+              {garantiasDe(datos.rifa, datos.rifador, datos.comprobantes).map((g, i, todas) => {
+              const comprobante = g.cumplida ? datos.comprobantes.find((c) => c.tipo === g.tipo) : undefined;
+              return <FilaGarantia key={g.tipo} g={g} linea={i < todas.length - 1} onVer={comprobante ? () => router.push(`/rifa/${id}/garantias/${comprobante.id}`) : undefined} />;
+              })}
+            </Grupo>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
+              <Texto nivel="pie" tono="2">
+                ¿Ves algo que no cuadra?
+              </Texto>
+              <Enlace etiqueta="Reportar esta rifa" onPress={() => router.push(`/reportar?tipo=rifa&id=${id}`)}>
+                Reportar
+              </Enlace>
+            </View>
+            <LineaResponsable />
+          </>
+        )}
+      </Desplazable>
     </Pantalla>
   );
 }
 
-/** Fila de garantía (nuevo): tarjeta con ícono, título, descripción, dato del comprobante y enlace. */
-function FilaGarantia({ titulo, descripcion, dato, onVer, insignia }: { titulo: string; descripcion: string; dato: string; onVer?: () => void; insignia?: boolean }) {
+function FilaGarantia({ g, linea, onVer }: { g: Garantia; linea: boolean; onVer?: () => void }) {
   const tema = useTema();
   return (
-    <View style={{ flexDirection: "row", gap: espacio[3], padding: espacio[4], borderWidth: 1, borderColor: tema.linea, ...esquina.m }}>
-      <IconoEnContenedor icono="verificado" insignia={insignia} />
-      <View style={{ flex: 1, gap: espacio[1], alignItems: "flex-start" }}>
+    <View style={{ flexDirection: "row", gap: 14, paddingVertical: espacio[4], borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde }}>
+      {g.tipo === "rifador" && g.cumplida ? (
+        <View style={[{ width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: color.energia }, esquina.celda]}>
+          <InsigniaVerificado tamano={24} decorativo />
+        </View>
+      ) : (
+        <CajaIcono icono={g.cumplida ? g.icono : "reloj"} tono={g.cumplida ? "verde" : "gris"} />
+      )}
+      <View style={{ flex: 1, gap: 4 }}>
         <Texto nivel="cuerpoFuerte" accessibilityRole="header">
-          {titulo}
+          {g.titulo}
         </Texto>
-        <Texto tono="2">{descripcion}</Texto>
-        <Texto nivel="dato">{dato}</Texto>
+        <Texto nivel="pie" tono="2">
+          {g.descripcion}
+        </Texto>
+        {g.dato ? <Texto nivel="datoPie">{g.dato}</Texto> : null}
         {onVer ? (
-          <Boton variante="texto" style={{ paddingHorizontal: 0 }} onPress={onVer} etiqueta={`Ver comprobante: ${titulo}`}>
-            Ver comprobante
-          </Boton>
+          <View style={{ marginTop: 6 }}>
+            <Enlace onPress={onVer} etiqueta={`Ver comprobante: ${g.titulo}`}>
+              Ver comprobante
+            </Enlace>
+          </View>
         ) : null}
       </View>
     </View>

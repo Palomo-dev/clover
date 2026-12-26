@@ -7,47 +7,72 @@
  * chat, asistente) está SIMULADO en la implementación de ejemplo y así se dice en pantalla.
  */
 import type {
+  ActaEntrega,
+  ArchivoDescargado,
   ArchivoParaSubir,
   ArchivoSubido,
   BorradorRifa,
+  CanalCodigo,
   Categoria,
   CasoSoporte,
+  CodigoEnviado,
   ConfiguracionAutomatica,
   Conversacion,
   CuentaBancaria,
+  DatosPasoVivienda,
+  Departamento,
+  DescargaDisponible,
   Documento,
   Entrega,
   EstadoNumero,
   Grupo,
+  Extracto,
   Liquidacion,
   Mensaje,
+  Municipio,
+  NuevaPolizaRespaldo,
+  NuevoPremioCombo,
   NuevoVideo,
+  PasoVivienda,
+  PedidoDescarga,
+  PlanPremios,
   Pregunta,
   PropositoArchivo,
+  PropuestaEntrega,
+  RecordatorioCuenta,
   RegistroAutomatico,
   ReglasRifa,
+  Respaldo,
   ResultadoSorteo,
   ResumenInicio,
   ResumenVentas,
+  RevisionRegistro,
   Rifa,
   RifaPasada,
   Rifador,
   Sesion,
+  SolicitudGrupo,
   SugerenciaAsistente,
   TipoPersona,
+  DatosPapel,
+  TipoPruebaPremio,
   Venta,
   Verificacion,
   Video,
 } from './tipos';
+import type { ServiciosRifador } from './servicios';
 import type { DiaSorteo, SelloBoletos } from './transparencia';
 
 /** Error de dominio con un mensaje listo para mostrar. */
 export class ErrorRepositorio extends Error {
   constructor(
-    public readonly codigo: 'no-encontrado' | 'invalido' | 'sin-cupo' | 'red' | 'no-autorizado',
+    /** `no-disponible`: el servidor todavía no ofrece esa función. */
+    public readonly codigo: 'no-encontrado' | 'invalido' | 'sin-cupo' | 'red' | 'no-autorizado' | 'no-disponible',
     mensaje: string,
     /** Código estable de la API (`docs/api/ERRORES.md`), p. ej. `TIPO_NO_PERMITIDO`. Vacío en el ejemplo. */
     public readonly codigoApi: string = '',
+    /** Lo que acompaña al error: `segundos`, `quedan`, `campo`… */
+    public readonly detalles: Readonly<Record<string, unknown>> = {},
   ) {
     super(mensaje);
     this.name = 'ErrorRepositorio';
@@ -95,6 +120,9 @@ export interface DocumentosIdentidad {
   escenarioEnsayo?: 'aprobada' | 'revision_manual' | 'rechazada';
 }
 
+/** Lo que se escribe de una cuenta bancaria (R5). */
+export type DatosCuenta = Omit<CuentaBancaria, 'verificada' | 'terminaEn'> & { numero: string; certificacion?: string };
+
 export interface MapaNumeros {
   rifaId: string;
   /** Total de boletos de la rifa. */
@@ -119,14 +147,18 @@ export interface ResultadoPago {
   referencia: string;
   /** Siempre true en la implementación de ejemplo: la pasarela es simulada. */
   simulado: boolean;
+  /** Nivel «Verificada por Clover»: se envió a revisión sin cobrar nada. No hay pago ni comprobante que mostrar. */
+  sinPago?: true;
 }
 
-export interface RepositorioRifadores {
+export interface RepositorioRifadores extends ServiciosRifador {
   /** Nombre de la implementación: `ejemplo` o `api`. */
   readonly origen: 'ejemplo' | 'api';
 
   // ---- Sesión y alta (R1 a R5)
   obtenerSesion(): Promise<Sesion | null>;
+  /** Cierra la sesión: la anula en el servidor y borra el token del equipo, aunque no haya conexión. */
+  cerrarSesion(): Promise<void>;
   obtenerReglas(): Promise<ReglasRifa>;
   /** Lista única de categorías (`GET /categorias/catalogo`). */
   obtenerCategorias(): Promise<Categoria[]>;
@@ -135,12 +167,19 @@ export interface RepositorioRifadores {
    * Errores con el mensaje de la API: tipo (`TIPO_NO_PERMITIDO`) y tamaño (`ARCHIVO_DEMASIADO_GRANDE`).
    */
   subirArchivo(proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string): Promise<ArchivoSubido>;
+  /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
+  revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
   registrar(datos: DatosRegistro): Promise<{ codigoEnviadoA: string; segundosParaReenviar: number }>;
   verificarCodigo(codigo: string): Promise<{ valido: boolean }>;
   reenviarCodigo(): Promise<{ segundosParaReenviar: number }>;
   enviarIdentidad(documentos: DocumentosIdentidad): Promise<Verificacion>;
   obtenerVerificacion(): Promise<Verificacion | null>;
-  guardarCuentaBancaria(cuenta: Omit<CuentaBancaria, 'verificada' | 'terminaEn'> & { numero: string; certificacion?: string }): Promise<CuentaBancaria>;
+  /** `codigo`: el de `pedirCodigoCuenta`, atado a estos mismos datos. La API lo exige; el ejemplo, solo con `completo`. */
+  guardarCuentaBancaria(cuenta: DatosCuenta & { codigo?: string }): Promise<CuentaBancaria>;
+  /** Revisa los datos de la cuenta y manda el código que confirma el cambio. `null`: no hace falta código (ejemplo). */
+  pedirCodigoCuenta(cuenta: DatosCuenta, canal?: CanalCodigo): Promise<CodigoEnviado | null>;
+  /** «Lo hago después»: manda el enlace por correo y lo recuerda hasta que registre la cuenta. */
+  recordarCuentaBancaria(): Promise<RecordatorioCuenta>;
   obtenerRifador(): Promise<Rifador>;
   /** Perfil público (R19): descripción, ciudad y foto. El nombre no se edita en la API. */
   actualizarPerfil(cambios: Partial<Pick<Rifador, 'nombre' | 'descripcion' | 'ciudad' | 'fotoRef'>>): Promise<Rifador>;
@@ -150,18 +189,54 @@ export interface RepositorioRifadores {
   listarRifas(): Promise<Rifa[]>;
   listarHistorial(): Promise<RifaPasada[]>;
   listarCasosSoporte(): Promise<CasoSoporte[]>;
+  /** Escribe a Soporte. `tema` es el que se eligió en pantalla; la descripción va de 20 a 1.000 caracteres. */
+  abrirCasoSoporte(datos: { tema: string; texto: string; rifaId?: string }): Promise<CasoSoporte>;
   listarDocumentos(): Promise<Documento[]>;
 
   // ---- Crear rifa (R7 a R13)
   obtenerBorrador(): Promise<BorradorRifa | null>;
   guardarBorrador(borrador: BorradorRifa): Promise<BorradorRifa>;
   descartarBorrador(): Promise<void>;
-  /** Paga derechos, comisión y póliza (pasarela simulada) y envía la rifa a revisión. */
+  /**
+   * Envía la rifa a revisión. Según su nivel de garantías: `cinco_garantias` paga derechos, comisión y póliza (pasarela
+   * simulada); `verificada` se envía sin pagar nada (`pago.sinPago`).
+   */
   pagarYEnviar(borradorId: string, medio?: string): Promise<{ rifa: Rifa; pago: ResultadoPago }>;
   obtenerRifa(id: string): Promise<Rifa>;
-  /** Corrige lo observado en la revisión y la reenvía. */
-  corregirRifa(id: string, evidenciaId: string, archivo: string): Promise<Rifa>;
+  /**
+   * Corrige lo observado en la revisión y la reenvía. Sin `archivo` se conserva el que ya estaba y se cambian solo los
+   * `datos` (chasis, motor, serial…).
+   */
+  corregirRifa(id: string, evidenciaId: string, archivo?: string, datos?: Record<string, string | number>): Promise<Rifa>;
+  /** Pone en venta una rifa aprobada o autorizada. La API pide antes el respaldo firmado (`firmarRespaldo`). */
   publicarRifa(id: string): Promise<Rifa>;
+  /** Respaldo de entrega Clover. `null` si esa rifa no lo lleva. */
+  obtenerRespaldo(rifaId: string): Promise<Respaldo | null>;
+  /** Manda el código de 4 dígitos con el que se firma el respaldo. */
+  pedirCodigoRespaldo(rifaId: string): Promise<CodigoEnviado>;
+  firmarRespaldo(rifaId: string, codigo: string): Promise<Respaldo>;
+  /** La póliza de una aseguradora en vez del respaldo. Sirve cuando el equipo de Clover la acepta. */
+  subirPolizaRespaldo(rifaId: string, poliza: NuevaPolizaRespaldo): Promise<Respaldo>;
+  /** El premio pasa el tope: pide que una persona de Clover acompañe la rifa. */
+  pedirTopeRespaldo(rifaId: string): Promise<Respaldo>;
+
+  // ---- Dónde se vende
+  /** Busca por nombre, sin tildes ni mayúsculas. `departamento`: código de 2 cifras. */
+  buscarMunicipios(texto: string, departamento?: string): Promise<Municipio[]>;
+  listarDepartamentos(): Promise<Departamento[]>;
+  /** Con la rifa en venta el mínimo solo baja. `1` lo quita. La API todavía no lo ofrece. */
+  bajarCompraMinima(rifaId: string, cantidad: number): Promise<Rifa>;
+
+  // ---- Combos: varios premios en una rifa. Cada cambio devuelve el plan completo.
+  cambiarModoPremio(rifaId: string, esCombo: boolean): Promise<PlanPremios>;
+  agregarPremio(rifaId: string, premio: NuevoPremioCombo): Promise<PlanPremios>;
+  guardarPremio(rifaId: string, premioId: string, cambios: NuevoPremioCombo): Promise<PlanPremios>;
+  quitarPremio(rifaId: string, premioId: string): Promise<PlanPremios>;
+  /** `ids` en el orden nuevo; el primero es la portada. */
+  ordenarPremios(rifaId: string, ids: string[]): Promise<PlanPremios>;
+  guardarPruebaPremio(rifaId: string, premioId: string, prueba: { tipo: TipoPruebaPremio; archivo: string; datos?: DatosPapel }): Promise<PlanPremios>;
+  /** Quién paga el impuesto, la escritura y los traspasos. */
+  guardarGastos(rifaId: string, quienPaga: 'rifador' | 'ganador'): Promise<PlanPremios>;
 
   // ---- Vender y cerrar (R14 a R17)
   obtenerVentas(rifaId: string): Promise<ResumenVentas>;
@@ -173,9 +248,28 @@ export interface RepositorioRifadores {
   /** Estado de un número (buscar en el mapa). */
   obtenerNumero(rifaId: string, numero: number): Promise<{ numero: number; estado: EstadoNumero; comprador?: string }>;
   obtenerResultado(rifaId: string): Promise<ResultadoSorteo | null>;
-  obtenerEntrega(rifaId: string): Promise<Entrega>;
+  /** En un combo hay una entrega por premio: sin `premioId`, la del que sigue. */
+  obtenerEntrega(rifaId: string, premioId?: string): Promise<Entrega>;
   registrarEntrega(rifaId: string, datos: { fecha: string; lugar: string; acta: string; declaracion: string }): Promise<Entrega>;
+  /** Le propone a quien ganó una fecha y un lugar. */
+  proponerEntrega(rifaId: string, propuesta: PropuestaEntrega, premioId?: string): Promise<Entrega>;
+  /** Acepta la contrapropuesta de quien ganó. */
+  aceptarEntrega(rifaId: string, premioId?: string, datos?: { lugar: string; quienEntrega: string; telefono: string }): Promise<Entrega>;
+  /** Registra el acta con las fotos, las firmas y el código de quien ganó. */
+  registrarActa(rifaId: string, acta: ActaEntrega, premioId?: string): Promise<Entrega>;
+  /** La declaración que quien ganó firmó en papel, por su referencia de `subirArchivo('declaracion_jurada')`. */
+  guardarDeclaracionGanador(rifaId: string, archivoRef: string, premioId?: string): Promise<void>;
+  /** Certificado de tradición, cita, escritura, registro y certificado nuevo de una vivienda, en ese orden. */
+  guardarPasoVivienda(rifaId: string, paso: PasoVivienda, datos: DatosPasoVivienda, premioId?: string): Promise<Entrega>;
   obtenerLiquidacion(rifaId: string): Promise<Liquidacion | null>;
+  /** Las mismas cifras del extracto en PDF y Excel. Máximo un año. */
+  obtenerExtracto(desde: string, hasta: string): Promise<Extracto>;
+
+  // ---- Descargas con la marca
+  /** Documentos de la rifa y cuáles ya se pueden bajar. Vacío en el ejemplo. */
+  listarDescargas(rifaId: string): Promise<DescargaDisponible[]>;
+  /** El archivo que arma el servidor. `null` en el ejemplo: la app genera el suyo en el dispositivo. */
+  descargarDocumento(pedido: PedidoDescarga): Promise<ArchivoDescargado | null>;
 
   // ---- Transparencia del sorteo (TR1 a TR3, diseno/sorteo)
   /** Día del sorteo con número aleatorio (TR2). `null` si la rifa es con lotería o aún no hay datos. */
@@ -197,13 +291,20 @@ export interface RepositorioRifadores {
 
   // ---- Mensajes (R22 a R26)
   listarConversaciones(): Promise<Conversacion[]>;
+  marcarLeida(conversacionId: string): Promise<void>;
   listarMensajes(conversacionId: string): Promise<Mensaje[]>;
   /** Oculta teléfonos y enlaces de pago antes de guardar; devuelve el mensaje tal como quedó. */
-  enviarMensaje(conversacionId: string, texto: string): Promise<Mensaje>;
+  enviarMensaje(conversacionId: string, texto: string, con?: { foto?: ArchivoParaSubir; rifaId?: string }): Promise<Mensaje>;
   reportarConversacion(conversacionId: string, motivo: string): Promise<void>;
   bloquearConversacion(conversacionId: string): Promise<Conversacion>;
+  desbloquearConversacion(conversacionId: string): Promise<Conversacion>;
   listarGrupos(): Promise<Grupo[]>;
-  crearGrupo(datos: { nombre: string; descripcion: string }): Promise<Grupo>;
+  /** `entrada`: con invitación (lo normal) o que quienes te siguen puedan pedir entrar. */
+  crearGrupo(datos: { nombre: string; descripcion: string; entrada?: 'invitacion' | 'seguidores'; foto?: ArchivoParaSubir }): Promise<Grupo>;
+  /** Entrar por un enlace es una solicitud: queda `pendiente` hasta que la apruebe quien administra. */
+  unirseAGrupo(enlace: string): Promise<{ grupo: string; estado: 'pendiente' | 'adentro' }>;
+  listarSolicitudesGrupo(grupoId: string): Promise<SolicitudGrupo[]>;
+  resolverSolicitudGrupo(grupoId: string, persona: string, aceptar: boolean): Promise<void>;
   listarPreguntas(): Promise<Pregunta[]>;
   responderPregunta(id: string, respuesta: string): Promise<Pregunta>;
 

@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
@@ -53,6 +53,21 @@ def _contar(db: Session, rifador_id: Any, estados: tuple[EstadoRifa, ...]) -> in
     )
 
 
+def _cumplimiento(cuantos: int, total: int, texto: str) -> dict[str, Any] | None:
+    """null si no hay nada que contar: «0 de 0» no dice nada de quien apenas empieza."""
+    return {"cuantos": cuantos, "total": total, "texto": f"{cuantos} de {total} {texto}"} if total else None
+
+
+def cumplimiento(db: Session, rifador_id: Any) -> dict[str, Any]:
+    """Premios que entregó dentro del plazo y reclamos de quienes compraron que ya tienen respuesta."""
+    entregas = proveedores.obtener("entregas").a_tiempo(db, rifador_id)
+    reclamos = proveedores.obtener("asuntos_abiertos").reclamos_resueltos(db, rifador_id) or {}
+    return {
+        "entregas_a_tiempo": _cumplimiento(entregas["a_tiempo"], entregas["total"], "a tiempo"),
+        "reclamos_resueltos": _cumplimiento(reclamos.get("resueltos", 0), reclamos.get("total", 0), "resueltos"),
+    }
+
+
 def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
     # Las columnas guardan lo que el rifador traía antes de Clover (semilla); las rifas de Clover se cuentan
     # aquí. Se muestra el mayor de los dos para no contar dos veces.
@@ -73,6 +88,8 @@ def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
         },
         "rifas_realizadas": realizadas,
         "premios_entregados": entregados,
+        **cumplimiento(db, perfil.usuario_id),
+        "regalos": proveedores.obtener("regalos").resumen(db, perfil.usuario_id),
         "en_clover_desde": f"{desde:%m/%Y}",
         "en_clover_desde_en": desde,
         "linea": " · ".join(x for x in (perfil.ciudad, f"En Clover desde {desde:%m/%Y}") if x),

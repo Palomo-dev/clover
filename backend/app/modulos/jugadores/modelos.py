@@ -92,6 +92,9 @@ class DatosJugador(Base):
     correo: Mapped[str] = mapped_column(String(254), nullable=False)
     celular: Mapped[str] = mapped_column(String(16), nullable=False)
     municipio: Mapped[str] = mapped_column(ForeignKey("municipios.codigo"), nullable=False)  # ubicación (DANE)
+    direccion: Mapped[str | None] = mapped_column(String(160), info=SENSIBLE)  # de residencia
+    # La persona declara si es expuesta políticamente. null: todavía no se le ha preguntado.
+    expuesta_politicamente: Mapped[bool | None]
     # {campo: {"origen": documento|confirmado|manual, "fuente": codigo_barras|…|null}}
     origenes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     confirmado_en: Mapped[datetime] = mapped_column(nullable=False)  # última confirmación (actualización de 12 meses)

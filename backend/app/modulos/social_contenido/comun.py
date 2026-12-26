@@ -7,12 +7,13 @@ import json
 import re
 import unicodedata
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from fastapi import Query
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
@@ -20,6 +21,8 @@ from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo.modelos import Parametro
+from app.modulos.rifadores.modelos import PerfilRifador
 
 # ---- Textos de usuarios ------------------------------------------------------------------------------------
 
@@ -107,6 +110,7 @@ def limpiar_texto(
 # ---- Usuarios ------------------------------------------------------------------------------------------------
 
 PERFIL_NO_DISPONIBLE = "Este perfil ya no está disponible."
+ALIAS_AUTOMATICO = "comprador."  # más las 4 últimas cifras del código: nadie lo eligió, así que no sale al buscar
 
 
 def usuario_por_codigo(db: Session, codigo: str) -> Usuario:
@@ -114,6 +118,19 @@ def usuario_por_codigo(db: Session, codigo: str) -> Usuario:
     if u is None or not u.activo or u.eliminado_en is not None:
         raise NoEncontrado(PERFIL_NO_DISPONIBLE, "PERFIL_NO_DISPONIBLE")
     return u
+
+
+def es_comprador_sql() -> Any:
+    """Condición sobre `Usuario`: no tiene perfil de rifador."""
+    return ~exists().where(PerfilRifador.usuario_id == Usuario.id)
+
+
+def escapar_like(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def inicio_del_dia() -> datetime:
+    return reloj.en_bogota(reloj.hoy_bogota(), datetime.min.time())
 
 
 def activo(u: Usuario | None) -> bool:
@@ -199,52 +216,64 @@ _REF = "Supuesto de producto del módulo social_contenido (01/12/2026); ajustabl
 
 PARAMETROS: list[dict[str, Any]] = [
     {
-        "clave": "soc_feed_peso_intereses",
-        "valor": 40,
+        "clave": "soc_feed_peso_gusto",
+        "valor": 35,
         "unidad": "puntos",
-        "descripcion": "Descubrir: puntos si la categoría del premio está en los intereses de la persona.",
+        "descripcion": "Descubrir: puntos por lo que le gusta a la persona. Los cinco pesos suman 100.",
     },
     {
-        "clave": "soc_feed_peso_seguido",
-        "valor": 30,
-        "unidad": "puntos",
-        "descripcion": "Descubrir: puntos si la persona sigue al rifador.",
-    },
-    {
-        "clave": "soc_feed_peso_sorteo",
+        "clave": "soc_feed_peso_cierra_pronto",
         "valor": 20,
         "unidad": "puntos",
-        "descripcion": "Descubrir: puntos máximos por cercanía del sorteo.",
+        "descripcion": "Descubrir: puntos si las ventas cierran pronto.",
     },
     {
-        "clave": "soc_feed_peso_novedad",
+        "clave": "soc_feed_peso_interesa",
+        "valor": 20,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos si le interesa a mucha gente.",
+    },
+    {
+        "clave": "soc_feed_peso_nueva",
+        "valor": 15,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos si es nueva.",
+    },
+    {
+        "clave": "soc_feed_peso_variedad",
         "valor": 10,
         "unidad": "puntos",
-        "descripcion": "Descubrir: puntos máximos por novedad del video.",
+        "descripcion": "Descubrir: puntos por no parecerse a lo último que salió.",
     },
     {
-        "clave": "soc_feed_sorteo_dias_pleno",
+        "clave": "soc_feed_cierre_dias_pleno",
+        "valor": 3,
+        "unidad": "días",
+        "descripcion": "Descubrir: en los últimos días de venta, puntaje completo de cierre.",
+    },
+    {
+        "clave": "soc_feed_cierre_dias_cero",
+        "valor": 30,
+        "unidad": "días",
+        "descripcion": "Descubrir: si faltan estos días o más para el cierre, cero puntos.",
+    },
+    {
+        "clave": "soc_feed_nueva_horas",
+        "valor": 48,
+        "unidad": "horas",
+        "descripcion": "Descubrir: cuántas horas es nuevo un video.",
+    },
+    {
+        "clave": "soc_feed_interes_dias",
         "valor": 7,
         "unidad": "días",
-        "descripcion": "Descubrir: con el sorteo a estos días o menos, puntaje completo de cercanía.",
+        "descripcion": "Descubrir: de cuántos días atrás se cuenta la gente interesada.",
     },
     {
-        "clave": "soc_feed_sorteo_dias_cero",
-        "valor": 60,
-        "unidad": "días",
-        "descripcion": "Descubrir: con el sorteo a estos días o más, cero puntos de cercanía.",
-    },
-    {
-        "clave": "soc_feed_novedad_horas_pleno",
-        "valor": 24,
-        "unidad": "horas",
-        "descripcion": "Descubrir: publicado hace estas horas o menos, puntaje completo de novedad.",
-    },
-    {
-        "clave": "soc_feed_novedad_dias_cero",
-        "valor": 14,
-        "unidad": "días",
-        "descripcion": "Descubrir: publicado hace estos días o más, cero puntos de novedad.",
+        "clave": "soc_reconocer_minimo_pb",
+        "valor": 8500,
+        "unidad": "pb",
+        "descripcion": "Con menos seguridad, una persona confirma qué premio sale en el video.",
     },
     {"clave": "soc_video_duracion_minima", "valor": 15, "unidad": "segundos", "descripcion": "R20: duración mínima."},
     {"clave": "soc_video_duracion_maxima", "valor": 60, "unidad": "segundos", "descripcion": "R20: duración máxima."},
@@ -279,6 +308,24 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "C20: preguntas que una persona puede publicar por hora.",
     },
     {
+        "clave": "soc_seguimientos_por_dia",
+        "valor": 200,
+        "unidad": "personas",
+        "descripcion": "Personas y rifadores que alguien puede empezar a seguir en un día.",
+    },
+    {
+        "clave": "soc_comunidad_personas",
+        "valor": 20,
+        "unidad": "personas",
+        "descripcion": "Comunidad: personas que se sugieren o que devuelve una búsqueda.",
+    },
+    {
+        "clave": "soc_comunidad_busqueda_minimo",
+        "valor": 3,
+        "unidad": "letras",
+        "descripcion": "Comunidad: letras que hay que escribir para buscar un alias o un grupo.",
+    },
+    {
         "clave": "soc_escasez_umbral_pb",
         "valor": 1000,
         "unidad": "puntos básicos",
@@ -295,6 +342,14 @@ for _p in PARAMETROS:
 def parametro(db: Session, clave: str) -> Any:
     defecto = next(p["valor"] for p in PARAMETROS if p["clave"] == clave)
     return catalogo.parametro(db, clave, defecto)
+
+
+def parametros(db: Session, claves: Iterable[str]) -> dict[str, Any]:
+    """Varios parámetros en una sola consulta."""
+    pedidas = set(claves)
+    valores = {p["clave"]: p["valor"] for p in PARAMETROS if p["clave"] in pedidas}
+    filas = db.execute(select(Parametro.clave, Parametro.valor).where(Parametro.clave.in_(pedidas)))
+    return valores | {clave: valor for clave, valor in filas}
 
 
 def ahora() -> datetime:

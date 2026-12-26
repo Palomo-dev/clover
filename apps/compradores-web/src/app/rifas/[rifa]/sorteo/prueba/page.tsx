@@ -1,81 +1,83 @@
 'use client';
 
 /**
- * TC3b · La prueba del sorteo (`/rifas/[rifa]/sorteo/prueba`): el número ganador, paso a paso, el número al azar con
- * las cifras que cuentan y los datos para comprobarlo. TC3c · Detalles técnicos en hoja (celular) o diálogo
- * (escritorio), también con `?dialogo=tecnicos`. Antes del número dice cuándo se publica.
- * Revisión: `?estado=resultado|sin_vender|…`.
+ * TC3 · La prueba del sorteo (tableros PruebaSorteo y PruebaTecnica): el número, cómo salió y los datos para
+ * comprobarlo. Antes del número dice cuándo se publica. Revisión: `?estado=resultado|sin_vender|…` y `?dialogo=tecnicos`.
  */
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { fecha, hora, horaConSegundos, huellaCorta, type SorteoRifa } from '@clover/datos-compradores';
+import { fecha, fechaHora, hora, horaConSegundos, huellaCorta, huellaEnGrupos, miles, type SorteoRifa } from '@clover/datos-compradores';
+import { BotonIcono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
-import { Cargando, Esqueleto, Icono, Marco, Migas, Pagina } from '@/locales';
-import { ErrorZona, useAvisoBreve } from '@/locales/f2';
+import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { Cargando, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
+import { useSinRed } from '@/locales/f1/comun';
+import { Filas, Historia, useAviso } from '@/locales/f2/comunes';
 import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
-import {
-  DialogoDetallesTecnicos,
-  ESCENARIOS,
-  NumeroAzar,
-  NumeroDestacado,
-  PasosSorteo,
-  useCompartirSorteo,
-  useConEstado,
-} from '@/locales/sorteo/sorteo';
+import { DialogoDetallesTecnicos, ESCENARIOS, NumeroAzar, descargarPrueba, useCompartirSorteo, useConEstado } from '@/locales/sorteo/sorteo';
 
 export default function PaginaPrueba() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
   const router = useRouter();
+  const sinRed = useSinRed();
   const simular = useEstadoRevision(ESCENARIOS);
   const consulta = useConsulta((repo) => repo.sorteo(rifaId, simular ? { simular } : undefined), [rifaId, simular]);
-  const { mostrar, aviso } = useAvisoBreve();
+  const { mostrar, aviso } = useAviso();
   const sorteo = consulta.estado === 'listo' ? consulta.datos : null;
-  const compartir = useCompartirSorteo(sorteo, mostrar);
+  const { compartir, dialogo } = useCompartirSorteo(sorteo);
+  const mios = Boolean(sorteo?.tusBoletos.length);
 
   return (
     <Marco
-      activa={sorteo?.tusBoletos.length ? 'boletos' : 'rifas'}
+      activa={mios ? 'boletos' : 'rifas'}
+      pie
       celular={{
-        titulo: 'La prueba del sorteo',
+        titulo: 'La prueba',
         atras: () => (window.history.length > 1 ? router.back() : router.push('/rifas')),
-        acciones: sorteo?.resultado ? (
-          <button type="button" className="cl-btn-icono" aria-label="Compartir" onClick={() => void compartir()}>
-            <Icono nombre="compartir" />
-          </button>
-        ) : undefined,
+        acciones: sorteo?.resultado ? <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> : undefined,
       }}
     >
-      <Pagina className="cw-s-pagina">
-        <Migas
-          pasos={[
-            { texto: 'Rifas', href: '/rifas' },
-            { texto: sorteo?.rifa.nombre ?? 'La rifa', href: `/rifas/${encodeURIComponent(rifaId)}/sorteo` },
-            { texto: 'La prueba del sorteo' },
-          ]}
-        />
-        {sorteo ? (
-          <Prueba sorteo={sorteo} alAviso={mostrar} />
-        ) : consulta.estado === 'error' ? (
-          <div className="cw-s-error">
-            <ErrorZona titulo="No pudimos cargar la prueba del sorteo" texto="Revisa tu conexión e intenta de nuevo." alReintentar={consulta.recargar} />
-          </div>
-        ) : (
-          <Cargando etiqueta="Cargando la prueba del sorteo">
-            <div className="cw-s-una cl-pila cl-pila--5" aria-hidden="true">
-              <Esqueleto ancho={280} alto={40} />
-              <Esqueleto ancho="100%" alto={140} />
-              <Esqueleto ancho="100%" alto={240} />
-            </div>
-          </Cargando>
-        )}
-      </Pagina>
+      {consulta.estado === 'error' ? (
+        <Pagina className="cw-llena">
+          {sinRed ? <EstadoSinConexion alReintentar={consulta.recargar} /> : <EstadoErrorCarga titulo="No pudimos cargar la prueba del sorteo" alReintentar={consulta.recargar} />}
+        </Pagina>
+      ) : (
+        <Pagina className="cw-prueba-sorteo">
+          <Migas
+            pasos={[
+              mios ? { texto: 'Boletos', href: '/boletos' } : { texto: 'Rifas', href: '/rifas' },
+              { texto: 'Resultado', href: `/rifas/${encodeURIComponent(rifaId)}/sorteo` },
+              { texto: 'La prueba' },
+            ]}
+          />
+          {sorteo ? (
+            <Prueba sorteo={sorteo} alAviso={(t) => mostrar(t, 'info')} alCompartir={() => void compartir()} />
+          ) : (
+            <Cargando etiqueta="Cargando la prueba del sorteo">
+              <div className="cw-sorteo__esqueleto">
+                <Esqueleto ancho={420} alto={44} />
+                <div className="cw-prueba-sorteo__columnas">
+                  <div>
+                    <Esqueleto alto={340} />
+                    <Esqueleto alto={260} />
+                  </div>
+                  <div>
+                    <Esqueleto alto={420} />
+                  </div>
+                </div>
+              </div>
+            </Cargando>
+          )}
+        </Pagina>
+      )}
+      {dialogo}
       {aviso}
     </Marco>
   );
 }
 
-function Prueba({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t: string) => void }) {
+function Prueba({ sorteo, alAviso, alCompartir }: { sorteo: SorteoRifa; alAviso: (t: string) => void; alCompartir: () => void }) {
   const params = useSearchParams();
   const conEstado = useConEstado();
   const [tecnicos, setTecnicos] = useState(params.get('dialogo') === 'tecnicos');
@@ -85,124 +87,108 @@ function Prueba({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t: string) 
 
   if (!r || !n) {
     return (
-      <div className="cl-estado" role="status">
-        <span className="cl-icono-caja">
-          <Icono nombre="verificado" />
-        </span>
-        <h1 className="cl-estado__titulo">La prueba se publica cuando salga el número</h1>
-        <p className="cl-estado__texto">
-          El número se pide el {fecha(sorteo.horaAutorizada)} a las {hora(sorteo.horaAutorizada)}, en vivo. Apenas llegue, aquí verás el número, su prueba y el boleto
-          ganador.
-        </p>
-        <Link className="cl-btn cl-btn--secundario" href={conEstado(base)}>
-          {sorteo.momento === 'en_vivo' ? 'Ver el sorteo en vivo' : 'Ver el sorteo'}
-        </Link>
-      </div>
+      <EstadoCentrado
+        icono="verificado"
+        titulo="La prueba se publica cuando salga el número"
+        texto={`El número se pide el ${fecha(sorteo.horaAutorizada)} a las ${hora(sorteo.horaAutorizada)}, en vivo. Apenas llegue, aquí verás el número, su prueba y el boleto ganador.`}
+        acciones={
+          <Link className="cl-btn" href={conEstado(base)}>
+            {sorteo.momento === 'en_vivo' ? 'Ver el sorteo en vivo' : 'Ver el sorteo'}
+          </Link>
+        }
+      />
     );
   }
 
   const fuente = n.fuente;
   const lista = sorteo.listaSellada;
+  const auditoria = sorteo.detallesTecnicos?.auditoria;
   return (
-    <div className="cw-s-una c2-secciones">
-      <div className="cl-pila" style={{ gap: 4 }}>
-        <p className="cl-rotulo">
-          {sorteo.rifa.nombre} · {fecha(sorteo.horaAutorizada)}
-        </p>
-        <h1 className="cl-h2">{r.vendido ? 'Así salió el número ganador' : 'Así salió el número de este intento'}</h1>
-      </div>
-
-      <NumeroDestacado rotulo={r.vendido ? 'Número ganador' : 'Número sorteado'} numero={r.numero}>
-        <span className="c2-meta">{r.vendido ? 'Boleto vendido · gana' : 'Boleto sin vender · no hay ganador'}</span>
-      </NumeroDestacado>
-
-      <section className="c2-seccion" aria-labelledby="paso-a-paso">
-        <h2 className="cl-h3" id="paso-a-paso">
-          Paso a paso
-        </h2>
-        <PasosSorteo sorteo={sorteo} conFecha />
-      </section>
-
-      <section className="c2-seccion" aria-labelledby="numero-azar">
-        <h2 className="cl-h3" id="numero-azar">
-          El número al azar
-        </h2>
-        <NumeroAzar valor={n.valor} cifras={n.cifras} />
-        <div className="s-formula">
-          <div className="s-formula__fila">
-            <span>Últimas {n.cifras} cifras</span>
-            <span>{n.ultimasCifras}</span>
-          </div>
-          <div className="s-formula__fila">
-            <span>¿Se vendió el {n.ultimasCifras}?</span>
-            <span>{r.vendido ? 'Sí' : 'No'}</span>
-          </div>
-          <div className="s-formula__fila s-formula__resultado">
-            <span>{r.vendido ? 'Boleto ganador' : 'Resultado'}</span>
-            <span>{r.vendido ? `N.º ${r.numero}` : 'Sin ganador'}</span>
-          </div>
+    <>
+      <Encabezado
+        titulo={r.vendido ? 'Así salió el número ganador' : 'Así salió el número de este intento'}
+        apoyo={`${sorteo.rifa.nombre} · ${fecha(sorteo.horaAutorizada)}`}
+        acciones={
+          <>
+            <button type="button" className="cl-btn cl-btn--secundario cw-solo-escritorio" onClick={alCompartir}>
+              <Icono nombre="compartir" />
+              Compartir
+            </button>
+            <button type="button" className="cl-btn" onClick={() => descargarPrueba(sorteo)}>
+              <Icono nombre="descargar" />
+              Descargar la prueba
+            </button>
+          </>
+        }
+      />
+      <div className="cw-prueba-sorteo__columnas">
+        <div>
+          <section className="cw-prueba-sorteo__numero cl-bloque--pino">
+            <h2>{r.vendido ? 'Número ganador' : 'Número sorteado, sin vender'}</h2>
+            <p className="cw-prueba-sorteo__grande">{r.numero}</p>
+            <hr />
+            <h2>Número al azar</h2>
+            <NumeroAzar valor={n.valor} cifras={n.cifras} />
+            <details>
+              <summary>Ver el número completo</summary>
+              <NumeroAzar valor={n.valor} cifras={n.cifras} completo />
+            </details>
+          </section>
+          <Tarjeta className="cw-sorteo__pasos">
+            <h2>Paso a paso</h2>
+            <Historia
+              etiqueta="Cómo salió el número"
+              pasos={[
+                { titulo: 'La lista se cerró antes', texto: lista ? `${fecha(lista.cerradaEn)} · ${horaConSegundos(lista.cerradaEn)} · ${miles(lista.vendidos)} boletos` : '', estado: 'hecho' },
+                { titulo: 'Se pidió el número', texto: horaConSegundos(n.solicitadoEn), estado: 'hecho' },
+                { titulo: 'El número llegó de afuera', texto: horaConSegundos(n.recibidoEn), estado: 'hecho' },
+                r.vendido
+                  ? { titulo: `Gana el boleto ${r.numero}`, texto: [`Últimas ${n.cifras} cifras`, sorteo.pasos.at(-1)?.detalle].filter(Boolean).join(' · '), estado: 'hecho' }
+                  : { titulo: 'Sin ganador en este intento', texto: `El ${r.numero} no se vendió.`, estado: 'hecho' },
+              ]}
+            />
+          </Tarjeta>
         </div>
-      </section>
-
-      <section className="c2-seccion" aria-labelledby="para-comprobar">
-        <h2 className="cl-h3" id="para-comprobar">
-          Datos para comprobarlo
-        </h2>
-        <dl className="c2-datos">
-          {fuente.transaccion && (
-            <div>
-              <dt>Transacción</dt>
-              <dd className="cl-dato" title={fuente.transaccion}>
-                {huellaCorta(fuente.transaccion)}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Fecha y hora</dt>
-            <dd className="cl-dato">
-              {fecha(n.recibidoEn)} · {horaConSegundos(n.recibidoEn)}
-            </dd>
-          </div>
-          <div>
-            <dt>Red pública</dt>
-            <dd>{fuente.red}</dd>
-          </div>
-          <div>
-            <dt>Servicio de azar</dt>
-            <dd>{fuente.servicio}</dd>
-          </div>
+        <Tarjeta className="cw-prueba-sorteo__datos">
+          <h2>Datos para comprobarlo</h2>
+          <Filas
+            datos={[
+              fuente.transaccion && [
+                'Transacción',
+                <span key="t" title={fuente.transaccion}>
+                  {huellaCorta(fuente.transaccion)}
+                </span>,
+              ],
+              ['Fecha y hora', `${fecha(n.recibidoEn)} · ${horaConSegundos(n.recibidoEn)}`],
+              ['Servicio de azar', fuente.servicio],
+              ['Red pública', fuente.red],
+              lista && ['Boletos en la lista', miles(lista.vendidos)],
+              auditoria && ['Contrato auditado por', [auditoria.firma, auditoria.fecha].filter(Boolean).join(' · ')],
+            ]}
+          />
           {lista && (
-            <div>
-              <dt>Lista sellada</dt>
-              <dd className="cl-dato" title={lista.huella}>
-                {huellaCorta(lista.huella)}
-              </dd>
-            </div>
+            <>
+              <h3>Huella de la lista</h3>
+              <p className="cw-huella-2026" title={`Sellada el ${fechaHora(lista.cerradaEn)}`}>
+                {huellaEnGrupos(lista.huella)}
+              </p>
+            </>
           )}
-          {sorteo.detallesTecnicos && (
-            <div>
-              <dt>Contrato auditado por</dt>
-              <dd>
-                {sorteo.detallesTecnicos.auditoria.firma} · <span className="cl-dato">{sorteo.detallesTecnicos.auditoria.fecha}</span>
-              </dd>
-            </div>
-          )}
-        </dl>
-        <div className="cl-grupo-botones cl-grupo-botones--apilado">
-          <EnlaceDato url={fuente.enlaceExplorador} className="cl-btn cl-btn--secundario cl-btn--bloque" alEnsayo={alAviso} siempre>
-            <Icono nombre="enlace" />
-            Ver en el explorador de bloques
+          <div className="cw-prueba-sorteo__botones">
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setTecnicos(true)}>
+              Detalles técnicos
+            </button>
+            <EnlaceDato url={sorteo.transmision?.grabacion?.enlace} className="cl-btn cl-btn--secundario" alNoDisponible={alAviso}>
+              <Icono nombre="reproducir" />
+              Ver la grabación
+            </EnlaceDato>
+          </div>
+          <EnlaceDato url={fuente.enlaceExplorador} className="cw-enlace" alNoDisponible={alAviso} siempre>
+            Ver en el registro público
           </EnlaceDato>
-          <EnlaceDato url={sorteo.transmision?.grabacion?.enlace} className="cl-btn cl-btn--secundario cl-btn--bloque" alEnsayo={alAviso}>
-            <Icono nombre="reproducir" />
-            Ver la grabación del sorteo
-          </EnlaceDato>
-          <button type="button" className="cl-btn cl-btn--texto cl-btn--bloque" onClick={() => setTecnicos(true)}>
-            Detalles técnicos
-          </button>
-        </div>
-      </section>
+        </Tarjeta>
+      </div>
       <DialogoDetallesTecnicos abierto={tecnicos} alCerrar={() => setTecnicos(false)} sorteo={sorteo} alAviso={alAviso} />
-    </div>
+    </>
   );
 }

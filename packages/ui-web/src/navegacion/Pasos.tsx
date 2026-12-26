@@ -8,7 +8,7 @@ export interface PasoDato {
   titulo: string;
   /** Texto de apoyo: «La factura no muestra el serial del motor.» */
   detalle?: string;
-  /** Fecha en mono: «28/11/2026 10:42», «En curso», «—». */
+  /** Fecha: «28/11/2026 10:42», «En curso», «—». */
   fecha?: string;
   estado: EstadoPaso;
 }

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ARCHIVOS_CON_ERROR, avanceSubida, errorDeVideo, resumenArchivo, validarVideo } from "@/flujos/f7/archivo";
 import { VIDEOS_F7 } from "@/flujos/f7/guion";
 import { RECORRIDO_F7 } from "@/flujos/f7/recorrido";
 import { TarjetaVideo } from "@/flujos/f7/video";
@@ -12,7 +13,7 @@ describe("Mis videos (R21)", () => {
     await render(
       <>
         {VIDEOS_F7.map((v) => (
-          <TarjetaVideo key={v.id} video={v} onPress={nada} onCorregir={nada} onEscribir={nada} />
+          <TarjetaVideo key={v.id} video={v} onPress={nada} onCorregir={nada} />
         ))}
       </>,
     );
@@ -22,6 +23,30 @@ describe("Mis videos (R21)", () => {
     expect(screen.getByText("5.902")).toBeTruthy();
     expect(screen.getByText("Subir versión corregida")).toBeTruthy();
     expect(screen.getByText("Lo revisa una persona del equipo de Clover. Las cifras aparecen cuando se publique.")).toBeTruthy();
+  });
+});
+
+describe("reglas del archivo de video (R20)", () => {
+  const bueno = { nombre: "moto.mp4", ancho: 1080, alto: 1920, duracionMs: 30000, bytes: 48 * 1024 * 1024 };
+
+  it("un video que cumple no tiene error y dice cuánto dura y pesa", () => {
+    expect(validarVideo(bueno)).toBeNull();
+    expect(errorDeVideo(bueno)).toBeNull();
+    expect(resumenArchivo(bueno)).toBe("30 s · 48 MB");
+    expect(avanceSubida(bueno, 42)).toBe("20 de 48 MB");
+    expect(avanceSubida({ nombre: "moto.mp4" }, 42)).toBeNull();
+  });
+
+  it.each([
+    ["error-horizontal", "Ese video está acostado"],
+    ["error-largo", "Ese video dura 1:42"],
+    ["error-corto", "Ese video dura 9 segundos"],
+    ["error-pesado", "Ese video pesa 312 MB"],
+    ["error-formato", "No pudimos leer ese video"],
+  ])("%s: dice qué pasó", (caso, titulo) => {
+    const archivo = ARCHIVOS_CON_ERROR[caso]!;
+    expect(validarVideo(archivo)).not.toBeNull();
+    expect(errorDeVideo(archivo)?.titulo).toBe(titulo);
   });
 });
 

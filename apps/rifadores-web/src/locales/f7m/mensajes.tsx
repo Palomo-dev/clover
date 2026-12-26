@@ -1,46 +1,62 @@
 'use client';
 
-/** R22 · Mensajes: bandeja completa, ninguna conversación abierta. */
+/** R22 · Mensajes: la lista y, al lado, qué hacer mientras no hay una conversación abierta. */
 import Link from 'next/link';
-import { MarcoEscritorio } from '@/locales/marcos';
-import { Icono } from '@/locales/icono';
+import { Boton } from '@clover/ui-web';
+import { EstadoCentrado } from '@/locales/kit';
+import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { Bandeja, useDatosBandeja } from './bandeja';
-import { CentroVacio, ContextoVacio } from './comun';
-import { DialogoNavegador, TarjetaNotificaciones, useNotificaciones } from './notificaciones';
-
-export function AccionRespuestasAutomaticas() {
-  return (
-    <Link className="cl-btn cl-btn--secundario" href="/respuestas-automaticas">
-      <Icono nombre="ajustes" tamano={20} />
-      Respuestas automáticas
-    </Link>
-  );
-}
+import { EstadoErrorMensajes, EstadoSinMensajes, EstadoSinResultados, ListaMensajes, useLista, type Lista } from './bandeja';
+import { Trio, plural } from './comun';
+import { TarjetaNotificaciones, useNotificaciones } from './notificaciones';
 
 export function PantallaMensajes() {
   const variante = useVariante();
-  const forzar = variante === 'notificaciones' ? 'previa' : variante === 'notificaciones-negado' ? 'negado' : undefined;
-  const n = useNotificaciones(forzar);
-  const datos = useDatosBandeja();
-  const vacia = variante === 'vacio' || (datos.estado === 'listo' && datos.datos.conversaciones.length === 0);
-
+  const n = useNotificaciones(variante === 'notificaciones' ? 'previa' : variante === 'notificaciones-negado' ? 'negado' : undefined);
+  const l = useLista({ variante });
   return (
-    <MarcoEscritorio activo="mensajes" migas="Mensajes" titulo="Mensajes" acciones={<AccionRespuestasAutomaticas />} sinContenido>
-      <div className="w-chat">
-        <Bandeja vacia={vacia} notificaciones={vacia ? null : <TarjetaNotificaciones paso={n.paso} pedir={n.pedir} ahoraNo={n.ahoraNo} />} />
-        {vacia ? (
-          <CentroVacio icono="mensajes" titulo="Aún no tienes mensajes" texto="Cuando un comprador te escriba o pregunte por tu rifa, lo verás aquí.">
-            <Link className="cl-btn cl-btn--secundario" href="/rifas">
-              Ver mis rifas
-            </Link>
-          </CentroVacio>
-        ) : (
-          <CentroVacio icono="mensajes" titulo="Elige una conversación" texto="Abre un chat, un canal o un grupo de la lista." />
-        )}
-        <ContextoVacio />
+    <Marco activo="mensajes" sinContenido>
+      <Trio
+        panel="lista"
+        etiquetaLista="Tus conversaciones"
+        lista={<ListaMensajes l={l} centro aviso={n.paso === 'oculto' ? null : <TarjetaNotificaciones {...n} />} />}
+        etiquetaCentro="Conversación"
+        centro={<Centro l={l} />}
+      />
+    </Marco>
+  );
+}
+
+function Centro({ l }: { l: Lista }) {
+  if (l.estado === 'cargando')
+    return (
+      <div className="rw-m-bloques" aria-hidden="true">
+        <span className="cl-esqueleto" />
+        <span className="cl-esqueleto" />
+        <span className="cl-esqueleto" />
       </div>
-      {n.dibujo ? <DialogoNavegador alPermitir={n.pedir} alBloquear={n.negar} /> : null}
-    </MarcoEscritorio>
+    );
+  if (l.estado === 'error') return <EstadoErrorMensajes alReintentar={l.recargar} />;
+  if (l.vacia) return <EstadoSinMensajes rifa={l.d?.enVenta ?? null} />;
+  if (l.q && !l.visibles.length) return <EstadoSinResultados l={l} />;
+  const preguntas = l.d?.pendientes ?? 0;
+  const sinLeer = l.sinLeer ? `${plural(l.sinLeer, 'mensaje', 'mensajes')} sin leer` : '';
+  const porResponder = preguntas ? `${plural(preguntas, 'pregunta', 'preguntas')} por responder` : '';
+  return (
+    <EstadoCentrado
+      nivel={2}
+      icono="mensajes"
+      titulo="Elige una conversación"
+      texto={sinLeer || porResponder ? `Tienes ${[sinLeer, porResponder].filter(Boolean).join(' y ')}.` : 'Estás al día. No tienes mensajes sin leer.'}
+      {...(preguntas
+        ? {
+            acciones: (
+              <Boton href="/preguntas" comoEnlace={Link}>
+                Responder las preguntas
+              </Boton>
+            ),
+          }
+        : {})}
+    />
   );
 }

@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { MesaPanel } from "@clover/ui-web";
 import { obtenerRepositorio } from "@/datos";
 import type { Pendientes } from "@/datos/tipos/comun";
 import { salir } from "@/acciones/sesion";
 import { Aviso } from "@/locales/Aviso";
-import { BandaEnsayo } from "@/locales/bloques";
 import { COOKIE_AVISO, COOKIE_MENU, leerPreferenciaMenu } from "@/locales/constantes";
-import { AvisoAncho } from "@/locales/AvisoAncho";
+import { ProveedorAlertas } from "@/locales/Campana";
 import { MenuLateral } from "@/locales/MenuLateral";
 import { sesionActual } from "@/locales/sesion";
 
@@ -22,33 +22,42 @@ function decodificar(texto: string): string {
   }
 }
 
-/** Marco de A2–A16: banda de ensayo, menú lateral común y aviso de éxito. */
+/** Marco de A2–A16: menú lateral, alertas de la campana y aviso de éxito. Cada pantalla pinta su `<Pagina>`. */
 export default async function MarcoPanel({ children }: { children: ReactNode }) {
   const actual = await sesionActual();
   if (!actual) redirect("/ingreso");
-  const { sesion } = actual;
-  // El rol de fiscalización no ve las colas: no se le piden sus pendientes (con la API,
-  // cada consulta de la cola de verificaciones queda en la bitácora).
-  const pendientes: Pendientes =
-    sesion.persona.rol === "fiscalizacion" ? SIN_PENDIENTES : await obtenerRepositorio().pendientes();
+  const { sesion, token } = actual;
+  const repo = obtenerRepositorio();
+  // La autoridad no ve las colas ni las alertas: no se le piden (con la API, cada consulta
+  // de la cola de verificaciones queda en la bitácora).
+  const equipo = sesion.persona.rol !== "fiscalizacion";
+  const [pendientes, alertas] = equipo
+    ? await Promise.all([
+        repo.pendientes(),
+        // Sin alertas (falló la consulta) la campana sigue ahí, vacía; las colas no se detienen por eso.
+        repo.tablero(token).then(
+          (t) => t?.alertas ?? [],
+          () => [],
+        ),
+      ])
+    : [SIN_PENDIENTES, null];
   const galletas = await cookies();
   const aviso = galletas.get(COOKIE_AVISO)?.value;
   const preferencia = leerPreferenciaMenu(galletas.get(COOKIE_MENU)?.value);
 
   return (
-    <div className={`px-raiz${sesion.entorno === "ensayo" ? " px-raiz--ensayo" : ""}`}>
-      <a className="px-saltar" href="#contenido">
+    <ProveedorAlertas alertas={alertas}>
+      <a className="pn-saltar" href="#contenido">
         Saltar al contenido
       </a>
-      {sesion.entorno === "ensayo" && <BandaEnsayo />}
-      <div className="cl-mesa-panel px-mesa-app">
-        <MenuLateral persona={sesion.persona} pendientes={pendientes} salir={salir} preferencia={preferencia} />
-        <main id="contenido" className="px-cuerpo-pantalla" tabIndex={-1}>
-          {children}
-        </main>
-      </div>
+      <MesaPanel
+        completa
+        etiqueta="Panel de Clover"
+        menu={<MenuLateral persona={sesion.persona} pendientes={pendientes} salir={salir} preferencia={preferencia} permisos={sesion.permisos} />}
+      >
+        {children}
+      </MesaPanel>
       <Aviso texto={aviso ? decodificar(aviso) : null} />
-      <AvisoAncho />
-    </div>
+    </ProveedorAlertas>
   );
 }

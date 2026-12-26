@@ -3,8 +3,6 @@
 Ninguna ruta recibe un número de sorteo: el número lo pide el sistema y lo trae el generador.
 """
 
-import csv
-import io
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -14,19 +12,26 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover
 from app.core.limites import limitar
+from app.core.paginacion import Paginacion
+from app.documentos import archivos
+from app.documentos.archivos import Campo
 from app.modulos.acceso.dependencias import requiere_permiso, solo_rifador, usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto
+from app.modulos.boletos.numeros import codigo_publico
+from app.modulos.documentos.armar import numero as numero_boleto
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import adaptadores, comun, publico, sellado, sorteo, transmision, verificador
+from app.modulos.transparencia import adaptadores, autoridad, comun, publico, sellado, sorteo, transmision, verificador
 from app.modulos.transparencia.modelos import Ancla, Huella, IntentoLote, Lote, TipoHuella
 
 Objeto = dict[str, Any]
 MAX_PDF = 5 * 1024 * 1024
+CAMPOS_SELLOS = [Campo(c, c) for c in ("numero", "codigo", "huella", "lote", "estado", "bloque", "sellado_en")]
 
 publicas = APIRouter(tags=["Transparencia · público"])
 comprador = APIRouter(tags=["Transparencia · comprador"])
@@ -153,10 +158,12 @@ def sello_boleto(
     h = verificador.huella_de_boleto(db, boleto)
     rifa = db.get(Rifa, boleto.rifa_id)
     estado = sellado.estado_sello(db, h)
-    url = str(comun.parametro(db, "verificador_url")).format(codigo=boleto.codigo_verificacion, huella=h.huella)
+    url = str(comun.parametro(db, "verificador_url")).format(
+        codigo=codigo_publico(boleto.codigo_verificacion), huella=h.huella
+    )
     return {
         "boleto_id": str(boleto.id),
-        "codigo": boleto.codigo_verificacion,
+        "codigo": codigo_publico(boleto.codigo_verificacion),
         "numero": boleto.numero,
         "rifa": rifa.nombre_premio if rifa else None,
         "sello": estado,
@@ -192,7 +199,13 @@ def pdf_boleto(
     h = verificador.huella_de_boleto(db, boleto)
     rifa = db.get(Rifa, boleto.rifa_id)
     assert rifa is not None
-    return _archivo(sellado.generar_pdf(db, boleto, rifa, h), f"boleto-{boleto.numero}.pdf", "application/pdf")
+    datos = sellado.emitir_pdf(db, boleto, rifa, h)
+    db.commit()
+    return _archivo(
+        datos,
+        archivos.nombre("boleto", numero_boleto(db, rifa, boleto.numero), rifa.codigo, ext="pdf"),
+        "application/pdf",
+    )
 
 
 @comprador.get("/boletos/{boleto_id}/sello/prueba.ots", summary="Prueba .ots de mi boleto (TC1c)")
@@ -236,7 +249,7 @@ def dia_sorteo(codigo: str, u: Usuario = Depends(solo_rifador), db: Session = De
 
 
 class CuerpoSolicitudReprogramacion(BaseModel):
-    fecha_propuesta: datetime | None = Field(None, description="Nueva fecha y hora propuesta (la autoridad decide)")
+    fecha_propuesta: datetime | None = Field(None, description="Nueva fecha y hora, dentro de la franja del sorteo")
     motivo: str | None = Field(None, max_length=300)
 
 
@@ -300,17 +313,20 @@ def sellos(codigo: str, u: Usuario = Depends(solo_rifador), db: Session = Depend
 @rifador.get("/rifador/rifas/{codigo}/sellos.csv", summary="Reporte de sellos de mi rifa en CSV (TR3a)")
 def sellos_csv(codigo: str, u: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> Response:
     rifa = _rifa_propia(db, codigo, u)
-    salida = io.StringIO()
-    w = csv.writer(salida)
-    w.writerow(["numero", "codigo", "huella", "lote", "estado", "bloque", "sellado_en"])
+    filas = []
     for h in db.scalars(
         select(Huella).where(Huella.rifa_id == rifa.id, Huella.tipo == TipoHuella.BOLETO).order_by(Huella.referencia)
     ):
         e = sellado.estado_sello(db, h)
-        w.writerow(
-            [h.contenido.get("numero"), h.referencia, h.huella, e["lote"], e["estado"], e["bloque"], e["sellado_en"]]
+        filas.append(
+            {"numero": h.contenido.get("numero"), "codigo": codigo_publico(h.referencia), "huella": h.huella}
+            | {k: e[k] for k in ("lote", "estado", "bloque", "sellado_en")}
         )
-    return _archivo(salida.getvalue().encode("utf-8"), f"sellos-{rifa.codigo}.csv", "text/csv; charset=utf-8")
+    return _archivo(
+        archivos.a_csv(CAMPOS_SELLOS, filas),
+        archivos.nombre("sellos", rifa.codigo, reloj.hoy_bogota(), ext="csv"),
+        archivos.CSV,
+    )
 
 
 # ============================================================== panel: conducir el sorteo (TA1)
@@ -319,6 +335,15 @@ def sellos_csv(codigo: str, u: Usuario = Depends(solo_rifador), db: Session = De
 @panel.get("/sorteos", summary="Sorteos con número aleatorio (TA1, TA4a)", dependencies=[Depends(VER)])
 def lista_sorteos(db: Session = Depends(obtener_db)) -> list[Objeto]:
     return publico.sorteos_autoridad(db)
+
+
+@panel.get(
+    "/avisos-autoridad",
+    summary="Avisos a la autoridad: enviados y pendientes (falta el correo o no han salido)",
+    dependencies=[Depends(VER)],
+)
+def avisos_autoridad(solo_pendientes: bool = False, db: Session = Depends(obtener_db)) -> Objeto:
+    return autoridad.resumen(db, solo_pendientes=solo_pendientes)
 
 
 @panel.get("/sorteos/{codigo}", summary="Conducir el sorteo: revisión, doble control, solicitud, resultado (TA1a–TA1e)")
@@ -381,15 +406,22 @@ def firmar_acta(
 
 
 class CuerpoReprogramacion(BaseModel):
-    acto: str = Field(..., min_length=3, max_length=80, description="Acto de la autoridad que autoriza la nueva fecha")
-    nueva_fecha: datetime
-    motivo: str | None = Field(None, max_length=300)
+    acto: str | None = Field(
+        None,
+        max_length=80,
+        description="Acto de la autoridad que autoriza la nueva fecha. Obligatorio en rifas autorizadas; no va en "
+        "las «Verificada por Clover»",
+    )
+    nueva_fecha: datetime = Field(description="Dentro de la franja horaria del sorteo, hora de Colombia")
+    motivo: str | None = Field(
+        None, max_length=300, description="Obligatorio en las «Verificada por Clover» (mínimo 10 caracteres)"
+    )
 
 
 @panel.post(
     "/sorteos/{codigo}/reprogramaciones",
     status_code=201,
-    summary="Persona 1: registrar la reprogramación autorizada por la autoridad",
+    summary="Registrar la nueva fecha: con acto y segunda persona si es autorizada; con motivo si es verificada",
 )
 def registrar_reprogramacion(
     codigo: str, cuerpo: CuerpoReprogramacion, u: Usuario = Depends(SORTEO), db: Session = Depends(obtener_db)
@@ -527,7 +559,7 @@ def lote(codigo: str, db: Session = Depends(obtener_db)) -> Objeto:
         "huellas": [
             {
                 "tipo": h.tipo,
-                "referencia": h.referencia,
+                "referencia": codigo_publico(h.referencia),
                 "rifa": rifas[h.rifa_id].nombre_premio if h.rifa_id in rifas else None,
                 "numero": h.contenido.get("numero"),
                 "huella": h.huella,
@@ -563,30 +595,24 @@ def comprobar_sorteo(codigo: str, intento: int | None = Query(None, ge=1), db: S
     return publico.comprobar_sorteo(db, codigo, intento)
 
 
-@panel.get("/autoridad/boletos", summary="Boletos sellados (§7.1.7, TA4b)", dependencies=[Depends(VER)])
+@panel.get(
+    "/autoridad/boletos",
+    summary="Boletos sellados, por páginas (§7.1.7, TA4b)",
+    description="Muestra el sello guardado. Para comprobar uno de verdad: `/autoridad/boletos/{codigo}`.",
+    dependencies=[Depends(VER)],
+)
 def boletos_sellados(
-    rifa: str | None = Query(None), limite: int = Query(100, ge=1, le=500), db: Session = Depends(obtener_db)
+    q: str | None = Query(None, max_length=80, description="Código, número o huella del boleto"),
+    rifa: str | None = Query(None, description="RF-…"),
+    estado: Literal["pendiente", "sellando", "sellado", "demorado"] | None = None,
+    pagina: int = Query(1, ge=1),
+    por_pagina: int | None = Query(None, ge=1, le=100, description="Por omisión, 20"),
+    limite: int | None = Query(None, ge=1, le=500, description="El de antes: una sola página de este tamaño"),
+    db: Session = Depends(obtener_db),
 ) -> Objeto:
-    q = select(Huella).where(Huella.tipo == TipoHuella.BOLETO).order_by(Huella.calculada_en.desc()).limit(limite)
-    if rifa:
-        q = q.where(Huella.rifa_id == comun.rifa_por_codigo(db, rifa).id)
-    filas = []
-    for h in db.scalars(q):
-        e = sellado.estado_sello(db, h)
-        filas.append(
-            {
-                "codigo": h.referencia,
-                "numero": h.contenido.get("numero"),
-                "rifa": h.contenido.get("rifa"),
-                "huella": h.huella,
-                "huella_corta": comun.corta(h.huella),
-                "bloque": e["bloque"],
-                "sellado_en": e["sellado_en"],
-                "estado": e["estado"],
-            }
-        )
-    total = db.scalar(select(func.count()).select_from(Huella).where(Huella.tipo == TipoHuella.BOLETO)) or 0
-    return {"total": total, "boletos": filas}
+    pag = Paginacion(pagina, por_pagina or limite or 20)
+    rifa_id = comun.rifa_por_codigo(db, rifa).id if rifa else None
+    return sellado.listar_boletos(db, pag, q=q, rifa_id=rifa_id, estado=estado)
 
 
 @panel.get(
@@ -607,7 +633,6 @@ def exportar_15_2_11(rifa: str | None = Query(None), db: Session = Depends(obten
     q = select(Huella).where(Huella.tipo == TipoHuella.BOLETO).order_by(Huella.calculada_en)
     if rifa:
         q = q.where(Huella.rifa_id == comun.rifa_por_codigo(db, rifa).id)
-    salida = io.StringIO()
     columnas = [
         "id",
         "id_blockchain",
@@ -624,11 +649,12 @@ def exportar_15_2_11(rifa: str | None = Query(None), db: Session = Depends(obten
         "created_at",
         "updated_at",
     ]
-    w = csv.DictWriter(salida, fieldnames=columnas, extrasaction="ignore")
-    w.writeheader()
-    for h in db.scalars(q):
-        w.writerow(verificador.fila_15_2_11(db, h))
-    return _archivo(salida.getvalue().encode("utf-8"), "boletos-blockchain.csv", "text/csv; charset=utf-8")
+    filas = [verificador.fila_15_2_11(db, h) for h in db.scalars(q)]
+    return _archivo(
+        archivos.a_csv([Campo(c, c) for c in columnas], filas),
+        archivos.nombre("boletos-sellados", rifa, reloj.hoy_bogota(), ext="csv"),
+        archivos.CSV,
+    )
 
 
 @panel.get("/autoridad/transmisiones", summary="Transmisiones (TA4c)", dependencies=[Depends(VER)])

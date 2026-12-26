@@ -1,13 +1,15 @@
 /**
  * Ayudas del repositorio de ejemplo del grupo «dinero»: resultados, permisos,
- * motivos, páginas, fechas hábiles, bitácora con datos extra y archivos (CSV y PDF).
+ * motivos, páginas, fechas hábiles, bitácora con datos extra y archivos (CSV).
  */
+import { createHash } from "node:crypto";
+import { TIPO_CONTENIDO } from "../../archivos";
 import type {
   Actor, ClavePersona, EventoHistorial, Fecha, FechaHora, IdRifa, IdUsuario, Motivo, Pagina, Permiso, Resultado, Sesion,
 } from "../../tipos/comun";
 import type { RegistroBitacora } from "../../repositorio";
 import type {
-  ArchivoExportado, Bloqueo, ListaMotivosDinero, OrigenBitacora, ResultadoVisible, RifaBreve, TipoAccionBitacora, UsuarioBreve,
+  ArchivoExportado, Bloqueo, FormatoExportacion, ListaMotivosDinero, OrigenBitacora, ResultadoVisible, RifaBreve, TipoAccionBitacora, UsuarioBreve,
 } from "../../tipos/dinero";
 import { cifrasDe } from "../../../reglas/tamano";
 import { sumarDiasHabiles as sumarHabilesComun } from "../../../reglas/dias-habiles";
@@ -16,7 +18,7 @@ import type { CargosDerechos, CodigoEventoUsuario, EstadoNumero } from "../../ti
 import type { Parametro, Parametros, Rifa } from "../../tipos/comun";
 import { MOTIVOS_DINERO, OTRO_MOTIVO } from "../../tipos/dinero";
 import { TEXTO_ERROR_MOTIVO, validarMotivo } from "../../../reglas/motivo";
-import { huellaDeEjemplo, type Contexto } from "../contexto";
+import type { Contexto } from "../contexto";
 
 // ───────────────────────────── Resultados ─────────────────────────────
 
@@ -362,74 +364,16 @@ export function bloqueoPorSesion(sesion: Sesion, permiso: Permiso): Bloqueo | nu
 
 // ───────────────────────────── Archivos ─────────────────────────────
 
-/** CSV con punto y coma (Excel en español lo abre bien con coma decimal) y comillas cuando hace falta. */
-export function csv(filas: (string | number | undefined)[][]): string {
-  const celda = (v: string | number | undefined) => {
-    const s = v === undefined ? "" : String(v);
-    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return "﻿" + filas.map((f) => f.map(celda).join(";")).join("\r\n") + "\r\n";
-}
-
-const WIN_ANSI: Record<string, number> = { "—": 0x97, "–": 0x96, "’": 0x92, "‘": 0x91, "“": 0x93, "”": 0x94, "•": 0x95, "€": 0x80, "…": 0x85 };
-
-function textoPdf(s: string): string {
-  let salida = "";
-  for (const c of s.replace(/−/g, "-")) {
-    const code = c.codePointAt(0) ?? 63;
-    if (c === "(" || c === ")" || c === "\\") salida += "\\" + c;
-    else if (code >= 0x20 && code < 0x7f) salida += c;
-    else {
-      const ansi = WIN_ANSI[c] ?? (code >= 0xa0 && code <= 0xff ? code : 63);
-      salida += "\\" + ansi.toString(8).padStart(3, "0");
-    }
-  }
-  return salida;
-}
-
-/**
- * PDF mínimo de texto (Helvetica, A4 horizontal, 46 líneas por página), escrito
- * solo con caracteres ASCII para que el texto y los bytes coincidan.
- */
-export function pdf(lineas: string[]): string {
-  const porPagina = 46;
-  const paginas: string[][] = [];
-  for (let i = 0; i < Math.max(1, lineas.length); i += porPagina) paginas.push(lineas.slice(i, i + porPagina));
-  const objetos: string[] = [];
-  const nPaginas = paginas.length;
-  // 1 catálogo, 2 páginas, 3 fuente, luego por página: página y contenido.
-  objetos.push("<< /Type /Catalog /Pages 2 0 R >>");
-  const kids = paginas.map((_, i) => `${4 + i * 2} 0 R`).join(" ");
-  objetos.push(`<< /Type /Pages /Kids [${kids}] /Count ${nPaginas} >>`);
-  objetos.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  paginas.forEach((pag, i) => {
-    const cuerpo = ["BT", "/F1 9 Tf", "12 TL", "36 560 Td", ...pag.map((l) => `(${textoPdf(l)}) Tj T*`), "ET"].join("\n");
-    objetos.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`);
-    objetos.push(`<< /Length ${cuerpo.length} >>\nstream\n${cuerpo}\nendstream`);
-  });
-  let salida = "%PDF-1.4\n";
-  const posiciones: number[] = [];
-  objetos.forEach((o, i) => {
-    posiciones.push(salida.length);
-    salida += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = salida.length;
-  salida += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
-  for (const p of posiciones) salida += `${String(p).padStart(10, "0")} 00000 n \n`;
-  salida += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return salida;
-}
-
 export function archivo(
-  nombre: string, formato: "csv" | "pdf", contenido: string, registros: number, generado: FechaHora, pidio: ClavePersona,
+  nombre: string, formato: FormatoExportacion, contenido: ArchivoExportado["contenido"], registros: number, generado: FechaHora, pidio: ClavePersona,
 ): ArchivoExportado {
   return {
     nombre,
-    tipoContenido: formato === "csv" ? "text/csv; charset=utf-8" : "application/pdf",
+    tipoContenido: TIPO_CONTENIDO[formato],
     contenido,
     registros,
     generado,
     pidio,
-    huella: huellaDeEjemplo(nombre + generado + contenido),
+    huella: createHash("sha256").update(contenido).digest("hex"),
   };
 }

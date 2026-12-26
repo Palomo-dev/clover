@@ -1,23 +1,20 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { marcarLoteRevision, reintentarLote } from "@/acciones/dinero";
-import { obtenerRepositorio } from "@/datos";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { Resultado } from "@/datos/tipos/comun";
-import { ColaVacia } from "@/locales/bloques";
 import { param, urlCon, type Parametros } from "@/locales/cola";
+import { DetalleVacio } from "@/locales/estados";
+import { Icono } from "@/locales/Icono";
+import { Pagina, Pestanas } from "@/locales/marco";
 import { exigirPantalla } from "@/locales/sesion";
-import {
-  CabeceraSellado, leerPestanaSellado, PaginacionSellado, PestanasSellado, RUTA_SELLADO, TablaLotes, textoResumen,
-} from "@/locales/dinero/ta3/cola";
+import { leerPestanaSellado, ListaLotes, MarcaFalla, PESTANAS_SELLADO, RUTA_SELLADO, textoResumen } from "@/locales/dinero/ta3/cola";
 import { DetalleLoteVista, type ContextoTa3 } from "@/locales/dinero/ta3/detalle";
-import { DialogosLote, type AccionLote } from "@/locales/dinero/ta3/dialogos";
+import { DialogosLote } from "@/locales/dinero/ta3/dialogos";
 
 export const metadata = { title: "Sellado de boletos" };
 
 const POR_PAGINA = 8;
-
-/** Acciones del servidor de TA3 (src/acciones/dinero.ts). */
-const servidor: Record<"reintentarLote" | "marcarLoteRevision", AccionLote> = { reintentarLote, marcarLoteRevision };
 
 function exigir<T>(r: Resultado<T>): T {
   if (r.ok) return r.valor;
@@ -25,12 +22,10 @@ function exigir<T>(r: Resultado<T>): T {
   throw new Error(r.mensaje);
 }
 
-const VACIO = { lotes: "No hay lotes por sellar.", falla: "No hay lotes con falla.", sellados: "No hay lotes sellados." } as const;
-
 /**
- * TA3 · Cola de sellado. Mesas: TA3a `/sellado?id=L-0951` · TA3b `/sellado?pestana=falla&id=L-0953`
- * · diálogos `accion=reintentar|revision`. `Pantalla` no tiene TA3: «A10» solo decide la
- * redirección del rol de fiscalización; manda el permiso `sellado.ver`.
+ * TA3 · Cola de sellado: `/sellado?id=L-0951` · `/sellado?pestana=falla&id=L-0953` · diálogos
+ * `accion=reintentar|revision`. `Pantalla` no tiene TA3: «A10» solo decide la redirección del
+ * rol de fiscalización; manda el permiso `sellado.ver`.
  */
 export default async function Sellado({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
@@ -47,62 +42,59 @@ export default async function Sellado({ searchParams }: { searchParams: Promise<
   const pp: Parametros = id ? { ...p, id } : p;
   const c: ContextoTa3 = { yo: sesion.persona.clave, equipo, p: pp };
   const accion = param(p, "accion");
-  const volver = urlCon(RUTA_SELLADO, pp, { accion: undefined });
+  const conteos = cola.resumen.pestanas;
 
   let detalle: ReactNode = (
-    <div className="cl-detalle__cuerpo">
-      <p className="cl-cuerpo cl-texto-2">Elige un lote de la cola para ver su detalle.</p>
-    </div>
+    <DetalleVacio titulo={cola.filas.total === 0 ? "Aquí ves cada lote" : "Elige un lote"} texto="Sus boletos, la raíz y en qué va el sello en Bitcoin." />
   );
   let dialogos: ReactNode = null;
   if (id) {
     const r = await repo.detalleLote(token, id);
     if (r.ok) {
-      const hay = { reintentar: true, marcarRevision: true };
-      detalle = <DetalleLoteVista d={r.valor} c={c} servidor={hay} />;
+      detalle = <DetalleLoteVista d={r.valor} c={c} />;
       dialogos = (
         <DialogosLote
           d={r.valor}
           c={c}
-          volver={volver}
+          volver={urlCon(RUTA_SELLADO, pp, { accion: undefined })}
           {...(accion ? { accion } : {})}
-          acciones={{ reintentar: servidor.reintentarLote, marcarRevision: servidor.marcarLoteRevision }}
+          acciones={{ reintentar: reintentarLote, marcarRevision: marcarLoteRevision }}
         />
       );
     } else {
       if (r.error === "sin_permiso") redirect("/sin-permiso");
-      detalle = (
-        <div className="cl-detalle__cuerpo">
-          <p className="cl-cuerpo cl-texto-2">{r.mensaje}</p>
-        </div>
-      );
+      detalle = <DetalleVacio titulo={r.mensaje} />;
     }
   }
 
   return (
-    <div className="cl-panel-area px-ta3">
-      <section className="cl-panel-cola" aria-label="Cola de lotes">
-        <CabeceraSellado resumen={textoResumen(cola, pestana)} />
-        <PestanasSellado actual={pestana} conteos={cola.resumen.pestanas} />
-        {cola.filas.elementos.length > 0 ? (
-          <TablaLotes
-            filas={cola.filas.elementos}
-            pestana={pestana}
-            ancla={cola.ancla}
-            {...(id ? { elegido: id } : {})}
-            href={(x) => urlCon(RUTA_SELLADO, p, { id: x, accion: undefined })}
-          />
-        ) : (
-          <div className="px-ta3-vacio">
-            <ColaVacia titulo={VACIO[pestana]} />
-          </div>
-        )}
-        <PaginacionSellado total={cola.filas.total} pagina={cola.filas.pagina} porPagina={cola.filas.porPagina} p={p} />
-      </section>
-      <aside className="cl-detalle" aria-label="Detalle del lote">
-        {detalle}
-      </aside>
+    <Pagina
+      titulo="Sellado de boletos"
+      marcas={<MarcaFalla n={conteos.falla ?? 0} />}
+      descripcion={textoResumen(cola)}
+      {...(fuenteDeDatos() === "api"
+        ? {
+            acciones: (
+              <a className="cl-btn cl-btn--secundario" href={`${RUTA_SELLADO}/boletos`} download>
+                <Icono nombre="descargar" tam={16} />
+                Descargar los boletos
+              </a>
+            ),
+          }
+        : {})}
+      pestanas={
+        <Pestanas
+          etiqueta="Lotes de sellado"
+          ruta={RUTA_SELLADO}
+          parametros={p}
+          actual={pestana}
+          pestanas={PESTANAS_SELLADO.map((x) => ({ ...x, ...(x.codigo !== "sellados" && conteos[x.codigo] ? { conteo: conteos[x.codigo] ?? 0 } : {}) }))}
+        />
+      }
+      cola={<ListaLotes cola={cola} pestana={pestana} p={p} {...(id ? { elegido: id } : {})} />}
+    >
+      {detalle}
       {dialogos}
-    </div>
+    </Pagina>
   );
 }

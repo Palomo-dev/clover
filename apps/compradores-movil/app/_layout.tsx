@@ -1,37 +1,26 @@
-import geist from "@clover/tokens/fuentes/Geist-VariableFont_wght.ttf";
-import geistMono from "@clover/tokens/fuentes/GeistMono-VariableFont_wght.ttf";
-import { useFonts } from "expo-font";
+import { ProveedorClover } from "@clover/ui-movil";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
-import { Cargando } from "@/locales";
+import { SesionReemplazada } from "@/estado/SesionReemplazada";
 import { configurarNotificaciones } from "@/permisos/permisos";
-import { color, fuente } from "@/tema";
-
-/* Geist y Geist Mono variables (@clover/tokens/fuentes) registradas con los nombres de familiaMovil. */
-const fuentes = {
-  [fuente.regular]: geist,
-  [fuente.medio]: geist,
-  [fuente.seminegrita]: geist,
-  [fuente.mono]: geistMono,
-};
+import { AlTocarNotificacion } from "@/permisos/notificaciones";
+import { claro } from "@/tema";
 
 export default function Raiz() {
-  const [cargadas, error] = useFonts(fuentes);
   useEffect(() => configurarNotificaciones(), []);
   return (
     <SafeAreaProvider>
       <ProveedorRepositorio>
         <ProveedorApp>
-          {!cargadas && !error ? (
-            <Cargando />
-          ) : (
-            <View style={{ flex: 1, backgroundColor: color.papel }}>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.papel } }}>
+          <ProveedorClover>
+            <View style={{ flex: 1, backgroundColor: claro.pagina }}>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }}>
                 <Stack.Screen name="(pestanas)" />
+                <Stack.Screen name="bienvenida" options={{ animation: "fade" }} />
                 <Stack.Screen name="intereses" options={{ animation: "fade", gestureEnabled: false }} />
                 <Stack.Screen name="ingreso" options={{ presentation: "modal" }} />
                 <Stack.Screen name="grupo/nuevo" options={{ presentation: "modal" }} />
@@ -42,8 +31,10 @@ export default function Raiz() {
                 <Stack.Screen name="verificacion/[boletoId]/selfie" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="verificar/escaner" options={{ presentation: "fullScreenModal" }} />
               </Stack>
+              <AlTocarNotificacion />
+              <SesionReemplazada />
             </View>
-          )}
+          </ProveedorClover>
         </ProveedorApp>
       </ProveedorRepositorio>
     </SafeAreaProvider>

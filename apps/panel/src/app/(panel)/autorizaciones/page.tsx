@@ -1,107 +1,348 @@
-import Link from "next/link";
-import { FilaPlazoMinimo, FilasVenta } from "@/locales/operacion/coljuegos";
-import type { CSSProperties } from "react";
-import { obtenerRepositorio } from "@/datos";
-import type { ClavePersona, Loteria, ModoOperador } from "@/datos/tipos/comun";
-import type { DetalleTramite, DocumentoTramite, FilaTramite, PasoTramite, PestanaAutorizaciones } from "@/datos/tipos/operacion";
-import { MOTIVOS_DESISTIR } from "@/datos/tipos/operacion";
+import { Cifra, Datos, Detalle, Documentos, Pliegue, SeccionDetalle, type DocumentoPanel } from "@clover/ui-web";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
+import type { ClavePersona, FechaHora, Loteria, ModoOperador } from "@/datos/tipos/comun";
+import type { DetalleTramite, DocumentoTramite, FilaTramite, PasoTramite, PestanaAutorizaciones, Radicado } from "@/datos/tipos/operacion";
+import { CONVENIO_ALIADO, DIAS_DE_RESPUESTA, MODO_POR_LOTERIA, MOTIVOS_DESISTIR, MOTIVOS_NEGACION, MOTIVOS_OBSERVACIONES } from "@/datos/tipos/operacion";
 import { desistirTramite, radicar, registrarRespuesta, simularRespuesta } from "@/acciones/operacion";
 import { param, urlCon, type Parametros } from "@/locales/cola";
-import { ColaVacia, Sugerencia } from "@/locales/bloques";
-import { fecha, fechaHora, hora, NOMBRE_LOTERIA, NOMBRE_MODO, numero, pesos, porcentaje } from "@/locales/formato";
+import { Historial, Razon, Sugerencia } from "@/locales/bloques";
+import { Dialogo, PieDialogo } from "@/locales/Dialogo";
+import { ColaSinFilas, DetalleVacio } from "@/locales/estados";
+import { cuando, fecha, fechaHora, hora, NOMBRE_LOTERIA, numero, pesos, porcentaje } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
+import {
+  BarraDecision, BotonConCandado, BotonEnlace, Cola, EnlaceQuieto, Fila, Herramientas, Pagina, PanelFiltros, Pestanas, Responsable, VencenHoy, type Filtro,
+} from "@/locales/marco";
+import { MiniPremio } from "@/locales/MiniPremio";
+import { registrarTerritorio } from "@/acciones/servidor";
+import { CamposTerritorio } from "@/locales/servidor/CamposTerritorio";
+import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
+import { DocumentosServidor } from "@/locales/servidor/rifas";
 import { exigirPantalla } from "@/locales/sesion";
 import { PERMISOS_POR_ROL } from "@/reglas/permisos";
-import {
-  Bloqueado, ConMono, Etiq, EtiquetaEstado, HerramientasCola, HistorialG1, NOMBRE_PERSONA, Pasos, PestanasCola, PieCola, RazonBloqueo,
-  Vence, esHoy,
-} from "@/locales/operacion/piezas";
+import { BotonRegistrar, CamposRadicado, DialogoRegistrar, EleccionRespuesta, RegistrarRespuesta, SimularRespuesta } from "@/locales/operacion/autorizaciones";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
-import { Radicar, RegistrarRespuesta, SimularRespuesta } from "@/locales/operacion/autorizaciones";
+import { paraPasar } from "@/locales/servidor/lista";
+import { DialogoArchivo, EtiquetaNivel, Linea } from "@/locales/operacion/documentos";
+import { esHoy, Etiq, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
+import { textoMotivo } from "@/locales/operacion/rifas";
+import { HORA_CIERRE_VENTAS } from "@/reglas/dias-habiles";
 
 export const metadata = { title: "Autorizaciones" };
 
 const RUTA = "/autorizaciones";
+const FORMA = "a5-formulario";
+const LOTERIAS = ["medellin", "manizales", "bogota", "boyaca"] as const;
+const LOTERIA = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
 
-const LINEA_MODO: Record<ModoOperador, string> = {
-  aliado: "Modo Aliado: un operador autorizado con convenio radica y responde por nosotros. El radicado vuelve solo.",
-  propio: "Modo Propio: Clover radica directamente ante la autoridad. El radicado lo escribe quien radicó.",
-  simulado: "Modo Simulado: no se envía nada a ningún operador. Tú eliges la respuesta para ensayar el flujo.",
+/** Lo que dice cada fila a la derecha, bajo la fecha. */
+const PASO: Record<PasoTramite, string> = {
+  por_radicar: "Por radicar",
+  esperando: "Esperando",
+  respuesta_por_simular: "Por simular",
+  respuesta_por_registrar: "Registrar respuesta",
+  observaciones_por_registrar: "Con observaciones",
+  negacion_por_registrar: "Negada",
+  autorizada: "Autorizada",
+  devuelta: "Con observaciones",
+  negada: "Negada",
+  desistida: "Desistida",
 };
 
-const LEYENDA: [ModoOperador, string][] = [
-  ["aliado", "Un operador autorizado con convenio radica y responde por nosotros."],
-  ["propio", "Clover radica directamente ante la autoridad."],
-  ["simulado", "Solo en ensayo; no se envía nada."],
-];
+const TIPO = { autorizada: "Autorizada", con_observaciones: "Con observaciones", negada: "Negada" } as const;
+const porRegistrar = (p: PasoTramite) => p.endsWith("_por_registrar");
+const espera = (p: PasoTramite) => p === "esperando" || p === "respuesta_por_simular";
+const vencido = (f: FilaTramite, ahora: string) => espera(f.paso) && Date.parse(f.vence) < Date.parse(ahora);
+const dia = (f: string) => fecha(`${f.slice(0, 10)}T12:00:00-05:00`);
+const cuandoLlego = (f: FechaHora, ahora: string) => (esHoy(f, ahora) ? `hoy a las ${hora(f)}` : `el ${fecha(f)} a las ${hora(f)}`);
 
-function textoPaso(f: FilaTramite): string {
-  const t: Record<PasoTramite, string> = {
-    por_radicar: "Por radicar",
-    esperando: "Esperando",
-    respuesta_por_simular: "Respuesta por simular",
-    respuesta_por_registrar: "Respuesta por registrar",
-    observaciones_por_registrar: "Observaciones por registrar",
-    negacion_por_registrar: "Negación por registrar",
-    autorizada: "Autorizada",
-    devuelta: "Devuelta con observaciones",
-    negada: "Negada",
-    desistida: "Desistida",
-  };
-  return f.paso === "esperando" && f.diasHabiles ? `Esperando · ${f.diasHabiles.transcurridos} de ${f.diasHabiles.total} días hábiles` : t[f.paso];
-}
-
-function nombreDoc(d: DocumentoTramite, derechos = "14 %"): string {
-  switch (d.codigo) {
-    case "solicitud":
-      return "Solicitud de autorización (la genera Clover)";
-    case "reglamento":
-      return "Reglamento y plan de premios";
-    case "factura":
-      return `Factura del premio ${d.referencia ?? ""}`;
-    case "poliza":
-      return `Póliza N.º ${d.referencia ?? ""}`;
-    case "derechos":
-      return `Comprobante de derechos ${derechos} · ${d.referencia ?? ""}${d.valor ? ` · ${pesos(d.valor)}` : ""}`;
-    case "certificado":
-      return `Certificado de existencia y representación de ${d.referencia ?? ""}`;
+function datoDeFila(f: FilaTramite, ahora: string): { dato: string; detalle: string } {
+  if (espera(f.paso)) {
+    const corta = fecha(f.vence).slice(0, 5);
+    if (vencido(f, ahora)) return { dato: `venció ${corta}`, detalle: "Sin respuesta" };
+    return { dato: corta, detalle: f.diasHabiles ? `Día ${f.diasHabiles.transcurridos} de ${f.diasHabiles.total}` : PASO[f.paso] };
   }
+  return { dato: cuando(f.vence, ahora), detalle: f.paso === "autorizada" && f.estado === "en_venta" ? "A la venta" : PASO[f.paso] };
 }
 
-function Documentos({ docs, derechos }: { docs: DocumentoTramite[]; derechos?: string }) {
+function Etiquetas({ d, ahora }: { d: DetalleTramite; ahora: string }) {
+  const simulado = d.modo === "simulado" && <Etiq texto="Simulado" tono="activa" />;
+  if (d.paso === "por_radicar") {
+    return (
+      <>
+        <Etiq texto="Por radicar" tono="activa" />
+        <Etiq texto="Aprobada" tono="exito" icono="check" />
+        {d.modo === "simulado" && <Etiq texto="Simulado" />}
+      </>
+    );
+  }
+  if (espera(d.paso)) {
+    return (
+      <>
+        {vencido(d, ahora) ? <Etiq texto="Plazo vencido" tono="activa" icono="reloj" /> : <Etiq texto="Esperando respuesta" />}
+        {simulado}
+      </>
+    );
+  }
+  if (porRegistrar(d.paso)) {
+    return (
+      <>
+        <Etiq texto="Respuesta por registrar" tono="activa" />
+        <Etiq texto={d.modo === "simulado" ? "Simulado" : "Radicada"} />
+      </>
+    );
+  }
+  if (d.paso === "autorizada") {
+    return (
+      <>
+        <Etiq texto={d.modo === "simulado" ? "Autorización simulada" : "Autorizada"} tono="exito" icono="check" />
+        <EtiquetaNivel />
+      </>
+    );
+  }
   return (
-    <ul className="px-lista-docs">
-      {docs.map((d) => (
-        <li key={d.codigo}>
-          <Icono nombre={d.listo ? "check" : "alerta"} className={d.listo ? "px-check" : undefined} />
-          <span>
-            <ConMono texto={nombreDoc(d, derechos)} />
-            {!d.listo && <span className="cl-oculto"> (falta)</span>}
-          </span>
-          {d.listo && (
-            <a className="px-enlace-pie" href="#" aria-label={`Ver ${nombreDoc(d, derechos)}`}>
-              Ver
-            </a>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      {d.paso === "negada" ? <Etiq texto="Negada" tono="alerta" icono="cerrar" /> : <Etiq texto={d.paso === "devuelta" ? "Devuelta con observaciones" : "Desistida"} />}
+      {simulado}
+    </>
   );
 }
 
-function Plazo({ f, ahora }: { f: FilaTramite; ahora: string }) {
-  const hoy = esHoy(f.vence, ahora);
-  const cuando = hoy ? `hoy ${hora(f.vence)}` : `el ${fecha(f.vence)} a las ${hora(f.vence)}`;
-  if (f.paso === "por_radicar") return <>Radicar antes de {cuando}</>;
-  if (f.paso.endsWith("_por_registrar")) return <>Registrar antes de {cuando}</>;
-  if (f.paso === "esperando") return <>Respuesta del operador antes del {fecha(f.vence)}</>;
-  return null;
+function venceDe(d: DetalleTramite, ahora: string): { etiqueta: string; valor: string } | undefined {
+  if (d.paso === "por_radicar") return { etiqueta: "Radicar antes de", valor: cuando(d.vence, ahora) };
+  if (espera(d.paso)) return { etiqueta: vencido(d, ahora) ? "Venció" : "Vence", valor: fecha(d.vence) };
+  if (porRegistrar(d.paso)) return { etiqueta: "Vence", valor: cuando(d.vence, ahora) };
+  return d.registro && { etiqueta: "Registrada", valor: cuando(d.registro.cuando, ahora) };
+}
+
+/** Por dónde se radica. */
+function medio(ante: Radicado["ante"], convenio?: string): { valor: string; nota?: string } {
+  if (ante === "operador_aliado") return { valor: "Operador aliado", ...(convenio ? { nota: `Convenio ${convenio}` } : {}) };
+  return ante === "autoridad" ? { valor: "Clover, en la ventanilla" } : { valor: "Nadie", nota: "Es una simulación: no se envía nada" };
+}
+
+function documentoPanel(d: DocumentoTramite, derechos: string, href: (clave: string) => string): DocumentoPanel {
+  const [nombre, detalle]: [string, string | undefined] = {
+    solicitud: ["Solicitud de autorización", "la genera Clover"] as [string, string],
+    reglamento: ["Reglamento y plan de premios", undefined] as [string, undefined],
+    factura: ["Factura del premio", d.referencia] as [string, string | undefined],
+    poliza: ["Póliza", d.referencia] as [string, string | undefined],
+    derechos: [`Derechos del ${derechos}`, [d.referencia, d.valor && pesos(d.valor)].filter(Boolean).join(" · ")] as [string, string],
+    certificado: ["Certificado de existencia y representación", d.referencia] as [string, string | undefined],
+  }[d.codigo];
+  return {
+    clave: d.codigo,
+    nombre,
+    ...(d.listo ? (detalle ? { detalle } : {}) : { detalle: "falta" }),
+    ...(d.listo ? { href: href(d.codigo) } : { icono: "alerta" as const }),
+  };
+}
+
+function DiasSinRespuesta({ d, ahora }: { d: DetalleTramite; ahora: string }) {
+  if (!d.diasHabiles) return null;
+  const { transcurridos, total } = d.diasHabiles;
+  const fuera = vencido(d, ahora);
+  const van = Math.min(transcurridos, total);
+  return (
+    <SeccionDetalle>
+      <Cifra
+        etiqueta="Días hábiles sin respuesta"
+        valor={`${van} de ${total}`}
+        detalle={fuera ? "Venció el plazo" : van === total ? "Vence hoy" : total - van === 1 ? "Queda 1" : `Quedan ${total - van}`}
+        medida={{ valor: (van / total) * 100, limite: 100, cumple: !fuera }}
+      />
+      {d.modo !== "simulado" && (fuera || total - van <= 3) && (
+        <p className="pn-nota pn-tras-datos" role="note">
+          <Icono nombre="reloj" />
+          <span>Escríbele a la autoridad desde la ventanilla para pedir el estado{d.radicado ? ` del radicado ${d.radicado}` : ""}.</span>
+        </p>
+      )}
+    </SeccionDetalle>
+  );
+}
+
+/** Los datos de la rifa que van en el trámite. */
+function filasRifa(d: DetalleTramite) {
+  const p = d.plazoMinimo;
+  return [
+    { etiqueta: "Boletos", valor: `${numero(d.rifa.boletos)} × ${pesos(d.rifa.precio)}`, nota: `${pesos(d.rifa.total)} en total` },
+    { etiqueta: "Premio", valor: `${pesos(d.rifa.premio)} · ${porcentaje(d.rifa.porcentaje, 1)}` },
+    { etiqueta: "Sorteo", valor: `${LOTERIA(d.rifa.loteria)} · ${fechaHora(d.rifa.sorteo)}` },
+    ...(p
+      ? [{ etiqueta: d.radicadoDatos ? "De la radicación al sorteo" : "De hoy al sorteo", valor: `${p.dias} días · mínimo ${p.minimo}`, nota: p.cumple ? "Cumple" : "No cumple: el rifador debe elegir otra fecha" }]
+      : []),
+  ];
+}
+
+function SeccionRadicado({ d }: { d: DetalleTramite }) {
+  const r = d.radicadoDatos;
+  if (!r) return null;
+  return (
+    <SeccionDetalle titulo="Radicado">
+      <Datos
+        filas={[
+          { etiqueta: "Radicado", valor: r.numero, ...(r.simulado ? { nota: "Simulado" } : {}) },
+          { etiqueta: "Fecha", valor: fechaHora(r.fecha) },
+          { etiqueta: "Radicó", valor: NOMBRE_PERSONA[r.quien] },
+          { etiqueta: "Por medio de", ...medio(r.ante, r.convenio) },
+          { etiqueta: "Plazo de respuesta", valor: fecha(r.venceRespuesta), nota: `${DIAS_DE_RESPUESTA} días hábiles` },
+          ...filasRifa(d),
+          ...(r.simulado ? [{ etiqueta: "Número de autorización", valor: d.respuesta?.numero ?? "Res. 0000 de 2026", nota: "Simulado" }] : []),
+        ]}
+      />
+    </SeccionDetalle>
+  );
+}
+
+function SeccionVenta({ d, regla }: { d: DetalleTramite; regla: string }) {
+  const v = d.venta;
+  if (!v) return null;
+  return (
+    <SeccionDetalle titulo="Venta y plazos">
+      <Datos
+        filas={[
+          { etiqueta: "Empieza la venta", valor: v.inicio ? `Sola, el ${fechaHora(v.inicio)}` : "Sola, al cargar la autorización" },
+          { etiqueta: "Fecha pedida", valor: fechaHora(v.inicioPedido) },
+          { etiqueta: "Cierran las ventas", valor: fechaHora(v.cierre) },
+        ]}
+      />
+      <p className="pn-pequeno pn-tenue pn-tras-lista">
+        {`La venta empieza en la última entre la fecha pedida y el cargue de la autorización${v.acto ? ` (${fechaHora(v.acto)})` : ""}. Cierra ${regla.charAt(0).toLowerCase()}${regla.slice(1)}, a las ${HORA_CIERRE_VENTAS}. El día del sorteo no se vende.`}
+      </p>
+    </SeccionDetalle>
+  );
+}
+
+function SeccionTramite({ d }: { d: DetalleTramite }) {
+  const cerrado = ["devuelta", "negada", "desistida"].includes(d.paso);
+  return (
+    <SeccionDetalle titulo="Trámite">
+      <Linea
+        etiqueta="Pasos del trámite"
+        pasos={d.pasos
+          .filter((x) => !cerrado || x.estado === "hecho")
+          .map((x) => ({
+            titulo: x.titulo,
+            estado: x.estado === "hecho" ? "hecho" : x.estado === "actual" ? "ahora" : "falta",
+            ...(x.detalle || x.archivo ? { detalle: [x.detalle, x.archivo?.nombre].filter(Boolean).join(" · ") } : {}),
+          }))}
+      />
+    </SeccionDetalle>
+  );
+}
+
+/** Qué se registró al cerrar el trámite. */
+function SeccionCierre({ d }: { d: DetalleTramite }) {
+  const r = d.registro;
+  if (!r) return null;
+  const x = r.respuesta;
+  const firma = (
+    <p className="pn-pequeno pn-tenue pn-firma">
+      La registró {NOMBRE_PERSONA[r.quien]} · {fechaHora(r.cuando)}
+    </p>
+  );
+  if (x.tipo === "autorizada") {
+    return (
+      <SeccionDetalle>
+        <Cifra
+          className="pn-cifra-texto"
+          etiqueta="Número de autorización"
+          valor={x.numero}
+          detalle={
+            <>
+              Del {dia(x.fechaResolucion)}
+              <br />
+              Vigente hasta el {dia(x.vigenteHasta)}
+            </>
+          }
+        />
+        {x.nota && <p className="pn-tras-lista">{x.nota}</p>}
+      </SeccionDetalle>
+    );
+  }
+  const negada = x.tipo === "negada";
+  return (
+    <SeccionDetalle titulo={negada ? "Por qué la negaron" : "Qué hay que corregir"}>
+      <div className="pn-nota">
+        <Icono nombre="mensajes" />
+        <div>
+          <p>{negada ? x.motivo.detalle : x.observacion}</p>
+          <p className="pn-pequeno pn-tenue pn-firma">{textoMotivo(negada ? MOTIVOS_NEGACION : MOTIVOS_OBSERVACIONES, x.motivo.codigo)}</p>
+        </div>
+      </div>
+      {!negada && <p className="pn-tras-lista">Le pedimos al rifador: {x.motivo.detalle}</p>}
+      {negada && <p className="pn-tras-lista">Los derechos pagados se devuelven con doble aprobación en Finanzas.</p>}
+      {firma}
+    </SeccionDetalle>
+  );
+}
+
+function NotaRespuesta({ d, ahora }: { d: DetalleTramite; ahora: string }) {
+  const r = d.respuesta;
+  if (!r) return null;
+  const quien = r.simulada ? "La respuesta simulada es" : d.radicadoDatos?.ante === "autoridad" ? "La autoridad respondió" : "El operador aliado respondió";
+  const sigue = {
+    autorizada: "Registra el número y la venta empieza sola.",
+    con_observaciones: "Regístralas para devolverle la rifa al rifador.",
+    negada: "Registra la negación con su motivo.",
+  }[r.tipo];
+  return (
+    <SeccionDetalle>
+      <p className={`pn-nota${r.tipo === "autorizada" ? " is-bien" : ""}`} role="note">
+        <Icono nombre={r.tipo === "autorizada" ? "check" : "alerta"} />
+        <span>
+          <b>
+            {quien}: {TIPO[r.tipo]}.
+          </b>{" "}
+          Llegó {cuandoLlego(r.cuando, ahora)}. {sigue}
+        </span>
+      </p>
+    </SeccionDetalle>
+  );
+}
+
+const loteriasDe = (m: ModoOperador) =>
+  LOTERIAS.filter((l) => MODO_POR_LOTERIA[l] === m)
+    .map(LOTERIA)
+    .join(", ")
+    .replace(/, ([^,]*)$/, " y $1");
+
+/** Quién radica. Hoy lo define la lotería de cada rifa; en ensayo, nadie. */
+function DialogoModo({ abierto, hrefCerrar, ensayo }: { abierto: boolean; hrefCerrar: string; ensayo: boolean }) {
+  return (
+    <Dialogo
+      titulo="¿Quién radica los trámites?"
+      detalle={ensayo ? "Aquí todo se simula. En producción depende de la lotería de cada rifa." : "Depende de la lotería con la que juega cada rifa."}
+      abierto={abierto}
+      hrefCerrar={hrefCerrar}
+    >
+      <ul role="list" className="pn-modos">
+        <li>
+          <b>Operador aliado · {loteriasDe("aliado")}</b>
+          <p>Un operador autorizado, con el convenio {CONVENIO_ALIADO}, radica y responde por nosotros. El radicado vuelve solo.</p>
+        </li>
+        <li>
+          <b>Clover · {loteriasDe("propio")}</b>
+          <p>Clover radica directamente ante la autoridad. El radicado lo escribe quien radicó.</p>
+        </li>
+        <li>
+          <b>Simulado · solo para probar</b>
+          <p>No se envía nada. Tú eliges la respuesta para ensayar el trámite.</p>
+        </li>
+      </ul>
+      <p className="pn-nota pn-tras-lista">
+        <Icono nombre="info" />
+        <span>Las rifas Verificadas por Clover no pasan por esta cola.</span>
+      </p>
+      <PieDialogo hrefCerrar={hrefCerrar} cancelar="Cerrar" />
+    </Dialogo>
+  );
 }
 
 /**
- * A5 · Autorizaciones. Estados: ?id=RF-00167 · ?id=RF-00165 (radicar, A05-1) · ensayo (A05-2, tras radicar la RF-00165) ·
- * ?id=RF-00161 (observaciones) · ?accion=desistir · ?accion=pasar.
+ * A5 · Autorizaciones. Estados: ?id= · ?filtros=1 · ?pestana=por_registrar · por_radicar · esperando · autorizadas · negadas ·
+ * ?accion=radicar · registrar · desistir · pasar · modo · documento (con ?doc=).
  */
 export default async function Autorizaciones({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
@@ -118,559 +359,418 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
     pagina: Number(param(p, "pagina") ?? 1),
   });
   const id = param(p, "id") ?? cola.elementos[0]?.id;
-  const d: DetalleTramite | null = id ? await repo.detalleTramite(token, id as `RF-${string}`) : null;
+  const d = id ? await repo.detalleTramite(token, id as `RF-${string}`) : null;
+  const docs = d && fuenteDeDatos() === "api" ? await repo.documentosRifa(token, d.id) : null;
+  const paraBajar = docs?.ok ? docs.valor.filter((x) => x.disponible && ["solicitud_autorizacion", "derechos"].includes(x.clave)) : [];
   const accion = param(p, "accion");
-  const volver = urlCon(RUTA, p, { accion: undefined });
+  const pasar = await paraPasar(repo, token, "autorizacion", accion);
+  // Solo las autorizadas tienen un territorio que registrar.
+  const terr = d && fuenteDeDatos() === "api" && d.paso === "autorizada" ? await repo.territorio(token, d.id) : null;
+  const territorio = terr?.ok ? terr.valor : null;
+  const departamentos = territorio?.puede && param(p, "accion") === "territorio" ? await repo.departamentos(token) : null;
+  const volver = urlCon(RUTA, p, { accion: undefined, doc: undefined });
+  const con = (a: string) => urlCon(RUTA, p, { accion: a, doc: undefined });
+  const hrefDocumento = (clave: string) => urlCon(RUTA, p, { accion: "documento", doc: clave });
   const ahora = sesion.ahora;
   const r = cola.resumen;
+  const ensayo = sesion.entorno === "ensayo";
   const equipo = await repo.equipo();
   const tramitan = equipo.filter((x) => PERMISOS_POR_ROL[x.rol].includes("autorizaciones.tramitar")).map((x) => x.clave);
   const ofrece = (a: string) => d?.acciones.find((x) => x.accion === a);
-  const ensayo = sesion.entorno === "ensayo";
-  const subPestanas: { codigo: PestanaAutorizaciones; texto: string; conteo: number }[] = [
-    { codigo: "por_registrar", texto: "Por registrar", conteo: cola.pestanas.por_registrar },
-    { codigo: "por_radicar", texto: "Por radicar", conteo: cola.pestanas.por_radicar },
-    { codigo: "esperando", texto: "Esperando", conteo: cola.pestanas.esperando },
+  const cerradas = pestana === "autorizadas" || pestana === "negadas";
+  const derechosPct = parametros.derechos_explotacion_pb?.texto ?? "14 %";
+  const valorDerechos = d?.documentos.find((x) => x.codigo === "derechos")?.valor;
+  const derechos = valorDerechos ? { derechos: pesos(valorDerechos) } : {};
+
+  const filtros: Filtro[] = [
+    { nombre: "loteria", etiqueta: "Lotería", opciones: [{ valor: "", texto: "Todas" }, ...LOTERIAS.map((l) => ({ valor: l, texto: LOTERIA(l) }))] },
+    { nombre: "responsable", etiqueta: "Responsable", opciones: [{ valor: "", texto: "Cualquiera" }, ...tramitan.map((c) => ({ valor: c, texto: NOMBRE_PERSONA[c] }))] },
+    {
+      nombre: "modo",
+      etiqueta: "Modo",
+      opciones: [{ valor: "", texto: "Todos" }, { valor: "aliado", texto: "Operador aliado" }, { valor: "propio", texto: "Clover radica" }, ...(ensayo ? [{ valor: "simulado", texto: "Simulado" }] : [])],
+    },
   ];
-  const tabActual = ["autorizadas", "negadas"].includes(pestana) ? pestana : "pendientes";
-  const formId = "a5-formulario";
-  const bloqueoRadicar = d?.acciones.find((x) => x.accion === "radicar")?.bloqueo;
-  const derechos = d?.documentos.find((x) => x.codigo === "derechos")?.valor;
+
+  const VACIA = {
+    autorizadas: ["No hay trámites autorizados", "Cuando registres una autorización, queda aquí con su número."],
+    negadas: ["No hay trámites negados", "Si una autoridad niega una rifa, queda aquí con su motivo."],
+    otras: [r.pendientes === 0 ? "Quedaste al día" : "No hay trámites en este paso.", "Lo nuevo aparece aquí apenas llegue."],
+  }[pestana === "autorizadas" || pestana === "negadas" ? pestana : "otras"] as [string, string];
+
+  const lista = (
+    <Cola
+      etiqueta="Cola de autorizaciones"
+      ruta={RUTA}
+      parametros={p}
+      rotulos={["Trámite y rifador", cerradas ? "Registrada" : "Vence"]}
+      total={cola.total}
+      pagina={cola.pagina}
+      porPagina={cola.porPagina}
+      herramientas={
+        <>
+          <Herramientas ruta={RUTA} parametros={p} buscar="Rifa, Id o radicado" etiquetaBuscar="Buscar por rifa, Id o radicado" filtros={filtros} />
+          {!cerradas && r.pendientes > 0 && (
+            <nav className="pn-subcolas" aria-label="Paso del trámite">
+              {(
+                [
+                  ["por_registrar", "Por registrar"],
+                  ["por_radicar", "Por radicar"],
+                  ["esperando", "Esperando"],
+                ] as const
+              ).map(([codigo, texto]) => (
+                <EnlaceQuieto
+                  key={codigo}
+                  className={`cl-etiqueta ${pestana === codigo ? "cl-etiqueta--activa" : "cl-etiqueta--neutra"}`}
+                  href={urlCon(RUTA, p, { pestana: pestana === codigo ? undefined : codigo, id: undefined, pagina: undefined, accion: undefined, doc: undefined })}
+                  aria-current={pestana === codigo ? "page" : undefined}
+                >
+                  {texto} <b>{cola.pestanas[codigo]}</b>
+                </EnlaceQuieto>
+              ))}
+            </nav>
+          )}
+        </>
+      }
+      vacia={<ColaSinFilas ruta={RUTA} parametros={p} filtros={filtros} ninguno="Ningún trámite" titulo={VACIA[0]} texto={VACIA[1]} />}
+    >
+      {cola.elementos.map((f) => {
+        const x = datoDeFila(f, ahora);
+        return (
+          <Fila
+            key={f.id}
+            href={urlCon(RUTA, p, { id: f.id, accion: undefined, doc: undefined, filtros: undefined })}
+            elegida={f.id === id}
+            titulo={f.nombre}
+            detalle={`${f.id} · ${f.modo === "simulado" ? "simulado" : f.rifador}`}
+            dato={x.dato}
+            datoDetalle={x.detalle}
+          />
+        );
+      })}
+    </Cola>
+  );
+
+  const bloqueo = ofrece("radicar")?.bloqueo;
+  const resolucion = d?.registro?.respuesta.tipo === "autorizada" ? (d.registro.respuesta.documento ?? d.respuesta?.documento) : d?.respuesta?.documento;
+  const barra = !d ? null : d.acciones.length > 0 ? (
+    <BarraDecision
+      responsable={d.paso === "respuesta_por_simular" ? "Nada sale de aquí" : <Responsable {...(d.responsable ? { nombre: NOMBRE_PERSONA[d.responsable] } : {})} />}
+      {...(ofrece("asignar") ? { hrefPasar: con("pasar") } : {})}
+      notas={bloqueo && <Razon id="a5-radicar-razon">{bloqueo.texto}</Razon>}
+    >
+      {ofrece("desistir") && !porRegistrar(d.paso) && (
+        <BotonEnlace tono="rechazar" href={con("desistir")}>
+          Desistir
+        </BotonEnlace>
+      )}
+      {ofrece("ver_radicado") && d.paso !== "respuesta_por_simular" && <BotonEnlace href={hrefDocumento("radicado")}>Ver el radicado</BotonEnlace>}
+      {ofrece("radicar") &&
+        (bloqueo ? (
+          <BotonConCandado id="a5-radicar">Radicar</BotonConCandado>
+        ) : (
+          <BotonEnlace tono="aprobar" href={con("radicar")}>
+            {d.modo === "propio" ? "Registrar el radicado" : "Radicar"}
+          </BotonEnlace>
+        ))}
+      {ofrece("simular_respuesta") && (
+        <button type="submit" form={`${FORMA}-simular`} className="cl-btn">
+          Simular respuesta
+        </button>
+      )}
+      {ofrece("registrar_respuesta") && porRegistrar(d.paso) && <BotonRegistrar formId={FORMA} />}
+      {ofrece("registrar_respuesta") && d.paso === "esperando" && (
+        <BotonEnlace tono="negro" href={con("registrar")}>
+          Registrar respuesta
+        </BotonEnlace>
+      )}
+    </BarraDecision>
+  ) : d.paso === "autorizada" ? (
+    <BarraDecision responsable="La ficha muestra el sello «5 garantías» y este número.">
+      {resolucion && <BotonEnlace href={hrefDocumento("respuesta")}>Ver la resolución</BotonEnlace>}
+    </BarraDecision>
+  ) : resolucion && d.registro ? (
+    <BarraDecision>
+      <BotonEnlace href={hrefDocumento("respuesta")}>Ver la respuesta</BotonEnlace>
+    </BarraDecision>
+  ) : null;
+
+  const regla = parametros.cierre_ventas_regla?.texto ?? "El día hábil anterior al sorteo";
+  const enviados = d && <Documentos items={d.documentos.map((x) => documentoPanel(x, derechosPct, hrefDocumento))} />;
+  const listos = d?.documentos.filter((x) => x.listo).length ?? 0;
+
+  const doc = accion === "documento" ? param(p, "doc") : undefined;
+  const documento = d?.documentos.find((x) => x.codigo === doc && x.listo);
+  const comprobante = d?.radicadoDatos?.comprobante;
 
   return (
-    <div className="cl-panel-area" style={{ "--cl-detalle-ancho": "432px" } as CSSProperties}>
-      <section className="cl-panel-cola" aria-label="Cola de autorizaciones">
-        <div className="cl-panel-cabecera">
-          <div className="px-titulo-cola">
-            <span className="cl-rotulo">Cola</span>
-            <h1 className="cl-h2">Autorizaciones</h1>
-            <span className="cl-dato cl-texto-2 px-resumen">
-              {ensayo
-                ? `Ensayo · ${r.pendientes} trámites simulados · nada se envía al operador`
-                : `${r.pendientes} pendientes · ${r.porRegistrar} respuestas por registrar · ${r.porRadicar} por radicar · ${r.esperando} esperando`}
-            </span>
-          </div>
-        </div>
-        <div className="px-leyenda-modos" aria-label="Modos del operador">
-          {LEYENDA.map(([m, t]) => (
-            <div key={m}>
-              <Etiq texto={NOMBRE_MODO[m]} />
-              <p className="px-texto-12 cl-texto-2">{t}</p>
-            </div>
-          ))}
-        </div>
-        <PestanasCola
+    <Pagina
+      titulo="Autorizaciones"
+      marcas={<VencenHoy n={r.vencenHoy ?? 0} />}
+      descripcion={[
+        r.pendientes === 0 ? "Nada pendiente" : `${r.pendientes} ${r.pendientes === 1 ? "trámite" : "trámites"}${ensayo ? (r.pendientes === 1 ? " simulado" : " simulados") : ""}`,
+        ensayo ? "no se envía nada a ninguna autoridad" : `radica el operador aliado, convenio ${CONVENIO_ALIADO}, o Clover`,
+      ].join(" · ")}
+      acciones={
+        <EnlaceQuieto className="cl-btn cl-btn--secundario" href={con("modo")}>
+          {ensayo ? "Modo: Simulado" : "Modo: Según la lotería"}
+          <Icono nombre="abajo" tam={16} />
+        </EnlaceQuieto>
+      }
+      pestanas={
+        <Pestanas
           etiqueta="Estado de los trámites"
           ruta={RUTA}
           parametros={p}
-          actual={tabActual}
+          actual={cerradas ? pestana : "pendientes"}
+          soltar={["doc"]}
           pestanas={[
             { codigo: "pendientes", texto: "Pendientes", conteo: cola.pestanas.pendientes },
             { codigo: "autorizadas", texto: "Autorizadas" },
             { codigo: "negadas", texto: "Negadas" },
           ]}
         />
-        <HerramientasCola
-          ruta={RUTA}
-          parametros={p}
-          textoBuscar="Rifa, Id o radicado"
-          etiquetaBuscar="Buscar por rifa, Id o radicado"
-          chips={
-            <nav className="px-subpasos-g1" aria-label="Paso del trámite">
-                {subPestanas.map((s) => (
-                  <Link
-                    key={s.codigo}
-                    className="cl-chip"
-                    href={urlCon(RUTA, p, { pestana: pestana === s.codigo ? undefined : s.codigo, id: undefined, pagina: undefined, accion: undefined })}
-                    aria-pressed={pestana === s.codigo}
-                    aria-current={pestana === s.codigo ? "page" : undefined}
-                    scroll={false}
-                  >
-                    {s.texto}
-                    <span className="cl-chip__cuenta">{s.conteo}</span>
-                  </Link>
-                ))}
-              </nav>
-          }
-          filtros={[
-            { nombre: "modo", etiqueta: "Modo", opciones: [{ valor: "", texto: "Todos" }, { valor: "aliado", texto: "Aliado" }, { valor: "propio", texto: "Propio" }, ...(ensayo ? [{ valor: "simulado", texto: "Simulado" }] : [])] },
-            {
-              nombre: "loteria",
-              etiqueta: "Lotería",
-              opciones: [{ valor: "", texto: "Todas" }, ...(["medellin", "manizales", "bogota", "boyaca"] as const).map((l) => ({ valor: l, texto: NOMBRE_LOTERIA[l].replace("Lotería de ", "") }))],
-            },
-            { nombre: "responsable", etiqueta: "Responsable", opciones: [{ valor: "", texto: "Cualquiera" }, ...tramitan.map((c) => ({ valor: c, texto: NOMBRE_PERSONA[c] }))] },
-          ]}
-        />
-        {cola.elementos.length === 0 ? (
-          <ColaVacia titulo="No hay trámites pendientes." />
+      }
+      cola={lista}
+    >
+      {param(p, "filtros") === "1" ? (
+        <PanelFiltros ruta={RUTA} parametros={p} filtros={filtros} resultado={`${cola.total} ${cola.total === 1 ? "trámite" : "trámites"} con estos filtros`} />
+      ) : !d ? (
+        !cerradas && r.pendientes === 0 ? (
+          <DetalleVacio titulo="Nada pendiente" texto="Las rifas Verificadas por Clover no pasan por aquí." />
         ) : (
-          <div className="cl-tabla-envoltura">
-            <table className="cl-tabla px-tabla">
-              <caption className="cl-oculto">Trámites ante el operador, del más urgente al menos urgente</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Rifa</th>
-                  <th scope="col">Estado y modo</th>
-                  <th scope="col" className="cl-tabla__num">
-                    Vence
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {cola.elementos.map((f) => (
-                  <tr key={f.id} className="px-fila-tabla" aria-selected={f.id === id}>
-                    <td>
-                      <Link className="px-fila-enlace" href={urlCon(RUTA, p, { id: f.id, accion: undefined })} scroll={false}>
-                        <span className="cl-tabla__principal px-una-linea" style={{ maxWidth: 320 }}>
-                          {f.nombre}
-                        </span>
-                      </Link>
-                      <span className="cl-tabla__sub px-una-linea" style={{ maxWidth: 320 }}>
-                        <span className="cl-mono">{f.id}</span> · {f.rifador}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="px-etiquetas">
-                        <EtiquetaEstado estado={f.estado} />
-                        <Etiq texto={NOMBRE_MODO[f.modo]} />
-                      </span>
-                      <span className="cl-tabla__sub">
-                        <ConMono texto={textoPaso(f)} />
-                      </span>
-                    </td>
-                    <td className="cl-tabla__num">
-                      {f.paso === "esperando" ? <span className="cl-dato">{fecha(f.vence)}</span> : <Vence vence={f.vence} ahora={ahora} />}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <PieCola mostrados={cola.elementos.length} total={cola.total} pagina={cola.pagina} porPagina={cola.porPagina} ruta={RUTA} parametros={p} />
-      </section>
-
-      {d ? (
-        <aside className="cl-detalle" aria-label={`Detalle de la ${d.id}`}>
-          <div className="cl-detalle__cabeza">
-            <div className="px-etiquetas">
-              <EtiquetaEstado estado={d.estado} />
-              <Etiq texto={`Modo ${NOMBRE_MODO[d.modo]}`} />
-            </div>
-            <h2 className="cl-h3">{d.nombre}</h2>
-            <p className="px-meta">
-              {d.id} · {d.rifador}
-              {d.radicado && !d.radicadoDatos?.simulado ? ` · ${d.radicado}` : ""}
-              <br />
-              {d.radicadoDatos?.simulado && d.paso === "respuesta_por_simular" ? `${d.radicadoDatos.numero} · simulado` : <Plazo f={d} ahora={ahora} />}
-            </p>
-            <p className="px-linea-modo">
-              <Icono nombre="info" />
-              <span>{LINEA_MODO[d.modo]}</span>
-            </p>
-          </div>
-          <div className="cl-detalle__cuerpo">
-            {d.respuesta && d.paso.endsWith("_por_registrar") && (
-              <div className="cl-aviso cl-aviso--alerta" role="note">
-                <Icono nombre="autorizacion" />
-                <p>
-                  El operador respondió el <span className="cl-mono">{fecha(d.respuesta.cuando)}</span> a las{" "}
-                  <span className="cl-mono">{hora(d.respuesta.cuando)}</span>:{" "}
-                  <b>{d.respuesta.tipo === "autorizada" ? "Autorizada" : d.respuesta.tipo === "negada" ? "Negada" : "Con observaciones"}</b>.{" "}
-                  {d.respuesta.tipo === "autorizada"
-                    ? "Registra el número para que el rifador pueda publicar la rifa."
-                    : d.respuesta.tipo === "negada"
-                      ? "Registra la negación con su motivo."
-                      : "Registra la observación para devolverle la rifa al rifador."}
-                  {d.respuesta.simulada ? " (respuesta simulada)" : ""}
-                </p>
-              </div>
-            )}
-            {d.paso === "por_radicar" && (
-              <div className="cl-aviso cl-aviso--alerta" role="note">
-                <Icono nombre="reloj" />
-                <p>
-                  Aprobada el <span className="cl-mono">{fecha(d.aprobacion.cuando)}</span> a las <span className="cl-mono">{hora(d.aprobacion.cuando)}</span> por{" "}
-                  {NOMBRE_PERSONA[d.aprobacion.quien]}. Radícala antes de {esHoy(d.vence, ahora) ? "hoy" : `el ${fecha(d.vence)}`} a las{" "}
-                  <span className="cl-mono">{hora(d.vence)}</span>.
-                </p>
-              </div>
-            )}
-            {d.paso === "esperando" && d.diasHabiles && d.diasHabiles.total - d.diasHabiles.transcurridos <= 3 && (
-              <div className="cl-aviso cl-aviso--alerta" role="note">
-                <Icono nombre="reloj" />
-                <p>
-                  Faltan <span className="cl-mono">{d.diasHabiles.total - d.diasHabiles.transcurridos}</span> días hábiles. Escríbele a la autoridad desde la ventanilla
-                  para pedir el estado.
-                </p>
-              </div>
-            )}
-            {d.sugerencia && <Sugerencia sugerencia={d.sugerencia} pie="Decide una persona. Esta sugerencia no cambia el estado." />}
-
-            {ofrece("simular_respuesta") && (
-              <section className="px-bloque" aria-labelledby="a5-simular">
-                <h3 className="cl-cuerpo-fuerte" id="a5-simular">
-                  Simular la respuesta del operador
-                </h3>
-                <SimularRespuesta formId={`${formId}-simular`} accion={simularRespuesta} id={d.id} volver={volver} />
-              </section>
-            )}
-            {ofrece("registrar_respuesta") && d.paso !== "esperando" && d.paso !== "respuesta_por_simular" && (
-              <section className="px-bloque" aria-labelledby="a5-registrar">
-                <h3 className="cl-cuerpo-fuerte" id="a5-registrar">
-                  Registrar la respuesta
-                </h3>
-                <RegistrarRespuesta
-                  formId={formId}
-                  accion={registrarRespuesta}
-                  id={d.id}
-                  volver={volver}
-                  rifador={d.rifador}
-                  {...(d.respuesta ? { respuesta: d.respuesta } : {})}
-                  {...(derechos ? { derechos: pesos(derechos) } : {})}
-                />
-              </section>
-            )}
-
+          <DetalleVacio titulo="Elige un trámite" texto="Aquí ves la respuesta de la autoridad y la devolución de los derechos." />
+        )
+      ) : (
+        <EleccionRespuesta key={d.id} {...(d.respuesta ? { inicial: d.respuesta.tipo } : {})}>
+          <Detalle
+            estado={<Etiquetas d={d} ahora={ahora} />}
+            inicio={<MiniPremio nombre={d.nombre} lado={64} />}
+            titulo={d.nombre}
+            referencia={[d.id, d.rifador, d.radicado, d.radicadoDatos?.simulado && "simulado"].filter(Boolean).join(" · ")}
+            {...(venceDe(d, ahora) ? { vence: venceDe(d, ahora) } : {})}
+            acciones={barra}
+          >
             {d.paso === "por_radicar" ? (
               <>
-                <section className="px-bloque" aria-labelledby="a5-paquete">
-                  <div className="px-bloque__titulo">
-                    <h3 className="cl-cuerpo-fuerte" id="a5-paquete">
-                      Paquete para radicar
-                    </h3>
-                    <span className="cl-dato">
-                      {d.documentos.filter((x) => x.listo).length} de {d.documentos.length} listos
-                    </span>
-                  </div>
-                  <Documentos docs={d.documentos} derechos={parametros.derechos_explotacion_pb?.texto ?? "14 %"} />
-                </section>
-                <section className="px-bloque" aria-labelledby="a5-datos">
-                  <h3 className="cl-cuerpo-fuerte" id="a5-datos">
-                    Datos del trámite
-                  </h3>
-                  <dl className="cl-datos">
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <dt>Radicar ante</dt>
-                      <dd>
-                        {d.radicarAnte === "operador_aliado" ? (
-                          <>
-                            Operador aliado · convenio <span className="cl-mono">{d.convenio}</span>
-                          </>
-                        ) : d.radicarAnte === "autoridad" ? (
-                          "La autoridad (radicado propio)"
-                        ) : (
-                          "Nadie: entorno de ensayo (simulado)"
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Boletos y precio</dt>
-                      <dd className="cl-dato">
-                        {numero(d.rifa.boletos)} × {pesos(d.rifa.precio)} = {pesos(d.rifa.total)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Premio</dt>
-                      <dd className="cl-dato">
-                        {pesos(d.rifa.premio)} ({porcentaje(d.rifa.porcentaje, 1)})
-                      </dd>
-                    </div>
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <dt>Lotería y sorteo</dt>
-                      <dd>
-                        {NOMBRE_LOTERIA[d.rifa.loteria]} · <span className="cl-mono">{fechaHora(d.rifa.sorteo)}</span>
-                      </dd>
-                    </div>
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <dt>Plazo de respuesta</dt>
-                      <dd>
-                        <span className="cl-mono">15</span> días hábiles desde el radicado
-                      </dd>
-                    </div>
-                    {d.plazoMinimo && <FilaPlazoMinimo plazo={d.plazoMinimo} />}
-                    {d.venta && <FilasVenta venta={d.venta} parametros={parametros} />}
-                  </dl>
-                </section>
-                {ofrece("radicar") && !ofrece("radicar")?.bloqueo && (
-                  <Radicar
-                    formId={formId}
-                    accion={radicar}
-                    id={d.id}
-                    volver={volver}
-                    propio={d.modo === "propio"}
-                    confirmar={{
-                      titulo: `¿Radicar el trámite de la ${d.id}?`,
-                      texto:
-                        d.modo === "simulado"
-                          ? `Es un ensayo: no se envía nada. Te damos un radicado simulado y eliges la respuesta.`
-                          : `Enviamos los ${d.documentos.length} documentos al operador aliado por la conexión del convenio. El radicado llega en unos minutos y desde ahí cuentan 15 días hábiles para la respuesta.`,
-                    }}
+                <SeccionDetalle
+                  titulo="Paquete para radicar"
+                  accion={
+                    <Etiq
+                      texto={`${listos} de ${d.documentos.length} listos`}
+                      {...(listos === d.documentos.length ? { tono: "exito" as const, icono: "check" as const } : { tono: "neutra" as const })}
+                    />
+                  }
+                >
+                  {enviados}
+                </SeccionDetalle>
+                <SeccionDetalle titulo="Datos del trámite">
+                  <Datos
+                    filas={[
+                      { etiqueta: "Por medio de", ...medio(d.radicarAnte, d.convenio) },
+                      { etiqueta: "Plazo de respuesta", valor: `${DIAS_DE_RESPUESTA} días hábiles`, nota: "Desde el radicado" },
+                      { etiqueta: "Aprobada", valor: fechaHora(d.aprobacion.cuando), nota: NOMBRE_PERSONA[d.aprobacion.quien] },
+                      ...filasRifa(d),
+                    ]}
                   />
-                )}
+                </SeccionDetalle>
+                <SeccionVenta d={d} regla={regla} />
               </>
             ) : (
               <>
-                {d.radicadoDatos && (
-                  <section className="px-bloque" aria-labelledby="a5-radicado">
-                    <h3 className="cl-cuerpo-fuerte" id="a5-radicado">
-                      Radicado
-                    </h3>
-                    <dl className="cl-datos">
-                      <div style={d.radicadoDatos.simulado ? { gridColumn: "1 / -1" } : undefined}>
-                        <dt>Radicado</dt>
-                        <dd className={d.radicadoDatos.simulado ? "cl-fila" : "cl-dato"}>
-                          {d.radicadoDatos.simulado ? (
-                            <>
-                              <span className="cl-dato">{d.radicadoDatos.numero}</span>
-                              <Etiq texto="Simulado" />
-                            </>
-                          ) : (
-                            d.radicadoDatos.numero
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Fecha</dt>
-                        <dd className="cl-dato">{fechaHora(d.radicadoDatos.fecha)}</dd>
-                      </div>
-                      <div>
-                        <dt>Radicó</dt>
-                        <dd>{NOMBRE_PERSONA[d.radicadoDatos.quien]}</dd>
-                      </div>
-                      <div>
-                        <dt>Ante</dt>
-                        <dd>
-                          {d.radicadoDatos.ante === "operador_aliado" ? (
-                            <>
-                              Operador aliado · convenio <span className="cl-mono">{d.radicadoDatos.convenio}</span>
-                            </>
-                          ) : d.radicadoDatos.ante === "autoridad" ? (
-                            "La autoridad"
-                          ) : (
-                            "Nadie (ensayo)"
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Plazo de respuesta</dt>
-                        <dd>
-                          <span className="cl-mono">15</span> días hábiles · vence <span className="cl-mono">{fecha(d.radicadoDatos.venceRespuesta)}</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Lotería y sorteo</dt>
-                        <dd>
-                          {NOMBRE_LOTERIA[d.rifa.loteria]} · <span className="cl-mono">{fechaHora(d.rifa.sorteo)}</span>
-                        </dd>
-                      </div>
-                      {d.radicadoDatos.simulado && (
-                        <div style={{ gridColumn: "1 / -1" }}>
-                          <dt>Número de autorización simulado</dt>
-                          <dd className="cl-dato">Res. 0000 de 2026 · simulada</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt>Boletos y precio</dt>
-                        <dd className="cl-dato">
-                          {numero(d.rifa.boletos)} × {pesos(d.rifa.precio)} = {pesos(d.rifa.total)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Premio</dt>
-                        <dd className="cl-dato">
-                          {pesos(d.rifa.premio)} ({porcentaje(d.rifa.porcentaje, 1)})
-                        </dd>
-                      </div>
-                    </dl>
-                  </section>
+                {espera(d.paso) && <DiasSinRespuesta d={d} ahora={ahora} />}
+                {porRegistrar(d.paso) && <NotaRespuesta d={d} ahora={ahora} />}
+                {d.sugerencia && (
+                  <SeccionDetalle>
+                    <Sugerencia sugerencia={d.sugerencia} />
+                  </SeccionDetalle>
                 )}
-                {(d.venta || d.plazoMinimo) && (
-                  <section className="px-bloque" aria-labelledby="a5-venta">
-                    <h3 className="cl-cuerpo-fuerte" id="a5-venta">
-                      Venta y plazos
-                    </h3>
-                    <dl className="cl-datos">
-                      {d.plazoMinimo && <FilaPlazoMinimo plazo={d.plazoMinimo} />}
-                      {d.venta && <FilasVenta venta={d.venta} parametros={parametros} />}
-                    </dl>
-                  </section>
+                {ofrece("simular_respuesta") && (
+                  <SeccionDetalle titulo="Simular la respuesta">
+                    <SimularRespuesta formId={`${FORMA}-simular`} accion={simularRespuesta} id={d.id} volver={volver} />
+                  </SeccionDetalle>
                 )}
-                <section className="px-bloque" aria-labelledby="a5-tramite">
-                  <h3 className="cl-cuerpo-fuerte" id="a5-tramite">
-                    Trámite
-                  </h3>
-                  <Pasos pasos={d.pasos} etiqueta="Pasos del trámite" />
-                </section>
-                <section className="px-bloque" aria-labelledby="a5-docs">
-                  <h3 className="cl-cuerpo-fuerte" id="a5-docs">
-                    Documentos enviados
-                  </h3>
-                  <Documentos docs={d.documentos} derechos={parametros.derechos_explotacion_pb?.texto ?? "14 %"} />
-                </section>
+                {ofrece("registrar_respuesta") && porRegistrar(d.paso) && (
+                  <SeccionDetalle titulo="Registrar la respuesta">
+                    <RegistrarRespuesta
+                      formId={FORMA}
+                      accion={registrarRespuesta}
+                      id={d.id}
+                      volver={volver}
+                      rifador={d.rifador}
+                      {...(d.respuesta ? { respuesta: d.respuesta } : {})}
+                      {...derechos}
+                      hrefDocumento={hrefDocumento("respuesta")}
+                    />
+                  </SeccionDetalle>
+                )}
+                <SeccionCierre d={d} />
+                {d.registro ? (
+                  <>
+                    <SeccionTramite d={d} />
+                    <SeccionDetalle>
+                      <Pliegue className="pn-secciones" icono="documento" titulo="Lo que se radicó" detalle="Radicado, venta y documentos">
+                        <SeccionRadicado d={d} />
+                        <SeccionVenta d={d} regla={regla} />
+                        <SeccionDetalle titulo="Documentos enviados">{enviados}</SeccionDetalle>
+                      </Pliegue>
+                    </SeccionDetalle>
+                  </>
+                ) : (
+                  <>
+                    <SeccionRadicado d={d} />
+                    <SeccionVenta d={d} regla={regla} />
+                    <SeccionTramite d={d} />
+                    <SeccionDetalle titulo="Documentos enviados">{enviados}</SeccionDetalle>
+                  </>
+                )}
               </>
             )}
-            <HistorialG1 eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
-          </div>
-          {d.acciones.length > 0 && (
-            <div className="cl-acciones">
-              <div className="px-responsable">
-                <span>
-                  {d.paso === "respuesta_por_simular" ? (
-                    "Entorno de ensayo · nada sale de aquí"
-                  ) : (
-                    <>
-                      Responsable: {d.responsable ? NOMBRE_PERSONA[d.responsable] : "sin asignar"}
-                      {d.paso !== "esperando" && (
-                        <>
-                          {" "}
-                          · <Plazo f={d} ahora={ahora} />
-                        </>
-                      )}
-                    </>
-                  )}
-                </span>
-                {ofrece("asignar") && (
-                  <Link className="cl-btn cl-btn--texto" href={urlCon(RUTA, p, { accion: "pasar" })} scroll={false}>
-                    Pasar a otra persona
-                  </Link>
-                )}
-              </div>
-              <div className="px-acciones-fila">
-                {ofrece("desistir") && !d.paso.endsWith("_por_registrar") && (
-                  <Link className="cl-btn cl-btn--texto" href={urlCon(RUTA, p, { accion: "desistir" })} scroll={false}>
-                    {d.paso === "por_radicar" ? "Más opciones" : "Desistir"}
-                  </Link>
-                )}
-                {ofrece("ver_radicado") && d.paso !== "respuesta_por_simular" && (
-                  <a className="cl-btn cl-btn--texto" href="#a5-radicado">
-                    Ver el radicado
-                  </a>
-                )}
-                {d.paso === "por_radicar" &&
-                  (ofrece("radicar")?.bloqueo ? (
-                    <Bloqueado texto="Radicar" id="a5-radicar" />
-                  ) : (
-                    <button type="submit" form={formId} className="cl-btn">
-                      {d.modo === "propio" ? "Registrar el radicado" : "Radicar"}
-                    </button>
-                  ))}
-                {ofrece("simular_respuesta") && (
-                  <button type="submit" form={`${formId}-simular`} className="cl-btn">
-                    Simular respuesta
-                  </button>
-                )}
-                {ofrece("registrar_respuesta") && d.paso !== "esperando" && d.paso !== "respuesta_por_simular" && (
-                  <button type="submit" form={formId} className="cl-btn">
-                    Registrar la respuesta
-                  </button>
-                )}
-                {d.paso === "esperando" && ofrece("registrar_respuesta") && (
-                  <Link className="cl-btn" href={urlCon(RUTA, p, { accion: "registrar" })} scroll={false}>
-                    Registrar respuesta
-                  </Link>
-                )}
-              </div>
-              {bloqueoRadicar && <RazonBloqueo bloqueo={bloqueoRadicar} id="a5-radicar" />}
-              {d.paso === "por_radicar" && !ofrece("radicar")?.bloqueo && d.modo === "aliado" && (
-                <p className="px-razon">
-                  <Icono nombre="enviar" tam={16} />
-                  <span>Enviamos los {d.documentos.length} documentos al operador aliado por la conexión del convenio. El radicado llega en unos minutos.</span>
-                </p>
-              )}
-            </div>
-          )}
-        </aside>
-      ) : (
-        <aside className="cl-detalle" aria-label="Detalle">
-          <div className="cl-detalle__cuerpo">
-            <p className="cl-cuerpo cl-texto-2">Elige un trámite de la cola para ver su detalle.</p>
-          </div>
-        </aside>
+            {territorio && (
+              <SeccionDetalle
+                titulo="Dónde se puede vender"
+                {...(territorio.puede
+                  ? {
+                      accion: (
+                        <BotonEnlace compacto href={con("territorio")} scroll={false}>
+                          Registrar el territorio
+                        </BotonEnlace>
+                      ),
+                    }
+                  : {})}
+              >
+                <Datos
+                  filas={[
+                    { etiqueta: "Territorio", valor: territorio.lugar },
+                    ...(territorio.fuente ? [{ etiqueta: "De dónde sale", valor: territorio.fuente }] : []),
+                  ]}
+                />
+                {territorio.congelado && <p className="pn-tenue">La rifa ya se publicó: el territorio no cambia.</p>}
+              </SeccionDetalle>
+            )}
+            <DocumentosServidor rifa={d.id} documentos={paraBajar} />
+            <Historial eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
+          </Detalle>
+        </EleccionRespuesta>
       )}
 
+      <DialogoModo abierto={accion === "modo"} hrefCerrar={volver} ensayo={ensayo} />
+      {d && territorio?.puede && departamentos && (
+        <DialogoServidor
+          titulo="Registrar el territorio"
+          detalle="Cópialo de la resolución. Fuera de ese lugar nadie puede comprar."
+          abierto
+          hrefCerrar={volver}
+          accion={registrarTerritorio}
+          ocultos={{ id: d.id }}
+          textoBoton="Registrar"
+          campos={[{ nombre: "fuente", tipo: "texto", etiqueta: "De dónde sale", ayuda: "Por ejemplo, el número y la fecha de la resolución.", maximo: 300 }]}
+        >
+          <CamposTerritorio
+            alcance={territorio.alcance}
+            lugares={territorio.codigos.map((codigo, i) => ({ codigo, nombre: territorio.lugares[i] ?? codigo }))}
+            departamentos={departamentos.ok ? departamentos.valor : []}
+          />
+        </DialogoServidor>
+      )}
       {d && (
         <>
+          {documento && (
+            <DialogoArchivo
+              abierto
+              hrefCerrar={volver}
+              archivo={{ nombre: documentoPanel(documento, derechosPct, hrefDocumento).nombre }}
+              detalle={[documentoPanel(documento, derechosPct, hrefDocumento).detalle, `${d.id} ${d.nombre}`].filter(Boolean).join(" · ")}
+            />
+          )}
+          {doc === "respuesta" && resolucion && <DialogoArchivo abierto hrefCerrar={volver} archivo={resolucion} detalle={`${resolucion.peso} · respuesta a ${d.radicado ?? d.id}`} />}
+          {doc === "radicado" && d.radicadoDatos && (
+            <DialogoArchivo
+              abierto
+              hrefCerrar={volver}
+              archivo={{ nombre: comprobante?.nombre ?? d.radicadoDatos.numero }}
+              detalle={
+                comprobante
+                  ? `${comprobante.peso} · lo subió ${NOMBRE_PERSONA[d.radicadoDatos.quien]}`
+                  : d.radicadoDatos.simulado
+                    ? "Radicado simulado"
+                    : `Lo devolvió el operador aliado${d.radicadoDatos.recibido ? ` ${cuandoLlego(d.radicadoDatos.recibido, ahora)}` : ""}`
+              }
+            >
+              {!comprobante && (
+                <Datos
+                  columnas={2}
+                  filas={[
+                    { etiqueta: "Radicado", valor: d.radicadoDatos.numero },
+                    { etiqueta: "Fecha", valor: fechaHora(d.radicadoDatos.fecha) },
+                    { etiqueta: "Radicó", valor: NOMBRE_PERSONA[d.radicadoDatos.quien] },
+                    { etiqueta: "Por medio de", ...medio(d.radicadoDatos.ante, d.radicadoDatos.convenio) },
+                  ]}
+                />
+              )}
+            </DialogoArchivo>
+          )}
+          <DialogoAccion
+            key={`radicar-${d.id}`}
+            titulo={d.modo === "propio" ? "Registra el radicado" : `¿Radicar el trámite de la ${d.id}?`}
+            detalle={
+              d.modo === "propio"
+                ? `Radica primero en la ventanilla y escribe aquí el número que te dieron. Desde esa fecha cuentan ${DIAS_DE_RESPUESTA} días hábiles para la respuesta.`
+                : d.modo === "simulado"
+                  ? "Es una simulación: no se envía nada. Te damos un radicado simulado y eliges la respuesta."
+                  : `Enviamos los ${d.documentos.length} documentos al operador aliado. El radicado llega en unos minutos y desde ahí cuentan ${DIAS_DE_RESPUESTA} días hábiles.`
+            }
+            abierto={accion === "radicar" && !!ofrece("radicar") && !bloqueo}
+            hrefCerrar={volver}
+            accion={radicar}
+            ocultos={{ id: d.id }}
+            textoBoton={d.modo === "propio" ? "Guardar el radicado" : "Radicar"}
+            tono="aprobar"
+          >
+            {d.modo === "propio" ? (
+              <CamposRadicado ahora={ahora} />
+            ) : (
+              <Datos
+                columnas={2}
+                filas={[
+                  { etiqueta: "Juega con", valor: NOMBRE_LOTERIA[d.rifa.loteria] },
+                  { etiqueta: "Por medio de", ...medio(d.radicarAnte, d.convenio) },
+                ]}
+              />
+            )}
+          </DialogoAccion>
+          <DialogoRegistrar
+            key={`registrar-${d.id}`}
+            abierto={accion === "registrar" && d.paso === "esperando" && !!ofrece("registrar_respuesta")}
+            hrefCerrar={volver}
+            accion={registrarRespuesta}
+            id={d.id}
+            rifador={d.rifador}
+            {...derechos}
+          />
           <DialogoAccion
             titulo="¿Desistir de este trámite?"
+            detalle="El trámite se cierra y la rifa vuelve al rifador. No se puede vender mientras no se radique de nuevo."
             abierto={accion === "desistir" && !!ofrece("desistir")}
             hrefCerrar={volver}
             accion={desistirTramite}
             ocultos={{ id: d.id }}
             textoBoton="Desistir"
-            motivo={{ opciones: MOTIVOS_DESISTIR, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Explícalo (obligatorio)" }}
-          >
-            <p className="cl-cuerpo cl-texto-2">El trámite se cierra y la rifa vuelve al rifador. No se puede vender mientras no se radique de nuevo.</p>
-          </DialogoAccion>
-          {d.paso === "esperando" && (
-            <DialogoRegistrarEsperando abierto={accion === "registrar"} volver={volver} d={d} derechos={derechos} />
-          )}
+            tono="rechazar"
+            motivo={{ opciones: MOTIVOS_DESISTIR }}
+          />
           <DialogoPasar
             abierto={accion === "pasar"}
             hrefCerrar={volver}
             pantalla="A5"
             id={d.id}
             que="este trámite"
-            personas={tramitan}
+            personas={pasar?.personas ?? tramitan}
+            {...(pasar ? { motivos: pasar.motivos } : {})}
             {...(d.responsable ? { actual: d.responsable } : {})}
           />
         </>
       )}
-    </div>
-  );
-}
-
-/** «Registrar respuesta» mientras espera (por si la respuesta llegó por otro medio). */
-function DialogoRegistrarEsperando({ abierto, volver, d, derechos }: { abierto: boolean; volver: string; d: DetalleTramite; derechos: number | undefined }) {
-  return (
-    <DialogoAccion titulo="Registrar la respuesta del operador" abierto={abierto} hrefCerrar={volver} accion={registrarRespuesta} ocultos={{ id: d.id }} textoBoton="Registrar" ancho>
-      <p className="cl-cuerpo cl-texto-2">Úsalo si la respuesta llegó por otro medio (ventanilla o correo de la autoridad).</p>
-      <RespuestaCampos derechos={derechos} />
-    </DialogoAccion>
-  );
-}
-
-function RespuestaCampos({ derechos }: { derechos: number | undefined }) {
-  return (
-    <>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="a5-tipo">
-          Respuesta del operador
-        </label>
-        <span className="cl-entrada">
-          <select id="a5-tipo" name="tipo" defaultValue="autorizada">
-            <option value="autorizada">Autorizada</option>
-          </select>
-        </span>
-      </div>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="a5-numero-e">
-          Número de autorización
-        </label>
-        <span className="cl-entrada cl-entrada--mono">
-          <input id="a5-numero-e" name="numero" required />
-        </span>
-      </div>
-      <div className="px-campos-2">
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor="a5-fecha-e">
-            Fecha de la resolución
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id="a5-fecha-e" name="fecha_resolucion" type="date" required />
-          </span>
-        </div>
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor="a5-vigente-e">
-            Vigente hasta
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id="a5-vigente-e" name="vigente_hasta" type="date" required />
-          </span>
-        </div>
-      </div>
-      {derechos ? <p className="cl-pie cl-texto-2">Si la respuesta es una negación, regístrala desde el detalle cuando llegue el documento: se devuelven {pesos(derechos)} de derechos.</p> : null}
-    </>
+    </Pagina>
   );
 }

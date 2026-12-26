@@ -19,11 +19,11 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import servicio as boletos_servicio
 from app.modulos.boletos.modelos import Boleto
+from app.modulos.boletos.numeros import PREFIJO_ENSAYO, codigo_publico
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.transparencia import comun, pdf, sellado
 from app.modulos.transparencia.modelos import Huella, Lote, OrigenHuella, ReporteArchivo
 
-PREFIJO_ENSAYO = "ENSAYO-"
 CAMPOS_TEXTO = {
     "numero": "Número",
     "titular": "Titular",
@@ -63,7 +63,7 @@ def _huella_ahora(db: Session, boleto: Boleto, h: Huella) -> tuple[str, dict[str
         return str(getattr(boleto, "hash_boleto", "") or "").lower(), None
     rifa = db.get(Rifa, boleto.rifa_id)
     assert rifa is not None
-    contenido = sellado.contenido_sustituto(db, boleto, rifa)
+    contenido = sellado.contenido_sustituto(db, boleto, rifa, h.version)
     return comun.huella_de(contenido), contenido
 
 
@@ -107,7 +107,7 @@ def _respuesta(
         "resultado": resultado,
         "titulo": titulo,
         "comprobado_con": comprobado_con,
-        "codigo": boleto.codigo_verificacion,
+        "codigo": codigo_publico(boleto.codigo_verificacion),
         "consultado_en": comun.iso(ahora),
         "consultado_texto": comun.fecha_hora(ahora),
         "huellas": {
@@ -173,11 +173,16 @@ def verificar_pdf(db: Session, datos: bytes, nombre: str | None) -> dict[str, An
     hash_archivo = hashlib.sha256(datos).hexdigest()
     diferencias = _diferencias(h.contenido, leido["contenido"])
     visible_sellado = sellado._visible(db, boleto, rifa)
-    for d in _diferencias(visible_sellado, leido["visible"]):
+    visible = dict(leido["visible"])
+    if visible.get("codigo"):  # los PDF viejos traen el código con la marca interna
+        visible["codigo"] = codigo_publico(str(visible["codigo"]))
+    for d in _diferencias(visible_sellado, visible):
         if d["clave"] not in {x["clave"] for x in diferencias}:
             diferencias.append(d)
-    if huella_archivo == h.huella and not diferencias and h.hash_pdf and hash_archivo != h.hash_pdf:
-        diferencias.append({"dato": "Archivo", "clave": "archivo", "en_archivo": hash_archivo, "sellado": h.hash_pdf})
+    if huella_archivo == h.huella and not diferencias and not sellado.es_pdf_emitido(h, hash_archivo):
+        diferencias.append(
+            {"dato": "Archivo", "clave": "archivo", "en_archivo": hash_archivo, "sellado": h.hash_pdf or "sin emitir"}
+        )
     extra = {
         "archivo": {
             "nombre": nombre,
@@ -242,7 +247,7 @@ def datos_publicos(db: Session, codigo: str) -> tuple[bytes, str]:
     boleto = boleto_por_codigo(db, codigo)
     boletos_servicio.verificar(db, boleto.codigo_verificacion)
     h = huella_de_boleto(db, boleto)
-    return comun.canonico(h.contenido), f"boleto-{boleto.codigo_verificacion}.json"
+    return comun.canonico(h.contenido), f"boleto-{codigo_publico(boleto.codigo_verificacion)}.json"
 
 
 def ots_publico(db: Session, codigo: str) -> tuple[bytes, str]:
@@ -253,10 +258,10 @@ def ots_publico(db: Session, codigo: str) -> tuple[bytes, str]:
     if ots is None:
         raise ErrorClover(
             "OTS_NO_DISPONIBLE",
-            "La prueba .ots existe cuando el lote se sella con OpenTimestamps. En ensayo el sello es simulado.",
+            "Este boleto no tiene prueba .ots: solo existe cuando el lote se sella con OpenTimestamps.",
             404,
         )
-    return ots, f"boleto-{boleto.codigo_verificacion}.json.ots"
+    return ots, f"boleto-{codigo_publico(boleto.codigo_verificacion)}.json.ots"
 
 
 # ============================================================== §15.2.11 y comprobación (autoridad)
@@ -276,7 +281,7 @@ def fila_15_2_11(db: Session, h: Huella) -> dict[str, Any]:
         "ruta_pdf": f"/boletos/{h.boleto_id}/comprobante.pdf" if h.boleto_id else None,
         "hash_pdf": h.hash_pdf,
         "altura_block": ancla.altura_block if ancla else None,
-        "ruta_ots": f"/verificador/{h.referencia}/prueba.ots" if ancla and ancla.ots else None,
+        "ruta_ots": f"/verificador/{codigo_publico(h.referencia)}/prueba.ots" if ancla and ancla.ots else None,
         "hash_ots": ancla.hash_ots if ancla else None,
         "firma": firma,
         "created_at": comun.iso(h.calculada_en),
@@ -297,7 +302,7 @@ def comprobar_boleto(db: Session, codigo: str) -> dict[str, Any]:
     rifa = db.get(Rifa, boleto.rifa_id)
     return {
         "boleto": {
-            "codigo": boleto.codigo_verificacion,
+            "codigo": codigo_publico(boleto.codigo_verificacion),
             "numero": boleto.numero,
             "titular": boleto.titular_nombre_publico,
             "rifa": rifa.nombre_premio if rifa else None,

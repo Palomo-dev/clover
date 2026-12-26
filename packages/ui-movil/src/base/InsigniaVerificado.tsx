@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { color } from "@clover/tokens";
 import {
   coloresInsignia,
   dibujoInsignia,
@@ -12,6 +13,8 @@ export interface InsigniaVerificadoProps {
   tamano?: TamanoInsignia;
   /** Nombre accesible cuando va sola. Por defecto «Rifador verificado». */
   etiqueta?: string;
+  /** «pino» sobre un fondo Menta, donde el Trébol no resalta. Por defecto «trebol». */
+  tono?: "trebol" | "pino";
   /** Decorativa cuando al lado ya dice «Rifador verificado». */
   decorativo?: boolean;
   testID?: string;
@@ -26,6 +29,7 @@ export function InsigniaVerificado({
   tamano = 16,
   etiqueta = ETIQUETA_INSIGNIA,
   decorativo = false,
+  tono = "trebol",
   testID,
 }: InsigniaVerificadoProps) {
   const d = dibujoInsignia(tamano);
@@ -40,11 +44,11 @@ export function InsigniaVerificado({
         : { accessible: true, accessibilityRole: "image", accessibilityLabel: etiqueta };
   return (
     <Svg width={tamano} height={tamano} viewBox={d.viewBox} testID={testID} {...accesibilidad}>
-      <Path fill={coloresInsignia.silueta} d={d.silueta} />
+      <Path fill={tono === "pino" ? color.sobreEnergia : coloresInsignia.silueta} d={d.silueta} />
       <Path
         d={d.chulo}
         fill="none"
-        stroke={coloresInsignia.chulo}
+        stroke={tono === "pino" ? color.energia : coloresInsignia.chulo}
         strokeWidth={d.grosorChulo}
         strokeLinecap="round"
         strokeLinejoin="round"

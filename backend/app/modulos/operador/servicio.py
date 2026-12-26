@@ -3,6 +3,9 @@
     modo_actual() -> str                                   # el modo del entorno (para rifas nuevas)
     tramitar(db, modo, tipo, datos, rifa_id=None, rifador_id=None, actor=None) -> (TramiteOperador, RespuestaOperador)
 
+    tramitar_si_hay(...) -> RespuestaOperador | None
+        # igual a tramitar, pero en modo «sin_operador» no hace nada y devuelve None (rifas «Verificadas por Clover»)
+
 Segunda ronda (A5):
     registrar_envio(db, modo, tipo, datos, radicado, rifa_id, rifador_id, actor) -> TramiteOperador
         # trámite hecho a mano (radicación propia escrita por quien radicó): queda «enviado», sin respuesta
@@ -19,23 +22,60 @@ deja en la bitácora. No hace commit. Si el adaptador falla, registra el trámit
 transacción aparte y vuelve a lanzar el error.
 """
 
+import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.config import obtener_settings
+from app.core.config import ModoOperador, obtener_settings
 from app.core.db import nueva_sesion
 from app.core.errores import ErrorClover
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.operador.adaptadores import RespuestaOperador, operador_para
 from app.modulos.operador.modelos import EstadoTramite, TramiteOperador
 
+registro = logging.getLogger("clover.operador")
+
 
 def modo_actual() -> str:
     return obtener_settings().modo_operador.value
+
+
+def _anotar_fallo(
+    modo: str,
+    tipo: str,
+    datos: dict[str, Any],
+    rifa_id: uuid.UUID | None,
+    rifador_id: uuid.UUID | None,
+    error: ErrorClover,
+) -> None:
+    """Guarda el intento fallido en otra transacción, para que quede aunque la principal se devuelva.
+
+    Si quien llama tiene bloqueada la rifa, la llave foránea esperaría a esa misma petición y el servidor quedaría
+    colgado: por eso espera como mucho dos segundos. Perder la anotación es menos grave que no responder."""
+    try:
+        with nueva_sesion() as aparte:
+            aparte.execute(text("SET LOCAL lock_timeout = '2s'"))
+            aparte.add(
+                TramiteOperador(
+                    modo=modo,
+                    tipo=tipo,
+                    rifa_id=rifa_id,
+                    rifador_id=rifador_id,
+                    estado=EstadoTramite.FALLIDO,
+                    solicitud=datos,
+                    respuesta={"codigo": error.codigo},
+                    mensaje=error.mensaje,
+                    respondido_en=reloj.ahora(),
+                )
+            )
+            aparte.commit()
+    except OperationalError:
+        registro.warning("No se anotó el trámite fallido «%s»: la rifa estaba bloqueada.", tipo)
 
 
 def tramitar(
@@ -51,21 +91,7 @@ def tramitar(
     try:
         respuesta: RespuestaOperador = getattr(adaptador, tipo)(datos)
     except ErrorClover as e:
-        with nueva_sesion() as aparte:
-            aparte.add(
-                TramiteOperador(
-                    modo=modo,
-                    tipo=tipo,
-                    rifa_id=rifa_id,
-                    rifador_id=rifador_id,
-                    estado=EstadoTramite.FALLIDO,
-                    solicitud=datos,
-                    respuesta={"codigo": e.codigo},
-                    mensaje=e.mensaje,
-                    respondido_en=reloj.ahora(),
-                )
-            )
-            aparte.commit()
+        _anotar_fallo(modo, tipo, datos, rifa_id, rifador_id, e)
         raise
     if respuesta.pendiente:
         estado = EstadoTramite.ENVIADO
@@ -100,6 +126,20 @@ def tramitar(
         },
     )
     return tramite, respuesta
+
+
+def tramitar_si_hay(
+    db: Session,
+    modo: str,
+    tipo: str,
+    datos: dict[str, Any],
+    rifa_id: uuid.UUID | None = None,
+    rifador_id: uuid.UUID | None = None,
+    actor: Any | None = None,
+) -> RespuestaOperador | None:
+    if modo == ModoOperador.SIN_OPERADOR:
+        return None
+    return tramitar(db, modo, tipo, datos, rifa_id, rifador_id, actor)[1]
 
 
 def registrar_envio(

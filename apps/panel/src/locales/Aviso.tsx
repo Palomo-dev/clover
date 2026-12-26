@@ -1,24 +1,30 @@
 "use client";
-/** Aviso de éxito abajo a la derecha (COMUN §7). Lo deja una acción con `avisar()`. */
+/** Aviso de éxito abajo, al centro. Lo deja una acción con `avisar()`: «<marca>~<texto>». */
 import { useEffect, useState } from "react";
 import { Icono } from "./Icono";
 
 import { COOKIE_AVISO } from "./constantes";
 
 export function Aviso({ texto }: { texto: string | null }) {
-  const [visible, setVisible] = useState<string | null>(texto);
+  const [ultimo, setUltimo] = useState(texto);
+  const [visible, setVisible] = useState(texto);
+  // La acción vuelve a pintar el marco sin montarlo de nuevo: cada aviso nuevo llega como otro `texto`.
+  if (texto !== ultimo) {
+    setUltimo(texto);
+    if (texto) setVisible(texto);
+  }
   useEffect(() => {
-    if (!texto) return;
+    if (!visible) return;
     document.cookie = `${COOKIE_AVISO}=; Max-Age=0; path=/`;
     const t = window.setTimeout(() => setVisible(null), 6000);
     return () => window.clearTimeout(t);
-  }, [texto]);
+  }, [visible]);
   return (
-    <div role="status" aria-live="polite" className="px-aviso-lugar">
+    <div role="status" aria-live="polite" className="pn-aviso-lugar">
       {visible && (
-        <div className="cl-toast">
-          <Icono nombre="check-circulo" />
-          <span>{visible}</span>
+        <div className="cl-toast" key={visible}>
+          <Icono nombre="check" />
+          <span>{visible.replace(/^[a-z0-9]+~/, "")}</span>
         </div>
       )}
     </div>

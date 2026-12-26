@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { Perfil } from "./Perfil";
-import { esMono } from "../utiles-prueba";
+import { tipo } from "@clover/tokens";
+import { esMono, estilo } from "../utiles-prueba";
 
 describe("Perfil", () => {
   it("nombre como encabezado, insignia y cifras completas en mono", async () => {
@@ -16,5 +17,6 @@ describe("Perfil", () => {
     expect(screen.getByText("Rifador verificado")).toBeTruthy();
     expect(esMono(screen.getByText("3.480"))).toBe(true);
     expect(screen.getByLabelText("3.480 Seguidores")).toBeTruthy();
+    expect(estilo(screen.getByText("3.480")).fontSize).toBe(tipo.precio.tamano);
   });
 });

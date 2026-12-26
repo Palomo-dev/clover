@@ -1,17 +1,29 @@
+import { Platform } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { familiaMovil, temas, tipo } from "@clover/tokens";
 import { Texto } from "./Texto";
+import { Bloque } from "./Bloque";
 import { Negativo } from "./tema";
+import { estiloTexto } from "./tipografia";
 import { esMono, estilo } from "../utiles-prueba";
 
+afterEach(() => jest.restoreAllMocks());
+
 describe("Texto", () => {
-  it("aplica la escala y la familia por peso, sin fontWeight", async () => {
+  it("los titulares van en Plus Jakarta Sans, un peso por familia y sin fontWeight", async () => {
     await render(<Texto nivel="h2">Tus boletos</Texto>);
     const s = estilo(screen.getByText("Tus boletos"));
     expect(s.fontSize).toBe(tipo.h2.tamano);
     expect(s.lineHeight).toBe(tipo.h2.alturaLinea);
-    expect(String(s.fontFamily)).toContain(familiaMovil.sansSeminegrita);
+    expect(s.fontFamily).toBe(familiaMovil.marcaExtra);
     expect(s.fontWeight).toBeUndefined();
+  });
+
+  it("en iOS el cuerpo usa la fuente del sistema; en Android, Inter", () => {
+    expect(estiloTexto("cuerpo-fuerte")).toMatchObject({ fontWeight: "600" });
+    expect(estiloTexto("cuerpo-fuerte").fontFamily).toBeUndefined();
+    jest.replaceProperty(Platform, "OS", "android");
+    expect(estiloTexto("cuerpo-fuerte").fontFamily).toBe(familiaMovil.textoSeminegrita);
   });
 
   it("los títulos se anuncian como encabezado", async () => {
@@ -19,11 +31,11 @@ describe("Texto", () => {
     expect(screen.getByRole("header", { name: "Hola" })).toBeTruthy();
   });
 
-  it("los datos van en Geist Mono 14 y no se encogen", async () => {
+  it("los datos van en la familia de marca, con cifras tabulares, y no se encogen", async () => {
     await render(<Texto nivel="dato">$ 80.000</Texto>);
     const el = screen.getByText("$ 80.000");
     expect(esMono(el)).toBe(true);
-    expect(estilo(el).fontSize).toBe(14);
+    expect(estilo(el).fontVariant).toEqual(["tabular-nums"]);
     expect(estilo(el).flexShrink).toBe(0);
   });
 
@@ -31,17 +43,17 @@ describe("Texto", () => {
     await render(<Texto nivel="h1" mono>0427</Texto>);
     const el = screen.getByText("0427");
     expect(esMono(el)).toBe(true);
-    expect(estilo(el).fontSize).toBe(40);
+    expect(estilo(el).fontSize).toBe(tipo.h1.tamano);
   });
 
-  it("el rótulo va en mayúsculas, mono 12 y gris", async () => {
+  it("el rótulo es un metadato en Verde Pino, sin mayúsculas sostenidas", async () => {
     await render(<Texto nivel="rotulo">Boletos</Texto>);
     const s = estilo(screen.getByText("Boletos"));
-    expect(s.textTransform).toBe("uppercase");
-    expect(s.color).toBe(temas.claro.texto2);
+    expect(s.textTransform).toBeUndefined();
+    expect(s.color).toBe(temas.claro.textoSecundario);
   });
 
-  it("el verde de texto es #00804A en papel y Verde Trébol en negativo", async () => {
+  it("el texto verde es Pino sobre blanco y Menta sobre negro, nunca Verde Trébol", async () => {
     await render(
       <>
         <Texto tono="verde">Pagado</Texto>
@@ -50,7 +62,12 @@ describe("Texto", () => {
         </Negativo>
       </>,
     );
-    expect(estilo(screen.getByText("Pagado")).color).toBe("#00804A");
-    expect(estilo(screen.getByText("Ganador")).color).toBe(temas.negativo.textoVerde);
+    expect(estilo(screen.getByText("Pagado")).color).toBe("#063D27");
+    expect(estilo(screen.getByText("Ganador")).color).toBe("#B8F5D4");
+  });
+
+  it("dentro de un bloque el texto toma el color del bloque", async () => {
+    await render(<Bloque tono="pino"><Texto>Recaudo</Texto></Bloque>);
+    expect(estilo(screen.getByText("Recaudo")).color).toBe(temas.pino.texto);
   });
 });

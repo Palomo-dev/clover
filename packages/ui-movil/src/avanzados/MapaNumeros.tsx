@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
-import { color, espacio, esquina } from "@clover/tokens";
+import { color, espacio, esquina, sombra } from "@clover/tokens";
 import { Icono, useTema } from "../base";
 import { Dato, formatoNumero, mono, sans } from "./_comun";
 
@@ -137,10 +137,9 @@ export function MapaNumeros({ total, estados, etiqueta, alElegirBloque, style, t
           const caja = {
             gap: 6,
             padding: espacio[2],
-            borderWidth: 1,
-            borderColor: tema.linea,
-            ...esquina.s,
-            backgroundColor: tema.fondo,
+            ...sombra.tarjeta,
+            ...esquina.chica,
+            backgroundColor: tema.superficieElevada,
           };
           return alElegirBloque ? (
             <Pressable
@@ -149,10 +148,10 @@ export function MapaNumeros({ total, estados, etiqueta, alElegirBloque, style, t
               accessibilityRole="button"
               accessibilityLabel={nombre}
               onPress={() => alElegirBloque(desde, hasta)}
-              style={({ pressed }) => [caja, { borderColor: pressed ? tema.texto : tema.linea }]}
+              style={({ pressed }) => [caja, pressed ? { backgroundColor: tema.superficieHundida } : null]}
             >
               <View style={{ position: "absolute", top: 8, right: 6 }}>
-                <Icono nombre="adelante" tamano={16} color={tema.texto2} />
+                <Icono nombre="adelante" tamano={16} color={tema.textoTerciario} />
               </View>
               {dibujo}
             </Pressable>
@@ -167,31 +166,31 @@ export function MapaNumeros({ total, estados, etiqueta, alElegirBloque, style, t
   );
 }
 
-/** Los cuatro estados se distinguen sin color: libre con borde, reservado con borde discontinuo, vendido lleno, ganador verde con borde tinta. */
+/** Los cuatro estados se distinguen sin color: libre con borde, reservado con borde discontinuo, vendido lleno, ganador Trébol. */
 function Celdas({ d }: { d: Record<EstadoCelda, string> }) {
   const tema = useTema();
   return (
     <>
-      {d.libre ? <Path testID="mapa-libre" d={d.libre} fill={tema.fondo} stroke={color.neutro[500]} strokeWidth={0.5} /> : null}
+      {d.libre ? <Path testID="mapa-libre" d={d.libre} fill={tema.superficieElevada} stroke={tema.bordeCampo} strokeWidth={0.5} /> : null}
       {d.reservado ? (
-        <Path testID="mapa-reservado" d={d.reservado} fill={tema.superficie} stroke={tema.texto} strokeWidth={1} strokeDasharray="2 1" />
+        <Path testID="mapa-reservado" d={d.reservado} fill={tema.superficieHundida} stroke={tema.texto} strokeWidth={1} strokeDasharray="2 1" />
       ) : null}
-      {d.vendido ? <Path testID="mapa-vendido" d={d.vendido} fill={tema.texto} stroke={tema.texto} strokeWidth={1} /> : null}
-      {d.ganador ? <Path testID="mapa-ganador" d={d.ganador} fill={color.verdeTrebol} stroke={color.tinta} strokeWidth={1} /> : null}
+      {d.vendido ? <Path testID="mapa-vendido" d={d.vendido} fill={tema.textoSecundario} stroke={tema.textoSecundario} strokeWidth={1} /> : null}
+      {d.ganador ? <Path testID="mapa-ganador" d={d.ganador} fill={color.protagonista} stroke={tema.accion} strokeWidth={1} /> : null}
     </>
   );
 }
 
 function Muestra({ estado, texto, cifra }: { estado: EstadoCelda; texto: string; cifra: number }) {
   const tema = useTema();
-  const relleno = estado === "vendido" ? tema.texto : estado === "ganador" ? color.verdeTrebol : estado === "reservado" ? tema.superficie : tema.fondo;
-  const borde = estado === "libre" ? color.neutro[500] : estado === "ganador" ? color.tinta : tema.texto;
+  const relleno = estado === "vendido" ? tema.textoSecundario : estado === "ganador" ? color.protagonista : estado === "reservado" ? tema.superficieHundida : tema.superficieElevada;
+  const borde = estado === "libre" ? tema.bordeCampo : estado === "vendido" ? tema.textoSecundario : estado === "ganador" ? tema.accion : tema.texto;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Svg width={16} height={16}>
         <Rect x={0.5} y={0.5} width={15} height={15} fill={relleno} stroke={borde} strokeWidth={1} strokeDasharray={estado === "reservado" ? "3 2" : undefined} />
       </Svg>
-      <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>{texto}</Text>
+      <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>{texto}</Text>
       <Dato tamano={12}>{formatoNumero(cifra)}</Dato>
     </View>
   );

@@ -1,18 +1,37 @@
 'use client';
 
 /**
- * C29 · Reportar. Diálogo de 588 (Dialogo de @/locales) que se abre con `?reportar=<objeto>:<id>`
+ * C29 · Reportar. Diálogo de 680 que se abre con `?reportar=<objeto>:<id>`
  * desde cualquier pantalla del flujo 3. Al cerrar se quita el parámetro y el foco vuelve al control
  * que lo abrió. Variante «respuesta» para el asistente (C30).
  */
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { fechaHora, trozos, type ObjetoReporte } from '@clover/datos-compradores';
+import { fechaHora, type ObjetoReporte } from '@clover/datos-compradores';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo, Icono } from '@/locales';
-import { avisar, Confirmar, useEstable } from './comunes';
+import { AreaTexto, Campo, Casilla } from '@clover/ui-web';
+import { Esqueleto, Icono } from '@/locales';
+import { avisar, Confirmar, conPunto, miembrosDe, Modal, useEstable } from './comunes';
+import { TextoChat } from './chat';
 
 export type ObjetoReportable = ObjetoReporte | 'respuesta' | 'rifa';
+
+const BLOQUEO = 'cw-bloqueo';
+
+/** La pantalla de abajo se entera de que en el reporte también se bloqueó a la persona. */
+export function useAlBloquear(id: string | undefined, alBloquear: () => void) {
+  const llamar = useRef(alBloquear);
+  useEffect(() => {
+    llamar.current = alBloquear;
+  });
+  useEffect(() => {
+    const oir = (e: Event) => {
+      if (id && (e as CustomEvent<string>).detail === id) llamar.current();
+    };
+    window.addEventListener(BLOQUEO, oir);
+    return () => window.removeEventListener(BLOQUEO, oir);
+  }, [id]);
+}
 
 /** Abre C29 sobre la página actual. */
 export function useReportar() {
@@ -29,21 +48,23 @@ export function useReportar() {
   );
 }
 
+const ACOSO = 'Acoso o insultos';
+const MENOR = 'Creo que es menor de edad';
 const MOTIVOS = [
-  'Pide pagar o hablar por fuera de Clover',
-  'Parece una estafa o una rifa falsa',
-  'Información engañosa del premio o del sorteo',
-  'Insultos, acoso o amenazas',
+  'Pide pagar por fuera de Clover',
+  'Pide datos personales o claves',
+  'Se hace pasar por otra persona',
+  'La rifa o el premio no son reales',
+  ACOSO,
   'Contenido sexual o violento',
-  'Se dirige a menores de edad',
-  'Se hace pasar por otra persona o empresa',
-  'Publicidad o mensajes repetidos',
+  'Es publicidad',
+  MENOR,
 ];
 const EXTRA_VIDEO = 'El video no coincide con la rifa';
 const EXTRA_GRUPO = 'Organiza compras por fuera de Clover';
 const OTRO = 'Otro motivo';
 const MOTIVOS_RESPUESTA = ['Tiene datos equivocados', 'No respondió lo que pregunté', 'Me empujó a comprar', OTRO];
-const PELIGRO = new Set(['Insultos, acoso o amenazas', 'Se dirige a menores de edad']);
+const PELIGRO = new Set([ACOSO, MENOR]);
 
 interface Descripcion {
   /** «Mensaje de Motos del Valle S.A.S. · 30/11/2026 · 10:45» */
@@ -144,7 +165,7 @@ function FormularioReporte({
   const [desc, setDesc] = useState<Descripcion | null>(null);
   const [motivo, setMotivo] = useState('');
   const [detalle, setDetalle] = useState('');
-  const [capturas, setCapturas] = useState<{ nombre: string; url: string }[]>([]);
+  const [capturas, setCapturas] = useState<{ nombre: string; url: string; archivo: File }[]>([]);
   const [errorCarga, setErrorCarga] = useState(false);
   const [sinMotivo, setSinMotivo] = useState(false);
   const [marcado, setMarcado] = useState(false);
@@ -172,7 +193,7 @@ function FormularioReporte({
         const g = await repo.grupo(id);
         const c = await repo.conversacion(id).catch(() => null);
         const n = c?.miembros ?? g.miembros.length;
-        return { titulo: `Grupo ${g.nombre} · ${n} miembros`, salirGrupo: true };
+        return { titulo: `Grupo ${g.nombre} · ${miembrosDe(n)}`, salirGrupo: true };
       }
       if (objeto === 'conversacion') {
         const c = await repo.conversacion(id);
@@ -247,12 +268,12 @@ function FormularioReporte({
         objetoId: id,
         motivo,
         detalle: detalle.trim() || undefined,
-        evidencia: capturas.map((c) => c.nombre),
+        evidencia: capturas.map((c) => c.archivo),
       });
       let bloqueo = false;
       if (marcado && desc?.bloquear) {
-        await repo.bloquear(desc.bloquear.id).catch(() => undefined);
-        bloqueo = true;
+        bloqueo = await repo.bloquear(desc.bloquear.id).then(() => true, () => false);
+        if (bloqueo) window.dispatchEvent(new CustomEvent(BLOQUEO, { detail: desc.bloquear.id }));
       }
       if (esRespuesta) {
         avisar('Gracias. El equipo de Clover revisa esta respuesta.');
@@ -275,91 +296,71 @@ function FormularioReporte({
       return;
     }
     setErrorCarga(false);
-    setCapturas((c) => [...c, { nombre: f.name, url: URL.createObjectURL(f) }].slice(0, 3));
+    setCapturas((c) => [...c, { nombre: f.name, url: URL.createObjectURL(f), archivo: f }].slice(0, 3));
   };
 
   if (enviado) {
     return (
-      <Dialogo abierto alCerrar={alCerrar} titulo="Recibimos tu reporte" sinCerrar>
-        <div className="cw-f3-exito">
-          <span className="cl-icono-caja cl-icono-caja--l cl-icono-caja--verde">
-            <Icono nombre="verificado" />
-          </span>
-          <p className="cl-h2" aria-hidden="true">
-            Recibimos tu reporte
-          </p>
-          <p className="cl-cuerpo cl-texto-2">Una persona del equipo de Clover lo revisa. Te contamos el resultado por notificación.</p>
-          <p className="cl-dato">Código del reporte: {enviado.codigo}</p>
-          {enviado.bloqueo && desc?.bloquear && <p className="cl-cuerpo">También bloqueaste a {desc.bloquear.nombre}.</p>}
-          <button type="button" className="cl-btn" style={{ marginTop: 8 }} onClick={alCerrar}>
+      <Modal
+        abierto
+        alCerrar={alCerrar}
+        titulo="Gracias por avisar"
+        ancho={480}
+        pie={
+          <button type="button" className="cl-btn" onClick={alCerrar}>
             Listo
           </button>
-        </div>
-      </Dialogo>
+        }
+      >
+        <p>
+          Lo revisa una persona del equipo de Clover. Tu reporte es el {enviado.codigo}.
+          {enviado.bloqueo && desc?.bloquear && ` ${conPunto(`También bloqueaste a ${desc.bloquear.nombre}`)}`}
+        </p>
+      </Modal>
     );
   }
 
   return (
     <>
-      <Dialogo
+      <Modal
         abierto
+        ancho={680}
         alCerrar={intentarCerrar}
-        titulo={esRespuesta ? '¿Qué está mal en esta respuesta?' : 'Reportar'}
+        titulo={esRespuesta ? '¿Qué está mal en esta respuesta?' : '¿Qué está mal?'}
         pie={
           <>
-            {errorEnvio && (
-              <p className="cl-campo__error cw-f3-error-pie" role="alert">
-                <Icono nombre="alerta" tam={16} />
-                No pudimos enviar el reporte. Lo que escribiste sigue aquí; intenta de nuevo.
-              </p>
-            )}
-            <button
-              type="button"
-              className={`cl-btn${motivo ? '' : ' cw-f3-inactivo'}`}
-              aria-disabled={!motivo || enviando}
-              disabled={enviando}
-              onClick={() => void enviar()}
-            >
-              {enviando ? 'Enviando…' : 'Enviar el reporte'}
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={intentarCerrar}>
+              Cancelar
+            </button>
+            <button type="button" className="cl-btn" aria-disabled={!motivo || enviando} disabled={enviando} onClick={() => void enviar()}>
+              {enviando ? 'Enviando…' : 'Enviar reporte'}
             </button>
           </>
         }
       >
-        <div className={`cw-f3-modal__cuerpo${esRespuesta ? '' : ' cw-f3-modal__cuerpo--alto'}`}>
+        <div className="cw-r">
+          {!esRespuesta && <p>No le decimos a nadie que fuiste tú.</p>}
           {!esRespuesta && (
-            <div className="cw-f3-reportado">
+            <div className="cw-r__cita">
               {desc ? (
                 <>
-                  <p className="cl-pie">
+                  <small>
                     {desc.titulo}
-                    {desc.fecha && (
-                      <>
-                        {' · '}
-                        <span className="cl-mono">{desc.fecha}</span>
-                      </>
-                    )}
-                  </p>
+                    {desc.fecha && ` · ${desc.fecha}`}
+                  </small>
                   {desc.cita && (
-                    <blockquote className="cl-cuerpo">
-                      {trozos(desc.cita).map((t, i) =>
-                        t.oculto ? (
-                          <span key={i} className="cl-dato-oculto">
-                            {t.texto}
-                          </span>
-                        ) : (
-                          <span key={i}>{t.texto}</span>
-                        ),
-                      )}
+                    <blockquote>
+                      <TextoChat texto={desc.cita} />
                     </blockquote>
                   )}
                 </>
               ) : (
-                <span className="cl-esqueleto cl-esqueleto--texto" style={{ width: '60%' }} />
+                <Esqueleto ancho="60%" />
               )}
             </div>
           )}
-          <fieldset className="cw-f3-motivos" aria-describedby={sinMotivo && !motivo ? idError : undefined}>
-            <legend className="cl-h3">{esRespuesta ? 'Motivo' : '¿Qué pasa?'}</legend>
+          <fieldset className="cw-r__motivos" aria-describedby={sinMotivo && !motivo ? idError : undefined}>
+            <legend className="cl-oculto">Motivo</legend>
             {sinMotivo && !motivo && (
               <p className="cl-campo__error" id={idError} role="alert">
                 <Icono nombre="alerta" tam={16} />
@@ -367,122 +368,91 @@ function FormularioReporte({
               </p>
             )}
             {motivos.map((m) => (
-              <label key={m} className="cl-casilla">
-                <input type="radio" name={`motivo-${idCampo}`} checked={motivo === m} onChange={() => setMotivo(m)} />
-                <span className="cl-casilla__texto">{m}</span>
+              <label key={m}>
+                {m}
+                <input className="cw-radio" type="radio" name={`motivo-${idCampo}`} checked={motivo === m} onChange={() => setMotivo(m)} />
               </label>
             ))}
           </fieldset>
-          {PELIGRO.has(motivo) && (
-            <div className="cl-aviso cl-aviso--exito" role="status">
-              <Icono nombre="info" />
-              <p className="cl-cuerpo">Si alguien está en peligro, llama a la línea de emergencias 123.</p>
-            </div>
-          )}
-          <div className="cl-campo">
-            <div className="cw-f3-fila cw-f3-fila--entre">
-              <label className="cl-campo__etiqueta" htmlFor={idCampo}>
-                Cuéntanos más (opcional)
-              </label>
-              <span className="cl-pie cl-mono cl-texto-2">{detalle.length}/500</span>
-            </div>
-            <div className="cl-entrada">
-              <textarea
-                id={idCampo}
-                rows={4}
-                maxLength={500}
-                value={detalle}
-                onChange={(e) => setDetalle(e.target.value)}
-                placeholder="¿Qué pasó? Fechas, montos o lo que nos ayude a revisar."
-                style={{ resize: 'none' }}
-              />
-            </div>
-          </div>
+          <Campo etiqueta="Cuéntanos más" opcional>
+            <AreaTexto valor={detalle} alCambiar={setDetalle} filas={2} maxLength={500} placeholder="Máximo 500 caracteres" />
+          </Campo>
           {!esRespuesta && (
             <>
-              <div className="cw-f3-pila">
-                <h3 className="cl-h3">Evidencia (opcional)</h3>
-                <div
-                  className="cw-f3-cargas"
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    agregarCaptura(e.dataTransfer.files);
+              <div
+                className="cw-r__capturas"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  agregarCaptura(e.dataTransfer.files);
+                }}
+              >
+                {capturas.map((c, i) => (
+                  <button
+                    key={c.url}
+                    type="button"
+                    className="cw-r__captura"
+                    aria-label={`Quitar ${c.nombre}`}
+                    onClick={() => setCapturas((l) => l.filter((_, j) => j !== i))}
+                    style={{ backgroundImage: `url(${c.url})` }}
+                  >
+                    <Icono nombre="cerrar" tam={16} />
+                  </button>
+                ))}
+                {capturas.length < 3 && (
+                  <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => archivo.current?.click()}>
+                    <Icono nombre="imagen" tam={20} />
+                    Agregar capturas
+                  </button>
+                )}
+                Hasta 3, JPG o PNG
+                <input
+                  ref={archivo}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  hidden
+                  onChange={(e) => {
+                    agregarCaptura(e.target.files);
+                    e.target.value = '';
                   }}
-                >
-                  {[0, 1, 2].map((i) => {
-                    const c = capturas[i];
-                    return c ? (
-                      <button
-                        key={i}
-                        type="button"
-                        className="cw-f3-carga cw-f3-carga--llena"
-                        aria-label={`Quitar ${c.nombre}`}
-                        onClick={() => setCapturas((l) => l.filter((_, j) => j !== i))}
-                        style={{ backgroundImage: `url(${c.url})` }}
-                      >
-                        <Icono nombre="cerrar" tam={16} />
-                      </button>
-                    ) : (
-                      <button
-                        key={i}
-                        type="button"
-                        className="cw-f3-carga"
-                        aria-label="Agregar captura"
-                        aria-describedby={errorCarga ? `${idError}-carga` : undefined}
-                        onClick={() => archivo.current?.click()}
-                      >
-                        <Icono nombre="mas" />
-                      </button>
-                    );
-                  })}
-                  <input
-                    ref={archivo}
-                    type="file"
-                    accept="image/jpeg,image/png"
-                    hidden
-                    onChange={(e) => {
-                      agregarCaptura(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
-                {errorCarga && (
-                  <p className="cl-campo__error" id={`${idError}-carga`} role="alert">
-                    <Icono nombre="alerta" tam={16} />
-                    No pudimos subir la imagen. Usa JPG o PNG de hasta 10 MB.
-                  </p>
-                )}
-                <p className="cl-campo__ayuda">Hasta 3 capturas de pantalla.</p>
-                {objeto === 'mensaje' && (
-                  <p className="cl-pie cl-texto-2">Incluimos este mensaje y los 10 anteriores de la conversación.</p>
-                )}
+                />
               </div>
+              {errorCarga && (
+                <p className="cl-campo__error" role="alert">
+                  <Icono nombre="alerta" tam={16} />
+                  No pudimos subir la imagen. Usa JPG o PNG de hasta 10 MB.
+                </p>
+              )}
               {desc?.bloquear && (
-                <label className="cl-casilla">
-                  <input type="checkbox" checked={marcado} onChange={(e) => setMarcado(e.target.checked)} />
-                  <span className="cl-casilla__texto">Bloquear también a {desc.bloquear.nombre}</span>
-                </label>
+                <Casilla marcada={marcado} alCambiar={setMarcado}>
+                  Bloquear también a {desc.bloquear.nombre}
+                </Casilla>
               )}
               {desc?.salirGrupo && (
-                <label className="cl-casilla">
-                  <input type="checkbox" checked={marcado} onChange={(e) => setMarcado(e.target.checked)} />
-                  <span className="cl-casilla__texto">Salir también del grupo</span>
-                </label>
+                <Casilla marcada={marcado} alCambiar={setMarcado}>
+                  Salir también del grupo
+                </Casilla>
               )}
-              <p className="cw-f3-nota">
-                <Icono nombre="candado" />
-                No le decimos a nadie que fuiste tú.
+              <p className="cw-m-letra" role={PELIGRO.has(motivo) ? 'status' : undefined}>
+                {objeto === 'mensaje' && 'Incluimos este mensaje y los 10 anteriores. '}
+                {PELIGRO.has(motivo) ? <b>Si alguien corre peligro, llama a la línea 123.</b> : 'Si alguien corre peligro, llama a la línea 123.'}
               </p>
             </>
           )}
+          {errorEnvio && (
+            <p className="cl-campo__error" role="alert">
+              <Icono nombre="alerta" tam={16} />
+              No pudimos enviar el reporte. Lo que escribiste sigue aquí; intenta de nuevo.
+            </p>
+          )}
         </div>
-      </Dialogo>
+      </Modal>
       <Confirmar
         abierto={descartar}
         alCerrar={() => setDescartar(false)}
         titulo="¿Descartar el reporte?"
         texto="Perderás lo que escribiste."
+        peligro
         confirmar={{
           texto: 'Descartar',
           alElegir: () => {

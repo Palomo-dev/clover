@@ -41,20 +41,20 @@ describe("GraficaBarras", () => {
     );
   });
 
-  it("solo la resaltada va en verde, con borde tinta; las demás en gris", async () => {
+  it("solo la resaltada va en Trébol, sin contorno; las demás en gris", async () => {
     await render(<GraficaBarras titulo="Ventas" datos={ventas} resaltada={4} />);
     const verde = screen.getByTestId("barra-resaltada", oculto);
     expect(verde.props.fill.payload).toBe(argb(color.verdeTrebol));
-    expect(verde.props.stroke.payload).toBe(argb(color.tinta));
+    expect(verde.props.stroke).toBeUndefined();
     for (const i of [0, 1, 2, 3, 5, 6]) {
       expect(screen.getByTestId(`barra-${i}`, oculto).props.fill.payload).not.toBe(argb(color.verdeTrebol));
     }
   });
 
-  it("ejes y valores van en Geist Mono", async () => {
+  it("el valor resaltado va en la familia de marca", async () => {
     await render(<GraficaBarras titulo="Ventas" datos={ventas} resaltada={4} />);
     const arbol = JSON.stringify(screen.toJSON());
-    expect(arbol).toContain(familiaMovil.monoMedio);
+    expect(arbol).toContain(familiaMovil.marcaExtra);
   });
 
   it("cambia a la vista en lista y vuelve", async () => {

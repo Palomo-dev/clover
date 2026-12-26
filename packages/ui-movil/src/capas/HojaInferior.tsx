@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { color, espacio, medida, radio, sombra } from "@clover/tokens";
+import { useRef, useState, type ReactNode } from "react";
+import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { espacio, medida, radio, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
+import { estiloFamilia } from "../base/tipografia";
 import { useTema } from "../base/tema";
 import { Velo } from "./Velo";
 
@@ -11,7 +12,7 @@ export interface HojaInferiorProps {
   alCerrar: () => void;
   titulo: string;
   children?: ReactNode;
-  /** Botones al pie (p. ej. Boton compra en bloque). */
+  /** Botones al pie. Pásalos con `bloque`: van a todo el ancho. */
   acciones?: ReactNode;
   /** Añadido móvil: algo al lado del título (p. ej. la cuenta regresiva). */
   extra?: ReactNode;
@@ -19,10 +20,15 @@ export interface HojaInferiorProps {
   margenInferior?: number;
   /** Tocar el velo cierra (por defecto sí). */
   cerrarConVelo?: boolean;
+  /** Añadido móvil: no se puede cerrar mientras algo termina (un pago en proceso). */
+  bloqueada?: boolean;
   testID?: string;
 }
 
-/** Hoja que sube desde abajo (equivale a cl-hoja dentro de cl-velo). */
+/** Cuánto hay que arrastrar la manija para que la hoja se cierre. */
+const ARRASTRE_CIERRA = 120;
+
+/** Hoja que sube desde abajo (equivale a cl-hoja dentro de cl-velo): radio 32 arriba y manija. */
 export function HojaInferior({
   abierta,
   alCerrar,
@@ -32,12 +38,33 @@ export function HojaInferior({
   extra,
   margenInferior = 0,
   cerrarConVelo = true,
+  bloqueada = false,
   testID,
 }: HojaInferiorProps) {
   const tema = useTema();
+  const y = useState(() => new Animated.Value(0))[0];
+  const inicio = useRef(0);
+  const cerrar = () => {
+    if (!bloqueada) alCerrar();
+  };
+  const arrastre = bloqueada
+    ? null
+    : {
+        onStartShouldSetResponder: () => true,
+        onResponderGrant: (e: GestureResponderEvent) => {
+          inicio.current = e.nativeEvent.pageY;
+        },
+        onResponderMove: (e: GestureResponderEvent) => y.setValue(Math.max(0, e.nativeEvent.pageY - inicio.current)),
+        onResponderRelease: (e: GestureResponderEvent) => {
+          if (e.nativeEvent.pageY - inicio.current > ARRASTRE_CIERRA) alCerrar();
+          y.setValue(0);
+        },
+        onResponderTerminate: () => y.setValue(0),
+      };
   return (
-    <Velo abierto={abierta} alCerrar={alCerrar} alineacion="flex-end" cerrarConVelo={cerrarConVelo}>
-      <View
+    <Velo abierto={abierta} alCerrar={cerrar} alineacion="flex-end" cerrarConVelo={cerrarConVelo && !bloqueada}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} pointerEvents="box-none" style={estilos.teclado}>
+      <Animated.View
         testID={testID}
         role="dialog"
         aria-modal
@@ -45,23 +72,26 @@ export function HojaInferior({
         accessibilityViewIsModal
         style={[
           estilos.hoja,
-          sombra[2],
-          { backgroundColor: tema.fondo, paddingBottom: espacio[4] + margenInferior },
+          sombra.capa,
+          { backgroundColor: tema.fondo, paddingBottom: espacio[4] + margenInferior, transform: [{ translateY: y }] },
         ]}
       >
-        <View style={estilos.asa} />
+        <View {...arrastre} style={estilos.agarre}>
+          <View style={[estilos.asa, { backgroundColor: tema.texto }]} />
+        </View>
         <View style={estilos.cabeza}>
-          <Texto nivel="h3" style={estilos.titulo}>
+          <Texto nivel="h2" style={[estiloFamilia(800, "marca"), estilos.titulo]}>
             {titulo}
           </Texto>
           {extra}
-          <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={alCerrar} style={estilos.cerrar} />
+          {bloqueada ? null : <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={alCerrar} style={estilos.cerrar} />}
         </View>
-        <ScrollView style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4] }} bounces={false}>
+        <ScrollView style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4], paddingBottom: 2 }} bounces={false} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
         {acciones ? <View style={{ gap: espacio[3] }}>{acciones}</View> : null}
-      </View>
+      </Animated.View>
+      </KeyboardAvoidingView>
     </Velo>
   );
 }
@@ -73,12 +103,14 @@ const estilos = StyleSheet.create({
     maxWidth: medida.mesaMovil * 1.5,
     alignSelf: "center",
     gap: espacio[4],
-    paddingTop: espacio[3],
     paddingHorizontal: medida.margenMovil,
-    borderTopLeftRadius: radio.l,
-    borderTopRightRadius: 0,
+    borderTopLeftRadius: radio.hoja,
+    borderTopRightRadius: radio.hoja,
   },
-  asa: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: color.neutro[300] },
+  teclado: { flex: 1, justifyContent: "flex-end" },
+  // La manija se ve pequeña y se agarra en 28 de alto.
+  agarre: { height: 28, marginBottom: -espacio[3], alignItems: "center", paddingTop: espacio[2] },
+  asa: { width: 40, height: 5, borderRadius: 3, opacity: 0.22 },
   cabeza: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
   titulo: { flex: 1 },
   cerrar: { marginRight: -espacio[3] },

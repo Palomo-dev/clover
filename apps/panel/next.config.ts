@@ -10,6 +10,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
+  // Cotizaciones, actas y fotos de una entrega: hasta 10 MB cada una.
+  experimental: { serverActions: { bodySizeLimit: "22mb" } },
   env: { CLOVER_PANEL_RAIZ: raiz },
 };
 

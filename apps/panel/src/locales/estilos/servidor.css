@@ -1,0 +1,85 @@
+/* Revisión automática, respaldos, regalos y pagos solos. Solo lo que no está en @clover/ui-web ni en las demás hojas. Prefijo pn-, colores y radios de los tokens. */
+
+.pn-semaforo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0}
+.pn-semaforo + .cl-reglas{margin-top:12px}
+.pn-video__archivo{display:block;width:100%;height:100%;object-fit:cover;background:var(--cl-texto)}
+
+/* La cifra grande de la pantalla, en el bloque oscuro */
+.pn-panorama{display:flex;align-items:flex-end;justify-content:space-between;gap:24px 40px;flex-wrap:wrap}
+.pn-panorama__cifra{display:flex;align-items:baseline;gap:16px;margin:0;font-family:var(--cl-familia-marca)}
+.pn-panorama__cifra b{font-size:4rem;line-height:1;font-weight:800;letter-spacing:-.03em}
+.pn-panorama__cifra span{font-size:1.125rem;line-height:1.5rem;font-weight:600}
+.pn-panorama__pie{margin:0;color:var(--cl-texto-secundario)}
+.pn-panorama__datos{display:flex;flex-wrap:wrap;gap:16px 32px;margin:0}
+.pn-panorama__datos div{display:flex;flex-direction:column;gap:2px}
+.pn-panorama__datos dt{color:var(--cl-texto-secundario);font-size:.8125rem;line-height:1.125rem}
+.pn-panorama__datos dd{margin:0;font-family:var(--cl-familia-marca);font-weight:700;font-size:1.25rem;line-height:1.625rem}
+/* Tres partes de un total: el sistema, una persona, frenadas. Siempre con su leyenda escrita. */
+.pn-partes{display:block;width:100%;height:12px;border-radius:999px;overflow:hidden}
+.pn-partes__sistema{fill:var(--cl-protagonista)}
+.pn-partes__persona{fill:var(--cl-energia)}
+.pn-partes__freno{fill:var(--cl-alerta)}
+.pn-partes__leyenda{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0;padding:0;list-style:none;font-size:.875rem;line-height:1.25rem}
+.pn-partes__leyenda li::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--cl-protagonista)}
+.pn-partes__leyenda li.is-persona::before{background:var(--cl-energia)}
+.pn-partes__leyenda li.is-freno::before{background:var(--cl-alerta)}
+
+/* Una columna de tarjetas para las pantallas sin cola */
+.pn-hoja-servidor{display:flex;flex-direction:column;gap:24px;max-width:1120px}
+.pn-hoja-servidor .cl-tabla td p{margin:0}
+.pn-franja-area{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pn-franja-area p{margin:0}
+.pn-grupo-botones{display:flex;flex-wrap:wrap;gap:8px}
+/* Los premios de un combo */
+.pn-premios{margin:0;padding:0;list-style:none}
+.pn-premios li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--cl-borde)}
+.pn-premios li:first-child{border-top:0}
+.pn-premios li > div:first-child{min-width:0}
+.pn-premios p{margin:0;color:var(--cl-texto-secundario);font-size:.875rem;line-height:1.25rem}
+.pn-premios__lado{display:flex;align-items:center;gap:12px;flex:none}
+.pn-premios--tarjeta{padding:0 20px 8px}
+.pn-tarjeta__vacia{margin:0;padding:4px 20px 20px;color:var(--cl-texto-secundario)}
+.pn-hoja-servidor .pn-franja-area{padding:20px}
+.pn-nota--fuerte{align-items:center;font-weight:500}
+.pn-nota--fuerte > .cl-btn{margin-left:auto;flex:none}
+.pn-fijas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin:0;padding:4px 20px 20px}
+.pn-fijas dt{font-family:var(--cl-familia-marca);font-weight:700}
+.pn-fijas dd{margin:4px 0 0;color:var(--cl-texto-secundario);font-size:.875rem;line-height:1.25rem}
+.pn-con-icono{margin:0;padding:0 20px 16px;list-style:none}
+.pn-con-icono li{display:flex;align-items:center;gap:12px;padding:8px 0}
+/* «Cómo se eligió»: mismo ritmo de los demás diálogos y todo en la misma línea del margen */
+.pn-comprobacion{display:flex;flex-direction:column;gap:20px;margin-top:16px}
+.pn-pasos-cuenta{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style-position:inside}
+.pn-pasos-cuenta p{margin:2px 0 0;color:var(--cl-texto-secundario);font-size:.875rem;line-height:1.25rem}
+.pn-parte{overflow-wrap:anywhere}
+.pn-cifras--media .cl-cifra__valor{font-size:1.75rem;line-height:2.125rem}
+.pn-dichos.pn-tras-datos{margin-top:16px}
+
+/* Foto por revisar: completa, sin recortarla */
+.pn-foto-revision{display:block;max-width:420px}
+.pn-foto-revision img{display:block;max-width:100%;max-height:420px;border-radius:14px 0 14px 14px;background:var(--cl-superficie-hundida)}
+
+/* El valor nunca se parte en dos líneas, y dos mensajes seguidos respiran */
+.pn-hoja-servidor .cl-tabla__num{white-space:nowrap}
+.pn-mensaje + .pn-mensaje{margin-top:14px}
+
+/* Derechos y comisiones: los reportes a la derecha y los filtros en una sola línea */
+.pn-libro .pn-tarjeta__cabeza{flex-wrap:wrap;row-gap:10px}
+.pn-libro .pn-tarjeta__cabeza > .pn-botones{margin-left:auto;gap:16px}
+.pn-libro .pn-barra-filtros .cl-entrada{flex:1 1 180px}
+
+/* Una tabla que no cabe se desplaza dentro de su tarjeta */
+.pn-tabla-ancha{overflow-x:auto}
+.pn-tabla-ancha:focus-visible{outline:2px solid var(--cl-foco);outline-offset:-2px}
+.pn-libro .pn-tabla-ancha .cl-tabla :is(th,td):first-child{min-width:150px}
+.pn-tras-estado{display:block;margin-top:8px}
+
+/* El campo de archivo ocupa todo su botón: se elige con clic, con el teclado o soltando el archivo */
+.pn-subir__campo{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+
+.pn-barra-filtros > .cl-campo__error{margin-top:8px}
+
+/* En una ventana angosta los botones de la página bajan antes de aplastar el título */
+@media (max-width:899px){.cl-panel-cabecera{flex-wrap:wrap}.cl-panel-cabecera__texto{flex-basis:240px}}
+.pn-nota.pn-tras-mensaje{margin-top:12px}
+@media (max-width:899px){.pn-escena__cabeza{flex-wrap:wrap}.pn-escena__cabeza > div:nth-child(2){flex-basis:calc(100% - 80px)}}

@@ -9,6 +9,10 @@ import { ErrorDatos, type RepositorioCompradores } from './repositorio';
 export * from './tipos';
 export * from './transparencia';
 export * from './repositorio';
+export * from './regalos';
+export * from './gustos';
+export * from './avisos';
+export * from './internacional';
 export * from './logica/formato';
 export * from './logica/validaciones';
 export * from './logica/reserva';
@@ -17,16 +21,18 @@ export * from './logica/registro';
 export * from './logica/parametros';
 export * from './logica/hash';
 export * from './logica/transparencia';
+export * from './logica/compra-y-entrega';
+export * from './logica/qr';
 
 /**
- * Elige la implementación: `modo: 'api'` con `baseUrl` usa el backend, con el de ejemplo como respaldo
- * para lo que el contrato todavía no ofrece (ver `faltantes` y `apps/compradores-web/BRECHAS-api.md`);
+ * Elige la implementación: `modo: 'api'` con `baseUrl` usa el backend y nunca mezcla datos de
+ * ejemplo: lo que todavía no tiene ruta falla con `no_implementado` (`faltantes`, `apps/compradores-web/BRECHAS-api.md`);
  * cualquier otro valor (o ninguno) usa los datos de ejemplo en memoria.
  */
 export function crearRepositorio(entorno: { modo?: string; baseUrl?: string } = {}): RepositorioCompradores {
   if (entorno.modo === 'api') {
     if (!entorno.baseUrl) throw new ErrorDatos('desconocido', 'Falta la dirección de la API (baseUrl).');
-    return crearRepositorioApi({ baseUrl: entorno.baseUrl, respaldo: crearRepositorioEjemplo() });
+    return crearRepositorioApi({ baseUrl: entorno.baseUrl });
   }
   return crearRepositorioEjemplo();
 }

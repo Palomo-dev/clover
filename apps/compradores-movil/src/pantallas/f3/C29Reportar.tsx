@@ -1,33 +1,35 @@
 /** C29 · Reportar un video, un perfil, un mensaje, un grupo, una pregunta o una conversación. Hoja alta. */
 import { fecha, hora, type ObjetoReporte } from "@clover/datos-compradores";
+import { GrupoOpciones } from "@clover/ui-movil";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Aviso, Boton, BotonIcono, Campo, Casilla, Dialogo, Esqueleto, Icono, Pantalla, Texto, useAtrasAndroid, useTema } from "@/locales";
-import { color, esquina, espacio, margen } from "@/tema";
-import { TextoConOcultos } from "./comun/chat";
+import { Aviso, Boton, Cabecera, CajaIcono, Campo, Casilla, Desplazable, Dialogo, Dock, Esqueleto, Icono, Pantalla, Tarjeta, Texto, TituloGrande, useAtrasAndroid, useTema } from "@/locales";
+import { esquina, espacio } from "@/tema";
 import { frase } from "./comun/datos";
-import { alternar } from "./comun/estadoLocal";
-import { AvatarF3, BotonOpcion, CajaGris, MarcadorPremio, Nota } from "./comun/piezas";
+import { marcarSalida } from "./comun/estadoLocal";
+import { archivoDeFoto } from "./comun/hilo";
+import { AvatarChatGrupo, AvatarF3, BotonOpcion, Nota } from "./comun/piezas";
 
+const ACOSO = "Acoso o insultos";
+const MENOR = "Creo que es menor de edad";
 const MOTIVOS = [
-  "Pide pagar o hablar por fuera de Clover",
-  "Parece una estafa o una rifa falsa",
-  "Información engañosa del premio o del sorteo",
-  "Insultos, acoso o amenazas",
+  "Pide pagar por fuera de Clover",
+  "Pide datos personales o claves",
+  "Se hace pasar por otra persona",
+  "La rifa o el premio no son reales",
+  ACOSO,
   "Contenido sexual o violento",
-  "Se dirige a menores de edad",
-  "Se hace pasar por otra persona o empresa",
-  "Publicidad o mensajes repetidos",
+  "Es publicidad",
+  MENOR,
 ];
 const EXTRA: Partial<Record<ObjetoReporte, string>> = {
   video: "El video no coincide con la rifa",
   grupo: "Organiza compras por fuera de Clover",
 };
-const PELIGRO = ["Insultos, acoso o amenazas", "Se dirige a menores de edad"];
+const PELIGRO = [ACOSO, MENOR];
 const TIPOS: ObjetoReporte[] = ["video", "perfil", "mensaje", "grupo", "pregunta", "conversacion"];
 
 /** Qué se reporta, para la caja de contexto. */
@@ -48,7 +50,6 @@ export default function C29Reportar() {
   const objetoId = params.id ?? "m-mv-5";
   const repo = useRepositorio();
   const tema = useTema();
-  const zonas = useSafeAreaInsets();
 
   const contexto = useCarga<Contexto>(async (r) => {
     if (tipo === "mensaje") {
@@ -146,13 +147,17 @@ export default function C29Reportar() {
         objetoId,
         motivo,
         detalle: detalle.trim() || undefined,
-        evidencia: evidencias.flatMap((e) => (e.estado === "lista" ? [e.uri] : [])),
+        evidencia: evidencias.flatMap((e) => (e.estado === "lista" ? [archivoDeFoto(e.uri)] : [])),
       });
       let bloqueo: string | null = null;
       if (tambien && contraparte) {
         if (tipo === "grupo") {
-          alternar("gruposSalidos", contraparte.id, true);
-          bloqueo = frase(`También saliste de ${contraparte.nombre}`);
+          const salio = await repo.salirDeGrupo(contraparte.id).then(
+            () => true,
+            () => false,
+          );
+          if (salio) marcarSalida(contraparte.id);
+          bloqueo = salio ? frase(`También saliste de ${contraparte.nombre}`) : `No pudimos sacarte de ${contraparte.nombre}. Sal desde el menú del grupo.`;
         } else {
           await repo.bloquear(contraparte.id).catch(() => undefined);
           bloqueo = frase(`También bloqueaste a ${contraparte.nombre}`);
@@ -169,55 +174,51 @@ export default function C29Reportar() {
   return (
     <Pantalla sinZonaInferior>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <View style={{ alignItems: "center", paddingTop: espacio[2] }}>
-          <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: color.neutro[300] }} />
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: espacio[1], minHeight: 56 }}>
-          <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={intentarCerrar} deshabilitado={enviando} />
-          <Texto nivel="cuerpoFuerte" accessibilityRole="header">
-            Reportar
-          </Texto>
-        </View>
-
+        <Cabecera titulo="Reportar" iconoAtras="cerrar" etiquetaAtras="Cerrar" onAtras={intentarCerrar} />
         {enviado ? (
-          <View style={{ flex: 1, padding: margen, gap: espacio[4], justifyContent: "center" }} accessibilityLiveRegion="polite">
-            <View style={{ width: 48, height: 48, backgroundColor: color.verdeTrebol, alignItems: "center", justifyContent: "center", ...esquina.s }}>
-              <Icono nombre="verificado" tamano={24} color={color.sobreVerde} />
-            </View>
-            <Texto nivel="h2">Recibimos tu reporte</Texto>
-            <Texto tono="2">Una persona del equipo de Clover lo revisa. Te contamos el resultado por notificación.</Texto>
-            <Texto nivel="dato">{`Código del reporte: ${enviado.codigo}`}</Texto>
-            {enviado.bloqueo ? <Texto>{enviado.bloqueo}</Texto> : null}
-            <View style={{ flex: 1 }} />
-            <Boton bloque onPress={cerrar}>
-              Listo
-            </Boton>
-          </View>
+          <>
+            <Desplazable contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+              <View style={{ gap: espacio[4], alignItems: "center" }} accessibilityLiveRegion="polite">
+                <CajaIcono icono="check-circulo" grande tono="verde" />
+                <Texto nivel="h1" alineacion="center">
+                  Gracias por avisar
+                </Texto>
+                <Texto tono="2" alineacion="center">{`Lo revisa una persona del equipo de Clover. Tu reporte es el ${enviado.codigo}.`}</Texto>
+                {enviado.bloqueo ? <Texto alineacion="center">{enviado.bloqueo}</Texto> : null}
+              </View>
+            </Desplazable>
+            <Dock>
+              <Boton bloque onPress={cerrar}>
+                Listo
+              </Boton>
+            </Dock>
+          </>
         ) : (
           <>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: margen, paddingBottom: espacio[6], gap: espacio[5] }}>
-              <CajaGris>
+            <Desplazable>
+              <TituloGrande detalle="No le decimos a nadie que fuiste tú.">¿Qué está mal?</TituloGrande>
+              <Tarjeta gris>
                 {contexto.estado === "cargando" ? (
                   <Esqueleto alto={40} />
                 ) : contexto.datos ? (
                   <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
                     {contexto.datos.avatar ? <AvatarF3 iniciales={contexto.datos.avatar.iniciales} tamano={40} empresa={contexto.datos.avatar.empresa} /> : null}
-                    {contexto.datos.miniatura ? <MarcadorPremio tamano={48} icono="video" /> : null}
-                    {tipo === "grupo" ? <AvatarF3 icono="usuarios" tamano={40} /> : null}
-                    <View style={{ flex: 1, gap: espacio[1] }}>
-                      <Texto nivel="pieFuerte">{contexto.datos.linea}</Texto>
-                      {contexto.datos.cita ? <TextoConOcultos texto={`«${contexto.datos.cita}»`} /> : null}
+                    {contexto.datos.miniatura ? <CajaIcono icono="video" /> : null}
+                    {tipo === "grupo" ? <AvatarChatGrupo tamano={40} /> : null}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      {contexto.datos.cita ? <Texto>{`«${contexto.datos.cita.replace(/[[\]]/g, "")}»`}</Texto> : null}
+                      <Texto nivel={contexto.datos.cita ? "pie" : "cuerpoFuerte"} tono={contexto.datos.cita ? "2" : "1"}>
+                        {contexto.datos.linea}
+                      </Texto>
                     </View>
                   </View>
                 ) : (
-                  <Texto nivel="pieFuerte">Contenido reportado</Texto>
+                  <Texto nivel="cuerpoFuerte">Contenido reportado</Texto>
                 )}
-              </CajaGris>
+              </Tarjeta>
 
-              <View style={{ gap: espacio[1] }} accessibilityRole="radiogroup" accessibilityLabel="¿Qué pasa?">
-                <Texto nivel="h3" accessibilityRole="header">
-                  ¿Qué pasa?
-                </Texto>
+              <View style={{ gap: espacio[3] }}>
+                <GrupoOpciones etiqueta="Elige un motivo">
                 {motivos.map((m) => (
                   <BotonOpcion
                     key={m}
@@ -229,10 +230,11 @@ export default function C29Reportar() {
                     }}
                   />
                 ))}
-                {motivo && PELIGRO.includes(motivo) ? <Aviso style={{ marginTop: espacio[2] }}>Si alguien está en peligro, llama a la línea de emergencias 123.</Aviso> : null}
+                </GrupoOpciones>
+                {motivo && PELIGRO.includes(motivo) ? <Aviso>Si alguien corre peligro, llama a la línea 123.</Aviso> : null}
                 {sinMotivo ? (
                   <View style={{ flexDirection: "row", gap: 6 }} accessibilityLiveRegion="polite">
-                    <Icono nombre="error-circulo" tamano={16} color={tema.error} />
+                    <Icono nombre="error-circulo" tamano={16} color={tema.alertaTexto} />
                     <Texto nivel="pieFuerte" tono="error">
                       Elige un motivo para continuar.
                     </Texto>
@@ -242,20 +244,16 @@ export default function C29Reportar() {
 
               <Campo
                 etiqueta="Cuéntanos más (opcional)"
-                placeholder="¿Qué pasó? Fechas, montos o lo que nos ayude a revisar."
+                placeholder="Qué pasó, cuándo, cuánto"
                 multilinea
                 maxLength={500}
                 value={detalle}
                 onChangeText={setDetalle}
-                sufijo={
-                  <Texto nivel="datoPie" tono="2" style={{ alignSelf: "flex-end", paddingBottom: espacio[2] }}>
-                    {`${detalle.length}/500`}
-                  </Texto>
-                }
+                ayuda={detalle.length > 0 ? `${detalle.length} de 500` : "Máximo 500 caracteres"}
               />
 
               <View style={{ gap: espacio[2] }}>
-                <Texto nivel="pieFuerte">Evidencia (opcional)</Texto>
+                <Texto nivel="pieFuerte">Agrega hasta 3 capturas</Texto>
                 <View style={{ flexDirection: "row", gap: espacio[3] }}>
                   {evidencias.map((e, i) => (
                     <Pressable
@@ -264,10 +262,13 @@ export default function C29Reportar() {
                       disabled={e.estado === "cargando"}
                       accessibilityRole="button"
                       accessibilityLabel={e.estado === "lista" ? `Captura ${i + 1} agregada. Cambiar` : `Agregar captura ${i + 1}`}
-                      style={{ width: 80, height: 80, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: e.estado === "error" ? 1 : 0, borderColor: tema.error, ...esquina.s }}
+                      style={[
+                        { width: 80, height: 80, backgroundColor: tema.superficieElevada, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: e.estado === "error" ? tema.alertaTexto : tema.borde },
+                        esquina.celda,
+                      ]}
                     >
                       {e.estado === "cargando" ? (
-                        <ActivityIndicator color={color.tinta} />
+                        <ActivityIndicator color={tema.texto} />
                       ) : e.estado === "lista" ? (
                         <Image source={{ uri: e.uri }} style={{ width: 80, height: 80 }} />
                       ) : (
@@ -281,15 +282,8 @@ export default function C29Reportar() {
                     No pudimos subir la imagen. Usa JPG o PNG de hasta 10 MB.
                   </Texto>
                 ) : (
-                  <Texto nivel="pie" tono="2">
-                    Hasta 3 capturas de pantalla.
-                  </Texto>
+                  <Nota>{`JPG o PNG.${tipo === "mensaje" ? " Incluimos este mensaje y los 10 anteriores." : ""}`}</Nota>
                 )}
-                {tipo === "mensaje" ? (
-                  <Texto nivel="pie" tono="2">
-                    Incluimos este mensaje y los 10 anteriores de la conversación.
-                  </Texto>
-                ) : null}
               </View>
 
               {etiquetaCasilla ? (
@@ -297,14 +291,13 @@ export default function C29Reportar() {
                   {etiquetaCasilla}
                 </Casilla>
               ) : null}
-              <Nota>No le decimos a nadie que fuiste tú.</Nota>
               {error ? <Aviso tono="alerta">No pudimos enviar el reporte. Lo que escribiste sigue aquí; intenta de nuevo.</Aviso> : null}
-            </ScrollView>
-            <View style={{ borderTopWidth: 1, borderTopColor: tema.linea, paddingHorizontal: margen, paddingTop: espacio[3], paddingBottom: Math.max(zonas.bottom, espacio[3]) + espacio[4] }}>
+            </Desplazable>
+            <Dock>
               <Boton bloque deshabilitado={!motivo} cargando={enviando} onPress={() => void enviar()}>
-                {enviando ? "Enviando…" : "Enviar el reporte"}
+                {enviando ? "Enviando…" : "Enviar reporte"}
               </Boton>
-            </View>
+            </Dock>
           </>
         )}
       </KeyboardAvoidingView>

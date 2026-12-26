@@ -36,9 +36,10 @@ export function sumarDiasHabiles(dia: Fecha, n: number, festivos: Festivo[]): Fe
 
 /**
  * Cierre de ventas (A-01, regla `dia_habil_anterior`): el día hábil anterior al día del
- * sorteo, a la misma hora del sorteo. El día del sorteo no se vende.
+ * sorteo, a las 23:00 para todas las loterías. El día del sorteo no se vende.
  */
+export const HORA_CIERRE_VENTAS = "23:00";
+
 export function cierreDeVentas(sorteo: FechaHora, festivos: Festivo[]): FechaHora {
-  const hora = new Date(new Date(sorteo).getTime() + BOGOTA_MS).toISOString().slice(11, 19);
-  return `${sumarDiasHabiles(diaDe(sorteo), -1, festivos)}T${hora}-05:00`;
+  return `${sumarDiasHabiles(diaDe(sorteo), -1, festivos)}T${HORA_CIERRE_VENTAS}:00-05:00`;
 }

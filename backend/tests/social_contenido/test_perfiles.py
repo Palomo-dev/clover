@@ -10,8 +10,10 @@ from app.modulos.rifas.modelos import EstadoRifa
 from app.modulos.social_contenido.modelos import PerfilSocial, Seguimiento
 from app.modulos.social_contenido.relaciones import RelacionesClover
 from app.modulos.sorteos.modelos import Sorteo
-from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario, vender
+from tests import fabricas
+from tests.fabricas import cabeceras, crear_rifa, crear_rifador, vender
 from tests.social_contenido.ayudas import PNG, rifa_en_venta, subir_archivo, video_directo
+from tests.social_contenido.ayudas import crear_usuario_con_alias as crear_usuario
 
 
 def _perfil(cliente, token):  # type: ignore[no-untyped-def]
@@ -275,3 +277,29 @@ def test_ver_como_te_ven_y_cuenta_no_disponible(cliente, db) -> None:
     db.commit()
     assert cliente.get("/compradores/laura.r").status_code == 404
     assert db.scalar(select(PerfilSocial.alias)) == "laura.r"
+
+
+def test_quien_nunca_abrio_su_perfil_tambien_se_puede_ver(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    """En los chats sale como «comprador.0040»: al tocarlo se crea su perfil. Con dos iguales, no se adivina."""
+    nueva, _ = fabricas.crear_usuario(db)
+    nueva.alias, nueva.codigo = None, "US-790040"
+    db.commit()
+    _, token = fabricas.crear_usuario(db)
+    h = cabeceras(token)
+    assert cliente.get("/compradores/comprador.0040").status_code == 404  # sin sesión, no
+    v = cliente.get("/compradores/comprador.0040", headers=h)
+    assert v.status_code == 200, v.text
+    assert v.json()["alias"] == "comprador.0040" and v.json()["premios"] is None
+    for codigo in ("US-770041", "US-780041"):
+        otra, _ = fabricas.crear_usuario(db)
+        otra.alias, otra.codigo = None, codigo
+    db.commit()
+    assert cliente.get("/compradores/comprador.0041", headers=h).status_code == 404
+    assert cliente.get("/compradores/comprador.9999", headers=h).status_code == 404
+
+
+def test_iniciales_del_alias() -> None:
+    from app.modulos.social_contenido.perfiles import iniciales
+
+    casos = {"andres.m": "AM", "comprador.0040": "CO", "laura_restrepo": "LR", "sofi": "SO", "ñ": "Ñ", "99": "99"}
+    assert {a: iniciales(a) for a in casos} == casos

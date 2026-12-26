@@ -1,157 +1,229 @@
-import { cx, Icono, Logo, Texto } from "@clover/ui-web";
+import type { CSSProperties } from "react";
+import {
+  color,
+  contraste,
+  esquinaCss,
+  espacio,
+  movimiento,
+  paresContraste,
+  radio,
+  tipo,
+  tipoEscritorio,
+  variablesObsoletas,
+  type NivelTipo,
+} from "@clover/tokens";
+import { Bloque, Boton, BotonIcono, CifraMonumental, cx, Icono, Logo, PatronGiro, Texto, Vidrio } from "@clover/ui-web";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { C, Escenario, Item, Seccion } from "./Seccion";
+import { FotoPrueba } from "./FotoPrueba";
 import { iconosGaleria } from "./iconos";
 
-const muestras = [
-  { nombre: "Papel", hex: "#FFFFFF", nota: "--cl-color-marca-papel · fondo", estilo: { background: "#fff", borderBottom: "1px solid var(--cl-linea)" } },
-  { nombre: "Tinta", hex: "#000000", nota: "--cl-color-marca-tinta · texto, acción principal", estilo: { background: "#000" } },
-  { nombre: "Verde Trébol", hex: "#00B86B", nota: "--cl-color-marca-verde-trebol · progreso, ganador, compra", estilo: { background: "#00B86B" } },
-  { nombre: "Verde Texto", hex: "#00804A", nota: "--cl-color-texto-verde-texto · texto verde sobre blanco", estilo: { background: "#00804A" } },
-];
-
-const grises = [
-  ["50", "F5F5F5", false],
-  ["100", "EBEBEB", false],
-  ["200", "DCDCDC", false],
-  ["300 *", "BFBFBF", false],
-  ["400", "A3A3A3", false],
-  ["500 *", "808080", true],
-  ["600", "5E5E5E", true],
-  ["700 *", "3D3D3D", true],
-  ["900", "121212", true],
+const papeles = [
+  ["Lienzo", color.lienzo, "--cl-lienzo", "Fondo base y tarjetas"],
+  ["Superficie", color.superficie, "--cl-superficie", "Fondo de listas y catálogos"],
+  ["Superficie hundida", color.superficieHundida, "--cl-superficie-hundida", "Campos, agrupados, vendido"],
+  ["Estructura", color.estructura, "--cl-estructura", "Bloques, seleccionado, acción principal"],
+  ["Protagonista", color.protagonista, "--cl-protagonista", "Compra, avance y ganador"],
+  ["Energía", color.energia, "--cl-energia", "Chips, sellos y estados verificados"],
+  ["Autoridad", color.autoridad, "--cl-autoridad", "Confianza, panel y «tuyo»"],
+  ["Reserva", color.reserva, "--cl-reserva", "Solo el tiempo de la reserva"],
+  ["Alerta", color.alerta, "--cl-alerta", "Errores y acciones destructivas"],
 ] as const;
 
-const contrastes = [
-  { aa: "Aa", fondo: "#fff", color: "#000", borde: undefined, combinacion: "Texto sobre papel", colores: "#000 / #FFF", valor: "21,00:1", uso: "Todo el texto" },
-  { aa: "Aa", fondo: "#000", color: "#00B86B", borde: "#000", combinacion: "Verde sobre tinta", colores: "#00B86B / #000", valor: "8,07:1", uso: "Texto y gráficos verdes en negativo" },
-  { aa: "Aa", fondo: "#00B86B", color: "#000", borde: "#00B86B", combinacion: "Tinta sobre verde", colores: "#000 / #00B86B", valor: "8,07:1", uso: "Botón de compra, etiqueta ganador" },
-  { aa: "Aa", fondo: "#fff", color: "#00804A", borde: undefined, combinacion: "Verde Texto sobre papel", colores: "#00804A / #FFF", valor: "5,02:1", uso: "Enlaces, «verificado», íconos verdes" },
-  { aa: "Aa", fondo: "#fff", color: "#5E5E5E", borde: undefined, combinacion: "Texto secundario", colores: "#5E5E5E / #FFF", valor: "6,48:1", uso: "Datos de apoyo" },
-  { aa: "—", fondo: "#fff", color: "#808080", borde: undefined, combinacion: "Borde de control", colores: "#808080 / #FFF", valor: "3,95:1", uso: "Campos y casillas (mínimo 3:1)" },
-  { aa: "✕", fondo: "#fff", color: "#00B86B", borde: undefined, combinacion: "Verde Trébol sobre papel", colores: "#00B86B / #FFF", valor: "2,60:1", uso: "Nunca como texto ni ícono" },
-  { aa: "✕", fondo: "#00B86B", color: "#fff", borde: "#00B86B", combinacion: "Blanco sobre verde", colores: "#FFF / #00B86B", valor: "2,60:1", uso: "Nunca" },
-];
+const cifra = (n: number): string => `${n.toFixed(2).replace(".", ",")}:1`;
 
 export function SeccionColor() {
   return (
     <Seccion
       id="color"
       titulo="Color"
-      texto="Tres colores. Papel 60 %, tinta 30 %, verde como máximo 10 % de cualquier pantalla. Grises solo para superficies, bordes y texto secundario. El rojo existe únicamente para errores de formulario."
+      texto="Se pide el papel, no el color. Blanco y grises sostienen la pantalla; un solo bloque a color pleno lleva lo más importante. Amarillo solo para el tiempo de la reserva."
     >
       <Escenario tono="blanco">
         <div className="g-muestras">
-          {muestras.map((m) => (
-            <div className="g-muestra" key={m.nombre}>
-              <i style={m.estilo} />
+          {papeles.map(([nombre, hex, variable, uso]) => (
+            <div className="g-muestra" key={variable}>
+              <i style={{ background: hex }} />
               <div>
-                <b>{m.nombre}</b>
-                <span className="cl-dato">{m.hex}</span>
-                <span className="cl-pie cl-texto-2">{m.nota}</span>
+                <b>{nombre}</b>
+                <span className="cl-dato">{hex}</span>
+                <code className="g-nota2">{variable}</code>
+                <span className="cl-compacto cl-texto-2">{uso}</span>
               </div>
             </div>
           ))}
         </div>
-        <div className="g-grises">
-          {grises.map(([n, hex, claro]) => (
-            <div key={n} style={{ background: `#${hex}`, color: claro ? "#fff" : undefined }}>
-              {n}
-              <br />
-              {hex}
-            </div>
+      </Escenario>
+      <Item nota="Bloque protagonista: uno por pantalla. Los textos y botones de adentro cambian de color solos">
+        <div className="g-bloques">
+          {(["trebol", "negro", "pino", "menta"] as const).map((tono) => (
+            <Bloque tono={tono} key={tono}>
+              <Texto nivel="rotulo">{{ trebol: "Trébol", negro: "Negro", pino: "Pino", menta: "Menta" }[tono]}</Texto>
+              <Texto nivel="h2" como="p">Moto Yamaha MT-03 2027</Texto>
+              <Texto nivel="compacto" tono="secundario">Lotería de Medellín, 15/01/2027</Texto>
+              <Boton variante="compra">Elegir números</Boton>
+            </Bloque>
           ))}
         </div>
-        <p className="cl-pie cl-texto-2">
-          * 300, 500 y 700 son añadidos de esta base (los tokens oficiales traen 50, 100, 200, 400, 600, 800 y 900). 800 = #1F1F1F. Rojo
-          funcional #C62828 y #FF6B6B sobre negro, solo para errores de formulario.
-        </p>
-        <table className="g-contraste">
-          <thead>
-            <tr>
-              <th>Muestra</th>
-              <th>Combinación</th>
-              <th>Colores</th>
-              <th>Contraste</th>
-              <th>Uso</th>
-            </tr>
-          </thead>
-          <tbody>
-            {contrastes.map((c) => (
-              <tr key={c.combinacion}>
-                <td>
-                  <span className="g-aa" style={{ background: c.fondo, color: c.color, borderColor: c.borde }}>
-                    {c.aa}
-                  </span>
-                </td>
-                <td>{c.combinacion}</td>
-                <td>{c.colores}</td>
-                <td>{c.valor}</td>
-                <td>{c.uso}</td>
+      </Item>
+      <Item nota={`Contraste medido de los ${paresContraste.length} pares del sistema. Las muestras de vidrio usan el peor fondo posible`}>
+        <div className="g-desborde">
+          <table className="g-contraste">
+            <thead>
+              <tr>
+                <th>Muestra</th>
+                <th>Par</th>
+                <th>Texto y fondo</th>
+                <th>Contraste</th>
+                <th>Mínimo</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </Escenario>
+            </thead>
+            <tbody>
+              {paresContraste.map((p) => (
+                <tr key={p.nombre}>
+                  <td>
+                    <span className="g-aa" style={{ background: p.fondo, color: p.texto }}>
+                      Aa
+                    </span>
+                  </td>
+                  <td>{p.nombre}</td>
+                  <td className="cl-sin-partir">
+                    {p.texto} / {p.fondo}
+                  </td>
+                  <td className="cl-dato">{cifra(p.razon)}</td>
+                  <td>{cifra(p.minimo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Item>
+      <Item nota="No pasan: nunca como texto">
+        <p className="cl-compacto cl-texto-2">
+          Trébol sobre blanco {cifra(contraste(color.protagonista, "#FFFFFF"))}. Blanco sobre Trébol {cifra(contraste("#FFFFFF", color.protagonista))}. La
+          barra de avance va siempre con su porcentaje escrito.
+        </p>
+      </Item>
     </Seccion>
   );
 }
 
-const escala = [
-  { nota: [".cl-display", "64/64 · −3,5 % · 600"], el: <Texto nivel="display" como="span">Un premio.</Texto> },
-  { nota: [".cl-h1", "40/43 · −3 % · 600"], el: <Texto nivel="h1" como="span">Reglas claras.</Texto> },
-  { nota: [".cl-h2", "28/32 · −2 % · 600"], el: <Texto nivel="h2" como="span">Moto Yamaha MT-03 2027</Texto> },
-  { nota: [".cl-h3", "20/25 · −1 % · 600"], el: <Texto nivel="h3" como="span">Garantías de esta rifa</Texto> },
-  {
-    nota: [".cl-cuerpo", "16/24 · 0 · 400"],
-    el: (
-      <Texto como="span">
-        El ganador se elige con las últimas cifras del premio mayor de la Lotería de Medellín y el resultado se publica en la app.
-      </Texto>
-    ),
-  },
-  { nota: [".cl-pie", "12/17 · +1 % · 500"], el: <Texto nivel="pie" como="span">Etiquetas de campo, notas al pie y textos de apoyo</Texto> },
-  { nota: [".cl-dato (Mono)", "14/18 · +2 % · 500"], el: <Texto nivel="dato" como="span">$ 80.000 · 15/01/2027 23:00 · N.º 0427</Texto> },
-  { nota: [".cl-rotulo (Mono)", "12/17 · +6 % · mayúsculas"], el: <Texto nivel="rotulo" como="span">Sorteo · Valor · Titular</Texto> },
-  { nota: [".cl-h2.cl-mono", "mono a tamaño de escala"], el: <Texto nivel="h2" mono como="span">$ 32.000.000</Texto> },
+const niveles: readonly [NivelTipo, string][] = [
+  ["monumental", "0427"],
+  ["h1", "Elige tus números"],
+  ["h2", "Moto Yamaha MT-03 2027"],
+  ["precio", "$ 80.000"],
+  ["cuerpo", "El ganador sale de las últimas cifras del premio mayor de la lotería."],
+  ["compacto", "Tablas, filas densas y textos de ayuda del panel."],
+  ["metadato", "Boleto · Sorteo · Boletos"],
+  ["legal", "Juega con responsabilidad. +18. Aplican condiciones."],
+  ["dato", "$ 80.000 · 15/01/2027 · 342 disponibles"],
 ];
+const medidaDe = (n: NivelTipo): string => {
+  const m = tipo[n];
+  const e = tipoEscritorio[n];
+  const uno = `${m.tamano}/${m.alturaLinea}`;
+  const dos = `${e.tamano}/${e.alturaLinea}`;
+  return `${uno === dos ? uno : `${uno}, escritorio ${dos}`}, ${m.peso}`;
+};
 
 export function SeccionTipografia() {
   return (
     <Seccion
       id="tipografia"
       titulo="Tipografía"
-      texto="Geist para hablar, Geist Mono para los datos. Precios, fechas, números de boleto, conteos y códigos siempre en mono y sin abreviar. Máximo dos pesos de Geist por pantalla: 600 para titular, 400 para leer."
+      texto="Plus Jakarta Sans para titulares, precios y números; Inter para leer. Siempre cifras tabulares. Los tamaños van en rem: crecen con el ajuste del navegador."
     >
       <Escenario tono="blanco">
         <div className="g-escala">
-          {escala.map((e) => (
-            <div key={e.nota[0]}>
+          {niveles.map(([n, ejemplo]) => (
+            <div key={n}>
               <span className="g-nota2">
-                {e.nota[0]}
+                <b>{n}</b>
                 <br />
-                {e.nota[1]}
+                {medidaDe(n)}
               </span>
-              {e.el}
+              <Texto nivel={n} como="span">{ejemplo}</Texto>
             </div>
           ))}
+          <div>
+            <span className="g-nota2">
+              <b>tecnico</b>
+              <br />
+              solo huellas y códigos largos
+            </span>
+            <Texto nivel="tecnico" como="span">9f2c41d07ab3e5586e1bb0c2a47d91f3</Texto>
+          </div>
         </div>
       </Escenario>
+      <Item nota="Cifras tabulares: las columnas no bailan">
+        <div className="g-cifras cl-precio">
+          {["1.111.111", "8.080.808", "4.271.739"].map((n) => (
+            <span key={n}>$ {n}</span>
+          ))}
+        </div>
+      </Item>
+      <Item nota="Cifra monumental: llena el ancho, nunca se parte ni se abrevia">
+        <div className="g-monumentales">
+          <Bloque tono="trebol">
+            <CifraMonumental tamano="numero" etiqueta="Tu número" valor="0427" />
+          </Bloque>
+          <Bloque tono="pino">
+            <CifraMonumental etiqueta="Recaudo" valor="$ 32.000.000" detalle="400 de 1.000 boletos" />
+          </Bloque>
+          <Bloque tono="negro">
+            <CifraMonumental etiqueta="Premios entregados" valor="$ 1.284.500.000" />
+          </Bloque>
+        </div>
+      </Item>
     </Seccion>
   );
 }
+
+const formas = [
+  ["celda", esquinaCss.celda],
+  ["chica", esquinaCss.chica],
+  ["tarjeta", esquinaCss.tarjeta],
+  ["bloque", esquinaCss.bloque],
+  ["hoja", esquinaCss.hoja],
+  ["pildora", `${radio.pildora}px`],
+] as const;
 
 export function SeccionForma() {
   return (
     <Seccion
       id="forma"
-      titulo="Espacio y forma"
-      texto="Espacios de 4 en 4 hasta 64. Esquina ganadora en tarjetas, boletos, etiquetas, celdas y contenedores de íconos; píldora en botones y chips. Manda el token: 16 px, no los 14 px que menciona la página 22 del manual."
+      titulo="Forma y elevación"
+      texto="Esquina Ganadora en tarjetas, bloques, boletos y celdas: tres esquinas redondas y la superior derecha recta. Píldora en botones y chips. Radio parejo en campos."
     >
-      <Escenario tono="blanco">
-        <Item nota="Espacios · --cl-espacio-1 a 8">
+      <Escenario>
+        <Item nota="Radios">
+          <div className="g-radios">
+            {formas.map(([n, r]) => (
+              <div key={n}>
+                <i style={{ borderRadius: r, ...(n === "pildora" ? { height: 48 } : null) }} />
+                {n}
+                <br />
+                {r.replaceAll("px", "")}
+              </div>
+            ))}
+          </div>
+        </Item>
+        <Item nota="Dos elevaciones">
+          <div className="g-radios g-radios--claro">
+            <div>
+              <i style={{ borderRadius: esquinaCss.tarjeta, boxShadow: "var(--cl-elevacion-tarjeta)" }} />
+              tarjeta
+            </div>
+            <div>
+              <i style={{ borderRadius: esquinaCss.tarjeta, boxShadow: "var(--cl-elevacion-flotante)" }} />
+              flotante
+            </div>
+          </div>
+        </Item>
+        <Item nota="Espacios">
           <div className="g-espacios">
-            {[4, 8, 12, 16, 24, 32, 48, 64].map((n) => (
+            {Object.values(espacio).map((n) => (
               <div key={n}>
                 <i style={{ width: n, height: n }} />
                 {n}
@@ -159,31 +231,119 @@ export function SeccionForma() {
             ))}
           </div>
         </Item>
-        <Item nota="Radios">
-          <div className="g-radios">
-            <div>
-              <i style={{ borderRadius: "8px 0 8px 8px" }} />
-              esquina-s · 8 0 8 8
+      </Escenario>
+      <Item nota="Patrón Giro: hojas del tono hundido y una sola en verde. Nunca detrás de texto">
+        <div className="g-bloques">
+          {(["trebol", "negro", "pino", "menta"] as const).map((tono) => (
+            <Bloque tono={tono} key={tono} como="div" patron style={{ height: 160 }} />
+          ))}
+        </div>
+      </Item>
+    </Seccion>
+  );
+}
+
+function MuestraVidrio({ modo }: { modo: "oscuro" | "claro" }) {
+  return (
+    <div className="g-vidrios">
+      <Vidrio modo={modo} className="g-vidrio-texto">
+        <Icono nombre="buscar" tamano={20} />
+        <span className="cl-cuerpo-fuerte">Buscar rifas</span>
+      </Vidrio>
+      <Vidrio modo={modo} forma="circulo" className="g-vidrio-circulo">
+        <Icono nombre="compartir" />
+      </Vidrio>
+      <Vidrio modo={modo} forma="dock" className="g-vidrio-dock">
+        <Boton variante="compra" grande bloque dato="$ 160.000">
+          Reservar 2
+        </Boton>
+      </Vidrio>
+    </div>
+  );
+}
+
+export function SeccionVidrio() {
+  return (
+    <Seccion
+      id="vidrio"
+      titulo="Vidrio"
+      texto="Solo para navegación y controles que flotan. Con «reducir transparencia», «aumentar contraste» o un navegador que no desenfoca, pasa a sólido con borde."
+    >
+      {([false, true] as const).map((reducida) => (
+        <Item key={String(reducida)} nota={reducida ? "Con transparencia reducida" : "Normal"}>
+          <div className="g-foto-vidrios" data-cl-transparencia={reducida ? "reducida" : undefined}>
+            <div className="g-foto">
+              <FotoPrueba />
+              <MuestraVidrio modo="oscuro" />
             </div>
-            <div>
-              <i style={{ borderRadius: "16px 0 16px 16px" }} />
-              esquina-m · 16 0 16 16
-            </div>
-            <div>
-              <i style={{ borderRadius: "24px 0 24px 24px" }} />
-              esquina-l · 24 0 24 24
-            </div>
-            <div>
-              <i style={{ borderRadius: 8 }} />
-              radio-s · campos
-            </div>
-            <div>
-              <i style={{ borderRadius: 999, height: 48 }} />
-              píldora · botones
+            <div className="g-foto g-foto--clara">
+              <PatronGiro ancho={480} alto={300} />
+              <MuestraVidrio modo="claro" />
             </div>
           </div>
         </Item>
+      ))}
+      <Item nota="Botones sobre video">
+        <div className="g-foto g-foto--baja">
+          <FotoPrueba />
+          <div className="cl-fila g-vidrios">
+            <BotonIcono icono="guardar" etiqueta="Guardar" variante="sobre-video" />
+            <BotonIcono icono="compartir" etiqueta="Compartir" variante="sobre-video" />
+            <BotonIcono icono="guardar" etiqueta="Guardado" variante="sobre-video" presionado />
+          </div>
+        </div>
+      </Item>
+    </Seccion>
+  );
+}
+
+const tiempos = [
+  ["Pulsación", movimiento.pulsacionMs, `Escala al ${String(movimiento.escalaPulsado * 100).replace(".", ",")} %`],
+  ["Cambio pequeño", movimiento.microMs, "Color y estado"],
+  ["Entrada y transición", movimiento.transicionMs, `Opacidad y ${movimiento.entradaPx} px de recorrido`],
+  ["Confirmación", movimiento.confirmacionMs, "Reserva o pago listo"],
+  ["Celebración", movimiento.celebracionMs, `El Giro: ${movimiento.giro.anguloGrados}°. Solo al ganar o confirmar`],
+] as const;
+
+export function SeccionMovimiento() {
+  return (
+    <Seccion
+      id="movimiento"
+      titulo="Movimiento"
+      texto="Una sola curva y tiempos cortos. Con «reducir movimiento» no hay giro, escala ni recorrido: solo opacidad en 150 ms. Pasa el cursor sobre una barra para verla."
+    >
+      <Escenario tono="blanco" columna>
+        {tiempos.map(([nombre, ms, uso]) => (
+          <div className="g-tiempo" key={nombre} tabIndex={0} style={{ "--g-ms": `${ms}ms` } as CSSProperties}>
+            <span>
+              <b>{nombre}</b>
+              <br />
+              <span className="cl-compacto cl-texto-2">{uso}</span>
+            </span>
+            <span className="cl-dato">{ms} ms</span>
+            <i aria-hidden="true" />
+          </div>
+        ))}
       </Escenario>
+    </Seccion>
+  );
+}
+
+export function SeccionObsoletos() {
+  return (
+    <Seccion
+      id="obsoletos"
+      titulo="Nombres de 2025"
+      texto="Siguen funcionando como alias mientras migran las apps. No los uses en código nuevo: la tabla de equivalencias está en docs-ui/SISTEMA-2026.md."
+    >
+      <details className="g-obsoletos">
+        <summary>{variablesObsoletas.length} variables obsoletas</summary>
+        <p>
+          {variablesObsoletas.map((n) => (
+            <code key={n}>{n}</code>
+          ))}
+        </p>
+      </details>
     </Seccion>
   );
 }
@@ -238,7 +398,7 @@ export function SeccionIconos() {
     <Seccion
       id="iconos"
       titulo="Íconos"
-      texto="Retícula de 24, trazo de 2 px, extremos y uniones redondeados; los contenedores llevan la esquina superior derecha recta. Borde negro: los ocho oficiales. El resto, dibujados con la misma lógica para las 75 pantallas. Tamaños: 24 en interfaz, 20 en listas densas, 16 dentro de etiquetas."
+      texto="Retícula de 24, trazo de 2 px, extremos y uniones redondeados; los contenedores llevan la esquina superior derecha recta. Resaltados: los ocho oficiales. Tamaños: 24 en interfaz, 20 en listas densas, 16 dentro de etiquetas."
     >
       <p className="g-clases">
         Uso: <C>{'<Icono nombre="boleto" />'}</C>; decorativo por defecto, <C>etiqueta</C> lo vuelve imagen accesible. Datos en{" "}

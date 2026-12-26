@@ -3,33 +3,35 @@
  * y tamaños con doble aprobación; categorías, permisos y personas con motivo) y A12
  * Fiscalización (la autoridad solo consulta y exporta).
  */
-import type { DobleAprobacion, Fecha, IdRifa, IdUsuario, Motivo, Rifa, Sesion } from "../../tipos/comun";
+import { csv, nombreArchivo, type TablaCsv } from "../../archivos";
+import type { DobleAprobacion, EstadoRifa, Fecha, IdRifa, IdUsuario, Motivo, Resultado, Rifa, Sesion } from "../../tipos/comun";
 import type { RegistroBitacora } from "../../repositorio";
 import type {
   Bloqueo, CambioConfiguracion, ClaveAjuste, ComprobanteFiscal, Configuracion, DetalleRegistroBitacora, DiaSemana, FichaFiscal,
   FilaBitacora, FilaFiscalDerechos, FilaFiscalResultado, FilaFiscalRifa, FilaFiscalVenta, FiltroBitacoraTabla,
-  FiltroFiscalizacion, IdCambioConfiguracion, ObjetoCambio, OrigenBitacora, RepositorioDinero, ResumenFiscalizacion,
+  FiltroFiscalizacion, IdCambioConfiguracion, ObjetoCambio, ObjetoServidor, OrigenBitacora, ReporteFiscal, RepositorioDinero, ResumenFiscalizacion,
   TablaFiscal, TamanoConfigurado, TipoAccionBitacora, TipoComprobante, ValorCambio,
 } from "../../tipos/dinero";
 import { MAXIMO_MESES_EXPORTACION, TEXTO_COMPROBANTE, TEXTO_ORIGEN, TEXTO_TIPO_ACCION, textoMotivo } from "../../tipos/dinero";
 import { puedeSegundaAprobacion } from "../../../reglas/aprobacion";
 import { cifrasDe } from "../../../reglas/tamano";
 import { boleto, fecha, fechaHora, NOMBRE_LOTERIA, numero, pesos, porcentaje } from "../../../locales/formato";
+import { leerMuestra, type Muestra } from "../archivos";
 import type { Contexto } from "../contexto";
 import { EQUIPO, persona as personaDe } from "../equipo";
 import { DATOS_COMPRADORES, INFO_RIFAS, RIFAS_FISCALIZACION } from "./datos";
 import type { EstadoDinero } from "./estado";
 import { conciliacionEstado, diferencia, liquidacion } from "./finanzas";
 import {
-  archivo, bloqueoPorSesion, coincide, csv, exigirAlguno, exigirMotivo, exito, extraDe, falla, fechaDe, finDia, inicioDia,
-  eventoDeAccion, exigirMotivo as exigirMotivoLista, mesesEntre, ms, NO_ENCONTRADO, numerosDe, paginar, pdf, persona, registrar, resultadoDe, rifaBreve,
+  archivo, bloqueoPorSesion, coincide, exigirAlguno, exigirMotivo, exito, extraDe, falla, fechaDe, finDia, inicioDia,
+  eventoDeAccion, exigirMotivo as exigirMotivoLista, mesesEntre, ms, NO_ENCONTRADO, numerosDe, paginar, persona, registrar, resultadoDe, rifaBreve,
   sumarDias, usuarioBreve, type Falla,
 } from "./util";
 
 type Metodos = Pick<RepositorioDinero,
   | "bitacoraTabla" | "registroBitacora" | "exportarBitacora"
   | "configuracion" | "tamanosRifa" | "suspenderVentas" | "proponerCambioConfiguracion" | "aprobarCambioConfiguracion" | "rechazarCambioConfiguracion" | "guardarConfiguracion"
-  | "resumenFiscalizacion" | "fiscalRifas" | "fiscalVentas" | "fiscalResultados" | "fiscalDerechos" | "fichaFiscal" | "comprobanteFiscal" | "exportarFiscalizacion">;
+  | "resumenFiscalizacion" | "fiscalRifas" | "fiscalVentas" | "fiscalResultados" | "fiscalDerechos" | "fichaFiscal" | "comprobanteFiscal" | "descargarComprobante" | "exportarFiscalizacion">;
 
 const ESTADOS_ABIERTOS = new Set(["en_venta", "ventas_cerradas", "sorteo_por_confirmar", "autorizada", "radicada"]);
 /** Orden de las pestañas Ventas y Derechos de A12 (el del diseño). */
@@ -38,7 +40,33 @@ const ORDEN_VENTAS: IdRifa[] = [
   "RF-00153", "RF-00152", "RF-00150", "RF-00149", "RF-00146",
 ];
 const DIAS: DiaSemana[] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const AJUSTES_PORCENTAJE = new Set<ClaveAjuste>(["derechos", "premio_minimo", "comision", "pasarela"]);
+const AJUSTES_PORCENTAJE = new Set<ClaveAjuste>(["derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela"]);
+
+/** Como los escribe el servidor (`ESTADO_TEXTO` de soporte_control/fiscalizacion.py). */
+const ESTADO_TEXTO: Partial<Record<EstadoRifa, string>> = {
+  radicada: "Radicada", autorizada: "Autorizada", en_venta: "En venta", ventas_cerradas: "Sorteo por confirmar", sorteo_por_confirmar: "Sorteo por confirmar",
+  sorteada: "Sorteada", premio_entregado: "Premio entregado", liquidada: "Liquidada", rechazada: "No autorizada", cancelada: "Cancelada",
+};
+const estadoTexto = (e: EstadoRifa): string => ESTADO_TEXTO[e] ?? e;
+
+/** «Qué es» en el nombre del archivo; también es el nombre de su muestra. */
+const QUE_REPORTE = {
+  rifas: "reporte-rifas", ventas: "reporte-ventas", resultados: "reporte-resultados", derechos: "reporte-derechos", bitacora: "bitacora", ficha: "ficha",
+  sorteos: "reporte-sorteos-y-pruebas", sellos: "reporte-boletos-sellados", transmisiones: "reporte-transmisiones",
+} as const satisfies Record<ReporteFiscal, string>;
+
+/**
+ * Los comprobantes que dibuja Clover. La resolución, la póliza y la factura son de terceros (docs/documentos.md): no hay muestra.
+ * El comprobante de derechos dice cuándo se pagaron y cuándo se giraron al operador: sirve para los dos.
+ */
+const MUESTRA_COMPROBANTE: Partial<Record<TipoComprobante, { que: string; archivo: Muestra }>> = {
+  pago_derechos: { que: "derechos", archivo: "derechos.pdf" },
+  giro_operador: { que: "giro-operador", archivo: "derechos.pdf" },
+  reporte_previo: { que: "reporte-previo-autoridad", archivo: "reporte-previo-autoridad.pdf" },
+  acta_resultado: { que: "acta-resultado", archivo: "acta-resultado.pdf" },
+  acta_entrega: { que: "acta-entrega", archivo: "acta-entrega.pdf" },
+  declaracion: { que: "declaracion", archivo: "declaracion.pdf" },
+};
 
 /** Tipo de acción de un registro que no trae el dato (los de otros grupos). */
 function clasificar(accion: string): TipoAccionBitacora {
@@ -60,7 +88,7 @@ function clasificar(accion: string): TipoAccionBitacora {
 }
 
 /** Filas de los reportes de transparencia (TA4), que arma transparencia.ts. */
-type ExportarTransparencia = (reporte: "sorteos" | "sellos" | "transmisiones", desde: string, hasta: string) => { cabecera: string[]; filas: (string | number | undefined)[][] };
+type ExportarTransparencia = (reporte: "sorteos" | "sellos" | "transmisiones", desde: string, hasta: string) => TablaCsv;
 
 export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTransparencia?: ExportarTransparencia): Metodos {
   const reg = (n: Parameters<typeof registrar>[2]) => registrar(ctx, est.extras, n);
@@ -164,10 +192,14 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     return null;
   }
 
-  function filasArchivo(cabecera: string[], filas: (string | number | undefined)[][], titulo: string, s: Sesion, formato: "csv" | "pdf", generado: string): string {
-    const marca = `Generado el ${fechaHora(generado)} por ${s.persona.clave === "fiscal.01" ? "fiscal.01 (la autoridad)" : `${s.persona.nombre} (${s.persona.clave})`}`;
-    if (formato === "csv") return csv([[titulo], [marca], [], cabecera, ...filas]);
-    return pdf([titulo, marca, "", cabecera.join(" | "), ...filas.map((f) => f.map((x) => (x === undefined ? "" : String(x))).join(" | "))]);
+  /** Mismas claves y orden que el servidor (`CAMPOS["bitacora"]` de soporte_control/exportar.py): de la más vieja a la más nueva. */
+  function tablaBitacora(filas: ReturnType<typeof filtrar>): TablaCsv {
+    return {
+      claves: ["codigo", "ocurrido_en", "responsable", "accion", "rifa_codigo", "detalle", "huella"],
+      filas: filas.toReversed().map(({ registro: r, fila: x }) => [
+        r.id, r.cuando, x.responsable, x.accion, x.rifa?.id, [x.detalle, x.motivo && `motivo: ${x.motivo}`].filter(Boolean).join(" · "), r.huella,
+      ]),
+    };
   }
 
   // ═════════════════════════════ A11 ═════════════════════════════
@@ -232,7 +264,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     return est.config.tamanos.find((t) => t.boletos === o.boletos)?.estado;
   }
 
-  function textoValor(o: ObjetoCambio, v: ValorCambio): string {
+  function textoValor(o: ObjetoCambio | ObjetoServidor, v: ValorCambio): string {
     if (o.tipo === "ajuste") {
       const a = est.config.ajustes.find((x) => x.clave === o.clave);
       if (typeof v !== "number") return String(v);
@@ -251,7 +283,8 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       if (!a) return "Ese ajuste no existe.";
       if (typeof v !== "number" || !Number.isFinite(v)) return "Escribe un número.";
       if (a.unidad === "porcentaje" && (v < 0 || v > 100 || Math.round(v * 10) !== v * 10)) return "Escribe un porcentaje entre 0 y 100 con una coma decimal como máximo.";
-      if (a.clave === "premio_minimo" && v < 40 && motivoCodigo !== "norma_autoridad") return "El premio mínimo no puede bajar del 40 % sin una norma que lo permita.";
+      if (a.clave === "premio_minimo" && v < 40 && motivoCodigo !== "norma_autoridad") return "El premio mínimo de las rifas autorizadas no puede bajar del 40 % sin una norma que lo permita.";
+      if (a.clave === "premio_minimo_verificada" && v < 30) return "El premio mínimo de las rifas verificadas por Clover no puede bajar del 30 %.";
       if (a.unidad !== "porcentaje" && (v <= 0 || !Number.isInteger(v))) return "Escribe un número entero mayor que cero.";
       return null;
     }
@@ -276,6 +309,8 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       if (!a || typeof c.nuevo !== "number") return;
       if (c.vigenteDesde <= hoy()) a.valor = c.nuevo;
       else a.programado = { valor: c.nuevo, desde: c.vigenteDesde };
+    } else if (o.tipo !== "ventas" && c.vigenteDesde > hoy()) {
+      return; // Queda en «Cambios programados»; hasta su fecha sigue el valor de hoy.
     } else if (o.tipo === "loteria") {
       const l = est.config.loterias.find((x) => x.loteria === o.loteria);
       if (!l) return;
@@ -291,7 +326,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
         };
       }
     } else {
-      const t = est.config.tamanos.find((x) => x.boletos === o.boletos);
+      const t = o.tipo === "tamano" ? est.config.tamanos.find((x) => x.boletos === o.boletos) : undefined;
       if (t && (c.nuevo === "habilitado" || c.nuevo === "por_validar")) t.estado = c.nuevo;
     }
   }
@@ -440,6 +475,21 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     return { resumen: resumenFiscal(), filas: paginar(filas, f.pagina, f.porPagina) };
   }
 
+  /** Abrir o descargar un comprobante deja la misma consulta en la bitácora. */
+  function consultarComprobante(token: string, rifa: IdRifa, tipo: TipoComprobante): Resultado<ComprobanteFiscal> {
+    const s = ctx.exigir(token, "fiscalizacion.ver", false);
+    if (!s.ok) return s;
+    const r = ctx.rifas.get(rifa);
+    if (!r || !RIFAS_FISCALIZACION.includes(rifa)) return NO_ENCONTRADO("la rifa");
+    const c = comprobantes(r).find((x) => x.tipo === tipo);
+    if (!c) return NO_ENCONTRADO("el comprobante");
+    reg({
+      actor: persona(s.sesion.persona.clave), accion: "Consultó un comprobante", pantalla: "A12", rifa,
+      detalle: `${TEXTO_COMPROBANTE[tipo]} · ${rifa}${c.disponible ? "" : " · todavía no existe"}`, extra: { tipo: "consulta", objetos: ["fiscal"] },
+    });
+    return exito(c, c.disponible ? "" : "Este comprobante todavía no existe. Aparece cuando se complete el paso.");
+  }
+
   // ═════════════════════════════ Métodos ═════════════════════════════
 
   return {
@@ -502,14 +552,8 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       const rango = validarRango(e.desde, e.hasta);
       if (rango) return rango;
       const filas = filtrar({ ...(e.filtros ?? {}), desde: e.desde, hasta: e.hasta });
-      const nombre = `bitacora_${e.desde}_a_${e.hasta}.${e.formato}`;
-      const generado = ctx.ahora();
-      const contenido = filasArchivo(
-        ["Id", "Fecha y hora", "Responsable", "Rol o tipo", "Acción", "Rifa", "Detalle", "Motivo", "Origen", "Huella de integridad"],
-        filas.map(({ registro: r, fila: x }) => [r.id, fechaHora(r.cuando), x.responsable, x.responsableDetalle, x.accion, x.rifa ? `${x.rifa.id} · ${x.rifa.nombre}` : "—", x.detalle, x.motivo, TEXTO_ORIGEN[x.origen], r.huella]),
-        `Bitácora de Clover · ${fecha(inicioDia(e.desde))} a ${fecha(inicioDia(e.hasta))} · ${textoFiltros(e.filtros)}`,
-        s.sesion, e.formato, generado,
-      );
+      const nombre = nombreArchivo(e.formato, "bitacora", e.desde, e.hasta);
+      const contenido = e.formato === "csv" ? csv(tablaBitacora(filas)) : await leerMuestra(`bitacora.${e.formato}`);
       const r = reg({
         actor: persona(s.sesion.persona.clave), accion: "Exportó la bitácora", pantalla: "A10",
         detalle: `${nombre} · ${numero(filas.length)} registros · ${textoFiltros(e.filtros)}`, extra: { tipo: "exportacion" },
@@ -653,7 +697,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       if (e.comentario?.trim()) c.comentario = e.comentario.trim();
       aplicar(c);
       const texto = c.objeto.tipo === "ajuste"
-        ? `Cambio aprobado. El ${c.nombre.toLowerCase()} será ${textoValor(c.objeto, c.nuevo)} desde ${fecha(inicioDia(c.vigenteDesde))}. Queda en la bitácora.`
+        ? `Cambio aprobado. ${c.nombre}: ${textoValor(c.objeto, c.nuevo)} desde el ${fecha(inicioDia(c.vigenteDesde))}. Queda en la bitácora.`
         : "Cambio aprobado. Queda en la bitácora.";
       return exito(structuredClone(c), texto);
     },
@@ -674,7 +718,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       });
       c.doble.rechazo = { quien: s.sesion.persona.clave, cuando: r.cuando, motivo: { ...motivo } };
       c.estado = "rechazado";
-      return exito(structuredClone(c), `Cambio rechazado. El ${c.nombre.toLowerCase()} sigue en ${textoValor(c.objeto, c.anterior)}. Queda en la bitácora.`);
+      return exito(structuredClone(c), `Cambio rechazado. ${c.nombre}: sigue en ${textoValor(c.objeto, c.anterior)}. Queda en la bitácora.`);
     },
 
     async guardarConfiguracion(token, e) {
@@ -770,17 +814,18 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     },
 
     async comprobanteFiscal(token, rifa, tipo) {
+      return consultarComprobante(token, rifa, tipo);
+    },
+
+    async descargarComprobante(token, rifa, tipo) {
+      const c = consultarComprobante(token, rifa, tipo);
+      if (!c.ok) return c;
+      if (!c.valor.disponible) return falla("no_encontrado", "Este comprobante todavía no existe. Aparece cuando se complete el paso.");
+      const muestra = MUESTRA_COMPROBANTE[tipo];
+      if (!muestra) return falla("no_encontrado", "Este documento lo entrega un tercero y no está en los datos de ejemplo.");
       const s = ctx.exigir(token, "fiscalizacion.ver", false);
       if (!s.ok) return s;
-      const r = ctx.rifas.get(rifa);
-      if (!r || !RIFAS_FISCALIZACION.includes(rifa)) return NO_ENCONTRADO("la rifa");
-      const c = comprobantes(r).find((x) => x.tipo === tipo);
-      if (!c) return NO_ENCONTRADO("el comprobante");
-      reg({
-        actor: persona(s.sesion.persona.clave), accion: "Consultó un comprobante", pantalla: "A12", rifa,
-        detalle: `${TEXTO_COMPROBANTE[tipo]} · ${rifa}${c.disponible ? "" : " · todavía no existe"}`, extra: { tipo: "consulta", objetos: ["fiscal"] },
-      });
-      return exito(c, c.disponible ? "" : "Este comprobante todavía no existe. Aparece cuando se complete el paso.");
+      return exito(archivo(nombreArchivo("pdf", muestra.que, rifa), "pdf", await leerMuestra(muestra.archivo), 1, ctx.ahora(), s.sesion.persona.clave));
     },
 
     async exportarFiscalizacion(token, e) {
@@ -789,68 +834,72 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       const rango = validarRango(e.desde, e.hasta);
       if (rango) return rango;
       const filtro: FiltroFiscalizacion = { ...(e.filtros ?? {}), desde: e.desde, hasta: e.hasta };
-      const generado = ctx.ahora();
-      let nombre = `fiscalizacion_${e.reporte}_${e.desde}_a_${e.hasta}.${e.formato}`;
-      let cabecera: string[] = [];
-      let filas: (string | number | undefined)[][] = [];
-      const lot = (r: { loteria: keyof typeof NOMBRE_LOTERIA }) => NOMBRE_LOTERIA[r.loteria];
+      const que = QUE_REPORTE[e.reporte];
+      let nombre = nombreArchivo(e.formato, que, e.desde, e.hasta);
+      let tabla: TablaCsv = { claves: [], filas: [] };
       switch (e.reporte) {
+        // Las claves son las del servidor: `CAMPOS` de backend/app/modulos/soporte_control/exportar.py.
         case "rifas":
-          cabecera = ["Id", "Rifa", "Rifador", "Autorización", "Lotería", "Fecha del sorteo", "Boletos", "Valor", "Estado"];
-          filas = rifasFiscales(filtro).map(filaRifa).map((x) => [x.rifa.id, x.rifa.nombre, x.rifa.rifador, x.autorizacion, lot(x.rifa), fechaHora(x.rifa.sorteo), `${numero(x.vendidos)} de ${numero(x.boletos)}`, pesos(x.totalEmitido), x.estado]);
+          tabla = {
+            claves: ["codigo", "nombre", "rifador", "autorizacion", "loteria", "fecha_sorteo", "emitidos", "vendidos", "total_emitido", "estado_texto"],
+            filas: rifasFiscales(filtro).map(filaRifa).map((x) => [
+              x.rifa.id, x.rifa.nombre, x.rifa.rifador, x.autorizacion, NOMBRE_LOTERIA[x.rifa.loteria], x.rifa.sorteo, x.boletos, x.vendidos, x.totalEmitido, estadoTexto(x.estado),
+            ]),
+          };
           break;
         case "ventas":
-          cabecera = ["Id", "Rifa", "Boletos", "Valor", "Pasarela", "Diferencia", "Estado"];
-          filas = rifasFiscales(filtro, ORDEN_VENTAS).map(filaVenta).map((x) => [x.rifa.id, x.rifa.nombre, `${numero(x.vendidos)} de ${numero(x.boletos)}`, pesos(x.valor), pesos(x.pasarela), pesos(x.diferencia), `${x.estado}${x.nota ? ` · ${x.nota}` : ""}`]);
+          tabla = {
+            claves: ["codigo", "nombre", "vendidos", "emitidos", "valor", "pasarela", "diferencia", "estado"],
+            filas: rifasFiscales(filtro, ORDEN_VENTAS).map(filaVenta).map((x) => [
+              x.rifa.id, x.rifa.nombre, x.vendidos, x.boletos, x.valor, x.pasarela, x.diferencia,
+              [x.estado === "conciliado" ? "Conciliado" : "Con diferencia", x.nota].filter(Boolean).join(" · "),
+            ]),
+          };
           break;
         case "resultados":
-          cabecera = ["Id", "Rifa", "Lotería", "Fecha del sorteo", "Premio mayor", "Cifras", "Boleto ganador", "Fuentes", "Estado"];
-          filas = rifasFiscales(filtro).filter((r) => ms(r.sorteo) <= ms(generado)).sort((a, b) => ms(b.sorteo) - ms(a.sorteo)).map((r) => {
-            const x = filaResultado(r);
-            return [r.id, r.nombre, lot(r), fechaHora(r.sorteo), x.premioMayor ?? "Por confirmar", `${x.cifras} últimas`, x.boletoGanador !== undefined ? `N.º ${boleto(x.boletoGanador, r.boletos)}` : "—", `${x.fuentes} de 2`, r.estado];
-          });
+          tabla = {
+            claves: ["codigo", "nombre", "loteria", "fecha_sorteo", "premio_mayor", "serie", "cifras", "boleto_ganador", "fuentes", "estado_texto"],
+            filas: rifasFiscales(filtro).filter((r) => ms(r.sorteo) <= ms(ctx.ahora())).sort((a, b) => ms(b.sorteo) - ms(a.sorteo)).map((r) => {
+              const x = filaResultado(r);
+              return [
+                r.id, r.nombre, NOMBRE_LOTERIA[r.loteria], r.sorteo, x.premioMayor, resultadoDe(ctx, r.id)?.serie, x.cifras,
+                x.boletoGanador === undefined ? undefined : boleto(x.boletoGanador, r.boletos), x.fuentes, estadoTexto(r.estado),
+              ];
+            }),
+          };
           break;
         case "derechos":
-          cabecera = ["Id", "Rifa", "Valor", "Derechos", "Pagado por el rifador", "Girado al operador"];
-          filas = rifasFiscales(filtro, ORDEN_VENTAS).map(filaDerechos).map((x) => [x.rifa.id, x.rifa.nombre, pesos(x.totalEmitido), pesos(x.derechos), x.pagado ? fecha(inicioDia(x.pagado)) : "—", x.girado ? fecha(inicioDia(x.girado)) : "—"]);
+          tabla = {
+            claves: ["codigo", "nombre", "total_emitido", "derechos", "pagado_en", "girado_operador_en", "comprobante"],
+            filas: rifasFiscales(filtro, ORDEN_VENTAS).map(filaDerechos).map((x) => [
+              x.rifa.id, x.rifa.nombre, x.totalEmitido, x.derechos, x.pagado, x.girado, x.comprobante ? INFO_RIFAS[x.rifa.id]?.derechos.movimiento : undefined,
+            ]),
+          };
           break;
         case "bitacora":
-          cabecera = ["Id", "Fecha y hora", "Responsable", "Acción", "Rifa", "Detalle", "Motivo", "Origen", "Huella de integridad"];
-          filas = filtrar({ ...(e.filtrosBitacora ?? {}), desde: e.desde, hasta: e.hasta }).map(({ registro: r, fila: x }) => [r.id, fechaHora(r.cuando), `${x.responsable} · ${x.responsableDetalle}`, x.accion, x.rifa?.id ?? "—", x.detalle, x.motivo, TEXTO_ORIGEN[x.origen], r.huella]);
+          tabla = tablaBitacora(filtrar({ ...(e.filtrosBitacora ?? {}), desde: e.desde, hasta: e.hasta }));
           break;
         case "sorteos":
         case "sellos":
-        case "transmisiones": {
+        case "transmisiones":
           if (!exportarTransparencia) return NO_ENCONTRADO("el reporte");
-          ({ cabecera, filas } = exportarTransparencia(e.reporte, e.desde, e.hasta));
-          if (e.reporte === "sellos") nombre = `fiscalizacion_sellos_15-2-11_${e.desde}_a_${e.hasta}.${e.formato}`;
+          tabla = exportarTransparencia(e.reporte, e.desde, e.hasta);
           break;
-        }
         case "ficha": {
           const r = e.rifa ? ctx.rifas.get(e.rifa) : undefined;
           if (!r || !RIFAS_FISCALIZACION.includes(r.id)) return NO_ENCONTRADO("la rifa");
-          const f = ficha(r);
-          nombre = `ficha_${r.id}_${fechaDe(generado)}.${e.formato}`;
-          cabecera = ["Dato", "Valor"];
-          filas = [
-            ["Rifa", `${r.id} · ${r.nombre}`], ["Rifador", `${r.rifador} · NIT ${f.nit}`], ["Autorización", f.legales.autorizacion],
-            ["Lotería", lot(r)], ["Fecha del sorteo", fechaHora(r.sorteo)], ["Valor del boleto", pesos(r.precio)], ["Boletos", numero(r.boletos)],
-            ["Total emitido", pesos(f.legales.totalEmitido)], ["Premio", `${pesos(r.premio)} (${porcentaje(f.legales.premioPorcentaje, 2)} del total emitido)`],
-            ["Vendidos", `${numero(r.vendidos)} de ${numero(r.boletos)}`], ["Recaudado", pesos(f.ventas.recaudado)], ["Pasarela", pesos(f.ventas.pasarela)],
-            ["Premio mayor", f.resultado?.premioMayor ?? "Por confirmar"], ["Boleto ganador", f.resultado ? `N.º ${boleto(f.resultado.boleto, r.boletos)}` : "—"],
-            ["Derechos", `${pesos(f.derechos.valor)} · pagados ${f.derechos.pagados ? fecha(inicioDia(f.derechos.pagados)) : "—"} · girados ${f.derechos.girados ? fecha(inicioDia(f.derechos.girados)) : "—"}`],
-            ["Neto para el rifador", pesos(f.liquidacion.neto)],
-            ...f.comprobantes.map((c) => [TEXTO_COMPROBANTE[c.tipo], c.fecha ? fecha(inicioDia(c.fecha)) : "Todavía no existe"]),
-          ];
+          if (e.formato !== "pdf") return falla("estado_invalido", "La ficha completa se exporta en PDF.");
+          nombre = nombreArchivo("pdf", que, r.id, hoy());
           break;
         }
       }
-      const contenido = filasArchivo(cabecera, filas, `Clover · Fiscalización · ${e.reporte === "ficha" ? "Ficha de una rifa" : e.reporte} · ${fecha(inicioDia(e.desde))} a ${fecha(inicioDia(e.hasta))}`, s.sesion, e.formato, generado);
+      const contenido = e.formato === "csv" ? csv(tabla) : await leerMuestra(e.reporte === "ficha" ? "ficha.pdf" : `${QUE_REPORTE[e.reporte]}.${e.formato}`);
+      const registros = e.reporte === "ficha" ? 1 : tabla.filas.length;
       const r = reg({
         actor: persona(s.sesion.persona.clave), accion: "Exportó un reporte", pantalla: "A12", rifa: e.reporte === "ficha" ? e.rifa : undefined,
-        detalle: `${nombre} · ${numero(filas.length)} registros`, extra: { tipo: "exportacion", objetos: ["fiscal"] },
+        detalle: `${nombre} · ${numero(registros)} registros`, extra: { tipo: "exportacion", objetos: ["fiscal"] },
       });
-      return exito(archivo(nombre, e.formato, contenido, filas.length, r.cuando, s.sesion.persona.clave), `Reporte listo: ${nombre}. Queda en la bitácora.`);
+      return exito(archivo(nombre, e.formato, contenido, registros, r.cuando, s.sesion.persona.clave), `Reporte listo: ${nombre}. Queda en la bitácora.`);
     },
   };
 }

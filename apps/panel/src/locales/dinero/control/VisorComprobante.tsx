@@ -1,21 +1,23 @@
 "use client";
 /**
- * A12 · visor de un comprobante (6.b): modal de 960 × 720 sobre <dialog> nativo
- * (foco atrapado, Escape). Marcador sobrio del PDF con paginación, fuentes y
- * «Descargar PDF». Si el comprobante todavía no existe, lo dice.
+ * A12 · visor de un comprobante: la hoja sobre fondo hundido, sus páginas y «Descargar PDF».
+ * El panel de ejemplo no guarda los archivos: la primera hoja trae los datos que sí conoce.
+ * Si el comprobante todavía no existe, lo dice.
  */
-import { useEffect, useId, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Datos } from "@clover/ui-web";
+import { useState, type ReactNode } from "react";
+import { BotonCancelar, Dialogo } from "@/locales/Dialogo";
 import { Icono } from "@/locales/Icono";
 import { BotonDescarga } from "./BotonDescarga";
 
-const LINEAS: (string | undefined)[][] = [
-  ["70%", "12px"], [], [], ["85%"], ["40%", undefined, "16px"], [], ["92%"], ["60%"], ["30%", undefined, "24px"], ["50%"],
-];
+const RENGLONES = [46, 70, 58, 0, 90, 84, 90, 76, 0, 40];
 
 export function VisorComprobante({
+  marca,
   titulo,
   id,
+  detalle,
+  fechaDocumento,
   descripcion,
   fuentes,
   paginas,
@@ -23,9 +25,15 @@ export function VisorComprobante({
   hrefCerrar,
   hrefDescarga,
 }: {
+  /** El logo de la hoja. */
+  marca: ReactNode;
   titulo: string;
   /** Id de la rifa («RF-00144»). */
   id: string;
+  /** Bajo el título: «RF-00144 · Lotería de Medellín · 27/11/2026». */
+  detalle: string;
+  /** «28/11/2026». */
+  fechaDocumento?: string;
   descripcion?: string;
   fuentes?: string;
   paginas: number;
@@ -33,78 +41,51 @@ export function VisorComprobante({
   hrefCerrar: string;
   hrefDescarga?: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const router = useRouter();
-  const idTitulo = useId();
   const [pagina, setPagina] = useState(1);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
-  const cerrar = () => router.replace(hrefCerrar, { scroll: false });
   return (
-    <dialog
-      ref={ref}
-      className="px-g2-visor px-dialogo-nativo"
-      aria-labelledby={idTitulo}
-      onCancel={(e) => {
-        e.preventDefault();
-        cerrar();
-      }}
-    >
-      <div className="px-dialogo__cabeza">
-        <div className="px-g2-titulo">
-          <h2 className="cl-h3" id={idTitulo}>
-            {titulo} · <span className="cl-mono">{id}</span>
-          </h2>
-          {descripcion && <p className="px-g2-ids">{descripcion}</p>}
-        </div>
-        <button type="button" className="cl-btn-icono px-g2-dialogo-cerrar" aria-label="Cerrar" onClick={cerrar}>
-          <Icono nombre="cerrar" />
-        </button>
-      </div>
-      <div className="px-g2-visor__hoja">
-        {disponible ? (
-          <div className="px-g2-visor__pagina" role="img" aria-label={`Vista del PDF, página ${pagina} de ${paginas}`}>
-            <span className="cl-rotulo">
-              Vista del PDF · {pagina} de {paginas}
-            </span>
-            {LINEAS.map(([ancho, alto, margen], i) => (
-              <i key={i} style={{ ...(ancho ? { width: ancho } : {}), ...(alto ? { height: alto } : {}), ...(margen ? { marginTop: margen } : {}) }} />
-            ))}
+    <Dialogo titulo={titulo} abierto hrefCerrar={hrefCerrar} detalle={detalle} ancho={640}>
+      <div className="pn-documento pn-ct-visor">
+        {!disponible ? (
+          <p role="status">Este comprobante todavía no existe. Aparece cuando se complete el paso.</p>
+        ) : pagina === 1 ? (
+          <div className="pn-ct-hoja" role="group" aria-label={`Página 1 de ${paginas}`}>
+            {marca}
+            <h3>
+              {titulo} {id}
+            </h3>
+            {descripcion && <p>{descripcion}.</p>}
+            {fuentes && <p>{fuentes}.</p>}
+            <Datos columnas={2} filas={[{ etiqueta: "Rifa", valor: id }, ...(fechaDocumento ? [{ etiqueta: "Fecha", valor: fechaDocumento }] : [])]} />
           </div>
         ) : (
-          <p className="cl-cuerpo" role="status">
-            Este comprobante todavía no existe. Aparece cuando se complete el paso.
-          </p>
+          <div className="pn-documento__hoja" role="img" aria-label={`Página ${pagina} de ${paginas} (muestra)`}>
+            {RENGLONES.map((x, i) => (
+              <i key={i} className={x === 0 ? "is-linea" : i === 0 || i === RENGLONES.length - 1 ? "is-titulo" : undefined} style={x ? { width: `${x}%` } : undefined} />
+            ))}
+          </div>
         )}
       </div>
-      <div className="px-g2-visor__barra">
-        <div className="cl-fila">
-          <button type="button" className="cl-btn-icono" aria-label="Página anterior" disabled={!disponible || pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
-            <Icono nombre="atras" />
+      {disponible && (
+        <div className="pn-ct-paginas">
+          <button type="button" className="cl-btn-icono" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+            <Icono nombre="atras" tam={16} />
           </button>
-          <span className="cl-dato" aria-live="polite">
-            {disponible ? `${pagina} de ${paginas}` : "0 de 0"}
+          <span aria-live="polite">
+            {pagina} de {paginas}
           </span>
-          <button
-            type="button"
-            className="cl-btn-icono"
-            aria-label="Página siguiente"
-            disabled={!disponible || pagina >= paginas}
-            onClick={() => setPagina((p) => p + 1)}
-          >
-            <Icono nombre="adelante" />
+          <button type="button" className="cl-btn-icono" aria-label="Página siguiente" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
+            <Icono nombre="adelante" tam={16} />
           </button>
         </div>
-        {fuentes && <p className="px-g2-nota">{fuentes}</p>}
-        <div className="cl-grupo-botones">
-          <button type="button" className="cl-btn cl-btn--texto" onClick={cerrar}>
-            Cerrar
-          </button>
-          {disponible && hrefDescarga && <BotonDescarga href={hrefDescarga}>Descargar PDF</BotonDescarga>}
-        </div>
+      )}
+      <div className="pn-dialogo__pie">
+        <BotonCancelar hrefCerrar={hrefCerrar} texto="Cerrar" />
+        {disponible && hrefDescarga && (
+          <BotonDescarga href={hrefDescarga} clase="cl-btn">
+            Descargar PDF
+          </BotonDescarga>
+        )}
       </div>
-    </dialog>
+    </Dialogo>
   );
 }

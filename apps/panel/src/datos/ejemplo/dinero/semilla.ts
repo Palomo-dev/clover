@@ -74,8 +74,8 @@ s(h("2026-12-03", "18:22"), U("US-101201"), "Subió el acta de entrega", {
   rifa: "RF-00143", pantalla: "A8", tipo: "entrega", detalle: "Acta de entrega · PDF · 2 páginas", objetos: ["entrega:RF-00143"],
 });
 s(h("2026-12-03", "16:45"), P("crios"), "Propuso un cambio de configuración (1 de 2)", {
-  pantalla: "A11", tipo: "configuracion", detalle: "Costo de pasarela: de 2,9 % a 3,1 % desde 01/01/2027",
-  motivo: "Cambio de tarifa del proveedor", objeto: "CF-0007 · Costo de pasarela", antes: "2,9 %", despues: "3,1 % desde 01/01/2027 · Aprobación 1 de 2",
+  pantalla: "A11", tipo: "configuracion", detalle: "Costo de la pasarela: de 2,9 % a 3,1 % desde 01/01/2027",
+  motivo: "Cambio de tarifa del proveedor", objeto: "CF-0007 · Costo de la pasarela", antes: "2,9 %", despues: "3,1 % desde 01/01/2027 · Aprobación 1 de 2",
   objetos: ["CF-0007"], historial: { "*": "Propuso el cambio (1 de 2)" },
 });
 s(h("2026-12-03", "10:05"), P("vortiz"), "Aprobó una devolución (1 de 2)", {

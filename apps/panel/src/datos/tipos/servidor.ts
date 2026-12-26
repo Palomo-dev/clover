@@ -1,0 +1,814 @@
+/**
+ * Lo que el servidor tiene y las pantallas de 2026 muestran: el respaldo de Clover, los regalos, los pagos que
+ * salen solos, las videollamadas de Perfiles, los avisos a la autoridad y la reprogramación del sorteo.
+ * Todo llega de la API; con los datos de ejemplo estas operaciones responden «no disponible».
+ */
+import type {
+  Aprobacion, ClavePersona, EstadoRifa, Fecha, FechaHora, FiltroCola, IdCaso, IdMovimiento, IdReporte, IdRifa, IdUsuario, IdVideo, Motivo, OpcionMotivo, Pagina, Pesos, Resultado,
+  Riesgo, Sugerencia,
+} from "./comun";
+import type { ArchivoExportado } from "./dinero";
+import type { Hilo } from "./moderacion";
+import type { RepositorioAutomatica, RevisionAutomatica } from "./automatica";
+
+type R<T = undefined> = Promise<Resultado<T>>;
+/** Un archivo que la persona elige en el formulario. */
+export interface ArchivoSubido {
+  nombre: string;
+  tipo: string;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+// ───────────────────────────── TA1 · Reprogramar y avisos a la autoridad ─────────────────────────────
+
+export interface FilaReprogramacion {
+  id: string;
+  estado: "solicitada" | "registrada" | "aprobada" | "rechazada";
+  motivo?: string;
+  acto?: string;
+  fechaPropuesta?: FechaHora;
+  nuevaFecha?: FechaHora;
+  solicitada?: Aprobacion;
+  registrada?: Aprobacion;
+  aprobada?: Aprobacion;
+}
+
+/** Las reglas las manda el servidor: con autoridad, un acto y dos personas; sin ella, un motivo y una. */
+export interface ReprogramacionAzar {
+  rifa: { id: IdRifa; nombre: string; verificada: boolean };
+  sorteo: FechaHora;
+  porque: string;
+  pideActo: boolean;
+  pideMotivo: boolean;
+  personas: 1 | 2;
+  /** Franja del sorteo: «08:00» a «22:00». */
+  horaDesde: string;
+  horaHasta: string;
+  /** El sorteo quedó sin ganador vendido, detenido o suspendido: se puede dar otra fecha. */
+  abierta: boolean;
+  filas: FilaReprogramacion[];
+  puede: boolean;
+}
+
+export interface EntradaReprogramarAzar {
+  nuevaFecha: FechaHora;
+  acto?: string;
+  motivo?: string;
+}
+
+export interface RepositorioReprogramacion {
+  reprogramacionAzar(token: string, id: IdRifa): R<ReprogramacionAzar>;
+  reprogramarAzar(token: string, id: IdRifa, entrada: EntradaReprogramarAzar): R;
+  aprobarReprogramacionAzar(token: string, id: IdRifa, reprogramacion: string): R;
+}
+
+export interface AvisoAutoridad {
+  id: string;
+  rifa?: IdRifa;
+  asunto: string;
+  texto: string;
+  creado: FechaHora;
+  enviado: boolean;
+  enviadoEn?: FechaHora;
+  destino?: string;
+  intentos: number;
+}
+export interface AvisosAutoridad {
+  correoConfigurado: boolean;
+  pendientes: number;
+  mensaje?: string;
+  avisos: AvisoAutoridad[];
+}
+export interface RepositorioAvisosAutoridad {
+  avisosAutoridad(token: string, soloPendientes?: boolean): R<AvisosAutoridad>;
+}
+
+// ───────────────────────────── Países ─────────────────────────────
+
+/** Un país de Clover. La autoridad solo la ve el equipo: en público sugiere que respalda las rifas Verificadas por Clover. */
+export interface Pais {
+  codigo: string;
+  nombre: string;
+  activo: boolean;
+  moneda: string;
+  simbolo: string;
+  zonaHoraria: string;
+  indicativo: string;
+  idiomaLegal: string;
+  autoridad?: string;
+  /** Por qué no se puede abrir todavía; sin él, se puede. */
+  porQueNo?: string;
+  /** Avisos a la autoridad que esperan un correo. */
+  avisosGuardados?: number;
+  /** Código del cambio que espera a otra persona. */
+  pendiente?: string;
+  /** Cuántas personas pidieron «Avísame cuando abran». */
+  interesados: number;
+}
+export interface CambioPais {
+  autoridad?: string;
+  idiomaLegal?: string;
+  activo?: boolean;
+}
+export interface RepositorioPaises {
+  paises(token: string): R<Pais[]>;
+  /** Lo aprueba otra persona. */
+  proponerPais(token: string, codigo: string, cambio: CambioPais, motivo: Motivo): R;
+}
+
+// ───────────────────────────── Respaldo de Clover ─────────────────────────────
+
+export type SegmentoRespaldos = "por_atender" | "activos" | "cerrados";
+export type EstadoCasoRespaldo =
+  | "por_llamar" | "por_cotizar" | "espera_ganador" | "por_aprobar" | "compra_aprobada" | "entregado" | "cancelado";
+
+export interface FilaRespaldo {
+  codigo: string;
+  rifa: { id: IdRifa; nombre: string; combo: boolean };
+  rifador: { id: IdUsuario; nombre: string };
+  estado: string;
+  estadoTexto: string;
+  cubreHasta: Pesos;
+  venceEntrega?: FechaHora;
+  /** `tope`, `poliza` o `caso`: lo que espera a una persona. */
+  pendiente?: string;
+  caso?: { codigo: string; estado: EstadoCasoRespaldo; pedido?: FechaHora };
+}
+
+export interface LlamadaRespaldo {
+  resultado: "va_a_entregar" | "no_va_a_entregar" | "no_contesto";
+  nota?: string;
+  quien: ClavePersona;
+  cuando: FechaHora;
+}
+
+export interface CasoRespaldo {
+  codigo: string;
+  estado: EstadoCasoRespaldo;
+  premio: { nombre: string; valor: Pesos };
+  ganador: string;
+  boleto?: number;
+  motivo: string;
+  detalle?: string;
+  direccion?: string;
+  pedido: FechaHora;
+  vencio?: FechaHora;
+  llamadas: LlamadaRespaldo[];
+  llamadasMinimas: number;
+  cotizacion?: { proveedor: string; descripcion: string; valor: Pesos; declarado?: Pesos; mismoPremio: boolean; valorComercial?: Pesos; porQue?: string; cuando?: FechaHora };
+  respuestaGanador?: string;
+  compra?: { valor: Pesos; deVentas: Pesos; deFondo: Pesos; quedaParaElRifador?: Pesos; primera?: ClavePersona; segunda?: ClavePersona; aprobada?: FechaHora };
+  cita?: { fecha: Fecha; franja: string };
+  /** Quien ganó ya firmó la declaración juramentada en la app. Sin ella, se sube la de papel. */
+  declaracionRecibida: boolean;
+  entregado?: FechaHora;
+  cobro: { debia: Pesos; pago: Pesos; debe: Pesos };
+  acciones: { llamar: boolean; cotizar: boolean; aprobarCompra: boolean; rechazarCompra: boolean; rifadorEntrego: boolean; entregar: boolean; cobrar: boolean };
+}
+
+export interface DetalleRespaldo extends FilaRespaldo {
+  activado?: FechaHora;
+  compromiso?: { texto: string; huella: string; firmante: string; firmado?: FechaHora };
+  tope: { general: Pesos; aprobado?: Pesos; superado: boolean; pedido?: FechaHora };
+  poliza?: { aseguradora: string; numero: string; valor: Pesos; hasta?: Fecha };
+  cuentas: { vendido: Pesos; comision: Pesos; pasarela: Pesos; guardado: Pesos; pondriaElFondo: Pesos };
+  casoAbierto?: CasoRespaldo;
+  otrosCasos: { codigo: string; estado: string }[];
+  /** Pedidos (tope, anulación…) que esperan a otra persona. */
+  pedidos: PedidoAprobacion[];
+  motivoFinal?: string;
+  acciones: { pedirTope: boolean; revisarPoliza: boolean; anular: boolean };
+}
+
+export interface FondoRespaldo {
+  saldo: Pesos;
+  minimo: Pesos;
+  bajoElMinimo: boolean;
+  activos: number;
+  casosAbiertos: number;
+  premiosCubiertos: Pesos;
+  ventasGuardadas: Pesos;
+  tendriaQuePoner: Pesos;
+  alcanza: boolean;
+  porCobrar: Pesos;
+  tope: Pesos;
+  porcentaje: number;
+  nota?: string;
+  movimientos: { cuando: FechaHora; que: string; rifa?: IdRifa; valor: Pesos }[];
+  pedidos: PedidoAprobacion[];
+}
+
+/** Un pedido de doble aprobación genérico (`/admin/aprobaciones`). */
+export interface PedidoAprobacion {
+  codigo: string;
+  accion: string;
+  titulo: string;
+  objeto?: string;
+  motivo?: string;
+  valor?: number;
+  /** Lo que quedaría, con palabras: «Le gusta 40 · Cierra pronto 20». */
+  cambio?: string;
+  /** Solo en `derechos.registrar_giro`: lo que hay que comparar con el soporte. */
+  giro?: GiroDerechos;
+  pidio?: Aprobacion;
+  puedeAprobar: boolean;
+  puedeRechazar: boolean;
+  razon?: string;
+  listaRechazo?: string;
+}
+
+export interface EntradaCotizacion {
+  proveedor: string;
+  descripcion: string;
+  valor: Pesos;
+  mismoPremio: boolean;
+  porQue?: string;
+  /** Lo que vale el equivalente en el mercado. Nunca menos que el valor declarado. */
+  valorComercial?: Pesos;
+  archivo: ArchivoSubido;
+}
+
+export interface RepositorioRespaldos {
+  colaRespaldos(token: string, filtro: FiltroCola & { segmento?: SegmentoRespaldos }): R<{ segmentos: Record<SegmentoRespaldos, number>; filas: Pagina<FilaRespaldo> }>;
+  detalleRespaldo(token: string, codigo: string): R<DetalleRespaldo>;
+  fondoRespaldo(token: string): R<FondoRespaldo>;
+  llamarRifadorRespaldo(token: string, caso: string, resultado: LlamadaRespaldo["resultado"], nota?: string): R;
+  cotizarRespaldo(token: string, caso: string, entrada: EntradaCotizacion): R;
+  aprobarCompraRespaldo(token: string, caso: string, entrada: { mismoOEquivalente: boolean; rifadorNoEntrego: boolean; motivo?: Motivo; nota?: string }): R;
+  devolverCompraRespaldo(token: string, caso: string, motivo: string): R;
+  citarRespaldo(token: string, caso: string, fecha: Fecha, franja: string): R;
+  entregarRespaldo(token: string, caso: string, entrada: { acta: ArchivoSubido; foto: ArchivoSubido; declaracion?: ArchivoSubido; serial?: string; lugar?: string }): R;
+  rifadorEntregoRespaldo(token: string, caso: string): R;
+  cobrarRespaldo(token: string, caso: string, valor: Pesos, referencia: string): R;
+  pedirTopeRespaldo(token: string, codigo: string, tope: Pesos, motivo: Motivo): R;
+  rechazarTopeRespaldo(token: string, codigo: string, motivo: string): R;
+  revisarPolizaRespaldo(token: string, codigo: string, acepta: boolean, motivo?: string): R;
+  anularRespaldo(token: string, codigo: string, motivo: Motivo): R;
+  aportarFondoRespaldo(token: string, valor: Pesos, referencia: string, motivo: Motivo): R;
+  reporteRespaldos(token: string, formato: "pdf" | "xlsx" | "csv"): R<ArchivoExportado>;
+}
+
+// ───────────────────────────── Regalos ─────────────────────────────
+
+export type SegmentoRegalos = "por_resolver" | "en_curso" | "cumplidos" | "todos";
+
+export interface FilaRegalo {
+  codigo: string;
+  nombre: string;
+  que: string;
+  rifa: IdRifa;
+  premio: string;
+  rifador: string;
+  estado: string;
+  estadoTexto: string;
+  elegir?: FechaHora;
+  vence?: FechaHora;
+  porResolver: { id: string; alias: string; motivo: string }[];
+}
+
+export interface GanadorRegalo {
+  id: string;
+  alias: string;
+  puesto: number;
+  boleto: string;
+  suplente: boolean;
+  estado: string;
+  estadoTexto: string;
+  entregarHasta?: FechaHora;
+  enviado?: FechaHora;
+  datos?: string;
+  diasAtraso: number;
+  aTiempo?: boolean;
+  pruebas: { archivo: string; subida?: FechaHora; coincide: boolean; chequeos: { codigo: string; texto: string; cumple: boolean }[] }[];
+  /** Lo que contó quien ganó y lo que respondió el rifador. */
+  reclamo?: { motivo: string; detalle?: string; cuando?: FechaHora; respuesta?: string; informacion: { id: string; texto?: string; archivo?: string; cuando?: FechaHora }[] };
+  persona?: { motivo: string; vence?: FechaHora };
+  decision?: string;
+  freno?: string;
+  acciones: { escribir: boolean; ultimoPlazo: boolean; sancionar: boolean; resolver: boolean; revisarPrueba: boolean; levantarFreno: boolean };
+}
+
+export interface DetalleRegalo extends FilaRegalo {
+  descripcion?: string;
+  valor: Pesos;
+  cantidad: number;
+  total: Pesos;
+  participan: number;
+  /** `otros` suma los motivos que el servidor agregue y el panel todavía no conozca. */
+  porFuera: { mismaCuenta: number; mismaPersona: number; rifadorYEquipo: number; mismaDireccion: number; otros: number };
+  listaCerrada?: FechaHora;
+  elegidos?: FechaHora;
+  compromiso?: { texto: string; cuando?: FechaHora };
+  nota?: string;
+  puedeDetener: boolean;
+  puede: boolean;
+  ganadores: GanadorRegalo[];
+}
+
+export interface MetricasRegalos {
+  regalos: number;
+  personas: number;
+  aTiempo: { cuantos: number; de: number };
+  sinIntervenir: { cuantos: number; de: number };
+  valorEntregado: Pesos;
+  nota?: string;
+}
+
+export interface ComprobacionRegalo {
+  coincide: boolean | null;
+  pasos: { titulo: string; detalle: string }[];
+  elegidos: { puesto: number; alias: string; boleto?: string }[];
+  datos: { etiqueta: string; valor: string }[];
+}
+
+export interface RepositorioRegalos {
+  colaRegalos(token: string, filtro: FiltroCola & { segmento?: SegmentoRegalos }): R<{ segmentos: Record<SegmentoRegalos, number>; filas: Pagina<FilaRegalo> }>;
+  metricasRegalos(token: string): R<MetricasRegalos>;
+  detalleRegalo(token: string, codigo: string): R<DetalleRegalo>;
+  comprobarRegalo(token: string, codigo: string): R<ComprobacionRegalo>;
+  detenerRegalo(token: string, codigo: string, motivo: Motivo): R;
+  escribirRegalo(token: string, codigo: string, ganador: string, mensaje: string): R;
+  ultimoPlazoRegalo(token: string, codigo: string, ganador: string, hasta: FechaHora, queDijo: string): R;
+  resolverRegalo(token: string, codigo: string, ganador: string, respuesta: "entregar_otra_vez" | "si_se_entrego" | "bono_mismo_valor", explicacion: string): R;
+  aceptarPruebaRegalo(token: string, codigo: string, ganador: string, motivo: Motivo): R;
+  pedirPruebaRegalo(token: string, codigo: string, ganador: string, mensaje: string): R;
+  sancionarRegalo(token: string, codigo: string, ganador: string, tipo: "advertencia" | "suspension", motivo: Motivo): R;
+  levantarFrenoRegalo(token: string, codigo: string, ganador: string, motivo: Motivo): R;
+}
+
+// ───────────────────────────── Pagos que salen solos ─────────────────────────────
+
+export interface PagoSolo {
+  movimiento: string;
+  rifa: { id: IdRifa; nombre: string; rifador: string };
+  valor: Pesos;
+  estado: "programado" | "frenado" | "pagado" | "devuelto";
+  texto: string;
+  sale?: FechaHora;
+  frenaHasta?: FechaHora;
+  chequeos: { codigo: string; texto: string; cumple: boolean }[];
+  frenado?: { quien?: string; cuando?: FechaHora; motivo?: string };
+}
+
+export interface PagosSolos {
+  encendido: boolean;
+  tope: Pesos;
+  horaSalida: string;
+  horaLimite: string;
+  salenHoy: number;
+  valorHoy: Pesos;
+  programados: number;
+  salieronSolos: number;
+  filas: PagoSolo[];
+  puedeFrenar: boolean;
+}
+
+export interface RepositorioPagosSolos {
+  pagosSolos(token: string): R<PagosSolos>;
+  frenarPagoSolo(token: string, rifa: IdRifa, motivo: string): R;
+  apagarPagosSolos(token: string, motivo: string): R;
+}
+
+// ───────────────────────────── A3 · Videollamadas ─────────────────────────────
+
+export interface Videollamada {
+  id: string;
+  usuario?: IdUsuario;
+  nombre: string;
+  representante?: string;
+  estado: "pedida" | "agendada" | "resuelta";
+  estadoTexto: string;
+  pedida: FechaHora;
+  agendarAntesDe?: FechaHora;
+  agendadaPara?: FechaHora;
+  enlace?: string;
+  inasistencias: number;
+}
+
+export interface RepositorioVideollamadas {
+  videollamadas(token: string): R<{ filas: Videollamada[]; puede: boolean }>;
+  agendarVideollamada(token: string, id: string, cuando: FechaHora, enlace: string): R;
+  resolverVideollamada(
+    token: string,
+    id: string,
+    entrada: { resultado: "aprobada" | "rechazada" | "no_asistio"; motivo?: Motivo; nota?: string; confirmaRevision?: boolean; permitirNuevoIntento?: boolean },
+  ): R;
+}
+
+// ───────────────────────────── A7 · Cuentas bancarias y A13 · Fotos ─────────────────────────────
+
+export interface CuentaBancariaRifador {
+  id: string;
+  estado: "por_confirmar" | "confirmada" | "devuelta";
+  estadoTexto: string;
+  usuario?: IdUsuario;
+  /** El titular del perfil. */
+  rifador: string;
+  /** El titular que dice la cuenta. */
+  titular: string;
+  titularCoincide: boolean;
+  banco: string;
+  tipo: string;
+  ultimos4: string;
+  /** Referencia del archivo de la certificación, si se puede abrir. */
+  certificacion?: string;
+  registrada: FechaHora;
+  confirmada?: FechaHora;
+  devuelta?: FechaHora;
+  motivo?: string;
+  motivoDetalle?: string;
+  reviso?: string;
+}
+
+export interface FotoPorRevisar {
+  codigo: string;
+  estado: "en_revision" | "publicada" | "rechazada";
+  /** «Foto de un grupo», «Foto de una novedad»… */
+  que: string;
+  archivo?: string;
+  /** Lo que se escribió junto a la foto. */
+  texto?: string;
+  donde: string;
+  rifa?: IdRifa;
+  subio: { codigo: string; nombre: string };
+  subida: FechaHora;
+  decidida?: FechaHora;
+  motivo?: string;
+  motivoDetalle?: string;
+  revision?: RevisionAutomatica;
+}
+
+export interface RepositorioCuentasFotos {
+  cuentasBancarias(token: string, estado: "por_confirmar" | "confirmada" | "devuelta" | "todas"): R<{ filas: CuentaBancariaRifador[]; puede: boolean }>;
+  decidirCuentaBancaria(token: string, id: string, entrada: { confirmar: boolean; motivo?: Motivo }): R;
+  fotosPorRevisar(token: string, estado: "en_revision" | "publicada" | "rechazada" | "todas"): R<{ filas: FotoPorRevisar[]; puede: boolean }>;
+  /** `explicacion`: al publicar algo que la revisión automática frenó. */
+  decidirFoto(token: string, codigo: string, entrada: { aprobar: boolean; motivo?: Motivo; explicacion?: string }): R;
+}
+
+// ───────────────────────────── A4 · Combos y aprobaciones ─────────────────────────────
+
+export interface RepositorioPedidos {
+  pedidosAprobacion(token: string, accion?: string): R<PedidoAprobacion[]>;
+  aprobarPedido(token: string, codigo: string, nota?: string): R;
+  rechazarPedido(token: string, codigo: string, motivo: Motivo): R;
+  /** Dónde publica una lotería sus resultados. También pide dos personas. */
+  proponerPaginaResultados(token: string, loteria: string, url: string, motivo: Motivo): R;
+  /** Un parámetro por su clave del servidor (los mínimos `rev_…`, por ejemplo). */
+  proponerParametro(token: string, clave: string, valor: number | boolean | string, motivo: Motivo): R;
+  actaAprobacion(token: string, codigo: string): R<ArchivoExportado>;
+  /** Una de las listas de motivos del servidor. */
+  motivos(token: string, lista: string): R<OpcionMotivo[]>;
+}
+
+// ───────────────────────────── A4 · Lo que el servidor sabe de cada rifa ─────────────────────────────
+
+/** Una regla ya calculada por el servidor, con sus palabras. */
+export interface ReglaServidor {
+  clave: string;
+  texto: string;
+  detalle: string;
+  cumple: boolean;
+}
+
+export interface ReglaPapel extends ReglaServidor {
+  /** La aceptaron dos personas aunque no cumpla. */
+  aceptada: boolean;
+  /** Se puede pedir que la acepten dos personas. */
+  aceptable: boolean;
+}
+
+export interface PremioRevision {
+  id: string;
+  orden: number;
+  nombre: string;
+  valor: Pesos;
+  detalle?: string;
+  categoria?: string;
+  /** `por_revisar`, `aprobado`, `devuelto`… */
+  estado: string;
+  estadoTexto: string;
+  cumple: boolean;
+  papeles: { nombre: string; listo: boolean; archivo?: string }[];
+  reglas: ReglaPapel[];
+  revision?: RevisionAutomatica;
+}
+
+/** Lo que hay que confirmar, punto por punto, para aprobar una rifa Verificada por Clover. */
+export interface ComprobacionRifa {
+  clave: string;
+  texto: string;
+  premio?: string;
+  premioId?: string;
+  evidencias: string[];
+  exigeNota: boolean;
+  notaMinima: number;
+  hecha: boolean;
+}
+
+export interface DocumentoServidor {
+  clave: string;
+  titulo: string;
+  detalle: string;
+  formatos: ("pdf" | "xlsx" | "csv")[];
+  disponible: boolean;
+}
+
+export interface RifaServidor {
+  reglas: ReglaServidor[];
+  comprobaciones: ComprobacionRifa[];
+  revision?: RevisionAutomatica;
+  /** Con un solo premio, `combo` es false y `premios` trae uno. */
+  combo: boolean;
+  premios: PremioRevision[];
+  /** «3 premios por $ 10.200.000». */
+  suma?: string;
+  gastos?: string;
+  /** «Sin compra mínima» o «Desde 5 boletos». */
+  compraMinima?: { texto: string; pago?: Pesos; cumple: boolean; mensaje?: string };
+  lugar?: string;
+  numeroAlAzar: boolean;
+  /** Los aceptados con dos personas que faltan por la segunda. */
+  pedidos: PedidoAprobacion[];
+}
+
+export interface RepositorioRifasServidor {
+  aprobarRifaCon(token: string, id: IdRifa, e: { comprobaciones: { clave: string; nota?: string }[]; explicacion?: string }): R;
+  aprobarPremio(token: string, id: IdRifa, premio: string, e: { comprobaciones: { clave: string; nota?: string }[]; explicacion?: string }): R;
+  devolverPremios(token: string, id: IdRifa, premios: string[], motivos: string[], mensaje: string): R;
+  pedirAceptarPapel(token: string, id: IdRifa, premio: string, regla: string, m: Motivo): R;
+  aprobarPapel(token: string, id: IdRifa, premio: string): R;
+  rechazarPapel(token: string, id: IdRifa, premio: string, m: Motivo): R;
+  documentosRifa(token: string, id: IdRifa): R<DocumentoServidor[]>;
+  /** El archivo de un video de Descubrir, para verlo en Moderación. */
+  bajarVideo(token: string, id: string): R<ArchivoExportado>;
+  /** Un archivo que alguien subió, por su referencia. */
+  bajarArchivo(token: string, ref: string): R<ArchivoExportado>;
+  bajarDocumentoRifa(token: string, id: IdRifa, clave: string, formato: string, premio?: string): R<ArchivoExportado>;
+}
+
+// ───────────────────────────── A8 · La entrega de cada premio ─────────────────────────────
+
+export interface RepositorioEntregasServidor {
+  prorrogarEntrega(token: string, rifa: IdRifa, m: Motivo, premio?: string): R;
+  pausarEntrega(token: string, rifa: IdRifa, motivo: string): R;
+  reanudarEntrega(token: string, rifa: IdRifa, motivo: string): R;
+  decidirGanador(token: string, rifa: IdRifa, aprobar: boolean, m?: Motivo, nota?: string): R;
+}
+
+// ───────────────────────────── Lo que completa pantallas ya aprobadas ─────────────────────────────
+
+export type EstadoPremioVideo = "reconocido" | "por_confirmar" | "confirmado" | "no_aparece" | "sin_analizar";
+
+/** Qué premios salen en un video y en qué segundos. Con eso Descubrir enseña el premio que toca. */
+export interface PremiosVideo {
+  duracion: number;
+  faltan: number;
+  texto: string;
+  puede: boolean;
+  premios: { id: string; nombre: string; desde?: number; hasta?: number; seguridadPb?: number; estado: EstadoPremioVideo }[];
+}
+
+/** La señal del asistente sobre una rifa o un texto. Nunca decide. */
+export interface RiesgoAsistente {
+  nivel: Riesgo;
+  puntaje: number;
+  senales: { texto: string; peso: number }[];
+  sugerencia?: Sugerencia;
+}
+export type RiesgoRifa = RiesgoAsistente & { rifa: { id: IdRifa; nombre: string; rifador: string; estado: EstadoRifa } };
+
+export interface BloqueoCuenta {
+  id: string;
+  usuario: { id: IdUsuario; nombre: string };
+  vigente: boolean;
+  motivo: string;
+  detalle: string;
+  bloqueo: Aprobacion;
+  levantamiento?: Aprobacion & { motivo: string; detalle: string };
+}
+
+interface CuantosYCuanto {
+  cantidad: number;
+  valor: Pesos;
+}
+export interface CorteLeido {
+  /** Día del corte. */
+  fecha: Fecha;
+  /** Hasta qué hora trae movimientos. */
+  hasta?: FechaHora;
+  leido: FechaHora;
+  /** Sin persona, lo leyó el sistema. */
+  quien?: string;
+  rifas: number;
+  cobros: CuantosYCuanto;
+  devoluciones: CuantosYCuanto;
+  contracargos: CuantosYCuanto;
+  neto: Pesos;
+}
+export interface FiltroCortes {
+  desde?: Fecha;
+  hasta?: Fecha;
+  pagina?: number;
+}
+
+export type AlcanceTerritorio = "nacional" | "departamental" | "municipal";
+export interface LugarElegible {
+  codigo: string;
+  nombre: string;
+}
+/** Dónde dejó vender la autoridad una rifa autorizada. */
+export interface Territorio {
+  alcance: AlcanceTerritorio;
+  /** «Todo el país», «Antioquia y Caldas»… */
+  lugar: string;
+  codigos: string[];
+  lugares: string[];
+  fuente?: string;
+  puede: boolean;
+  /** Ya se publicó: no se cambia. */
+  congelado: boolean;
+}
+
+/** Una fila del reporte de premios que pide la autoridad. */
+export interface PremioReportado {
+  rifa: IdRifa;
+  intento: number;
+  loteria: string;
+  sorteo?: FechaHora;
+  numeroSorteo?: string;
+  venta?: FechaHora;
+  huellaVenta?: string;
+  ganador: string;
+  premio: string;
+  valor: Pesos;
+  estado: string;
+  pagado?: FechaHora;
+  plazo?: FechaHora;
+}
+
+export type ClavePeso = "gusto" | "cierra_pronto" | "interesa" | "nueva" | "variedad";
+export interface OrdenDescubrir {
+  pesos: { clave: ClavePeso; nombre: string; valor: number }[];
+  semana: { vistas: number; hastaElFinalPb?: number; guardados: number; compartidos: number; noMeInteresa: number };
+  sinAprender: number;
+  porConfirmar: number;
+  reglas: string[];
+  puede: boolean;
+}
+export interface VideoEjemplo {
+  codigo: string;
+  rifa: IdRifa;
+  premio: string;
+  puntaje: number;
+  partes: Partial<Record<ClavePeso, number>>;
+  /** El que sale para mostrar algo fuera de sus gustos. */
+  distinto: boolean;
+}
+
+export type LibroDescargable = "derechos" | "comisiones" | "compradores";
+export interface FiltroLibro {
+  segmento?: string;
+  busqueda?: string;
+  loteria?: string;
+  rifador?: string;
+  /** Fecha del sorteo. */
+  desde?: Fecha;
+  hasta?: Fecha;
+  pagina?: number;
+  porPagina?: number;
+}
+export interface RifaLibro {
+  id: IdRifa;
+  nombre: string;
+  rifador: string;
+  rifadorId: IdUsuario;
+  loteria?: string;
+  sorteo?: FechaHora;
+}
+/** El giro que el equipo ya hizo en el banco. Clover no mueve esa plata: deja la constancia. */
+export interface GiroDerechos {
+  valor: Pesos;
+  fecha: Fecha;
+  referencia: string;
+  /** Referencia del archivo (`ARC-…`). */
+  soporte?: string;
+}
+export interface EntradaGiro {
+  valor: Pesos;
+  fecha: Fecha;
+  referencia: string;
+  soporte: ArchivoSubido;
+  nota?: string;
+}
+export interface FilaLibroDerechos {
+  rifa: RifaLibro;
+  estado: string;
+  estadoTexto: string;
+  totalEmitido: Pesos;
+  tarifa: string;
+  pagado: Pesos;
+  /** Sin valor hasta que la rifa se liquida. */
+  causado?: Pesos;
+  porDevolver?: Pesos;
+  porGirar: Pesos;
+  recibido?: FechaHora;
+  comprobante?: string;
+  giro?: GiroDerechos;
+  /** Se registró y falta que otra persona lo apruebe. */
+  giroPedido?: { codigo: string; cuando: FechaHora };
+}
+export interface FilaLibroComisiones {
+  rifa: RifaLibro;
+  verificada: boolean;
+  estado: string;
+  estadoTexto: string;
+  vendido: Pesos;
+  tarifa: string;
+  /** Sin valor hasta que la rifa se liquida. */
+  comision?: Pesos;
+  pasarela?: Pesos;
+  neto?: Pesos;
+  liquidada?: FechaHora;
+}
+export interface LibroFinanzas<F> {
+  conteos: Record<string, number>;
+  totales: Record<string, number>;
+  filas: Pagina<F>;
+}
+
+export interface RepositorioComplementos {
+  premiosVideo(token: string, id: IdVideo): R<PremiosVideo>;
+  corregirPremioVideo(token: string, id: IdVideo, premio: string, e: { aparece: boolean; desde?: number; hasta?: number }): R;
+  retirarVideo(token: string, id: IdVideo, m: Motivo): R;
+  riesgoContenido(token: string, e: { texto: string; subtitulos: string[]; rifa?: IdRifa }): R<RiesgoAsistente>;
+  /** Los mensajes de alrededor de lo reportado. Leerlos queda en la bitácora. */
+  conversacionReportada(token: string, id: IdReporte, antes?: string): R<{ nombre: string; hilo?: Hilo; anteriores?: string }>;
+  ocultarPregunta(token: string, codigo: string, m: Motivo): R;
+  mostrarPregunta(token: string, codigo: string): R;
+  escribirEnCaso(token: string, caso: IdCaso, e: { texto: string; interno: boolean; esperar: boolean }): R;
+  /** Pasa todas las reglas de fraude ahora. Solo crea alertas; no bloquea a nadie. */
+  evaluarFraude(token: string): R;
+  liberarCorreo(token: string, correo: string): R;
+  bloqueosCuentas(token: string, estado: "vigente" | "levantado" | "todos", pagina?: number): R<Pagina<BloqueoCuenta> & { puede: boolean }>;
+  /** Sin bloqueo, `null`. */
+  bloqueoVigente(token: string, usuario: IdUsuario): R<BloqueoCuenta | null>;
+  bloquearCuenta(token: string, usuario: IdUsuario, m: Motivo): R;
+  territorio(token: string, id: IdRifa): R<Territorio>;
+  registrarTerritorio(token: string, id: IdRifa, e: { alcance: AlcanceTerritorio; codigos: string[]; fuente: string }): R;
+  departamentos(token: string): R<LugarElegible[]>;
+  municipios(token: string, departamento: string): R<LugarElegible[]>;
+  reintentarDevolucion(token: string, id: IdMovimiento): R;
+  leerCorte(token: string, fecha?: Fecha): R;
+  cortesLeidos(token: string, f?: FiltroCortes): R<Pagina<CorteLeido>>;
+  /** Finanzas · «Derechos» y «Comisiones»: la tabla completa con sus sumas. */
+  derechosFinanzas(token: string, f: FiltroLibro): R<LibroFinanzas<FilaLibroDerechos>>;
+  /** Deja el pedido: lo aprueba otra persona con `aprobarPedido`. */
+  registrarGiro(token: string, rifa: IdRifa, e: EntradaGiro): R;
+  comisionesFinanzas(token: string, f: FiltroLibro): R<LibroFinanzas<FilaLibroComisiones>>;
+  bajarLibro(token: string, cual: LibroDescargable, formato: "pdf" | "xlsx", f: Omit<FiltroLibro, "pagina" | "porPagina">): R<ArchivoExportado>;
+  reportePremios(token: string, f: { desde?: Fecha; hasta?: Fecha; pagina?: number }): R<Pagina<PremioReportado>>;
+  empezarTransmision(token: string, id: IdRifa): R;
+  terminarTransmision(token: string, id: IdRifa): R;
+  bajarBoletosSellados(token: string, rifa?: IdRifa): R<ArchivoExportado>;
+  descubrir(token: string): R<OrdenDescubrir>;
+  ejemploDescubrir(token: string, e: { categorias: string[]; departamento?: string }): R<VideoEjemplo[]>;
+  categoriasPremio(token: string): R<LugarElegible[]>;
+  proponerPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo): R;
+  riesgoRifas(token: string): R<RiesgoRifa[]>;
+  /** El correo al que salen los avisos del sorteo. Vacío hasta que se configure. */
+  correoAutoridad(token: string): R<{ correo?: string; puede: boolean }>;
+  /** A quién se le puede pasar un caso de cada cola. */
+  personasDelCaso(token: string, tipo: "perfil" | "rifa" | "autorizacion"): R<{ clave: ClavePersona; nombre: string }[]>;
+}
+
+export type RepositorioServidor = RepositorioAutomatica &
+  RepositorioReprogramacion &
+  RepositorioAvisosAutoridad &
+  RepositorioRespaldos &
+  RepositorioRegalos &
+  RepositorioPagosSolos &
+  RepositorioVideollamadas &
+  RepositorioCuentasFotos &
+  RepositorioPaises &
+  RepositorioComplementos &
+  RepositorioRifasServidor &
+  RepositorioEntregasServidor &
+  RepositorioPedidos;
+
+export const OPERACIONES_SERVIDOR = [
+  "resumenRevision", "areaRevision", "simularMinimo", "casosRevision", "casoRevision", "muestraRevision", "apagarRevision", "pedirEncenderRevision", "reintentarRevision",
+  "responderMuestra", "reprogramacionAzar", "reprogramarAzar", "aprobarReprogramacionAzar", "avisosAutoridad", "colaRespaldos", "detalleRespaldo", "fondoRespaldo",
+  "llamarRifadorRespaldo", "cotizarRespaldo", "aprobarCompraRespaldo", "devolverCompraRespaldo", "citarRespaldo", "entregarRespaldo", "rifadorEntregoRespaldo",
+  "cobrarRespaldo", "pedirTopeRespaldo", "rechazarTopeRespaldo", "revisarPolizaRespaldo", "anularRespaldo", "aportarFondoRespaldo", "reporteRespaldos", "colaRegalos",
+  "metricasRegalos", "detalleRegalo", "comprobarRegalo", "detenerRegalo", "escribirRegalo", "ultimoPlazoRegalo", "resolverRegalo", "aceptarPruebaRegalo", "pedirPruebaRegalo",
+  "sancionarRegalo", "levantarFrenoRegalo", "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
+  "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
+  "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
+  "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos",
+  "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
+  "correoAutoridad", "personasDelCaso",
+  "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",
+  "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "bajarVideo", "bajarDocumentoRifa",
+  "prorrogarEntrega", "pausarEntrega", "reanudarEntrega", "decidirGanador",
+] as const satisfies readonly (keyof RepositorioServidor)[];

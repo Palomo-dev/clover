@@ -45,10 +45,7 @@ def consentimiento() -> dict[str, Any]:
 
 # ---- plantillas de correo --------------------------------------------------------------------------------------
 
-PIE = (
-    "Clover · Piloto cerrado. Entorno de ensayo: ninguna compra es real. "
-    "Recibes este correo porque te invitaron al piloto."
-)
+PIE = "Recibes este correo porque te invitaron al piloto de Clover: por ahora ninguna compra es real."
 
 
 def _con_html(m: Mensaje, asunto: str, texto: str) -> Mensaje:
@@ -66,33 +63,3 @@ def codigo_ingreso(m: Mensaje) -> Mensaje:
 
 def generico(m: Mensaje) -> Mensaje:
     return _con_html(m, m.asunto, m.cuerpo)
-
-
-def boleto_emitido(m: Mensaje, rifa: str, premio: str, numeros: list[str], codigos: list[str], url: str) -> Mensaje:
-    lista = ", ".join(numeros)
-    plural = "Tus boletos" if len(numeros) > 1 else "Tu boleto"
-    texto = (
-        f"{plural} de la rifa {rifa} ({premio}) ya están emitidos: {lista}.\n\n"
-        f"Código de verificación: {', '.join(codigos)}. Cualquiera puede comprobarlo en {url}.\n\n"
-        "Recuerda: es el piloto de ensayo, el pago fue simulado y no se cobró dinero real."
-    )
-    return _con_html(m, f"{plural} de la rifa {rifa}", texto)
-
-
-def resultado_sorteo(m: Mensaje, rifa: str, premio: str, numero_ganador: str, url: str) -> Mensaje:
-    texto = (
-        f"La rifa {rifa} ({premio}) ya tiene resultado. El número ganador es el {numero_ganador}.\n\n"
-        f"Puedes ver el detalle y tus boletos en {url}.\n\n"
-        "Gracias por participar en el piloto. Ninguna compra fue real."
-    )
-    return _con_html(m, f"Resultado de la rifa {rifa}", texto)
-
-
-def aviso_ganador(m: Mensaje, rifa: str, premio: str, numero_ganador: str, url: str) -> Mensaje:
-    texto = (
-        f"¡Tu boleto {numero_ganador} ganó la rifa {rifa} ({premio})!\n\n"
-        f"Entra a {url} para ver los pasos de la entrega.\n\n"
-        "Recuerda: es el piloto de ensayo y ninguna compra fue real. "
-        "Clover nunca te pide contraseñas, códigos ni pagos para entregarte un premio."
-    )
-    return _con_html(m, f"Ganaste la rifa {rifa}", texto)

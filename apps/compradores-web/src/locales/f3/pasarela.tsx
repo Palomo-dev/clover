@@ -120,8 +120,8 @@ export function Pasarela({
   return (
     <>
       {rechazo}
-      <form className="cw-f3-pasarela" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
-        <div className="cw-f3-pasarela__franja">
+      <form className="cw-pas" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
+        <div className="cw-pas__franja">
           <div>
             <Icono nombre="candado" />
             <b>Pasarela de pagos</b>
@@ -129,19 +129,19 @@ export function Pasarela({
           </div>
           <p className="cl-pie cl-texto-2">Este formulario es de la pasarela de pagos. El Asistente de Clover no ve ni guarda los datos de tu tarjeta.</p>
         </div>
-        <fieldset className="cw-f3-pasarela__cuerpo" disabled={procesando}>
-          <div className="cw-f3-fila cw-f3-fila--entre">
+        <fieldset className="cw-pas__cuerpo" disabled={procesando}>
+          <div className="cw-pas__total">
             <span className="cl-cuerpo">
-              Boleto <span className="cw-f3-mono">{numero}</span> · {rifa.nombre}
+              Boleto <b>{numero}</b> · {rifa.nombre}
             </span>
             <span className="cl-dato">Total {pesos(total)}</span>
           </div>
-          <div className="cw-f3-pasarela__medio">
+          <div className="cw-pas__medio">
             <span className="cl-pie cl-texto-2">Medio de pago</span>
             <span className="cl-cuerpo">{MEDIOS_PAGO[medio]}</span>
             <button
               ref={cambiar}
-              className="cl-btn cl-btn--texto"
+              className="cl-btn cl-btn--secundario cl-btn--compacto"
               type="button"
               aria-expanded={elegir}
               onClick={() => {
@@ -154,7 +154,7 @@ export function Pasarela({
             {elegir && (
               <div
                 ref={panel}
-                className="cw-f3-medios"
+                className="cw-pas-medios"
                 role="dialog"
                 aria-label="Medio de pago"
                 onKeyDown={(e) => {
@@ -217,7 +217,7 @@ export function Pasarela({
                   />
                 </div>,
               )}
-              <div className="cw-f3-pasarela__tres">
+              <div className="cw-pas__tres">
                 {campo(
                   'vence',
                   'Vence',
@@ -291,9 +291,9 @@ export function Pasarela({
 
           {medio === 'pse' && (
             <>
-              <fieldset className="cw-f3-pila" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+              <fieldset className="cw-pas__persona">
                 <legend className="cl-campo__etiqueta">Tipo de persona</legend>
-                <div className="cw-f3-fila">
+                <div className="cw-pas__fila">
                   {(['natural', 'juridica'] as const).map((p) => (
                     <label key={p} className="cl-casilla">
                       <input type="radio" name={`${id}-persona`} checked={persona === p} onChange={() => setPersona(p)} />
@@ -358,7 +358,7 @@ export function Pasarela({
             </div>
           )}
           <button className="cl-btn cl-btn--compra cl-btn--bloque" type="button" onClick={confirmar} disabled={procesando}>
-            {procesando && <span className="cw-f3-girando cw-f3-girando--s" aria-hidden="true" />}
+            {procesando && <span className="cw-girando" aria-hidden="true" />}
             {procesando ? 'Procesando pago…' : 'Confirmar y pagar'}
           </button>
           {procesando && <p className="cl-pie" role="status">No cierres esta pantalla.</p>}
@@ -372,7 +372,7 @@ export function Pasarela({
 /** Franja plegada de la pasarela: «Pago aprobado · $ 80.000 · …» o la reserva vencida. */
 export function PasarelaPlegada({ texto, dato }: { texto: string; dato?: string }) {
   return (
-    <div className="cw-f3-pasarela cw-f3-pasarela--plegada">
+    <div className="cw-pas cw-pas--plegada">
       <Icono nombre="candado" />
       <b>Pasarela de pagos</b>
       <span className="cl-pie">

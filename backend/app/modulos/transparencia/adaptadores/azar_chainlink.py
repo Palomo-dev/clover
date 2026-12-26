@@ -3,7 +3,7 @@
 Es la fase 3 de PLAN-transparencia y NO está aprobada: depende de que Coljuegos diga qué red acepta, porque ninguna red
 donde funciona Chainlink VRF declara hoy más de 80.000 transacciones por segundo (DUDAS D-07), y de si el GNA es
 obligatorio con lotería (D-05). Además exige contrato consumidor auditado (§8.1), dirección y ABI (§8.2), saldo de la
-suscripción y laboratorio (§17).
+suscripción y laboratorio (§17). Qué falta y qué cuentas pide: docs/numero-aleatorio-en-produccion.md.
 
 La interfaz es la misma del simulado: `info`, `solicitar`, `reenviar`, `consultar`, `verificar`, `url_transaccion`.
 """
@@ -26,6 +26,7 @@ class GeneradorChainlinkVRF:
     nombre = "chainlink_vrf"
     servicio = "Chainlink VRF v2.5"
     es_real = True
+    listo = False  # fase 3: declarado, sin construir
 
     def info(self, ajustes: dict[str, Any]) -> dict[str, Any]:
         _no_implementado()

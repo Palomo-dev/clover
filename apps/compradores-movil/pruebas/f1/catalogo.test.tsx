@@ -3,7 +3,8 @@ import C1Rifas from "@/pantallas/f1/C1Rifas";
 import C2Ficha from "@/pantallas/f1/C2Ficha";
 import C3Comprobante from "@/pantallas/f1/C3Comprobante";
 import C3Garantias from "@/pantallas/f1/C3Garantias";
-import { conParametros, limpiar, MOTO, pintar, rutas } from "./ayuda";
+import { crearRepoPrueba } from "../utilidades";
+import { CARRO, conParametros, limpiar, MOTO, pintar, rutas } from "./ayuda";
 
 jest.mock("expo-router", () => (jest.requireActual("./routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
 
@@ -14,10 +15,9 @@ describe("C1 · Rifas", () => {
     await pintar(<C1Rifas />);
     expect(await screen.findByText("Moto Yamaha MT-03 2027")).toBeTruthy();
     expect(screen.getByText("Portátil 14 pulgadas")).toBeTruthy();
-    expect(screen.getByText("4 rifas en venta")).toBeTruthy();
-    expect(screen.getByText("64 % vendido · 342 disponibles")).toBeTruthy();
+    expect(screen.getByText("4 rifas para ti")).toBeTruthy();
     expect(screen.getByText("Juega con responsabilidad · +18 · Aplican condiciones")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: /^Moto Yamaha MT-03 2027, de Motos del Valle/ }));
+    await fireEvent.press(screen.getAllByRole("button", { name: /Moto Yamaha MT-03 2027/ })[0]!);
     expect(rutas.push).toHaveBeenCalledWith(`/rifa/${MOTO}`);
   });
 
@@ -43,19 +43,29 @@ describe("C2 · Ficha de la rifa", () => {
     await pintar(<C2Ficha />);
     expect(await screen.findByText("Valor del premio")).toBeTruthy();
     expect(screen.getAllByText("$ 32.000.000").length).toBeGreaterThan(0);
-    expect(screen.getByText("640 de 1.000 vendidos · 64 %")).toBeTruthy();
-    expect(screen.getByText("342 disponibles")).toBeTruthy();
-    expect(screen.getByText("Las ventas cierran el 15/01/2027 a las 18:00.")).toBeTruthy();
-    expect(screen.getByText(/si el premio mayor termina en 427, gana el boleto 0427\./)).toBeTruthy();
-    expect(screen.getByText("Autorizada · Res. 0000 de 2026")).toBeTruthy();
+    expect(screen.getByText("640 vendidos · 18 en reserva")).toBeTruthy();
+    expect(screen.getAllByText("342 disponibles").length).toBeGreaterThan(0);
+    expect(screen.getByText("Las ventas cierran el 14/01/2027 a las 23:00.")).toBeTruthy();
+    expect(screen.getByText("Si termina en 427, gana el 0427.")).toBeTruthy();
+    /* Una rifa «Verificada por Clover» no dice que está autorizada. */
+    expect(screen.getByText("Esta rifa no tiene todavía autorización de operador.")).toBeTruthy();
+    expect(screen.queryByText("Autorizada")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Elegir números" }));
     expect(rutas.push).toHaveBeenCalledWith(`/numeros/${MOTO}`);
   });
 
-  it("con ventas cerradas cambia la barra de compra", async () => {
+  it("con ventas cerradas y boleto comprado, lleva a tu boleto", async () => {
     conParametros({ id: "iphone-17-pro" });
     await pintar(<C2Ficha />);
-    expect(await screen.findByText("Sorteo pendiente")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Ver mi boleto" }));
+    expect(rutas.push).toHaveBeenCalledWith(expect.stringMatching(/^\/boleto\//));
+    expect(screen.queryByRole("button", { name: "Elegir números" })).toBeNull();
+  });
+
+  it("con ventas cerradas cambia la barra de compra", async () => {
+    conParametros({ id: "iphone-17-pro" });
+    await pintar(<C2Ficha />, { repositorio: crearRepoPrueba({ sesionIniciada: false }) });
+    expect(await screen.findByText(/^(Sorteo pendiente|Sorteada)$/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Ver rifas parecidas" }));
     expect(rutas.navigate).toHaveBeenCalledWith("/rifas?categoria=Tecnolog%C3%ADa");
   });
@@ -68,25 +78,32 @@ describe("C2 · Ficha de la rifa", () => {
 });
 
 describe("C3 · Garantías", () => {
-  it("lista los cinco sellos en orden y abre el comprobante", async () => {
+  it("en una rifa verificada, las tres que faltan dicen «Todavía no» y no tienen comprobante", async () => {
     conParametros({ id: MOTO });
     await pintar(<C3Garantias />);
+    expect(await screen.findByText("Verificada por Clover")).toBeTruthy();
+    expect(screen.getAllByText(/^Todavía no\./)).toHaveLength(3);
+    expect(screen.getAllByRole("link", { name: /^Ver comprobante/ })).toHaveLength(2);
+  });
+
+  it("lista los cinco sellos en orden y abre el comprobante", async () => {
+    conParametros({ id: CARRO });
+    await pintar(<C3Garantias />);
     expect(await screen.findByText("Rifador verificado")).toBeTruthy();
-    expect(screen.getByText("Factura N.º 000000 · $ 32.000.000")).toBeTruthy();
-    expect(screen.getByText("Comprobante N.º 000000 · $ 11.200.000")).toBeTruthy();
-    expect(screen.getByText(/Vale el 40 % del total de boletos, el mínimo exigido\./)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Ver comprobante: Póliza vigente" }));
-    expect(rutas.push).toHaveBeenCalledWith(`/rifa/${MOTO}/garantias/${MOTO}-poliza`);
+    expect(screen.getByText("Factura N.º 000000 · $ 95.000.000")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver comprobante/ })).toHaveLength(5);
+    await fireEvent.press(screen.getByRole("link", { name: "Ver comprobante: Entrega respaldada" }));
+    expect(rutas.push).toHaveBeenCalledWith(`/rifa/${CARRO}/garantias/${CARRO}-poliza`);
   });
 
   it("la vista del comprobante muestra sus filas y cómo verificarlo", async () => {
-    conParametros({ id: MOTO, comprobante: `${MOTO}-poliza` });
+    conParametros({ id: CARRO, comprobante: `${CARRO}-poliza` });
     await pintar(<C3Comprobante />);
     expect(await screen.findByText("Vigente")).toBeTruthy();
     expect(screen.getByText("Aseguradora aliada")).toBeTruthy();
-    expect(screen.getByText("Vista previa · página 1 de 3")).toBeTruthy();
+    expect(screen.getByLabelText("Vista previa, página 1 de 3")).toBeTruthy();
     expect(screen.getByText("Puedes confirmar esta póliza directamente con la aseguradora usando el número N.º 000000.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Página 1 de 3. Siguiente página" }));
-    await waitFor(() => expect(screen.getByText("2 / 3")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Página 2 de 3")).toBeTruthy());
   });
 });

@@ -6,41 +6,44 @@ import { useState } from 'react';
 import { ErrorDatos, type PerfilComprador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Cargando, Esqueleto, ErrorCarga, Icono, Marco, Pagina, Vacio, type Pestana } from '@/locales';
-import { Avisos, avisar, Confirmar } from '@/locales/f3/comunes';
-import { perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
-import { DialogoReportar, useReportar } from '@/locales/f3/reportar';
+import { Casilla } from '@clover/ui-web';
+import { Icono, Marco, Migas, Pagina, type Pestana } from '@/locales';
+import { EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
+import { Av, Avisos, avisar, compartir, Confirmar, MenuMas } from '@/locales/f3/comunes';
+import { EsqueletoPerfil, PerfilBloqueado, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
+import { DialogoReportar, useAlBloquear, useReportar } from '@/locales/f3/reportar';
+import { DialogoInvitarAGrupo, useEscribirle } from '@/locales/cuenta2026/comunidad';
 
 export default function PaginaPerfilComprador() {
   const { alias: crudo } = useParams<{ alias: string }>();
   const alias = decodeURIComponent(crudo);
   const params = useSearchParams();
   const desde = params.get('desde');
-  const activa: Pestana = desde === 'rifas' || desde === 'perfil' ? desde : 'mensajes';
+  const comunidad = desde === 'comunidad';
+  const activa: Pestana = comunidad ? 'perfil' : desde === 'rifas' || desde === 'perfil' ? desde : 'mensajes';
   const c = useConsulta((repo) => perfilPorAlias(repo, alias), [alias]);
   const noDisponible = c.estado === 'error' && c.error instanceof ErrorDatos && c.error.codigo === 'no_encontrado';
 
+  const origen = { mensajes: 'Mensajes', rifas: 'Rifas', perfil: 'Perfil', descubrir: 'Descubrir', boletos: 'Boletos' }[activa];
+
   return (
-    <Marco activa={activa} pie celular={{ titulo: alias, atras: () => window.history.back() }}>
-      <Pagina className="cw-f3">
-        {c.estado === 'cargando' && (
-          <Cargando etiqueta="Cargando perfil">
-            <section className="cw-reticula cw-f3-cabeza">
-              <div className="cw-c8 cw-f3-identidad">
-                <span className="cl-esqueleto cw-f3-esq-circulo" />
-                <div className="cw-f3-identidad__texto" style={{ paddingTop: 40, width: 240 }}>
-                  <Esqueleto alto={28} ancho="100%" />
-                </div>
-              </div>
-              <div className="cw-c4 cw-f3-acciones cw-f3-acciones--apiladas">
-                <span className="cl-esqueleto cw-f3-esq-boton" style={{ width: '100%' }} />
-                <span className="cl-esqueleto cw-f3-esq-boton" style={{ width: '100%' }} />
-              </div>
-            </section>
-          </Cargando>
+    <Marco activa={activa} pie celular={{ titulo: 'Perfil', atras: () => window.history.back() }}>
+      <Pagina className="cw-llena">
+        <Migas pasos={[comunidad ? { texto: 'Tu gente en Clover', href: '/comunidad' } : { texto: origen, href: `/${activa}` }, { texto: alias }]} />
+        {c.estado === 'cargando' && <EsqueletoPerfil />}
+        {noDisponible && (
+          <EstadoCentrado
+            icono="perfil"
+            titulo="Este perfil ya no está"
+            texto="La persona cerró su cuenta en Clover o cambió su alias."
+            acciones={
+              <button type="button" className="cl-btn cl-btn--secundario" onClick={() => window.history.back()}>
+                Volver
+              </button>
+            }
+          />
         )}
-        {noDisponible && <Vacio icono="perfil" titulo="Este perfil ya no está disponible." />}
-        {c.estado === 'error' && !noDisponible && <ErrorCarga titulo="No pudimos cargar este perfil." alReintentar={c.recargar} />}
+        {c.estado === 'error' && !noDisponible && <EstadoErrorCarga titulo="No cargó este perfil" alReintentar={c.recargar} />}
         {c.estado === 'listo' && <Perfil perfil={c.datos} />}
       </Pagina>
       <DialogoReportar />
@@ -53,22 +56,32 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
   const repo = useRepositorio();
   const router = useRouter();
   const reportar = useReportar();
-  const { comprador } = useSesion();
+  const { comprador, refrescar } = useSesion();
   const [siguiendoElegido, setSiguiendo] = useState<boolean | null>(null);
   const [bloqueadoElegido, setBloqueado] = useState<boolean | null>(null);
   const [preguntaBloquear, setPreguntaBloquear] = useState(false);
+  const [preguntaDejar, setPreguntaDejar] = useState(false);
   const [preguntaDesbloquear, setPreguntaDesbloquear] = useState(false);
   const [reportarTambien, setReportarTambien] = useState(false);
+  const [invitar, setInvitar] = useState(false);
+  const escribirle = useEscribirle();
+  useAlBloquear(perfil.id, () => setBloqueado(true));
   const priv = useConsulta(async (r) => (comprador ? r.privacidad() : null), [comprador?.id]);
 
   // Lo que dicen los datos, hasta que la persona cambie algo aquí.
-  const siguiendo = siguiendoElegido ?? Boolean(comprador?.siguiendo.includes(perfil.id));
+  const siguiendo = siguiendoElegido ?? perfil.loSigo ?? Boolean(comprador?.siguiendo.includes(perfil.id));
   const bloqueado = bloqueadoElegido ?? Boolean(priv.datos?.bloqueados.some((b) => b.id === perfil.id));
 
-  const escribirle = async () => {
-    const lista = await repo.conversaciones().catch(() => []);
-    const conv = lista.find((x) => x.tipo === 'comprador' && x.contraparteId === perfil.id);
-    router.push(conv ? `/mensajes/${conv.id}` : `/mensajes/nueva?comprador=${perfil.id}`);
+  const seguir = async (si: boolean) => {
+    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent(`/compradores/${encodeURIComponent(perfil.alias)}`)}`);
+    setSiguiendo(si);
+    try {
+      await repo.seguir(perfil.id, si);
+      void refrescar();
+    } catch {
+      setSiguiendo(!si);
+      avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'error');
+    }
   };
 
   const bloquear = async () => {
@@ -76,7 +89,6 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
     try {
       await repo.bloquear(perfil.id);
       setBloqueado(true);
-      avisar(`Bloqueaste a ${perfil.alias}.`);
       if (reportarTambien) reportar('perfil', perfil.id);
     } catch {
       avisar('No pudimos bloquear este perfil. Intenta de nuevo.', 'error');
@@ -92,61 +104,78 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
 
   return (
     <>
-      <PerfilPublico
-        perfil={perfil}
-        gris={bloqueado}
-        bloqueado={
-          bloqueado ? (
-            <div className="cw-f3-bloqueado">
-              <p className="cl-cuerpo">Bloqueaste a {perfil.alias}. No puede escribirte ni ver tu perfil.</p>
-              <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setPreguntaDesbloquear(true)}>
-                Desbloquear
-              </button>
-            </div>
-          ) : undefined
-        }
-        acciones={
-          bloqueado ? undefined : (
+      {bloqueado ? (
+        <PerfilBloqueado
+          avatar={<Av nombre={perfil.alias} tam={96} siglas={perfil.iniciales} apagado />}
+          nombre={perfil.alias}
+          texto={`Bloqueaste a ${perfil.alias}. No puede escribirte ni ver tu perfil.`}
+          alDesbloquear={() => setPreguntaDesbloquear(true)}
+        />
+      ) : (
+        <PerfilPublico
+          perfil={perfil}
+          acciones={
             <>
-              {perfil.aceptaMensajes ? (
-                <button type="button" className="cl-btn" onClick={() => void escribirle()}>
+              {perfil.aceptaMensajes && (
+                <button type="button" className="cl-btn" onClick={() => void escribirle(perfil.id)}>
+                  <Icono nombre="mensajes" tam={20} />
                   Escribirle
                 </button>
-              ) : (
-                <p className="cl-cuerpo">{perfil.alias} solo recibe mensajes de personas que sigue.</p>
               )}
               <button
                 type="button"
-                className="cl-btn cl-btn--secundario"
+                className={`cl-btn${siguiendo || perfil.aceptaMensajes ? ' cl-btn--secundario' : ''}`}
                 aria-pressed={siguiendo}
-                onClick={() => setSiguiendo(!siguiendo)}
+                onClick={() => (siguiendo && perfil.meSigue ? setPreguntaDejar(true) : void seguir(!siguiendo))}
               >
-                {siguiendo && <Icono nombre="siguiendo" />}
-                {siguiendo ? 'Siguiendo' : 'Seguir'}
+                <Icono nombre={siguiendo ? 'siguiendo' : 'seguir'} tam={20} />
+                {siguiendo ? (perfil.meSigue ? 'Amigos' : 'Siguiendo') : perfil.meSigue ? 'Seguir también' : 'Seguir'}
               </button>
-              <div className="cl-grupo-botones">
-                <button type="button" className="cl-btn cl-btn--texto" onClick={() => setPreguntaBloquear(true)}>
-                  Bloquear
+              <span className="cw-p-cabeza__par">
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => (comprador ? setInvitar(true) : void seguir(true))}>
+                  <Icono nombre="usuarios" tam={20} />
+                  Invitar
                 </button>
-                <button type="button" className="cl-btn cl-btn--texto" onClick={() => reportar('perfil', perfil.id)}>
-                  Reportar
-                </button>
-              </div>
+                <MenuMas
+                clase="cl-btn-icono cl-btn-icono--relleno"
+                ancho={288}
+                opciones={[
+                  { texto: 'Compartir perfil', icono: 'compartir', alElegir: () => void compartir(`/compradores/${encodeURIComponent(perfil.alias)}`, perfil.alias) },
+                  { texto: 'Reportar perfil', icono: 'reportar', alElegir: () => reportar('perfil', perfil.id) },
+                  { texto: 'Bloquear', icono: 'bloquear', alElegir: () => setPreguntaBloquear(true) },
+                ]}
+                />
+              </span>
+              {(!perfil.aceptaMensajes || perfil.notaMensajes) && <p className="cw-m-letra">{perfil.notaMensajes ?? `${perfil.alias} solo recibe mensajes de personas que sigue.`}</p>}
             </>
-          )
-        }
+          }
+        />
+      )}
+      <DialogoInvitarAGrupo abierto={invitar} alCerrar={() => setInvitar(false)} persona={perfil} yaEsta={(perfil.grupos ?? []).map((g) => g.id)} />
+      <Confirmar
+        abierto={preguntaDejar}
+        alCerrar={() => setPreguntaDejar(false)}
+        titulo={`¿Dejar de seguir a ${perfil.alias}?`}
+        texto="Dejan de ser amigos. Si te escribe, le llega como solicitud. No le avisamos."
+        confirmar={{
+          texto: 'Dejar de seguir',
+          alElegir: () => {
+            setPreguntaDejar(false);
+            void seguir(false);
+          },
+        }}
       />
       <Confirmar
         abierto={preguntaBloquear}
         alCerrar={() => setPreguntaBloquear(false)}
         titulo={`¿Bloquear a ${perfil.alias}?`}
         texto="No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos."
+        peligro
         confirmar={{ texto: 'Bloquear', alElegir: () => void bloquear() }}
       >
-        <label className="cl-casilla">
-          <input type="checkbox" checked={reportarTambien} onChange={(e) => setReportarTambien(e.target.checked)} />
-          <span className="cl-casilla__texto">Reportar también este perfil</span>
-        </label>
+        <Casilla marcada={reportarTambien} alCambiar={setReportarTambien}>
+          Reportar también este perfil
+        </Casilla>
       </Confirmar>
       <Confirmar
         abierto={preguntaDesbloquear}

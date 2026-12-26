@@ -4,6 +4,7 @@
  * desembolso no lo aprueba; más de $ 20.000.000 y toda devolución piden dos
  * personas distintas; toda decisión negativa pide motivo.
  */
+import { csv, nombreArchivo, type Celda } from "../../archivos";
 import type { ClavePersona, IdMovimiento, IdRifa, Sesion } from "../../tipos/comun";
 import { UMBRAL_DESEMBOLSO_DOBLE } from "../../tipos/comun";
 import type {
@@ -14,13 +15,13 @@ import type {
 } from "../../tipos/dinero";
 import { textoMotivo } from "../../tipos/dinero";
 import { bloqueoDesembolso, puedeSegundaAprobacion } from "../../../reglas/aprobacion";
-import { fechaHora, pesos, boleto } from "../../../locales/formato";
+import { pesos, boleto } from "../../../locales/formato";
 import type { Contexto } from "../contexto";
 import { info, INFO_RIFAS } from "./datos";
 import type { ConciliacionInterna, DesembolsoInterno, DevolucionInterna, EstadoDinero, PartidaInterna } from "./estado";
 import { COLA_CONCILIACION } from "./estado";
 import {
-  archivo, bloqueoPorSesion, cargosDerechos, coincide, csv, exigirMotivo, exigirMotivoAprobacion, exito, falla, fechaDe, historialDe, ms,
+  archivo, bloqueoPorSesion, cargosDerechos, coincide, exigirMotivo, exigirMotivoAprobacion, exito, falla, fechaDe, historialDe, ms,
   NO_ENCONTRADO, paginar, persona, registrar, resultadoDe, rifaBreve, sumarDias, sumarDiasHabiles, usuarioBreve,
 } from "./util";
 import { sincronizarResultados } from "./estado";
@@ -384,7 +385,7 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
           const filas = [...est.desembolsos.values()]
             .filter((d) => ({
               abiertos: d.estado !== "pagado", por_aprobar: d.estado === "por_aprobar" || d.estado === "aprobacion_1",
-              retenidos: d.estado === "retenido", pagados: d.estado === "pagado",
+              solos: false, retenidos: d.estado === "retenido", pagados: d.estado === "pagado",
             })[segmento])
             .filter((d) => filtroRifa(d.rifa, d.movimiento ?? ""))
             .map((d) => filaDesembolso(ctx, est, d))
@@ -551,18 +552,15 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
     async descargarCortePasarela(token) {
       const s = ctx.exigir(token, "finanzas.ver", false);
       if (!s.ok) return s;
-      const filas = [...est.conciliaciones.values()].map((c) => [
+      const filas: Celda[][] = [...est.conciliaciones.values()].map((c) => [
         c.rifa, ctx.rifas.get(c.rifa)?.nombre ?? "", c.clover.boletos, c.clover.valor, c.pasarela.pagos, c.pasarela.valor,
         c.pasarela.contracargos.valor, diferencia(c), partidasAbiertas(c),
       ]);
-      const contenido = csv([
-        ["Corte de la pasarela", fechaHora(est.corte)],
-        ["Generado", fechaHora(ctx.ahora()), "Pidió", s.sesion.persona.nombre],
-        [],
-        ["Id", "Rifa", "Boletos en Clover", "Valor en Clover", "Pagos aprobados", "Valor en la pasarela", "Contracargos", "Diferencia", "Partidas abiertas"],
-        ...filas,
-      ]);
-      const nombre = `corte_pasarela_${fechaDe(est.corte)}.csv`;
+      const contenido = csv({
+        claves: ["codigo", "nombre", "boletos", "valor", "pagos", "pasarela", "contracargos", "diferencia", "partidas_abiertas"],
+        filas,
+      });
+      const nombre = nombreArchivo("csv", "corte-pasarela", fechaDe(est.corte));
       const r = reg({ actor: persona(yo(s.sesion)), accion: "Descargó el corte de la pasarela", pantalla: "A7", detalle: `${nombre} · ${filas.length} rifas`, extra: { tipo: "exportacion" } });
       return exito(archivo(nombre, "csv", contenido, filas.length, r.cuando, yo(s.sesion)), "Corte descargado. Queda en la bitácora.");
     },
@@ -572,15 +570,9 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
       if (!s.ok) return s;
       const c = est.conciliaciones.get(rifa);
       if (!c) return NO_ENCONTRADO("la conciliación");
-      const filas = c.partidas.map((p) => [p.movimientos.join(" y "), ctx.usuarios.get(p.usuario)?.alias ?? "", p.detalle, p.valor, p.estado, p.nota]);
-      const contenido = csv([
-        ["Partidas de", rifa, ctx.rifas.get(rifa)?.nombre ?? ""],
-        ["Corte", fechaHora(est.corte), "Generado", fechaHora(ctx.ahora()), "Pidió", s.sesion.persona.nombre],
-        [],
-        ["Id", "Usuario", "Detalle", "Valor", "Estado", "Nota"],
-        ...filas,
-      ]);
-      const nombre = `partidas_${rifa}_${fechaDe(ctx.ahora())}.csv`;
+      const filas: Celda[][] = c.partidas.map((p) => [p.movimientos.join(" · "), ctx.usuarios.get(p.usuario)?.alias ?? "", p.detalle, p.valor, p.estado, p.nota]);
+      const contenido = csv({ claves: ["codigo", "usuario", "detalle", "valor", "estado", "nota"], filas });
+      const nombre = nombreArchivo("csv", "partidas", rifa, fechaDe(ctx.ahora()));
       const r = reg({ actor: persona(yo(s.sesion)), accion: "Exportó las partidas de una conciliación", pantalla: "A7", rifa, detalle: `${nombre} · ${filas.length} partidas`, extra: { tipo: "exportacion", objetos: [`conciliacion:${rifa}`] } });
       return exito(archivo(nombre, "csv", contenido, filas.length, r.cuando, yo(s.sesion)), "Partidas exportadas. Queda en la bitácora.");
     },

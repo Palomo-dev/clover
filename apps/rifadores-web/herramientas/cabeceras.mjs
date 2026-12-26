@@ -43,14 +43,14 @@ const REVISAR = `(() => {
   const vis = (el) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
   const fallas = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) fallas.push('la página se desborda a lo ancho (' + document.documentElement.scrollWidth + ')');
-  const riel = [...document.querySelectorAll('.r-nav-riel, .r-nav-completo')].find(vis);
+  const riel = [...document.querySelectorAll('.rw-lado')].find(vis);
   const borde = riel ? riel.getBoundingClientRect().right : 0;
-  const zonas = [...document.querySelectorAll('.w-cabecera, .w-crear__barra')].filter(vis);
+  const zonas = [...document.querySelectorAll('.rw-sup, .rw-pasos, .rw-encabezado, .rw-pasos__pie')].filter(vis);
   for (const z of zonas) {
-    const nombre = z.classList.contains('w-cabecera') ? 'cabecera' : 'barra de acciones';
-    const t = z.querySelector('.w-cabecera__titulo');
+    const nombre = z.classList.contains('rw-pasos__pie') ? 'barra de acciones' : 'cabecera';
+    const t = z.querySelector('h1');
     if (t && t.scrollWidth > t.clientWidth + 1 && getComputedStyle(t).textOverflow !== 'ellipsis') fallas.push(nombre + ': título cortado');
-    for (const el of z.querySelectorAll('button, a, h1, .w-cabecera__migas')) {
+    for (const el of z.querySelectorAll('button, a, h1')) {
       if (!vis(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.right > innerWidth + 1) fallas.push(nombre + ': «' + (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 30) + '» se sale de la ventana');

@@ -60,7 +60,7 @@ El límite de consultas usa la IP del cliente. uvicorn solo cree en `X-Forwarded
 
 Debe empezar a responder `429` antes de la petición 35. Si nunca llega a 429, la IP se está leyendo de la
 cabecera falsificada: cambia `CLOVER_PROXIES_CONFIABLES` al rango que muestre Railway y repite. (La prueba usa un
-correo no invitado: no envía nada y no gasta cupo de Resend.)
+correo no invitado: no envía nada y no gasta cupo de correo.)
 
 Nota: la web de rifadores llama a la API por su proxy de Vercel; para la API todas esas peticiones salen de las
 IP de Vercel y comparten cupo. Con pocas personas en el piloto no molesta; en producción se resuelve con un límite
@@ -69,5 +69,5 @@ por cuenta además del límite por IP (pedido N6).
 ## Lo que no está en Railway a propósito
 
 - Archivos de usuarios: van a un balde S3 (R2, S3 o Supabase), nunca a un volumen de Railway.
-- Correo: Resend.
+- Correo: Amazon SES. Usa el rol de una tarea de AWS: desde Railway no sale hasta darle credenciales propias.
 - Nada del código depende de Railway: es una imagen de contenedor estándar con PostgreSQL estándar.

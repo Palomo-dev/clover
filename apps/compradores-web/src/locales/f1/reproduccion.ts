@@ -154,7 +154,7 @@ export function useGestosVideo(opciones: OpcionesGestos) {
 
 /** Hay un diálogo, una hoja o un menú abierto en la página. */
 export function hayCapaAbierta(): boolean {
-  return document.querySelector('[role="dialog"],[aria-modal="true"],[role="menu"],[role="listbox"]') !== null;
+  return document.querySelector('[role="dialog"],[aria-modal="true"],[role="menu"],[role="listbox"],.cw-pop') !== null;
 }
 
 /** Al menos el 60 % del video está en la ventana (en celular se puede haber bajado a leer el panel). */

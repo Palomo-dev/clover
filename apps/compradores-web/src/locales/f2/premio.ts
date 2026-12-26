@@ -29,7 +29,7 @@ export function pasosHechos(r: Reclamo): number {
   return (['identidad', 'entrega', 'declaracion'] as const).filter((p) => r.pasos[p] === 'hecho').length;
 }
 
-/** Cambia el reclamo para revisar una mesa: `?reclamo=inicial|revision|rechazado|propuesta|declaracion|completo|vencido`. */
+/** Cambia el reclamo para revisar una mesa: `?reclamo=inicial|revision|rechazado|propuesta|enviada|declaracion|subida|completo|vencido`. */
 export function reclamoDemo(r: Reclamo, v: string | null): Reclamo {
   const entrega = r.entrega;
   const base = { ...r, pasos: { ...r.pasos }, entrega: entrega ? { ...entrega } : undefined };
@@ -44,6 +44,12 @@ export function reclamoDemo(r: Reclamo, v: string | null): Reclamo {
       return {
         ...base,
         pasos: { identidad: 'hecho', entrega: 'pendiente', declaracion: 'pendiente' },
+        entrega: base.entrega && { ...base.entrega, acordada: false },
+      };
+    case 'enviada':
+      return {
+        ...base,
+        pasos: { identidad: 'hecho', entrega: 'en_revision', declaracion: 'pendiente' },
         entrega: base.entrega && { ...base.entrega, acordada: false },
       };
     case 'declaracion':

@@ -1,0 +1,200 @@
+/* Navegación 2026: cabecera, barra de pestañas, dock de acción, chips, segmentado, pestañas y pasos.
+   El vidrio (cl-vidrio) sale de base.css; aquí solo se ubica. */
+
+/* Chips ------------------------------------------------------------------ */
+/* El relleno lateral deja ver completo el anillo de foco del primero y del último. */
+.cl-chips{display:flex;gap:var(--cl-espacio-2);overflow-x:auto;scrollbar-width:none;padding:5px 4px;margin-inline:-4px}
+.cl-chips::-webkit-scrollbar{display:none}
+.cl-chip{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:var(--cl-chip-alto);padding:0 var(--cl-espacio-4);
+  border:1px solid var(--cl-borde);border-radius:var(--cl-radio-pildora);background:var(--cl-lienzo);color:var(--cl-texto);
+  font-family:var(--cl-familia-texto);font-size:.875rem;line-height:1;font-weight:600;white-space:nowrap;cursor:pointer;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva),transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-chip::after{content:"";position:absolute;inset:-5px 0}  /* área táctil de 48 px */
+@media (hover:hover){.cl-chip:hover{background:var(--cl-superficie-hundida)}}
+.cl-chip:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-chip .cl-icono{width:16px;height:16px}
+.cl-chip[aria-pressed="true"],.cl-chip.is-activo{background:var(--cl-accion);border-color:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-chip:disabled{background:var(--cl-superficie);color:var(--cl-texto-deshabilitado);cursor:not-allowed;transform:none}
+.cl-chip__cuenta{font-family:var(--cl-familia-marca);font-size:.8125rem;line-height:1;font-weight:700;color:var(--cl-texto-terciario)}
+.cl-chip[aria-pressed="true"] .cl-chip__cuenta,.cl-chip.is-activo .cl-chip__cuenta{color:inherit}
+
+/* Segmentado ------------------------------------------------------------- */
+.cl-segmentado{display:flex;padding:4px;gap:4px;border-radius:var(--cl-radio-pildora);background:var(--cl-borde)}
+.cl-segmentado button{position:relative;flex:1;height:40px;padding:0 var(--cl-espacio-3);border:0;border-radius:var(--cl-radio-pildora);background:transparent;color:var(--cl-texto);
+  font-family:var(--cl-familia-texto);font-size:.9375rem;font-weight:700;white-space:nowrap;cursor:pointer;transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-segmentado button::after{content:"";position:absolute;inset:-4px 0}  /* área táctil de 48 px */
+.cl-segmentado button[aria-selected="true"],.cl-segmentado button[aria-checked="true"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+
+/* Pestañas --------------------------------------------------------------- */
+.cl-pestanas{display:flex;gap:var(--cl-espacio-5);box-shadow:inset 0 -1px 0 var(--cl-borde);overflow-x:auto;scrollbar-width:none}
+.cl-pestanas::-webkit-scrollbar{display:none}
+.cl-pestanas button,.cl-pestanas a{position:relative;flex:none;display:inline-flex;align-items:center;height:48px;padding:0;border:0;background:none;
+  color:var(--cl-texto-terciario);font-family:var(--cl-familia-marca);font-size:1rem;font-weight:700;letter-spacing:-.01em;text-decoration:none;white-space:nowrap;cursor:pointer}
+.cl-pestanas :focus-visible{outline-offset:-2px;border-radius:var(--cl-espacio-1)}
+/* aria-current: cuando las pestañas son enlaces (panel). */
+.cl-pestanas [aria-selected="true"],.cl-pestanas [aria-current="page"]{color:var(--cl-texto)}
+.cl-pestanas [aria-selected="true"]::after,.cl-pestanas [aria-current="page"]::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;background:var(--cl-protagonista)}
+.cl-pestanas__cuenta{margin-left:6px;font-size:.8125rem;line-height:1;color:var(--cl-texto-terciario)}
+
+/* Pasos: línea de tiempo vertical (revisión, vida del boleto, entrega) ----- */
+.cl-pasos{display:flex;flex-direction:column}
+.cl-paso{position:relative;display:grid;grid-template-columns:28px 1fr;column-gap:var(--cl-espacio-3);padding-bottom:var(--cl-espacio-5)}
+.cl-paso:last-child{padding-bottom:0}
+.cl-paso::before{content:"";position:absolute;left:13px;top:32px;bottom:4px;width:2px;border-radius:1px;background:var(--cl-borde)}
+.cl-paso:last-child::before{display:none}
+.cl-paso__marca{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--cl-borde-control);background:var(--cl-lienzo);
+  color:var(--cl-texto-terciario);font-family:var(--cl-familia-marca);font-size:.8125rem;line-height:1;font-weight:700}
+.cl-paso__marca .cl-icono{width:16px;height:16px}
+.cl-paso__titulo{padding-top:2px;font-weight:600;font-size:var(--cl-tipografia-escala-cuerpo-size);line-height:var(--cl-tipografia-escala-cuerpo-line)}
+.cl-paso__fecha{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-terciario)}
+.cl-paso__texto{margin-top:2px;font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);color:var(--cl-texto-terciario)}
+.cl-paso.is-hecho .cl-paso__marca{border-color:var(--cl-energia);background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cl-paso.is-hecho::before{background:var(--cl-energia)}
+.cl-paso.is-actual .cl-paso__marca{border-color:var(--cl-accion);background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-paso.is-observacion .cl-paso__marca{border-color:var(--cl-alerta-suave);background:var(--cl-alerta-suave);color:var(--cl-alerta-texto)}
+.cl-paso.is-pendiente .cl-paso__titulo{color:var(--cl-texto-terciario);font-weight:400}
+
+/* Barra de pasos del asistente: «Paso 2 de 6» ------------------------------ */
+.cl-pasos-barra{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.cl-pasos-barra__segmentos{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.cl-pasos-barra__segmentos span{height:6px;border-radius:3px;background:var(--cl-borde);transition:background-color var(--cl-mov-transicion) var(--cl-mov-curva)}
+.cl-pasos-barra__segmentos span.is-hecho,.cl-pasos-barra__segmentos span.is-actual{background:var(--cl-protagonista)}
+.cl-pasos-barra__texto{display:flex;justify-content:space-between;gap:var(--cl-espacio-3);font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-terciario)}
+.cl-pasos-barra__texto > :first-child{flex:none;color:var(--cl-texto)}
+
+/* Cabecera --------------------------------------------------------------- */
+.cl-cabecera{flex:none;display:flex;align-items:center;gap:var(--cl-espacio-1);min-height:var(--cl-cabecera-alto);padding:0 var(--cl-espacio-1);color:var(--cl-texto)}
+/* Pegada arriba (prop vidrio): sin contenido debajo es transparente; con contenido suma cl-vidrio. */
+.cl-cabecera--fija{position:sticky;top:0;z-index:10;padding-top:env(safe-area-inset-top);transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-cabecera__titulo{flex:1;min-width:0;font-family:var(--cl-familia-marca);font-weight:700;font-size:1.0625rem;line-height:1.5rem;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-btn-icono + .cl-cabecera__titulo{padding-left:var(--cl-espacio-1)}
+.cl-cabecera__titulo:first-child{padding-left:calc(var(--cl-margen-movil) - var(--cl-espacio-1))}
+.cl-cabecera__titulo small{display:block;overflow:hidden;text-overflow:ellipsis;font-family:var(--cl-familia-texto);font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);letter-spacing:0;font-weight:600;color:var(--cl-texto-terciario)}
+.cl-cabecera__acciones{display:flex;align-items:center;margin-left:auto}
+.cl-cabecera__logo{width:112px;height:auto;margin-left:var(--cl-espacio-2)}  /* firma horizontal: mínimo 96 px de ancho */
+.cl-cabecera--linea:not(.cl-vidrio){box-shadow:inset 0 -1px 0 var(--cl-borde)}
+.cl-cabecera--transparente{background:transparent}
+.cl-cabecera-grande{padding:var(--cl-espacio-2) var(--cl-margen-movil) var(--cl-espacio-4)}
+.cl-cabecera-grande .cl-rotulo{display:block;margin-bottom:var(--cl-espacio-1)}
+
+/* Barra de pestañas: flota en vidrio, separada de los bordes ---------------- */
+.cl-tabbar{flex:none;align-self:center;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:calc(100% - 2*var(--cl-tabbar-margen));max-width:480px;height:var(--cl-tabbar-alto);padding:6px;
+  margin:0 auto calc(var(--cl-tabbar-margen) + env(safe-area-inset-bottom))}
+.cl-tabbar--fija{position:fixed;z-index:20;left:0;right:0;bottom:0}
+.cl-tabbar a,.cl-tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:0;border:0;border-radius:var(--cl-radio-pildora);background:none;
+  color:var(--cl-texto-secundario);text-decoration:none;font-family:var(--cl-familia-texto);font-size:.6875rem;line-height:.875rem;font-weight:600;white-space:nowrap;cursor:pointer;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva),transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-tabbar a:active,.cl-tabbar button:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-tabbar :focus-visible{outline-offset:-2px}
+.cl-tabbar .cl-icono{width:22px;height:22px}
+.cl-tabbar [aria-current="page"]{background:var(--cl-accion);color:var(--cl-sobre-accion);font-weight:700}
+/* Sobre video, sin cápsula: la activa va en Trébol. */
+.cl-tabbar--negativo [aria-current="page"]{background:none;color:var(--cl-protagonista)}
+/* «Crear» no es un lugar sino una acción: cuadro Trébol con Esquina Ganadora, sin nombre a la vista. */
+.cl-tabbar__crear .cl-icono-caja{width:50px;height:50px;border-radius:18px 0 18px 18px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-tabbar__crear .cl-icono{width:24px;height:24px}
+.cl-tabbar__aviso{position:absolute;top:3px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);
+  font-family:var(--cl-familia-marca);font-size:.75rem;line-height:18px;font-weight:700;text-align:center}
+
+/* Menú lateral de las webs públicas: 240, o 80 contraído. En tableta, las mismas secciones en BarraSitio. */
+.cl-menu-sitio{flex:none;width:240px;background:var(--cl-lienzo);color:var(--cl-texto-secundario);box-shadow:1px 0 0 var(--cl-borde)}
+.cl-menu-sitio--oscuro{color:var(--cl-texto)}
+.cl-menu-sitio.is-contraido{width:80px}
+.cl-menu-sitio__columna{position:sticky;top:0;display:flex;flex-direction:column;gap:4px;height:100dvh;padding:8px var(--cl-espacio-4) var(--cl-espacio-4);overflow:hidden auto;scrollbar-width:none}
+.cl-menu-sitio__columna::-webkit-scrollbar{display:none}
+.cl-menu-sitio__firma{flex:none;display:block;padding:12px 0 8px 2px;border-radius:var(--cl-radio-celda)}
+.cl-menu-sitio__fila{position:relative;flex:none;display:flex;align-items:center;gap:var(--cl-espacio-3);width:100%;height:48px;padding:0 14px;border:0;border-radius:var(--cl-radio-pildora);background:none;color:inherit;
+  font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.25rem;font-weight:700;letter-spacing:-.01em;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-menu-sitio__fila .cl-icono{width:22px;height:22px}
+.cl-menu-sitio__fila--menor{height:44px;gap:10px;padding-right:0;font-family:var(--cl-familia-texto);font-size:.875rem;font-weight:600;letter-spacing:0}
+.cl-menu-sitio__fila--menor .cl-icono{width:20px;height:20px}
+@media (hover:hover){.cl-menu-sitio__fila:not([aria-current="page"]):hover{background:var(--cl-superficie-hundida)}}
+.cl-menu-sitio__fila[aria-current="page"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-menu-sitio--oscuro .cl-menu-sitio__fila[aria-current="page"]{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-menu-sitio :focus-visible{outline-offset:-2px}
+.cl-menu-sitio__fila[aria-current="page"]:focus-visible{outline-color:var(--cl-sobre-accion);outline-offset:-4px}
+.cl-menu-sitio__nombre{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cl-menu-sitio__insignia{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);
+  font-family:var(--cl-familia-marca);font-size:.75rem;line-height:22px;font-weight:800;letter-spacing:0;text-align:center}
+.cl-menu-sitio__linea{flex:none;height:1px;margin:12px 0;background:var(--cl-borde)}
+.cl-menu-sitio__contraer{margin-top:auto}
+.is-contraido .cl-menu-sitio__firma{display:flex;justify-content:center;padding:14px 0 6px}
+.is-contraido .cl-menu-sitio__fila{width:48px;padding:0;justify-content:center}
+.is-contraido .cl-menu-sitio__insignia{position:absolute;top:2px;right:0}
+.cl-menu-sitio__burbuja{position:fixed;z-index:60;transform:translateY(-50%);padding:6px 12px;border-radius:12px 0 12px 12px;background:#000;color:#fff;font-size:.8125rem;line-height:1.125rem;font-weight:600;white-space:nowrap;pointer-events:none}
+.cl-menu-sitio--oscuro .cl-menu-sitio__burbuja{background:#fff;color:#000}
+
+.cl-barra-sitio{position:fixed;z-index:20;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;gap:2px;width:min(680px,calc(100% - 64px));height:64px;margin:0 auto;padding:6px;color:var(--cl-texto-secundario)}
+.cl-barra-sitio :is(a,button){position:relative;flex:1;border:0;background:none;font-family:inherit;cursor:pointer;min-width:0;display:flex;align-items:center;justify-content:center;gap:var(--cl-espacio-2);border-radius:var(--cl-radio-pildora);color:inherit;text-decoration:none;font-size:.875rem;line-height:1.25rem;font-weight:700;white-space:nowrap;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-barra-sitio :is(a,button) .cl-icono{width:21px;height:21px}
+.cl-barra-sitio a[aria-current="page"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cl-barra-sitio--oscura a[aria-current="page"]{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-barra-sitio :focus-visible{outline-offset:-2px}
+.cl-barra-sitio__insignia{position:absolute;top:4px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);
+  font-family:var(--cl-familia-marca);font-size:.6875rem;line-height:18px;font-weight:800;text-align:center}
+.cl-barra-sitio--apilada{height:68px}
+.cl-barra-sitio--apilada :is(a,button){flex-direction:column;gap:2px;font-size:.75rem;line-height:.9375rem}
+.cl-barra-sitio--apilada .cl-barra-sitio__insignia{top:2px;right:auto;left:calc(50% + 6px)}
+.cl-barra-sitio .cl-barra-sitio__accion{flex:none;align-self:center;width:52px;height:52px;margin:0 4px;border-radius:18px 0 18px 18px;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-barra-sitio .cl-barra-sitio__accion .cl-icono{width:26px;height:26px}
+
+/* Sin dato (el módulo aún no responde): una raya, sin color */
+.cl-menu-sitio__insignia.is-sin-dato,.cl-barra-sitio__insignia.is-sin-dato,.cl-tabbar__aviso.is-sin-dato{background:var(--cl-superficie-hundida);color:var(--cl-texto-terciario)}
+
+/* Dock de acción: el botón de compra o avance sobre vidrio ------------------ */
+.cl-dock{display:flex;flex-direction:column;gap:var(--cl-espacio-2);min-width:0}
+.cl-dock:focus{outline:0}
+.cl-dock__vidrio{display:flex;flex-direction:column;gap:var(--cl-espacio-2);width:100%;padding:var(--cl-espacio-3)}
+.cl-dock__cabeza{display:flex;align-items:center;gap:var(--cl-espacio-3);min-width:0}
+/* 44 de alto para que quepa completa el área táctil del botón de quitar. */
+.cl-dock__fichas{flex:1;display:flex;gap:var(--cl-espacio-2);min-width:0;padding-block:4px;overflow-x:auto;scrollbar-width:none}
+.cl-dock__fichas::-webkit-scrollbar{display:none}
+/* Desvanecido en el borde donde siguen fichas. Lo mueve el propio desplazamiento: si caben todas, no hay
+   desplazamiento y no se ve. Donde el navegador no lo admite, las fichas se cortan sin desvanecer. */
+@property --cl-dock-borde-inicio{syntax:"<length>";inherits:false;initial-value:0px}
+@property --cl-dock-borde-fin{syntax:"<length>";inherits:false;initial-value:0px}
+@supports (animation-timeline:scroll(self inline)){
+  .cl-dock__fichas{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--cl-dock-borde-inicio),#000 calc(100% - var(--cl-dock-borde-fin)),transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 var(--cl-dock-borde-inicio),#000 calc(100% - var(--cl-dock-borde-fin)),transparent);
+    animation:cl-dock-bordes linear both;animation-timeline:scroll(self inline)}
+}
+@keyframes cl-dock-bordes{
+  0%{--cl-dock-borde-inicio:0px;--cl-dock-borde-fin:24px}
+  12%,88%{--cl-dock-borde-inicio:24px;--cl-dock-borde-fin:24px}
+  100%{--cl-dock-borde-inicio:24px;--cl-dock-borde-fin:0px}
+}
+.cl-dock__ficha{flex:none;display:inline-flex;align-items:center;gap:var(--cl-espacio-2);height:36px;padding:0 var(--cl-espacio-4);border-radius:var(--cl-radio-pildora);background:#000;color:#fff;
+  font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1;font-weight:700;white-space:nowrap}
+.cl-dock__ficha--quitable{padding-right:6px}
+.cl-dock--oscuro .cl-dock__ficha{box-shadow:inset 0 0 0 1px rgba(255,255,255,.48)}
+.cl-dock__quitar{position:relative;flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;cursor:pointer}
+.cl-dock__quitar::after{content:"";position:absolute;inset:-10px}  /* 24 a la vista, 44 de área */
+.cl-dock__quitar:focus-visible{outline-color:#fff;outline-offset:0}
+.cl-dock__nota{flex:none;width:6.75rem;margin-left:auto;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;text-align:right;text-wrap:balance;color:var(--cl-texto-secundario)}
+.cl-dock__nota:first-child{width:auto;margin-inline:auto;text-align:center}
+.cl-dock__accion{display:flex;gap:var(--cl-espacio-2)}
+/* Cada botón parte de su propio ancho: el texto largo no se parte si sobra espacio. */
+.cl-dock__accion > .cl-btn{flex:1 1 auto;min-width:0}
+/* Total a la izquierda y botón a la derecha. */
+.cl-dock__total{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;padding-left:2px}
+.cl-dock__total b{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.3125rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.cl-dock__total span{font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-secundario)}
+.cl-dock__total + .cl-btn{flex:none}
+.cl-dock__legal{padding:0 var(--cl-espacio-3);background:var(--cl-lienzo);color:var(--cl-texto-terciario);font-size:var(--cl-tipografia-escala-legal-size);line-height:var(--cl-tipografia-escala-legal-line);font-weight:500;text-align:center}
+/* Pegado abajo de la ventana: solo el vidrio y la franja legal reciben toques. */
+/* A sangre, con las dos esquinas de arriba redondas, como en el lienzo aprobado. */
+.cl-dock--fijo{position:fixed;z-index:20;inset:auto 0 0;gap:0;pointer-events:none}
+.cl-dock--fijo > *{pointer-events:auto}
+.cl-dock--fijo .cl-dock__vidrio{padding:14px var(--cl-margen-movil);border-radius:28px 28px 0 0;border-width:1px 0 0}
+.cl-dock--fijo .cl-dock__vidrio:last-child{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.cl-dock--fijo .cl-dock__legal{padding:var(--cl-espacio-2) var(--cl-margen-movil) calc(var(--cl-espacio-2) + env(safe-area-inset-bottom))}
+
+/* Alto contraste del sistema: lo activo se marca con borde, porque los fondos desaparecen. */
+@media (forced-colors:active){
+  .cl-tabbar [aria-current="page"],.cl-menu-sitio [aria-current="page"],.cl-barra-sitio [aria-current="page"],.cl-segmentado [aria-selected="true"],.cl-chip[aria-pressed="true"]{outline:2px solid Highlight;outline-offset:-2px}
+  .cl-pestanas [aria-selected="true"]::after,.cl-pasos-barra__segmentos .is-hecho,.cl-pasos-barra__segmentos .is-actual{forced-color-adjust:none;background:Highlight}
+  .cl-pasos-barra__segmentos span{border:1px solid CanvasText}
+  .cl-dock__ficha{border:1px solid CanvasText}
+}

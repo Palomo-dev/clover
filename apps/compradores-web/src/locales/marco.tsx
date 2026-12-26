@@ -2,18 +2,19 @@
 
 /**
  * Marcos de página: cada pantalla elige el suyo.
- * - `Marco`: navegación completa (escritorio) + encabezado web y pestañas (celular) + pie opcional.
- * - `useSalirCompra`: diálogo «¿Salir de la compra?» (la navegación de compra vive en locales/f1).
+ * - `Marco`: menú lateral y barra superior (escritorio), cabecera y barra flotante (tableta), cabecera y pestañas
+ *   (celular), y pie opcional.
+ * - `useSalirCompra`: diálogo «¿Salir de la compra?» (el marco de la compra, sin menú, vive en locales/f1/compra).
  * El diálogo de reportar (C29) se monta aquí: se abre con `?reportar=<objeto>:<id>` desde cualquier pantalla.
  * `avisarAlLlegar(texto)` deja un Aviso (información) para la próxima página («Tu cuenta fue eliminada.», C16).
  */
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Reserva } from '@clover/datos-compradores';
-import { ensayo, useRepositorio } from '@/datos/proveedor';
+import { useRepositorio } from '@/datos/proveedor';
 import { DialogoReportar } from './f3/reportar';
-import { BandaEnsayo, Icono } from './basicos';
-import { BarraPestanas, CabeceraCelular, NavSuperior, Pie, InvitacionApp, type Pestana } from './navegacion';
+import { BarraPestanas, BarraTableta, CabeceraCelular, InvitacionApp, MenuLado, NavSuperior, Pie, useNoLeidos, type Pestana } from './navegacion';
+import { AvisoFlotante } from './kit/flotantes';
 import { Dialogo } from './dialogo';
 
 export function Marco({
@@ -23,6 +24,8 @@ export function Marco({
   invitacion,
   celular,
   sinPestanas,
+  oscuro = false,
+  menuAngosto = false,
 }: {
   activa: Pestana;
   children: ReactNode;
@@ -32,20 +35,32 @@ export function Marco({
   invitacion?: boolean;
   /** Encabezado de celular: título y atrás para pantallas internas; acciones extra. */
   celular?: { titulo?: string; atras?: string | (() => void); acciones?: ReactNode };
-  /** Oculta la barra de pestañas del celular (conversación abierta, compra). */
+  /** Oculta la barra flotante de tableta y celular (conversación abierta, o una página con `BarraAccion`). */
   sinPestanas?: boolean;
+  /** Página negra con la navegación en negativo: solo Descubrir. */
+  oscuro?: boolean;
+  /** La página pide el ancho: el menú arranca contraído si la persona no lo ha dejado abierto (elegir números). */
+  menuAngosto?: boolean;
 }) {
+  const noLeidos = useNoLeidos();
   return (
-    <div className={`cw-raiz${sinPestanas ? '' : ' cw-con-pestanas'}`}>
-      <div className="cw-cabeza-fija">
-        {ensayo && <BandaEnsayo />}
-        <NavSuperior activa={activa} />
-        <CabeceraCelular titulo={celular?.titulo} atras={celular?.atras} acciones={celular?.acciones} />
-        {invitacion && <InvitacionApp />}
+    <div className={`cw-raiz cw-sitio${sinPestanas ? '' : ' cw-con-pestanas'}${oscuro ? ' cw-sitio--oscuro' : ''}`}>
+      <MenuLado activa={activa} noLeidos={noLeidos} oscuro={oscuro} angosto={menuAngosto} />
+      <div className="cw-sitio__cuerpo">
+        <div className="cw-cabeza-fija">
+          <NavSuperior oscuro={oscuro} />
+          <CabeceraCelular titulo={celular?.titulo} atras={celular?.atras} acciones={celular?.acciones} oscuro={oscuro} />
+          {invitacion && <InvitacionApp />}
+        </div>
+        <main id="contenido">{children}</main>
+        {pie && <Pie />}
       </div>
-      <main id="contenido">{children}</main>
-      {pie && <Pie />}
-      {!sinPestanas && <BarraPestanas activa={activa} />}
+      {!sinPestanas && (
+        <>
+          <BarraTableta activa={activa} noLeidos={noLeidos} oscuro={oscuro} />
+          <BarraPestanas activa={activa} noLeidos={noLeidos} oscuro={oscuro} />
+        </>
+      )}
       <DialogoReportar />
       <AvisoAlLlegar />
     </div>
@@ -86,14 +101,7 @@ function AvisoAlLlegar() {
     };
   }, []);
   if (!texto) return null;
-  return (
-    <div className="cw-f1-flotante">
-      <div className="cl-aviso" role="status">
-        <Icono nombre="info" />
-        <span>{texto}</span>
-      </div>
-    </div>
-  );
+  return <AvisoFlotante texto={texto} icono="info" duracion={0} />;
 }
 
 /** Diálogo «¿Salir de la compra?» (texto solo web, base.md §9). */
@@ -118,11 +126,11 @@ export function useSalirCompra(reserva: Reserva | undefined) {
       titulo="¿Salir de la compra?"
       pie={
         <>
-          <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setAbierto(false)}>
-            Seguir comprando
-          </button>
-          <button type="button" className="cl-btn cl-btn--principal" onClick={salir}>
+          <button type="button" className="cl-btn cl-btn--secundario" onClick={salir}>
             Salir
+          </button>
+          <button type="button" className="cl-btn" onClick={() => setAbierto(false)}>
+            Seguir comprando
           </button>
         </>
       }

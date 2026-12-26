@@ -14,12 +14,12 @@ export function leerMotivo(fd: FormData): Partial<Motivo> {
 
 /** Deja el aviso de éxito para la siguiente pantalla (lo pinta <Aviso>). */
 export async function avisar(texto: string): Promise<void> {
-  (await cookies()).set(COOKIE_AVISO, encodeURIComponent(texto), { path: "/", maxAge: 30, sameSite: "lax" });
+  (await cookies()).set(COOKIE_AVISO, encodeURIComponent(`${Date.now().toString(36)}~${texto}`), { path: "/", maxAge: 30, sameSite: "lax" });
 }
 
 /** Convierte un `Resultado` del repositorio en estado de la acción. */
 export function aEstado<T>(r: Resultado<T>): EstadoAccion {
   if (r.ok) return { ok: true, mensaje: r.mensaje };
-  const campos = r.error === "motivo_requerido" ? { motivo_detalle: r.mensaje } : undefined;
+  const campos = r.campo ? { [r.campo]: r.mensaje } : r.error === "motivo_requerido" ? { motivo_detalle: r.mensaje } : undefined;
   return { ok: false, error: r.error, mensaje: r.mensaje, campos };
 }

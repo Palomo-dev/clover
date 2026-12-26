@@ -3,8 +3,9 @@ verificador público (C15)."""
 
 from datetime import timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 
+from app.core import db as base
 from app.core import reloj
 from app.modulos.acceso.modelos import Rol
 from app.modulos.boletos import numeros
@@ -101,7 +102,7 @@ def test_numeros_con_conteos_bloques_y_mios(cliente, db):
     assert c["tamano_bloque"] == 100 and c["max_rango"] == 1000
     assert "reservados" not in c and "vendidos" not in c  # sin listas completas
     assert c["mios"] == [427]
-    assert c["max_numeros_por_compra"] == 10 and c["reserva_minutos"] == 10
+    assert c["max_numeros_por_compra"] == 100 and c["reserva_minutos"] == 10
     assert (
         c["rifa"]["linea"]
         == f"$ 80.000 · 1.000 boletos · Sorteo {c['rifa']['sorteo_texto'][:10]} · Lotería de Medellín"
@@ -226,18 +227,18 @@ def test_reserva_al_azar(cliente, db):
     assert r.status_code == 201 and len(set(r.json()["numeros"])) == 2
 
 
-def test_limite_de_10_numeros(cliente, db):
+def test_limite_de_100_numeros(cliente, db):
     _, _, rifa, _, token = _preparar(db)
-    r = _reservar(cliente, rifa, list(range(11)), token)
+    r = _reservar(cliente, rifa, list(range(101)), token)
     assert r.status_code == 422
     assert r.json()["error"] == {
         "codigo": "LIMITE_NUMEROS",
-        "mensaje": "Puedes elegir hasta 10 números por compra.",
-        "detalles": {"maximo": 10},
+        "mensaje": "Puedes elegir hasta 100 números por compra.",
+        "detalles": {"maximo": 100},
     }
-    r = _reservar(cliente, rifa, list(range(5)), token, al_azar=6)
+    r = _reservar(cliente, rifa, list(range(50)), token, al_azar=51)
     assert r.json()["error"]["codigo"] == "LIMITE_NUMEROS"
-    assert _reservar(cliente, rifa, list(range(10)), token).status_code == 201
+    assert _reservar(cliente, rifa, list(range(100)), token).status_code == 201
 
 
 def test_rango_y_repetidos(cliente, db):
@@ -362,18 +363,21 @@ def test_reserva_anonima_asociacion_y_pago(cliente, db):
     assert _avisar(cliente, db, pago["referencia"], "aprobado").json()["efecto"] == "boletos_emitidos"
     out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
     assert out["tipo"] == "boletos_emitidos"
-    assert out["titulo"] == "Compra de ensayo confirmada"
+    assert out["titulo"] == "Compra confirmada"
     assert out["confirmacion"]["texto"].startswith("Tu boleto 0427 ya está a tu nombre. El sorteo es el ")
     assert "No se hizo ningún cobro." in out["confirmacion"]["pie"]
     talon = out["boletos"][0]
-    assert talon["etiqueta"] == "BOLETO DE ENSAYO"
+    assert talon["etiqueta"] == "BOLETO DIGITAL"
     assert talon["numero_texto"] == "0427"
-    assert talon["codigo_verificacion"].startswith("ENSAYO-CLV-0427-")
+    assert talon["codigo_verificacion"].startswith("CLV-0427-")
     assert talon["qr_contenido"].endswith("/" + talon["codigo_verificacion"])
     assert {"rotulo": "TITULAR", "valor": "Laura R."} in talon["datos"]
     assert {"rotulo": "LOTERÍA", "valor": "Medellín"} in talon["datos"]
     assert {"rotulo": "VALOR", "valor": "$ 80.000"} in talon["datos"]
     assert "4821" not in str(out)
+    # La marca de prueba vive en la base, pero no sale en nada que vea una persona.
+    assert "ensayo" not in str(out).lower()
+    assert db.scalar(select(Boleto.codigo_verificacion).where(Boleto.numero == 427)).startswith("ENSAYO-")
 
     db.expire_all()
     boleto = db.scalar(select(Boleto).where(Boleto.rifa_id == rifa.id))
@@ -646,13 +650,14 @@ def test_verificador_boleto_valido_sin_datos_personales(cliente, db):
         "Entrega del premio",
     ]
     assert v["historial"][1]["texto"].endswith("· 1 de 1.000 vendidos")
-    assert v["historial"][1]["estado"] == "actual"
+    assert v["historial"][1]["estado"] == "hecho" and v["historial"][1]["en_curso"] is True
     # Nunca documento, correo, celular ni nombre completo.
     for dato in ("1000004821", "4821", laura.correo, "Restrepo"):
         assert dato not in r.text
     # Minúsculas y sin el prefijo de ensayo también valen.
     assert cliente.get(f"/verificador/{codigo.lower()}").status_code == 200
-    assert cliente.get(f"/verificador/{codigo.removeprefix('ENSAYO-')}").json()["codigo"] == codigo
+    corto = codigo.removeprefix("ENSAYO-")
+    assert cliente.get(f"/verificador/{corto}").json()["codigo"] == corto == v["codigo"]
 
 
 def test_verificador_codigo_inexistente_y_formato(cliente, db):
@@ -703,3 +708,49 @@ def test_manejador_de_compra_registrado_al_importar():
 
     manejador = pagos._MANEJADORES["compra_boletos"]
     assert manejador.al_aprobar is servicio.al_aprobar and manejador.al_rechazar is servicio.al_rechazar
+
+
+def test_numeros_sugiere_el_primer_bloque_con_disponibles(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    ana, _ = crear_usuario(db)
+    ruta = f"/rifas/{rifa.codigo}/numeros"
+    r = cliente.get(ruta).json()
+    assert r["bloque_sugerido"] == r["bloques"][0]
+    primero = r["bloques"][0]
+    vender(db, rifa, list(range(int(primero["desde"]), int(primero["hasta"]) + 1)), ana)
+    r = cliente.get(ruta).json()
+    assert r["bloques"][0]["disponibles"] == 0 and r["bloque_sugerido"] == r["bloques"][1]
+    # Dentro de un tramo sin disponibles no hay qué sugerir.
+    tramo = cliente.get(ruta, params={"desde": int(primero["desde"]), "hasta": int(primero["hasta"])}).json()
+    assert tramo["bloque_sugerido"] is None
+
+
+def test_mis_boletos_no_consulta_mas_por_tener_mas_rifas(cliente, db):
+    """Con 1.571 boletos tardaba hasta 10 s: hacía varias consultas por cada rifa."""
+    rifador, _, moto, laura, token = _preparar(db)
+    vender(db, moto, [1], laura)
+
+    def consultas() -> tuple[int, int]:
+        n = 0
+
+        def contar(*_):
+            nonlocal n
+            n += 1
+
+        event.listen(base.motor(), "before_cursor_execute", contar)
+        try:
+            r = cliente.get("/boletos", headers=cabeceras(token))
+        finally:
+            event.remove(base.motor(), "before_cursor_execute", contar)
+        assert r.status_code == 200, r.text
+        return n, r.json()["total"]
+
+    consultas()  # la primera calienta lo que se guarda en memoria
+    antes, una = consultas()
+    for i in range(5):
+        otra = crear_rifa(db, rifador, nombre=f"Moto {i}", loteria="bogota" if i % 2 else "boyaca")
+        vender(db, otra, [i + 1, i + 20], laura)
+    despues, seis = consultas()
+    assert (una, seis) == (1, 6)
+    assert despues == antes

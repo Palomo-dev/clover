@@ -3,12 +3,13 @@
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core import eventos, proveedores
+from app.core import eventos, proveedores, reloj
 from app.modulos.acceso.modelos import Rol, Usuario
 from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario, vender
 
@@ -59,6 +60,17 @@ def subir_foto(cliente: Any, token: str, proposito: str = "adjunto_mensaje") -> 
     return r.json()["referencia"]
 
 
+def aprobar_fotos(db: Session) -> int:
+    """Lo que hace el equipo con las fotos en revisión: publicarlas todas."""
+    from app.modulos.social_mensajes import fotos
+
+    ids = db.scalars(select(fotos.Foto.id).where(fotos.Foto.estado == fotos.EstadoFoto.EN_REVISION)).all()
+    for i in ids:
+        fotos.aprobar_por_sistema(db, i)
+    db.commit()
+    return len(ids)
+
+
 def fijar_parametro(db: Session, clave: str, valor: Any) -> None:
     import json
 
@@ -74,7 +86,8 @@ class RelacionesFalsas:
     def __init__(self) -> None:
         self.bloqueos: set[frozenset[uuid.UUID]] = set()
         self.no_reciben: set[uuid.UUID] = set()
-        self.seguidores: set[tuple[uuid.UUID, uuid.UUID]] = set()
+        self.siguen: set[tuple[uuid.UUID, uuid.UUID]] = set()
+        self.con_solicitud: set[uuid.UUID] = set()  # «Personas que sigo»: van también en `no_reciben`
 
     def esta_bloqueado(self, db: Session, entre: uuid.UUID, y: uuid.UUID) -> bool:
         return frozenset({entre, y}) in self.bloqueos
@@ -83,10 +96,27 @@ class RelacionesFalsas:
         return not self.esta_bloqueado(db, de, a) and a not in self.no_reciben
 
     def sigue_a(self, db: Session, seguidor: uuid.UUID, seguido: uuid.UUID) -> bool:
-        return (seguidor, seguido) in self.seguidores
+        return (seguidor, seguido) in self.siguen
+
+    def sigue_desde(self, db: Session, seguidor: uuid.UUID, seguido: uuid.UUID) -> datetime | None:
+        return reloj.ahora() if (seguidor, seguido) in self.siguen else None
 
     def usuario_suspendido(self, db: Session, usuario: uuid.UUID) -> bool:
         return False
+
+    def como_escribir(self, db: Session, de: uuid.UUID, a: uuid.UUID) -> str:
+        if self.puede_escribir(db, de, a):
+            return "directo"
+        return "solicitud" if a in self.con_solicitud and not self.esta_bloqueado(db, de, a) else "no"
+
+    def fichas(self, db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+        return {}
+
+    def seguidos(self, db: Session, usuario: uuid.UUID, q: str | None = None, limite: int = 100) -> list[uuid.UUID]:
+        return [b for a, b in self.siguen if a == usuario][:limite]
+
+    def seguidores(self, db: Session, usuario: uuid.UUID, q: str | None = None, limite: int = 100) -> list[uuid.UUID]:
+        return [a for a, b in self.siguen if b == usuario][:limite]
 
 
 @contextmanager

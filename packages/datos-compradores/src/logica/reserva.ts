@@ -11,8 +11,8 @@ import { cifrasEntero, numeroBoleto } from './formato';
  */
 export const DURACION_RESERVA_MS = 10 * 60 * 1000;
 
-/** Máximo de números por compra (supuesto sobrio). */
-export const MAXIMO_NUMEROS = 10;
+/** Máximo de números por compra, el mismo de la API (`max_numeros_por_compra`). */
+export const MAXIMO_NUMEROS = 100;
 
 export function venceReserva(creada: FechaISO | Date): Date {
   const ms = typeof creada === 'string' ? Date.parse(creada) : creada.getTime();

@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BorradorRifa, ReglasRifa } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
+import { sembrarDesdeBorrador } from "@/flujos/f5/almacen";
 
 interface EstadoBorrador {
   borrador: BorradorRifa | null;
@@ -48,6 +49,8 @@ export function ProveedorBorrador({ children, hoy }: { children: ReactNode; hoy:
     void Promise.all([repo.obtenerBorrador(), repo.obtenerReglas()]).then(([b, r]) => {
       if (!vivo) return;
       const inicial = b ?? nuevo();
+      // Con la API los archivos del borrador ya están arriba: sus referencias llenan el asistente.
+      if (b && repo.origen === "api") sembrarDesdeBorrador(b);
       actual.current = inicial;
       setBorrador(inicial);
       setReglas(r);

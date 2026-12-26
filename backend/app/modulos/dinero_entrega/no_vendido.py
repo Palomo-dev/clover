@@ -24,7 +24,7 @@ from app.modulos.dinero_entrega import devoluciones
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import OpcionNoVendido, ResolucionNoVendido
 from app.modulos.rifas import ciclo
-from app.modulos.rifas.modelos import MAQUINA_RIFA, EstadoRifa, Rifa
+from app.modulos.rifas.modelos import MAQUINA_RIFA, EstadoRifa, Rifa, TipoSorteo
 from app.modulos.sorteos.modelos import EstadoSorteo, ResultadoSorteo, Sorteo
 
 REGLA_AUTOMATICA = "sortear_de_nuevo"
@@ -163,6 +163,11 @@ def resolver(db: Session, actor: Usuario, codigo: str, opcion: str, nota: str | 
     nota = (nota or "").strip() or None
     if opcion == OpcionNoVendido.DEVOLVER_A_COMPRADORES:
         efecto = _devolver(db, rifa, sorteo, "panel", actor, nota)
+    elif opcion == OpcionNoVendido.SORTEAR_DE_NUEVO and rifa.tipo_sorteo == TipoSorteo.GNA:
+        raise Conflicto(
+            "SE_REPROGRAMA_EN_TRANSPARENCIA",
+            "Esta rifa se sortea con número aleatorio: la nueva fecha se registra en el sorteo, con dos personas.",
+        )
     elif opcion == OpcionNoVendido.SORTEAR_DE_NUEVO:
         from app.modulos.sorteos import servicio as sorteos
 

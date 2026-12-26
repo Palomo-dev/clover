@@ -22,13 +22,14 @@ def reiniciar() -> None:
         _ventanas.clear()
 
 
-def limitar(grupo: str):  # type: ignore[no-untyped-def]
-    """Dependencia de FastAPI: `Depends(limitar("verificador"))`."""
+def limitar(grupo: str, tope: int | None = None):  # type: ignore[no-untyped-def]
+    """Dependencia de FastAPI: `Depends(limitar("verificador"))`. `tope`: más estricto que el general."""
 
     def _dependencia(request: Request) -> None:
         maximo = obtener_settings().limite_consultas_minuto
         if maximo <= 0:
             return
+        maximo = min(maximo, tope or maximo)
         ip = request.client.host if request.client else "desconocida"
         clave = f"{grupo}:{ip}"
         ahora = time.monotonic()

@@ -17,7 +17,7 @@ import type {
   FilaTramite, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
 } from "../tipos/operacion";
 import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
-import type { CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
+import type { CodigoEventoUsuario, CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
 import type * as C from "./contrato";
 import { claveDeNombre, personaDe } from "./equipo";
 import { fechaHora } from "../../locales/formato";
@@ -42,6 +42,8 @@ export function aBogota(iso: string | null | undefined): FechaHora | undefined {
 
 /** Fecha (AAAA-MM-DD) en Bogotá. */
 export function fechaDe(iso: string): Fecha {
+  // Una fecha sin hora ya es el día: leerla como medianoche UTC la corría un día atrás.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   return aBogota(iso).slice(0, 10);
 }
 
@@ -136,6 +138,9 @@ export const REGLA_POR_CLAVE: Record<string, CodigoRegla> = {
 export function archivo(nombre: string | null | undefined): Archivo {
   return { nombre: nombre ?? "", peso: "" };
 }
+
+/** Cómo se verificó la identidad (`modalidad` de la API). */
+const MODALIDAD: Record<string, string> = { revision_manual: "La revisa una persona", automatica: "Documento y selfie", documento_y_selfie: "Documento y selfie", videollamada: "Por videollamada" };
 
 /** Persona (o actor) de un nombre del historial de la API. */
 export function actorDeNombre(nombre: string | null | undefined): Actor {
@@ -248,6 +253,13 @@ export function idPerfil(v: C.VerificacionPanel): IdUsuario {
   return (v.usuario_codigo ?? `US-${v.rifador_id}`) as IdUsuario;
 }
 
+/** Quién lo tiene a cargo: `responsable: {clave, nombre} | null` en colas y detalles. */
+export function responsableDe(x: unknown): { responsable?: ClavePersona } {
+  const p = (x as { responsable?: { clave?: string | null; nombre?: string } | null }).responsable;
+  const clave = p?.clave ?? claveDeNombre(p?.nombre) ?? p?.nombre;
+  return clave ? { responsable: clave as ClavePersona } : {};
+}
+
 export function filaPerfil(v: C.VerificacionPanel): FilaPerfil {
   const recibido = aBogota(v.enviada_en);
   const juridica = v.tipo_persona === "juridica";
@@ -259,8 +271,10 @@ export function filaPerfil(v: C.VerificacionPanel): FilaPerfil {
     riesgo: (v.riesgo as Riesgo | null | undefined) ?? riesgoPorProveedor(v.resultado_proveedor),
     recibido,
     vence: aBogota(v.vence_en) ?? masHoras(recibido, 24),
+    ...(v.resuelta_en ? { decidido: aBogota(v.resuelta_en) } : {}),
     estado: ESTADO_API_PERFIL[v.estado] ?? "por_revisar",
     motivoCola: `Proveedor de identidad: ${v.resultado_proveedor_visible}${v.motivo ? ` · ${v.motivo}` : ""}`,
+    ...responsableDe(v),
   };
 }
 
@@ -273,7 +287,10 @@ export function detallePerfil(
   const fila = filaPerfil(v);
   const final = /(\d{4})\s*$/.exec(v.documento)?.[1] ?? "";
   const acciones: AccionOfrecida<AccionPerfil>[] =
-    fila.estado === "por_revisar" && puedeDecidir ? [{ accion: "aprobar" }, { accion: "rechazar" }] : [];
+    fila.estado === "por_revisar" && puedeDecidir ? [{ accion: "aprobar" }, { accion: "rechazar" }, { accion: "asignar" }] : [];
+  // El detalle (`/admin/verificaciones/{id}`) suma nacimiento, intento, compras y reportes.
+  const mas = v as unknown as { nacimiento?: string | null; intento?: number; compras?: { cantidad?: number; boletos?: number; valor?: number }; reportes?: { total?: number }; puedes_ver_documento?: boolean };
+  if (mas.puedes_ver_documento) acciones.push({ accion: "ver_documento" });
   return {
     ...fila,
     alias: v.usuario_codigo ?? "",
@@ -288,17 +305,17 @@ export function detallePerfil(
       alias: v.usuario_codigo ?? "",
       documentoTipo: v.documento.startsWith("C.E.") ? "C.E." : "C.C.",
       documentoFinal: final,
-      nacimiento: "",
+      nacimiento: mas.nacimiento?.slice(0, 10) ?? "",
       ciudad: v.ciudad ?? "",
       cuentaCreada: "",
       pideSer: `Rifador · ${v.tipo_persona_visible.toLowerCase()}${fila.empresa ? ` (${fila.empresa})` : ""}`,
-      compras: { boletos: 0, rifas: 0 },
-      reportes: 0,
+      compras: { boletos: mas.compras?.boletos ?? 0, rifas: mas.compras?.cantidad ?? 0, valor: mas.compras?.valor ?? 0 },
+      reportes: mas.reportes?.total ?? 0,
     },
-    intento: { numero: 1, maximo: 3 },
+    intento: { numero: mas.intento ?? 1, maximo: 3 },
     senales: [
       { rotulo: "Resultado del proveedor", valor: v.resultado_proveedor_visible },
-      { rotulo: "Modalidad", valor: v.modalidad },
+      { rotulo: "Cómo se verificó", valor: MODALIDAD[v.modalidad] ?? v.modalidad },
       { rotulo: "Biometría autorizada", valor: v.biometria_autorizada ? "Sí" : "No" },
       { rotulo: "Documento", valor: v.documento },
     ],
@@ -339,6 +356,12 @@ export function chequeoDe(d: C.RifaPanelDetalle): ChequeoRegla[] {
   return filas.sort((a, b) => Number(a.cumple) - Number(b.cumple));
 }
 
+/** `nivel_garantias` del servidor: «verificada» o «cinco_garantias». */
+export function nivelServidor(x: object): Pick<FilaRevision, "nivel"> {
+  const n = (x as { nivel_garantias?: unknown }).nivel_garantias;
+  return n === "verificada" ? { nivel: "verificada" } : n ? { nivel: "autorizada" } : {};
+}
+
 export function filaRevision(d: C.RifaPanelDetalle, fila?: C.RifaPanelFila): FilaRevision {
   const chequeo = chequeoDe(d).filter((c) => c.tipo === "regla");
   const fallan = chequeo.filter((c) => !c.cumple).map((c) => c.codigo);
@@ -365,9 +388,11 @@ export function filaRevision(d: C.RifaPanelDetalle, fila?: C.RifaPanelFila): Fil
         : 0,
     loteria: rifa.loteria,
     recibido,
+    ...nivelServidor(d),
     // Plazo de A4: 72 horas desde que llegó.
     vence: recibido ? masHoras(recibido, 72) : "",
     estado,
+    estadoRifa: rifa.estado,
     reglasQueFallan: fallan,
     aprobacion: aprobo ? { quien: claveONombre(aprobo.actor), cuando: aBogota(aprobo.ocurrido_en) } : undefined,
     rechazo: rechazo
@@ -377,7 +402,7 @@ export function filaRevision(d: C.RifaPanelDetalle, fila?: C.RifaPanelFila): Fil
       ? {
           quien: claveONombre(devolvio.actor),
           cuando: aBogota(devolvio.ocurrido_en),
-          motivos: [],
+          motivos: (devolvio.motivo ?? "").split("; ").filter((m) => m && m !== d.observaciones),
           mensaje: d.observaciones ?? devolvio.motivo ?? "",
         }
       : undefined,
@@ -433,7 +458,7 @@ export function detalleRevision(
       fotos: d.premio.fotos.map((_, i) => `Foto ${i + 1} de ${d.premio.fotos.length}`),
       descripcion: d.premio.descripcion ?? "",
       categoria: d.premio.categoria ?? "",
-      estadoDeclarado: "Nuevo",
+      estadoDeclarado: "",
     },
     propiedad: {
       archivo: archivo(factura?.archivo_ref),
@@ -561,6 +586,7 @@ export function filaTramiteApi(t: C.FilaTramite): FilaTramite {
     recibido: aBogota(t.recibido) ?? "",
     vence: aBogota(t.vence) ?? "",
     diasHabiles: t.dias_habiles ?? undefined,
+    ...responsableDe(t),
   };
 }
 
@@ -606,7 +632,7 @@ export function detalleTramite(
     acciones.push({ accion: "registrar_respuesta" });
     if (ensayo && f.paso === "esperando" && simulado) acciones.push({ accion: "simular_respuesta" });
   }
-  if (tramitar && (d.estado === "aprobada" || d.estado === "radicada")) acciones.push({ accion: "desistir" });
+  if (tramitar && (d.estado === "aprobada" || d.estado === "radicada")) acciones.push({ accion: "desistir" }, { accion: "asignar" });
   // Respuesta: la que da la fila de trámites (también la simulada sin registrar) o la autorización ya registrada.
   const r = (t?.respuesta ?? {}) as Record<string, unknown>;
   const tipoR = typeof r.tipo === "string" && (TIPOS_RESPUESTA as readonly string[]).includes(r.tipo) ? (r.tipo as (typeof TIPOS_RESPUESTA)[number]) : undefined;
@@ -640,7 +666,7 @@ export function detalleTramite(
     {
       titulo: "Respuesta del operador",
       estado: autorizo || f.paso === "negada" ? "hecho" : radicadoEn ? "actual" : "pendiente",
-      detalle: d.numero_autorizacion ?? tramite?.mensaje ?? undefined,
+      detalle: d.numero_autorizacion ?? tramite?.mensaje?.replace("desde el ensayo", "aquí") ?? undefined,
     },
   ];
   return {
@@ -753,6 +779,8 @@ export interface PermisosSorteo {
   reporte: boolean;
   /** `sorteos.corregir`: pedir, aprobar o rechazar una corrección. */
   corregir?: boolean;
+  /** Quien mira: a sí misma nadie se pide la confirmación. */
+  yo?: ClavePersona;
 }
 
 function capturaAnterior(c: C.CapturaAnterior, fechaSorteo: string): CapturaFuente {
@@ -854,7 +882,10 @@ export function detalleSorteo(
     fuente2: f2?.quien,
     confirmo: s.separacion.confirmo ? { quien: claveONombre(s.separacion.confirmo.nombre), cuando: aBogota(s.confirmado_en) ?? "" } : undefined,
     asignados: {},
-    puedenConfirmar: equipoQuePuedeConfirmar.filter((k) => !apr.includes(k) && k !== f1?.quien && k !== f2?.quien),
+    // Con las dos fuentes el servidor dice quiénes; antes, sale del equipo.
+    puedenConfirmar: s.pueden_confirmar?.length
+      ? s.pueden_confirmar.map((p) => claveONombre(p.nombre))
+      : equipoQuePuedeConfirmar.filter((k) => !apr.includes(k) && k !== f1?.quien && k !== f2?.quien),
   };
   const programado = s.estado !== "confirmado";
   const pasado = new Date(ahora) >= new Date(s.fecha_sorteo);
@@ -876,6 +907,8 @@ export function detalleSorteo(
     else if (!s.separacion.puedes_confirmar) bloqueo = bloqueoSeparacion(s.separacion.razon);
     acciones.push(bloqueo ? { accion: "confirmar", bloqueo } : { accion: "confirmar" });
   }
+  const aQuienPedir = programado && (permisos.capturar || permisos.confirmar) ? (s.pueden_confirmar ?? []).filter((p) => claveDeNombre(p.nombre) !== permisos.yo) : [];
+  if (aQuienPedir.length > 0) acciones.push({ accion: "pedir_confirmacion" });
   if (programado && (f1 || f2) && s.separacion.puedes_pedir_nueva_captura) acciones.push({ accion: "pedir_nueva_captura" });
   if (programado && permisos.reporte && s.reporte && !s.reporte.enviado_al_operador) acciones.push({ accion: "enviar_reporte_previo" });
   if (!programado && permisos.corregir && !correccion) {
@@ -928,6 +961,7 @@ export function detalleSorteo(
     { titulo: "Confirmación", estado: s.estado === "confirmado" ? "hecho" : f1 && f2 ? "actual" : "pendiente", detalle: fhTexto(aBogota(s.confirmado_en)) },
   ];
   const pedida = pedidas[0]?.nueva_captura;
+  const pc = s.pedido_confirmacion;
   return {
     ...fila,
     boletos,
@@ -954,6 +988,17 @@ export function detalleSorteo(
       pedida && pedidas[0]
         ? { quien: claveONombre(pedida.pedida_por?.nombre), cuando: aBogota(pedida.pedida_en), fuente: pedidas[0].fuente === 2 ? 2 : 1, nota: pedida.nota ?? "" }
         : undefined,
+    ...(aQuienPedir.length > 0 ? { aQuienPedir: aQuienPedir.map((p) => ({ id: p.id, nombre: p.nombre })) } : {}),
+    ...(pc
+      ? {
+          pedidoConfirmacion: {
+            cuando: aBogota(pc.pedido_en) ?? "",
+            ...(pc.responsable ? { a: pc.responsable.nombre } : {}),
+            ...(pc.pedido_por ? { pidio: pc.pedido_por.nombre } : {}),
+            ...(pc.nota ? { nota: pc.nota } : {}),
+          },
+        }
+      : {}),
     historial: d.historial.map(eventoDeHistorial).reverse(),
     acciones,
   };
@@ -1028,7 +1073,158 @@ export function liquidacion(l: C.LiquidacionSalida): Liquidacion {
 export const TEXTO_ACCION_API: Record<string, string> = {
   "panel.ingreso": "Ingresó al panel",
   "panel.verificaciones_consultadas": "Consultó la cola de perfiles",
-  "semilla.cargada": "Cargó los datos de ensayo",
+  "panel.verificacion_consultada": "Consultó un perfil",
+  "panel.documento_consultado": "Vio el documento completo",
+  "panel.caso_asignado": "Pasó el caso a otra persona",
+  "panel.cuenta_bloqueada": "Bloqueó una cuenta",
+  "panel.contrasena_fijada": "Cambió su contraseña",
+  "configuracion.ventas_suspendidas": "Suspendió todas las ventas",
+  "configuracion.ventas_reanudadas": "Reanudó todas las ventas",
+  "configuracion.cambio_aplicado": "Aplicó un cambio de configuración",
+  "configuracion.cambio_programado": "Programó un cambio de configuración",
+  "configuracion.cambio_anulado": "Anuló un cambio de configuración",
+  "alerta.abierta": "Se abrió una alerta",
+  "alerta.decidida": "Decidió una alerta",
+  "apelacion.confirmada": "Confirmó la sanción apelada",
+  "archivo.consultado": "Abrió un archivo",
+  "asistente.automaticas_guardadas": "Guardó sus respuestas automáticas",
+  "asistente.caso_corregido": "Corrigió una respuesta del asistente",
+  "aviso.pasarela": "Llegó un aviso de la pasarela",
+  "caso.abierto": "Se abrió un caso",
+  "caso.asignado": "Pasó un caso a otra persona",
+  "caso.escalado": "Escaló un caso",
+  "caso.nota_interna": "Dejó una nota interna en un caso",
+  "caso.respondido": "Respondió un caso",
+  "caso.resuelto": "Resolvió un caso",
+  "conciliacion.partida_explicada": "Explicó una partida",
+  "cuenta.bloqueada": "Bloqueó una cuenta",
+  "cuenta.desbloqueada": "Levantó el bloqueo de una cuenta",
+  "descubrir.pesos_cambiados": "Cambió el orden de Descubrir",
+  "desembolso.a_una_persona": "El pago pasó a una persona",
+  "desembolso.en_transferencia": "El pago salió al banco",
+  "desembolso.por_aprobar": "El pago quedó por aprobar",
+  "desembolso.por_pedir": "El pago quedó por pedir",
+  "desembolso.programado": "Programó el pago",
+  "desembolso.transferido": "El pago llegó al rifador",
+  "devolucion.aprobacion_1": "Dio la primera aprobación de una devolución",
+  "devolucion.en_pago": "La devolución salió al banco",
+  "devolucion.fallida": "La devolución falló",
+  "documento.descargado": "Bajó un documento",
+  "entrega.acta_por_revisar": "El acta quedó por revisar",
+  "entrega.anulada": "Se anuló la entrega",
+  "entrega.por_coordinar": "La entrega quedó por coordinar",
+  "entrega.propuesta_rifador": "El rifador propuso cómo entregar",
+  "fiscalizacion.exportacion": "Exportó un reporte de fiscalización",
+  "foto.publicada": "Publicó una foto",
+  "foto.rechazada": "Rechazó una foto",
+  "moderacion.conversacion_consultada": "Consultó una conversación reportada",
+  "moderacion.reporte_consultado": "Consultó un reporte",
+  "moderacion.sancion_consultada": "Consultó una sanción",
+  "pregunta.mostrada": "Volvió a mostrar una pregunta",
+  "pregunta.ocultada": "Ocultó una pregunta",
+  "reclamo.abierto": "Abrió un reclamo",
+  "regalo.a_una_persona": "El regalo pasó a una persona",
+  "regalo.cancelado": "Canceló un regalo",
+  "regalo.cerrado": "Se cerró un regalo",
+  "regalo.cumplido": "Se entregó todo el regalo",
+  "regalo.entrega_atrasado": "La entrega de un regalo se atrasó",
+  "regalo.entrega_cumplido": "Se entregó un regalo",
+  "regalo.entrega_en_revision": "La entrega de un regalo quedó en revisión",
+  "regalo.entrega_enviado": "Marcó un regalo como enviado",
+  "regalo.entrega_por_entregar": "Un regalo quedó por entregar",
+  "regalo.entrega_vencido": "Venció el plazo para entregar un regalo",
+  "regalo.entregando": "Empezó la entrega de un regalo",
+  "regalo.freno_puesto": "Frenó los regalos de un rifador",
+  "regalo.ganador_elegido": "Se eligió a quien ganó un regalo",
+  "regalo.mensaje_de_clover": "Clover escribió sobre un regalo",
+  "regalo.programado": "Programó un regalo",
+  "regalo.recordar_datos": "Pedimos los datos para entregar un regalo",
+  "regalo.recordar_entrega": "Recordamos entregar un regalo",
+  "regalo.respuesta_del_rifador": "El rifador respondió sobre un regalo",
+  "regalo.sancion_aplicada": "Sancionó por un regalo sin entregar",
+  "regalo.solicitado": "Pidió hacer un regalo",
+  "regalo.ultimo_plazo": "Dio el último plazo para un regalo",
+  "reporte.creado": "Hizo un reporte",
+  "reporte.sancionado": "Sancionó por un reporte",
+  "respaldo.activo": "El respaldo quedó activo",
+  "respaldo.anulado": "Anuló un respaldo",
+  "respaldo.cerrado": "Se cerró un respaldo",
+  "respaldo.compra_aprobada": "Aprobó la compra de un respaldo",
+  "respaldo.compra_primera_aprobacion": "Dio la primera aprobación de una compra de respaldo",
+  "respaldo.cotizado": "Cotizó el premio de un respaldo",
+  "respaldo.en_uso": "El respaldo empezó a usarse",
+  "respaldo.entrega_agendada": "Agendó la entrega de un respaldo",
+  "respaldo.entregado": "Entregó el premio con el respaldo",
+  "respaldo.entregado_por_clover": "Clover entregó el premio con el respaldo",
+  "respaldo.firmado": "El rifador firmó el respaldo",
+  "respaldo.fondo_aportado": "Aportó al fondo de respaldo",
+  "respaldo.pedido": "Se pidió usar el respaldo",
+  "respaldo.poliza_aceptada": "Aceptó una póliza",
+  "respaldo.poliza_recibida": "Llegó una póliza",
+  "respaldo.por_vencer": "El respaldo está por vencer",
+  "respaldo.rifador_llamado": "Llamó al rifador por el respaldo",
+  "respaldo.tope_aprobado": "Aprobó un tope de respaldo",
+  "respaldo.tope_pedido": "Pidió un tope de respaldo",
+  "revision.area_cambiada": "Cambió un área de la revisión automática",
+  "revision.solo_anotada": "La revisión automática anotó su opinión",
+  "rifa.premio_entregado": "La rifa quedó con el premio entregado",
+  "rifa.territorio_fijado": "Registró el territorio autorizado",
+  "rifador.cuenta_bancaria_confirmada": "Confirmó una cuenta bancaria",
+  "rifador.cuenta_bancaria_devuelta": "Devolvió una cuenta bancaria",
+  "sancion.aplicada": "Aplicó una sanción",
+  "sancion.advertencia_pedida": "Propuso una advertencia",
+  "sancion.expulsion_pedida": "Pidió una expulsión",
+  "sancion.expulsion_confirmada": "Aprobó una expulsión",
+  "sancion.levantada": "Levantó una sanción",
+  "sancion.apelada": "Apeló una sanción",
+  "sancion.aprobacion_rechazada": "Rechazó una sanción por aprobar",
+  "apelacion.sancion_cambiada": "Cambió la sanción al resolver una apelación",
+  "derechos.giro_registrado": "Aprobó el giro de los derechos",
+  "sorteo.confirmacion_pedida": "Pidió confirmar un sorteo",
+  "sorteo.registro_fallido": "No se pudo registrar un sorteo",
+  "reporte.tomado": "Tomó un reporte",
+  "reporte.soltado": "Soltó un reporte",
+  "reporte.descartado": "Descartó un reporte",
+  "reporte.pasado_a_reclamos": "Pasó un reporte a Reclamos",
+  "respaldo.tope_negado": "Negó un tope de respaldo",
+  "respaldo.caso_cancelado": "Cerró un caso de respaldo sin usarlo",
+  "rifa.premio_aprobado": "Aprobó un premio",
+  "video.enviado": "Envió un video a revisión",
+  "video.aprobado": "Aprobó un video",
+  "video.rechazado": "Rechazó un video",
+  "video.aprobacion_deshecha": "Deshizo la aprobación de un video",
+  "transparencia.tipo_sorteo": "Eligió cómo se sortea la rifa",
+  "transparencia.sorteo_armado_1": "Armó el sorteo al azar (1 de 2)",
+  "transparencia.sorteo_armado": "Confirmó el armado del sorteo al azar (2 de 2)",
+  "transparencia.sorteo_no_armado": "El sorteo al azar no se armó a tiempo",
+  "transparencia.sorteo_cancelado": "Se canceló el sorteo al azar",
+  "transparencia.sorteo_reprogramado": "El sorteo al azar tiene otra fecha",
+  "transparencia.sorteo_sin_respuesta": "El sorteo al azar no recibió el número a tiempo",
+  "transparencia.numero_solicitado": "Se pidió el número al azar",
+  "transparencia.numero_recibido": "Llegó el número al azar",
+  "transparencia.prueba_invalida": "La prueba del número no pasó",
+  "transparencia.respuesta_tardia": "El número llegó tarde y no se usó",
+  "transparencia.reprogramacion_solicitada": "Pidió otra fecha para el sorteo",
+  "transparencia.reprogramacion_registrada": "Registró otra fecha para el sorteo",
+  "transparencia.decision_propuesta": "Propuso qué hacer con el sorteo",
+  "transparencia.decision_aprobada": "Aprobó qué hacer con el sorteo",
+  "transparencia.decision_rechazada": "Rechazó lo propuesto para el sorteo",
+  "transparencia.transmision_prueba": "Probó la transmisión",
+  "transparencia.transmision_senal": "Cambió una señal de la transmisión",
+  "transparencia.transmision_conmutada": "Pasó la transmisión a la señal alterna",
+  "transparencia.lista_vendidos_sellada": "Se selló la lista de vendidos",
+  "transparencia.sorteo_programado": "Se programó un sorteo al azar",
+  "transparencia.transmision_al_aire": "Empezó una transmisión",
+  "transparencia.transmision_finalizada": "Terminó una transmisión",
+  "video.premios_confirmados": "Confirmó los premios de un video",
+  "video.retirado": "Retiró un video",
+  "videollamada.agendada": "Agendó una videollamada",
+  "videollamada.pedida": "Pidió una videollamada",
+  "videollamada.resuelta": "Resolvió una videollamada",
+  "entrega.mensaje_enviado": "Le escribió al rifador",
+  "entrega.prorroga": "Dio más plazo para entregar",
+  "entrega.paso": "Marcó un paso de la entrega",
+  "semilla.cargada": "Cargó los datos de prueba",
   "usuario.creado": "Creó la cuenta",
   "verificacion.aprobada": "Aprobó el perfil",
   "verificacion.rechazada": "Rechazó el perfil",
@@ -1085,14 +1281,14 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "reserva.asociada": "Asoció una reserva a la cuenta",
   "boletos.emitidos": "Se emitieron boletos",
   "usuario.datos_completados": "Completó sus datos",
-  "reloj.ajustado": "Ajustó el reloj de ensayo",
+  "reloj.ajustado": "Ajustó el reloj de prueba",
   "liquidacion.calculada": "Calculó la liquidación",
   "reporte_ventas.generado": "Generó el reporte previo",
   "archivo.subido": "Subió un archivo",
   "archivo.eliminado": "Borró un archivo",
   "rifador.perfil_publico_actualizado": "Actualizó su perfil público",
-  "semilla.equipo_panel": "Cargó el equipo del panel (ensayo)",
-  "semilla.pendientes": "Cargó casos pendientes (ensayo)",
+  "semilla.equipo_panel": "Cargó el equipo del panel (prueba)",
+  "semilla.pendientes": "Cargó casos pendientes (prueba)",
   // Módulo «dinero y entrega» (A6 no vendido, A7, A8).
   "boleto.anulado": "Anuló un boleto",
   "pago.devuelto": "Devolvió un pago",
@@ -1131,7 +1327,15 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "entrega.identidad_purgada": "Borró los datos de identidad del ganador (retención cumplida)",
 };
 
+/** «entrega · EN-000008». Los identificadores internos no le dicen nada a nadie: solo se muestran los códigos. */
+function objetoDeEvento(e: { entidad: string; entidad_id?: string | null }): string {
+  const codigo = e.entidad_id && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(e.entidad_id) ? ` · ${e.entidad_id}` : "";
+  return `${e.entidad.replace(/_/g, " ")}${codigo}`;
+}
+
 /** Un código que no está en la lista se muestra legible: «rifa.ventas_cerradas» → «Rifa: ventas cerradas». */
+const legible = (codigo: string): string => codigo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 export function accionLegible(codigo: string): string {
   const conocido = TEXTO_ACCION_API[codigo];
   if (conocido) return conocido;
@@ -1193,7 +1397,7 @@ export function filaBitacora(e: C.EventoSalida, actores: Map<string, ClavePerson
     responsableDetalle: p?.rolTexto ?? rol.charAt(0).toUpperCase() + rol.slice(1),
     accion: accionLegible(e.accion),
     rifa: rifa ? { id: rifa, nombre: rifa } : undefined,
-    detalle: `${e.entidad}${e.entidad_id ? ` · ${e.entidad_id}` : ""}`,
+    detalle: objetoDeEvento(e),
     motivo,
     origen: origenDeRol(e.actor_rol),
     tipo: tipoAccion(e.accion),
@@ -1301,8 +1505,11 @@ export function filaRevisionDeFila(f: C.RifaPanelFila, reapertura?: C.Aprobacion
     recibido,
     vence: aBogota(f.vence) ?? (recibido ? masHoras(recibido, 72) : ""),
     estado: ESTADO_REVISION[f.estado] ?? (f.estado === "en_revision" ? "por_revisar" : "aprobada"),
+    estadoRifa: estadoRifa(f.estado),
     reglasQueFallan: fallan,
     reapertura: reapertura ? dobleAprobacion(reapertura) : undefined,
+    ...nivelServidor(f),
+    ...responsableDe(f),
   };
 }
 
@@ -1341,11 +1548,30 @@ export function lineaDesembolso(l: C.LiquidacionSalida): PasoLineaTiempo[] {
 
 // ───────────────────────────── Segunda ronda: bitácora /eventos ─────────────────────────────
 
+/** A-25: el evento por usuario que corresponde a una acción del servidor. */
+export function eventoDeCodigo(accion: string): CodigoEventoUsuario | undefined {
+  if (/bloque/.test(accion)) return "bloqueo";
+  if (/^sesion\.(cerrada|reemplazada)/.test(accion)) return "cierre";
+  if (/^sesion|ingreso/.test(accion)) return "ingreso";
+  if (/^usuario|^cuenta/.test(accion)) return "cambio_datos";
+  if (/^reserva/.test(accion)) return "reserva";
+  if (/anulad|devuelt|por_devolver|contracargo/.test(accion)) return "anulacion";
+  if (/^(pago|boleto|compra)/.test(accion)) return "compra";
+  if (/^(entrega|premio)/.test(accion)) return "premio";
+  return undefined;
+}
+
 export function filaBitacoraEvento(e: C.EventoPanel | C.EventoDetalle): FilaBitacora {
   const rolPanel = e.actor ? rolDe(e.actor.roles) : null;
   const rol = e.actor_rol ?? "sistema";
   const rifa = (e.rifa_codigo ?? rifaDeEvento(e)) as IdRifa | undefined;
-  const motivo = typeof e.datos?.motivo === "string" ? e.datos.motivo : typeof e.datos?.motivo_detalle === "string" ? e.datos.motivo_detalle : undefined;
+  // `tipo`, `evento` y `origen` los clasifica el servidor (los mismos valores de los filtros).
+  const c = e as { tipo?: TipoAccionBitacora | null; evento?: CodigoEventoUsuario | null; origen?: OrigenBitacora | null };
+  // Como en el diseño: solo lo que hizo o le pasó a quien compra.
+  const evento = c.evento ?? (!rolPanel && e.actor_rol === "comprador" ? eventoDeCodigo(e.accion) : undefined);
+  const codigoOMotivo = typeof e.datos?.motivo === "string" ? e.datos.motivo : typeof e.datos?.motivo_detalle === "string" ? e.datos.motivo_detalle : undefined;
+  // Cuando el servidor guarda solo el código («no_veo»), se muestra legible.
+  const motivo = codigoOMotivo && /^[a-z]+(_[a-z]+)+$/.test(codigoOMotivo) ? legible(codigoOMotivo) : codigoOMotivo;
   return {
     id: e.codigo || idBitacora(e.id),
     cuando: aBogota(e.ocurrido_en),
@@ -1353,10 +1579,11 @@ export function filaBitacoraEvento(e: C.EventoPanel | C.EventoDetalle): FilaBita
     responsableDetalle: rolPanel ? TEXTO_ROL[rolPanel] : rol.charAt(0).toUpperCase() + rol.slice(1),
     accion: accionLegible(e.accion),
     rifa: rifa ? { id: rifa, nombre: rifa } : undefined,
-    detalle: `${e.entidad}${e.entidad_id ? ` · ${e.entidad_id}` : ""}`,
+    detalle: objetoDeEvento(e),
     motivo,
-    origen: rolPanel ? "persona" : origenDeRol(e.actor_rol),
-    tipo: tipoAccion(e.accion),
+    origen: c.origen ?? (rolPanel ? "persona" : origenDeRol(e.actor_rol)),
+    tipo: c.tipo ?? tipoAccion(e.accion),
+    ...(evento && e.actor?.codigo ? { evento: { usuario: e.actor.codigo as IdUsuario, codigo: evento } } : {}),
   };
 }
 

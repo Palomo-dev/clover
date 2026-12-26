@@ -7,7 +7,7 @@ import { secciones } from "../componentes/secciones";
 
 export const metadata: Metadata = {
   title: "Clover · Galería web",
-  description: "Componentes de @clover/ui-web con sus estados, para comparar contra diseno/clover/componentes.html.",
+  description: "Componentes de @clover/ui-web con sus estados.",
 };
 
 export default function Disposicion({ children }: { children: ReactNode }) {
@@ -18,13 +18,12 @@ export default function Disposicion({ children }: { children: ReactNode }) {
           <header className="g-cab">
             <div className="cl-pila">
               <Logo variante="horizontal_positivo_sinfondo" alto={57} />
-              <h1 className="cl-h1">Componentes</h1>
-              <p className="cl-cuerpo">
-                Galería de <code>@clover/ui-web</code>. Mismo orden y mismos datos que <code>diseno/clover/componentes.html</code>, para
-                compararlos lado a lado. Datos de ejemplo: «Moto Yamaha MT-03 2027», rifador Motos del Valle S.A.S., compradora Laura Restrepo.
+              <h1 className="cl-h1">Sistema de diseño</h1>
+              <p>
+                Sistema de diseño 2026 en web, con todos sus estados. Los datos son de ejemplo: moto Yamaha MT-03 2027, rifador Motos del
+                Valle S.A.S. y compradora Laura Restrepo.
               </p>
             </div>
-            <p className="cl-rotulo">Código · 30/11/2026</p>
           </header>
           <nav className="g-indice" aria-label="Índice">
             {secciones.map((s) => (
@@ -33,6 +32,7 @@ export default function Disposicion({ children }: { children: ReactNode }) {
               </a>
             ))}
             <span className="g-indice__extra">
+              <a href="/pantallas">Pantallas</a>
               <a href="/panel">Panel</a>
               <a href="/avanzados">Avanzados</a>
             </span>

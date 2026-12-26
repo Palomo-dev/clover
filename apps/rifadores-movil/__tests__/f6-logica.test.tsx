@@ -3,6 +3,7 @@ import { ENLACES, ESCENA } from "@/flujos/f6/complementos";
 import {
   cierreDeVentas,
   desglosarLiquidacion,
+  detalleCierre,
   faltantesActa,
   formatearCuenta,
   leerNumeroBuscado,
@@ -19,6 +20,7 @@ import {
   textoCuentan,
   textoDiasHabiles,
   textoPlazoReclamo,
+  tramosDe,
   validarPropuesta,
 } from "@/flujos/f6/logica";
 import { RECORRIDO_F6 } from "@/flujos/f6/recorrido";
@@ -105,28 +107,49 @@ describe("flujo 6 · lógica", () => {
     expect(nombreParcial("Laura Restrepo")).toBe("Laura R.");
   });
 
-  it("desglosa la liquidación con las cifras del cierre real", async () => {
+  it("junta los números seguidos en la vista de lista", () => {
+    expect(tramosDe([401, 402, 404], 4)).toBe("0401 a 0402, 0404");
+    expect(tramosDe([], 4)).toBe("");
+  });
+
+  it("dice el cierre en una fila, con la regla que traiga la rifa", () => {
+    expect(detalleCierre({ instante: "2027-01-14T23:00:00-05:00", fecha: "2027-01-14", hora: "23:00", regla: "dia_habil_anterior" })).toBe("14/01/2027 · 23:00, el día hábil anterior al sorteo. Después ya no se puede comprar.");
+  });
+
+  it("«Verificada por Clover»: la comisión se descuenta y no hay derechos, adelanto ni póliza", async () => {
     const repo = crearRepositorioEjemplo();
+    const [rifa, reglas, l] = await Promise.all([repo.obtenerRifa("RF-00142"), repo.obtenerReglas(), repo.obtenerLiquidacion("RF-00142")]);
+    const d = desglosarLiquidacion(l!, rifa, reglas.porcentajes);
+    expect(d.cuadra).toBe(true);
+    expect(d.total.valor).toBe("$\u00a064.152.000");
+    expect(d.poliza.valor).toBe(0);
+    expect(d.grupos.map((g) => g.titulo)).not.toContain("Derechos de explotación");
+  });
+
+  it("desglosa la liquidación con las cifras del cierre real", async () => {
+    const repo = crearRepositorioEjemplo({ cincoGarantias: true });
     const [rifa, reglas, l] = await Promise.all([repo.obtenerRifa("RF-00142"), repo.obtenerReglas(), repo.obtenerLiquidacion("RF-00142")]);
     expect(l).not.toBeNull();
     const d = desglosarLiquidacion(l!, rifa, reglas.porcentajes);
     expect(d.cuadra).toBe(true);
-    expect(d.total.valor).toBe("$ 71.672.000");
-    expect(d.total.formula).toBe("$ 72.000.000 − $ 2.088.000 + $ 1.120.000 + $ 640.000");
+    expect(d.total.valor).toBe("$\u00a071.672.000");
+    expect(d.total.formula).toBe("$\u00a072.000.000 −\u00a0$\u00a02.088.000 +\u00a0$\u00a01.120.000 +\u00a0$\u00a0640.000");
     expect(d.grupos[0]!.filas.map((f) => [f.formula, f.valor])).toEqual([
-      ["900 × $ 80.000", "$ 72.000.000"],
-      ["2,9 % de lo vendido", "− $ 2.088.000"],
+      ["900 × $\u00a080.000", "$\u00a072.000.000"],
+      ["2,9 % de lo vendido", "−\u00a0$\u00a02.088.000"],
     ]);
-    expect(d.grupos[1]!.filas.map((f) => f.valor)).toEqual(["$ 11.200.000", "$ 10.080.000", "+ $ 1.120.000"]);
-    expect(d.grupos[2]!.filas.map((f) => f.valor)).toEqual(["$ 6.400.000", "$ 5.760.000", "+ $ 640.000"]);
-    expect(d.resultado.map((f) => f.valor)).toEqual(["$ 71.672.000", "− $ 18.240.000", "$ 53.432.000", "− $ 32.000.000", "$ 21.432.000"]);
-    expect(d.resultado[1]!.formula).toBe("Derechos $ 11.200.000 + comisión $ 6.400.000 + póliza $ 640.000");
+    expect(d.grupos[1]!.filas.map((f) => f.valor)).toEqual(["$\u00a011.200.000", "$\u00a010.080.000", "+\u00a0$\u00a01.120.000"]);
+    expect(d.grupos[2]!.filas.map((f) => f.valor)).toEqual(["$\u00a06.400.000", "$\u00a05.760.000", "+\u00a0$\u00a0640.000"]);
+    expect(d.resultado.map((f) => f.valor)).toEqual(["$\u00a071.672.000", "−\u00a0$\u00a018.240.000", "$\u00a053.432.000", "−\u00a0$\u00a032.000.000", "$\u00a021.432.000"]);
+    expect(d.resultado[1]!.formula).toBe("Derechos $\u00a011.200.000 + comisión $\u00a06.400.000 + póliza $\u00a0640.000");
     expect(d.poliza.porcentaje).toBe("2 %");
     expect(d.grupos).toHaveLength(3);
+    // Lo que se ve con cada grupo cerrado suma el desembolso.
+    expect(d.grupos.map((g) => g.neto)).toEqual(["$\u00a069.912.000", "+\u00a0$\u00a01.120.000", "+\u00a0$\u00a0640.000"]);
   });
 
   it("A-21 · con gastos de administración y timbre, el desglose suma esas líneas", async () => {
-    const repo = crearRepositorioEjemplo();
+    const repo = crearRepositorioEjemplo({ cincoGarantias: true });
     const [rifa, l] = await Promise.all([repo.obtenerRifa("RF-00142"), repo.obtenerLiquidacion("RF-00142")]);
     const p = { ...REGLAS.porcentajes, gastosAdministracion: { valor: 1, origen: "ley" as const }, timbre: { valor: 1, origen: "ley" as const, umbral: 6000 * 49_799 } };
     // Lo que daría la API: adelanto + 1 % de $ 11.200.000 y la devolución de los gastos (112.000 − 100.800).
@@ -141,14 +164,14 @@ describe("flujo 6 · lógica", () => {
       ["Impuesto de timbre", "ley"],
     ]);
     expect(d.grupos[3]!.filas.map((f) => [f.formula, f.valor])).toEqual([
-      ["1 % de $ 11.200.000 de derechos", "$ 112.000"],
-      ["1 % de $ 10.080.000 de derechos", "$ 100.800"],
-      [undefined, "+ $ 11.200"],
+      ["1 % de $\u00a011.200.000 de derechos", "$\u00a0112.000"],
+      ["1 % de $\u00a010.080.000 de derechos", "$\u00a0100.800"],
+      [undefined, "+\u00a0$\u00a011.200"],
     ]);
-    expect(d.grupos[4]!.filas[0]!.formula).toBe("No aplica: los derechos no pasan de $ 298.794.000");
-    expect(d.total.formula).toBe("$ 72.000.000 − $ 2.088.000 + $ 1.120.000 + $ 640.000 + $ 11.200");
-    expect(d.total.valor).toBe("$ 71.683.200");
-    expect(d.resultado[1]!.formula).toBe("Derechos $ 11.200.000 + comisión $ 6.400.000 + gastos de administración $ 112.000 + póliza $ 640.000");
+    expect(d.grupos[4]!.filas[0]!.formula).toBe("No aplica: los derechos no pasan de $\u00a0298.794.000");
+    expect(d.total.formula).toBe("$\u00a072.000.000 −\u00a0$\u00a02.088.000 +\u00a0$\u00a01.120.000 +\u00a0$\u00a0640.000 +\u00a0$\u00a011.200");
+    expect(d.total.valor).toBe("$\u00a071.683.200");
+    expect(d.resultado[1]!.formula).toBe("Derechos $\u00a011.200.000 + comisión $\u00a06.400.000 + gastos de administración $\u00a0112.000 + póliza $\u00a0640.000");
   });
 
   it("valida la propuesta de entrega con los textos del diseño", () => {
@@ -181,7 +204,7 @@ describe("flujo 6 · lógica", () => {
         enlace: ENLACES["RF-00142"]!,
       }),
     ).toBe(
-      "En Motos del Valle rifamos una Moto Yamaha MT-03 2027. 1.000 boletos a $ 80.000. Sorteo el 15/01/2027 a las 23:00 con la Lotería de Medellín. Rifa autorizada: Res. 0000 de 2026. Compra tu boleto aquí: clover.co/r/mdv-mt03-2027 · Juega con responsabilidad · +18 · Aplican condiciones",
+      "En Motos del Valle rifamos una Moto Yamaha MT-03 2027. 1.000 boletos a $\u00a080.000. Sorteo el 15/01/2027 a las 23:00 con la Lotería de Medellín. Rifa autorizada: Res. 0000 de 2026. Compra tu boleto aquí: clover.co/r/mdv-mt03-2027 · Juega con responsabilidad · +18 · Aplican condiciones",
     );
   });
 

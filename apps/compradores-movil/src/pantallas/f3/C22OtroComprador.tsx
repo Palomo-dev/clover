@@ -2,14 +2,16 @@
 import { type PerfilComprador, type Privacidad } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Boton, BotonIcono, Cabecera, Casilla, Dialogo, Esqueleto, Estado, Pantalla, Texto } from "@/locales";
+import { Aviso, Boton, BotonIcono, Cabecera, Casilla, Desplazable, Dialogo, ErrorCarga, Esqueleto, Estado, Pantalla, Texto } from "@/locales";
 import { espacio, margen } from "@/tema";
-import { alternar, useEstadoF3 } from "./comun/estadoLocal";
-import { CabeceraPerfil, ContenidoPublico } from "./comun/perfil";
-import { MenuHoja } from "./comun/piezas";
+import { HojaInvitarAGrupo } from "@/pantallas/cuenta/HojaInvitar";
+import { NotaIcono } from "@/pantallas/cuenta/piezas";
+import { iniciales } from "./comun/datos";
+import { CabeceraPerfil, ContenidoPublico, cifrasDePerfil } from "./comun/perfil";
+import { Cifras, MenuHoja } from "./comun/piezas";
 
 interface DatosC22 {
   perfil: PerfilComprador;
@@ -17,19 +19,19 @@ interface DatosC22 {
 }
 
 export default function C22OtroComprador() {
-  const { id = "andres-m" } = useLocalSearchParams<{ id: string }>();
+  const { id: idDeRuta = "andres-m" } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
   const { avisar } = useApp();
-  const { compradoresSeguidos } = useEstadoF3();
   const carga = useCarga<DatosC22>(async (r) => {
-    const [perfil, privacidad] = await Promise.all([r.perfilComprador(id), r.privacidad().catch(() => null)]);
+    const [perfil, privacidad] = await Promise.all([r.perfilComprador(idDeRuta), r.privacidad().catch(() => null)]);
     return { perfil, privacidad };
-  }, [id]);
+  }, [idDeRuta]);
   const [menu, setMenu] = useState(false);
   const [bloquear, setBloquear] = useState(false);
   const [reportarTambien, setReportarTambien] = useState(false);
   const [desbloquear, setDesbloquear] = useState(false);
-  const [conTitulo, setConTitulo] = useState(false);
+  const [dejar, setDejar] = useState(false);
+  const [invitar, setInvitar] = useState(false);
 
   const volver = router.canGoBack() ? () => router.back() : undefined;
 
@@ -38,7 +40,7 @@ export default function C22OtroComprador() {
       <Pantalla sinZonaInferior>
         <Cabecera onAtras={volver} />
         <View style={{ paddingHorizontal: margen, gap: espacio[4] }} accessibilityRole="progressbar" accessibilityLabel="Cargando perfil">
-          <Esqueleto alto={88} ancho={88} style={{ borderRadius: 44 }} />
+          <Esqueleto alto={72} ancho={72} style={{ borderRadius: 36 }} />
           <Esqueleto alto={24} ancho="40%" />
           <Esqueleto alto={48} style={{ borderRadius: 24 }} />
           <Esqueleto alto={48} style={{ borderRadius: 24 }} />
@@ -52,23 +54,26 @@ export default function C22OtroComprador() {
       <Pantalla sinZonaInferior>
         <Cabecera onAtras={volver} />
         {noExiste ? (
-          <Estado icono="perfil" titulo="Este perfil ya no está disponible." />
+          <Estado icono="perfil" titulo="Este perfil ya no está" texto="La persona cerró su cuenta o cambió su alias." />
         ) : (
-          <Estado icono="error-circulo" titulo="No pudimos cargar este perfil." accion={{ texto: "Reintentar", onPress: carga.reintentar }} />
+          <ErrorCarga onReintentar={carga.reintentar} />
         )}
       </Pantalla>
     );
   }
 
   const { perfil, privacidad } = carga.datos;
-  const alias = perfil.alias;
+  /* La ruta puede traer el alias (desde un grupo): aquí se usa siempre el id. */
+  const { id, alias } = perfil;
   const bloqueado = privacidad?.bloqueados.some((b) => b.id === id) ?? false;
-  const sigue = compradoresSeguidos.includes(id);
+  const sigue = perfil.loSigo ?? false;
+  const amigos = sigue && (perfil.meSigue ?? false);
+  const cifras = cifrasDePerfil(perfil);
   const conFoto = Boolean(perfil.intereses && perfil.intereses.length > 0);
 
   const escribirle = async () => {
     try {
-      const conv = (await repo.conversaciones()).find((c) => c.contraparteId === id && c.tipo === "comprador");
+      const conv = (await repo.conversaciones()).find((c) => c.contraparteId === id && c.tipo === "comprador" && c.solicitud !== "recibida");
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: id } });
     } catch {
@@ -92,66 +97,82 @@ export default function C22OtroComprador() {
     }
   };
 
-  const seguir = (valor: boolean) => {
-    alternar("compradoresSeguidos", id, valor);
-    if (valor) avisar(`Ahora sigues a ${alias}`);
+  const seguir = async (valor: boolean) => {
+    const poner = (loSigo: boolean) => carga.actualizar((d) => ({ ...d, perfil: { ...d.perfil, loSigo } }));
+    poner(valor);
+    try {
+      await repo.seguir(id, valor);
+      if (valor) avisar(perfil.meSigue ? `Ahora ${alias} y tú son amigos.` : `Ahora sigues a ${alias}`);
+    } catch {
+      poner(!valor);
+      avisar("No pudimos hacerlo. Intenta de nuevo.");
+    }
   };
 
   return (
     <Pantalla sinZonaInferior>
-      <Cabecera onAtras={volver} titulo={conTitulo ? alias : undefined} acciones={<BotonIcono icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} />} />
-      <ScrollView
-        onScroll={(e) => setConTitulo(e.nativeEvent.contentOffset.y > 100)}
-        scrollEventThrottle={32}
-        contentContainerStyle={{ paddingHorizontal: margen, paddingBottom: espacio[6], gap: espacio[5] }}
-      >
-        <CabeceraPerfil perfil={perfil} gris={bloqueado} />
+      <Cabecera onAtras={volver} acciones={<BotonIcono variante="relleno" icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} />} />
+      <Desplazable>
+        <View style={{ gap: espacio[4] }}>
+          <CabeceraPerfil iniciales={iniciales(alias)} nombre={alias} detalle={perfil.ciudad} foto={perfil.foto} gris={bloqueado} />
+          {bloqueado || cifras.length === 0 ? null : <Cifras cifras={cifras} />}
+        </View>
         {bloqueado ? (
-          <View style={{ gap: espacio[3] }} accessibilityLiveRegion="polite">
-            <Texto>{`Bloqueaste a ${alias}. No puede escribirte ni ver tu perfil.`}</Texto>
+          <View style={{ gap: espacio[4] }} accessibilityLiveRegion="polite">
+            <Aviso icono="bloquear">{`Bloqueaste a ${alias}. No puede escribirte ni ver tu perfil.`}</Aviso>
             <Boton variante="secundario" bloque onPress={() => setDesbloquear(true)}>
               Desbloquear
             </Boton>
           </View>
         ) : (
           <>
-            <ContenidoPublico perfil={perfil} conFoto={conFoto} />
-            <View style={{ gap: espacio[2] }}>
-              {perfil.aceptaMensajes ? (
-                <Boton bloque onPress={() => void escribirle()}>
-                  Escribirle
-                </Boton>
-              ) : (
-                <Texto>{`${alias} solo recibe mensajes de personas que sigue.`}</Texto>
-              )}
-              {sigue ? (
-                <Boton bloque variante="secundario" icono="siguiendo" onPress={() => seguir(false)}>
-                  Siguiendo
-                </Boton>
-              ) : (
-                <Boton bloque variante="secundario" onPress={() => seguir(true)}>
-                  Seguir
-                </Boton>
-              )}
-              <View style={{ flexDirection: "row", justifyContent: "center", gap: espacio[2] }}>
-                <Boton variante="texto" icono="bloquear" onPress={() => setBloquear(true)}>
-                  Bloquear
-                </Boton>
-                <Boton variante="texto" icono="reportar" onPress={() => router.push({ pathname: "/reportar", params: { tipo: "perfil", id } })}>
-                  Reportar
-                </Boton>
+            <View style={{ gap: espacio[3] }}>
+              <View style={{ flexDirection: "row", gap: espacio[2] }}>
+                {sigue && perfil.aceptaMensajes ? (
+                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} icono="mensajes" onPress={() => void escribirle()}>
+                    Escribirle
+                  </Boton>
+                ) : null}
+                {sigue ? (
+                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} variante="secundario" icono="siguiendo" etiqueta={`${amigos ? "Amigos" : "Siguiendo"}. Dejar de seguir a ${alias}`} onPress={() => setDejar(true)}>
+                    {amigos ? "Amigos" : "Siguiendo"}
+                  </Boton>
+                ) : (
+                  <Boton style={{ flex: perfil.meSigue ? 1.4 : 1, paddingHorizontal: espacio[3] }} icono={perfil.meSigue ? undefined : "seguir"} onPress={() => void seguir(true)}>
+                    {perfil.meSigue ? "Seguir también" : "Seguir"}
+                  </Boton>
+                )}
+                {!sigue && perfil.aceptaMensajes ? (
+                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} variante="secundario" onPress={() => void escribirle()}>
+                    Escribirle
+                  </Boton>
+                ) : null}
+                {perfil.aceptaMensajes ? <View style={{ alignSelf: "center" }}><BotonIcono variante="relleno" icono="usuarios" etiqueta={`Invitar a ${alias} a un grupo`} onPress={() => setInvitar(true)} /></View> : null}
               </View>
+              {perfil.aceptaMensajes && perfil.notaMensajes ? (
+                <Texto nivel="rotulo" tono="2">
+                  {perfil.notaMensajes}
+                </Texto>
+              ) : null}
+              {perfil.aceptaMensajes ? null : (
+                <Aviso icono="candado" titulo="Prefiere la reserva">
+                  {perfil.notaMensajes ?? `${alias} solo recibe mensajes de quien sigue.`}
+                </Aviso>
+              )}
             </View>
+            {perfil.enComun ? <NotaIcono menta icono="usuarios">{perfil.enComun}</NotaIcono> : null}
+            <ContenidoPublico perfil={perfil} conFoto={conFoto} />
           </>
         )}
-      </ScrollView>
+      </Desplazable>
 
       <MenuHoja
         visible={menu}
         onCerrar={() => setMenu(false)}
+        titulo={alias}
         opciones={[
           { texto: "Reportar perfil", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "perfil", id } }) },
-          bloqueado ? { texto: "Desbloquear", icono: "bloquear", onPress: () => setDesbloquear(true) } : { texto: "Bloquear", icono: "bloquear", onPress: () => setBloquear(true) },
+          bloqueado ? { texto: "Desbloquear", icono: "bloquear", onPress: () => setDesbloquear(true) } : { texto: "Bloquear", detalle: "No podrá escribirte ni ver tu perfil", icono: "bloquear", onPress: () => setBloquear(true) },
         ]}
       />
       <Dialogo
@@ -160,6 +181,7 @@ export default function C22OtroComprador() {
         texto="No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos."
         confirmar={{
           texto: "Bloquear",
+          peligro: true,
           onPress: () => {
             setBloquear(false);
             void cambiarBloqueo(true);
@@ -171,6 +193,20 @@ export default function C22OtroComprador() {
           Reportar también este perfil
         </Casilla>
       </Dialogo>
+      <HojaInvitarAGrupo visible={invitar} onCerrar={() => setInvitar(false)} persona={{ id, alias }} yaEsta={(perfil.grupos ?? []).filter((g) => g.tuTambien).map((g) => g.id)} />
+      <Dialogo
+        visible={dejar}
+        titulo={`¿Dejar de seguir a ${alias}?`}
+        texto="Si te escribe, le llega como solicitud. No le avisamos."
+        confirmar={{
+          texto: "Dejar de seguir",
+          onPress: () => {
+            setDejar(false);
+            void seguir(false);
+          },
+        }}
+        cancelar={{ texto: "Cancelar", onPress: () => setDejar(false) }}
+      />
       <Dialogo
         visible={desbloquear}
         titulo={`¿Desbloquear a ${alias}?`}

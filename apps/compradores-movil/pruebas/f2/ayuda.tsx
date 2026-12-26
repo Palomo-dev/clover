@@ -26,6 +26,8 @@ export function routerSimulado() {
       back: jest.fn(),
       canGoBack: jest.fn(() => true),
     },
+    useSegments: () => [],
+    usePathname: () => "/",
     useLocalSearchParams: () => parametros.actuales,
     useFocusEffect: (cb: () => void) => R.useEffect(cb, [cb]),
     Stack: { Screen: () => null },

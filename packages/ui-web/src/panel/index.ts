@@ -1,23 +1,41 @@
-// Panel de administración (solo web): mesa de 1440, menú lateral, cola, tabla y detalle.
+// Panel de administración (solo web): mesa, menú lateral, cola, tabla y detalle. El menú lateral lo usan también las webs.
 export {
   MesaPanel,
   AreaPanel,
+  CabeceraPanel,
+  PestanasPanel,
   ColaPanel,
+  FilaCola,
   Paginacion,
+  BarraLote,
   type MesaPanelProps,
   type AreaPanelProps,
+  type CabeceraPanelProps,
+  type PestanasPanelProps,
+  type PestanaPanel,
   type ColaPanelProps,
+  type FilaColaProps,
   type PaginacionProps,
+  type BarraLoteProps,
 } from "./MesaPanel";
-export { MenuLateral, type MenuLateralProps, type SeccionMenu, type UsuarioMenu } from "./MenuLateral";
+export { MenuLateral, type MenuLateralProps, type SeccionMenu, type UsuarioMenu, type AparienciaMenu } from "./MenuLateral";
 export { Tabla, type TablaProps, type ColumnaTabla, type FilaTabla } from "./Tabla";
 export {
   Detalle,
+  SeccionDetalle,
+  Pliegue,
+  ListaReglas,
+  SugerenciaAsistente,
   Datos,
   Documentos,
   Acciones,
   SoloLectura,
   type DetalleProps,
+  type SeccionDetalleProps,
+  type PliegueProps,
+  type ReglaPanel,
+  type EstadoRegla,
+  type SugerenciaAsistenteProps,
   type DatosProps,
   type FilaDatos,
   type DocumentosProps,

@@ -52,6 +52,8 @@ CAMPOS = (
     "correo",
     "celular",
     "municipio",
+    "direccion",
+    "expuesta_politicamente",
 )
 OPCIONALES = {
     "segundo_nombre",
@@ -61,6 +63,8 @@ OPCIONALES = {
     "expedicion_pais",
     "nacimiento_municipio",
     "expedicion_municipio",
+    "direccion",
+    "expuesta_politicamente",
 }
 CON_VENCIMIENTO = {"ce", "ppt"}
 _FECHAS = {"fecha_nacimiento", "expedicion_fecha", "vencimiento_documento"}
@@ -244,7 +248,14 @@ def _valor(campo: str, crudo: Any) -> Any:
             return crudo if isinstance(crudo, date) else date.fromisoformat(str(crudo))
         except ValueError as e:
             raise _campo_invalido(campo, "Usa una fecha válida (AAAA-MM-DD).") from e
+    if campo == "expuesta_politicamente":
+        return bool(crudo)
     texto = str(crudo).strip()
+    if campo == "direccion":
+        texto = " ".join(texto.split())
+        if len(texto) < 5:
+            raise _campo_invalido(campo, "Escribe la dirección completa donde vives.")
+        return texto
     if campo in {"primer_nombre", "segundo_nombre", "primer_apellido", "segundo_apellido"}:
         if not _NOMBRE.match(texto):
             raise _campo_invalido(campo, "Escríbelo como aparece en tu documento (solo letras).")
@@ -379,7 +390,10 @@ def guardar(db: Session, usuario: Usuario, cuerpo: dict[str, Any]) -> dict[str, 
 
 
 def _sincronizar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> None:
-    """El boleto nominativo usa nombres y documento de la cuenta: quedan iguales a los del registro."""
+    """El boleto nominativo usa nombres y documento de la cuenta: quedan iguales a los del registro.
+
+    El celular no se copia: nadie ha probado que sea suyo. Queda como dato de contacto y pasa a la cuenta cuando lo
+    confirme con un código (C16)."""
     distinto = usuario.numero_documento and (
         usuario.numero_documento != datos["numero_documento"] or usuario.tipo_documento != datos["tipo_documento"]
     )
@@ -395,10 +409,6 @@ def _sincronizar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
     usuario.numero_documento = datos["numero_documento"]
     if usuario.mayor_de_edad_declarado_en is None:
         usuario.mayor_de_edad_declarado_en = reloj.ahora()
-    if not usuario.celular and not db.scalar(
-        select(Usuario.id).where(Usuario.celular == datos["celular"], Usuario.id != usuario.id)
-    ):
-        usuario.celular = datos["celular"]
 
 
 def confirmar_vigentes(db: Session, usuario: Usuario) -> dict[str, Any]:
@@ -491,7 +501,7 @@ def registrar_ubicacion(
         fila.latitud, fila.longitud = ubicacion["latitud"], ubicacion["longitud"]
         fila.precision_m = ubicacion.get("precision_m")
         fila.capturada_en = ubicacion.get("capturada_en")
-        u = municipios.ubicar(db, lat, lon, float(_parametro(db, "ubicacion_distancia_maxima_km", 120)))
+        u = ubicar_punto(db, lat, lon)
         fila.municipio = u.municipio.codigo if u.municipio else None
         fila.metodo = u.metodo
     db.add(fila)
@@ -509,8 +519,12 @@ def ubicacion_salida(u: UbicacionCompra) -> dict[str, Any]:
     }
 
 
+def ubicar_punto(db: Session, latitud: float, longitud: float) -> municipios.Ubicado:
+    return municipios.ubicar(db, latitud, longitud, float(_parametro(db, "ubicacion_distancia_maxima_km", 120)))
+
+
 def ubicar_publico(db: Session, latitud: float, longitud: float) -> dict[str, Any]:
-    u = municipios.ubicar(db, latitud, longitud, float(_parametro(db, "ubicacion_distancia_maxima_km", 120)))
+    u = ubicar_punto(db, latitud, longitud)
     return {
         "municipio": municipios.a_salida(u.municipio) if u.municipio else None,
         "metodo": u.metodo,

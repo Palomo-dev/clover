@@ -1,21 +1,20 @@
 /**
- * Piezas para compartir de R14 (historia 1080 × 1920, publicación 1080 × 1350 y mensaje de
- * texto). Se componen a 320 px de ancho y se reducen a miniaturas de 140 px con su proporción
- * real. La línea de juego responsable es fija.
+ * Piezas para compartir de R14: historia (9:16), publicación (4:5), mensaje de texto y código QR. Se arman con los
+ * datos de la rifa. El nivel de garantías y la línea de juego responsable son fijos.
  */
-import { formatearCantidad, formatearFecha, formatearPesos } from "@clover/datos-rifadores";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icono, Logo, Texto } from "@/locales";
-import { claro, color, esquina, espacio } from "@/tema";
-import { InsigniaVerificado } from "@clover/ui-movil";
+import { formatearFecha, formatearPesos } from "@clover/datos-rifadores";
+import { InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from "@clover/ui-movil";
+import { StyleSheet, View } from "react-native";
+import { Bloque, dibujoCategoria, FotoPremio, Tarjeta, Texto } from "@/locales";
+import { claro, color, espacio, esquina } from "@/tema";
+import { sinCorte } from "./partes";
 
-export type TipoPieza = "historia" | "publicacion" | "mensaje";
+export type TipoPieza = "historia" | "publicacion" | "mensaje" | "qr";
 
 export interface DatosPieza {
   premio: string;
-  valorPremio: number;
+  categoria: string;
   precio: number;
-  boletos: number;
   fechaSorteo: string;
   horaSorteo: string;
   loteria: string;
@@ -27,180 +26,97 @@ export interface DatosPieza {
   mensaje: string;
 }
 
-export const PIEZAS: { tipo: TipoPieza; nombre: string; medida?: string }[] = [
-  { tipo: "historia", nombre: "Historia", medida: "1080 × 1920" },
-  { tipo: "publicacion", nombre: "Publicación", medida: "1080 × 1350" },
-  { tipo: "mensaje", nombre: "Mensaje de texto" },
+export const PIEZAS: { tipo: TipoPieza; nombre: string; medida?: string; compartir: string }[] = [
+  { tipo: "historia", nombre: "Historia", medida: "1080 × 1920", compartir: "Compartir la historia" },
+  { tipo: "publicacion", nombre: "Publicación", medida: "1080 × 1350", compartir: "Compartir la publicación" },
+  { tipo: "mensaje", nombre: "Mensaje", compartir: "Compartir el mensaje" },
+  { tipo: "qr", nombre: "QR", compartir: "Compartir el código" },
 ];
 
 const RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones";
 
-function Datos({ d }: { d: DatosPieza }) {
-  const items = [
-    ["BOLETO", formatearPesos(d.precio)],
-    ["BOLETOS", formatearCantidad(d.boletos)],
-    ["SORTEO", `${formatearFecha(d.fechaSorteo)} · ${d.horaSorteo}`],
-  ];
+/** Foto arriba y datos en negro sobre Trébol. Las dos medidas cambian el alto y cuánto cuentan. */
+function PiezaVisual({ d, tipo }: { d: DatosPieza; tipo: "historia" | "publicacion" }) {
+  const historia = tipo === "historia";
   return (
-    <View style={{ flexDirection: "row", gap: 10 }}>
-      {items.map(([r, v]) => (
-        <View key={r}>
-          <Texto nivel="pie" mono style={{ color: color.neutro[600], letterSpacing: 0.7 }}>
-            {r}
-          </Texto>
-          <Texto nivel="dato">{v}</Texto>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Sello({ d }: { d: DatosPieza }) {
-  return (
-    <View style={estilos.sello}>
-      <InsigniaVerificado tamano={16} decorativo />
-      <Texto nivel="pie" style={{ flexShrink: 1 }}>
-        Rifador verificado{d.autorizacion ? ` · Autorización ${d.autorizacion}` : ""}
-      </Texto>
-    </View>
-  );
-}
-
-function Compra({ d }: { d: DatosPieza }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View style={{ gap: 4, flex: 1 }}>
-        <View style={estilos.chipCompra}>
-          <Texto nivel="pie" style={{ fontWeight: "600", color: color.tinta }}>
-            Compra tu boleto en Clover
-          </Texto>
-        </View>
-        <Texto nivel="pie" mono>
-          {d.enlace}
-        </Texto>
-      </View>
-      <View style={estilos.qr}>
-        <Icono nombre="qr" tamano={24} />
-      </View>
-    </View>
-  );
-}
-
-const Linea = ({ d }: { d: DatosPieza }) => (
-  <Texto nivel="pie">
-    {d.loteria} · {d.reglaCorta}
-  </Texto>
-);
-
-/** Pieza vertical a tamaño de composición (320 × 569). */
-export function PiezaHistoria({ d }: { d: DatosPieza }) {
-  return (
-    <View style={[estilos.pieza, { width: 320, height: 569 }]}>
-      <View style={estilos.banda}>
-        <Logo negativo ancho={112} />
-      </View>
-      <View style={estilos.cuerpo}>
-        <View style={[estilos.foto, { height: 112 }]}>
-          <Icono nombre="premio" tamano={32} color={claro.texto2} />
-        </View>
-        <Texto nivel="h2">{d.premio}</Texto>
-        <Texto nivel="dato">Premio avaluado en {formatearPesos(d.valorPremio)}</Texto>
-        <Datos d={d} />
-        <Linea d={d} />
-        <Sello d={d} />
-        <Texto nivel="pie">Rifa de {d.rifador}</Texto>
-        <Compra d={d} />
-        <View style={{ flex: 1 }} />
-        <Texto nivel="pie" tono="secundario">
-          {RESPONSABLE}
-        </Texto>
-      </View>
-    </View>
-  );
-}
-
-/** Pieza de publicación a tamaño de composición (360 × 450): imagen a la izquierda, datos a la derecha. */
-export function PiezaPublicacion({ d }: { d: DatosPieza }) {
-  return (
-    <View style={[estilos.pieza, { width: 360, height: 450 }]}>
-      <View style={estilos.banda}>
-        <Logo negativo ancho={112} />
-      </View>
-      <View style={[estilos.cuerpo, { gap: 10 }]}>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <View style={[estilos.foto, { width: 112, height: 124 }]}>
-            <Icono nombre="premio" tamano={32} color={claro.texto2} />
-          </View>
-          <View style={{ flex: 1, gap: 6 }}>
-            <Texto nivel="h3">{d.premio}</Texto>
-            <Texto nivel="pie" mono>
-              Premio avaluado en {formatearPesos(d.valorPremio)}
-            </Texto>
-            <Texto nivel="pie">Rifa de {d.rifador}</Texto>
-          </View>
-        </View>
-        <Datos d={d} />
-        <Linea d={d} />
-        <Sello d={d} />
-        <Compra d={d} />
-        <View style={{ flex: 1 }} />
-        <Texto nivel="pie" tono="secundario">
-          {RESPONSABLE}
-        </Texto>
-      </View>
-    </View>
-  );
-}
-
-export function PiezaMensaje({ d }: { d: DatosPieza }) {
-  return (
-    <View style={{ width: 320, height: 569, padding: 16, backgroundColor: color.neutro[50] }}>
-      <View style={estilos.burbuja}>
-        <Texto>{d.mensaje}</Texto>
-      </View>
-    </View>
-  );
-}
-
-/** Miniatura de 140 px de ancho con la pieza reducida. */
-export function Miniatura({ tipo, d, elegida, onPress, nombre, medida }: { tipo: TipoPieza; d: DatosPieza; elegida: boolean; onPress: () => void; nombre: string; medida?: string }) {
-  const ancho = tipo === "publicacion" ? 360 : 320;
-  const alto = tipo === "publicacion" ? 450 : 569;
-  const escala = 140 / ancho;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: elegida }}
-      accessibilityLabel={`${nombre}${medida ? `, ${medida}` : ""}${elegida ? ", elegida para compartir" : ""}`}
-      style={{ width: 140, gap: 6 }}
+    <Bloque
+      tono="trebol"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`${historia ? "Historia" : "Publicación"} de ${d.premio}: ${formatearPesos(d.precio)} el boleto, sortea el ${formatearFecha(d.fechaSorteo)} con ${d.loteria}. ${RESPONSABLE}`}
+      style={[estilos.visual, historia ? { width: 264, height: 469 } : { width: 312, height: 390 }]}
     >
-      <View style={[estilos.marco, { height: Math.round(alto * escala) }, elegida && estilos.elegida]} importantForAccessibility="no-hide-descendants">
-        <View style={{ width: ancho, height: alto, transform: [{ scale: escala }], transformOrigin: "top left" }}>
-          {tipo === "historia" ? <PiezaHistoria d={d} /> : tipo === "publicacion" ? <PiezaPublicacion d={d} /> : <PiezaMensaje d={d} />}
-        </View>
-      </View>
-      <Texto nivel="pie" tono="secundario">
-        {nombre}
-        {medida ? (
-          <Texto nivel="pie" mono tono="primario">
-            {" "}· {medida}
+      <FotoPremio categoria={dibujoCategoria(d.categoria)} style={{ height: historia ? 208 : 172, aspectRatio: undefined, borderRadius: 0, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
+      <View style={estilos.datos}>
+        <Texto nivel="h2" accessibilityRole="text" numberOfLines={2} style={{ fontSize: 24, lineHeight: 27 }}>
+          {d.premio}
+        </Texto>
+        <Texto nivel="h3" accessibilityRole="text" style={{ marginTop: 6, fontSize: 18 }}>
+          {formatearPesos(d.precio)} el boleto
+        </Texto>
+        <Texto nivel="rotulo" style={estilos.apoyo}>
+          Sortea el {formatearFecha(d.fechaSorteo)} · {d.horaSorteo}
+        </Texto>
+        {historia ? (
+          <Texto nivel="rotulo" style={estilos.apoyo}>
+            {d.loteria}. {d.reglaCorta}
           </Texto>
         ) : null}
-      </Texto>
-    </Pressable>
+        <View style={{ flex: 1, minHeight: espacio[2] }} />
+        <Texto nivel="rotulo" numberOfLines={1} style={estilos.apoyo}>
+          Rifa de {d.rifador}
+        </Texto>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <InsigniaVerificado tamano={16} decorativo tono="pino" />
+          <Texto nivel="rotulo" numberOfLines={1} style={[estilos.apoyo, { flex: 1 }]}>
+            {d.autorizacion ? `${TEXTO_NIVEL.cinco} · ${d.autorizacion}` : TEXTO_NIVEL.verificada}
+          </Texto>
+        </View>
+        <Texto nivel="rotulo" style={[estilos.apoyo, { fontSize: 11, lineHeight: 14, marginTop: 4 }]}>
+          {RESPONSABLE}
+        </Texto>
+      </View>
+    </Bloque>
+  );
+}
+
+/** La pieza elegida, centrada. */
+export function Pieza({ tipo, d }: { tipo: TipoPieza; d: DatosPieza }) {
+  if (tipo === "mensaje") {
+    return (
+      <Tarjeta style={{ padding: 18 }}>
+        <Texto selectable>{sinCorte(d.mensaje)}</Texto>
+      </Tarjeta>
+    );
+  }
+  if (tipo === "qr") {
+    return (
+      <Tarjeta style={{ padding: 22, alignItems: "center", alignSelf: "center", gap: espacio[1] }}>
+        <View style={estilos.marcoQr}>
+          <QrMarcador tamano={190} />
+        </View>
+        <Texto nivel="h3" accessibilityRole="text" centrado style={{ marginTop: espacio[3] }}>
+          {d.premio}
+        </Texto>
+        <Texto nivel="pie" tono="secundario" centrado>
+          {d.enlace}
+        </Texto>
+        <Texto nivel="datoPie" tono="secundario" centrado style={{ maxWidth: 220 }}>
+          {RESPONSABLE}
+        </Texto>
+      </Tarjeta>
+    );
+  }
+  return (
+    <View style={{ alignItems: "center" }}>
+      <PiezaVisual d={d} tipo={tipo} />
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  pieza: { backgroundColor: color.papel },
-  banda: { height: 44, backgroundColor: color.tinta, justifyContent: "center", paddingHorizontal: 8 },
-  cuerpo: { flex: 1, gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
-  foto: { ...esquina.m, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center" },
-  sello: { ...esquina.s, flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: claro.linea, paddingHorizontal: 8, paddingVertical: 4, alignSelf: "flex-start" },
-  chipCompra: { alignSelf: "flex-start", height: 28, paddingHorizontal: 10, borderRadius: 999, backgroundColor: color.verdeTrebol, justifyContent: "center" },
-  qr: { ...esquina.s, width: 40, height: 40, borderWidth: 1, borderColor: color.neutro[200], alignItems: "center", justifyContent: "center" },
-  burbuja: { padding: espacio[3], borderTopRightRadius: 16, borderBottomRightRadius: 16, borderBottomLeftRadius: 16, backgroundColor: color.papel, borderWidth: 1, borderColor: color.neutro[200] },
-  marco: { ...esquina.s, width: 140, overflow: "hidden", borderWidth: 1, borderColor: claro.linea, backgroundColor: color.papel },
-  elegida: { borderWidth: 2, borderColor: color.tinta },
+  visual: { padding: 0, gap: 0 },
+  datos: { flex: 1, paddingHorizontal: espacio[4], paddingTop: 14, paddingBottom: 14 },
+  apoyo: { color: color.sobreProtagonista },
+  marcoQr: { ...esquina.tarjeta, borderTopRightRadius: 20, padding: espacio[3], borderWidth: 1, borderColor: claro.borde },
 });

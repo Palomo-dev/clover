@@ -1,5 +1,10 @@
 # Brechas con la API · app móvil de rifadores
 
+> **Actualización del 25/12/2026.** Lo que sigue es la revisión del 01/12/2026 y en buena parte ya está resuelto. La lista vigente, común a las dos apps, está en `apps/rifadores-web/BRECHAS-api.md`. Con la API, esta app ya sube archivos y videos, y usa datos reales en mensajes, canal, grupos, preguntas, respuestas automáticas, asistente, historial, soporte y entrega. Solo del móvil falta:
+>
+> - **Descargar documentos:** no hay librería para guardar o compartir archivos (`expo-file-system`, `expo-sharing`). La app dice que se descargan desde el navegador.
+> - **Registrar el acta de entrega:** la app no puede convertir la firma dibujada en imagen. Se propone y se acepta la fecha en el celular, y el acta se registra en la web.
+
 Fecha: 01/12/2026. Las pantallas leen y escriben **solo** por `RepositorioRifadores` (`packages/datos-rifadores/src/repositorio.ts`). Con `EXPO_PUBLIC_DATOS=api` la app usa `crearRepositorioApi` del paquete (`src/datos/api.ts`, con el token en `localStorage` en web y en memoria en el teléfono). Por defecto (`.env`) sigue `ejemplo`.
 
 ## Recorrido en vivo contra la API (01/12/2026, Expo para web 8102 → API 8000)

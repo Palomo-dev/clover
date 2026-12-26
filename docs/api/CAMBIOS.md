@@ -6,6 +6,858 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 25/12/2026 · Cierre del servidor: giro de derechos, extracto y lo que salió al recorrer las webs
+
+Migración `0039`. Aditivo, salvo lo marcado con ⚠.
+
+### Giro de los derechos al operador (P)
+
+`POST /admin/finanzas/derechos/{codigo}/giro` · `finanzas.pedir` · `{valor, fecha, referencia, soporte_ref, nota}`. No mueve dinero:
+registra el giro que ya se hizo en el banco. `soporte_ref` es un archivo con propósito `soporte_giro`. Responde 201 con la aprobación
+(`accion: "derechos.registrar_giro"`); la aprueba otra persona con `finanzas.aprobar` en `/admin/aprobaciones/{id}/aprobacion`. Ahí
+queda el asiento.
+
+- Va una vez por rifa, después de liquidarla y por todo el saldo (`por_girar`).
+- 409: `RIFA_SIN_DERECHOS` (es «Verificada por Clover»), `RIFA_SIN_LIQUIDAR`, `SIN_SALDO_POR_GIRAR`, `GIRO_YA_REGISTRADO`,
+  `REFERENCIA_REPETIDA`, `APROBACION_PENDIENTE`, `MISMA_PERSONA`. 422: `VALOR_NO_COINCIDE` (`detalles.por_girar`), `FECHA_INVALIDA`,
+  `REFERENCIA_REQUERIDA`, `MONTO_INVALIDO`, `SOPORTE_REQUERIDO`.
+- `GET /admin/finanzas/derechos` suma el segmento y el estado `girados`. Cada fila trae `girado_en`, `giro: {valor, girado_en,
+  referencia, soporte_ref, soporte} | null` y `giro_pedido: {codigo, en} | null`.
+- La ficha de `/fiscalizacion/rifas/{codigo}` suma `girado_operador_en` y el comprobante `giro_operador`, que la autoridad puede abrir.
+
+### Cortes y sorteos (P)
+
+- `GET /admin/finanzas/cortes` · `finanzas.ver` · `desde`, `hasta`, paginado: `{fecha, corte_en, origen, leido_en, leido_por, cobros,
+  devoluciones, contracargos, neto, …}`, del más nuevo al más viejo.
+- `POST /admin/sorteos/{id}/pedidos-confirmacion` · `sorteos.capturar` o `sorteos.confirmar` · `{responsable, nota}`. Le llega un correo
+  a esa persona y queda en la bitácora. No confirma nada ni impide que otra persona confirme. 409: `SORTEO_SIN_COMPARAR`,
+  `NO_PUEDE_CONFIRMAR`, `CONFIRMACION_YA_PEDIDA`. El detalle del sorteo suma `pueden_confirmar: [Persona]` y `pedido_confirmacion`.
+
+### Una «Verificada por Clover» no es una autorizada (P)
+
+- La cola, los totales y los reportes de derechos solo traen autorizadas. El desembolso suma `liquidacion.aplica_derechos`: con `false`,
+  no mostrar las líneas de derechos.
+- La señal de riesgo mira el nivel de cada rifa. «Máximo 2 rifas al mes» cuenta las que se enviaron antes que esa, no todas las del mes.
+- ⚠ En `chequeos[]` de un video, una Verificada trae la clave `sello` («El sello coincide»). `autorizacion` sale solo en las autorizadas.
+
+### Extracto de quien rifa (RM, RW)
+
+- Nueva `GET /rifador/extracto?desde&hasta`: `{desde, hasta, resumen: [{clave, texto, valor, valor_texto}], por_rifa: [{codigo, nombre,
+  vendido, transferido, guardadas, te_queda, estado, …}], movimientos}`. Son las cifras del PDF y del Excel. Sin movimientos llega en
+  ceros, no en 404.
+- `resumen` trae siempre, en este orden: `vendido` «Vendido», `transferido` «Te transferimos», `guardadas` «Ventas guardadas» (lo vendido
+  que sigue en Clover) y `te_queda` «Te queda después de comisión y pasarela» (el neto). «Guardado en Clover» ya no existe.
+
+### Quien rifa ve el alias (RM, RW)
+
+- ⚠ `GET /rifador/rifas/{codigo}/sorteo` y `…/entrega`: `nombre_publico` es el alias hasta que se verifica la identidad de quien ganó
+  («Comprador» si no tiene). `nombre_completo` llega en `null` hasta entonces.
+- ⚠ `GET /rifador/rifas/{codigo}/ventas/recientes`: `nombre_publico` es el mismo `alias`. Usar `alias`.
+
+### Correcciones
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /rifador/rifas/{codigo}/ventas` suma `estado` y `estado_visible`, los de ese momento. | RM, RW | Usarlos al refrescar: tras confirmar el sorteo llega `sorteada` · «Sorteada». |
+| ⚠ `estado_visible` de `ganador_no_vendido` es «Ganador no vendido», no «Ventas cerradas». | RM, RW, P | Quitar el texto fijo «Ventas cerradas» de ese estado. |
+| `GET /rifador/inicio`: `mensajes_sin_leer` trae la cifra de `GET /mensajes/contador`. Es `null` solo si la cuenta no tiene bandeja. | RM, RW | Mostrarla. |
+| El registro de respuestas automáticas suma `conversacion_codigo` (`CV-…`). | RM, RW | Enlazar la conversación. |
+| Las rondas de regalos suman `programado_en`. Si Clover le puso el nombre («Regalo del 28/12»), cambia con la fecha. | RM, RW | Nada. |
+| Las conversaciones suman `creada_en`. `ultimo_mensaje_en` es `null` en un canal sin mensajes. | Todas | Ordenar y fechar con `creada_en` si falta la otra. |
+| La cola de soporte suma `respuesta_antes_de`, el plazo que ve quien escribió. `vence_en` es la meta del equipo. | P | Mostrar cada una con su nombre. |
+| A quien solo rifa no se le piden los `terminos` de compradores: `politica-datos` y `terminos-rifadores`. | RM, RW | Nada. |
+| `GET /mensajes/eventos` va con `no-transform`: un intermediario no lo comprime ni lo retiene. | Todas | Nada. |
+| `/premios/{id}/respaldo…` recibe `premio`, como las demás rutas del premio. `premio_id` sigue sirviendo. | CM, CW | Usar `premio`. |
+| La página pública del respaldo suma `sorteo`, la fecha. | CW | Mostrarla. |
+| `GET /admin/transparencia/autoridad/boletos` suma `rifa_nombre`. | P | Mostrarlo. |
+| `GET /admin/sanciones/{codigo}` suma `vence_en` en la doble aprobación. | P | Mostrarlo. |
+| `GET /admin/videos/{codigo}` de un video retirado: `decision.tipo` es `retirado`, y suma `publicacion: {por, en}` y `retiro: {origen, texto, motivo, por, en}`. | P | Leer la fecha del retiro de `retiro.en`. |
+| Proponer un cambio igual al vigente en una lotería o una categoría responde 422 `SIN_CAMBIOS` (antes, 500). | P | Nada. |
+| `GET /rifador/cuenta-bancaria`: si el banco devolvió un pago a esa cuenta, `estado` es `devuelta` · «Por corregir», con `motivo_devolucion` y `devuelta_en`. Vuelve a `confirmada` al enviarlo de nuevo. | RM, RW | Quitar el cálculo propio. |
+| `GET /rifas/{codigo}/sorteo-en-vivo`: `rifa.fecha_sorteo` y `loteria.fecha` traen la fecha vigente; `loteria.intento` y `loteria.anterior` (`intento`, `fecha`, `numero_ganador`, `resultado`) dicen qué salió si el número no se vendió. | CW, CM, RW, RM | Opcional: mostrar el intento anterior. |
+| `PUT /rifas/{codigo}/recordatorio` también sirve si el sorteo al azar no se hizo (no se armó, se detuvo o se suspendió) y falta la nueva fecha. | CW, CM | Ofrecer el aviso en ese caso. |
+| Un archivo que ya no está en el almacén responde 404, no 500 (`/videos/{codigo}/contenido`, `/archivos/…`). | Todas | Nada. |
+| `GET /compradores/{alias}`: `iniciales` sale de las palabras del alias («andres.m» → AM) y `sorteo_texto` dice «Esperando el resultado» cuando la fecha ya pasó. | CW, CM | Nada. |
+| `GET /premios/{boleto}/declaracion.pdf` sale antes del acta, con la fecha, el lugar y el serial en blanco. `acta.pdf` sigue pidiendo el acta. | CW, CM | Ofrecer el formato desde que se ve el premio. |
+| `GET /premios/{boleto}/respaldo`: `caso.pasos[].en` (cuándo pasó) y `caso.equivalente_aceptado` (el premio que se aceptó; `propuesta` sigue siendo solo la que espera respuesta). | CW, CM | Mostrar la fecha de cada paso y el premio aceptado. |
+| `GET /respaldos/{codigo}` suma `cerrado_en`. | CW, CM | Mostrarla cuando está cerrado. |
+| `GET /rifas/{codigo}`: `sorteo.fecha_sorteo`, `fecha_texto` y `faltan` traen la fecha nueva si el sorteo se cambió. | CW, CM, RW, RM | Nada. |
+| `PUT /rifas/{codigo}/recordatorio` también sirve cuando salió un número sin vender: sin nueva fecha, `fecha_sorteo` es null y `texto` dice que avisamos el día antes. | CW, CM | Ofrecer «Avisarme la nueva fecha». |
+| `POST /admin/rifas/{codigo}/decision` y `POST /admin/fotos/{codigo}/decision`: al aprobar algo frenado, el evento de la bitácora trae `datos.explicacion`. | P | Mostrarla en el historial. |
+| `GET /admin/videos?chequeo=` acepta también `solo_adultos` y `sin_efectivo`. | P | Se pueden volver a ofrecer como filtro. |
+| Textos del sorteo sin artículo: «El boleto N.º 0016 ganó: Televisor…» y «Sorteo: Televisor…». | P, CW, CM | Nada. |
+| `PUT /admin/respaldos/casos/{caso}/cotizacion` suma `valor_comercial`, obligatorio si `mismo_premio` es `false`: igual o mayor que el valor declarado, o `422 EQUIVALENTE_VALE_MENOS`. Quien ganó ve ese valor en `caso.propuesta.valor`. | P, CW, CM | El panel ya lo pide. En las apps, el texto puede decir «igual o mejor». |
+| `POST /archivos` con `proposito=declaracion_jurada` recibe foto JPG o PNG y la guarda en PDF (`tipo_contenido` y `nombre` ya vienen como PDF). Foto dañada: `422 FOTO_ILEGIBLE`; demasiado grande: `422 FOTO_MUY_GRANDE`. | CM, RM, CW, RW | Dejar tomar la foto. No hace falta convertirla antes. |
+| `GET /rifas/{codigo}/regalos` sin boleto → `200` con la lista vacía (antes `404`). | CW, CM | Nada. |
+| `GET /conversaciones/{id}` de un grupo suma `foto_url` y `miembros`. | CW, CM | Usarlos y quitar la segunda petición. |
+| `POST /rifador/rifas/{codigo}/entrega/aceptacion`: si no se manda `lugar`, usa la dirección que dio quien ganó. `faltan_para_aceptar` ya no pide `lugar` en ese caso. Siguen siendo obligatorios `quien_entrega` y `telefono`. | RW, RM | Mostrar esa dirección ya escrita. |
+| `GET /rifador/rifas/{codigo}/sorteo` suma `siguiente_intento: {id, intento, loteria, fecha_sorteo}` o `null`. | RM, RW | Mostrar la fecha en «Ganador no vendido». |
+| `PROPUESTA_INVALIDA` con un solo error: el mensaje dice cuál («La fecha debe ser antes del…»). | RM, RW | Mostrar el mensaje. |
+| «Te queda 1 intento.» en singular, y «Bogotá, D. C.» sin punto doble. | Todas | Nada. |
+
+La primera petición de cada módulo ya no tarda: el servidor arma las rutas al arrancar.
+
+## 25/12/2026 · Avisos de regalos y lo que faltaba en compradores
+
+8 operaciones nuevas. Migración `0037` (va antes de la `0038`). Aditivo, salvo lo marcado con ⚠.
+
+### Regalos
+
+| Ruta | Cuerpo | Respuesta |
+| --- | --- | --- |
+| `PUT /regalos/{codigo}/aviso` | | «Avísame cuando elijan». El regalo, con `avisame.pedido: true`. Se puede repetir. 409 `REGALO_AVISO_TARDE` (ya se eligió o se canceló) o `REGALO_NO_PARTICIPAS` |
+| `DELETE /regalos/{codigo}/aviso` | | Lo quita. El regalo, con `avisame.pedido: false`. Se puede repetir |
+| `POST /regalos/{codigo}/informacion` | `{texto?, archivo_ref?}`: texto (500), foto con propósito `reclamo_regalo`, o los dos | El regalo. Hasta 3 veces por reclamo. 409 `REGALO_SIN_RECLAMO` (no está en revisión) o `INFORMACION_LIMITE` (`detalles.maximo`); 422 `INFORMACION_REQUERIDA` o `DETALLE_LARGO` |
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /regalos/{codigo}` y las listas de regalos suman `avisame: {pedido, disponible}`. | CM, CW | Mostrar el interruptor solo con `disponible`. |
+| `te_salio` suma `ganador_id`, `plazos: {dejar_datos, entrega, confirmar, arreglo}` (fechas o `null`), `lo_ve_clover: {desde, responde_antes_de}` o `null`, `informacion_quedan` y `acciones.agregar_informacion`. | CM, CW | Pintar los plazos que lleguen. No calcularlos. |
+| `te_salio.prueba.archivo`: `{url, tipo_contenido, es_imagen}` o `null`. La ruta pide sesión y solo la abren quien ganó, quien rifa y el equipo de Clover. | CM, CW | Con `es_imagen`, mostrarla; si no, un enlace para abrirla. |
+| `reclamo.informacion[]`: `{id, texto, archivo_ref, cuando}`. La foto se abre en `GET /regalos/{codigo}/ganadores/{ganador_id}/archivo?que=reclamo&informacion={id}`. | CM, CW, RM, RW, P | Mostrarla debajo del reclamo. |
+| `POST /regalos/{codigo}/no-llego` sobre un regalo que ya está en revisión agrega información en vez de responder 409. Repetir el mismo envío no cuenta dos veces. | CM, CW | Nada. Es mejor usar `/informacion`. |
+| **Foto del regalo:** `GET /archivos/{foto_ref}/contenido` abre para quien tiene boleto de esa rifa. La ficha `GET /archivos/{foto_ref}` sigue en 404. | CM, CW | Pedirla con la sesión. |
+| **Quién no participa:** se suma la dirección. Queda por fuera quien tiene en su registro la misma dirección y el mismo municipio que quien rifa. Si falta o no se puede comparar, participa. `por_fuera` trae `misma_direccion`. | P | Sumar ese motivo a los otros tres. |
+
+**Avisos nuevos** en `GET /avisos` y en el celular. Una vez por hecho; de 21:00 a 07:00 esperan. Quien rifa solo ve alias.
+
+| `tipo` | Para | Cuándo | Correo | `enlace.pantalla` |
+| --- | --- | --- | --- | --- |
+| `regalo_ganado` | CM, CW | Te salió un regalo: deja tus datos, con la fecha límite | Sí | `regalo_datos` (`/perfil/regalos/{regalo}/datos`) |
+| `regalo_plazo` | CM, CW | Falta dejar los datos, falta confirmar | Sí | `regalo_datos` o `regalo` |
+| `regalo` | CM, CW | Ya te lo enviaron, se venció tu plazo, lo ve una persona de Clover, se resolvió, ya eligieron o se canceló (estos dos, solo a quien pidió «Avísame») | No | `regalo` (`/perfil/regalos/{regalo}`) |
+| `regalo_plazo_rifador` | RM, RW | A quién entregarle y hasta cuándo, plazo cerca, atraso, no llegó, prueba rechazada | Sí | `mi_regalo` (`/rifas/{rifa}/regalos/{regalo}`) |
+| `regalo_rifador` | RM, RW | Ya se eligió, llegó más información, se cerró, mensaje de Clover | No | `mi_regalo` |
+
+Las apps del celular deben sumar las pantallas `regalo`, `regalo_datos` y `mi_regalo`, y el tipo `pais_abierto` (`cuenta`).
+
+### «Avísame cuando abran» en otro país
+
+| Ruta | Respuesta |
+| --- | --- |
+| `GET /usuarios/yo/avisos-de-paises` | `{paises: ["BR"]}` |
+| `PUT /usuarios/yo/avisos-de-paises/{codigo}` | `{paises}`. Se puede repetir. 409 `PAIS_YA_ACTIVO`, 404 `PAIS_NO_ENCONTRADO` |
+| `DELETE /usuarios/yo/avisos-de-paises/{codigo}` | `{paises}`. Se puede repetir |
+
+Cuando el país se activa, llega un aviso `pais_abierto` a quien lo pidió. `GET /admin/configuracion/paises` suma `interesados` (**P**).
+
+### Descubrir, grupos y rifas
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `PUT /videos/{codigo}/no-me-interesa?motivo=precio` o `motivo=combo` (optativo). Responde `{codigo, descartado, motivo, mensaje}`. `precio` baja las rifas con boletos de ese precio o más; `combo`, los combos. Siguen saliendo, más abajo, y no baja la categoría. 422 `MOTIVO_NO_APLICA` si la rifa tiene un solo premio. Con «Aprender» apagado, el video se oculta y `motivo` llega en `null`. | CM, CW | Mostrar `mensaje`. |
+| `DELETE /videos/{codigo}/no-me-interesa`: lo deshace. `descartado: false`. Se puede repetir. | CM, CW | Botón «Deshacer». |
+| `GET /cuenta/gustos` suma `mostramos_menos: [{motivo, texto}]`. Se borra con lo aprendido. | CM, CW | Mostrarlo en «Tus gustos». |
+| ⚠ `GET /grupos/enlace/{codigo}` ya no exige sesión. **Sin sesión trae solo** `{nombre, tema, descripcion, miembros}`, con `miembros` como cantidad. Con sesión, lo de siempre más `tema`. Vencido, anulado e inventado responden igual: 404 `ENLACE_NO_VALIDO`. 20 intentos por minuto; luego 429 `DEMASIADAS_CONSULTAS`. | CM, CW | Mostrar la vista previa y pedir iniciar sesión para entrar. |
+| `GET /rifas?sin_compra_minima=true`: solo las que se compran desde 1 boleto. | CM, CW | Conectar el filtro. |
+| `GET /rifas?orden=cercania&municipio=05001` (o `departamento=05`): primero las de su municipio, luego las de su departamento, luego las de todo el país. Con `todas=true`, al final las de otros lugares. Sin lugar en la consulta usa el del registro; si no hay, es igual a `sorteo_cercano`. El lugar no se guarda. | CM, CW | Mandar el lugar que la persona eligió. |
+
+### Asistente de compra
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Compra mínima.** «Quiero 1 boleto de los audífonos» responde en `texto` desde cuántos se compra y el total, y trae el bloque `resumen_compra` con números libres concretos en `numeros_texto`. Nada queda reservado hasta confirmar la acción, como siempre. | CM, CW | Es la `confirmacion` de la app: `rifa_codigo` → `rifaId`, `numeros_texto` → `numeros`. |
+| **Lugar de venta.** «¿Por qué no puedo comprar…?» responde en `texto` dónde se vende, y trae el bloque nuevo `lugar_de_venta`: `{codigo, nombre, lugar, tu_lugar, puede_comprar_aqui, acciones}`. `lugar` y `tu_lugar` son los de la ficha. `puede_comprar_aqui` es `false`, o `null` si no se sabe dónde está. | CM, CW | Es `porLugar` de la app: `codigo` → `rifaId`, `tu_lugar.municipio_nombre` → `ciudad`. La acción `rifas_aqui` abre las rifas de su ciudad. |
+
+### Errores de datos
+
+⚠ En 422 `DATOS_INVALIDOS`, `detalles.campos[].problema` llega para mostrar: «Contraseña»: escribe mínimo 8 caracteres. En inglés o
+portugués si la app lo pide con `Accept-Language`. `campo` y `tipo` no cambian. **Todas:** quitar cualquier traducción propia de
+esos textos y decidir por `tipo`, no por `problema`.
+
+## 25/12/2026 · Lo que le faltaba al panel
+
+Migración `0038`. Aditivo, salvo lo marcado con ⚠. Permisos nuevos: `ventas.suspender` (operaciones, finanzas, cumplimiento,
+superadministrador), `ventas.reanudar` (cumplimiento, superadministrador) y `perfiles.ver_documento` (operaciones, cumplimiento,
+superadministrador). La fiscalización lee lo que ya leía y no escribe.
+
+`Persona` es siempre `{id, codigo, nombre, clave}`. Las rutas que escriben responden 403 `SIN_PERMISO` o `SOLO_LECTURA`, y 422
+`MOTIVO_REQUERIDO` o `MOTIVO_INVALIDO` si falta el motivo. Las listas de motivos salen de `GET /admin/motivos?lista=…`.
+
+### Suspender y reanudar todas las ventas
+
+| Ruta | Permiso | Cuerpo | Respuesta |
+| --- | --- | --- | --- |
+| `GET /admin/ventas/suspension` | `configuracion.ver` | | `EstadoVentas` |
+| `POST /admin/ventas/suspension` | `ventas.suspender` | `{motivo_codigo, motivo_detalle}`, lista `suspender_ventas` | 200 `EstadoVentas`. Es inmediato: basta una persona. 409 `VENTAS_YA_SUSPENDIDAS` |
+| `DELETE /admin/ventas/suspension` | `ventas.suspender` | `{motivo_codigo, motivo_detalle}`, lista `reanudar_ventas` | 202 `EstadoVentas` con `reanudacion`. **Las ventas siguen suspendidas** hasta que apruebe otra persona con `ventas.reanudar`. 409 `VENTAS_ACTIVAS` o `APROBACION_PENDIENTE` |
+
+`EstadoVentas`: `{suspendidas, desde, por: Persona, motivo: {codigo, texto, detalle}, reanudacion: Aprobacion | null, puedes_suspender,
+puedes_reanudar, aviso, texto_publico}`. La segunda aprobación va por `POST /admin/aprobaciones/{id}/aprobacion` o `…/rechazo`, como las
+demás (`accion: "ventas.reanudar"`). `aviso` trae texto si nadie más puede aprobar. El parámetro es `ventas_suspendidas`;
+`POST /admin/configuracion/cambios` no lo cambia (409 `USA_SUSPENDER_VENTAS`).
+
+Con las ventas suspendidas, reservar y pagar responden **409 `VENTAS_SUSPENDIDAS`** con un texto para mostrar. Un pago que ya empezó
+termina, y las rifas vendidas siguen hacia su sorteo. `GET /entorno` suma `ventas_suspendidas` y `aviso_ventas`, para avisar antes
+(**CM, CW, RM, RW**).
+
+### Finanzas
+
+| Ruta | Permiso | Qué trae |
+| --- | --- | --- |
+| `GET /admin/finanzas/derechos` | `finanzas.ver` | `segmento`: `todos`, `por_liquidar`, `por_girar`, `devueltos`. Responde `{resumen, items, total, pagina, por_pagina, paginas}` |
+| `GET /admin/finanzas/comisiones` | `finanzas.ver` | `segmento`: `todas`, `por_liquidar`, `liquidadas`. Igual |
+| `GET /admin/finanzas/derechos.{pdf,xlsx,csv}` | `finanzas.ver` | El reporte, con los mismos filtros. Queda en la bitácora |
+| `GET /admin/finanzas/comisiones.{pdf,xlsx,csv}` | `finanzas.ver` | Igual |
+| `GET /admin/finanzas/compradores.{pdf,xlsx,csv}` | `finanzas.ver` | Quien compró, con código y alias: compras, boletos, valor y última compra. `desde`, `hasta`. La fiscalización no lo baja (403) |
+
+- Filtros comunes: `q` (código o nombre de la rifa, o nombre de quien rifa), `loteria`, `rifador` (`US-…` o el id), `desde` y `hasta`
+  (fecha del sorteo).
+- Fila de derechos: `{rifa, estado, estado_texto, total_emitido, tarifa, pagado, causado, por_devolver, por_girar, recibido_en, girado_en,
+  pago_referencia, comprobante, documento}`. `causado` y `por_devolver` llegan en `null` hasta que la rifa se liquida. `girado_en` llega
+  cuando se registra el giro al operador. Las «Verificada por Clover» no pagan derechos y no salen.
+  `resumen`: `{conteos: {todos, por_liquidar, por_girar, devueltos}, totales: {rifas, total_emitido, pagado, por_girar}}`.
+- Fila de comisiones: `{rifa, verificada, estado, estado_texto, vendido, tarifa, cobrada_al_publicar, comision, por_devolver,
+  descontada, pasarela, neto, estado_desembolso, liquidada_en}`. Sin liquidar, `comision`, `pasarela` y `neto` llegan en `null`.
+  `resumen`: `{conteos: {todas, por_liquidar, liquidadas}, totales: {rifas, vendido, comision, pasarela, neto}}`; los totales suman solo
+  las liquidadas.
+- `GET /admin/finanzas/conciliacion` y `/admin/finanzas/contracargos` suman `q`, `loteria` y `rifador`.
+- `pestanas.derechos` y `pestanas.comisiones` del resumen dejan de llegar en `null`: cuentan lo que está por girar y por liquidar. No
+  suman a `pendientes`.
+
+### Pasar un caso a otra persona
+
+| Ruta | Permiso | Objeto |
+| --- | --- | --- |
+| `POST /admin/verificaciones/{id}/asignacion` | `perfiles.decidir` | Una verificación en revisión |
+| `POST /admin/rifas/{codigo}/asignacion` | `rifas.decidir` | Una rifa en revisión |
+| `POST /admin/tramites/{codigo}/asignacion` | `autorizaciones.tramitar` | Una rifa aprobada o radicada |
+| `GET /admin/asignaciones/personas?tipo=perfil\|rifa\|autorizacion` | El de cada tipo | A quién se le puede pasar: `{personas: [Persona + roles]}` |
+
+Cuerpo: `{responsable, motivo_codigo, motivo_detalle}`. `responsable` es el usuario del panel o el código `US-…`; sin él, queda a tu
+nombre. Lista de motivos `pasar_caso`. Responde `{tipo, objeto, responsable, por, motivo, cuando, mensaje}`. Errores: 404
+`PERSONA_NO_ENCONTRADA`; 422 `RESPONSABLE_SIN_PERMISO`; 409 `YA_ES_RESPONSABLE`, `CASO_YA_RESUELTO` o `RESPONSABLE_CON_INTERES` (es su propio
+perfil o su propia rifa). Las colas y los detalles suman `responsable: Persona | null`. Nadie queda bloqueado: quien tenga el permiso
+puede decidir aunque el caso sea de otra persona.
+
+### Escribirle a quien rifa desde una entrega
+
+`POST /admin/entregas/{codigo}/mensajes?premio=…` · `entregas.cerrar` · `{texto}` (hasta 2.000 caracteres, con las mismas reglas de los
+mensajes del equipo en Reclamos). Responde 201 con el detalle de la entrega y `mensaje`. Le llega como aviso y queda en `historial`
+(`accion: "entrega.mensaje_enviado"`, `datos.texto`). Errores: 422 `MENSAJE_VACIO` o `TEXTO_MUY_LARGO`; 409 `MENSAJE_REPETIDO` si es
+el mismo texto en menos de 10 minutos; 409 `ENTREGA_CERRADA`. El detalle suma `mensajes: [{texto, quien, cuando}]`, y `acciones` suma
+`escribir_al_rifador`. En `GET /rifador/rifas/{codigo}/entrega` quien rifa los ve en `mensajes_de_clover: [{texto, cuando}]`, sin el
+nombre de quien escribió (**RM, RW**).
+
+### Perfiles
+
+- `GET /admin/verificaciones/{id}` · `perfiles.ver`: la fila de la cola más `nacimiento` (`null` si no lo ha dado), `intento` (cuál es
+  este) e `intentos`, `compras: {cantidad, boletos, valor}`, `reportes: {abiertos, total}`, `responsable` y `puedes_ver_documento`.
+- `POST /admin/verificaciones/{id}/documento` · `perfiles.ver_documento` · `{motivo_codigo, motivo_detalle}`, lista `ver_documento`.
+  Responde `{tipo, numero, terminado_en, visto_en}` con `Cache-Control: no-store`. Es la única ruta que da el número completo. Cada
+  consulta queda en la bitácora con quién y por qué, sin el número. No guardarlo ni ponerlo en la dirección de la página.
+
+### Bitácora
+
+`GET /admin/bitacora/eventos` y `POST /admin/bitacora/exportaciones` suman tres filtros. Cada uno admite varios valores (`?tipo=entrega&tipo=sorteo`;
+en la exportación, una lista). Cada registro llega con los tres campos.
+
+- `tipo`: `aprobacion`, `rechazo_rifa`, `desembolso`, `devolucion`, `bloqueo_sancion`, `configuracion`, `sorteo`, `entrega`, `caso_alerta`,
+  `ingreso`, `exportacion`, `consulta`, `compra`, `otro`.
+- `evento` (lo que le pasó a quien compra): `ingreso`, `cierre`, `bloqueo`, `cambio_datos`, `reserva`, `compra`, `anulacion`, `premio`.
+- `origen`: `persona`, `rifador`, `comprador`, `asistente`, `regla`, `sistema`.
+
+Un valor que no existe responde 422. El archivo exportado no cambia de columnas.
+
+### Países y correo de la autoridad
+
+- `GET /admin/configuracion` suma `paises: [{codigo, nombre, moneda, idioma_legal, activo, autoridad, correo_autoridad, avisos_guardados,
+  se_puede_abrir, por_que_no, pendiente}]`. `correo_autoridad` y `avisos_guardados` solo llegan en Colombia.
+- **Correo:** `POST /admin/configuracion/cambios` con `{seccion: "parametro", objeto: "correo_autoridad", cambio: {valor: "…"}}`. 422
+  `VALOR_INVALIDO` si no es un correo. Cuando la otra persona lo aprueba, los avisos guardados salen.
+- **País:** la misma ruta con `{seccion: "pais", objeto: "CO", cambio: {autoridad?, idioma_legal?, activo?}}`. 409 `PAIS_SIN_REGLAS` al abrir
+  un país distinto de Colombia; 409 `UNICO_PAIS_ABIERTO` al cerrar el único abierto (para parar las ventas está la suspensión);
+  422 `CAMBIO_INVALIDO`.
+
+### Cuando nadie más puede aprobar
+
+La regla de dos personas no cambia. `GET /admin/configuracion` y `GET /admin/pendientes` suman `segunda_aprobacion: {personas, falta, texto}`.
+Con `falta: true` solo hay una persona que pueda aprobar cambios de configuración: mostrar `texto`. La respuesta de
+`POST /admin/configuracion/cambios` suma `aviso` cuando nadie distinto de quien propone puede aprobarlo.
+
+### Correcciones
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /admin/pendientes` suma `A7` (finanzas), con la misma cifra de `pendientes` del resumen. ⚠ `A5` ya no cuenta las «Verificada por Clover». | P | Quitar del menú la llamada a `/admin/finanzas/resumen` y a `/admin/tramites`. |
+| `GET /admin/finanzas/resumen` y `/conciliacion` responden rápido. Las cifras son las mismas. | P | Nada. |
+| `GET /admin/transparencia/autoridad/boletos` suma `pagina`, `por_pagina` (hasta 100), `q` (código, número o huella), `rifa` y `estado`. Responde `total` (con los filtros), `total_sellados`, `pagina`, `paginas`. `limite` sigue sirviendo. | P | Paginar y buscar en el servidor. |
+| ⚠ `POST /admin/entregas/{codigo}/incumplimiento` abre el caso en Reclamos. Repetirlo devuelve el mismo. El detalle trae `incumplimiento.caso` (`CS-…`). | P | Enlazar el caso. |
+| Una advertencia propuesta al decidir una alerta sale en `/admin/sanciones?pestana=pendientes` con `aprobacion.accion: "sancion.advertir"`. La aprueba otra persona, por las rutas de segunda aprobación y rechazo que ya existen. La persona no la ve hasta entonces. `decision_datos.advertencia` trae su código (`SN-…`). | P | Quitar el «queda propuesta» sin enlace y abrir ese código. |
+| `POST /admin/casos/{codigo}/decision` suma `advertencia_para` (`US-…`): a qué cuenta de la alerta va la advertencia. En un chat va por omisión a quien escribió. 422 `CUENTA_REQUERIDA` si no se sabe a quién o la cuenta no es de la alerta (`detalles.opciones`). | P | Pedir la cuenta si llega ese error. |
+| En las alertas de chat, `cuentas[0]` es quien escribió y `cuentas[1]` quien recibió. `evidencia.emisor_codigo` trae el código de quien escribió. | P | Nada. |
+| `cambios[]` de `GET /admin/revision-automatica/areas/{area}` suma `por` y `aprobado_por`. | P | Mostrarlos. |
+| La rifa de entregas, desembolsos, conciliación y contracargos suma `rifador_codigo`. El filtro `rifador` acepta `US-…` o el id. | P | Usar el código. |
+| `comprobantes[]` de `/fiscalizacion/rifas/{codigo}` suma `archivo`: la ruta que se puede abrir, o `null`. `disponible` es `true` solo si hay qué abrir. La autoridad también abre la resolución. | P | Abrir `archivo`. No armar la ruta con `referencia`. |
+
+En los datos de ejemplo, la factura, la propiedad, la póliza y la resolución ya son documentos que se abren, y hay una segunda
+persona de superadministración para aprobar. Las bases ya sembradas no cambian: `python -m scripts.sembrar --equipo` agrega a la persona;
+para los documentos hay que volver a sembrar. Las fotos de las rifas de ejemplo siguen sin archivo.
+
+## 25/12/2026 · Entrega y boletos en compradores
+
+Sin rutas nuevas. Aditivo, salvo lo marcado con ⚠.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `por_que_no.codigo` de `GET /premios/{id}/respaldo` suma `ENTREGA_CERRADA`: el premio ya se entregó. `SIN_RESPALDO` queda solo para la rifa que no lo tiene. `POST` responde lo mismo con 409. | CM, CW | Mostrar `texto`. |
+| `GET /premios/{id}` suma `vence_reclamo` (hasta cuándo se reclama) y `vence_entrega` (hasta cuándo entrega quien rifa). En un combo, cada premio trae los dos. `vence` sigue igual. ⚠ `vence_entrega` ya existía y ahora llega en `null` hasta que se verifica la identidad: antes traía el otro plazo. | CM, CW | Usar los dos nombres nuevos. Dejar de leer `vence`. |
+| `GET /rifador/rifas/{codigo}/entrega` suma `vence_reclamo` y `vence_entrega`. | RM, RW | Nada. |
+| `GET /boletos` responde igual y más rápido. | CM, CW | Nada. |
+| `sello_compacto` de una rifa ya sorteada es el que tenía al venderse. | CM, CW | Nada. |
+
+### Quien gana puede proponer la fecha primero
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `GET /premios/{id}` | Suma `puede_proponer`: `true` cuando le toca a quien ganó, aunque quien rifa no haya propuesto |
+| `POST /premios/{id}/entrega/contrapropuesta` | Sirve también para la primera propuesta: ya no responde `SIN_PROPUESTA`. El cuerpo suma `direccion` (optativa). 409 `PROPUESTA_ENVIADA` (ya propuso y falta la respuesta), `COORDINACION_NO_DISPONIBLE` o `CLOVER_YA_COMPRO` |
+| `GET /rifador/rifas/{codigo}/entrega` | Suma `faltan_para_aceptar`: los datos que hay que mandar al aceptar. Vacío si quien rifa ya los había dado |
+| `POST /rifador/rifas/{codigo}/entrega/aceptacion` | Cuerpo optativo `{lugar, quien_entrega, telefono}`. Se piden solo si quien rifa nunca propuso: 422 `PROPUESTA_INVALIDA` si faltan |
+
+Quien rifa acepta o propone otra fecha, como antes. Le llega un aviso: «Quien ganó propuso una fecha» (**CM, CW, RM, RW**).
+
+## 25/12/2026 · Correcciones al conectar compradores
+
+5 operaciones nuevas. Migración `0035`. Aditivo, salvo lo marcado con ⚠.
+
+⚠ **La palabra «ensayo» y el prefijo `ENSAYO-` ya no salen en nada que vea una persona:** talón, título del pago, avisos,
+`registro_texto`, verificador y PDF. El código del boleto llega sin prefijo, y el verificador acepta los dos. Se sabe que es una
+prueba por los campos de siempre (`ensayo` y `GET /entorno`); la banda «Entorno de ensayo» de `/entorno` no cambia. Un documento
+con autorización simulada dice «de muestra, sin validez».
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ **Código del boleto sin `ENSAYO-`** en todas las respuestas. | CM, CW, RM, RW, P | No agregarlo ni quitarlo. `apps/compradores-web/src/locales/f1/boleto.tsx` todavía lo agrega. |
+| ⚠ **Fotos de la rifa:** `fotos`, `portada`, `portada_url` y `foto_url` solo anuncian fotos que se pueden abrir. Sin foto llegan en `null` o vacías. | CM, CW | Pintar el dibujo de la categoría cuando no haya foto. |
+| **Todas las fotos, sin sesión:** `GET /rifas/{codigo}/fotos/{n}` y `GET /rifas/{codigo}/premios/{orden}/fotos/{n}`, desde 1. La ficha suma `fotos_url`; cada premio suma `fotos_url` y `portada_url`; la tarjeta, `portada_url`. | CM, CW | Usar las rutas que llegan. No armarlas. |
+| **Recordar un sorteo:** `GET`, `PUT` y `DELETE /rifas/{codigo}/recordatorio`. Responde `activo`, `avisa_en` y `texto`. Avisa el día antes; si se activa después de esa hora, la mañana del sorteo. No pide tener boleto. 409 `SORTEO_YA_PASO` o `SORTEO_MUY_CERCA`. | CM, CW | Conectar `recordarSorteo`. El aviso es `sorteo_cercano` y abre la página del sorteo. |
+| `bloque_sugerido` en `GET /rifas/{codigo}/numeros`: el primer bloque con disponibles, o `null`. | CM, CW | Abrir en ese bloque. |
+| **Página de resultados de la lotería:** `resultados_url` en `/rifas/{codigo}/resultado`, en `loteria` de `/rifas/{codigo}/sorteo-en-vivo` y en `/loterias`. `null` si no se conoce o el número es aleatorio. | CM, CW, RM, RW | Mostrar el enlace solo si llega. |
+| **Registro de jugador:** `direccion` y `expuesta_politicamente` en `GET` y `PUT /cuenta/jugador`. Optativos: no salen en `faltan`. | CM, CW | Mandarlos. `expuesta_politicamente` en `null` es «no lo ha dicho». |
+| ⚠ **Verificador:** el paso «En venta» llega con `estado: "hecho"` y suma `en_curso`. | CM, CW | Con `en_curso`, decir que sigue en venta. |
+| `nota_video` habla de cadena de bloques solo si el número queda en una. Los textos del registro simulado dicen «simulado». | CM, CW | Nada. |
+| ⚠ La huella de los boletos nuevos es `trn-2` (código sin prefijo). Las `trn-1` se siguen comprobando igual. | Todas | Nada: la versión llega con la huella. |
+
+En los datos de ejemplo, `GET /premios` ya trae los premios de Laura y los comprobantes llevan el nombre de quien rifa. Ninguna
+rifa de ejemplo tiene foto, porque en el repositorio no hay fotos de premios.
+
+### Panel
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `resultados_url` en cada lotería de `GET /admin/configuracion`. Se cambia como lo demás, con doble aprobación: `seccion: "loteria"`, `cambio: {"resultados_url": "https://…"}`. 422 `ENLACE_INVALIDO` si no es una dirección `https`. Están vacías: nadie las ha escrito. | P | Un campo más en el formulario de la lotería. |
+| **Cierre de ventas:** ya no espera a que termine el sellado de boletos. El sellado guarda por tandas. | P | Nada. |
+
+## 25/12/2026 · Correcciones al conectar las apps
+
+6 operaciones nuevas. Migración `0034`. Aditivo, salvo lo marcado con ⚠.
+
+⚠ **Un celular solo sirve para ingresar si se confirmó con un código.** El que se escribe en el registro de jugador queda como
+contacto por confirmar: antes, quien escribía el número de otra persona quedaba con una cuenta a la que se entraba desde ese
+número. Quien entra con un celular que otra persona había escrito sin confirmar llega a su propia cuenta.
+
+⚠ **Las fotos que ve mucha gente se revisan antes de publicarse:** la de un grupo, la de una novedad y las que se mandan a un
+grupo público. El texto sale de una vez. En un chat o un grupo privado, las fotos se envían de una vez y se pueden reportar.
+
+### Compradores y rifadores
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ `celular` en `/usuarios/yo` y `/usuarios/yo/cuenta` es solo el confirmado. `/usuarios/yo/cuenta` suma `celular_por_confirmar`. | CM, CW, RM, RW | Con `celular_por_confirmar`, ofrecer «Confirmar mi celular» con el cambio de contacto de siempre. |
+| ⚠ **Estado de cada foto:** cada `adjuntos[]` de un mensaje suma `estado` (`en_revision`, `publicada`, `rechazada`) y `estado_texto`. Lo que no está publicado solo le llega a quien lo subió. El mensaje suma `fotos_en_revision`: cuántas esperan. | CM, CW, RM, RW | Pintar `estado_texto` sobre la foto propia. A los demás, si `fotos_en_revision` es mayor que 0, decir «Foto en revisión». |
+| ⚠ **Foto de un grupo:** `foto_url` sigue siendo la publicada. `foto_en_revision` (`url`, `estado`, `estado_texto`) es la nueva; solo la ve quien la subió. | CM, CW, RM, RW | Mostrar la nueva con su estado. Al crear un grupo, `foto_url` llega en `null` hasta que se apruebe. |
+| **Título del video, optativo:** `titulo_video` (80 caracteres) al enviarlo y en la revisión previa; vuelve en Mis videos, Descubrir y el panel. `limites.titulo_maximo` en las reglas. | RM, RW, CM, CW, P | Campo «Título (opcional)». `titulo` sigue siendo el encabezado de la respuesta. |
+| **Cumplimiento del rifador:** `entregas_a_tiempo` y `reclamos_resueltos` en `/rifador/perfil-publico` y en el perfil que ve quien compra: `{cuantos, total, texto}` o `null` si no hay nada que contar. | RM, RW, CM, CW | Cambiar «sin dato» por `texto`. Con `null`, no mostrar la cifra. |
+| **Acta de entrega en PDF:** `GET /rifador/rifas/{codigo}/acta-entrega.pdf` (`premio` si es un combo). Sin el nombre ni el documento de quien ganó. | RM, RW | Botón «Descargar acta». |
+| **Cuenta bancaria:** suma `estado` (`por_confirmar`, `confirmada`, `devuelta`), `estado_visible`, `devuelta_en` y `motivo_devolucion`. Con una devuelta no se puede enviar una rifa: falta `CUENTA_BANCARIA_DEVUELTA`. | RM, RW | Con `devuelta`, mostrar el motivo y llevar a registrar la cuenta otra vez. |
+| ⚠ **Simulación:** `escenarios` llega siempre lleno. Cada uno trae `cumple` y, si no, `aviso_no_cumple`. El mínimo es el del nivel (30 % o 40 %). `cuentas_ocultas` queda en desuso (siempre `false`). | RM, RW | Mostrar las cuentas aunque no cumpla, con el aviso. |
+| `verificacion_identidad` del sorteo del rifador ya dice el estado real (`pendiente`, `verificada` o `rechazada`). | RM, RW | Nada. |
+| Quien se registró como rifador ya no recibe `MAYOR_DE_EDAD_REQUERIDO` al crear un grupo. Los textos de `modo-premio` ya no dicen «Combo: combo» ni «1 premios». | RM, RW | Quitar los arreglos que tuvieran. |
+| **Aviso nuevo:** cuando la respuesta automática le pasa una pregunta a quien rifa (tipo `pregunta`, abre el chat). `foto_revisada` cuando no se publica una foto. | CM, CW, RM, RW | Nada: el enlace llega armado. |
+
+La captura al abrir un caso de soporte ya existía: `adjuntos` en `POST /cuenta/reclamos` y `POST /rifador/soporte`, hasta 3, con
+propósito `adjunto_reclamo`. La ciudad de quien compra no se agregó: no es pública en ninguna parte.
+
+### Panel
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Confirmar cuentas bancarias:** `GET /admin/cuentas-bancarias` (`estado`), `GET /admin/cuentas-bancarias/{cuenta_id}` y `POST /admin/cuentas-bancarias/{cuenta_id}/decision` (`confirmar` o `devolver` con motivo de `devolver_cuenta_bancaria`). Sin confirmar no sale ningún pago. Permiso nuevo `cuentas.confirmar`: finanzas y superadministración. | P | Cola nueva en finanzas. `titular_coincide` avisa si el titular no es el del perfil. Quien rifa lee el motivo y el detalle. |
+| **Fotos por revisar:** `GET /admin/fotos` (`estado`) y `POST /admin/fotos/{codigo}/decision` (`aprobar` o `rechazar` con motivo de `rechazar_foto`). Permiso nuevo `fotos.decidir`: operaciones, moderación y superadministración. | P | Cola nueva en moderación. La foto se abre con `foto_url`. El detalle del motivo solo lo lee el equipo. |
+| **Área `fotos`** en la revisión automática. Nace en observación, como las demás. | P | Pintar las áreas que lleguen. |
+| Agregar `cuentas.confirmar` y `fotos.decidir`. | P | En `src/reglas/permisos.ts`. |
+| El paquete para la autoridad ya marca el acta de entrega como disponible. | P | Nada. |
+
+## 25/12/2026 · Mensajes, grupos, preguntas y respuestas automáticas
+
+4 operaciones nuevas. Migración `0032`. Aditivo, salvo lo marcado con ⚠.
+
+⚠ **El enlace de un grupo vence.** Sirve 7 días si no se eligen otros. Los enlaces activos de antes quedaron con 7 días desde la
+migración. Apagarlo borra el código: al activarlo otra vez llega uno nuevo, nunca el de antes.
+
+### Mensajes y canal
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Quién te escribe:** `GET /conversaciones/{ident}/comprador`. Alias, foto si la muestra, `en_clover_desde` (año), `te_sigue_desde_texto`, compras en tus rifas con sus números y `nota`. Solo el rifador de ese chat; con un bloqueo entre los dos, 404 `PERFIL_NO_DISPONIBLE`. | RW, RM | Conectar «Ver perfil». `codigo` sirve para bloquear y reportar. Con 404, decir que no se puede ver. |
+| **Novedad con foto desde el chat del canal:** `adjuntos` en `POST /conversaciones/{ident}/mensajes` ya se publica; antes se perdía. Una sola: con más, 422 `DEMASIADOS_ADJUNTOS`. | RW, RM | Dejar elegir una foto. |
+| La novedad recién publicada trae `lo_vieron` (0). | RW, RM | Pintar el contador sin volver a cargar. |
+| ⚠ **Borrar una novedad** con el premio entregado, la rifa liquidada o cancelada responde 409 `NOVEDAD_NO_SE_BORRA`. | RW, RM | Quitar «Borrar» cuando la rifa ya terminó. |
+
+### Grupos
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ **Enlace con vencimiento:** `POST /grupos/{ident}/enlace` acepta `dias` (1, 7 o 30). Responde `enlace` (como antes), `codigo`, `url`, `activo`, `vence_en` y `vencido`. El detalle del grupo trae lo mismo en `enlace`. Vencido, `codigo` y `url` llegan en `null`. | RW, RM, CM, CW | Elegir la duración, mostrar «Vence el…» y, si `vencido`, ofrecer uno nuevo. |
+| **Revocar:** `DELETE /grupos/{ident}/enlace` (204, se puede repetir). Quien ya pidió entrar sigue en la lista. | RW, RM, CM, CW | Botón «Revocar enlace», solo para quien administra. |
+| `GET /grupos/enlace/{codigo}` suma `vence_en`. Vencido o revocado responde 404. | CM, CW, RW, RM | Decir que el enlace ya no sirve. |
+| **Grupos cerrados:** `GET /grupos` suma `cerrados`. Se leen; no se escribe. | RW, RM, CM, CW | Sección aparte, sin caja de texto. |
+| **Seguidores para invitar:** `rifas_que_te_compro` en `GET /grupos/{ident}/invitables`. Es `null` si no eres rifador. | RW, RM | «Compró en 3 de tus rifas». |
+
+### Preguntas públicas
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Deshacer:** `DELETE /rifador/preguntas/{codigo}/ocultamiento`. Lo que ocultó Clover responde 409 `OCULTA_POR_CLOVER`. | RW, RM | Botón «Deshacer» si `puedes_mostrarla`. |
+| `GET /rifador/preguntas?estado=ocultas`, y `ocultas` en `conteos`. | RW, RM | Pestaña «Ocultas». |
+
+### Respuestas automáticas y asistente
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Nunca dice cuándo tendrá autorización la rifa.** Entra en `nunca_contesta` y se la pasa a la persona. | RW, RM | Pintar `nunca_contesta` como llega. |
+| **Registro de todas las rifas:** `GET /rifador/respuestas-automaticas/registro` (`rifa`, `estado`, por páginas) con `ultimos_7_dias`. El de cada rifa también filtra por `estado`. | RW, RM | Usarlo en la pantalla del registro. |
+| Cada fila suma `rifa`, `mensaje_id`, `respuesta_mensaje_id`, `se_puede_reportar` y `reporte` (`codigo`, `texto`). `conversacion_id` abre el chat; es `null` si la pregunta fue simulada. | RW, RM | «Ver la conversación», «Responder yo» y «Reportada». |
+| `estado_texto` puede ser «No se envió» o «No se envió: estaban apagadas». Antes decía «Contestaste tú» aunque nadie hubiera contestado. | RW, RM | Mostrarlo como llega. |
+| ⚠ `alias` del registro es siempre el alias. Antes, sin alias en la cuenta, llevaba el nombre («Laura R.»). | RW, RM | Nada. |
+| **Reportar desde el chat:** `POST /asistente/respuestas-automaticas/reporte` acepta `mensaje_id` en vez de `registro_id`, y responde `reporte`. Motivos nuevos: `no_respondio` y `tono`. | RW, RM, CM, CW | Leer los motivos de la lista `asistente_reporte_automatica`. |
+| **Conversaciones guardadas:** `titulo` en la lista y en el detalle; `creada_en` en la lista. | CM, CW, RM, RW | Título de cada fila. |
+
+## 25/12/2026 · Cuenta del rifador, idiomas y países
+
+13 operaciones nuevas. Migraciones `0030`, `0031` y `0033`. Aditivo, salvo lo marcado con ⚠.
+
+⚠ **Guardar la cuenta bancaria pide un código.** `PUT /rifador/cuenta-bancaria` sin `codigo` responde 422 `CODIGO_REQUERIDO`,
+también la primera vez. Antes hay que llamar `POST /rifador/cuenta-bancaria/codigo` **con los mismos datos**: si cambian entre
+un paso y el otro, `CODIGO_DE_OTROS_DATOS`.
+
+### Rifadores (R2 a R5)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ **Código de la cuenta bancaria:** `POST /rifador/cuenta-bancaria/codigo` revisa los datos y manda el código al celular o correo ya confirmado (`canal` es optativo). Responde `destino` tapado, `otros_canales`, `cifras`, `vence_en` y `reenviar_en_segundos`. | RW, RM | Pantalla del código entre el formulario y guardar. Ofrecer `otros_canales`. Pintar los errores por campo como hoy. |
+| Errores del código: `CONTACTO_RECIEN_CAMBIADO` (el correo o celular cambió hace menos de 7 días), `SIN_DESTINO_PARA_CODIGO`, `CANAL_NO_DISPONIBLE`, `DEMASIADOS_ENVIOS`, y los del ingreso para código errado o vencido. | RW, RM | Mostrar el mensaje como llega. |
+| **Espera después de un cambio:** `verificada_en`, `pagos_automaticos_desde` y `espera_texto` en la cuenta. Por 7 días los pagos no salen solos: los aprueba una persona. | RW, RM | Mostrar `espera_texto` si llega. |
+| **Revisar antes de registrarse:** `POST /rifador/registro/validacion`, sin sesión (`tipo_persona`, `nit`, `cedula`, `canal`, `destino`). Responde `puede_seguir`, `campos` y `aviso`. Máximo 10 por minuto. | RW, RM | Llamarla antes de pedir el código y dejar el formulario escrito. No dice si alguien ya tiene cuenta: `REGISTRO_NO_DISPONIBLE` es neutro a propósito. |
+| **Videollamada:** `POST /rifador/verificacion/videollamada`, sin fotos. `GET /rifador/verificacion` suma `videollamada` (`estado`: `pedida`, `agendada` o `resuelta`; `agendada_para`, `enlace`) o `null`. | RW, RM | Botón «Prefiero una videollamada» y, con hora, el enlace. |
+| **«Lo hago después»:** `POST /rifador/cuenta-bancaria/recordatorio` manda el enlace por correo y lo recuerda cada 3 días, hasta 3 veces. | RW, RM | Conectar el botón de R5. |
+| `CEDULA_YA_REGISTRADA` y `CUENTA_YA_REGISTRADA` (409): el documento o la cuenta ya son de otro rifador. | RW, RM | Mostrar el mensaje. |
+
+### Panel (A3)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Videollamadas:** `GET /admin/videollamadas?estado=` (`abiertas`, `pedida`, `agendada`, `resuelta`, `todas`). `agendar_antes_de` y `vencida` dicen cuáles van tarde. | P | Permiso `perfiles.ver`. Pestaña en Perfiles. |
+| **Agendar y resolver:** `PUT /admin/videollamadas/{id}/agenda` (`cuando`, `enlace` con https) y `POST …/resultado` (`aprobada`, `rechazada` con motivo, `no_asistio`). | P | `perfiles.decidir`. «No asistió» la deja otra vez por agendar. |
+| **Países con su autoridad:** `GET /admin/configuracion/paises`. En `GET /paises`, que es público, la autoridad no sale. | P | Permiso `configuracion.ver`. No llevar ese dato a las apps. |
+
+### Idiomas y países (todas las apps)
+
+Idioma y país son dos cosas: se puede usar la app en inglés y comprar en Colombia. Idiomas: `es`, `en` y `pt`. Solo Colombia está
+activa.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **En qué idioma responde:** el guardado en la persona, luego `Accept-Language`, luego español. Cambian los mensajes de error, las categorías y grupos, los días de las loterías y los festivos. | Todas | Mandar `Accept-Language` siempre. **Decidir por `codigo`, nunca por el texto ni por el nombre de la categoría.** Lo que no está traducido llega en español. |
+| **Guardarlo:** `idioma` y `pais` en `GET /usuarios/yo`, `GET /usuarios/yo/cuenta` y `PATCH /usuarios/yo`. `idioma: null` deja el del teléfono. Errores `IDIOMA_NO_DISPONIBLE` y `PAIS_NO_DISPONIBLE`. | CM, CW, RM, RW | Selector de idioma en la cuenta, aparte del país. |
+| **Listas:** `GET /idiomas` y `GET /paises` (moneda, hora, indicativo, `activo`). `GET /entorno` suma `pais`, `moneda`, `zona_horaria` e `idiomas`. | Todas | Ofrecer solo países con `activo: true`. |
+| **Moneda:** `moneda` («COP») en la tarjeta y la ficha de la rifa, la rifa del rifador, la reserva y el pago. En inglés y portugués, los errores escriben «$ 10.000 COP». | Todas | En otro idioma, mostrar la moneda junto al monto. |
+| **Textos legales:** `GET /textos-legales/{clave}` (`terminos`, `terminos-rifadores`, `politica-datos`) con `version`, `corto` y `puntos`. En una traducción, `vale: false` y un `aviso`: en Colombia vale el español. | CM, CW, RM, RW | Leerlos de aquí, no escribirlos en la app. Mostrar `aviso`, y `revision_texto` mientras diga «Por revisar por abogado». |
+| **Qué aceptó cada persona:** `GET /usuarios/yo/textos-legales` (`aceptados` con fecha y versión, y `pendientes`). Al completar los datos o registrarse para rifar queda anotado solo. | CM, CW, RM, RW | Si hay `pendientes`, mostrarlos y aceptar con `POST` (`clave`, `version`, `idioma` en que se leyó). 409 `TEXTO_CON_OTRA_VERSION`: volver a cargar el texto. |
+
+Quien aceptó antes de hoy sale con los textos en `pendientes`: no sabemos qué versión leyó y no se inventa. Avisos, correos, PDF y el
+reglamento de la rifa siguen en español.
+
+## 25/12/2026 · Respaldo de entrega, pagos que salen solos y regalos
+
+64 operaciones nuevas. Módulos `respaldo` y `regalos`; migraciones `respaldo_0001`, `dinero_entrega_0004` y `regalos_0001`.
+Aditivo, salvo lo marcado con ⚠.
+
+⚠ **Para publicar hace falta el respaldo firmado o una póliza.** `POST /rifador/rifas/{codigo}/publicacion` responde 409 si
+falta (`RESPALDO_SIN_FIRMAR` o `RESPALDO_SUPERA_TOPE`). Las rifas que ya estaban publicadas siguen igual, sin respaldo.
+
+⚠ **Quien debe una entrega, un regalo o plata del respaldo no crea ni publica rifas** (409 con el motivo). Sale también en
+los requisitos del rifador.
+
+El respaldo ocupa el puesto «Entrega respaldada» de las cinco garantías: nunca es una sexta. **No escribir «seguro» ni
+«póliza» al hablar de él.** Los textos llegan escritos.
+
+### Respaldo · compradores (C2, C12 y verificador)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Verificar un código:** `GET /respaldos/{codigo}`, sin sesión. 404 `RESPALDO_NO_EXISTE` si no es de Clover o todavía no está activo. | CW, CM | Pantalla del código `RC-…`. Mostrar el mensaje del 404 tal como llega. |
+| **En la ficha:** la fila `poliza_vigente` puede llegar como «Entrega respaldada», con `dato` «Respaldo RC-…» y su `comprobante`. Una rifa «verificada» puede traerla cumplida. | CW, CM | No fijar el título: usar el que llega. |
+| **Pedir que Clover responda:** `GET` y `POST /premios/{boleto_id}/respaldo` (`motivo`: `no_entregado`, `otra_cosa`, `danado`; `direccion`). El `GET` dice si ya se puede y cómo va el caso. | CW, CM | Botón cuando se pueda; después, el seguimiento. En un combo va el premio, como en las demás rutas del premio. |
+| **Equivalente y recibido:** `POST …/respaldo/respuesta` (`acepta`) y `POST …/respaldo/recibido`. | CW, CM | Mostrar la propuesta y «Ya lo recibí». |
+| **Declaración:** `PUT /premios/{boleto_id}/declaracion` funciona también si el premio lo compró Clover, aunque el rifador nunca haya agendado. | CW, CM | Pedirla en ese caso. |
+
+### Respaldo · rifadores (R11, R13, R16)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Tercera opción en R11:** `modo: "respaldo"` en `PUT /rifador/rifas/{codigo}/poliza` y en `POST /simulaciones`. Va incluido en la comisión: `prima` 0. Errores: `RESPALDO_NO_DISPONIBLE`, `RESPALDO_SUPERA_TOPE`. | RW, RM | Ofrecerla hasta el tope (hoy $ 50.000.000, sumando los premios del combo). |
+| **Firmar el compromiso:** `GET /rifador/rifas/{codigo}/respaldo`, `POST …/respaldo/codigo` y `POST …/respaldo/firma` (`codigo` de 4 dígitos y `acepta`). El código sirve 10 minutos. | RW, RM | Antes de publicar. Mostrar el compromiso completo. |
+| **Si pasa del tope:** `PUT …/respaldo/poliza` (la de una aseguradora) o `POST …/respaldo/tope` (hablar con Clover). | RW, RM | Las dos salidas cuando se supera el tope. |
+
+### Respaldo · panel
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Lista y detalle:** `GET /admin/respaldos` (`segmento`: `por_atender`, `activos`, `cerrados`) y `/admin/respaldos/{codigo}`. | P | Permiso `respaldos.ver`. |
+| **Caso:** `GET /admin/respaldos/casos/{caso}` y, en orden, `POST …/llamadas`, `PUT …/cotizacion`, `POST …/compra` (se llama dos veces, dos personas distintas; `MISMA_PERSONA`), `PUT …/cita` y `POST …/entrega`. Además `…/compra/rechazo`, `…/rifador-entrego` y `…/cobros`. | P | `respaldos.gestionar`, y para la compra `respaldos.aprobar`. Seguir el estado que llega. |
+| **Fondo:** `GET /admin/respaldos/fondo` y `POST …/fondo/aportes`. | P | Aportes y cobros: `respaldos.pagar`. El aporte lo aprueba otra persona. |
+| **Tope, póliza y anulación:** `POST /admin/respaldos/{codigo}/tope`, `…/tope/rechazo`, `…/poliza` y `…/anulacion` (cancela la rifa y devuelve la plata). | P | Tope mayor y anulación crean un pedido que aprueba otra persona. |
+| **Desembolsos:** el desglose trae aparte `premio_que_compro_clover`; ya no se mezcla con los contracargos. | P | Agregar la línea si es mayor que cero. |
+
+### Pagos que salen solos (A7, R17)
+
+Hasta $ 20.000.000 y con todo en orden, el pago al rifador queda con fecha y sale a las 18:00 del día hábil. Con cualquier duda
+lo aprueba una persona, como hoy. Por encima, dos.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Segmento `solos`** en `GET /admin/finanzas/desembolsos`, con `por_salir_solos` en la respuesta y `solo` en cada fila. ⚠ Los que tienen fecha de salida ya no están en `por_aprobar`. | P | Pestaña nueva. |
+| **Por qué salió o no:** `por_que_salio_solo` en el detalle, con cada comprobación. | P | Pintar la lista como llega. |
+| **Frenar uno:** `POST /admin/finanzas/desembolsos/{codigo}/freno` (`motivo`). Hasta las 17:30: después, `FRENO_FUERA_DE_HORA`. Pasa a una persona y no vuelve a salir solo. | P | `finanzas.pedir`. Mostrarlo si la acción `frenar` llega disponible. |
+| **Interruptor:** `GET /admin/finanzas/pagos-solos` y `POST …/pagos-solos/apagado` (`motivo`). Apagar es inmediato; encender es cambiar un parámetro, con dos personas. | P | Apagar pide `finanzas.pedir` y `finanzas.aprobar`. |
+| **En la liquidación del rifador:** `sale_solo`, `pagos_solos_texto` y `programado_para` con la hora de salida. | RW, RM | «Sale hoy a las 6:00 p. m.». |
+
+### Regalos · compradores
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Ver regalos:** `GET /regalos` (los míos), `GET /rifas/{codigo}/regalos` y `GET /regalos/{codigo}`. Solo los ve quien compró en esa rifa; a los demás, 404. | CW, CM | No anunciarlos en la ficha pública: un regalo no se usa para vender. |
+| **Si gané:** `PUT /regalos/{codigo}/datos` (7 días), `POST …/confirmacion`, `POST …/no-llego` y `GET …/ganadores/{id}/archivo?que=prueba` o `reclamo`. | CW, CM | Decir que los datos solo los ve ese rifador. |
+| **Comprobar:** `GET /regalos/{codigo}/prueba`, `…/lista.json` y `…/documento.pdf`, sin sesión. Antes de elegir, 409 `REGALO_SIN_ELEGIR`. | CW, CM | Verificador: los pasos llegan escritos, con alias. |
+
+### Regalos · rifadores
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Crear:** `GET` y `POST /rifador/rifas/{codigo}/regalos`. Hasta 20 personas por ronda y 5 rondas por rifa. `tipo: "dinero"` responde `REGALO_DINERO_APAGADO`. | RW, RM | No mostrar «Dinero» mientras esté apagado. Mandar una `clave_cliente` por intento. |
+| **Antes de elegir:** `PUT /rifador/regalos/{codigo}/fecha`, `POST …/eleccion` (ahora mismo) y `POST …/cancelacion`. | RW, RM | Botones del regalo programado. |
+| **Entregar:** en `…/ganadores/{id}/`: `GET datos`, `POST lectura` (qué lee el sistema en la prueba), `POST prueba` y `POST respuesta`. Tres días desde que la persona deja sus datos. | RW, RM | El rifador ve alias; los datos de entrega solo con `GET datos`, que queda anotado. |
+| **Perfil público:** `regalos: {cumplidos, total, texto}` o `null`. | CW, CM, RW, RM | «5 de 5 a tiempo». |
+
+### Regalos · panel
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Lista, detalle y métricas:** `GET /admin/regalos` (`por_resolver`, `en_curso`, `cumplidos`, `todos`), `/{codigo}` y `/metricas`. | P | Permiso `regalos.ver`. |
+| **Comprobar y detener:** `GET /admin/regalos/{codigo}/comprobacion` y `POST …/detencion`. | P | Detener pide `regalos.gestionar`. |
+| **Por persona:** en `…/ganadores/{id}/`: `resolucion`, `prueba/aceptacion`, `prueba/pedido`, `ultimo-plazo`, `mensaje`, `freno/levantamiento` y `sancion`. | P | La sanción la aprueba otra persona, con `sanciones.decidir`. |
+
+### Descargas
+
+`GET /respaldos/{codigo}/documento.pdf` (público), `GET /regalos/{codigo}/documento.pdf` (público) y
+`GET /admin/respaldos/reporte.{pdf,xlsx,csv}` (`respaldos.ver`). Salen en las listas de documentos que ya existen; los regalos, solo en
+las del rifador y del panel.
+
+## 25/12/2026 · Avisos
+
+6 operaciones nuevas. Migración `0028`. Aditivo, salvo lo marcado con ⚠.
+
+Cada hecho (compra, sorteo, resultado, premio, entrega, devolución, revisión, dinero, mensaje, pregunta, reclamo,
+seguridad) deja **un** aviso en la app. Según el tipo y las preferencias, sale además por correo y al celular. De 21:00 a
+07:00 al celular solo llega lo urgente; lo demás espera a la mañana.
+
+⚠ **Preferencias:** `GET /usuarios/yo/notificaciones` trae más campos y `fijas` ahora es `["resultados", "premios"]`. No
+comparar el objeto completo ni asumir una sola fija.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Centro de avisos:** `GET /avisos?app=compradores` o `rifadores`, paginado, lo más nuevo primero; `solo_no_leidos=true` filtra. Cada aviso trae `icono`, `titulo`, `detalle`, `leido`, `creado_en` y `enlace`. | CM, CW, RM, RW | Mandar siempre su `app`. Mostrar los textos como llegan. |
+| **`enlace`:** `{pantalla, ruta, datos}` o `null`. | CM, CW, RM, RW | Las webs navegan a `ruta`; las del celular deciden con `pantalla` y `datos`. Si es `null` o no conocen la `pantalla`, el aviso no abre nada. |
+| **Entre personas y grupos:** tipos `amistad`, `solicitud_mensaje` y `grupo` (invitación, alguien pide entrar, te aceptaron). Solo llevan el alias; en la app y al celular, nunca por correo; los apaga `mensajes`. Rechazar o bloquear no avisa. Varios seguidos son un aviso: «3 personas quieren escribirte». | CM, CW, RM, RW | Pantallas nuevas en `enlace`: `persona` (`alias`), `rifador`, `mi_perfil`, `solicitudes`, `invitaciones`, `grupo_solicitudes`, `conversacion` y `mensajes`. En las webs, `solicitudes` e `invitaciones` llevan hoy a `/mensajes`. Los avisos de grupos de quien rifa salen en las dos apps. |
+| **No leídos:** `GET /avisos/no-leidos` → `{no_leidos}`, para el punto de la campana. | CM, CW, RM, RW | Pedirlo al abrir la app y al volver a ella. |
+| **Marcar leídos:** `POST /avisos/{aviso_id}/lectura` y `POST /avisos/lectura` (todos). Responden `{no_leidos}`. | CM, CW, RM, RW | Al tocar un aviso y en «Marcar todos». Leer un chat ya marca los suyos. |
+| **Preferencias nuevas** en `GET` y `PUT /usuarios/yo/notificaciones`: `seguidos` (rifas de quien sigo), `correo` (recibirlas también por correo) y `premios` (fija). | CM, CW | Conectar los interruptores. Los de pagos y premios no se apagan. |
+| Para quien rifa: `preguntas`, `revisiones`, `sorteo_entrega` y `resumen_ventas` (apagada al comienzo; llega a las 20:00). | RM, RW | Conectar los interruptores. |
+| **Notificación al celular:** trae el mismo `enlace` del aviso en sus datos. Todavía no hay proveedor: por ahora es simulada. | CM, RM | Registrar el dispositivo como hoy y abrir `enlace` al tocarla. |
+| **Correo que rebota:** pedir un código a una dirección que devuelve los correos responde 422 `CORREO_REBOTA`. | CM, CW, RM, RW, P | Mostrar el mensaje y ofrecer otro correo o el celular. |
+| **Volver a escribirle a un correo:** `POST /admin/avisos/correos-bloqueados/liberacion` con `correo` (204; 404 `CORREO_SIN_BLOQUEO`). | P | Permiso `avisos.rebotes`. |
+
+`POST /avisos/correo/ses` es solo para Amazon: ninguna app lo llama.
+
+## 25/12/2026 · Revisión automática y Descubrir según el gusto
+
+20 operaciones nuevas. Migración `0029`. Aditivo, salvo lo marcado con ⚠.
+
+⚠ **Nadie queda rechazado por una máquina.** `POST /rifador/verificacion` ya no responde `rechazada`: si el proveedor de
+identidad no la da por buena, queda `en_revision_manual` y decide una persona. Las cuatro áreas de la revisión
+automática nacen en observación, así que por ahora toda identidad la ve alguien del equipo.
+
+⚠ **`puntaje_partes` de `GET /descubrir`** trae otras claves: `gusto`, `cierra_pronto`, `interesa`, `nueva` y `variedad`
+(antes `interes`, `seguido`, `sorteo` y `novedad`). Seguir a un rifador ya no suma puntos: para eso está la pestaña
+«Siguiendo».
+
+### Descubrir (C17, C18)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **«Lo que te gusta»:** `GET`, `PATCH` y `DELETE /cuenta/gustos`, y `PUT /cuenta/gustos/categorias/{categoria}` con `ajuste` (`mas`, `normal`, `menos`, `nunca`) o `elegida`. Trae `usamos` y `no_usamos` ya escritos. | CW, CM | Conectar la pantalla. `DELETE` borra lo aprendido; lo elegido se queda. |
+| **Por qué lo veo:** `por_que` en cada video («Porque te gustan las motos») y `GET /videos/{codigo}/por-que`. | CW, CM | Mostrar los textos como llegan. |
+| **«No me interesa»** acepta `?premio=` para descartar solo un premio de un combo. | CW, CM | Ofrecerlo en los combos. |
+| Los videos suman `cierre_ventas_en`. | CW, CM | «Cierra en…». |
+
+### Panel
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Resumen y áreas:** `GET /admin/revision-automatica` y `/areas/{area}` (`identidad`, `papeles`, `videos`, `rifas`). `estado`: `encendida`, `observacion`, `apagada` o `sin_respuesta`. En rifas, las verdes cuentan en `listas_para_aprobar` y no en `sistema`. | P | Permiso `revision.ver`. Falta que una persona apruebe las listas. |
+| **Interruptor:** `POST …/areas/{area}/apagado` es inmediato; `…/encendido` crea un pedido que aprueba otra persona (202). `…/reintento` es «Intentar ahora» y `GET …/simulacion?clave=&valor=` dice qué habría cambiado en 7 días. | P | Motivos `revision_apagar` y `revision_encender`, explicación de 20 caracteres. Los mínimos se cambian en Configuración. |
+| **Casos y muestra:** `GET …/casos`, `…/casos/{codigo}`, `…/muestra` y `POST …/muestra/{codigo}/respuesta`. | P | «No, se equivocó» pide `condicion` y `explicacion`. |
+| **En las colas:** `revision_automatica` (`color`, `texto`, `razones`) en cada verificación, en el detalle de la rifa (con `premios` por id) y en el del video. `null` si no se revisó. | P | Mostrar el color y las razones. |
+| ⚠ **Aprobar algo frenado** pide explicación de 20 caracteres (`REVISION_FRENADA`): `nota` en identidad, `motivo_detalle` en rifas y videos, y `explicacion`, nueva, al aprobar un premio. También al aprobar una rifa con papeles frenados. Solo pasa con el área encendida. | P | Pedirla cuando `accion` sea `frenada`. |
+| **Descubrir:** `GET /admin/descubrir`, `POST /admin/descubrir/pesos` (los cinco suman 100; aprueba otra persona) y `POST /admin/descubrir/ejemplo`. | P | Permisos `descubrir.ver` y `descubrir.proponer`. |
+| **Premios en el video:** `GET` y `PUT /admin/videos/{codigo}/premios`. Con menos de 85 % llegan `por_confirmar`. | P | «Falta confirmar 1 de 3». |
+
+## 25/12/2026 · Personas, solicitudes de mensaje, grupos públicos y comunidad
+
+17 operaciones nuevas. Migración `0027`. Todo es aditivo salvo lo marcado con ⚠.
+
+⚠ **Entrar a un grupo por enlace o como seguidor ahora es pedirlo.** `POST /grupos/{ident}/union` responde 200 con
+`mi_estado: "solicitado"` y la persona no lee nada hasta que un administrador la acepte. Con invitación entra directo,
+como antes. Quien salió solo vuelve si lo invitan (403).
+
+⚠ **`GET /grupos/{ident}`** responde también a quien no está adentro (grupo público, o uno al que pidió entrar), con
+`mi_rol: null` y `puede_escribir: false`. Decidir por `mi_estado`, no porque la respuesta sea 200.
+
+⚠ **El alias automático** ya no sale del nombre: es `comprador.` y las últimas cifras del código. Los perfiles que ya
+existían conservan el suyo. El alias es uno solo: cambiarlo en `PATCH /usuarios/yo` o en `PATCH /cuenta/perfil-social` lo
+cambia en los dos, en el chat y en los grupos (en la cuenta, solo si es un alias válido y está libre).
+
+### Personas (C19, C21, C22, C23)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Amigos:** `GET /cuenta/amigos` (compradores que se siguen los dos). `PUT /seguimientos/{codigo}` suma `es_amigo`. `cifras` del perfil propio suma `amigos` y `rifadores`. | CW, CM | Conectar la pestaña y las cifras. |
+| **Listas:** `GET /usuarios/{codigo}/seguidores` y `/seguidos` traen `total` y, por persona, `id`, `tipo` (`comprador` o `rifador`), `ciudad`, `lo_sigo`, `me_sigue` y `es_amigo`. Filtros `tipo` y, en seguidores, `sin_seguir=true` («Seguir también»). | CW, CM, RW, RM | Dejar de contar la página. |
+| **Privacidad:** `mostrar_ciudad`, `mostrar_grupos` y `mostrar_rifas`, apagados al empezar, con sus textos de ayuda. | CW, CM | Tres interruptores más. |
+| **Perfil de un comprador:** `id`, `en_clover_desde`, `seguidores`, `ciudad`, `grupos`, `rifas` («Va por estas rifas», con `tu_tambien`), `en_comun.texto`, `me_sigue`, `es_amigo` y `como_escribirle` (`directo`, `solicitud` o `no`). Lo que la persona no muestra llega en `null`. Ciudad, grupos y rifas llegan solo a otro comprador con sesión. Los premios suman `foto_url` y `ganada_texto`. | CW, CM | Con `solicitud`, mostrar «Escribir» y avisar que llega como solicitud. |
+| **Bloqueados:** `bloqueado_en` y `desde_texto`. | CW, CM | Mostrar la fecha. |
+| **Comunidad:** `GET /comunidad` (personas con su `razon`, grupos y `compartir`) y `GET /comunidad/busqueda?q=` (principio del alias o parte del nombre de un grupo, 3 letras o más). Solo compradores mayores de edad. | CW, CM | Pantalla «Tu gente en Clover». |
+
+### Mensajes (C24, C25)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Solicitudes:** a quien eligió «Personas que sigo» ya se le puede escribir: `POST /conversaciones` crea una solicitud en vez de dar 403 (con «Nadie» sigue el 403). Cabe un mensaje, sin fotos (`SOLICITUD_PENDIENTE`, `SOLICITUD_SIN_FOTOS`). | CW, CM | Leer `solicitud` en la conversación y mostrar su `aviso`. |
+| **Quien la recibe:** `GET /mensajes/solicitudes`, `POST /mensajes/solicitudes/{ident}/aceptacion`, `/rechazo` y `/bloqueo`. `GET /mensajes/contador` suma `solicitudes`. No aparece en la bandeja, en los no leídos ni en el tiempo real hasta aceptarla. | CW, CM | Pantalla «Solicitudes». Al rechazar no se avisa a la otra persona. |
+| Personas del chat y filas de la bandeja suman `foto_url`. | CW, CM, RW, RM | Usarla si llega. |
+
+### Grupos (C26, C27, R25)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Públicos:** `publico` y `categoria` (grupo del catálogo, obligatoria si es público) al crear y editar. `GET /grupos/publicos?q=&categoria=`. | CW, CM, RW, RM | Agregarlo al formulario. |
+| **Pedir entrar:** `union`, `DELETE /grupos/{ident}/solicitud`, y `solicitudes_enviadas` en `GET /grupos`. Quien administra: `GET /grupos/{ident}/solicitudes`, `POST …/solicitudes/{persona}/aceptacion` y `/rechazo`, y `solicitudes_pendientes` en el grupo. | CW, CM, RW, RM | Botón «Pedir entrar» con `puedes_pedir`; lista para quien administra. |
+| **Invitar:** `GET /grupos/{ident}/invitables?q=` (a quienes sigo; un rifador, sus seguidores) y `GET /grupos/para-invitar?usuario=` (mis grupos, desde un perfil). | CW, CM, RW, RM | Usar `recibe_invitaciones`, `ya_invitado` y `en_el_grupo` o `ya_esta`. |
+| **Foto:** `GET /grupos/{ident}/foto` (con sesión). **En mi perfil:** `en_perfil` en `PATCH /conversaciones/{ident}/ajustes`. | CW, CM, RW, RM | Usar `foto_url` como llega. |
+| **Cerrar:** `POST /grupos/{ident}/cierre`, solo quien lo creó. No se puede deshacer. | CW, CM, RW, RM | Pedir confirmación. |
+
+### Rifador (C19)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Entregas:** `entregada_en`, `entregada_texto`, `ciudad`, `foto_url`, `categoria` y `entregas` (una por premio en un combo). `ciudad` es `null` si la dirección del acta no dice un municipio reconocible; nunca llega la dirección. | CW, CM | Mostrar lo que llegue. |
+| **Rifas activas y pasadas:** `foto_url`. La foto es `GET /rifas/{codigo}/portada`, sin sesión. El perfil suma `grupos` (los que abrió para sus seguidores). | CW, CM | Usar la foto y el botón «Pedir entrar». |
+
+Ya existían y no cambian: abrir un chat, enviar fotos y rifas, silenciar y archivar.
+
+## 24/12/2026 · Módulo «transparencia» integrado: sorteo con número aleatorio, boletos sellados y transmisión
+
+46 operaciones nuevas, todas aditivas. Con lotería nada cambia de forma. Todo es **simulado** en ensayo (sello, número y
+transmisión). Migraciones `0024` a `0026` y la rama del módulo: la base de desarrollo necesita
+`python -m scripts.migrar`. Cada ruta por mesa: `backend/app/modulos/transparencia/ENTREGA.md`.
+
+⚠ **Regla para todas las apps:** una rifa trae `tipo_sorteo`: `loteria` o `gna` (número aleatorio). Con `gna`:
+
+- Los objetos `loteria` y sus códigos llegan en `null`; los textos con el nombre dicen «Número aleatorio».
+- No hay premio mayor, serie, fuentes ni acta de la lotería. En su lugar, `transaccion` y la prueba del sorteo.
+- La fecha y la hora las elige el rifador. Si se reprograma, boletos y sorteo ya traen la fecha nueva.
+
+### Compradores (C2, C7, C8, C11 y mesas TC1–TC5)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Sello del boleto:** `GET /boletos/{id}/sello`, `/boletos/{id}/comprobante.pdf`, `/boletos/{id}/sello/prueba.ots`. La huella existe desde que se aprueba el pago; el sello llega después, por lotes. | CW, CM | Mostrar el estado que llega, sin prometer hora. |
+| **Verificador público:** `GET /verificador/{codigo}/sello`, `POST /verificador/pdf`, `POST /verificador/reportes`, `GET /verificador/{codigo}/datos.json`, `/prueba.ots`. | CW, CM | Agregarlo a la pantalla de verificar. |
+| **Sorteo:** `GET /rifas/{codigo}/sorteo-en-vivo` (los dos tipos), `/rifas/{codigo}/prueba-sorteo` (solo `gna`), `/rifas/{codigo}/lista-vendidos` y `.json`. | CW, CM | Enlazarlos en la ficha y en el resultado. |
+
+### Rifadores (R9, R13, R15 y mesas TR1–TR3)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Tipo de sorteo:** `GET` y `PUT /rifador/rifas/{codigo}/tipo-sorteo`. Los dos tipos sirven en todos los tamaños, también con 100.000 boletos (con lotería, la primera cifra sale de la serie). La opción `gna` trae `hora_desde`, `hora_hasta` y `hora_por_omision`. | RW, RM | Preguntarlo antes de la lotería. Si `gna` no está disponible, mostrar la razón que llega. |
+| **`PUT /rifador/rifas/{codigo}/sorteo`** acepta `hora` (`HH:MM`, de Colombia; por omisión 20:00), solo con `gna` y entre las 08:00 y las 22:00: fuera de ahí, `HORA_FUERA_DE_FRANJA` (422, con `desde` y `hasta`). También rige al pedir una nueva fecha. Mandar lotería con `gna` es `SORTEO_SIN_LOTERIA`; mandar hora con lotería, `HORA_DE_LA_LOTERIA` (422). | RW, RM | Con `gna`, pedir fecha y hora; no pedir lotería. |
+| **Día del sorteo y sellos:** `GET /rifador/rifas/{codigo}/dia-sorteo`, `POST …/reprogramaciones`, `GET …/sellos` y `…/sellos.csv`. | RW, RM | Pantallas nuevas. |
+
+### Panel (A6, A8, A12 y mesas TA1–TA4)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Reprogramar** (`POST /admin/transparencia/sorteos/{codigo}/reprogramaciones`): `acto` ya es optativo. Rifa autorizada: acto y una segunda persona que confirma, como antes. «Verificada por Clover»: `motivo` de 10 caracteres o más, sin acto (`ACTO_NO_APLICA`), y la fecha queda puesta de una vez. La vista del sorteo lo dice en `reglas_reprogramacion`. | P | Pintar el formulario según `reglas_reprogramacion`. |
+| **Avisos a la autoridad:** `GET /admin/transparencia/avisos-autoridad` (`solo_pendientes`) y `avisos_autoridad` en la vista del sorteo. Sin correo configurado quedan pendientes y salen solos al ponerlo. Las verificadas no avisan: ahí llega `null`, igual que `publicacion.autoridad`. | P | Mostrar cuántos esperan y el `mensaje`. |
+| **Grabación y cortes:** `grabacion` trae `guardada_hasta` y `guardada_hasta_texto`; la transmisión y su reporte traen `cortes: {principal, alterna, total}`. El reporte `transmisiones` de Fiscalización suma las columnas `cortes_principal` y `cortes_alterna`. | P, CW, CM | Mostrar la fecha y los cortes por señal. |
+| **Parámetros nuevos (A11):** `gna_hora_desde`, `gna_hora_hasta`, `gna_hora_omision` y `grabacion_meses_guardada` (24, por confirmar con el abogado). `correo_autoridad` llega vacío y se puede dejar vacío. | P | Nada. |
+| **Conducir el sorteo:** `/admin/transparencia/sorteos…`, `/transmisiones…`, `/lotes…`, `/autoridad/…`. Arma una persona y confirma otra; el número lo pide el servidor. Si el boleto que salió no se vendió, la decisión también es de dos personas. | P | Pantallas nuevas. |
+| ⚠ **A6 no captura resultados con `gna`:** `puedes_capturar` es `false` y la captura responde `SORTEO_SIN_CAPTURA` (409). El resultado queda confirmado con la prueba. | P | Llevar a la pantalla del sorteo con número aleatorio. |
+| ⚠ **Premio no vendido con `gna`:** «sortear de nuevo» no se decide en A8, sino en el sorteo: `SE_REPROGRAMA_EN_TRANSPARENCIA` (409). | P | Igual. |
+| **Reportes de Fiscalización:** `POST /fiscalizacion/exportaciones` acepta `sorteos-y-pruebas`, `boletos-sellados` y `transmisiones`, en PDF, Excel y CSV. `desde` y `hasta` son la fecha del sorteo, de la huella y de la transmisión. Boletos sellados admite 100.000 filas (`EXPORTACION_MUY_GRANDE`). | P | Agregarlos a la lista de reportes. |
+| **Comprobantes de la ficha de Fiscalización:** con `gna` viene `prueba_sorteo` en lugar de `acta_resultado`. Pedir el acta responde `ACTA_SOLO_CON_LOTERIA` (409). | P | Pintar los que lleguen. |
+| **Factura y póliza del premio:** quien fiscaliza ya puede abrir `GET /archivos/{ref}/contenido` de esas dos, y solo de las rifas que ve; queda «Consultó» en la bitácora. Lo demás, y los datos en `GET /archivos/{ref}`, siguen en 404. | P | Botón «Ver» en la ficha. |
+| **`X-Huella`** (SHA-256 del archivo) en `POST /admin/bitacora/exportaciones`, igual que en Fiscalización. El navegador ya puede leer `X-Huella`, `X-Filas`, `X-Exportacion` y `Content-Disposition`. | P | Mostrarla al terminar la descarga. |
+
+## 24/12/2026 · Descargas: qué hay para bajar en cada pantalla
+
+Módulo nuevo `documentos`. Todo es aditivo. **Cada lista** responde `{documentos: [{clave, titulo, detalle, formatos, disponible,
+ruta}]}`: `ruta` va en el primer formato (los otros, la misma ruta con otra extensión, sin tocar lo que sigue a `?`) y, si
+`disponible` es `false`, `detalle` dice por qué. La descarga llega con `Content-Disposition: attachment` y su nombre. Se piden con el
+mismo token de siempre: no sirven como enlace suelto, salvo las públicas. Lo ajeno responde 404.
+
+### Compradores (C2, C6, C8, C11, C14, C16)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Del pago:** `GET /pagos/{referencia}/documentos` y `/pagos/{referencia}/` + `comprobante.pdf`, `boletos.pdf` (todos los de la compra), `devolucion.pdf`. | CW, CM | Pintar la lista en el detalle del pago. `boletos.pdf` con 100 boletos tarda varios segundos: mostrar que está cargando. |
+| **Del premio:** `GET /premios/{boleto_id}/documentos` y `/premios/{boleto_id}/` + `acta.pdf`, `declaracion.pdf`. En un combo hay una fila por premio y `ruta` ya trae `?premio=<id>`. | CW, CM | Usar `ruta` tal como llega. |
+| **Públicos de la rifa:** `GET /rifas/{codigo}/documentos`, `/rifas/{codigo}/reglamento.pdf` y `/rifas/{codigo}/acta-resultado.pdf` (`?intento=`; con el resultado confirmado). El acta solo dice «Es de Laura R.» si la pide quien ganó con su sesión. | CW, CM | Enlazarlos en la ficha y en los resultados. |
+| **De la cuenta:** `GET /cuenta/reclamos/{numero}/respuesta.pdf` y `/cuenta/autorizaciones.pdf`. | CW, CM | Botón «Descargar». |
+| **Textos legales:** `GET /legales/{terminos, terminos-rifadores, politica-datos}.pdf`, sin sesión. | CW, CM, RW, RM | Enlazarlos donde hoy hay texto fijo. |
+| **Solo con `transparencia` activo:** `/rifas/{codigo}/prueba-sorteo.pdf` y `.zip` (trae la lista de boletos en JSON) y `/boletos/{id}/prueba-sello.pdf`. | CW, CM | Mostrarlos si salen en la lista. |
+
+### Rifadores (R11, R12, R14, R15, R17, R18)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **De mi rifa:** `GET /rifador/rifas/{codigo}/documentos` y `/rifador/rifas/{codigo}/` + `reglamento.pdf`, `afiche.pdf`, `numeros-disponibles.pdf`, `comprobante-publicacion.pdf`, `reporte-ventas.{pdf,xlsx,csv}`, `reporte-previo.{pdf,xlsx}`, `liquidacion.pdf`, `transferencia.pdf`. Los reportes llevan alias, nunca nombres ni documentos. | RW, RM | Pintar la lista en la rifa. |
+| **Extracto:** `GET /rifador/extracto.{pdf,xlsx}?desde=&hasta=` (por omisión, lo corrido del mes; máximo un año). Con fecha pasada, las cuentas son a ese día. | RW, RM | Elegir fechas en «Pagos». |
+| **Soporte:** `GET /rifador/soporte/{numero}/respuesta.pdf`. | RW, RM | Botón «Descargar». |
+| **Topes:** el reporte previo en PDF llega a 5.000 boletos vendidos (después, `PDF_MUY_LARGO` 422 y va en Excel); los números disponibles, los primeros 3.000 (el título lo dice); Excel y CSV de ventas, las 20.000 compras más recientes. | RW, RM | Ofrecer Excel. |
+
+### Panel (A3, A5, A6, A7, A11)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **De la rifa:** `GET /admin/rifas/{codigo}/documentos` (solo trae lo que el rol puede bajar) y `/admin/rifas/{codigo}/` + `solicitud-autorizacion.pdf` (`autorizaciones.ver`), `derechos.pdf` (`finanzas.ver`), `reporte-previo-autoridad.{pdf,xlsx}` (`sorteos.ver`), `acta-entrega.pdf` y `declaracion.pdf` (`entregas.ver`; en un combo, `?premio=<id>`, que ya viene en `ruta`). Con `fiscalizacion.ver` se bajan todas. Quien compró sale con su nombre y su documento terminado en…. `declaracion.pdf` es el texto para firmar, no la copia firmada. Quien solo fiscaliza ve las rifas radicadas. Una rifa «Verificada por Clover» no tiene solicitud ni derechos: `RIFA_SIN_TRAMITE`. | P | Pintar la lista en la ficha de la rifa. |
+| **De Finanzas** (`finanzas.ver` o `fiscalizacion.ver`): `GET /admin/finanzas/corte.{pdf,xlsx,csv}`, el último corte rifa por rifa (`CORTE_SIN_LEER` 404 si no hay), y `GET /admin/finanzas/conciliacion/{codigo}/partidas.{pdf,xlsx,csv}`. Los CSV traen las columnas que ya usa el panel: `codigo,nombre,boletos,valor,pagos,pasarela,contracargos,diferencia,partidas_abiertas` y `codigo,usuario,detalle,valor,estado,nota`. | P | Conectar «Descargar corte de la pasarela» y «Exportar partidas». |
+| **De una decisión:** `GET /admin/aprobaciones/{codigo}/acta.pdf`, cuando la segunda persona ya aprobó. | P | Botón «Descargar acta». |
+| **Bitácora:** cada descarga del panel queda como `documento.descargado` (qué documento y en qué formato). | P | Nada. |
+
+## 24/12/2026 · Documentos con la marca: boleto, reportes y actas
+
+Los archivos salen de `backend/app/documentos/` (guía: `docs/documentos.md`). Las rutas no cambian.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Boleto en PDF** (`GET /boletos/{id}/comprobante.pdf`, módulo `transparencia`): diseño nuevo. La huella del archivo se anota al descargarlo la primera vez, o cada noche. Si la rifa cambia, el archivo viejo **sigue saliendo como válido** en el verificador. | CW, CM | Nada. |
+| ⚠ **Fiscalización y bitácora también en Excel:** `formato` acepta `pdf`, `xlsx` y `csv` en `POST /fiscalizacion/exportaciones` y `POST /admin/bitacora/exportaciones`. | P | Agregar «Excel» a los formatos. |
+| ⚠ **El CSV va limpio:** ya no trae la primera línea «# Clover · …». La primera fila son las claves. Quién exportó y la huella quedan en el PDF, en la hoja «Acerca de» del Excel y en `GET /fiscalizacion/exportaciones`. | P | No saltarse la primera línea. |
+| ⚠ **`PDF_MUY_LARGO`** (422): un PDF admite 2.000 registros; `detalles.total` y `detalles.maximo`. | P | Mostrar el mensaje y ofrecer Excel. |
+| **Nombres:** `clover-<qué es>-<código>[-<fecha>].<ext>`, por ejemplo `clover-reporte-ventas-2026-10-01-2026-12-24.xlsx`. | P, RW, RM, CW, CM | Usar el nombre de `Content-Disposition`. |
+
+## 24/12/2026 · Combos: varios premios en una rifa, para una sola persona
+
+La **forma** es aditiva y las rifas de un solo premio responden igual: `es_combo: false`, `premios: []` en las listas y
+ningún parámetro nuevo obligatorio. En un combo, el nombre (`nombre`, `nombre_premio` o `titulo`) y `valor_premio` siguen llegando: son el
+nombre del combo y la **suma** de los premios. Tres migraciones nuevas (`0022`, `dinero_entrega_0003`, `0023`): la base
+de desarrollo necesita `python -m scripts.migrar`. Ejemplo sembrado: `RF-00188` (3 premios, «Verificada por Clover»).
+
+Un premio en una lista: `{id, orden, nombre, detalle, categoria, categoria_codigo, valor, valor_texto}`; `orden` 1 es la
+portada. `tipo` es `vivienda`, `vehiculo` o `articulo`.
+
+### Compradores (C1–C16, C17, C24, C30)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Tarjetas y listas:** `es_combo` y `premios` en `GET /rifas`, Descubrir, perfiles, tarjetas del chat, la reserva, el pago, los boletos, el verificador y el resultado. | CW, CM | Si `es_combo`, mostrar los premios; si no, lo de siempre. |
+| **Filtro** `combos=true\|false` en `GET /rifas`. `categorias` encuentra un combo por cualquiera de sus premios. | CW, CM | Agregar el filtro «Combos». |
+| **Ficha** (`GET /rifas/{codigo}`): cada premio trae además `tipo`, `descripcion`, `datos` (área, habitaciones, barrio, ciudad, color, qué incluye), `fotos`, `portada`, `revisado`, `papeles_revisados`, `entrega_dias` y `entrega_texto`. En la rifa: `suma_texto` («3 premios por $ 10.200.000»), `quien_gana_texto` y `gastos` `{quien_paga, texto, impuesto}` (`null` si la rifa no lo dice). | CW, CM | Pintar la ficha del combo y «Gastos e impuestos». |
+| **Premio ganado** (`GET /premios`, `GET /premios/{boleto_id}`): `combo` `{nombre, valor, total, entregados, faltan, texto, ayuda, premios}` (`null` si es un solo premio). La identidad y el código son **uno para todos**; la cita, la declaración y «Lo recibí» van **por premio**. `vivienda` trae `pasos`, `cita` y `gastos` si ese premio es vivienda. | CW, CM | Mostrar «Ya vas en 1 de 3» y el detalle de cada premio. |
+| ⚠ **Al escribir en un combo, `?premio=<id>` es obligatorio** en `POST /premios/{boleto_id}/entrega/aceptacion`, `…/entrega/contrapropuesta`, `PUT …/declaracion` y `POST …/recibido`. Sin él, `PREMIO_REQUERIDO` (422). Al leer es optativo: llega el premio que sigue. | CW, CM | Mandarlo siempre que `combo` no sea `null`. |
+
+### Rifadores (R7, R10, R12, R14–R17)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Uno o varios:** `PUT /rifador/rifas/{codigo}/modo-premio` `{es_combo}`. De 2 a 5 premios (parámetros). Errores `COMBO_CON_VARIOS_PREMIOS` (al volver a uno con varios) y `COMBO_LLENO`. | RW, RM | Conectar «Un solo premio» y «Un combo». |
+| **`plan_premios`** en `GET /rifador/rifas/{codigo}`: `es_combo, nombre, nombre_automatico, minimo, maximo, cuantos, suma, suma_texto, listos_texto, premios, gastos, arreglos, entrega_texto`. Cada premio trae `datos`, `fotos`, `papeles`, `papeles_texto`, `listo`, `estado` (`por_revisar`, `aprobado`, `devuelto`), `motivos`, `observacion`, `puede_editar`, `chequeo` y `plazo_dias`. En una rifa de un premio trae ese. | RW, RM | Leer de aquí la lista, los avisos y qué corregir. |
+| **Premios:** `POST …/premios`, `PUT …/premios/{id}` (con `?parcial=true` guarda lo que llegue) y `POST …/premios/{id}/evidencias` responden **el premio**. `DELETE …/premios/{id}`, `PUT …/premios/orden` y `PUT …/gastos` responden **la rifa**. | RW, RM | Actualizar la pantalla según el caso. |
+| **En un combo, lo de cada premio va en el premio:** `PUT …/premio` solo guarda `nombre` (vacío: automático), `descripcion` y `video`; con categoría, valor o fotos responde `RIFA_ES_COMBO`. Los papeles van con `/premios/{id}/evidencias`; sin premio, `PREMIO_REQUERIDO`. | RW, RM | No mandar esos campos en un combo. |
+| **Papeles por tipo:** artículo, `factura` y `serial`; vehículo, `factura` y `serial` con el `vin` de 17 caracteres; vivienda, `tradicion` (máximo 30 días), `avaluo` (máximo 12 meses, su valor manda) y `paz_y_salvo` (administración y predial). Errores `PAPEL_NO_APLICA`, `VIN_INVALIDO`, `FALTA_FECHA_PAPEL`, `FALTA_VALOR_AVALUO`, `TRADICION_A_NOMBRE_DE_OTRO`, `INMUEBLE_CON_LIMITACIONES`, `PAZ_Y_SALVO_INVALIDO`, `PREMIO_EN_DINERO`, `PREMIO_USADO`, `VALOR_PREMIO_INVALIDO`. | RW, RM | Pedir los papeles que diga `premios[].papeles`. |
+| **Gastos:** `PUT …/gastos` `{quien_paga: "rifador"\|"ganador"}`, obligatorio en un combo. Si paga el rifador, el impuesto baja lo que le queda. En `POST /simulaciones`, `quien_paga_gastos` devuelve `impuesto_premio`. | RW, RM | Mostrar `gastos.filas` y `gastos.texto`. |
+| **El mínimo se mide sobre la suma:** 30 % de lo emitido en «Verificada por Clover», 40 % con autorización. Si no alcanza, `arreglos` dice qué cambiar (`bajar_precio`, `agregar_premio`, `menos_boletos`). | RW, RM | Ofrecer los arreglos. |
+| **Faltantes nuevos** (en `faltantes`, con `premio_id`): `COMBO_MINIMO`, `COMBO_LLENO`, `FALTA_QUIEN_PAGA_GASTOS`, `COMBO_SUPERA_RESPALDO` (tope de $ 50.000.000 sin póliza), `FALTA_TRADICION`, `FALTA_AVALUO`, `FALTA_PAZ_Y_SALVO`, `AVALUO_NO_COINCIDE`, `FALTA_DATO_VIVIENDA`, `FALTA_DECLARAR_SIN_DEUDAS`, `SERIAL_REPETIDO`. | RW, RM | Llevar al premio de `premio_id`. |
+| **Corregir solo lo devuelto:** en una rifa devuelta, un premio aprobado no se edita (`PREMIO_YA_APROBADO`). | RW, RM | Usar `puede_editar`. |
+| **Entrega por premio** (R16): `GET /rifador/rifas/{codigo}/entrega?premio=` trae `combo` y `vivienda`. `?premio=` es obligatorio al proponer, aceptar, registrar el acta y subir la declaración. Un acta con el serial de otro premio responde `ACTA_DE_OTRO_PREMIO`. | RW, RM | Entrar a la entrega desde cada premio. |
+| **Vivienda:** `PUT /rifador/rifas/{codigo}/entrega/vivienda/{paso}`, con `paso` `tradicion`, `cita`, `escritura`, `registro` o `certificado` `{fecha, archivo_ref, notaria, hora, numero, a_nombre_de_quien_gano}`. En un combo, el acta de las llaves pide el certificado nuevo. Errores `TRAMITE_NO_APLICA`, `TRAMITE_NO_DISPONIBLE`, `TRAMITE_FUERA_DE_ORDEN`, `TRAMITE_INVALIDO`, `ESCRITURA_YA_FIRMADA`. | RW, RM | Conectar los pasos de la escritura. |
+| **Pago (R17):** trae `combo`. La plata de un combo sale completa cuando Clover valida la última acta, nunca por partes. | RW, RM | Mostrar `combo.texto` y `combo.ayuda`. |
+
+### Panel (A4, A6–A9, A11, A12)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Revisión por premio (A4):** `plan_premios` en la ficha. `POST /admin/rifas/{codigo}/premios/{id}/aprobacion` y `POST …/premios/devolucion` `{premios, motivos, motivo_detalle}`. Al devolver uno, los aprobados no se revisan otra vez. Errores `PREMIO_NO_CUMPLE`, `OTRO_PREMIO_NO_CUMPLE`, `RIFA_NO_EN_REVISION`, `PREMIO_YA_APROBADO`. | P | Botones por premio. |
+| **Comprobaciones por premio:** en un combo la `clave` lleva el orden (`premio_valor:2`), con `premio_id`, `premio` y `hecha`. | P | Agrupar por premio; no pedir las que ya están `hecha`. |
+| **Aceptar un papel que no cumple:** `POST …/premios/{id}/aceptacion` y otra persona en `…/aceptacion/aprobacion` o `…/aceptacion/rechazo`. Motivos `aceptar_papel_premio` y `rechazo_papel_premio`. Errores `REGLA_YA_CUMPLE`, `REGLA_NO_SE_ACEPTA`, `PAPEL_CAMBIO`. Motivos nuevos en `devolver_rifa`: `avaluo_vencido`, `tradicion_vencida`, `falta_paz_y_salvo`, `premio_con_limitaciones`. | P | Ofrecerlo si `chequeo[].aceptable`. |
+| **Entregas (A8):** la lista sigue con una fila por rifa, ahora con `combo` y sus premios. `GET /admin/entregas/{codigo}?premio=` trae `combo`, `vivienda` y las comprobaciones del acta. `?premio=` es obligatorio al validar, pedir corrección o abrir incumplimiento. El reporte de premios suma `premio` y `premio_orden`. | P | Navegar por premio. |
+| **Más plazo para una vivienda:** `POST /admin/entregas/{codigo}/prorroga`, una sola vez y con la escritura radicada (motivos `prorroga_vivienda`). Errores `PRORROGA_NO_APLICA`, `ESCRITURA_SIN_RADICAR`, `PRORROGA_YA_DADA`, `PRORROGA_TARDE`, `POLIZA_NO_CUBRE`. | P | Usar `vivienda.prorroga.se_puede` y `razon`. |
+| ⚠ **Desembolso (A7):** espera **todas** las entregas. En un combo queda pedido solo al validarse la última acta, y quien la validó no puede aprobar el pago. | P | Mostrar `actas.premios`; no esperar que alguien lo pida. |
+| **Resultado (A6):** con un premio ya entregado no se corrige: `CORRECCION_NO_PERMITIDA` (409) con `detalles.premios_entregados`. | P | Mostrar el mensaje. |
+| ⚠ **Alerta de compra masiva (A9):** ya no salta con 30 boletos. Cuenta **varias compras** de la misma persona que suman más de 100 en 10 minutos. `sop_regla_compra_masiva` es `{ventana_minutos, boletos, compras}`; la evidencia suma `compras`. | P | Editar los tres números; las reglas `sop_regla_…` exigen todos sus datos, desde 1. |
+| **Parámetros (A11):** `combo_minimo_premios` (2), `combo_maximo_premios` (5), `combo_tope_sin_poliza` (50.000.000), `vigencia_tradicion_dias` (30), `vigencia_avaluo_meses` (12), `impuesto_premio_pb` (2.000, por validar) y `prorroga_vivienda_dias` (15). | P | Nada. |
+| **Fiscalización (A12):** `es_combo`, `premios` y `entrega.premios`. | P | Mostrar cada premio. |
+
+## 24/12/2026 · Reglas y lugar (compra de hasta 100, compra mínima, cierre de ventas, plazos del premio y dónde se vende)
+
+La **forma** es aditiva: solo se suman campos, filtros y errores. **Cambian de comportamiento** los puntos con ⚠. Tres
+migraciones nuevas (`0019`, `0020`, `0021`): la base de desarrollo necesita `python -m scripts.migrar`.
+
+### Compradores (C3–C6, C17, C30, C31)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ **Hasta 100 boletos por compra** (antes 10): `max_numeros_por_compra` de `GET /rifas/{codigo}/numeros` llega en 100; `POST /rifas/{codigo}/reservas` y `GET …/numeros/azar` aceptan hasta 100. Pasado el límite, `LIMITE_NUMEROS` (422) con `detalles.maximo`. Los textos que enumeran boletos se abrevian a partir de 10 («0001, 0002… y 90 más»); las listas `numeros` y `boletos` siguen completas. | CW, CM | Leer el máximo de la API, nunca escribirlo en la app; probar la selección, el resumen y los boletos con 100. |
+| **Compra mínima optativa por rifa:** `compra_minima` (1 = sin mínimo) y `pago_minimo` (pesos) en `GET /rifas` (cada tarjeta), `GET /rifas/{codigo}`, `GET /rifas/{codigo}/numeros` y las tarjetas de Descubrir y perfiles. `compra_minima_vigente` (ficha y números) es la que se exige **ahora**: baja a 1 cuando quedan menos boletos disponibles que el mínimo. | CW, CM | Mostrar «Compra mínima» si `compra_minima > 1`; habilitar «Reservar» con `compra_minima_vigente`. |
+| **`COMPRA_MINIMA`** (422) al reservar menos de lo exigido; `detalles`: `minimo`, `elegidos`, `disponibles`, `pago_minimo`. Si alguien se lleva números y ya no se llega al mínimo, `NUMEROS_NO_DISPONIBLES` lo dice en el mensaje. | CW, CM | Mostrar el mensaje y dejar elegir más. |
+| **Dónde se vende:** `lugar` `{tipo: "pais"\|"departamento"\|"municipio", pais: "CO", codigos, lugares: [{codigo, nombre, departamento}], texto}` y `puede_comprar_aqui` (`true`, `false`, o `null` si no se sabe dónde está la persona) en las tarjetas y la ficha. `tu_lugar` `{municipio, municipio_nombre, departamento, departamento_nombre, origen}`, con `origen` `dispositivo`, `reserva`, `consulta`, `registro` o `desconocido`. Códigos DANE: 2 dígitos el departamento, 5 el municipio. | CW, CM | Mostrar `lugar.texto`; si `puede_comprar_aqui` es `false`, decirlo antes de elegir números. |
+| ⚠ **`GET /rifas` muestra por defecto solo lo que la persona puede comprar.** Filtros nuevos: `municipio`, `departamento` (el lugar donde está; si no se mandan, cuenta el municipio de su registro) y `todas=true` (incluye las demás, marcadas con `puede_comprar_aqui`). La página trae `tu_lugar` y `fuera_de_tu_lugar` (cuántas quedaron por fuera). Sin saber el lugar salen solo las de todo el país. | CW, CM | Mandar el municipio de `GET /municipios/ubicacion` si la persona dio permiso; ofrecer «Ver todas» cuando `fuera_de_tu_lugar > 0`. |
+| ⚠ **La compra se frena fuera del lugar**, al reservar y otra vez al pagar: `FUERA_DEL_LUGAR_DE_VENTA` (403; `detalles.lugar`, `detalles.tu_lugar`) y `LUGAR_DESCONOCIDO` (422, sin ubicación ni municipio de registro). Manda la `ubicacion` del dispositivo que ya se envía en `POST /rifas/{codigo}/reservas` y `POST /reservas/{id}/pagos`; si no vino, la de la reserva; si no, el municipio del registro. Las rifas de todo el país no piden lugar, pero no se venden desde fuera de Colombia. | CW, CM | Mostrar el mensaje; ante `LUGAR_DESCONOCIDO`, pedir la ubicación o completar el registro. |
+| ⚠ **Descubrir (C17) y los videos:** `GET /descubrir`, `GET /cuenta/guardados` y los videos del perfil aceptan `municipio` y `todas`, además de `departamento`. **Un video abierto por su código ahora se ve desde cualquier lugar** (antes daba 404 fuera del departamento); su `rifa.puede_comprar_aqui` dice si se puede comprar. | CW, CM | Quitar el manejo del 404 por territorio; marcar la tarjeta. |
+| ⚠ **Cierre de ventas:** el día hábil anterior al sorteo a las 23:00, hora de Colombia (antes, 3 horas antes del sorteo). `sorteo.cierre_ventas_en` y `cierre_texto` ya lo traen. Las rifas publicadas conservan la hora que tenían. | todas | Usar siempre el campo; no calcular el cierre en la app. |
+| ⚠ **Plazos del premio:** un año desde el sorteo para reclamarlo (antes 30 días) y 30 días para entregarlo desde que se reclama, **90 si es vivienda**. `plazo`, `reglas` y los textos ya cambian. | todas | Quitar «30 días para reclamar» de textos fijos. |
+| **C30/C31 asistente:** `tarjeta_rifa` suma `compra_minima` y `lugar`; el `resumen_compra` trae la fila «Solo se vende en»; la compra guiada puede responder `COMPRA_MINIMA`, `FUERA_DEL_LUGAR_DE_VENTA` y `LUGAR_DESCONOCIDO`. | CW, CM | Nada nuevo si ya se muestra el mensaje del error. |
+
+### Rifadores (R8, R9, R12)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Compra mínima:** `compra_minima` en `PUT /rifador/rifas/{codigo}/numeros` y en `POST /simulaciones`. Vuelve en `numeros.compra_minima` y `numeros.compra_minima_detalle` (en el simulador, `compra_minima`): `{cantidad, maximo, pago_minimo, texto, cumple, mensaje, tope_pesos, tope_boletos}`. Tope: que no obligue a pagar más de $ 100.000 ni a llevar más de 100 boletos. Error y faltante `COMPRA_MINIMA_INVALIDA` (422). Se edita en borrador o devuelta. | RW, RM | Poner el control con `maximo`; si `maximo` es 1, explicar que con ese precio no se puede. |
+| **Dónde se vende:** `lugar` `{tipo, codigos, pais?}` en `PUT /rifador/rifas/{codigo}/sorteo`; vuelve en `sorteo.lugar`. Por defecto, todo el país. Error `LUGAR_INVALIDO` (422; `detalles.campo`, y `detalles.no_existen` con los códigos malos). Desde que se publica no cambia. | RW, RM | Elegir con `GET /municipios` y `GET /municipios/departamentos`. |
+| ⚠ **Fechas de sorteo:** `cierre_ventas_en` de `GET /loterias/{codigo}/fechas` sigue la regla nueva. Un borrador se recalcula al enviarlo. | RW, RM | Mostrar el campo. |
+| **Categoría «Vivienda»** en la lista de premios (en estado `por_validar`): da 90 días de entrega. | RW, RM, P | Leer la lista de la API. |
+
+### Panel (A4, A8, A11, A19)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| ⚠ **Territorio de la rifa:** `GET\|PUT /admin/rifas/{codigo}/territorio` usa el mismo `lugar` de la rifa. Suma `alcance: "municipal"` con `municipios`, y devuelve `lugar` y `editable`. **Publicada la rifa, no cambia:** `LUGAR_CONGELADO` (409). | P | Desactivar la edición si `editable` es `false`. |
+| **A8:** el resumen de entregas suma `plazo_vivienda_dias`. | P | Mostrarlo. |
+| ⚠ **Parámetros (A11):** nuevos `cierre_ventas_regla` (`dia_habil_anterior`), `cierre_ventas_hora` (`23:00`), `plazo_entrega_vivienda_dias` (90), `plazo_reclamo_premio_meses` (12), `compra_minima_tope_pesos` (100.000) y `compra_minima_tope_boletos` (100). Cambian `max_numeros_por_compra` (100) y `plazo_reclamo_premio_dias` (365). **Se quita `cierre_ventas_horas_antes`.** | P | No depender de la clave quitada. |
+
 ## 01/12/2026 · Módulo «asistente» integrado (C30, C31, R23, R27, R28, A16 y la señal de riesgo de A4 y A13)
 
 Todo es **aditivo en la forma**: 31 operaciones nuevas en 28 rutas, ninguna ruta existente cambia de forma. El

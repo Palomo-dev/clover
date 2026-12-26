@@ -53,7 +53,7 @@ export const RECORRIDO_F4: { codigo: string; nombre: string; ruta: string }[] = 
 
   { codigo: "R3.3", nombre: "Autorización biométrica · sin marcar", ruta: "/alta/verificacion/biometria" },
   { codigo: "R3.3", nombre: "Autorización biométrica · marcada", ruta: "/alta/verificacion/biometria?variante=marcada" },
-  { codigo: "R3.3", nombre: "Autorización biométrica · videollamada", ruta: "/alta/verificacion/biometria?variante=hoja" },
+  { codigo: "R3.3", nombre: "Autorización biométrica · videollamada", ruta: "/alta/verificacion/videollamada?desde=selfie" },
 
   { codigo: "R3.4", nombre: "Selfie · antes", ruta: "/alta/verificacion/selfie" },
   { codigo: "R3.4", nombre: "Selfie · capturando (paso 2)", ruta: "/alta/verificacion/selfie?variante=capturando&paso=2" },

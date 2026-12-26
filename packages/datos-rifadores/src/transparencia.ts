@@ -21,6 +21,8 @@ export interface SorteoAleatorio {
   horaHasta?: string;
   /** Redes donde Clover transmite, además de la app y la web (propuesta: YouTube y Facebook). */
   redes?: string[];
+  /** Hora que propone Clover («20:00»). */
+  horaOmision?: string;
   /** Costo por sorteo. **Sin definir** hasta que se decida quién lo paga: la fila queda oculta. */
   costo?: Pesos;
 }

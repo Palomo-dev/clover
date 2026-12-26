@@ -1,0 +1,149 @@
+"""Análisis de videos, fotos y documentos detrás de una sola interfaz (revisión automática y Descubrir).
+
+    analisis().video(SolicitudVideo(...))          # qué se ve, qué se dice y qué premio aparece en cada segundo
+    analisis().documento(SolicitudDocumento(...))  # si el papel se lee y parece auténtico
+    analisis().foto(referencia)                    # si se puede publicar y qué texto trae
+
+Hoy solo existe el simulado: determinista, dentro del proceso y sin salir a internet. En producción no hay proveedor
+contratado y toda llamada lanza `AnalisisNoDisponible`: quien consume deja el caso en manos de una persona.
+
+Las seguridades van en puntos básicos (8500 = 85 %). Lo que entra (referencias, nombres, texto) y lo que sale nunca se
+escribe en registros, eventos ni bitácora: solo se guardan los resultados que explica `revision_automatica`.
+"""
+
+from dataclasses import dataclass, field, replace
+from typing import Any, Protocol
+
+from app.core.config import obtener_settings
+
+
+class AnalisisNoDisponible(Exception):
+    """El proveedor no respondió o no está conectado."""
+
+
+@dataclass(frozen=True)
+class PremioEsperado:
+    id: str
+    nombre: str
+    categoria: str | None
+
+
+@dataclass(frozen=True)
+class SolicitudVideo:
+    codigo: str
+    archivo_ref: str
+    texto: str
+    duracion_segundos: int
+    premios: tuple[PremioEsperado, ...]
+
+
+@dataclass(frozen=True)
+class PremioVisto:
+    premio_id: str
+    desde: int
+    hasta: int
+    seguridad_pb: int
+
+
+@dataclass(frozen=True)
+class AnalisisVideo:
+    premios: tuple[PremioVisto, ...]
+    voz_pb: int  # qué tanto se entiende lo que dice
+    sin_promesas_pb: int
+    solo_adultos_pb: int
+    sin_violencia_pb: int  # ni violencia, ni sexo, ni odio
+    transcripcion: str = ""
+    texto_en_pantalla: str = ""
+
+
+@dataclass(frozen=True)
+class SolicitudDocumento:
+    referencia: str
+    tipo: str
+    datos: dict[str, Any] = field(default_factory=dict, repr=False)
+
+
+@dataclass(frozen=True)
+class AnalisisDocumento:
+    legible_pb: int
+    autentico_pb: int
+
+
+@dataclass(frozen=True)
+class AnalisisFoto:
+    solo_adultos_pb: int
+    sin_violencia_pb: int  # ni violencia, ni sexo, ni odio
+    texto_en_pantalla: str = ""
+
+
+class ProveedorAnalisis(Protocol):
+    nombre: str
+
+    def video(self, solicitud: SolicitudVideo) -> AnalisisVideo: ...
+
+    def documento(self, solicitud: SolicitudDocumento) -> AnalisisDocumento: ...
+
+    def foto(self, archivo_ref: str) -> AnalisisFoto: ...
+
+
+class AnalisisSimulado:
+    """Todo se ve bien y cada premio sale en su parte del video, en el orden de la rifa.
+
+    `fijar(clave, …)` cambia la respuesta de un video (por su código) o de un documento (por su referencia); `caido`
+    hace que no responda. Así ensayo y pruebas recorren los tres colores sin adivinar."""
+
+    nombre = "simulado"
+
+    def __init__(self) -> None:
+        self.caido = False
+        self._fijos: dict[str, dict[str, Any]] = {}
+
+    def fijar(self, clave: str, **cambios: Any) -> None:
+        self._fijos[clave] = {**self._fijos.get(clave, {}), **cambios}
+
+    def reiniciar(self) -> None:
+        self.caido = False
+        self._fijos.clear()
+
+    def _exigir(self) -> None:
+        if self.caido:
+            raise AnalisisNoDisponible("simulado: caído")
+
+    def video(self, solicitud: SolicitudVideo) -> AnalisisVideo:
+        self._exigir()
+        n = max(len(solicitud.premios), 1)
+        parte = solicitud.duracion_segundos / n
+        vistos = tuple(
+            PremioVisto(p.id, round(i * parte), round((i + 1) * parte), 9600) for i, p in enumerate(solicitud.premios)
+        )
+        base = AnalisisVideo(vistos, 9400, 9900, 9900, 9990, transcripcion=solicitud.texto)
+        return replace(base, **self._fijos.get(solicitud.codigo, {}))
+
+    def documento(self, solicitud: SolicitudDocumento) -> AnalisisDocumento:
+        self._exigir()
+        return replace(AnalisisDocumento(9500, 9400), **self._fijos.get(solicitud.referencia, {}))
+
+    def foto(self, archivo_ref: str) -> AnalisisFoto:
+        self._exigir()
+        return replace(AnalisisFoto(9900, 9990), **self._fijos.get(archivo_ref, {}))
+
+
+class AnalisisNoConfigurado:
+    nombre = "no_configurado"
+
+    def video(self, solicitud: SolicitudVideo) -> AnalisisVideo:
+        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+
+    def documento(self, solicitud: SolicitudDocumento) -> AnalisisDocumento:
+        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+
+    def foto(self, archivo_ref: str) -> AnalisisFoto:
+        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+
+
+SIMULADO = AnalisisSimulado()
+_NO_CONFIGURADO = AnalisisNoConfigurado()
+
+
+def analisis() -> ProveedorAnalisis:
+    return _NO_CONFIGURADO if obtener_settings().es_produccion else SIMULADO

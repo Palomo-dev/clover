@@ -1,0 +1,82 @@
+/* Conversación y perfil. Los valores salen de @clover/tokens. Sin cajas, sin líneas y sin contornos negros. */
+
+/* Chat --------------------------------------------------------------------- */
+/* --cl-burbuja-ajena: blanca sobre la página (por defecto). Si el chat va sobre blanco, ponle var(--cl-superficie-hundida). */
+.cl-chat{display:flex;flex-direction:column;gap:var(--cl-espacio-2)}
+.cl-chat__dia{align-self:center;padding:var(--cl-espacio-2) 0;color:var(--cl-texto-terciario);font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-burbuja{max-width:78%;padding:12px 16px 10px;border-radius:20px;font-size:.9375rem;line-height:1.4;font-weight:500;overflow-wrap:anywhere}
+.cl-burbuja__hora{display:block;margin-top:2px;text-align:right;opacity:.76;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500}
+.cl-burbuja__autor{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-burbuja__autor .cl-icono{width:16px;height:16px}
+/* La esquina recta queda del lado de quien habla */
+.cl-burbuja--propia .cl-burbuja__hora{opacity:1}
+.cl-burbuja--propia{align-self:flex-end;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);border-bottom-right-radius:0}
+.cl-burbuja--ajena,.cl-burbuja--asistente,.cl-burbuja--automatica{align-self:flex-start;border-bottom-left-radius:0;background:var(--cl-burbuja-ajena,var(--cl-lienzo));color:var(--cl-texto)}
+/* Asistente: cabecera Menta con su nombre y la marca de inteligencia artificial */
+.cl-burbuja--asistente{max-width:88%;overflow:hidden}
+.cl-burbuja--asistente .cl-burbuja__autor{margin:-12px -16px 10px;padding:8px 16px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cl-burbuja--asistente .cl-burbuja__autor small{margin-left:auto;font-size:inherit;font-weight:700}
+.cl-burbuja--asistente .cl-burbuja__autor abbr{text-decoration:none}
+/* Automática: borde sutil discontinuo y su rótulo */
+.cl-burbuja--automatica{background:var(--cl-energia);color:#000}
+.cl-burbuja--automatica .cl-burbuja__autor{color:var(--cl-sobre-energia)}
+/* Tarjeta de rifa dentro de una respuesta del asistente */
+.cl-burbuja .cl-rifa{margin-top:var(--cl-espacio-2)}
+.cl-burbuja .cl-rifa:not(.cl-rifa--vertical,.cl-rifa--destacada){grid-template-columns:80px minmax(0,1fr)}
+.cl-burbuja .cl-rifa:not(.cl-rifa--vertical,.cl-rifa--destacada) .cl-rifa__cuerpo{padding:var(--cl-espacio-3)}
+
+.cl-chat__bloqueo{align-self:stretch;display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) var(--cl-espacio-4);border-radius:var(--cl-esquina-chica);
+  background:var(--cl-superficie-hundida);color:var(--cl-texto);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line)}
+.cl-chat__bloqueo .cl-icono{width:20px;height:20px;color:var(--cl-texto-secundario)}
+.cl-chat__bloqueo b{font-weight:600}
+
+.cl-chat__contexto{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-2) var(--cl-margen-movil);background:var(--cl-superficie-hundida);color:inherit;text-decoration:none}
+.cl-chat__contexto:focus-visible{outline-offset:-2px}
+.cl-chat__contexto .cl-foto{width:48px;height:48px}
+.cl-chat__contexto-texto{display:block;min-width:0}
+.cl-chat__contexto-texto > *{display:block}
+.cl-chat__contexto-texto > .cl-cuerpo-fuerte{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Teléfono o enlace de pago bloqueado dentro de un mensaje */
+.cl-dato-oculto{display:inline-block;padding:0 8px;border-radius:var(--cl-radio-pildora);background:var(--cl-superficie-hundida);color:var(--cl-texto-terciario);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:600}
+.cl-burbuja--propia .cl-dato-oculto{background:rgba(0,0,0,.14)}
+
+.cl-sugerencias{display:flex;gap:var(--cl-espacio-2);overflow-x:auto;scrollbar-width:none;padding:var(--cl-espacio-2) var(--cl-margen-movil)}
+
+/* Redactar: una sola píldora blanca que flota, con enviar en Trébol */
+.cl-redactar{flex:none;display:flex;align-items:center;gap:var(--cl-espacio-1);margin:var(--cl-espacio-2) var(--cl-espacio-3) calc(var(--cl-espacio-2) + max(12px,env(safe-area-inset-bottom,0px)));padding:5px;border-radius:var(--cl-radio-pildora);background:var(--cl-lienzo);box-shadow:var(--cl-elevacion-flotante)}
+.cl-redactar .cl-entrada,.cl-redactar .cl-entrada:focus-within{flex:1;min-width:0;padding-inline:var(--cl-espacio-3);border-color:transparent;background:transparent;box-shadow:none;outline:0}
+.cl-redactar:has(input:focus-visible){box-shadow:0 0 0 2px var(--cl-foco)}
+
+/* Perfil -------------------------------------------------------------------- */
+/* Avatar: círculo Menta para las personas; Esquina Ganadora en Pino para los rifadores */
+.cl-avatar{flex:none;display:grid;place-items:center;width:40px;height:40px;overflow:hidden;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia);
+  font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1;font-weight:800}
+.cl-avatar--rifador{border-radius:var(--cl-esquina-celda);background:var(--cl-autoridad);color:var(--cl-energia)}
+.cl-avatar--s{width:32px;height:32px;font-size:.6875rem}
+.cl-avatar--s.cl-avatar--rifador{border-radius:10px 0 10px 10px}
+.cl-avatar--l{width:72px;height:72px;font-size:1.5rem}
+.cl-avatar--l.cl-avatar--rifador{border-radius:var(--cl-esquina-tarjeta)}
+.cl-avatar__imagen{width:100%;height:100%;object-fit:cover}
+.cl-bloque--menta .cl-avatar:not(.cl-avatar--rifador){background:var(--cl-superficie-elevada)}
+/* Sobre negro o Pino, el Pino no resalta */
+.cl-negativo .cl-avatar--rifador,.cl-bloque--negro .cl-avatar--rifador,.cl-bloque--pino .cl-avatar--rifador,.cl-video .cl-avatar--rifador{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+
+/* Sin caja: las cifras y el aire ordenan */
+.cl-perfil{display:flex;flex-direction:column;gap:var(--cl-espacio-5)}
+.cl-perfil__cabeza{display:flex;align-items:center;gap:var(--cl-espacio-4)}
+.cl-perfil__texto{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:var(--cl-espacio-1)}
+.cl-perfil__nombre{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-h2-size);line-height:var(--cl-tipografia-escala-h2-line);letter-spacing:var(--cl-tipografia-escala-h2-tracking);font-weight:700;overflow-wrap:anywhere}
+.cl-perfil__alias{font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);color:var(--cl-texto-terciario)}
+.cl-perfil__detalle{color:var(--cl-texto-terciario)}
+.cl-perfil__cifras{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-4) var(--cl-espacio-6)}
+.cl-perfil__cifras div{display:flex;flex-direction:column;gap:2px}
+.cl-perfil__cifras b{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-precio-size);line-height:var(--cl-tipografia-escala-precio-line);letter-spacing:var(--cl-tipografia-escala-precio-tracking);font-weight:800}
+.cl-perfil__cifras span{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-terciario)}
+.cl-perfil > .cl-grupo-botones > .cl-btn{flex:1}
+.cl-perfil--fila{flex-direction:row;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) 0}
+.cl-perfil--fila .cl-perfil__texto{gap:0}
+.cl-perfil--fila .cl-cuerpo-fuerte{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Cabecera del chat: aire entre el avatar y el nombre */
+.cl-cabecera .cl-avatar + .cl-cabecera__titulo{margin-left:var(--cl-espacio-2)}

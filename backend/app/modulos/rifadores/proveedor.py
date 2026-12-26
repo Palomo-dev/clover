@@ -35,13 +35,19 @@ class RespuestaProveedor:
     resultado: ResultadoProveedor
     referencia: str  # referencia opaca de la consulta en el proveedor (columna sensible)
     motivo_codigo: str | None = None  # solo si es rechazada
-    datos: dict[str, Any] = field(default_factory=dict)
+    datos: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 class ProveedorIdentidad(Protocol):
     nombre: str
 
     def verificar(self, solicitud: SolicitudVerificacion) -> RespuestaProveedor: ...
+
+
+# Seguridad de cada comprobación, en puntos básicos. Se usa para decidir en el momento y no se guarda en el perfil.
+# Otras claves que puede devolver un proveedor: fecha_nacimiento (AAAA-MM-DD) y rostro_repetido (sí o no).
+_CLARO = {"rostro_pb": 9600, "vida_pb": 9700, "documento_pb": 9500, "fecha_nacimiento": "1985-06-15"}
+_DUDOSO = {"rostro_pb": 7200, "vida_pb": 8800, "documento_pb": 8900}
 
 
 class ProveedorIdentidadSimulado:
@@ -57,12 +63,14 @@ class ProveedorIdentidadSimulado:
         referencia = f"IDV-SIM-{codigo_alfanumerico(12)}"
         if not solicitud.biometria_autorizada:
             return RespuestaProveedor(
-                ResultadoProveedor.REVISION_MANUAL, referencia, datos={"modalidad": "videollamada"}
+                ResultadoProveedor.REVISION_MANUAL,
+                referencia,
+                datos={"modalidad": "videollamada", "documento_pb": 9500},
             )
         escenario = ResultadoProveedor(solicitud.escenario or ResultadoProveedor.APROBADA)
         if escenario == ResultadoProveedor.RECHAZADA:
-            return RespuestaProveedor(escenario, referencia, motivo_codigo=solicitud.motivo_codigo)
-        return RespuestaProveedor(escenario, referencia)
+            return RespuestaProveedor(escenario, referencia, solicitud.motivo_codigo, _DUDOSO)
+        return RespuestaProveedor(escenario, referencia, datos=_CLARO if escenario == "aprobada" else _DUDOSO)
 
 
 class ProveedorIdentidadNoConfigurado:

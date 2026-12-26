@@ -1,511 +1,408 @@
 'use client';
 
 /**
- * R6 · Inicio (diseno/rweb/src/R6-1440*.html y R6-390.html).
- * Lee `obtenerInicio`, `listarRifas`, `listarPreguntas`, `listarVideos`, `obtenerRifador`, `obtenerReglas`
- * y `obtenerVentas` de cada rifa en venta. `?estado=nuevo|sin-cupo` pinta esas variantes; el cupo sale
- * siempre de `calcularCupo`.
+ * R6 · Inicio: cuánto vendiste hoy, el siguiente paso, las rifas activas, los pendientes y el cupo del mes.
+ * Los datos y el orden de lo que hay por hacer están en `inicio-datos.ts`.
+ *
+ * Para verla: `?estado=` nuevo · sin-cupo · sin-ventas · varias · verificar · verificacion-en-revision ·
+ * verificacion-rechazada · sin-red · error (fallaron las ventas) · error-total · cargando.
  */
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import {
-  calcularCupo,
-  diasEntre,
-  formatearCantidad,
-  formatearFecha,
-  formatearPesos,
-  loteria,
-  mesEnPalabras,
-  type Cupo,
-  type Rifa,
-} from '@clover/datos-rifadores';
+import type { CSSProperties, ReactNode } from 'react';
+import { diasEntre, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
+import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, FotoPremio, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { AvisoSinRed, Cargando, dibujoCategoria, Esqueleto, EstadoErrorCarga, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { fechaConDia } from './comun';
+import { leerInicio, type Paso, type RifaEnVenta, type Tarea, type VistaInicio } from './inicio-datos';
 import { rutaDeRifa } from './rutas';
 
-/** «Rifador nuevo»: el alta de Motos del Valle fue el lunes 03/03/2025 (rifa/f4.md §0.4). */
-const HOY_ALTA = '2025-03-03';
-/** Segunda rifa de noviembre de la variante sin cupo (rifa/f4.md §R6, supuesto). */
-const RIFA_EN_REVISION = { titulo: 'Moto Honda XR190L 2027', enviada: '2026-11-27' };
+export { nombreCorto } from './inicio-datos';
 
-const ESTADOS_EN_CURSO = new Set(['En revisión', 'Con observaciones', 'Radicada', 'Autorizada']);
+const boletos = (n: number) => `${formatearCantidad(n)} ${n === 1 ? 'boleto' : 'boletos'}`;
 
-interface Tarea {
-  icono: string;
-  texto: ReactNode;
-  nota?: string;
-  ruta: string;
-}
-
-interface Tarjeta {
-  rifa: Rifa;
-  hoy: { boletos: number; recaudo: number };
-}
-
-interface Compacta {
-  titulo: string;
-  estado: string;
-  enviada: string;
-  ruta: string;
-}
-
-interface Vista {
-  hoy: string;
-  nombre: string;
-  ventasHoy: { boletos: number; recaudo: number } | null;
-  enVenta: Tarjeta[];
-  enCurso: Compacta[];
-  cupo: Cupo;
-  mes: string;
-  tareas: Tarea[];
-  reglas: boolean;
-}
-
-const N = ({ children }: { children: ReactNode }) => <span className="w4-n">{children}</span>;
-
-/** «Motos del Valle S.A.S.» → «Motos del Valle». */
-export function nombreCorto(nombre: string): string {
-  return nombre.replace(/\s+S\.?\s?A\.?\s?S\.?$/i, '').trim();
-}
-
-function useInicio(variante: string) {
-  return useDatos(
-    async (r): Promise<Vista> => {
-      const [inicio, rifas, preguntas, videos, rifador, reglas] = await Promise.all([
-        r.obtenerInicio(),
-        r.listarRifas(),
-        r.listarPreguntas(),
-        r.listarVideos(),
-        r.obtenerRifador(),
-        r.obtenerReglas(),
-      ]);
-      const nombre = nombreCorto(rifador.nombre);
-      if (variante === 'nuevo') {
-        return {
-          hoy: HOY_ALTA,
-          nombre,
-          ventasHoy: null,
-          enVenta: [],
-          enCurso: [],
-          cupo: calcularCupo([], HOY_ALTA, reglas.rifasPorMes),
-          mes: mesEnPalabras(HOY_ALTA),
-          tareas: [
-            { icono: 'perfil', texto: 'Completa tu perfil público', ruta: '/perfil' },
-            { icono: 'banco', texto: 'Registra tu cuenta bancaria', ruta: '/cuenta/banco' },
-          ],
-          reglas: true,
-        };
-      }
-      const enVenta = await Promise.all(
-        inicio.rifasActivas.map(async (rifa) => {
-          const v = await r.obtenerVentas(rifa.id).catch(() => null);
-          return { rifa, hoy: v?.hoy ?? { boletos: 0, recaudo: 0 } };
-        }),
-      );
-      const enCurso: Compacta[] = rifas
-        .filter((x) => ESTADOS_EN_CURSO.has(x.estado))
-        .map((x) => ({ titulo: x.titulo, estado: x.estado, enviada: x.enviada ?? x.creada, ruta: rutaDeRifa(x) }));
-      const enviadas = rifas.map((x) => x.enviada).filter((f): f is string => !!f);
-      if (variante === 'sin-cupo') {
-        enviadas.push(RIFA_EN_REVISION.enviada);
-        enCurso.push({ titulo: RIFA_EN_REVISION.titulo, estado: 'En revisión', enviada: RIFA_EN_REVISION.enviada, ruta: '/rifas' });
-      }
-      // Con la API los contadores llegan en `null` mientras no existan esos módulos: no hay tarea que mostrar.
-      const sinResponder = inicio.preguntasSinResponder !== undefined ? (inicio.preguntasSinResponder ?? 0) : preguntas.filter((p) => !p.respuesta).length;
-      const enRevision = videos.filter((v) => v.estado === 'En revisión');
-      const tareas: Tarea[] = [];
-      if (sinResponder > 0)
-        tareas.push({
-          icono: 'preguntar',
-          texto: (
-            <>
-              Responde <N>{sinResponder}</N> preguntas sobre la moto
-            </>
-          ),
-          ruta: '/preguntas',
-        });
-      if ((inicio.mensajesSinLeer ?? 0) > 0)
-        tareas.push({
-          icono: 'mensajes',
-          texto: (
-            <>
-              Tienes <N>{inicio.mensajesSinLeer}</N> mensajes sin leer
-            </>
-          ),
-          ruta: '/mensajes',
-        });
-      for (const v of enRevision.slice(0, 1)) tareas.push({ icono: 'video', texto: `Tu video «${v.titulo}» está en revisión`, nota: `Enviado ${formatearFecha(v.enviado)}`, ruta: '/videos' });
-      if (!rifador.cuentaBancaria) tareas.push({ icono: 'banco', texto: 'Registra tu cuenta bancaria', ruta: '/cuenta/banco' });
-      return {
-        hoy: inicio.hoy,
-        nombre,
-        ventasHoy: inicio.ventasHoy,
-        enVenta,
-        enCurso,
-        cupo: calcularCupo(enviadas, inicio.hoy, reglas.rifasPorMes),
-        mes: inicio.cupo.mes,
-        tareas,
-        reglas: false,
-      };
-    },
-    [variante],
-  );
-}
-
-function Segmentos({ cupo }: { cupo: Cupo }) {
+function Seccion({ titulo, accion, className, children }: { titulo: string; accion?: ReactNode; className?: string; children: ReactNode }) {
+  const { t } = useIdioma();
   return (
-    <div className="w4-segmentos" role="img" aria-label={`${cupo.usadas} de ${cupo.maximo} rifas usadas`}>
-      {Array.from({ length: cupo.maximo }, (_, i) => (
-        <i key={i} className={i < cupo.usadas ? undefined : 'is-libre'} />
-      ))}
-      <span className="cl-dato" style={{ fontSize: 12, lineHeight: '17px' }}>
-        {cupo.usadas} de {cupo.maximo}
-      </span>
-    </div>
-  );
-}
-
-function TextoCupo({ cupo, mes }: { cupo: Cupo; mes: string }) {
-  if (cupo.restantes === 0) {
-    return (
-      <p className="cl-cuerpo-fuerte">
-        Ya creaste <N>{cupo.usadas}</N> rifas en {mes}. Podrás crear otra desde el <N>{cupo.proximaFecha ? formatearFecha(cupo.proximaFecha) : ''}</N>.
-      </p>
-    );
-  }
-  return (
-    <p className="cl-cuerpo-fuerte">
-      {cupo.restantes === 1 ? 'Te queda' : 'Te quedan'} <N>{cupo.restantes}</N> {cupo.restantes === 1 ? 'rifa' : 'rifas'} en {mes}
-    </p>
-  );
-}
-
-function TarjetaCupo({ cupo, mes, movil }: { cupo: Cupo; mes: string; movil?: boolean }) {
-  const sin = cupo.restantes === 0;
-  return (
-    <section className={movil ? 'w4-cupo-m' : 'w4-cupo'} aria-label="Cupo del mes">
-      <Segmentos cupo={cupo} />
-      <TextoCupo cupo={cupo} mes={mes} />
-      {sin ? null : <p className="w4-pie cl-texto-2">Cuentan por el mes en que envías la rifa a revisión.</p>}
-      <Link className={`cl-btn${movil && !sin ? '' : ' cl-btn--secundario'}`} href="/crear/premio">
-        {sin ? 'Preparar un borrador' : 'Crear rifa'}
-      </Link>
+    <section aria-label={t(titulo)} className={className}>
+      <div className="rw-ini-cabeza">
+        <h2>{t(titulo)}</h2>
+        {accion}
+      </div>
+      {children}
     </section>
   );
 }
 
-function datosRifa(rifa: Rifa, hoy: string) {
-  const pct = Math.round((rifa.vendidos * 100) / rifa.boletos);
-  return {
-    pct,
-    sorteo: `Sorteo ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`,
-    loteria: loteria(rifa.loteria).nombre,
-    faltan: diasEntre(hoy, rifa.fechaSorteo),
-    avance: `${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} boletos · ${pct} %`,
-    recaudo: formatearPesos(rifa.vendidos * rifa.precio),
-    disponibles: formatearCantidad(rifa.boletos - rifa.vendidos - rifa.reservados),
-  };
+function Tareas({ titulo, tareas }: { titulo?: string; tareas: Tarea[] }) {
+  const lista = (
+    <Lista sinLineaFinal className="rw-ini-lista">
+      {tareas.map((t) => (
+        <ElementoLista key={t.titulo + (t.detalle ?? '')} icono={t.icono} titulo={t.titulo} {...(t.detalle ? { detalle: t.detalle } : {})} href={t.ruta} comoEnlace={Link} />
+      ))}
+    </Lista>
+  );
+  return titulo ? (
+    <Seccion titulo={titulo}>{lista}</Seccion>
+  ) : (
+    <section aria-label="Mientras tanto">{lista}</section>
+  );
 }
 
-function Progreso({ pct }: { pct: number }) {
+function VentasHoy({ d }: { d: VistaInicio & { ventasHoy: { boletos: number; recaudo: number } } }) {
+  const v = d.ventasHoy;
+  const mayor = Math.max(1, ...d.dias.map((x) => x.boletos));
+  const conDias = d.dias.length > 1;
+  const { t } = useIdioma();
   return (
-    <div className="cl-progreso">
-      <div className="cl-progreso__barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Boletos vendidos">
-        <span style={{ ['--valor' as string]: `${pct}%` }} />
+    <Bloque tono="pino" className="rw-hoy" aria-label="Ventas de hoy">
+      <div className="rw-hoy__cifra">
+        <p className="rw-hoy__rotulo">
+          {t('Hoy vendiste')} <span>
+            <i aria-hidden>· </i>
+            <span className="cl-solo-lector">Datos de las </span>
+            {t(d.hora)}
+          </span>
+        </p>
+        <p className="rw-hoy__valor">{t(formatearPesos(v.recaudo))}</p>
+        <p className="rw-hoy__apoyo">{v.boletos === 0 ? t('Hoy aún no hay ventas') : <><span>{t(boletos(v.boletos))}</span> {t('en todas tus rifas en venta')}</>}</p>
       </div>
+      {conDias && (
+        <div className="rw-hoy__dias" role="img" aria-label={`Boletos vendidos por día: ${d.dias.map((x) => `${x.dia} ${x.boletos}`).join(', ')}`}>
+          {d.dias.map((x) => (
+            <span key={x.dia} className={x.dia === 'Hoy' ? 'is-hoy' : undefined}>
+              <b>{formatearCantidad(x.boletos)}</b>
+              <i style={{ '--alto': x.boletos / mayor } as CSSProperties} />
+              <small>{t(x.dia)}</small>
+            </span>
+          ))}
+        </div>
+      )}
+    </Bloque>
+  );
+}
+
+function SiguientePaso({ paso }: { paso: Paso }) {
+  const { t } = useIdioma();
+  return (
+    <section className="rw-paso" aria-label={t('Tu siguiente paso')}>
+      <p className="rw-paso__rotulo">{t('Tu siguiente paso')}</p>
+      <div className="rw-paso__que">
+        <span className="rw-paso__icono">
+          <Icono nombre={paso.icono} tamano={24} />
+        </span>
+        <div>
+          <h2>{t(paso.titulo)}</h2>
+          {paso.detalle && <p>{t(paso.detalle)}</p>}
+        </div>
+      </div>
+      <Boton bloque variante={paso.avanza ? 'compra' : 'principal'} href={paso.ruta} comoEnlace={Link}>
+        {paso.boton}
+      </Boton>
+    </section>
+  );
+}
+
+function TarjetaCupo({ titulo, texto, boton, ruta }: { titulo: string; texto: string; boton: string; ruta: string }) {
+  return (
+    <div className="rw-cupo">
+      <div>
+        <h3><TextoApp>{titulo}</TextoApp></h3>
+        <p><TextoApp>{texto}</TextoApp></p>
+      </div>
+      <Boton variante="secundario" href={ruta} comoEnlace={Link}>
+        {boton}
+      </Boton>
     </div>
   );
 }
 
-function RifaGrande({ rifa, hoy, alto }: { rifa: Rifa; hoy: string; alto: number }) {
-  const d = datosRifa(rifa, hoy);
-  return (
-    <Link className="w4-rifa-g" href={rutaDeRifa(rifa)}>
-      <div className="cl-foto w4-rifa-g__foto" style={{ height: alto }}>
-        <Icono nombre="premio" tamano={48} />
-        <span className="cl-foto__nota">Foto del premio</span>
-      </div>
-      <div className="w4-rifa-g__cuerpo">
-        <div className="w4-rifa-g__cabeza">
-          <div className="w4-pila-6">
-            <span className="cl-etiqueta cl-etiqueta--activa" style={{ alignSelf: 'flex-start' }}>
-              {rifa.estado}
-            </span>
-            <h3 className="w4-rifa-h__nombre">{rifa.titulo}</h3>
-            <p className="cl-dato cl-texto-2">{d.sorteo}</p>
-            <p className="w4-pie cl-texto-2">
-              {d.loteria} · Faltan <N>{d.faltan}</N> días
-            </p>
-          </div>
-          {rifa.autorizacion ? <span className="cl-dato cl-texto-2 w4-res">{rifa.autorizacion}</span> : null}
-        </div>
-        <div className="w4-pila-8">
-          <Progreso pct={d.pct} />
-          <p className="cl-dato">{d.avance}</p>
-        </div>
-        <hr className="w4-sep" />
-        <div className="w4-rifa-g__datos">
-          <div>
-            <p className="w4-pie cl-texto-2">Recaudo</p>
-            <p className="w4-dato20">{d.recaudo}</p>
-          </div>
-          <div>
-            <p className="w4-pie cl-texto-2">Disponibles</p>
-            <p className="w4-dato20">{d.disponibles}</p>
-          </div>
-        </div>
-      </div>
-    </Link>
-  );
+function textosCupo(cupo: Cupo, mes: string): { titulo: string; texto: string } {
+  if (cupo.restantes === 0) {
+    return {
+      titulo: `Ya creaste ${cupo.usadas} ${cupo.usadas === 1 ? 'rifa' : 'rifas'} en ${mes}`,
+      texto: cupo.proximaFecha ? `Podrás crear otra desde el ${formatearFecha(cupo.proximaFecha)}.` : 'Podrás crear otra el mes que viene.',
+    };
+  }
+  const n = cupo.restantes;
+  return {
+    titulo: cupo.usadas === 0 ? `Tienes ${n} ${n === 1 ? 'rifa' : 'rifas'} en ${mes}` : n === 1 ? `Te queda 1 rifa en ${mes}` : `Te quedan ${n} rifas en ${mes}`,
+    texto: 'Cuentan por el mes en que las envías a revisión.',
+  };
 }
 
-function RifaMovil({ rifa, hoy }: { rifa: Rifa; hoy: string }) {
-  const d = datosRifa(rifa, hoy);
+const comoSortea = (rifa: Rifa) => (rifa.tipoSorteo === 'aleatorio' ? 'Número al azar en vivo' : loteria(rifa.loteria).nombre);
+
+/** «Faltan 46 días · 23:00». */
+function faltan(rifa: Rifa, hoy: string): string {
+  const n = diasEntre(hoy, rifa.fechaSorteo);
+  return n > 1 ? `Faltan ${n} días` : n === 1 ? 'Falta 1 día' : 'Se sortea hoy';
+}
+
+function TarjetaViva({ dato, hoy, varias }: { dato: RifaEnVenta; hoy: string; varias: boolean }) {
+  const { rifa } = dato;
+  const { t } = useIdioma();
+  const pct = Math.round((rifa.vendidos * 100) / rifa.boletos);
   return (
-    <Link className="w4-rifa-v" href={rutaDeRifa(rifa)}>
-      <div className="cl-foto">
-        <Icono nombre="premio" tamano={32} />
-      </div>
-      <div className="w4-rifa-v__cuerpo">
-        <span className="cl-etiqueta cl-etiqueta--activa" style={{ alignSelf: 'flex-start' }}>
-          {rifa.estado}
-        </span>
-        <h3 className="cl-cuerpo-fuerte">{rifa.titulo}</h3>
-        <p className="cl-dato cl-texto-2">{d.sorteo}</p>
-        <p className="w4-pie cl-texto-2">
-          {d.loteria} · Faltan <N>{d.faltan}</N> días
+    <Link className="rw-viva" href={rutaDeRifa(rifa)}>
+      <FotoPremio className="rw-viva__foto" categoria={dibujoCategoria(rifa.premio.categoria) ?? 'premio'} />
+      <div className="rw-viva__cuerpo">
+        <p className="rw-viva__sellos">
+          <Etiqueta tono="activa">{rifa.estado}</Etiqueta>
+          <SelloGarantias nivel={rifa.autorizacion ? 'cinco' : 'verificada'} {...(rifa.autorizacion ? { resolucion: rifa.autorizacion } : {})} />
         </p>
-      </div>
-      <div className="w4-rifa-v__abajo">
-        <Progreso pct={d.pct} />
-        <p className="cl-dato">{d.avance}</p>
-        <div className="w4-par">
-          <span className="w4-pie cl-texto-2">Recaudo</span>
-          <span className="cl-dato">{d.recaudo}</span>
+        <h3>{rifa.titulo}</h3>
+        <p className="rw-viva__sorteo">
+          {t(`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${comoSortea(rifa)}`)}
+          <br />
+          {t(`${faltan(rifa, hoy)} · ${rifa.horaSorteo}`)}
+        </p>
+        <p className="rw-viva__plata">
+          <b>{t(formatearPesos(rifa.vendidos * rifa.precio))}</b>
+          <span>{t(`${pct} %`)}</span>
+        </p>
+        <div className="cl-progreso">
+          <div className="cl-progreso__barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Boletos vendidos de ${rifa.titulo}`}>
+            <span style={{ '--valor': `${pct}%` } as CSSProperties} />
+          </div>
         </div>
-        <div className="w4-par">
-          <span className="w4-pie cl-texto-2">Disponibles</span>
-          <span className="cl-dato">{d.disponibles}</span>
-        </div>
-        {rifa.autorizacion ? (
-          <p className="cl-dato cl-texto-2" style={{ fontSize: 12, lineHeight: '17px' }}>
-            {rifa.autorizacion}
-          </p>
-        ) : null}
+        <p className="rw-viva__boletos">
+          <span>
+            {t(`${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`)}
+          </span>
+          <span>{t(`${formatearCantidad(Math.max(0, rifa.boletos - rifa.vendidos - rifa.reservados))} disponibles`)}</span>
+        </p>
+        {varias && <p className="rw-viva__hoy">{t(`Hoy: ${dato.hoy ? `${boletos(dato.hoy.boletos)} · ${formatearPesos(dato.hoy.recaudo)}` : '—'}`)}</p>}
       </div>
     </Link>
   );
 }
 
-function RifaEnCurso({ r }: { r: Compacta }) {
+const DETALLE_CURSO: Partial<Record<Rifa['estado'], (r: Rifa) => string>> = {
+  'Ventas cerradas': (r) => `Ventas cerradas, sortea el ${formatearFecha(r.fechaSorteo)} a las ${r.horaSorteo}`,
+  Sorteada: () => 'Sorteada, coordina la entrega',
+  'Ganador no vendido': () => 'Nadie tenía ese boleto, se sortea de nuevo',
+  'Premio entregado': () => 'Premio entregado, sigue tu liquidación',
+  Autorizada: () => 'Aprobada, ya la puedes publicar',
+  Aprobada: () => 'Aprobada, ya la puedes publicar',
+};
+
+function FilaEnCurso({ rifa }: { rifa: Rifa }) {
+  const detalle = DETALLE_CURSO[rifa.estado]?.(rifa) ?? `${rifa.estado}, enviada el ${formatearFecha(rifa.enviada ?? rifa.creada)}`;
   return (
-    <Link className="w4-rifa-r" href={r.ruta}>
-      <div className="cl-foto">
-        <Icono nombre="premio" tamano={32} />
-      </div>
-      <div className="w4-pila-4">
-        <span className="cl-etiqueta cl-etiqueta--pendiente" style={{ alignSelf: 'flex-start' }}>
-          {r.estado}
-        </span>
-        <h3 className="w4-rifa-h__nombre">{r.titulo}</h3>
-        <p className="cl-dato cl-texto-2">Enviada a revisión el {formatearFecha(r.enviada)}</p>
-      </div>
+    <Link className="cl-lista__fila rw-ini-rifa" href={rutaDeRifa(rifa)}>
+      <MiniaturaPremio categoria={rifa.premio.categoria} tono={rifa.estado === 'Sorteada' ? 'tinta' : rifa.estado === 'Con observaciones' || rifa.estado === 'Autorizada' || rifa.estado === 'Aprobada' ? 'menta' : rifa.estado === 'Premio entregado' ? 'trebol' : 'pino'} />
+      <span className="cl-lista__texto">
+        {rifa.titulo} <small><TextoApp>{detalle}</TextoApp></small>
+      </span>
       <Icono nombre="adelante" tamano={20} />
     </Link>
   );
 }
 
-function Tareas({ tareas, reglas }: { tareas: Tarea[]; reglas: boolean }) {
-  return (
-    <section aria-label="Pendientes">
-      <div className="w4-seccion-cab">
-        <h2 className="cl-h3">Pendientes</h2>
-        <span className="w4-n">{tareas.length}</span>
-      </div>
-      <div className="cl-lista w4-tareas">
-        {tareas.map((t, i) => (
-          <Link key={i} className="cl-lista__fila" href={t.ruta} style={i === tareas.length - 1 ? { borderBottom: 0 } : undefined}>
-            <Icono nombre={t.icono} tamano={20} />
-            <span className="cl-lista__texto">
-              {t.texto}
-              {t.nota ? <small className="w4-n">{t.nota}</small> : null}
-            </span>
-            <Icono nombre="adelante" tamano={20} />
-          </Link>
-        ))}
-      </div>
-      {reglas ? (
-        <Link className="w4-enlace w4-mas-abajo" href="/bienvenida">
-          Repasa las seis reglas
-        </Link>
-      ) : null}
-    </section>
-  );
-}
+function Contenido({ d, viejo, recargar }: { d: VistaInicio; viejo: boolean; recargar: () => void }) {
+  const { t } = useIdioma();
+  const lleno = d.cupo.restantes === 0;
+  const textos = textosCupo(d.cupo, d.mes);
+  const red = viejo && <AvisoSinRed hora={d.hora} alReintentar={recargar} />;
 
-function VentasHoy({ v, enVenta, movil }: { v: { boletos: number; recaudo: number }; enVenta: Tarjeta[]; movil?: boolean }) {
-  const primera = enVenta[0];
-  return (
-    <section className={movil ? 'w4-tarjeta-m' : 'w4-ventas-v'} aria-label="Ventas de hoy">
-      <p className="w4-rotulo">VENTAS DE HOY</p>
-      <p className="w4-dato28" style={movil ? { marginTop: 4 } : undefined}>
-        {formatearCantidad(v.boletos)} boletos
-      </p>
-      <p className="w4-dato16 cl-texto-2">{formatearPesos(v.recaudo)}</p>
-      {v.boletos === 0 ? (
-        <p className="w4-pie cl-texto-2" style={movil ? { marginTop: 4 } : undefined}>
-          Hoy aún no hay ventas. Compartir tu rifa ayuda.{' '}
-          {primera ? (
-            <Link className="w4-enlace" href={`/rifas/${primera.rifa.id}?estado=compartir`}>
-              Compartir
-            </Link>
-          ) : null}
-        </p>
-      ) : (
-        <p className="w4-pie cl-texto-2" style={movil ? { marginTop: 4 } : undefined}>
-          En todas tus rifas en venta.
-        </p>
-      )}
-      {!movil && enVenta.length > 0 ? (
-        <>
-          <hr className="w4-sep" />
-          {enVenta.map((t) => (
-            <div key={t.rifa.id}>
-              <p className="cl-cuerpo-fuerte">{t.rifa.titulo}</p>
-              <p className="cl-dato">
-                {formatearCantidad(t.hoy.boletos)} boletos · {formatearPesos(t.hoy.recaudo)}
-              </p>
-            </div>
-          ))}
-        </>
-      ) : null}
-    </section>
-  );
-}
-
-function Escritorio({ d }: { d: Vista }) {
-  const total = d.enVenta.length + d.enCurso.length;
-  return (
-    <div className="w4-inicio r4-escritorio">
-      {total === 0 ? (
-        <section className="w4-col-izq w4-vacio-rifas" aria-label="Rifas activas">
-          <div className="cl-estado">
-            <span className="cl-icono-caja cl-icono-caja--l">
-              <Icono nombre="premio" tamano={32} />
-            </span>
-            <h2 className="cl-estado__titulo">Aún no tienes rifas</h2>
-            <p className="cl-estado__texto">Te guiamos paso a paso: premio, boletos, sorteo, evidencias y póliza. La revisamos contigo antes de publicarla.</p>
+  if (d.sinRifas && d.verif && d.paso) {
+    return (
+      <>
+        {red}
+        <div className="rw-ini-dos rw-ini-dos--verif">
+          <div className="rw-ini-pila">
+            <SiguientePaso paso={d.paso} />
+            {d.verif !== 'rechazada' && (
+              <Bloque tono="menta" className="rw-ini-nota">
+                <h2>{t(d.verif === 'pendiente' ? 'Sin verificar no puedes enviar rifas' : 'Mientras tanto, adelanta tu rifa')}</h2>
+                <p>{t(d.verif === 'pendiente' ? 'Sí puedes preparar el borrador y completar tu perfil.' : 'La envías a revisión cuando aprobemos tu identidad.')}</p>
+              </Bloque>
+            )}
           </div>
-        </section>
-      ) : (
-        <section className="w4-col-izq" aria-label="Rifas activas">
-          <div className="w4-seccion-cab">
-            <h2 className="cl-h3">Rifas activas</h2>
-            <span className="w4-n">{total}</span>
-            <Link className="w4-enlace w4-seccion-cab__fin" href="/rifas">
-              Ver todas mis rifas
-            </Link>
-          </div>
-          <div className="w4-pila-16">
-            {d.enVenta.map((t) => (
-              <RifaGrande key={t.rifa.id} rifa={t.rifa} hoy={d.hoy} alto={total > 1 ? 196 : 352} />
-            ))}
-            {d.enCurso.map((r) => (
-              <RifaEnCurso key={r.titulo} r={r} />
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="w4-col-der">
-        {d.ventasHoy ? <VentasHoy v={d.ventasHoy} enVenta={d.enVenta} /> : null}
-        <TarjetaCupo cupo={d.cupo} mes={d.mes} />
-        <Tareas tareas={d.tareas} reglas={d.reglas} />
-      </div>
-    </div>
-  );
-}
-
-function Movil({ d }: { d: Vista }) {
-  const total = d.enVenta.length + d.enCurso.length;
-  return (
-    <div className="r4-movil r4-inicio-movil">
-      <div className="w4-movil-saludo">
-        <h1 className="cl-h2">Hola, {d.nombre}</h1>
-        <p className="cl-dato cl-texto-2" style={{ fontSize: 12, lineHeight: '17px' }}>
-          {fechaConDia(d.hoy)}
-        </p>
-      </div>
-      {d.ventasHoy ? <VentasHoy v={d.ventasHoy} enVenta={d.enVenta} movil /> : null}
-      <TarjetaCupo cupo={d.cupo} mes={d.mes} movil />
-      <section aria-label="Rifas activas">
-        <div className="w4-seccion-cab" style={{ marginBottom: 12 }}>
-          <h2 className="cl-h3">Rifas activas</h2>
-          <span className="w4-n">{total}</span>
+          <Tareas titulo="Avanza en esto" tareas={d.pendientes} />
         </div>
-        {total === 0 ? (
-          <div className="cl-estado">
-            <span className="cl-icono-caja cl-icono-caja--l">
-              <Icono nombre="premio" tamano={32} />
+      </>
+    );
+  }
+
+  if (d.sinRifas) {
+    return (
+      <>
+        {red}
+        <div className="rw-ini-dos rw-ini-dos--alto">
+          <Bloque tono="menta" className="rw-primera" aria-label="Aún no tienes rifas">
+            <div>
+              <h2>{t('Todo listo para tu primera rifa')}</h2>
+              <p>{t('Ten a mano la factura, el serial y buenas fotos del premio.')}</p>
+              <Boton variante="compra" href="/crear/premio" comoEnlace={Link}>
+                Crear mi primera rifa
+              </Boton>
+            </div>
+            <span className="rw-primera__icono" aria-hidden>
+              <Icono nombre="premio" tamano={48} />
             </span>
-            <h2 className="cl-estado__titulo">Aún no tienes rifas</h2>
-            <p className="cl-estado__texto">Te guiamos paso a paso: premio, boletos, sorteo, evidencias y póliza. La revisamos contigo antes de publicarla.</p>
-          </div>
-        ) : (
-          <div className="w4-pila-12">
-            {d.enVenta.map((t) => (
-              <RifaMovil key={t.rifa.id} rifa={t.rifa} hoy={d.hoy} />
-            ))}
-            {d.enCurso.map((r) => (
-              <RifaEnCurso key={r.titulo} r={r} />
-            ))}
-          </div>
+          </Bloque>
+          <Tareas tareas={d.pendientes} />
+        </div>
+        <section aria-label="Tu cupo" className="rw-ini-suelto">
+          <TarjetaCupo {...textos} boton="Ver reglas" ruta="/reglas" />
+        </section>
+      </>
+    );
+  }
+
+  const cupo = (
+    <Seccion titulo="Tu cupo" className={lleno ? 'rw-ini-solo-grande' : undefined}>
+      {lleno ? (
+        <TarjetaCupo titulo={`Sin cupo en ${d.mes}`} texto={d.cupo.proximaFecha ? `Se renueva el ${formatearFecha(d.cupo.proximaFecha)}.` : 'Se renueva el mes que viene.'} boton="Ver reglas" ruta="/reglas" />
+      ) : (
+        <TarjetaCupo {...textos} boton="Crear rifa" ruta="/crear/premio" />
+      )}
+    </Seccion>
+  );
+  const conPendientes = d.pendientes.length > 0;
+  const varias = d.enVenta.length > 1;
+  const ultima = d.compras[0];
+  return (
+    <>
+      {red}
+      <div className="rw-ini-tope">
+        {lleno && (
+          <section aria-label="Cupo del mes" className="rw-ini-lleno">
+            <TarjetaCupo {...textos} boton="Preparar borrador" ruta="/crear/premio" />
+          </section>
         )}
-        {total > 0 ? (
-          <Link className="w4-enlace w4-mas-abajo" href="/rifas">
-            Ver todas mis rifas
-          </Link>
-        ) : null}
-      </section>
-      <Tareas tareas={d.tareas} reglas={d.reglas} />
-    </div>
+        <div className="rw-ini-dos rw-ini-dos--alto">
+          {d.ventasHoy ? (
+            <VentasHoy d={{ ...d, ventasHoy: d.ventasHoy }} />
+          ) : (
+            <section className="rw-tarjeta rw-ini-fallo" aria-label="Ventas de hoy">
+              <Icono nombre="alerta" tamano={24} />
+              <div role="alert">
+                <h2>{t('No pudimos cargar tus ventas de hoy')}</h2>
+                <p>{t('Lo demás sí está al día.')}</p>
+              </div>
+              <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={recargar}>
+                {t('Reintentar')}
+              </button>
+            </section>
+          )}
+          {d.paso && <SiguientePaso paso={d.paso} />}
+        </div>
+      </div>
+      <div className="rw-ini-dos">
+        <Seccion
+          titulo="Rifas activas"
+          accion={
+            <Link className="cl-enlace" href="/rifas" aria-label={t('Ver todas mis rifas')}>
+              {t('Ver todas')}
+            </Link>
+          }
+        >
+          <div className="rw-ini-pila">
+            {d.enVenta.map((x) => (
+              <TarjetaViva key={x.rifa.id} dato={x} hoy={d.hoy} varias={varias} />
+            ))}
+            {d.enCurso.length > 0 && (
+              <Lista sinLineaFinal className="rw-ini-lista">
+                {d.enCurso.map((r) => (
+                  <FilaEnCurso key={r.id} rifa={r} />
+                ))}
+              </Lista>
+            )}
+            {d.enVenta.length === 0 && <p className="rw-ini-vacio">{t('Ahora no tienes rifas en venta.')}</p>}
+          </div>
+        </Seccion>
+        {conPendientes ? <Tareas titulo="Pendientes" tareas={d.pendientes} /> : cupo}
+      </div>
+      {(ultima || conPendientes) && (
+        <div className="rw-ini-dos">
+          {ultima ? (
+            <Seccion
+              titulo="Últimas compras"
+              className="rw-ini-solo-grande"
+              accion={
+                <Link className="cl-enlace" href={`/rifas/${ultima.rifa.id}`}>
+                  {t('Ver compradores')}
+                </Link>
+              }
+            >
+              <Lista sinLineaFinal className="rw-ini-lista">
+                {d.compras.map(({ venta, rifa, cuando }) => (
+                  <div className="cl-lista__fila" key={venta.id}>
+                    <Avatar nombre={venta.comprador.alias} decorativo iniciales={venta.comprador.alias.charAt(0).toUpperCase()} />
+                    <span className="cl-lista__texto">
+                      {venta.comprador.alias} <small>{t(varias ? `${cuando} · ${rifa.titulo}` : cuando)}</small>
+                    </span>
+                    <span className="cl-lista__dato">{t(boletos(venta.boletos.length))}</span>
+                  </div>
+                ))}
+              </Lista>
+            </Seccion>
+          ) : (
+            cupo
+          )}
+          {ultima && conPendientes && cupo}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Esqueletos() {
+  return (
+    <Cargando etiqueta="Cargando tu inicio">
+      <div className="rw-ini-esq">
+        <Esqueleto forma="bloque" ancho="46%" alto={46} />
+        <Esqueleto forma="bloque" ancho="22%" alto={18} />
+      </div>
+      <div className="rw-ini-dos rw-ini-dos--alto">
+        <span className="cl-esqueleto rw-ini-esq__caja" />
+        <span className="cl-esqueleto rw-ini-esq__caja" />
+      </div>
+      <div className="rw-ini-dos">
+        <div className="rw-ini-esq">
+          <Esqueleto forma="bloque" ancho="30%" alto={26} />
+          <span className="cl-esqueleto rw-ini-esq__caja rw-ini-esq__caja--alta" />
+        </div>
+        <div className="rw-ini-esq">
+          <Esqueleto forma="bloque" ancho="50%" alto={26} />
+          <span className="cl-esqueleto rw-ini-esq__caja rw-ini-esq__caja--alta" />
+        </div>
+      </div>
+    </Cargando>
   );
 }
 
 export function Inicio() {
   const variante = useVariante();
-  const datos = useInicio(variante);
-  const d = datos.estado === 'listo' ? datos.datos : null;
+  const { idioma, t } = useIdioma();
+  /** «Miércoles 23/12/2026»; en otros idiomas, «Wednesday, Dec 23, 2026». */
+  const conDia = (f: string) => (idioma === 'es' ? fechaConDia(f) : fechaConDia(f).split(' ').map(t).join(', '));
+  const carga = useDatos((r) => (variante === 'error-total' ? Promise.reject(new Error('Sin respuesta')) : leerInicio(r, variante)), [variante]);
+  const { datos, viejo } = useUltimos(carga);
+  const d = variante === 'cargando' ? null : datos;
+  const deVariante = d && (d.verif || variante === 'nuevo' || variante === 'sin-cupo');
   return (
-    <MarcoEscritorio
+    <Marco
       activo="inicio"
-      migas={d ? <span className="w4-cab-fecha">{fechaConDia(d.hoy)}</span> : undefined}
-      titulo={d ? `Hola, ${d.nombre}` : 'Inicio'}
-      claseContenido="r4-inicio"
-      sinCabeceraEnMovil
+      {...(d ? { titulo: `Hola, ${d.nombre}`, apoyo: conDia(d.hoy) } : {})}
+      claseContenido="rw-inicio"
       avisos
-      {...(d && (variante === 'nuevo' || variante === 'sin-cupo')
+      invitacion
+      {...(d && deVariante
         ? {
             menu: {
-              ...(variante === 'nuevo' ? { mensajes: 0, preguntas: 0 } : {}),
+              ...(variante !== 'sin-cupo' ? { mensajes: 0, preguntas: 0 } : {}),
               cupo: { mes: d.mes, usadas: d.cupo.usadas, maximo: d.cupo.maximo, ...(d.cupo.proximaFecha ? { proximaFecha: d.cupo.proximaFecha } : {}) },
             },
           }
         : {})}
     >
-      {datos.estado === 'cargando' ? (
-        <Cargando texto="Cargando tu inicio…" />
-      ) : datos.estado === 'error' ? (
-        <ErrorCarga titulo="No pudimos cargar tu inicio." texto="Revisa tu conexión e inténtalo de nuevo." reintentar={datos.recargar} />
-      ) : (
-        <>
-          <Escritorio d={datos.datos} />
-          <Movil d={datos.datos} />
-        </>
-      )}
-    </MarcoEscritorio>
+      {d ? <Contenido d={d} viejo={viejo || variante === 'sin-red'} recargar={carga.recargar} /> : carga.estado === 'error' ? <EstadoErrorCarga titulo="No pudimos cargar tu inicio" alReintentar={carga.recargar} /> : <Esqueletos />}
+    </Marco>
   );
 }

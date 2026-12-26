@@ -6,11 +6,14 @@
  * `GET /parametros`, que el paquete guarda un rato). Mientras cargan, `null`: el texto se dice sin la cifra.
  */
 import type { ParametrosCompra } from '@clover/datos-compradores';
-import { useConsulta } from './consulta';
+import { useConsulta, useDemo } from './consulta';
 
 export function useParametros(): ParametrosCompra | null {
   const c = useConsulta((r) => r.parametros(), []);
-  return c.estado === 'listo' ? c.datos : null;
+  // `?demo=pausa`: ventas en pausa, para revisar el diseño (como los demás `?demo=` de consulta.ts).
+  const enPausa = useDemo() === 'pausa';
+  if (c.estado !== 'listo') return null;
+  return enPausa ? { ...c.datos, ventasSuspendidas: { motivo: 'Estamos revisando esta rifa.' } } : c.datos;
 }
 
 /** «Al reservar, los guardamos 10 minutos mientras pagas.» (sin cifra mientras cargan los parámetros). */

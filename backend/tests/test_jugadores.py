@@ -286,3 +286,27 @@ def test_parametros_con_fuente_de_ley(cliente) -> None:  # type: ignore[no-untyp
     ):
         assert p[clave]["fuente"] == "ley" and "3.3.2.1" in p[clave]["referencia"], clave
     assert p["documento_imagen_retencion_minutos"]["fuente"] == "supuesto"
+
+
+def test_guarda_la_direccion_y_si_es_expuesta_politicamente(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    u, token = crear_usuario(db)
+    h = cabeceras(token)
+    antes = cliente.get("/cuenta/jugador", headers=h).json()
+    assert antes["datos"]["direccion"] is None and antes["datos"]["expuesta_politicamente"] is None
+    assert antes["registrado"] and antes["faltan"] == []  # quien ya estaba no tiene que volver a llenar nada
+
+    def _guardar(**cambio):  # type: ignore[no-untyped-def]
+        r = cliente.put("/cuenta/jugador", json=cambio, headers=h)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    reg = _guardar(direccion="  Calle 10   # 20-30, apto 401 ", expuesta_politicamente=False)
+    assert reg["datos"]["direccion"] == "Calle 10 # 20-30, apto 401"
+    assert reg["datos"]["expuesta_politicamente"] is False  # «no» es una respuesta, no un dato vacío
+    assert reg["origenes"]["direccion"]["origen"] == reg["origenes"]["expuesta_politicamente"]["origen"] == "manual"
+    reg = _guardar(expuesta_politicamente=True)  # lo que no se manda se conserva
+    assert reg["datos"]["expuesta_politicamente"] is True and reg["datos"]["direccion"].startswith("Calle 10")
+    r = cliente.put("/cuenta/jugador", json={"direccion": "ab"}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["detalles"]["campo"] == "direccion"
+    db.expire_all()
+    assert db.get(DatosJugador, u.id).expuesta_politicamente is True

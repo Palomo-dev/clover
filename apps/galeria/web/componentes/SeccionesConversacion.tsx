@@ -61,7 +61,7 @@ export function SeccionVideo() {
     <Seccion
       id="video"
       titulo="Video vertical"
-      texto="Pantalla completa, ligado a una rifa en venta. Encima: rifador con insignia, premio, precio por boleto, porcentaje vendido, sello, autorización visible y la línea de juego responsable. A la derecha: seguir, guardar, compartir y preguntar. El velo oscuro solo existe para que el texto se lea."
+      texto="Pantalla completa, ligado a una rifa en venta. El video manda: abajo solo rifador, premio, cuándo se sortea, la compra con su precio y la línea legal. A la derecha: seguir, guardar, compartir y preguntar. El velo oscuro solo existe para que el texto se lea."
       clases={
         <>
           <C>Video</C> (<C>arriba</C>, <C>seguido</C>, <C>guardado</C>, <C>alSeguir</C>, <C>alGuardar</C>, <C>alCompartir</C>, <C>alPreguntar</C>)
@@ -78,8 +78,8 @@ export function SeccionVideo() {
               fechaSorteo="15/01/2027 23:00"
               vendidos={640}
               total={1000}
-              loteria="Lotería de Medellín"
-              resolucion="Res. 0000 de 2026"
+              nivel="cinco"
+              fichas={["Mínimo 5"]}
               estadoSistema={<EstadoSistema encima />}
               arriba={
                 <>
@@ -115,7 +115,7 @@ export function SeccionChat() {
     <Seccion
       id="chat"
       titulo="Chat"
-      texto="Propia en negro; ajena en gris 100; el asistente siempre se identifica como inteligencia artificial; la respuesta automática del rifador va marcada y con borde discontinuo; cuando se bloquea un teléfono o un enlace de pago aparece un aviso en la conversación."
+      texto="Propia en Trébol; ajena en blanco; el asistente siempre se identifica como inteligencia artificial; la respuesta automática del rifador va marcada y con borde discontinuo; cuando se bloquea un teléfono o un enlace de pago aparece un aviso en la conversación."
       clases={
         <>
           <C>Chat</C> · <C>Burbuja tipo=&quot;propia | ajena | asistente | automatica&quot;</C> · <C>DiaChat</C> · <C>AvisoBloqueo</C> · <C>DatoOculto</C> ·{" "}
@@ -137,7 +137,7 @@ export function SeccionChat() {
             <ContextoChat titulo="Moto Yamaha MT-03 2027" detalle="$ 80.000 · 15/01/2027" href="#chat" />
             <div className="cl-contenido" style={{ paddingTop: 8 }}>
               <Chat etiqueta="Conversación con Motos del Valle S.A.S.">
-                <DiaChat>HOY</DiaChat>
+                <DiaChat>Hoy</DiaChat>
                 <Burbuja tipo="propia" hora="10:41">
                   Hola. ¿La moto viene con SOAT?
                 </Burbuja>
@@ -181,7 +181,7 @@ export function SeccionPerfil() {
     <Seccion
       id="perfil"
       titulo="Tarjeta de perfil"
-      texto="La insignia de verificado la pone el sistema. Rifadores y empresas con avatar de esquina ganadora; personas con avatar redondo. Cifras en mono, sin abreviar."
+      texto="La insignia de verificado la pone el sistema. Rifadores y empresas con avatar de esquina ganadora; personas con avatar redondo. Cifras sin abreviar."
       clases={
         <>
           <C>Perfil</C> (<C>variante=&quot;fila&quot;</C>) · <C>Avatar</C> (<C>tamano=32 | 40 | 72</C>, <C>rifador</C>) · <C>Verificado</C>

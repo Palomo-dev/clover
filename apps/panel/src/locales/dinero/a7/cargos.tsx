@@ -4,9 +4,11 @@
  * umbral salen de `repo.parametros()` (o de `Liquidacion.derechos.cargos`); nada va a mano.
  * Estos cargos se liquidan aparte, al cierre: no cambian «Falta» ni lo consignado.
  */
+import { SeccionDetalle } from "@clover/ui-web";
 import type { Parametros as ParametrosOperacion } from "@/datos/tipos/comun";
 import type { CargosDerechos } from "@/datos/tipos/dinero";
-import { numero, pesos } from "@/locales/formato";
+import { numero } from "@/locales/formato";
+import { Cuenta } from "../piezas";
 
 const numeroParametro = (p: ParametrosOperacion, clave: string): number | undefined => {
   const v = p[clave]?.valor;
@@ -48,46 +50,37 @@ export function cargosDerechos(p: ParametrosOperacion, derechos: number): Cargos
 
 /** Texto del timbre cuando no hay monto. */
 export function textoTimbre(t: CargosDerechos["timbre"]): string | undefined {
-  if (t.estado === "no_aplica") return `No aplica: los derechos no superan ${numero(t.umbralUvt)} UVT`;
-  if (t.estado === "pendiente_uvt") return "Pendiente: falta el valor de la UVT del año (lo da el contador)";
+  if (t.estado === "no_aplica") return `no aplica: los derechos no superan ${numero(t.umbralUvt)} UVT`;
+  if (t.estado === "pendiente_uvt") return "falta el valor de la UVT, lo da el contador";
   return undefined;
 }
 
-/** Desglose corto de lo que se liquida sobre los derechos: derechos, gastos, timbre y total. */
-export function LiquidacionDerechos({ derechos, cargos }: { derechos: number; cargos: CargosDerechos }) {
+/** Lo que se liquida sobre los derechos: derechos, gastos de administración, timbre y total. */
+export function CuentaLiquidacion({ derechos, cargos }: { derechos: number; cargos: CargosDerechos }) {
   const t = cargos.timbre;
-  const sinMonto = textoTimbre(t);
+  const notaTimbre = t.estado === "aplica" ? t.texto : textoTimbre(t);
   return (
-    <section className="px-g2-seccion" aria-label="Liquidación de los derechos">
-      <h3 className="cl-cuerpo-fuerte">Liquidación de los derechos</h3>
-      <dl className="cl-resumen px-g2-desglose">
-        <div className="cl-resumen__fila">
-          <dt>Derechos de explotación</dt>
-          <dd>{pesos(derechos)}</dd>
-        </div>
-        <div className="cl-resumen__fila">
-          <dt>
-            Gastos de administración
-            {cargos.gastosAdministracion.texto && <small>{cargos.gastosAdministracion.texto}</small>}
-          </dt>
-          <dd>{pesos(cargos.gastosAdministracion.valor)}</dd>
-        </div>
-        <div className="cl-resumen__fila">
-          <dt>
-            Impuesto de timbre
-            {t.texto && t.estado === "aplica" && <small>{t.texto}</small>}
-            {sinMonto && <small className="px-a7-timbre">{sinMonto}</small>}
-          </dt>
-          <dd>{t.estado === "aplica" && t.valor !== undefined ? pesos(t.valor) : "—"}</dd>
-        </div>
-        <div className="cl-resumen__fila cl-resumen__total">
-          <dt>Total a liquidar</dt>
-          <dd>{pesos(cargos.total)}</dd>
-        </div>
-      </dl>
-      <p className="px-g2-nota">
+    <>
+      <Cuenta
+        etiqueta="Liquidación de los derechos"
+        lineas={[
+          { concepto: "Derechos de explotación", monto: derechos },
+          { concepto: "Gastos de administración", ...(cargos.gastosAdministracion.texto ? { nota: cargos.gastosAdministracion.texto } : {}), monto: cargos.gastosAdministracion.valor },
+          { concepto: "Impuesto de timbre", ...(notaTimbre ? { nota: notaTimbre } : {}), monto: t.valor ?? 0, ...(t.estado === "aplica" && t.valor !== undefined ? {} : { sinMonto: "—" }) },
+        ]}
+        total={{ concepto: "Total a liquidar", monto: cargos.total }}
+      />
+      <p className="pn-pequeno pn-tenue">
         Se liquidan aparte, al cierre{t.estado === "pendiente_uvt" ? ", sin el timbre mientras falte la UVT" : ""}. No cambian lo consignado ni lo que falta.
       </p>
-    </section>
+    </>
+  );
+}
+
+export function LiquidacionDerechos(props: { derechos: number; cargos: CargosDerechos }) {
+  return (
+    <SeccionDetalle titulo="Liquidación de los derechos">
+      <CuentaLiquidacion {...props} />
+    </SeccionDetalle>
   );
 }

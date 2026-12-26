@@ -261,3 +261,28 @@ def test_reglas_y_rifas_en_venta_para_el_selector(cliente, db) -> None:
     assert r["sin_rifas_en_venta"] is None
     _, otro = crear_rifador(db, nombre_titular="Sin Rifas S.A.S.")
     assert cliente.get("/rifador/videos/reglas", headers=cabeceras(otro)).json()["sin_rifas_en_venta"]
+
+
+def test_el_titulo_del_video_es_opcional_y_pasa_los_mismos_filtros(cliente, db):
+    _rifador, token, rifa = escenario(db)
+    sin = enviar_video(cliente, token, rifa, titulo_video="  ")
+    assert sin["titulo_video"] is None
+    con = enviar_video(cliente, token, rifa, titulo_video="  La Yamaha   por dentro ")
+    assert con["titulo_video"] == "La Yamaha por dentro"
+    ref = subir_archivo(cliente, token)
+    for titulo, codigo in (
+        ("Escríbeme al 300 123 4567", "TITULO_VIDEO_INVALIDO_CON_CONTACTO"),
+        ("x" * 81, "TITULO_VIDEO_INVALIDO"),
+    ):
+        r = cliente.post("/rifador/videos", headers=cabeceras(token), json=datos_video(rifa, ref, titulo_video=titulo))
+        assert r.status_code == 422 and r.json()["error"]["codigo"] == codigo, r.text
+    # Una promesa en el título cuenta igual que en el texto.
+    r = cliente.post(
+        "/rifador/videos/revision-previa",
+        headers=cabeceras(token),
+        json=datos_video(rifa, ref, titulo_video="Ganas seguro"),
+    )
+    assert {c["clave"]: c["estado"] for c in r.json()["chequeos"]}["sin_promesas"] == "no_cumple"
+    _, t = moderador(db)
+    panel = cliente.get(f"/admin/videos/{con['codigo']}", headers=cabeceras(t)).json()
+    assert "La Yamaha por dentro" in str(panel)

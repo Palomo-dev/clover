@@ -1,2 +1,5 @@
 /** C10 · Detalle de boleto */
-export { default } from "@/pantallas/f2/C10DetalleBoleto";
+import { conSesion } from "@/pantallas/cuenta/piezas";
+import Contenido from "@/pantallas/f2/C10DetalleBoleto";
+
+export default conSesion(Contenido, "Ingresa para ver tu boleto.");

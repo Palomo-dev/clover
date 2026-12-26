@@ -1,0 +1,18 @@
+import type { ArchivoParaSubir, ArchivoSubido, PropositoArchivo } from '../tipos';
+
+type Init = RequestInit & { json?: unknown };
+
+/** Lo que `crearRepositorioApi` les presta a los módulos de esta carpeta. */
+export interface ContextoApi {
+  /** Llamada con sesión; en ensayo entra sola. */
+  conSesion: <T>(ruta: string, init?: Init) => Promise<T>;
+  /** Lo mismo, para una llamada cruda (archivos). */
+  protegida: <T>(llamar: () => Promise<T>) => Promise<T>;
+  /** Sin sesión: rutas públicas. */
+  pedir: <T>(ruta: string, init?: Init) => Promise<T>;
+  pedirCrudo: (ruta: string, init?: Init) => Promise<Response>;
+  /** Recorre las páginas de una lista con cursor, hasta 200 elementos. */
+  todas: <T>(ruta: string) => Promise<T[]>;
+  subir: (proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string) => Promise<ArchivoSubido>;
+  rutaRifa: (id: string) => string;
+}

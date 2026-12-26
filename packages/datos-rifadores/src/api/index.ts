@@ -18,7 +18,7 @@ export {
   pasoDesdeApi,
   solicitudRegistro,
   ventasDeHoy,
-  operacionesEjemplo,
+  operacionesSinRuta,
   OPERACIONES_API,
   ErrorApi,
   SESION_REEMPLAZADA,

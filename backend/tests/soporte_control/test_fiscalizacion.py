@@ -1,13 +1,19 @@
 """A12 · Fiscalización: solo lectura, datos mínimos, consultas y exportaciones que dejan registro."""
 
 import hashlib
+import io
+import os
 import uuid
 from datetime import date
+from pathlib import Path
 
+from openpyxl import load_workbook
 from sqlalchemy import select
 
 from app.core import reloj
+from app.documentos import archivos, autoridad, personas, reportes
 from app.modulos.auditoria import consultas as bitacora
+from app.modulos.soporte_control import exportar
 from app.modulos.soporte_control.exportar import exportar_bitacora_pdf
 from app.modulos.soporte_control.modelos import SopExportacion
 from app.modulos.sorteos.modelos import CapturaResultado, Sorteo
@@ -133,9 +139,12 @@ def test_ventas_resultados_y_derechos(cliente, db) -> None:  # type: ignore[no-u
     assert r.status_code == 422 and codigo_error(r) == "RANGO_MUY_LARGO"
 
 
-def test_exportar_deja_registro_con_marca_de_agua_y_huella(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_exportar_deja_registro_con_quien_y_huella(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     _escenario(db)
     f, h = _fiscal(db)
+    impreso: dict[str, object] = {}
+    original = autoridad.reporte
+    monkeypatch.setattr(autoridad, "reporte", lambda *a, **k: impreso.update(k) or original(*a, **k))
     r = cliente.post(
         "/fiscalizacion/exportaciones",
         json={"reporte": "rifas", "formato": "pdf", "desde": "2026-10-01", "hasta": "2026-12-31"},
@@ -143,8 +152,12 @@ def test_exportar_deja_registro_con_marca_de_agua_y_huella(cliente, db) -> None:
     )
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "application/pdf"
-    assert r.content.startswith(b"%PDF-1.4") and r.content.rstrip().endswith(b"%%EOF")
-    assert f.codigo.encode() in r.content  # marca de agua con el usuario
+    assert r.content.startswith(b"%PDF") and r.content.rstrip().endswith(b"%%EOF")
+    assert r.headers["content-disposition"].endswith('"clover-reporte-rifas-2026-10-01-2026-12-31.pdf"')
+    assert (f.usuario_panel or f.codigo) in str(impreso["exportado_por"])
+    assert impreso["codigo"] == r.headers["x-exportacion"]
+    assert impreso["periodo"] == "Del 01/10/2026 al 31/12/2026"
+    _guardar("rifas.pdf", r.content)
     assert r.headers["x-huella"] == hashlib.sha256(r.content).hexdigest()
     ex = db.scalar(select(SopExportacion))
     assert ex.huella == r.headers["x-huella"] and ex.pedida_por == f.id and ex.reporte == "rifas"
@@ -152,10 +165,18 @@ def test_exportar_deja_registro_con_marca_de_agua_y_huella(cliente, db) -> None:
     assert ev[-1].actor_id == f.id and ev[-1].datos["huella"] == ex.huella
     lista = cliente.get("/fiscalizacion/exportaciones", headers=h).json()
     assert lista["total"] == 1 and lista["items"][0]["codigo"] == ex.codigo
-    # CSV con la línea de marca y sin fórmulas.
+    # El CSV va limpio: solo los datos, para que otro programa lo lea.
     r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "ventas", "formato": "csv"}, headers=h)
     texto = r.content.decode("utf-8-sig")
-    assert texto.startswith("# Clover · ") and "codigo,nombre,vendidos" in texto
+    assert texto.startswith("codigo,nombre,vendidos,emitidos,valor,pasarela,diferencia,estado")
+    r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "ventas", "formato": "xlsx"}, headers=h)
+    assert r.headers["content-type"] == archivos.EXCEL
+    libro = load_workbook(io.BytesIO(r.content))
+    assert libro.sheetnames[-1] == "Acerca de" and any(
+        r.headers["x-exportacion"] in str(c.value) for fila in libro["Acerca de"].iter_rows() for c in fila
+    )
+    r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "ventas", "formato": "doc"}, headers=h)
+    assert r.status_code == 422 and codigo_error(r) == "FORMATO_INVALIDO"
     r = cliente.post(
         "/fiscalizacion/exportaciones",
         json={"reporte": "rifas", "formato": "pdf", "desde": "2025-01-01", "hasta": "2026-12-31"},
@@ -173,6 +194,7 @@ def test_la_bitacora_se_exporta_en_pdf(cliente, db) -> None:  # type: ignore[no-
     r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "bitacora", "formato": "pdf"}, headers=h)
     assert r.status_code == 200, r.text
     assert r.content.startswith(b"%PDF") and int(r.headers["x-filas"]) >= 1
+    _guardar("bitacora.pdf", r.content)
     assert eventos_bitacora(db, "bitacora.exportada")[-1].datos["formato"] == "pdf"
     # Finanzas (bitacora.exportar) también, Operaciones no.
     _, hfin = equipo(db, "finanzas", "Camila", "Ríos")
@@ -194,14 +216,19 @@ def test_la_bitacora_se_exporta_en_pdf(cliente, db) -> None:  # type: ignore[no-
     assert contenido.startswith(b"%PDF") and filas >= 1
 
 
-def test_acta_del_resultado_y_ficha_en_pdf(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_acta_del_resultado_y_ficha_en_pdf(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     en_venta, _, sorteada, _ = _escenario(db)
+    impreso: dict[str, object] = {}
+    original = personas.acta_resultado
+    monkeypatch.setattr(personas, "acta_resultado", lambda *a, **k: impreso.update(k) or original(*a, **k))
     _f, h = _fiscal(db)
     r = cliente.get(f"/fiscalizacion/rifas/{en_venta.codigo}/acta.pdf", headers=h)
     assert r.status_code == 404 and codigo_error(r) == "COMPROBANTE_NO_DISPONIBLE"
     r = cliente.get(f"/fiscalizacion/rifas/{sorteada.codigo}/acta.pdf", headers=h)
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
-    assert b"5381" in r.content
+    assert (impreso["premio_mayor"], impreso["ganador"], impreso["vendido"]) == ("5381", "0381", True)
+    assert f"clover-acta-resultado-{sorteada.codigo.lower()}.pdf" in r.headers["content-disposition"]
+    _guardar("acta.pdf", r.content)
     assert eventos_bitacora(db, "fiscalizacion.consulta")[-1].datos["consulta"] == "acta_resultado"
     r = cliente.post(
         "/fiscalizacion/exportaciones",
@@ -209,6 +236,7 @@ def test_acta_del_resultado_y_ficha_en_pdf(cliente, db) -> None:  # type: ignore
         headers=h,
     )
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    _guardar("ficha.pdf", r.content)
     r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "ficha", "formato": "pdf"}, headers=h)
     assert codigo_error(r) == "RIFA_REQUERIDA"
 
@@ -234,3 +262,31 @@ def test_la_autoridad_no_ve_a9_ni_a11(cliente, db) -> None:  # type: ignore[no-u
     assert cliente.get("/fiscalizacion/rifas", headers=hcum).status_code == 200
     assert len(eventos_bitacora(db, "fiscalizacion.consulta")) == antes
     assert date.today() is not None
+
+
+def test_un_pdf_muy_largo_manda_a_excel(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _escenario(db)
+    _, h = _fiscal(db)
+    monkeypatch.setattr(reportes, "MAXIMO_PDF", 0)
+    r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "rifas", "formato": "pdf"}, headers=h)
+    assert r.status_code == 422 and codigo_error(r) == "PDF_MUY_LARGO"
+    assert db.scalar(select(SopExportacion)) is None  # no queda como hecha
+    r = cliente.post("/fiscalizacion/exportaciones", json={"reporte": "rifas", "formato": "xlsx"}, headers=h)
+    assert r.status_code == 200
+
+
+def _guardar(nombre: str, datos: bytes) -> None:
+    """Con CLOVER_VER_PDF=<carpeta> deja los archivos para mirarlos."""
+    if carpeta := os.environ.get("CLOVER_VER_PDF"):
+        Path(carpeta, nombre).write_bytes(datos)
+
+
+def test_el_detalle_de_la_bitacora_se_lee_sin_saber_de_codigo() -> None:
+    datos = {
+        "consulta": "fiscalizacion.rifas",
+        "filtros": {"q": None, "loteria": "medellin"},
+        "pagina": 1,
+        "nota": None,
+    }
+    assert exportar._detalle(datos) == "consulta: fiscalizacion.rifas · filtros: loteria medellin · pagina: 1"
+    assert exportar._detalle(None) == "" and exportar._detalle({}) == ""

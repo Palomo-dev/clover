@@ -14,3 +14,4 @@ export * from "./capas";
 export * from "./listas";
 export * from "./panel";
 export * from "./avanzados";
+export * from "./idiomas";

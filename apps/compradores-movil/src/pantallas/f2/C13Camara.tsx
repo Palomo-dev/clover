@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Boton, Pantalla, Texto } from "@/locales";
 import { PermisoNegado } from "@/permisos/permisos";
-import { color, espacio, margen } from "@/tema";
+import { color, espacio, margen, negativo } from "@/tema";
 import { BotonCaptura, EncabezadoCamara, IconoLinterna, MarcoVisor } from "./comun/componentes";
 import { ConCamara, type TextosCamara } from "./comun/ConCamara";
 import { guardarCaptura, pedirEnPersona, useCapturas } from "./comun/estado";
@@ -20,8 +20,8 @@ const PROPORCION_CEDULA = 54 / 85.6;
 export function textosCamaraVerificacion(cerrar: () => void): TextosCamara {
   return {
     previa: {
-      texto: "La usamos para tomar la foto de tu cédula y tu selfie. Solo se activa mientras tomas las fotos y nunca grabamos sonido.",
-      puntos: ["Las fotos van directo a la verificación, no quedan en tu galería.", "Puedes quitar el permiso cuando quieras en Ajustes."],
+      texto: "La usamos solo mientras tomas las fotos. Nunca grabamos sonido.",
+      puntos: ["Van directo a la verificación, no a tu galería.", "Puedes quitar el permiso en Ajustes."],
     },
     negado: {
       texto: "Para verificar tu identidad necesitas la cámara. Actívala en Ajustes y vuelve a la app: seguirás donde ibas.",
@@ -95,7 +95,7 @@ function VisorCedula({ boletoId, lado, onCerrar, textos }: { boletoId: string; l
   return (
     <Pantalla negativa>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <EncabezadoCamara titulo={frente ? "Cédula · frente" : "Cédula · respaldo"} subtitulo={frente ? "1 de 2" : "2 de 2"} onCerrar={onCerrar} />
+      <EncabezadoCamara titulo={foto ? "¿Se lee bien?" : frente ? "Frente de tu cédula" : "Respaldo de tu cédula"} subtitulo={frente ? "1 de 2" : "2 de 2"} onCerrar={onCerrar} />
       <View style={{ flex: 1 }}>
         {foto ? null : (
           <CameraView
@@ -111,24 +111,33 @@ function VisorCedula({ boletoId, lado, onCerrar, textos }: { boletoId: string; l
           ancho={ancho}
           alto={alto}
           abajo={
-            <Texto alineacion="center" style={{ color: color.papel }} accessibilityLiveRegion="polite">
-              {foto ? "¿Se leen bien los datos?" : frente ? "Ubica el frente de tu cédula dentro del marco" : "Ubica el respaldo de tu cédula dentro del marco"}
-            </Texto>
+            <View style={{ gap: 2 }} accessibilityLiveRegion="polite">
+              <Texto nivel="h3" alineacion="center">
+                {foto ? "Revisa que se lean los datos" : "Que quepa completa"}
+              </Texto>
+              <Texto alineacion="center" tono="2">
+                {foto ? "Si está borrosa, tómala otra vez" : "Busca buena luz y evita los reflejos"}
+              </Texto>
+            </View>
           }
         >
           {foto ? <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Foto tomada de tu cédula" /> : null}
         </MarcoVisor>
       </View>
-      <View style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: espacio[5], gap: espacio[2], backgroundColor: color.tinta }}>
+      <View style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: espacio[5], gap: espacio[2], backgroundColor: color.estructura }}>
         {foto ? (
-          <>
-            <Boton bloque onPress={usar}>
-              Usar esta foto
-            </Boton>
-            <Boton bloque variante="texto" onPress={() => setFoto(null)}>
-              Tomar otra
-            </Boton>
-          </>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Boton bloque variante="secundario" onPress={() => setFoto(null)}>
+                Repetir
+              </Boton>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Boton bloque variante="compra" onPress={usar}>
+                Usar esta
+              </Boton>
+            </View>
+          </View>
         ) : (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
             <View style={{ width: 80 }} />
@@ -152,7 +161,7 @@ export function BotonLinterna({ encendida, onPress }: { encendida: boolean; onPr
       accessibilityRole="button"
       accessibilityLabel={encendida ? "Apagar la linterna" : "Encender la linterna"}
       accessibilityState={{ selected: encendida }}
-      style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: color.neutro[800], alignItems: "center", justifyContent: "center" }}
+      style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: negativo.superficieElevada, alignItems: "center", justifyContent: "center" }}
     >
       <IconoLinterna encendida={encendida} />
     </Pressable>

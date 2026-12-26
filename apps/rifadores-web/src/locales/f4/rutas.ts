@@ -7,11 +7,15 @@ export function rutaDeRifa(rifa: Pick<Rifa, 'id' | 'estado'>): string {
     case 'Con observaciones':
     case 'Radicada':
     case 'Autorizada':
+    case 'Aprobada':
+    case 'Rechazada':
+    case 'Cancelada':
       return `/rifas/${rifa.id}/revision`;
     case 'En venta':
       return `/rifas/${rifa.id}`;
     case 'Ventas cerradas':
     case 'Sorteada':
+    case 'Ganador no vendido':
       return `/rifas/${rifa.id}/sorteo`;
     case 'Premio entregado':
       return `/rifas/${rifa.id}/entrega`;

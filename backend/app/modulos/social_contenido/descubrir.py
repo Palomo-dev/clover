@@ -1,156 +1,66 @@
 """Descubrir (C17, C18): feed de videos, detalle público, vistas, guardados, compartidos y «No me interesa».
 
 Visibilidad pública de un video (la misma en el feed, el detalle, el contenido, los guardados y el perfil del
-rifador): está **publicado**, su rifa está **en venta**, la rifa está autorizada en el departamento de quien mira
-(sin fila de territorio = nacional) y no hay bloqueo entre quien mira y el rifador.
+rifador): está **publicado**, su rifa está **en venta** y no hay bloqueo entre quien mira y el rifador.
+Las listas (feed, guardados y videos del rifador) muestran además solo las rifas que se venden donde está quien mira
+(`rifas/lugares.py`); con `todas`, también las demás, marcadas con `puede_comprar_aqui`. Un video abierto por su
+código se ve desde cualquier lugar, igual que la ficha: el lugar frena la compra, no la vista.
 
-Regla del feed «Para ti» (puntaje de 0 a 100; pesos y plazos son parámetros con fuente «supuesto»):
-- 40 si la categoría del premio está en los intereses de la persona;
-- 30 si sigue al rifador;
-- hasta 20 por cercanía del sorteo: completo a 7 días o menos, baja en línea recta hasta 0 a los 60 días;
-- hasta 10 por novedad: completo si se publicó hace 24 horas o menos, baja en línea recta hasta 0 a los 14 días.
-Orden: puntaje, luego publicado más reciente, luego código. Se excluye lo que la persona ya vio o marcó «No me
-interesa». El instante de cálculo queda en el cursor, así el orden no cambia entre páginas.
+El orden de «Para ti» está en `orden.py` y lo que se sabe de cada persona en `gustos.py`. La lista se arma al abrir y
+queda guardada unas horas: al bajar no cambia ni repite. No sale lo que la persona ya vio ni lo que marcó «No me
+interesa».
 «Siguiendo»: solo rifadores que sigue, del más reciente al más antiguo, con los mismos filtros.
 """
 
 import uuid
-from datetime import datetime
-from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Numeric, and_, case, cast, exists, func, literal, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_contenido import comun, relaciones, tarjetas
+from app.modulos.jugadores.lugar import LugarPersona
+from app.modulos.rifas import lugares, premios
+from app.modulos.rifas.modelos import Rifa
+from app.modulos.social_contenido import comun, gustos, orden, tarjetas
 from app.modulos.social_contenido.modelos import (
-    AlcanceTerritorio,
     Compartido,
     Descarte,
-    EstadoVideo,
     Guardado,
+    ListaDescubrir,
     Seguimiento,
-    TerritorioRifa,
+    TipoSenal,
     Video,
     Vista,
 )
 from app.modulos.social_contenido.videos import NO_ENCONTRADO, enlaces, video_por_codigo
 
 
-def validar_departamento(departamento: str | None) -> str | None:
-    if departamento is None or departamento == "":
-        return None
-    d = departamento.strip()
-    if len(d) != 2 or not d.isdigit():
-        raise ErrorClover("DEPARTAMENTO_INVALIDO", "El departamento va con su código DANE de 2 cifras (05, 11…).", 422)
-    return d
-
-
-def filtro_territorio(departamento: str | None) -> Any:
-    """Condición SQL: la rifa está autorizada donde está quien mira."""
-    sin_fila = ~exists().where(TerritorioRifa.rifa_id == Rifa.id)
-    nacional = exists().where(TerritorioRifa.rifa_id == Rifa.id, TerritorioRifa.alcance == AlcanceTerritorio.NACIONAL)
-    if departamento is None:
-        return or_(sin_fila, nacional)
-    local = exists().where(
-        TerritorioRifa.rifa_id == Rifa.id,
-        TerritorioRifa.departamentos.any(departamento),  # type: ignore[arg-type]
-    )
-    return or_(sin_fila, nacional, local)
-
-
-def filtros_publicos(visor_id: uuid.UUID | None, departamento: str | None) -> list[Any]:
-    condiciones = [
-        Video.estado == EstadoVideo.PUBLICADO,
-        Rifa.estado == EstadoRifa.EN_VENTA,
-        filtro_territorio(departamento),
-    ]
-    if visor_id is not None:
-        condiciones.append(~Video.rifador_id.in_(relaciones.ids_bloqueados_con_sub(visor_id)))
-    return condiciones
-
-
-def _intereses_en_nombres(db: Session, intereses: list[str] | None) -> set[str]:
-    if not intereses:
-        return set()
-    nombres: set[str] = set()
-    todas = catalogo.categorias(db, solo_usables=False)
-    for i in intereses:
-        clave = str(i).strip().lower()
-        for c in todas:
-            if clave in (c.codigo, c.grupo, c.nombre.lower(), c.grupo_nombre.lower()):
-                nombres.add(c.nombre.lower())
-    return nombres
-
-
-def _puntaje(db: Session, visor: Usuario | None, t0: datetime) -> tuple[Any, dict[str, Any]]:
-    p = {
-        k: Decimal(str(comun.parametro(db, k)))
-        for k in (
-            "soc_feed_peso_intereses",
-            "soc_feed_peso_seguido",
-            "soc_feed_peso_sorteo",
-            "soc_feed_peso_novedad",
-            "soc_feed_sorteo_dias_pleno",
-            "soc_feed_sorteo_dias_cero",
-            "soc_feed_novedad_horas_pleno",
-            "soc_feed_novedad_dias_cero",
-        )
+def _por_que(marca: dict[str, Any], rifa: dict[str, Any], nombres: dict[str, str]) -> list[str]:
+    """Las razones, de la que más pesó a la que menos. Solo dice lo que de verdad contó."""
+    puntos = dict(zip(orden.PARTES, marca["p"], strict=True))
+    codigo = marca.get("c")
+    textos = {
+        "gusto": gustos.frase(codigo, nombres.get(codigo, codigo)) if codigo else "",
+        "cierra_pronto": f"Las ventas cierran el {comun.fecha(rifa['cierre_ventas_en'])}",
+        "interesa": "Le interesa a mucha gente",
+        "nueva": "Es nueva",
     }
-    nombres = _intereses_en_nombres(db, visor.intereses if visor else None)
-    t = literal(t0)
-    interes = (
-        case((func.lower(Rifa.categoria).in_(nombres), p["soc_feed_peso_intereses"]), else_=0)
-        if nombres
-        else literal(Decimal(0))
-    )
-    seguido = (
-        case(
-            (
-                exists().where(Seguimiento.seguidor_id == visor.id, Seguimiento.seguido_id == Rifa.rifador_id),
-                p["soc_feed_peso_seguido"],
-            ),
-            else_=0,
-        )
-        if visor is not None
-        else literal(Decimal(0))
-    )
-    dias = func.extract("epoch", Rifa.fecha_sorteo - t) / 86400
-    pleno_s, cero_s = p["soc_feed_sorteo_dias_pleno"], p["soc_feed_sorteo_dias_cero"]
-    sorteo = p["soc_feed_peso_sorteo"] * func.greatest(0, func.least(1, (cero_s - dias) / (cero_s - pleno_s)))
-    horas = func.extract("epoch", t - Video.publicado_en) / 3600
-    pleno_n, cero_n = p["soc_feed_novedad_horas_pleno"], p["soc_feed_novedad_dias_cero"] * 24
-    novedad = p["soc_feed_peso_novedad"] * func.greatest(0, func.least(1, (cero_n - horas) / (cero_n - pleno_n)))
-    partes = {
-        "interes": cast(interes, Numeric(8, 4)),
-        "seguido": cast(seguido, Numeric(8, 4)),
-        "sorteo": func.round(cast(sorteo, Numeric(12, 6)), 4),
-        "novedad": func.round(cast(novedad, Numeric(12, 6)), 4),
-    }
-    total = partes["interes"] + partes["seguido"] + partes["sorteo"] + partes["novedad"]
-    return total, partes
-
-
-def _por_que(fila: Any, rifa: dict[str, Any], rifador: dict[str, Any]) -> list[str]:
-    razones = []
-    if fila.interes and fila.interes > 0:
-        razones.append(f"Te interesa {rifa.get('categoria') or 'esta categoría'}")
-    if fila.seguido and fila.seguido > 0:
-        razones.append(f"Sigues a {rifador.get('nombre', 'este rifador')}")
-    if fila.sorteo and fila.sorteo > 0:
-        razones.append(f"El sorteo es el {rifa.get('fecha_sorteo_texto')}")
-    if fila.novedad and fila.novedad > 0:
-        razones.append("Es nuevo")
-    return razones
+    razones = [textos[k] for k in sorted(textos, key=lambda k: -puntos[k]) if puntos[k] >= 1 and textos[k]]
+    if marca.get("d"):
+        razones.insert(0, "Es algo distinto a lo que ves siempre")
+    return razones or ["Se vende donde estás"]
 
 
 def _salidas(
-    db: Session, videos: list[Video], visor: Usuario | None, extra: dict[uuid.UUID, dict[str, Any]] | None = None
+    db: Session,
+    videos: list[Video],
+    visor: Usuario | None,
+    persona: LugarPersona,
+    extra: dict[uuid.UUID, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     if not videos:
         return []
@@ -177,16 +87,18 @@ def _salidas(
     salida = []
     for v in videos:
         rifa = resumenes[v.rifa_id]
+        rifa["puede_comprar_aqui"] = lugares.puede_comprar(rifa["lugar"], persona)
         rifador = {**rifadores.get(v.rifador_id, {}), "lo_sigo": v.rifador_id in sigo}
         item = {
             "codigo": v.codigo,
+            "titulo_video": v.titulo,
             "texto": v.texto,
             "duracion_segundos": v.duracion_segundos,
             "publicado_en": comun.en_bogota(v.publicado_en),
             **enlaces(v),
             "autorizacion": rifa["autorizacion"],
             "sobreimpresion": {
-                "autorizacion": f"Autorizada · {rifa['autorizacion']}",
+                "autorizacion": f"Autorizada · {rifa['autorizacion']}" if rifa["autorizacion"] else rifa["sello"],
                 "linea_responsable": tarjetas.LINEA_RESPONSABLE,
             },
             "rifa": rifa,
@@ -213,20 +125,15 @@ def texto_compartir(rifa: dict[str, Any]) -> dict[str, str]:
 
 
 def feed(
-    db: Session, visor: Usuario | None, pestana: str, departamento: str | None, corte: comun.Corte
+    db: Session, visor: Usuario | None, pestana: str, persona: LugarPersona, corte: comun.Corte, todas: bool = False
 ) -> dict[str, Any]:
-    departamento = validar_departamento(departamento)
     if pestana not in ("para_ti", "siguiendo"):
         raise ErrorClover("FILTRO_INVALIDO", "Elige «para_ti» o «siguiendo».", 422)
     cur = comun.cursor_de(corte, f"feed_{pestana}")
-    t0: datetime = cur["t0"] if cur else comun.ahora()
-    condiciones = filtros_publicos(visor.id if visor else None, departamento)
-    if visor is not None:
-        condiciones.append(~exists().where(Vista.usuario_id == visor.id, Vista.video_id == Video.id))
-        condiciones.append(~exists().where(Descarte.usuario_id == visor.id, Descarte.video_id == Video.id))
     if pestana == "siguiendo":
         if visor is None:
             raise ErrorClover("NO_AUTENTICADO", "Ingresa para ver a quién sigues.", 401)
+        condiciones = orden.condiciones_de(visor, persona, todas)
         condiciones.append(
             Video.rifador_id.in_(select(Seguimiento.seguido_id).where(Seguimiento.seguidor_id == visor.id))
         )
@@ -238,7 +145,7 @@ def feed(
         filas = list(db.scalars(q.order_by(Video.publicado_en.desc(), Video.codigo.desc()).limit(corte.limite + 1)))
         hay_mas = len(filas) > corte.limite
         filas = filas[: corte.limite]
-        items = _salidas(db, filas, visor)
+        items = _salidas(db, filas, visor, persona)
         ultimo = filas[-1] if filas else None
         sigue_a_alguien = bool(db.scalar(select(exists().where(Seguimiento.seguidor_id == visor.id))))
         vacio = None
@@ -258,43 +165,52 @@ def feed(
         return comun.pagina(
             items,
             hay_mas,
-            {"tipo": "feed_siguiendo", "t0": t0, "p": ultimo.publicado_en, "c": ultimo.codigo} if ultimo else None,
+            {"tipo": "feed_siguiendo", "p": ultimo.publicado_en, "c": ultimo.codigo} if ultimo else None,
             vacio=vacio,
             regla="Videos de los rifadores que sigues, del más reciente al más antiguo.",
         )
 
-    puntaje, partes = _puntaje(db, visor, t0)
-    q = (
-        select(Video, puntaje.label("puntaje"), *(v.label(k) for k, v in partes.items()))
-        .join(Rifa, Rifa.id == Video.rifa_id)
-        .where(*condiciones)
-    )
-    if cur:
-        s = Decimal(cur["s"])
-        q = q.where(
-            or_(
-                puntaje < s,
-                and_(puntaje == s, Video.publicado_en < cur["p"]),
-                and_(puntaje == s, Video.publicado_en == cur["p"], Video.codigo < cur["c"]),
-            )
-        )
-    filas = db.execute(
-        q.order_by(puntaje.desc(), Video.publicado_en.desc(), Video.codigo.desc()).limit(corte.limite + 1)
-    ).all()
-    hay_mas = len(filas) > corte.limite
-    filas = filas[: corte.limite]
-    videos = [f.Video for f in filas]
-    base = {x["codigo"]: x for x in _salidas(db, videos, visor)}
-    items = []
-    for f in filas:
-        item = base[f.Video.codigo]
-        item["puntaje"] = float(f.puntaje)
-        item["puntaje_partes"] = {k: float(getattr(f, k)) for k in partes}
-        item["por_que"] = _por_que(f, item["rifa"], item["rifador"])
-        items.append(item)
-    ultimo = filas[-1] if filas else None
+    return _para_ti(db, visor, persona, corte, todas, cur)
+
+
+def _para_ti(
+    db: Session,
+    visor: Usuario | None,
+    persona: LugarPersona,
+    corte: comun.Corte,
+    todas: bool,
+    cur: dict[str, Any] | None,
+) -> dict[str, Any]:
+    gusto = gustos.de(db, visor)
+    lista = db.get(ListaDescubrir, uuid.UUID(cur["l"])) if cur else None
+    if lista is not None and lista.usuario_id != (visor.id if visor else None):
+        lista = None
+    i = int(cur["i"]) if cur and lista is not None else 0
+    if lista is None:  # al abrir, o si la lista ya venció: se arma otra, sin lo que ya vio
+        lista = orden.lista(db, visor, gusto, persona, todas)
+    if i >= len(lista.videos) and lista.corte:
+        lista, i = orden.lista(db, visor, gusto, persona, todas, lista), 0
+    creada, ident, total, sigue = lista.creada_en, str(lista.id), len(lista.videos), bool(lista.corte)
+    marcas = lista.videos[i : i + corte.limite]
+    db.commit()
+    # Entre una página y otra pudo cerrar la rifa, retirarse el video o pedir la persona no verlo.
+    ids = [uuid.UUID(m["id"]) for m in marcas]
+    q = select(Video).join(Rifa, Rifa.id == Video.rifa_id)
+    q = q.where(Video.id.in_(ids), *orden.filtros_publicos(visor.id if visor else None))
+    if visor is not None:
+        q = q.where(~exists().where(Descarte.usuario_id == visor.id, Descarte.video_id == Video.id))
+    vivos = {v.id: v for v in db.scalars(q)}
+    marcas = [m for m in marcas if uuid.UUID(m["id"]) in vivos]
+    items = _salidas(db, [vivos[uuid.UUID(m["id"])] for m in marcas], visor, persona)
+    nombres = gustos.nombres(db, {m["c"] for m in marcas if m["c"]})
+    for m, item in zip(marcas, items, strict=True):
+        item["puntaje"] = round(sum(m["p"]), 2)
+        item["puntaje_partes"] = dict(zip(orden.PARTES, m["p"], strict=True))
+        item["por_que"] = _por_que(m, item["rifa"], nombres)
+    hasta = i + corte.limite
+    hay_mas = hasta < total or sigue
     vacio = None
-    if not filas and not cur:
+    if not items and not cur:
         vacio = {
             "titulo": "Viste todos los videos por ahora",
             "texto": "Hay más rifas en el catálogo. También puedes ajustar tus intereses.",
@@ -303,20 +219,42 @@ def feed(
     return comun.pagina(
         items,
         hay_mas,
-        {
-            "tipo": "feed_para_ti",
-            "t0": t0,
-            "s": str(ultimo.puntaje),
-            "p": ultimo.Video.publicado_en,
-            "c": ultimo.Video.codigo,
-        }
-        if ultimo
-        else None,
+        {"tipo": "feed_para_ti", "l": ident, "i": min(hasta, total)},
         vacio=vacio,
-        regla="Ordenamos por tus intereses (40), los rifadores que sigues (30), la cercanía del sorteo (hasta 20) y "
-        "lo nuevo (hasta 10). Nunca por suerte ni por ventas.",
-        calculado_en=comun.en_bogota(t0),
+        regla=_regla(db),
+        calculado_en=comun.en_bogota(creada),
     )
+
+
+def _regla(db: Session) -> str:
+    p = {k: round(v) for k, v in orden.pesos(db).items()}
+    return (
+        f"Ordenamos por lo que te gusta ({p['gusto']}), las que cierran pronto ({p['cierra_pronto']}), las que le "
+        f"interesan a mucha gente ({p['interesa']}), las nuevas ({p['nueva']}) y la variedad ({p['variedad']}). Nadie "
+        "paga por salir primero."
+    )
+
+
+def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPersona) -> dict[str, Any]:
+    """«Por qué veo esto»: las razones de un video, con el gusto de hoy."""
+    video = video_visible(db, codigo, visor)
+    gusto = gustos.de(db, visor)
+    # Sin el veto de categorías: aunque la persona pidió no verlas, abrió este video y preguntó por él.
+    gusto.nunca = set()
+    filas, _, _ = orden.ordenar(db, gusto, [*orden.filtros_publicos(None), Video.id == video.id], comun.ahora())
+    db.commit()
+    rifa = _salidas(db, [video], visor, persona)[0]["rifa"]
+    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria}
+    razones = _por_que(marca, rifa, gustos.nombres(db, [filas[0].categoria] if filas[0].categoria else []))
+    return {
+        "codigo": video.codigo,
+        "titulo": "Por qué ves este video",
+        "razones": razones,
+        "regla": _regla(db),
+        "usamos": gustos.USAMOS,
+        "no_usamos": gustos.NO_USAMOS,
+        "puede_ajustar": visor is not None,
+    }
 
 
 # ---- Visibilidad de un video -------------------------------------------------------------------------------
@@ -330,40 +268,37 @@ def _es_panel_que_ve(db: Session, visor: Usuario | None) -> bool:
     return permisos.puede(db, visor, "videos.ver", lectura=True)
 
 
-def video_visible(db: Session, codigo: str, visor: Usuario | None, departamento: str | None) -> Video:
+def video_visible(db: Session, codigo: str, visor: Usuario | None) -> Video:
     """El video si quien mira lo puede ver públicamente; si no, 404 (no se revela por qué)."""
-    departamento = validar_departamento(departamento)
     video = video_por_codigo(db, codigo)
     q = (
         select(Video.id)
         .join(Rifa, Rifa.id == Video.rifa_id)
-        .where(Video.id == video.id, *filtros_publicos(visor.id if visor else None, departamento))
+        .where(Video.id == video.id, *orden.filtros_publicos(visor.id if visor else None))
     )
     if db.scalar(q) is None:
         raise NoEncontrado(NO_ENCONTRADO, "VIDEO_NO_ENCONTRADO")
     return video
 
 
-def video_para_contenido(db: Session, codigo: str, visor: Usuario | None, departamento: str | None) -> Video:
+def video_para_contenido(db: Session, codigo: str, visor: Usuario | None) -> Video:
     """El dueño y el panel (videos.ver) ven el archivo en cualquier estado; los demás, solo si es visible."""
     video = video_por_codigo(db, codigo)
     if visor is not None and (video.rifador_id == visor.id or _es_panel_que_ve(db, visor)):
         return video
-    return video_visible(db, codigo, visor, departamento)
+    return video_visible(db, codigo, visor)
 
 
-def detalle(db: Session, codigo: str, visor: Usuario | None, departamento: str | None) -> dict[str, Any]:
-    video = video_visible(db, codigo, visor, departamento)
-    return _salidas(db, [video], visor)[0]
+def detalle(db: Session, codigo: str, visor: Usuario | None, persona: LugarPersona) -> dict[str, Any]:
+    video = video_visible(db, codigo, visor)
+    return _salidas(db, [video], visor, persona)[0]
 
 
 # ---- Acciones ----------------------------------------------------------------------------------------------
 
 
-def registrar_vista(
-    db: Session, usuario: Usuario, codigo: str, departamento: str | None, segundos: int
-) -> dict[str, Any]:
-    video = video_visible(db, codigo, usuario, departamento)
+def registrar_vista(db: Session, usuario: Usuario, codigo: str, segundos: int) -> dict[str, Any]:
+    video = video_visible(db, codigo, usuario)
     nueva = (
         db.execute(
             insert(Vista)
@@ -380,6 +315,7 @@ def registrar_vista(
         vista = db.get(Vista, (usuario.id, video.id))
         if vista is not None and segundos > vista.segundos:
             vista.segundos = min(segundos, 3600)
+    gustos.al_ver(db, usuario.id, video, segundos)
     db.commit()
     return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": _contar(db, Vista, video.id)}
 
@@ -388,13 +324,14 @@ def _contar(db: Session, modelo: Any, video_id: uuid.UUID) -> int:
     return db.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
 
 
-def guardar(db: Session, usuario: Usuario, codigo: str, departamento: str | None) -> dict[str, Any]:
-    video = video_visible(db, codigo, usuario, departamento)
+def guardar(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
+    video = video_visible(db, codigo, usuario)
     db.execute(
         insert(Guardado)
         .values(usuario_id=usuario.id, video_id=video.id, guardado_en=comun.ahora())
         .on_conflict_do_nothing()
     )
+    gustos.al_hacer(db, usuario.id, TipoSenal.GUARDADO, video.id, video.rifa_id)
     db.commit()
     return {"codigo": video.codigo, "guardado": True, "texto": "Guardada"}
 
@@ -402,34 +339,71 @@ def guardar(db: Session, usuario: Usuario, codigo: str, departamento: str | None
 def quitar_guardado(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
     video = video_por_codigo(db, codigo)
     db.query(Guardado).filter(Guardado.usuario_id == usuario.id, Guardado.video_id == video.id).delete()
+    gustos.quitar(db, usuario.id, TipoSenal.GUARDADO, video.id)
     db.commit()
     return {"codigo": video.codigo, "guardado": False, "texto": "Guardar"}
 
 
-def compartir(db: Session, visor: Usuario | None, codigo: str, departamento: str | None) -> dict[str, Any]:
-    video = video_visible(db, codigo, visor, departamento)
+def compartir(db: Session, visor: Usuario | None, codigo: str) -> dict[str, Any]:
+    video = video_visible(db, codigo, visor)
     db.add(Compartido(video_id=video.id, usuario_id=visor.id if visor else None, compartido_en=comun.ahora()))
+    if visor is not None:
+        gustos.al_hacer(db, visor.id, TipoSenal.COMPARTIDO, video.id, video.rifa_id)
     db.commit()
     rifa = db.get(Rifa, video.rifa_id)
     assert rifa is not None
     return {"codigo": video.codigo, **texto_compartir(tarjetas.rifas(db, [rifa])[rifa.id])}
 
 
-def no_me_interesa(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
+_MENOS = {
+    None: "Listo. Te mostraremos menos videos como este.",
+    "precio": "Listo. Te mostraremos menos rifas con boletos de este precio o más caros.",
+    "combo": "Listo. Te mostraremos menos rifas con varios premios.",
+}
+
+
+def no_me_interesa(
+    db: Session, usuario: Usuario, codigo: str, premio_id: uuid.UUID | None = None, motivo: str | None = None
+) -> dict[str, Any]:
+    """El video no vuelve a salir. En un combo, `premio_id` dice cuál premio no le interesa: solo baja ese.
+    Con `motivo` (precio o combo) baja eso y no la categoría. Repetirlo con otro motivo lo cambia."""
     video = video_por_codigo(db, codigo)
-    db.execute(insert(Descarte).values(usuario_id=usuario.id, video_id=video.id).on_conflict_do_nothing())
+    de_rifa = {p.id for p in premios.de_rifa(db, video.rifa_id)}
+    if premio_id is not None and premio_id not in de_rifa:
+        raise NoEncontrado("Ese premio no es de esta rifa.", "PREMIO_NO_ENCONTRADO")
+    if motivo == "combo" and len(de_rifa) < 2:
+        raise ErrorClover("MOTIVO_NO_APLICA", "Esta rifa tiene un solo premio.", 422, detalles={"campo": "motivo"})
+    aprende = gustos.fila_de(db, usuario.id).aprender
+    guarda = motivo if aprende else None
+    q = insert(Descarte).values(usuario_id=usuario.id, video_id=video.id, motivo=guarda)
+    db.execute(q.on_conflict_do_update(index_elements=["usuario_id", "video_id"], set_={"motivo": guarda}))
+    if motivo is None:
+        gustos.al_hacer(db, usuario.id, TipoSenal.DESCARTE, video.id, video.rifa_id, premio_id)
+    else:
+        gustos.quitar(db, usuario.id, TipoSenal.DESCARTE, video.id)
     db.commit()
-    return {"codigo": video.codigo, "descartado": True, "mensaje": "Listo. Te mostraremos menos videos como este."}
+    mensaje = _MENOS[motivo] if aprende else "Listo. Ya no te mostramos este video."
+    return {"codigo": video.codigo, "descartado": True, "motivo": guarda, "mensaje": mensaje}
 
 
-def mis_guardados(db: Session, usuario: Usuario, departamento: str | None, corte: comun.Corte) -> dict[str, Any]:
-    departamento = validar_departamento(departamento)
+def deshacer_no_me_interesa(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
+    """El video puede volver a salir y lo que dijo deja de contar."""
+    video = video_por_codigo(db, codigo)
+    db.execute(delete(Descarte).where(Descarte.usuario_id == usuario.id, Descarte.video_id == video.id))
+    gustos.quitar(db, usuario.id, TipoSenal.DESCARTE, video.id)
+    db.commit()
+    return {"codigo": video.codigo, "descartado": False, "motivo": None, "mensaje": "Listo. Lo dejamos como estaba."}
+
+
+def mis_guardados(
+    db: Session, usuario: Usuario, persona: LugarPersona, corte: comun.Corte, todas: bool = False
+) -> dict[str, Any]:
     cur = comun.cursor_de(corte, "guardados")
     q = (
         select(Video, Guardado.guardado_en)
         .join(Guardado, and_(Guardado.video_id == Video.id, Guardado.usuario_id == usuario.id))
         .join(Rifa, Rifa.id == Video.rifa_id)
-        .where(*filtros_publicos(usuario.id, departamento))
+        .where(*orden.filtros_publicos(usuario.id, None if todas else persona))
     )
     if cur:
         q = q.where(
@@ -438,7 +412,7 @@ def mis_guardados(db: Session, usuario: Usuario, departamento: str | None, corte
     filas = db.execute(q.order_by(Guardado.guardado_en.desc(), Video.codigo.desc()).limit(corte.limite + 1)).all()
     hay_mas = len(filas) > corte.limite
     filas = filas[: corte.limite]
-    items = _salidas(db, [f.Video for f in filas], usuario)
+    items = _salidas(db, [f.Video for f in filas], usuario, persona)
     ultimo = filas[-1] if filas else None
     return comun.pagina(
         items,

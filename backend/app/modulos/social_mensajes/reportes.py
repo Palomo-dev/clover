@@ -148,7 +148,9 @@ def describir(db: Session, tipo: str, objeto_id: str, reportante: Usuario | None
         }[tipo]
         if conv.tipo not in esperado:
             raise no
-        if reportante is not None and not _puede_ver_conversacion(db, conv, reportante):
+        # Un grupo público se puede reportar sin estar adentro: lo que se ve de él es su nombre, foto y descripción.
+        abierto = tipo == "grupo" and conv.publico and conv.estado == EstadoConversacion.ACTIVA
+        if reportante is not None and not abierto and not _puede_ver_conversacion(db, conv, reportante):
             raise no
         if tipo == "conversacion":
             otro = db.scalar(
@@ -275,9 +277,10 @@ def caso_de_sistema(
     db: Session, tipo: str, objeto_id: str, reportado: uuid.UUID | None, motivo: str, nota: str
 ) -> Caso:
     """Caso abierto por Clover sin reporte de una persona (p. ej. el grupo de una cuenta expulsada). No hace commit."""
-    abierto = db.scalar(
-        select(Caso).where(Caso.objeto_tipo == tipo, Caso.objeto_id == objeto_id, Caso.estado == EstadoCaso.POR_REVISAR)
+    buscar = select(Caso).where(
+        Caso.objeto_tipo == tipo, Caso.objeto_id == objeto_id, Caso.estado == EstadoCaso.POR_REVISAR
     )
+    abierto = db.scalar(buscar)
     if abierto is not None:
         return abierto
     ahora = reloj.ahora()
@@ -292,8 +295,9 @@ def caso_de_sistema(
         vence_en=ahora + _plazo(db, Riesgo.ALTO),
         decision={"nota_sistema": nota},
     )
-    db.add(caso)
-    db.flush()
+    caso, nuevo = servicio.crear_o_leer(db, caso, lambda: db.scalar(buscar))
+    if not nuevo:
+        return caso
     auditoria.registrar(
         db, "reporte.caso_de_sistema", "reporte_caso", caso.codigo, None, {"objeto_tipo": tipo, "nota": nota}
     )
@@ -388,9 +392,9 @@ def crear(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any
                 motivo_principal=reglas.MOTIVO_SANCION_DE[motivo.codigo],
                 vence_en=ahora + _plazo(db, riesgo),
             )
-            db.add(caso)
             try:
                 with db.begin_nested():
+                    db.add(caso)  # adentro: `begin_nested` escribe lo pendiente ANTES del SAVEPOINT
                     db.flush()
             except IntegrityError:
                 if intento == 0:
@@ -877,7 +881,7 @@ def tomar(db: Session, actor: Usuario, codigo: str, soltar: bool = False) -> dic
 def _avisar_reportantes(db: Session, c: Caso, texto: str) -> int:
     ids = set(db.scalars(select(Reporte.reportante_id).where(Reporte.caso_id == c.id)))
     for uid in ids:
-        decisiones.avisar(db, uid, "Revisamos tu reporte", texto)
+        decisiones.avisar(db, uid, "Revisamos tu reporte", texto, "soporte", texto)
     return len(ids)
 
 

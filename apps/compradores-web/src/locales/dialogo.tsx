@@ -1,8 +1,14 @@
 'use client';
 
 /**
- * Diálogo modal de escritorio (588 px) que en celular sube como hoja inferior.
+ * Diálogo modal, centrado desde 768 px (520, o 680 con `ancho`); en celular la misma llamada sube como hoja inferior.
  * Accesible: role="dialog", aria-modal, foco atrapado, Escape cierra, devuelve el foco.
+ * En `pie`, la acción principal va de última: queda a la derecha.
+ *
+ *   <Dialogo abierto={abierto} alCerrar={cerrar} titulo="¿Quitar el filtro?"
+ *     pie={<><Boton variante="secundario">Cancelar</Boton><Boton>Quitar</Boton></>}>
+ *     <p>Vuelves a ver todas las rifas.</p>
+ *   </Dialogo>
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -53,7 +59,7 @@ export function Dialogo({
         if (lista.length === 0) return;
         const a = lista[0];
         const z = lista[lista.length - 1];
-        if (e.shiftKey && document.activeElement === a) {
+        if (e.shiftKey && (document.activeElement === a || document.activeElement === caja.current)) {
           e.preventDefault();
           z?.focus();
         } else if (!e.shiftKey && document.activeElement === z) {
@@ -89,16 +95,16 @@ export function Dialogo({
         tabIndex={-1}
       >
         <div className="cw-dialogo__cabeza">
-          <h2 className="cl-h3" id={id}>
+          <h2 className="cw-dialogo__titulo" id={id}>
             {titulo}
           </h2>
           {!sinCerrar && (
-            <button type="button" className="cl-btn-icono" aria-label="Cerrar" onClick={alCerrar}>
+            <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label="Cerrar" onClick={alCerrar}>
               <Icono nombre="cerrar" />
             </button>
           )}
         </div>
-        <div>{children}</div>
+        <div className="cw-dialogo__cuerpo">{children}</div>
         {pie && <div className="cw-dialogo__pie">{pie}</div>}
       </div>
     </div>,

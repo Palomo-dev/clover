@@ -16,15 +16,17 @@ integradora: `INTEGRAR.md` (el pedido 1, la plaza, bloquea `pruebas --todo`).
 - Tabla de §15.2.11 completa (consulta y CSV) y PDF del boleto determinista (`hash_pdf`).
 
 **Pieza 2 · Sorteo con número aleatorio** (acompaña a la lotería).
-- Tipo de sorteo por rifa (sustituto de A-11). Con 100.000 boletos no se puede elegir lotería.
+- Tipo de sorteo por rifa (sustituto de A-11). Los dos tipos sirven en todos los tamaños; con 100.000
+  boletos y lotería, la primera cifra sale de la serie.
+- Hora del sorteo entre las 08:00 y las 22:00, por omisión 20:00 (parámetros `gna_hora_*`).
 - Revisión de 7 puntos antes de armar.
 - **Doble control** verificado en el servidor: persona 1 arma, persona 2 distinta confirma, y ninguna aprobó la rifa.
 - La solicitud **sale sola** a la hora autorizada, con el trabajo `transparencia_sorteos`.
 - El número llega con su prueba, que se verifica. Ganador = número módulo 10^cifras, contrastado con la lista
   **sellada**. Universo `emitidos` (norma) o `vendidos` (variante), con un parámetro de fuente «ley».
 - Fallas:
-  - número sin vender → «próximo a reprogramar» y la reprogramación pedida por el rifador y confirmada con doble
-    control, que crea el intento siguiente;
+  - número sin vender → «próximo a reprogramar» y la reprogramación, que crea el intento siguiente. En una rifa
+    autorizada pide el acto y dos personas; en una «Verificada por Clover», el motivo y una persona responsable;
   - sin respuesta en 10 minutos → aviso a la autoridad y decisiones con doble control: seguir esperando, **reenviar la
     MISMA solicitud** o suspender;
   - no armado a tiempo;
@@ -34,7 +36,9 @@ integradora: `INTEGRAR.md` (el pedido 1, la plaza, bloquea `pruebas --todo`).
 - Bitácora en cada acto.
 - **Nadie puede elegir ni repetir un número.** Ninguna ruta lo recibe (probado sobre el OpenAPI). El servicio rechaza
   una segunda solicitud y una segunda respuesta.
-- El generador real (Chainlink VRF) está declarado y responde 501.
+- El generador real (Chainlink VRF) está declarado y responde 501. Qué falta: `docs/numero-aleatorio-en-produccion.md`.
+- Avisos a la autoridad solo en rifas autorizadas (`autoridad.py`): sin `correo_autoridad`, o si el envío falla, quedan
+  pendientes en `GET /admin/transparencia/avisos-autoridad` y salen solos después.
 
 **Pieza 3 · Transmisión** (transmite Clover en YouTube y Facebook, como decidió el usuario).
 - Sale al aire sola 5 minutos antes.

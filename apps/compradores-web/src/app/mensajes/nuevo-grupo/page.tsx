@@ -1,13 +1,14 @@
 'use client';
 
-/** C27 · Crear grupo (`/mensajes/nuevo-grupo`): diálogo de 588 sobre la bandeja. */
+/** C27 · Crear un grupo (`/mensajes/nuevo-grupo`): diálogo de 540 sobre la bandeja. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { pareceEnlace, pareceTelefono } from '@clover/datos-compradores';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo, Esqueleto, Icono } from '@/locales';
-import { Confirmar, useEstable } from '@/locales/f3/comunes';
+import { Campo, Entrada, Interruptor } from '@clover/ui-web';
+import { Esqueleto, Icono } from '@/locales';
+import { Av, Confirmar, Modal, useEstable } from '@/locales/f3/comunes';
 import { CentroVacio } from '@/locales/f3/centro';
 import { useMensajes } from '@/locales/f3/chat';
 import { ListaSeguidos, useSeguidos } from '@/locales/f3/seguidos';
@@ -16,11 +17,10 @@ export default function CrearGrupo() {
   const router = useRouter();
   const repo = useRepositorio();
   const { refrescarBandeja } = useMensajes();
-  const id = useId();
   const seguidos = useSeguidos();
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
-  const [foto, setFoto] = useState<string | null>(null);
+  const [foto, setFoto] = useState<{ url: string; archivo: File } | null>(null);
   const [invitadosElegidos, setInvitados] = useState<string[] | null>(null);
   const [conEnlace, setConEnlace] = useState(true);
   const [tocado, setTocado] = useState(false);
@@ -53,9 +53,13 @@ export default function CrearGrupo() {
     setCreando(true);
     setError(false);
     try {
-      const g = await repo.crearGrupo(limpio, invitados);
+      const g = await repo.crearGrupo(limpio, invitados, {
+        enlace: conEnlace,
+        ...(descripcion.trim() ? { descripcion: descripcion.trim() } : {}),
+        ...(foto ? { foto: foto.archivo } : {}),
+      });
       refrescarBandeja();
-      router.push(`/mensajes/${g.id}?creado=1${conEnlace ? '&enlace=1' : ''}`);
+      router.push(`/mensajes/${g.id}?creado=1${conEnlace ? '&enlace=1' : ''}${invitados.length > 0 ? `&invitados=${invitados.length}` : ''}`);
     } catch {
       setError(true);
       setCreando(false);
@@ -64,156 +68,100 @@ export default function CrearGrupo() {
 
   return (
     <>
-      <section className="cw-conversacion" aria-label="Conversación">
-        <CentroVacio />
-      </section>
-      <Dialogo
+      <CentroVacio />
+      <Modal
         abierto
+        ancho={540}
         alCerrar={intentarCerrar}
-        titulo="Crear grupo"
+        titulo="Crear un grupo"
         pie={
           <>
-            {error && (
-              <p className="cl-campo__error cw-f3-error-pie" role="alert">
-                <Icono nombre="alerta" tam={16} />
-                No pudimos crear el grupo. Intenta de nuevo.
-              </p>
-            )}
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={intentarCerrar}>
+              Cancelar
+            </button>
             <button type="button" className="cl-btn" disabled={!listo} onClick={() => void crear()}>
-              {creando ? 'Creando…' : 'Crear'}
+              {creando ? 'Creando…' : 'Crear grupo'}
             </button>
           </>
         }
       >
         <form
-          className="cw-f3-modal__cuerpo cw-f3-modal__cuerpo--grupo"
+          className="cw-m-form"
           onSubmit={(e) => {
             e.preventDefault();
             void crear();
           }}
         >
-          <div className="cw-f3-foto-fila">
-            <span
-              className="cl-avatar cw-f3-avatar-88 cw-f3-avatar-gris cw-f3-avatar-foto"
-              aria-hidden="true"
-              style={foto ? { backgroundImage: `url(${foto})` } : undefined}
-            >
-              {!foto && <Icono nombre="camara" />}
-            </span>
-            <div className="cw-f3-pila" style={{ gap: 0 }}>
-              <div className="cl-grupo-botones" style={{ gap: 16 }}>
-                <button className="cl-btn cl-btn--texto cw-f3-plano" type="button" onClick={() => archivo.current?.click()}>
-                  Agregar foto
+          <div className="cw-m-form__foto">
+            <Av nombre={limpio || 'Grupo'} tam={76} {...(foto ? { imagen: foto.url } : { icono: 'camara' as const })} />
+            <span>
+              <button type="button" className="cl-btn cl-btn--texto" onClick={() => archivo.current?.click()}>
+                {foto ? 'Cambiar foto' : 'Agregar foto'}
+              </button>
+              {foto ? (
+                <button type="button" className="cl-btn cl-btn--texto" onClick={() => setFoto(null)}>
+                  Quitar foto
                 </button>
-                {foto && (
-                  <button className="cl-btn cl-btn--texto cw-f3-plano" type="button" onClick={() => setFoto(null)}>
-                    Quitar foto
-                  </button>
-                )}
-              </div>
-              <span className="cl-campo__ayuda">Opcional.</span>
-              <input
-                ref={archivo}
-                type="file"
-                accept="image/jpeg,image/png"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setFoto(URL.createObjectURL(f));
-                  e.target.value = '';
-                }}
-              />
-            </div>
+              ) : (
+                <small>Opcional</small>
+              )}
+            </span>
+            <input
+              ref={archivo}
+              type="file"
+              accept="image/jpeg,image/png"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setFoto({ url: URL.createObjectURL(f), archivo: f });
+                e.target.value = '';
+              }}
+            />
           </div>
-          <div className={`cl-campo${errorNombre ? ' is-error' : ''}`}>
-            <label className="cl-campo__etiqueta" htmlFor={`${id}-nombre`}>
-              Nombre del grupo
-            </label>
-            <div className="cl-entrada">
-              <input
-                id={`${id}-nombre`}
-                type="text"
-                maxLength={40}
-                placeholder="Ej.: Moteros de Medellín"
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                onBlur={() => setTocado(true)}
-                aria-invalid={Boolean(errorNombre) || undefined}
-                aria-describedby={`${id}-nombre-ayuda${errorNombre ? ` ${id}-nombre-error` : ''}`}
-              />
-              <span className="cl-pie cl-mono cl-texto-2">{nombre.length}/40</span>
-            </div>
-            {errorNombre && (
-              <p className="cl-campo__error" id={`${id}-nombre-error`}>
-                <Icono nombre="alerta" tam={16} />
-                {errorNombre}
-              </p>
-            )}
-            <p className="cl-campo__ayuda" id={`${id}-nombre-ayuda`}>
-              Lo ven todos los miembros.
-            </p>
+          <Campo etiqueta="Nombre" ayuda="Lo ven todos los miembros." {...(errorNombre ? { error: errorNombre } : {})}>
+            <Entrada
+              valor={nombre}
+              alCambiar={setNombre}
+              onBlur={() => setTocado(true)}
+              maxLength={40}
+              placeholder="Moteros de Medellín"
+              final={<span className="cw-m-letra">{nombre.length}/40</span>}
+            />
+          </Campo>
+          <Campo etiqueta="Descripción" opcional>
+            <Entrada
+              valor={descripcion}
+              alCambiar={setDescripcion}
+              maxLength={140}
+              placeholder="¿De qué se trata?"
+              final={<span className="cw-m-letra">{descripcion.length}/140</span>}
+            />
+          </Campo>
+          <div>
+            <h3 className="cw-m-subtitulo">Invita a quienes sigues</h3>
+            {seguidos.estado === 'cargando' ? <Esqueleto alto={88} /> : <ListaSeguidos seguidos={seguidos.datos ?? []} marcados={invitados} alCambiar={setInvitados} />}
           </div>
-          <div className="cl-campo">
-            <div className="cw-f3-fila cw-f3-fila--entre">
-              <label className="cl-campo__etiqueta" htmlFor={`${id}-desc`}>
-                Descripción (opcional)
-              </label>
-              <span className="cl-pie cl-mono cl-texto-2">{descripcion.length}/140</span>
-            </div>
-            <div className="cl-entrada">
-              <textarea
-                id={`${id}-desc`}
-                rows={2}
-                maxLength={140}
-                placeholder="¿De qué se trata el grupo?"
-                value={descripcion}
-                onChange={(e) => setDescripcion(e.target.value)}
-                style={{ minHeight: 56, resize: 'none' }}
-              />
-            </div>
-          </div>
-          <div className="cw-f3-pila" style={{ gap: 0 }}>
-            <h3 className="cl-h3">Invitar a quienes sigues</h3>
-            {seguidos.estado === 'cargando' ? (
-              <Esqueleto alto={88} />
-            ) : (
-              <ListaSeguidos seguidos={seguidos.datos ?? []} marcados={invitados} alCambiar={setInvitados} />
-            )}
-            <p className="cl-campo__ayuda">Les llega una invitación. Entran al grupo solo si la aceptan.</p>
-            <p className="cl-pie cl-texto-2" style={{ marginTop: 4 }}>
-              Solo aparecen compradores. Los rifadores no se invitan a grupos.
-            </p>
-          </div>
-          <div className="cw-f3-pila">
-            <h3 className="cl-h3">Invitar con enlace</h3>
-            <div className="cw-f3-fila cw-f3-fila--entre">
-              <label className="cl-cuerpo" htmlFor={`${id}-enlace`}>
-                Crear enlace de invitación
-              </label>
-              <input
-                id={`${id}-enlace`}
-                type="checkbox"
-                role="switch"
-                className="cl-interruptor"
-                checked={conEnlace}
-                onChange={(e) => setConEnlace(e.target.checked)}
-              />
-            </div>
-            <p className="cl-campo__ayuda">Quien tenga el enlace puede pedir entrar. Puedes desactivarlo cuando quieras.</p>
-          </div>
-          <p className="cl-pie cl-texto-2">
-            Al crear el grupo aceptas las reglas de la comunidad: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.{' '}
-            <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/perfil/cuenta#terminos" target="_blank" style={{ fontSize: 12 }}>
+          <Interruptor etiqueta="Crear enlace de invitación" activo={conEnlace} alCambiar={setConEnlace} />
+          <p className="cw-m-letra">
+            Al crearlo aceptas las reglas: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.{' '}
+            <Link className="cl-enlace" href="/perfil/cuenta#terminos" target="_blank">
               Ver las reglas
             </Link>
           </p>
+          {error && (
+            <p className="cl-campo__error" role="alert">
+              <Icono nombre="alerta" tam={16} />
+              No pudimos crear el grupo. Intenta de nuevo.
+            </p>
+          )}
         </form>
-      </Dialogo>
+      </Modal>
       <Confirmar
         abierto={descartar}
         alCerrar={() => setDescartar(false)}
         titulo="¿Descartar el grupo?"
         texto="Perderás lo que escribiste."
+        peligro
         confirmar={{ texto: 'Descartar', alElegir: salir }}
         cancelar="Seguir editando"
       />

@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cx } from "../utilidades/cx";
 
 export interface BandaEnsayoProps extends HTMLAttributes<HTMLDivElement> {
-  /** Texto después de la etiqueta «ENSAYO». */
+  /** Texto después de la cápsula «Ensayo». */
   children?: ReactNode;
 }
 
@@ -10,7 +10,7 @@ export interface BandaEnsayoProps extends HTMLAttributes<HTMLDivElement> {
 export function BandaEnsayo({ children = "Ninguna compra es real. Los pagos son de prueba.", className, ...resto }: BandaEnsayoProps) {
   return (
     <div className={cx("cl-banda-ensayo", className)} role="status" {...resto}>
-      <b>ENSAYO</b>
+      <b>Ensayo</b>
       {children}
     </div>
   );

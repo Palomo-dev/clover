@@ -83,7 +83,7 @@ export function FormularioPasarela({ medio, total, pagando, onPagar, textoBoton 
       )}
       {configuracion.ensayo ? (
         <View style={{ backgroundColor: tema.superficie, padding: espacio[3], ...esquina.s }}>
-          <Texto nivel="datoPie" tono="2">Ensayo: no se cobra nada y no se envía ningún dato.</Texto>
+          <Texto nivel="datoPie" tono="2">Pasarela de prueba: no cobra. No escribas datos de una tarjeta real.</Texto>
         </View>
       ) : null}
       <Boton variante="compra" bloque cargando={pagando} onPress={onPagar} dato={totalEnBoton ? total : undefined} etiqueta={totalEnBoton ? `${textoBoton} ${total}` : `${textoBoton}, ${total}`}>

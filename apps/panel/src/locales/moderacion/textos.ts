@@ -2,9 +2,9 @@
  * Textos de interfaz de A13–A16 que salen de códigos del repositorio
  * (motivos, tipos, orígenes, estados). Fuente: diseno/panel/g3.md.
  */
-import type { OpcionMotivo, Riesgo, TipoUsuario } from "@/datos/tipos/comun";
+import type { OpcionMotivo, TipoUsuario } from "@/datos/tipos/comun";
 import type {
-  DiasSuspension, EstadoFilaSancion, OrigenConversacion, PedidoPendiente, TipoObjetivoReporte, TipoSancion,
+  DiasSuspension, EstadoFilaSancion, OrigenConversacion, TipoObjetivoReporte, TipoSancion,
 } from "@/datos/tipos/moderacion";
 import {
   FALLAS_ASISTENTE, MOTIVOS_APROBAR_CON_FALLA, MOTIVOS_CAMBIAR_LIMITE, MOTIVOS_CONFIRMAR_SANCION, MOTIVOS_DESCARTE,
@@ -35,8 +35,6 @@ export function textoMotivo(codigo: string): string {
   return codigo;
 }
 
-export const RIESGO_CORTO: Record<Riesgo, string> = { alto: "Alto", medio: "Medio", bajo: "Bajo" };
-export const RIESGO_LARGO: Record<Riesgo, string> = { alto: "Riesgo alto", medio: "Riesgo medio", bajo: "Riesgo bajo" };
 
 export const TIPO_OBJETIVO: Record<TipoObjetivoReporte, { texto: string; plural: string; icono: NombreIcono }> = {
   video: { texto: "Video", plural: "Videos", icono: "video" },
@@ -88,20 +86,6 @@ export const ESTADO_FILA_SANCION: Record<EstadoFilaSancion, string> = {
   expulsado: "Expulsado",
   levantada: "Levantada",
 };
-
-/** Línea 2 de una fila de A15. */
-export function textoPedido(p: PedidoPendiente): string {
-  switch (p.clase) {
-    case "expulsion":
-      return "Expulsión";
-    case "levantar_expulsion":
-      return "Levantar expulsión";
-    case "apelacion":
-      return `Apelación · ${nombreSancion(p.tipo, p.dias)}`;
-    case "sancion":
-      return p.tipo === "suspension" ? `${p.dias ?? 0} días · ${motivoSancion(p.motivo)}` : motivoSancion(p.motivo);
-  }
-}
 
 /** Segundos → «00:07». */
 export function mmss(segundos: number): string {

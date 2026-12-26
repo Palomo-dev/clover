@@ -6,7 +6,7 @@ import { FotoPremio } from "../rifa/FotoPremio";
 export interface ContextoChatProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   /** Rifa de la conversación: «Moto Yamaha MT-03 2027». */
   titulo: string;
-  /** Datos en mono: «$ 80.000 · 15/01/2027». */
+  /** Datos de la rifa: «$ 80.000 · 15/01/2027». */
   detalle: string;
   /** Miniatura. Por defecto el marcador del premio. */
   foto?: ReactNode;
@@ -22,13 +22,9 @@ export function ContextoChat({ titulo, detalle, foto, href, alPresionar, comoEnl
   const contenido = (
     <>
       {foto ?? <FotoPremio tamanoIcono={20} />}
-      <span style={{ minWidth: 0, display: "block" }}>
-        <Linea className="cl-cuerpo-fuerte" style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {titulo}
-        </Linea>
-        <Linea className="cl-dato cl-texto-2" style={{ display: "block" }}>
-          {detalle}
-        </Linea>
+      <span className="cl-chat__contexto-texto">
+        <Linea className="cl-cuerpo-fuerte">{titulo}</Linea>
+        <Linea className="cl-dato cl-texto-secundario">{detalle}</Linea>
       </span>
       <Icono nombre="adelante" tamano={20} />
     </>

@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ClavePersona, Persona, Resultado } from "@/datos/tipos/comun";
 import { crearRepositorioEjemplo } from "@/datos/ejemplo";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "@/datos/ejemplo/equipo";
-import { TablaLotes, textoResumen } from "./cola";
+import { estadoDeFila, ListaLotes, MarcaFalla, textoResumen } from "./cola";
 import { DetalleLoteVista, horaSegundos, raizEnGrupos, textoBoletosPorRifa } from "./detalle";
 
 afterEach(cleanup);
@@ -31,21 +31,42 @@ beforeAll(async () => {
 });
 
 describe("TA3 · cola de sellado", () => {
-  it("una sola ancla: la columna es «Bitcoin (OpenTimestamps)» y no hay «Ancla rápida»", async () => {
-    const cola = valor(await repo.colaSellado(await token("vortiz"), { pestana: "lotes" }));
-    expect(textoResumen(cola, "lotes")).toBe("Hoy 3.412 sellados · 1.290 en camino · 4 con falla");
-    const { container } = render(<TablaLotes filas={cola.filas.elementos} pestana="lotes" ancla={cola.ancla} elegido="L-0951" href={(x) => `/sellado?id=${x}`} />);
-    expect(screen.getByRole("columnheader", { name: "Bitcoin (OpenTimestamps)" })).toBeTruthy();
+  it("cada fila dice su franja, sus boletos y en qué va; una sola ancla y nunca «rápida»", async () => {
+    const cola = valor(await repo.colaSellado(await token("vortiz"), { pestana: "lotes", porPagina: 8 }));
+    expect(textoResumen(cola)).toBe("Hoy: 3.412 boletos sellados · 1.290 en camino · 4 con falla");
+    const { container } = render(<ListaLotes cola={cola} pestana="lotes" elegido="L-0951" p={{}} />);
     expect(container.textContent).not.toMatch(/rápida/i);
-    expect(container.querySelector('tr[aria-selected="true"]')?.textContent).toContain("L-0951");
+    const fila = screen.getByRole("link", { name: /L-0951/ });
+    expect(fila.textContent).toContain("09:45 a 09:50 · 412 boletos");
+    expect(fila.textContent).toContain("EsperandoBitcoin");
+    expect(fila.getAttribute("href")).toContain("id=L-0951");
+    expect(container.querySelector(".is-elegida")?.textContent).toContain("L-0951");
+    expect(screen.getByRole("link", { name: /L-0950/ }).textContent).toContain("SelladoBloque 979.022");
   });
 
-  it("con falla: columnas Lote · Boletos · Error · Intentos · Próximo y el resumen del lote", async () => {
+  it("con falla: el intento va en la fila y la marca lo cuenta junto al título", async () => {
     const cola = valor(await repo.colaSellado(await token("vortiz"), { pestana: "falla" }));
-    expect(textoResumen(cola, "falla")).toBe("1 lote con falla · 4 boletos");
-    render(<TablaLotes filas={cola.filas.elementos} pestana="falla" ancla={cola.ancla} href={(x) => `/sellado?id=${x}`} />);
-    expect(screen.getAllByRole("columnheader").map((x) => x.textContent)).toEqual(["Lote", "Boletos", "Error", "Intentos", "Próximo"]);
-    expect(screen.getByText("3 de 6")).toBeTruthy();
+    render(<ListaLotes cola={cola} pestana="falla" p={{ pestana: "falla" }} />);
+    expect(screen.getByRole("link", { name: /L-0953/ }).textContent).toContain("FallaIntento 3 de 6");
+    cleanup();
+    const { container } = render(<MarcaFalla n={1} />);
+    expect(container.textContent).toBe("1 lote con falla");
+    cleanup();
+    expect(render(<MarcaFalla n={0} />).container.textContent).toBe("");
+  });
+
+  it("un lote marcado para revisión lo dice en su fila", async () => {
+    const cola = valor(await repo.colaSellado(await token("vortiz"), { pestana: "falla" }));
+    const l = cola.filas.elementos[0];
+    if (!l) throw new Error("sin lotes");
+    expect(estadoDeFila({ ...l, enRevision: true }).detalle).toBe("Intento 3 de 6 · En revisión");
+  });
+
+  it("una búsqueda sin resultados ofrece quitarla", async () => {
+    const cola = valor(await repo.colaSellado(await token("vortiz"), { pestana: "lotes", busqueda: "zzz" }));
+    render(<ListaLotes cola={cola} pestana="lotes" p={{ q: "zzz" }} />);
+    expect(screen.getByText("Ningún lote coincide con «zzz».")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Quitar la búsqueda" }).getAttribute("href")).toBe("/sellado");
   });
 });
 
@@ -66,12 +87,12 @@ describe("TA3 · detalle de un lote", () => {
   it("L-0953 con falla: intentos, espera y aviso salen del dato; vortiz ve las dos acciones", async () => {
     const d = valor(await repo.detalleLote(await token("vortiz"), "L-0953"));
     const { container } = render(<DetalleLoteVista d={d} c={ctx("vortiz", "L-0953")} />);
-    expect(textoBoletosPorRifa(d)).toBe("Moto Yamaha MT-03 2027 · 0611, 0612 · iPhone 17 Pro · 0007, 0052");
-    expect(screen.getByText("Los 4 boletos son válidos")).toBeTruthy();
-    expect(screen.getByText(`${d.esperaMinutos.join(", ")} min`)).toBeTruthy();
+    expect(textoBoletosPorRifa(d)).toBe("0611 y 0612 de Moto Yamaha MT-03 2027, 0007 y 0052 de iPhone 17 Pro");
+    expect(screen.getByText("Los 4 boletos son válidos.")).toBeTruthy();
+    expect(screen.getByText(`${d.esperaMinutos.slice(0, -1).join(", ")} y ${d.esperaMinutos.at(-1)} min`)).toBeTruthy();
     expect(screen.getByText(`Si pasan ${d.avisoHoras} horas`)).toBeTruthy();
     expect(screen.getByText("Bitcoin (OpenTimestamps)")).toBeTruthy();
-    expect(container.querySelectorAll(".px-ta3-tabla-mini tbody tr")).toHaveLength(3);
+    expect(container.querySelectorAll("table tbody tr")).toHaveLength(3);
     expect(screen.getByRole("link", { name: "Reintentar ahora" }).getAttribute("href")).toContain("accion=reintentar");
     expect(screen.getByRole("link", { name: "Marcar para revisión" }).getAttribute("href")).toContain("accion=revision");
   });

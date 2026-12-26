@@ -1,10 +1,14 @@
 """Recorrido completo de ensayo contra la API levantada, solo por HTTP.
 
 1. Rifador: registro con código, verificación, cuenta bancaria, rifa por pasos, simulador, pago previo.
-2. Panel: revisión, aprobación y radicación ante el operador simulado → autorizada. El rifador publica.
+2. Panel: revisión y aprobación. Según el nivel de garantías de la rifa nueva:
+   - «Verificada por Clover»: se envía sin pagar, el equipo dice qué comprobó y el rifador firma el respaldo.
+   - Cinco garantías: póliza, pago previo y radicación ante el operador simulado → autorizada.
+   Después el rifador publica.
 3. Comprador: catálogo, ficha, garantías, números, reserva sin sesión, registro, pago aprobado, boleto,
    mis boletos y verificador público. También los dos finales de C8: pago rechazado y reserva vencida.
-4. Sorteo y cuentas: cierre de ventas, resultado en dos fuentes, confirmación, ganador y liquidación.
+4. Sorteo y cuentas: cierre de ventas, resultado en dos fuentes, confirmación, ganador, identidad, entrega con
+   acta, liquidación, desembolso con dos personas y aviso del banco.
 
 Uso (con la API corriendo y la semilla cargada):
     .venv\\Scripts\\python scripts\\recorrido_ensayo.py [--api http://127.0.0.1:8000]
@@ -61,8 +65,14 @@ class Cliente:
         cabeceras = kw.pop("headers", {})
         if token:
             cabeceras["Authorization"] = f"Bearer {token}"
-        r = self.http.request(metodo, ruta, headers=cabeceras, **kw)
         esperados = (esperado,) if isinstance(esperado, int) else esperado
+        r = self.http.request(metodo, ruta, headers=cabeceras, **kw)
+        for _ in range(5):  # el guion va más rápido que una persona: si choca con el límite por minuto, espera
+            if r.status_code != 429 or 429 in esperados:
+                break
+            print("    límite por minuto: espera 15 segundos")
+            time.sleep(15)
+            r = self.http.request(metodo, ruta, headers=cabeceras, **kw)
         if mostrar:
             print(f"    {metodo:6} {ruta}  →  {r.status_code}")
         if r.status_code not in esperados:
@@ -170,6 +180,15 @@ def ingresar(c: Cliente, correo: str, app: str) -> dict[str, Any]:
     return sesion
 
 
+def leer_codigo(c: Cliente, destino: str, cifras: int) -> str:
+    """El último código de esas cifras que llegó al correo de ensayo."""
+    buzon = c.llamar("GET", "/ensayo/buzon", params={"destino": destino, "canal": "correo"}, mostrar=False)
+    for x in buzon:
+        if m := re.search(rf" es (\d{{{cifras}}})\.", x["cuerpo"]):
+            return m.group(1)
+    raise Fallo(f"No llegó un código de {cifras} cifras a {destino}")
+
+
 def mover_reloj(c: Cliente, token: str, hasta: datetime | None) -> None:
     cuerpo = {"reiniciar": True} if hasta is None else {"adelantar_hasta": hasta.isoformat()}
     r = c.llamar("PUT", "/ensayo/reloj", token, json=cuerpo, mostrar=False)
@@ -236,20 +255,27 @@ def recorrido(base: str) -> None:
         },
     )
     dato("estado", ver.get("estado_visible") or ver.get("estado"))
+    if ver.get("estado") == "en_revision_manual":
+        # Una empresa que va a rifar por primera vez siempre la ve una persona del equipo.
+        cola = c.llamar("GET", "/admin/verificaciones", tokens_admin["aprueba"], params={"por_pagina": 100})
+        mia = [v for v in cola["items"] if v["nombre_titular"] == perfil.get("nombre_titular")][-1]
+        dato("revisión automática", (mia.get("revision_automatica") or {}).get("texto"))
+        url = f"/admin/verificaciones/{mia['id']}/decision"
+        c.llamar("POST", url, tokens_admin["aprueba"], json={"decision": "aprobar"})
 
     paso("R5", "Cuenta bancaria a nombre del titular verificado")
-    cuenta = c.llamar(
-        "PUT",
-        "/rifador/cuenta-bancaria",
-        rifador,
-        json={
-            "banco": "Banco Ejemplo",
-            "tipo": "corriente",
-            "numero": "000000004321",
-            "numero_confirmacion": "000000004321",
-            "certificacion_ref": "certificacion-bancaria.pdf",
-        },
-    )
+    datos_cuenta = {
+        "banco": "Banco Ejemplo",
+        "tipo": "corriente",
+        "numero": "000000004321",
+        "numero_confirmacion": "000000004321",
+        "certificacion_ref": "certificacion-bancaria.pdf",
+    }
+    enviado = c.llamar("POST", "/rifador/cuenta-bancaria/codigo", rifador, json=datos_cuenta)
+    dato("código enviado a", enviado["destino"])
+    buzon = c.llamar("GET", "/ensayo/buzon", params={"destino": correo_rifador, "canal": "correo"}, mostrar=False)
+    codigo_cuenta = next(m for x in buzon if (m := re.search(r"\b(\d{6})\b", x["cuerpo"]))).group(1)
+    cuenta = c.llamar("PUT", "/rifador/cuenta-bancaria", rifador, json={**datos_cuenta, "codigo": codigo_cuenta})
     dato("cuenta", cuenta.get("numero") or cuenta.get("numero_enmascarado") or cuenta)
 
     paso("R6", "Inicio del rifador")
@@ -261,6 +287,9 @@ def recorrido(base: str) -> None:
     rifa = c.llamar("POST", "/rifador/rifas", rifador)
     codigo = rifa["codigo"]
     dato("borrador", codigo)
+    nivel = rifa["nivel_garantias"]
+    verificada = nivel == "verificada"
+    dato("nivel de garantías", rifa["nivel_nombre"])
     c.llamar(
         "PUT",
         f"/rifador/rifas/{codigo}/premio",
@@ -284,15 +313,10 @@ def recorrido(base: str) -> None:
             "cantidad": 1000,
             "precio": 80_000,
             "valor_premio": 32_000_000,
-            "poliza": "aliada",
+            "nivel_garantias": nivel,
         },
     )
-    previo = sim["pago_previo"]
-    dato(
-        "pagas por adelantado",
-        f"{pesos(previo['total'])} = {pesos(previo['derechos'])} + "
-        f"{pesos(previo['comision'])} + {pesos(previo['poliza'])}",
-    )
+    dato("pagas por adelantado", pesos(sim["pago_previo"]["total"]))
     todo, parcial = sim["escenarios"][0], sim["escenarios"][1]
     dato("si vendes todo, te quedan", pesos(todo["te_quedan"]))
     dato("si vendes el 60 %, te quedan", pesos(parcial["te_quedan"]))
@@ -301,13 +325,13 @@ def recorrido(base: str) -> None:
         "/simulaciones",
         json={
             "cantidad": 1000,
-            "precio": 90_000,
+            "precio": 120_000,
             "valor_premio": 32_000_000,
-            "poliza": "aliada",
+            "nivel_garantias": nivel,
         },
         mostrar=False,
     )
-    dato("con $ 90.000", malo["regla_40"]["mensaje"])
+    dato("con $ 120.000", malo["regla_40"]["mensaje"])
     c.llamar(
         "PUT",
         f"/rifador/rifas/{codigo}/numeros",
@@ -339,23 +363,32 @@ def recorrido(base: str) -> None:
             json={"tipo": tipo, "archivo_ref": ref, "datos": datos},
         )
 
-    paso("R11", "Póliza con la aseguradora aliada")
-    pol = c.llamar("PUT", f"/rifador/rifas/{codigo}/poliza", rifador, json={"modo": "aliada"})
-    poliza = pol.get("poliza") or {}
-    dato("póliza", f"{poliza.get('aseguradora')} · prima {pesos(poliza.get('prima') or 0)}")
+    casillas = {"confirma_veracidad": True, "acepta_reglamento": True}
+    if verificada:
+        paso("R12", "Resumen y envío a revisión, sin pago")
+        resumen = c.llamar("GET", f"/rifador/rifas/{codigo}/resumen", rifador)
+        dato("se descuenta al liquidar", ", ".join(f["concepto"] for f in resumen["pago_previo"]["filas"]))
+        c.llamar("POST", f"/rifador/rifas/{codigo}/envio", rifador, json=casillas)
+    else:
+        paso("R11", "Póliza con la aseguradora aliada")
+        pol = c.llamar("PUT", f"/rifador/rifas/{codigo}/poliza", rifador, json={"modo": "aliada"})
+        poliza = pol.get("poliza") or {}
+        dato("póliza", f"{poliza.get('aseguradora')} · prima {pesos(poliza.get('prima') or 0)}")
 
-    paso("R12", "Resumen y pago previo por la pasarela simulada")
-    resumen = c.llamar("GET", f"/rifador/rifas/{codigo}/resumen", rifador)
-    dato("total a pagar", pesos((resumen.get("pago_previo") or {}).get("total", 0)))
-    pago = c.llamar(
-        "POST",
-        f"/rifador/rifas/{codigo}/pago-previo",
-        rifador,
-        json={"medio": "pse", "confirma_veracidad": True, "acepta_reglamento": True},
-    )
-    dato("pago", f"{pago['referencia']} por {pesos(pago['monto'])}")
-    res = c.llamar("POST", f"/ensayo/pasarela/{pago['referencia']}/resultado", rifador, json={"resultado": "aprobado"})
-    dato("aviso firmado de la pasarela", res["efecto"])
+        paso("R12", "Resumen y pago previo por la pasarela simulada")
+        resumen = c.llamar("GET", f"/rifador/rifas/{codigo}/resumen", rifador)
+        dato("total a pagar", pesos((resumen.get("pago_previo") or {}).get("total", 0)))
+        pago = c.llamar(
+            "POST",
+            f"/rifador/rifas/{codigo}/pago-previo",
+            rifador,
+            json={"medio": "pse", **casillas},
+        )
+        dato("pago", f"{pago['referencia']} por {pesos(pago['monto'])}")
+        res = c.llamar(
+            "POST", f"/ensayo/pasarela/{pago['referencia']}/resultado", rifador, json={"resultado": "aprobado"}
+        )
+        dato("aviso firmado de la pasarela", res["efecto"])
     det = c.llamar("GET", f"/rifador/rifas/{codigo}", rifador, mostrar=False)
     dato("estado de la rifa", det.get("estado_visible") or det.get("estado"))
 
@@ -373,15 +406,35 @@ def recorrido(base: str) -> None:
         json={"decision": "aprobar"},
     )
     dato("finanzas intenta aprobar (matriz de A11)", f"{nego['error']['codigo']}: {nego['error']['mensaje']}")
-    c.llamar("POST", f"/admin/rifas/{codigo}/decision", tokens_admin["aprueba"], json={"decision": "aprobar"})
+    decision: dict[str, Any] = {"decision": "aprobar"}
+    if verificada:
+        ficha_panel = c.llamar("GET", f"/admin/rifas/{codigo}", tokens_admin["aprueba"], mostrar=False)
+        decision["comprobaciones"] = [
+            {
+                "clave": x["clave"],
+                "confirmado": True,
+                "nota": "Comparado en dos tiendas en línea." if x["exige_nota"] else None,
+            }
+            for x in ficha_panel["comprobaciones"]
+        ]
+        dato("lo que se comprobó", ", ".join(x["clave"] for x in decision["comprobaciones"]))
+    c.llamar("POST", f"/admin/rifas/{codigo}/decision", tokens_admin["aprueba"], json=decision)
 
-    paso("A5", "Radicación ante el operador (modo simulado)")
-    rad = c.llamar("POST", f"/admin/rifas/{codigo}/radicacion", tokens_admin["aprueba"])
-    dato("estado", rad.get("estado"))
-    dato("autorización", rad.get("numero_autorizacion"))
-    dato("radicado", rad.get("radicado"))
+    if verificada:
+        paso("R13", "El rifador firma el respaldo de entrega y publica")
+        sin = c.llamar("POST", f"/rifador/rifas/{codigo}/publicacion", rifador, esperado=409, mostrar=False)
+        dato("publicar sin firmar", f"{sin['error']['codigo']}: {sin['error']['mensaje']}")
+        c.llamar("POST", f"/rifador/rifas/{codigo}/respaldo/codigo", rifador)
+        firma_rifador = {"codigo": leer_codigo(c, correo_rifador, 4), "acepta": True}
+        c.llamar("POST", f"/rifador/rifas/{codigo}/respaldo/firma", rifador, json=firma_rifador)
+    else:
+        paso("A5", "Radicación ante el operador (modo simulado)")
+        rad = c.llamar("POST", f"/admin/rifas/{codigo}/radicacion", tokens_admin["aprueba"])
+        dato("estado", rad.get("estado"))
+        dato("autorización", rad.get("numero_autorizacion"))
+        dato("radicado", rad.get("radicado"))
 
-    paso("R13", "El rifador publica la rifa autorizada")
+        paso("R13", "El rifador publica la rifa autorizada")
     pub = c.llamar("POST", f"/rifador/rifas/{codigo}/publicacion", rifador)
     dato("estado", pub.get("estado_visible") or pub.get("estado"))
 
@@ -592,6 +645,64 @@ def recorrido(base: str) -> None:
     anon = c.llamar("GET", f"/rifas/{codigo}/resultado", mostrar=False)
     dato("sin sesión (C11) el nombre del ganador se oculta", anon.get("ganador_nombre_publico"))
 
+    paso("C13", "Identidad de quien ganó")
+    premio = c.llamar("GET", "/premios", comprador)[0]["boleto_id"]
+    c.llamar(
+        "POST",
+        f"/premios/{premio}/verificacion",
+        comprador,
+        json={
+            "cedula_frente_ref": "frente.jpg",
+            "cedula_reverso_ref": "reverso.jpg",
+            "selfie_ref": "selfie.jpg",
+            "biometria_autorizada": True,
+            "escenario": "aprobada",
+        },
+    )
+
+    paso("R16 / C14", "Entrega: propuesta, aceptación, declaración y acta con el código de quien ganó")
+    dia = sorteo + timedelta(days=2)
+    c.llamar(
+        "POST",
+        f"/rifador/rifas/{codigo}/entrega/propuesta",
+        rifador,
+        json={
+            "fecha": dia.date().isoformat(),
+            "franja": "09:00-12:00",
+            "lugar": "Calle 10 # 5-20, Cali",
+            "quien_entrega": "Andrés Gómez",
+            "telefono": "3001234567",
+        },
+    )
+    direccion = {"direccion": "Carrera 1 # 2-3, Medellín"}
+    c.llamar("POST", f"/premios/{premio}/entrega/aceptacion", comprador, json=direccion)
+    c.llamar("PUT", f"/premios/{premio}/declaracion", comprador, json={"archivo_ref": "declaracion.pdf"})
+    mover_reloj(c, tokens_admin["aprueba"], dia)
+    tokens_admin = {rol: ingresar_panel(c, correo) for rol, correo in ADMINS.items()}
+    clave = c.llamar("POST", f"/premios/{premio}/codigo", comprador)["codigo"]
+    c.llamar(
+        "POST",
+        f"/rifador/rifas/{codigo}/entrega/acta",
+        rifador,
+        json={
+            "serial": "00000000000000000",
+            "foto_premio_ref": "foto-premio.jpg",
+            "tarjeta_propiedad_ref": "tarjeta.pdf",
+            "firma_entrega_ref": "firma-entrega.png",
+            "firma_recibe_ref": "firma-recibe.png",
+            "declaracion_rifador_aceptada": True,
+            "autoriza_fotos": True,
+            "codigo_verificacion": clave,
+        },
+    )
+    revisado = ("acta_nombre_boleto", "acta_firmas", "declaracion_firmada", "fecha_entrega", "serial_factura")
+    c.llamar(
+        "POST",
+        f"/admin/entregas/{codigo}/cierre",
+        tokens_admin["aprueba"],
+        json={"revisado": True, "revision": dict.fromkeys(revisado, True)},
+    )
+
     paso("R17", "Liquidación")
     liq = c.llamar("POST", f"/admin/rifas/{codigo}/liquidacion", tokens_admin["finanzas"])
     for clave in (
@@ -607,7 +718,31 @@ def recorrido(base: str) -> None:
     ):
         valor = liq.get(clave)
         dato(clave, pesos(valor) if isinstance(valor, int) and clave != "boletos_vendidos" else valor)
-    c.llamar("GET", f"/rifador/rifas/{codigo}/liquidacion", rifador)
+    paso("A7", "Desembolso: lo pide finanzas, lo aprueba otra persona y el banco avisa")
+    c.llamar("POST", f"/admin/finanzas/desembolsos/{codigo}/solicitud", tokens_admin["finanzas"])
+    propio = c.llamar(
+        "POST",
+        f"/admin/finanzas/desembolsos/{codigo}/aprobacion",
+        tokens_admin["finanzas"],
+        esperado=(403, 409),
+        mostrar=False,
+        json={"revisado": True},
+    )
+    dato("quien lo pidió intenta aprobarlo", propio["error"]["mensaje"])
+    aprobado = c.llamar(
+        "POST",
+        f"/admin/finanzas/desembolsos/{codigo}/aprobacion",
+        tokens_admin["confirma"],
+        json={"revisado": True},
+    )
+    dato("estado", aprobado.get("estado"))
+    movimiento = c.llamar("GET", f"/admin/finanzas/desembolsos/{codigo}", tokens_admin["finanzas"])["movimiento"]
+    aviso_banco = {"resultado": "pagada", "evento_id": f"EV-BANCO-{sello}"}
+    for intento in (1, 2):
+        ruta_banco = f"/ensayo/banco/{movimiento}/resultado"
+        dato(f"aviso {intento}", c.llamar("POST", ruta_banco, tokens_admin["finanzas"], json=aviso_banco))
+    final = c.llamar("GET", f"/rifador/rifas/{codigo}/liquidacion", rifador)
+    dato("el rifador lo ve", final.get("estado_desembolso"))
 
     paso("A10", "Bitácora")
     integ = c.llamar("GET", "/admin/bitacora/integridad", tokens_admin["aprueba"])

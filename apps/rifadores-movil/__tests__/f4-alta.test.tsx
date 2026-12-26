@@ -1,17 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { crearRepositorioEjemplo, REGLAS } from "@clover/datos-rifadores";
+import { crearRepositorioEjemplo, ErrorRepositorio, REGLAS, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
-import { reiniciarAlta } from "@/flujos/f4/estado";
-import { fechaSaludo, textoCupo } from "@/flujos/f4/inicio";
+import { detalleArchivo, textoTamano } from "@/flujos/f4/archivos";
+import { leerAlta, reiniciarAlta } from "@/flujos/f4/estado";
+import { fechaSaludo, plazoCorto, textoCupo } from "@/flujos/f4/inicio";
 import { RECORRIDO_F4 } from "@/flujos/f4/recorrido";
 import { armarReglas, calcularEjemplo } from "@/flujos/f4/reglas";
-import { digitoVerificacion, formatearCuenta, validarNitAlta, validarRegistro, type FormularioRegistro } from "@/flujos/f4/validar";
+import { digitoVerificacion, erroresDelPaso, formatearCuenta, validarCuentaAlta, validarNitAlta, validarRegistro, type FormularioRegistro } from "@/flujos/f4/validar";
 import Inicio from "../app/(pestanas)/inicio";
 import Bienvenida from "../app/alta/bienvenida";
 import Codigo from "../app/alta/codigo";
 import Estado from "../app/alta/estado";
+import Ingresar from "../app/alta/ingresar";
+import Registro from "../app/alta/registro";
+import Biometria from "../app/alta/verificacion/biometria";
 import Verificacion from "../app/alta/verificacion/index";
 import DatosBancarios from "../app/cuenta/datos-bancarios";
 
@@ -33,22 +37,25 @@ const mockRouter = {
   dismissTo: jest.fn(),
 };
 jest.mock("expo-router", () => ({
-  router: mockRouter,
+  get router() {
+    return mockRouter;
+  },
   useLocalSearchParams: () => mockParams.current,
+  useSegments: () => ["alta"],
   useNavigation: () => ({ addListener: () => () => undefined, dispatch: jest.fn(), isFocused: () => true }),
 }));
 
-function Envoltura({ children }: { children: ReactNode }) {
+function Envoltura({ children, cambios }: { children: ReactNode; cambios?: Partial<RepositorioRifadores> }) {
   return (
-    <ProveedorRepositorio repositorio={crearRepositorioEjemplo({ latencia: 0 })}>
+    <ProveedorRepositorio repositorio={{ ...crearRepositorioEjemplo({ latencia: 0 }), ...cambios }}>
       <ProveedorApp>{children}</ProveedorApp>
     </ProveedorRepositorio>
   );
 }
 
-async function pintar(ui: ReactNode, params: Record<string, string> = {}) {
+async function pintar(ui: ReactNode, params: Record<string, string> = {}, cambios?: Partial<RepositorioRifadores>) {
   mockParams.current = params;
-  await render(<Envoltura>{ui}</Envoltura>);
+  await render(<Envoltura cambios={cambios}>{ui}</Envoltura>);
 }
 
 beforeEach(() => {
@@ -57,37 +64,82 @@ beforeEach(() => {
 });
 
 describe("R1 · Bienvenida", () => {
-  it("dice las seis reglas con las cifras del repositorio", async () => {
+  it("dice las cuatro reglas, con el 30 % y sin prometer autorizaciones", async () => {
     await pintar(<Bienvenida />);
-    expect(await screen.findByText("Seis reglas para cada rifa")).toBeTruthy();
-    expect(screen.getByText(/Pagas por adelantado el 14 % del total de boletos que emites\./)).toBeTruthy();
-    expect(screen.getByText(/El premio vale al menos el 40 % de ese total\./)).toBeTruthy();
-    expect(screen.getByText(/Puedes enviar a revisión máximo 2 rifas al mes\./)).toBeTruthy();
-    expect(screen.getByText(/El sorteo es a más de 30 días desde que creas la rifa\./)).toBeTruthy();
+    expect(await screen.findByText("4 reglas para cada rifa")).toBeTruthy();
+    expect(screen.getByText("Tu premio vale al menos el 30 % del total")).toBeTruthy();
+    expect(screen.getByText("Hasta 2 rifas por mes")).toBeTruthy();
+    expect(screen.getByText("El sorteo, a más de 30 días")).toBeTruthy();
+    expect(screen.getByText(/no tienen todavía autorización de operador/)).toBeTruthy();
+    expect(screen.queryByText(/legal/i)).toBeNull();
     expect(screen.getByText("Ten a mano")).toBeTruthy();
     expect(screen.getByText("Crear cuenta")).toBeTruthy();
   });
 
-  it("calcula el ejemplo de la moto como en el diseño", async () => {
+  it("calcula el ejemplo de la moto con el 30 %", async () => {
     await pintar(<Bienvenida />);
     expect(await screen.findByText("$ 80.000.000")).toBeTruthy();
-    expect(screen.getByText("$ 11.200.000")).toBeTruthy();
-    expect(screen.getByText("$ 32.000.000")).toBeTruthy();
-    expect(screen.getByText(/te devolvemos \$ 1\.120\.000\./)).toBeTruthy();
+    expect(screen.getByText("$ 24.000.000")).toBeTruthy();
+    expect(calcularEjemplo()).toEqual({ total: 80_000_000, premioMinimo: 24_000_000 });
   });
 
-  it("en modo lectura no muestra «Ten a mano» ni la franja", async () => {
+  it("en modo lectura no muestra «Ten a mano» ni el dock", async () => {
     await pintar(<Bienvenida />, { modo: "lectura" });
     expect(await screen.findByText("Reglas de una rifa")).toBeTruthy();
     expect(screen.queryByText("Ten a mano")).toBeNull();
     expect(screen.queryByText("Crear cuenta")).toBeNull();
   });
 
-  it("las reglas cambian si cambian los porcentajes (nunca fijos)", () => {
-    const otras = { ...REGLAS, porcentajes: { ...REGLAS.porcentajes, derechos: { valor: 12.5, origen: "ley" as const } } };
-    const r = armarReglas(otras)[0]!;
-    expect(r.partes).toContainEqual({ cifra: "12,5 %" });
-    expect(calcularEjemplo(otras).derechos).toBe(10_000_000);
+  it("las reglas cambian si cambia el cupo del repositorio (nunca fijas)", () => {
+    expect(armarReglas(REGLAS).map((r) => r.titulo)).toContain("Hasta 2 rifas por mes");
+    expect(armarReglas({ ...REGLAS, rifasPorMes: 3 }).map((r) => r.titulo)).toContain("Hasta 3 rifas por mes");
+  });
+});
+
+describe("Ingresar", () => {
+  it("pide el código y sigue con lo que escribió", async () => {
+    await pintar(<Ingresar />);
+    await fireEvent.changeText(screen.getByLabelText("Correo"), "ventas@ejemplo.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(expect.stringMatching(/^\/alta\/codigo\?modo=ingreso/)));
+    expect(leerAlta().ingreso).toEqual({ medio: "correo", contacto: "ventas@ejemplo.com" });
+  });
+});
+
+describe("R2 · Registro", () => {
+  it("no pasa de la primera pantalla sin contacto ni a nombre de quién", async () => {
+    await pintar(<Registro />);
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Elige a nombre de quién vas a rifar.")).toBeTruthy();
+    expect(screen.getByText("1 de 3")).toBeTruthy();
+  });
+
+  it("recorre las tres pantallas y envía todo junto", async () => {
+    const registrar = jest.fn().mockResolvedValue({ codigoEnviadoA: "a", segundosParaReenviar: 45 });
+    await pintar(<Registro />, {}, { registrar });
+    await fireEvent.changeText(screen.getByLabelText("Correo"), "andres@ejemplo.com");
+    await fireEvent.press(screen.getByRole("radio", { name: /A mi nombre/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    await fireEvent.changeText(await screen.findByLabelText("Nombre completo"), "Andrés Gómez");
+    await fireEvent.changeText(screen.getByLabelText("Número de cédula"), "1000004821");
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Revisa y acepta")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Confirma que tienes más de 18 años para seguir.")).toBeTruthy();
+    expect(registrar).not.toHaveBeenCalled();
+    for (const casilla of screen.getAllByRole("checkbox")) await fireEvent.press(casilla);
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/alta/codigo?reenviar=45"));
+    expect(registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipoPersona: "natural", contacto: "andres@ejemplo.com", persona: expect.objectContaining({ mayorDeEdad: true, aceptaTerminos: true, autorizaDatos: true, nombre: "Andrés Gómez" }) }),
+    );
+  });
+
+  it("si la cuenta ya existe, ofrece ingresar", async () => {
+    await pintar(<Registro />, { variante: "error-red" }, { registrar: () => Promise.reject(new ErrorRepositorio("invalido", "Ya existe")) });
+    await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Este correo ya tiene una cuenta.")).toBeTruthy();
+    expect(screen.getByText("Ingresar con este correo")).toBeTruthy();
   });
 });
 
@@ -112,8 +164,8 @@ describe("R2 · validaciones", () => {
   it("da los mensajes exactos del diseño", () => {
     const e = validarRegistro(base);
     expect(e.contacto).toBe("Revisa el correo. Debe verse así: nombre@empresa.com");
-    expect(e.tipo).toBe("Elige si rifas como persona natural o jurídica.");
-    expect(e.mayor).toBe("Confirma que eres mayor de 18 años para seguir.");
+    expect(e.tipo).toBe("Elige a nombre de quién vas a rifar.");
+    expect(e.mayor).toBe("Confirma que tienes más de 18 años para seguir.");
     const j = validarRegistro({ ...base, tipo: "juridica" });
     expect(j.certificado).toBe("Sube el certificado de Cámara de Comercio.");
     expect(j.nit).toBe("Escribe el NIT.");
@@ -122,9 +174,29 @@ describe("R2 · validaciones", () => {
   it("revisa el dígito de verificación del NIT (salvo el marcador del diseño)", () => {
     expect(digitoVerificacion("800197268")).toBe(4);
     expect(validarNitAlta("800.197.268-4")).toBeNull();
-    expect(validarNitAlta("800.197.268-1")).toBe("El dígito de verificación no corresponde a este NIT. Revísalo.");
+    expect(validarNitAlta("800.197.268-1")).toBe("El dígito de verificación no coincide.");
     expect(validarNitAlta("900.000.000-0")).toBeNull();
     expect(validarNitAlta("9000")).toMatch(/^Revisa el NIT/);
+  });
+
+  it("cada pantalla revisa solo lo suyo", () => {
+    expect(Object.keys(erroresDelPaso(base, 1)).sort()).toEqual(["contacto", "tipo"]);
+    expect(Object.keys(erroresDelPaso({ ...base, tipo: "natural" }, 2)).sort()).toEqual(["cedula", "nombreCompleto"]);
+    expect(Object.keys(erroresDelPaso({ ...base, tipo: "natural" }, 3)).sort()).toEqual(["datos", "mayor", "terminos"]);
+  });
+
+  it("describe el archivo con su tamaño y su fecha", () => {
+    expect(textoTamano(430_080)).toBe("420 KB");
+    expect(textoTamano(1_258_291)).toBe("1,2 MB");
+    expect(detalleArchivo({ nombre: "a.pdf", expedido: "25/02/2025", tamano: 327_680 }, "expedida")).toBe("PDF · 320 KB · expedida el 25/02/2025");
+  });
+
+  it("revisa la cuenta bancaria", () => {
+    const e = validarCuentaAlta({ banco: "", tipo: "Ahorros", numero: "4000", confirmacion: "", certificacion: false });
+    expect(e).toEqual({ banco: "Elige tu banco.", numero: "El número tiene entre 9 y 16 cifras.", certificacion: "Sube la certificación bancaria." });
+    expect(validarCuentaAlta({ banco: "Banco Ejemplo", tipo: "Ahorros", numero: "400000004321", confirmacion: "400000004312", certificacion: true })).toEqual({
+      confirmacion: "No es igual al de arriba. Revísalo.",
+    });
   });
 
   it("agrupa el número de cuenta de a cuatro", () => {
@@ -138,50 +210,98 @@ describe("R2.1 · Código", () => {
     await fireEvent.changeText(screen.getByLabelText("Código de verificación"), "000000");
     expect(await screen.findByText(/El código no coincide\. Te quedan 2 intentos\./)).toBeTruthy();
   });
+
+  it("sin red no gasta un intento y deja reintentar", async () => {
+    await pintar(<Codigo />, {}, { verificarCodigo: () => Promise.reject(new Error("red")) });
+    await fireEvent.changeText(screen.getByLabelText("Código de verificación"), "481027");
+    expect(await screen.findByText(/No pudimos verificar el código\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText(/Te quedan/)).toBeNull();
+  });
+
+  it("quien ingresa sigue a Inicio; quien se registra, a su identidad", async () => {
+    await pintar(<Codigo />, { modo: "ingreso" });
+    await fireEvent.changeText(screen.getByLabelText("Código de verificación"), "481027");
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/inicio"), { timeout: 3000 });
+  });
 });
 
 describe("R3.0 · Verificación", () => {
   it("no deja enviar hasta tener los cuatro pasos", async () => {
     await pintar(<Verificacion />);
-    expect(await screen.findByText("Completa los cuatro pasos para enviar.")).toBeTruthy();
-    expect(screen.getByLabelText("Selfie con prueba de vida: Primero da la autorización")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enviar" }).props.accessibilityState.disabled).toBe(true);
+    expect(await screen.findByText("Completa los cuatro pasos para enviar")).toBeTruthy();
+    expect(screen.getByText("0 de 4 listos")).toBeTruthy();
+    expect(screen.getByLabelText("Selfie en vivo: Primero da la autorización")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Enviar" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Tomar el frente" }));
+    expect(mockRouter.push).toHaveBeenCalledWith("/alta/verificacion/cedula?cara=frente");
+  });
+
+  it("con los cuatro listos envía y sigue al estado", async () => {
+    await pintar(<Verificacion />, { variante: "listo" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/alta/estado"));
+  });
+
+  it("la autorización biométrica se marca a mano y no es obligatoria", async () => {
+    await pintar(<Biometria />);
+    await fireEvent.press(screen.getByRole("button", { name: "Autorizar y seguir" }));
+    expect(await screen.findByText("Marca la casilla para autorizar.")).toBeTruthy();
+    expect(leerAlta().pasos.biometria).toBe("pendiente");
+    await fireEvent.press(screen.getByRole("button", { name: "Prefiero no autorizarlo" }));
+    expect(mockRouter.push).toHaveBeenCalledWith(expect.stringContaining("/alta/verificacion/videollamada"));
   });
 });
 
 describe("R4 · Estado de la verificación", () => {
   it("Aprobada, con la línea de tiempo del alta", async () => {
     await pintar(<Estado />, { variante: "aprobada" });
-    expect(await screen.findByText("Identidad verificada")).toBeTruthy();
-    expect(screen.getByText("Andrés Gómez quedó verificado como representante legal de Motos del Valle S.A.S.")).toBeTruthy();
+    expect(await screen.findByText("Identidad\nverificada")).toBeTruthy();
+    expect(screen.getByText(/Andrés Gómez, por Motos del Valle S\.A\.S\./)).toBeTruthy();
     expect(screen.getAllByText("03/03/2025 · 10:42")).toHaveLength(2);
   });
 
   it("En revisión manual por videollamada", async () => {
     await pintar(<Estado />, { variante: "videollamada" });
-    expect(await screen.findByText("06/03/2025 · 18:00")).toBeTruthy();
-    expect(screen.getByText(/Te escribimos a andres\.gomez@ejemplo\.com para agendarla\./)).toBeTruthy();
+    expect(await screen.findByText("3 días hábiles")).toBeTruthy();
+    expect(screen.getByText(/Te escribimos a andres\.gomez@ejemplo\.com para acordar la hora\./)).toBeTruthy();
   });
 
   it("Rechazada: motivo y botón de cada caso del catálogo", async () => {
     await pintar(<Estado />, { variante: "rechazada", motivo: "selfie" });
-    expect(await screen.findByText("La selfie no coincide con la foto de tu cédula.")).toBeTruthy();
+    expect(await screen.findByText("La selfie no coincide")).toBeTruthy();
     expect(screen.getByText("Repetir la selfie")).toBeTruthy();
   });
 });
 
 describe("R5 · Datos bancarios", () => {
-  it("bloquea «Guardar» si la cuenta no es del titular verificado", async () => {
+  it("no deja guardar si la cuenta no es del titular verificado", async () => {
     await pintar(<DatosBancarios />, { desde: "alta", variante: "titular" });
-    expect(await screen.findByText("La cuenta no está a nombre de Motos del Valle S.A.S.")).toBeTruthy();
-    expect(screen.getByText(/La certificación dice que el titular es Andrés Gómez\./)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Guardar" }).props.accessibilityState.disabled).toBe(true);
+    expect(await screen.findByText("Está a nombre de Andrés Gómez, no de Motos del Valle S.A.S.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Subir otra certificación" })).toBeTruthy();
   });
 
   it("muestra el titular con su NIT", async () => {
     await pintar(<DatosBancarios />, { desde: "alta" });
-    expect(await screen.findByText("NIT 900.000.000-0")).toBeTruthy();
-    expect(screen.getByText(/Tu cuenta bancaria/)).toBeTruthy();
+    expect(await screen.findByText("Titular · NIT 900.000.000-0")).toBeTruthy();
+    expect(screen.getByText(/Tu banco/)).toBeTruthy();
+  });
+
+  it("si falla la red, conserva lo escrito y deja reintentar", async () => {
+    await pintar(<DatosBancarios />, { desde: "alta", variante: "normal" }, { guardarCuentaBancaria: () => Promise.reject(new Error("red")) });
+    await fireEvent.press(await screen.findByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(/No pudimos guardar tu cuenta\./)).toBeTruthy();
+    expect(screen.getAllByDisplayValue("0000 0000 4321")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+  });
+
+  it("desde Perfil muestra la cuenta registrada y deja cambiarla", async () => {
+    await pintar(<DatosBancarios />);
+    expect(await screen.findByText("•••• 4321")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Cambiar cuenta" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Registrar otra cuenta" }));
+    expect(await screen.findByText("Subir la certificación")).toBeTruthy();
   });
 });
 
@@ -190,36 +310,53 @@ describe("R6 · Inicio", () => {
     await pintar(<Inicio />, { variante: "hoy" });
     expect(await screen.findByText("Hola, Motos del Valle")).toBeTruthy();
     expect(screen.getByText("Lunes 30/11/2026")).toBeTruthy();
-    expect(screen.getByText("38 boletos")).toBeTruthy();
+    expect(screen.getByText("38 boletos en todas tus rifas en venta")).toBeTruthy();
     expect(screen.getByText("$ 3.040.000")).toBeTruthy();
-    expect(screen.getByText(/Te queda 1 rifa en noviembre/)).toBeTruthy();
-    expect(screen.getByText("640 de 1.000 boletos · 64 %")).toBeTruthy();
+    expect(screen.getByText("Te queda 1 rifa en noviembre")).toBeTruthy();
+    expect(screen.getByText("640 de 1.000 vendidos")).toBeTruthy();
+    expect(screen.getByText("64 %")).toBeTruthy();
     expect(screen.getByText("$ 51.200.000")).toBeTruthy();
-    expect(screen.getByText("342")).toBeTruthy();
-    expect(screen.getByText(/Faltan 46 días/)).toBeTruthy();
-    expect(screen.getByText(/Responde 4 preguntas sobre la moto/)).toBeTruthy();
-    expect(screen.getByText(/Tienes 8 mensajes sin leer/)).toBeTruthy();
-    expect(screen.getByText("Tu video «Prueba de manejo en Cali» está en revisión")).toBeTruthy();
+    expect(screen.getByText("342 disponibles")).toBeTruthy();
+    expect(screen.getByLabelText(/faltan 46 días/)).toBeTruthy();
+    expect(screen.getByText("Responde 4 preguntas")).toBeTruthy();
+    expect(screen.getByText("Las hicieron sobre tu moto")).toBeTruthy();
+    expect(screen.getByText("8 mensajes sin leer")).toBeTruthy();
+    expect(screen.getByText("Tu video está en revisión")).toBeTruthy();
+    expect(screen.getByText(/«Prueba de manejo en Cali»/)).toBeTruthy();
   });
 
   it("sin cupo ofrece preparar un borrador", async () => {
     await pintar(<Inicio />, { variante: "sin-cupo" });
-    expect(await screen.findByText(/Ya creaste 2 rifas en noviembre\. Podrás crear otra desde el 01\/12\/2026\./)).toBeTruthy();
-    expect(screen.getByText("Preparar un borrador")).toBeTruthy();
+    expect(await screen.findByText("Ya creaste 2 rifas en noviembre")).toBeTruthy();
+    expect(screen.getByText("Podrás crear otra desde el 01/12/2026.")).toBeTruthy();
+    expect(screen.getByText("Preparar borrador")).toBeTruthy();
     expect(screen.getByText("Moto Honda XR190L 2027")).toBeTruthy();
   });
 
   it("vacío para el rifador nuevo", async () => {
     await pintar(<Inicio />, { variante: "vacio" });
-    expect(await screen.findByText("Aún no tienes rifas")).toBeTruthy();
+    expect(await screen.findByText("Crear mi primera rifa")).toBeTruthy();
     expect(screen.getByText("Lunes 03/03/2025")).toBeTruthy();
-    expect(screen.getByText(/Te quedan 2 rifas en marzo/)).toBeTruthy();
-    expect(screen.queryByText("VENTAS DE HOY")).toBeNull();
+    expect(screen.getByText("Tienes 2 rifas en marzo")).toBeTruthy();
+    expect(screen.queryByText("Hoy vendiste")).toBeNull();
+  });
+
+  it("si solo falla el resumen del día, las rifas se siguen viendo", async () => {
+    await pintar(<Inicio />, {}, { obtenerInicio: () => Promise.reject(new Error("red")) });
+    expect(await screen.findByText("No pudimos cargar tus ventas de hoy")).toBeTruthy();
+    expect(screen.getByText("Moto Yamaha MT-03 2027")).toBeTruthy();
+  });
+
+  it("si falla todo, deja reintentar", async () => {
+    await pintar(<Inicio />, {}, { obtenerRifador: () => Promise.reject(new Error("red")) });
+    expect(await screen.findByText("No pudimos cargar tu inicio")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
   it("textos del cupo", () => {
     expect(fechaSaludo("2026-11-30")).toBe("Lunes 30/11/2026");
-    expect(textoCupo(2, 2, "noviembre", "2026-12-01")).toBe("Ya creaste 2 rifas en noviembre. Podrás crear otra desde el 01/12/2026.");
+    expect(textoCupo(2, 2, "noviembre", "2026-12-01")).toEqual({ titulo: "Ya creaste 2 rifas en noviembre", detalle: "Podrás crear otra desde el 01/12/2026." });
+    expect(plazoCorto("2025-03-05T18:00:00-05:00")).toBe("5 mar, 18:00");
   });
 });
 

@@ -1,101 +1,77 @@
-// Genera los tokens de Clover desde las fuentes del diseño (nunca editar a mano lo generado):
-//   diseno/marca/tokens/clover-tokens.json  (oficiales)
-//   diseno/clover/clover.css                (añadidos del sistema: :root y .cl-negativo)
-// Salidas: src/generado.ts y css/tokens.css. Uso: npm run generar -w @clover/tokens
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
+// Genera css/tokens.css, css/fuentes.css y src/generado.ts desde herramientas/fuente-2026.mjs.
+// Uso: npm run generar -w @clover/tokens
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as f from "./fuente-2026.mjs";
 
-const AQUI = dirname(fileURLToPath(import.meta.url));
-const PAQUETE = join(AQUI, "..");
-const RAIZ = join(PAQUETE, "..", "..");
-const JSON_OFICIAL = join(RAIZ, "diseno", "marca", "tokens", "clover-tokens.json");
-const CSS_SISTEMA = join(RAIZ, "diseno", "clover", "clover.css");
+const PAQUETE = join(dirname(fileURLToPath(import.meta.url)), "..");
+const reglas = (vars, sangria = "  ") => Object.entries(vars).map(([k, v]) => `${sangria}${k}:${v};`).join("\n");
+const bloque = (sel, vars) => `${sel}{\n${reglas(vars)}\n}`;
 
-const oficial = JSON.parse(readFileSync(JSON_OFICIAL, "utf8"));
-const css = readFileSync(CSS_SISTEMA, "utf8");
+/* Los alias se repiten en cada bloque: `var()` se resuelve donde se declara, no donde se usa. */
+const aliasDe = (vars) =>
+  Object.fromEntries(Object.entries(f.alias).filter(([, n]) => n in vars).map(([viejo, n]) => [viejo, `var(${n})`]));
+const conAlias = (vars) => ({ ...vars, ...aliasDe(vars) });
 
-/** Extrae las propiedades personalizadas de un bloque `selector{...}`. */
-function variablesDe(selector) {
-  const inicio = css.indexOf(`${selector}{`);
-  if (inicio < 0) throw new Error(`No encontré ${selector} en clover.css`);
-  const fin = css.indexOf("\n}", inicio);
-  const cuerpo = css.slice(inicio, fin).replace(/\/\*[\s\S]*?\*\//g, "");
-  const vars = {};
-  for (const m of cuerpo.matchAll(/(--cl-[a-z0-9-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
-  return vars;
-}
+const media = (consulta, sel, vars) => `@media ${consulta}{\n  ${sel}{\n${reglas(vars, "    ")}\n  }\n}`;
 
-const raiz = variablesDe(":root");
-const negativo = variablesDe(".cl-negativo");
+const css = [
+  "/* GENERADO desde herramientas/fuente-2026.mjs (npm run generar -w @clover/tokens). No editar a mano. */",
+  bloque(":root", f.variables),
+  `/* Cifras tabulares en todo: precios, fechas y números alinean sin una fuente monoespaciada. */\n:root{font-variant-numeric:tabular-nums}`,
+  `/* Nombres de 2025: obsoletos. La guía de migración está en docs-ui/SISTEMA-2026.md. */\n${bloque(":root", f.heredadas)}`,
+  media("(min-width:1024px)", ":root", f.escritorio),
+  "/* Un teléfono dibujado dentro de una página ancha conserva la escala móvil. */",
+  media("(min-width:1024px)", ".cl-mesa-movil", conAlias(Object.fromEntries(Object.keys(f.escritorio).map((k) => [k, f.variables[k]])))),
+  "/* Bloques de color: los mismos papeles sobre negro, Pino, Trébol o Menta. */",
+  ...Object.entries(f.bloques).map(([n, v]) => bloque(n === "negativo" ? ".cl-negativo,.cl-bloque--negro" : `.cl-bloque--${n}`, conAlias(v))),
+  ".cl-negativo,.cl-bloque--negro,.cl-bloque--pino,.cl-bloque--trebol,.cl-bloque--menta{background-color:var(--cl-lienzo);color:var(--cl-texto)}",
+  "/* Tema por app, en el contenedor raíz: <body class=\"cl-app\" data-cl-tema=\"panel\">. */",
+  ...Object.entries(f.temasApp).map(([n, v]) => bloque(`[data-cl-tema="${n}"]`, conAlias(v))),
+  "/* Preferencias de la persona. data-cl-transparencia=\"reducida\" y data-cl-movimiento=\"reducido\" las fuerzan (ajuste propio y galería). */",
+  media("(prefers-reduced-transparency:reduce)", ":root", f.vidrioSolido),
+  media("(prefers-contrast:more)", ":root", { ...f.vidrioSolido, ...conAlias(f.masContraste) }),
+  media("(prefers-reduced-motion:reduce)", ":root", { ...f.menosMovimiento, ...aliasDe(f.menosMovimiento) }),
+  bloque('[data-cl-transparencia="reducida"]', f.vidrioSolido),
+  bloque('[data-cl-movimiento="reducido"]', { ...f.menosMovimiento, ...aliasDe(f.menosMovimiento) }),
+].join("\n\n");
+if (css.includes("undefined")) throw new Error("Hay un token sin valor");
+writeFileSync(join(PAQUETE, "css", "tokens.css"), `${css}\n`);
 
-// Comprobación: los oficiales de clover.css deben coincidir con el JSON oficial.
-function aplanar(obj, prefijo, salida = {}) {
-  for (const [k, v] of Object.entries(obj)) {
-    const nombre = `${prefijo}-${k}`;
-    if (v && typeof v === "object") aplanar(v, nombre, salida);
-    else salida[nombre] = String(v);
-  }
-  return salida;
-}
-const oficialesPlanos = {
-  ...aplanar(oficial.color, "--cl-color"),
-  ...aplanar(oficial.tipografia, "--cl-tipografia"),
-  ...aplanar({ radio: oficial.forma.radio }, "--cl-forma"),
-  ...aplanar(oficial.espacio, "--cl-espacio"),
-  ...aplanar(oficial.movimiento.giro, "--cl-movimiento-giro"),
-};
-const diferencias = [];
-for (const [k, v] of Object.entries(oficialesPlanos)) {
-  if (k.endsWith("-family")) continue;
-  if (raiz[k] !== undefined && raiz[k].toLowerCase() !== v.toLowerCase()) diferencias.push(`${k}: css=${raiz[k]} json=${v}`);
-}
-if (diferencias.length) {
-  console.error("Los tokens de clover.css no coinciden con los oficiales:\n" + diferencias.join("\n"));
-  process.exit(1);
-}
-
-const resolver = (valor, tabla) =>
-  valor.replace(/var\((--cl-[a-z0-9-]+)\)/g, (_, n) => resolver(tabla[n] ?? raiz[n] ?? "", tabla));
-const semanticos = (tabla) =>
-  Object.fromEntries(
-    Object.keys(negativo).map((k) => [k.replace("--cl-", ""), resolver(tabla[k] ?? raiz[k], tabla)]),
-  );
-
-const datos = {
-  version: oficial.meta.version,
-  variables: raiz,
-  negativo,
-  semanticoClaro: semanticos(raiz),
-  semanticoNegativo: semanticos({ ...raiz, ...negativo }),
-};
-
-const cabecera = "// GENERADO por herramientas/generar.mjs desde diseno/marca/tokens/clover-tokens.json y diseno/clover/clover.css.\n// No editar a mano: corre `npm run generar -w @clover/tokens`.\n";
-mkdirSync(join(PAQUETE, "src"), { recursive: true });
-writeFileSync(
-  join(PAQUETE, "src", "generado.ts"),
-  `${cabecera}\nexport const generado = ${JSON.stringify(datos, null, 2)} as const;\n`,
-);
-
-const bloque = (sel, vars) => `${sel}{\n${Object.entries(vars).map(([k, v]) => `  ${k}:${v};`).join("\n")}\n}`;
-mkdirSync(join(PAQUETE, "css"), { recursive: true });
-writeFileSync(
-  join(PAQUETE, "css", "tokens.css"),
-  `/* GENERADO por @clover/tokens (herramientas/generar.mjs). No editar a mano. */\n` +
-    `${bloque(":root", raiz)}\n\n/* Negro para entrar: contenedor en negativo */\n${bloque(".cl-negativo", negativo)}\n` +
-    `.cl-negativo{background:var(--cl-fondo);color:var(--cl-texto)}\n`,
-);
-
-// Fuentes de marca (copia desde diseno/marca/fonts; se anotan en la entrega).
-const FUENTES = join(RAIZ, "diseno", "marca", "fonts");
-mkdirSync(join(PAQUETE, "fuentes"), { recursive: true });
-for (const f of ["Geist-VariableFont_wght.ttf", "GeistMono-VariableFont_wght.ttf", "OFL_Geist.txt", "OFL_GeistMono.txt"]) {
-  if (existsSync(join(FUENTES, f))) copyFileSync(join(FUENTES, f), join(PAQUETE, "fuentes", f));
-}
 writeFileSync(
   join(PAQUETE, "css", "fuentes.css"),
-  `/* Geist y Geist Mono (OFL) de diseno/marca/fonts. Respaldo: system-ui. */\n` +
-    `@font-face{font-family:"Geist";src:url("../fuentes/Geist-VariableFont_wght.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:swap}\n` +
-    `@font-face{font-family:"Geist Mono";src:url("../fuentes/GeistMono-VariableFont_wght.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:swap}\n`,
+  `/* Plus Jakarta Sans e Inter (OFL 1.1, de Google Fonts), recortadas a latín con todas sus funciones, incluida tnum.
+   Licencias en ../fuentes. Se vuelven a generar con herramientas/fuentes.py. */
+@font-face{font-family:"Plus Jakarta Sans";src:url("../fuentes/web/PlusJakartaSans-wght.woff2") format("woff2");font-weight:400 800;font-style:normal;font-display:swap}
+@font-face{font-family:"Inter";src:url("../fuentes/web/Inter-wght.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+`,
 );
-console.warn(`Tokens generados: ${Object.keys(raiz).length} variables, ${Object.keys(negativo).length} semánticos en negativo.`);
+
+const todas = { ...f.variables, ...f.heredadas };
+const resolver = (valor, tabla) => valor.replace(/var\((--cl-[a-z0-9-]+)\)/g, (_, n) => resolver(tabla[n], tabla));
+const resolverTodo = (tabla) => Object.fromEntries(Object.entries(tabla).map(([k, v]) => [k, resolver(v, tabla)]));
+const claves = [...Object.keys(f.papeles), ...Object.entries(f.alias).filter(([, n]) => n in f.papeles).map(([v]) => v)];
+const tema = (extra) => {
+  const r = resolverTodo({ ...todas, ...extra });
+  return Object.fromEntries(claves.map((k) => [k.replace("--cl-", ""), r[k]]));
+};
+const datos = {
+  version: "2026.1",
+  variables: resolverTodo(todas),
+  temas: { claro: tema({}), ...Object.fromEntries(Object.entries(f.bloques).map(([n, v]) => [n, tema(v)])) },
+  escala: f.escala,
+  radios: f.radios,
+  luces: f.luces,
+  temasApp: f.temasApp,
+  estadosNumero: f.estadosNumero,
+  obsoletas: f.obsoletas,
+  alias: f.alias,
+  pares: f.pares,
+  paresVidrio: f.paresVidrio,
+};
+writeFileSync(
+  join(PAQUETE, "src", "generado.ts"),
+  `// GENERADO desde herramientas/fuente-2026.mjs. No editar a mano: npm run generar -w @clover/tokens\n\nexport const generado = ${JSON.stringify(datos, null, 2)} as const;\n`,
+);
+console.warn(`Tokens 2026: ${Object.keys(f.variables).length} variables, ${f.obsoletas.length} nombres obsoletos con alias, ${Object.keys(f.bloques).length} bloques.`);

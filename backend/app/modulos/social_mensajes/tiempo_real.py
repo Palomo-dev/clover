@@ -93,6 +93,9 @@ def _usuario_por_token(token: str) -> tuple[uuid.UUID | None, str | None]:
 def leer_nuevos(usuario_id: uuid.UUID, despues: int) -> tuple[list[dict[str, Any]], int, str | None]:
     """Mensajes nuevos de las conversaciones que la persona puede leer AHORA. (items, cursor, problema)."""
     with nueva_sesion() as db:
+        # Una sola foto de la base: si no, entre estas lecturas alguien puede salir de un grupo y recibir lo de después,
+        # o llegar un mensaje que el cursor daría por entregado.
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         ef = sanciones.efecto(db, usuario_id)
         if ef is not None and ef.expulsado:
             return [], despues, "expulsado"

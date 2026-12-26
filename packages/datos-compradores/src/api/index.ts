@@ -1,15 +1,15 @@
 /**
  * Repositorio contra el backend de Clover (contrato en `docs/api/openapi.json`, tipos en `./contrato`).
  *
- * - Lo que el contrato cubre en «listo» va a la API, con el mapeo de `./mapeo`.
- * - Lo que no cubre (lo social, Descubrir, preguntas, chat, asistente, reclamos de soporte…)
- *   va al `respaldo` si se pasa uno (la app pasa el de ejemplo); si no, falla con `no_implementado`.
- *   `faltantes` dice qué métodos se delegan.
+ * - Todo sale de la API: aquí nunca se muestran datos de ejemplo. El mapeo está en `./mapeo`, `./mapeo-social`
+ *   (comunidad, chat, grupos, Descubrir, asistente; ver `./social`) y `./mapeo-transparencia`.
+ * - Lo que el contrato no cubre falla con `no_implementado` («Todavía no está disponible»). `faltantes` dice qué es.
  * - Sesión: guarda el token de `POST /acceso/sesiones` con `guardarToken` y lo lee con `token`;
- *   sin esas opciones, en memoria. Las reservas sin sesión guardan su `token_reserva` en memoria.
+ *   sin esas opciones, en memoria. Las reservas sin sesión guardan su `token_reserva` igual (`tokensReserva`).
  * - Registro del jugador (§3.3.2.1): `GET/PUT /cuenta/jugador`, `POST /cuenta/jugador/lecturas` (con las fotos
  *   subidas antes por `POST /archivos`), `POST /cuenta/jugador/confirmacion` y los municipios DIVIPOLA
- *   (`/municipios…`). La dirección de residencia todavía no está en el contrato: no se manda.
+ *   (`/municipios…`).
+ * - Reclamos a soporte (C16): `/cuenta/reclamos…`; los soportes se suben antes con `POST /archivos`.
  * - Premio (C12–C14): `/premios…`; las fotos y la declaración se suben antes con `POST /archivos`.
  * - Norma (Coljuegos): ubicación en reservas y pagos (A-08), sesión única (A-06: `sesion_reemplazada` y
  *   `alPerderSesion`), parámetros (`parametros()`), y lectura tolerante de hash, estado de la norma y ventas
@@ -24,6 +24,7 @@ import {
   type BoletoConRifa,
   type CodigoError,
   type FiltroRifas,
+  type OpcionesPremio,
   type RepositorioCompradores,
 } from '../repositorio';
 import type {
@@ -32,6 +33,7 @@ import type {
   Comprador,
   DatosJugador,
   ImagenDocumento,
+  LugarVenta,
   Municipio,
   ParametrosCompra,
   Reclamo,
@@ -43,7 +45,10 @@ import type {
   PreferenciasNotificacion,
   ResultadoPago,
   ResultadoSorteo,
-  Rifador,
+  ReclamoCuenta,
+  ArchivoDescargado,
+  DocumentoDescarga,
+  TuLugar,
 } from '../tipos';
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
@@ -63,11 +68,17 @@ import {
 } from './contrato';
 import * as M from './mapeo';
 import * as MT from './mapeo-transparencia';
-import type { ArchivoBoleto, SorteoRifa, VerificacionSello } from '../transparencia';
+import * as MR from './mapeo-respaldo';
+import * as MS from './mapeo-social';
+import { crearSocial } from './social';
+import { crearCuentaComunidad } from './cuenta-comunidad';
+import type { CodigoIdioma } from '../internacional';
+import type { ArchivoBoleto, RecordatorioSorteo, SorteoRifa, VerificacionSello } from '../transparencia';
 
 export { OPERACIONES, RUTAS_PENDIENTES } from './contrato';
 export * as mapeo from './mapeo';
 export * as mapeoTransparencia from './mapeo-transparencia';
+export * as mapeoSocial from './mapeo-social';
 
 /** Lo mínimo de un `EventSource` que usa `suscribirConteos` (el del navegador, el de Node o un polyfill). */
 export interface FuenteEventos {
@@ -86,10 +97,13 @@ export interface OpcionesApi {
   token?: () => string | null;
   /** Guarda el token que devuelve `POST /acceso/sesiones` (o `null` al cerrar sesión). */
   guardarToken?: (token: string | null) => void;
+  /**
+   * Dónde quedan los tokens de las reservas hechas sin sesión, por reserva. Sin esto viven en memoria y al recargar
+   * la página la reserva deja de ser de esa persona hasta que vence.
+   */
+  tokensReserva?: { leer: () => Record<Id, string>; guardar: (tokens: Record<Id, string>) => void };
   /** Para pruebas o entornos sin `fetch` global. */
   fetch?: typeof fetch;
-  /** Implementación para lo que el contrato no ofrece (la app pasa la de ejemplo). */
-  respaldo?: RepositorioCompradores;
   /**
    * Fuera de ensayo: abre la pasarela real (vista web) y resuelve cuando la persona vuelve.
    * En ensayo la pasarela es simulada y la decide `pagar` con la ruta de ensayo del contrato.
@@ -120,52 +134,17 @@ export interface OpcionesApi {
 
 export interface RepositorioApi extends RepositorioCompradores {
   readonly modo: 'api';
-  /** Métodos que el contrato no cubre: se delegan al respaldo (o fallan con `no_implementado` si no hay respaldo). */
+  /** Métodos que el contrato no cubre: fallan con `no_implementado`. */
   readonly faltantes: string[];
 }
 
-/** Métodos que el contrato no cubre en esta entrega del backend. */
-const SIN_CONTRATO = [
-  'abrirReclamo',
-  'reclamoCuenta',
-  'descubrir',
-  'guardarRifa',
-  'seguir',
-  'preguntas',
-  'preguntar',
-  'perfilComprador',
-  'privacidad',
-  'guardarPrivacidad',
-  'bloquear',
-  'desbloquear',
-  'conversaciones',
-  'conversacion',
-  'mensajes',
-  'enviarMensaje',
-  'grupo',
-  'crearGrupo',
-  'reportar',
-  'preguntarAsistente',
-] as const satisfies readonly (keyof RepositorioCompradores)[];
-
-type MetodoDelegado = (typeof SIN_CONTRATO)[number];
-
 /** Forma de los códigos de rifa de la API («RF-00142»). */
 const CODIGO_RIFA_API = /^RF-\d+$/;
-/** Forma de los códigos públicos de usuario de la API («US-200005»): el id del rifador. */
-const CODIGO_USUARIO_API = /^US-\d+$/;
-/** Los boletos de la API son UUID; los del respaldo, no («b-0058»). */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Rutas de C4 que la primera ronda tenía como pendientes: se usan si están en «listo». */
+/** Rutas de C4 para bajar al detalle de los números. */
 export const RUTA_RANGO = 'GET /rifas/{codigo}/numeros/rango' satisfies ClaveOperacion;
 export const RUTA_NUMERO = 'GET /rifas/{codigo}/numeros/{numero}' satisfies ClaveOperacion;
 
-/**
- * Rutas del módulo `transparencia` del backend (TC1–TC5). Todavía no están en el contrato: cada método se conecta
- * solo cuando su ruta aparezca en `OPERACIONES` como «listo» (después de `npm run contrato`); mientras tanto se delega
- * al respaldo y queda en `faltantes`. `recordarSorteo` no tiene ruta en el backend: siempre se delega.
- */
+/** Rutas del módulo `transparencia` del backend (TC1–TC5). */
 export const RUTAS_TRANSPARENCIA = {
   sello: 'GET /boletos/{boleto_id}/sello',
   comprobar: 'GET /verificador/{codigo}/sello',
@@ -231,8 +210,60 @@ const CODIGOS_API: Record<string, CodigoError> = {
   ARCHIVOS_INVALIDOS: 'documento_ilegible',
   VENTAS_SUSPENDIDAS: 'ventas_suspendidas',
   UBICACION_REQUERIDA: 'ubicacion_requerida',
+  // Compra mínima y lugar de venta
+  COMPRA_MINIMA: 'compra_minima',
+  FUERA_DEL_LUGAR_DE_VENTA: 'fuera_de_lugar',
+  LUGAR_DESCONOCIDO: 'lugar_desconocido',
+  // Recordar un sorteo
+  SORTEO_YA_PASO: 'paso_no_disponible',
+  SORTEO_MUY_CERCA: 'paso_no_disponible',
   // Premio (C12–C14)
   PREMIO_NO_ENCONTRADO: 'no_encontrado',
+  CODIGO_NO_DISPONIBLE: 'paso_no_disponible',
+  CODIGO_YA_USADO: 'codigo_usado',
+  // Respaldo de entrega Clover
+  RESPALDO_NO_EXISTE: 'no_encontrado',
+  CASO_NO_ENCONTRADO: 'no_encontrado',
+  PLAZO_VIGENTE: 'plazo_vigente',
+  RESPALDO_YA_PEDIDO: 'paso_no_disponible',
+  SIN_RESPALDO: 'paso_no_disponible',
+  ENTREGA_CERRADA: 'paso_no_disponible',
+  FALTA_VERIFICAR: 'paso_no_disponible',
+  ENTREGA_PAUSADA: 'paso_no_disponible',
+  CASO_EN_OTRO_PASO: 'paso_no_disponible',
+  // Social
+  PERFIL_NO_DISPONIBLE: 'no_encontrado',
+  CONVERSACION_NO_ENCONTRADA: 'no_encontrado',
+  GRUPO_NO_ENCONTRADO: 'no_encontrado',
+  INVITACION_NO_ENCONTRADA: 'no_encontrado',
+  SOLICITUD_NO_ENCONTRADA: 'no_encontrado',
+  VIDEO_NO_ENCONTRADO: 'no_encontrado',
+  OBJETIVO_NO_ENCONTRADO: 'no_encontrado',
+  NO_PUEDES_ESCRIBIR: 'bloqueado',
+  LIMITE_MENSAJES_DIA: 'demasiadas_consultas',
+  LIMITE_ASISTENTE: 'demasiadas_consultas',
+  // Regalos, gustos, idioma y país
+  REGALO_NO_ENCONTRADO: 'no_encontrado',
+  GANADOR_NO_ENCONTRADO: 'no_encontrado',
+  REGALO_DATOS: 'datos_invalidos',
+  REGALO_DATOS_CERRADOS: 'paso_no_disponible',
+  REGALO_DATOS_VENCIDOS: 'paso_no_disponible',
+  REGALO_SIN_ENVIAR: 'paso_no_disponible',
+  REGALO_SIN_ELEGIR: 'paso_no_disponible',
+  REGALO_AVISO_TARDE: 'paso_no_disponible',
+  REGALO_NO_PARTICIPAS: 'paso_no_disponible',
+  REGALO_SIN_RECLAMO: 'paso_no_disponible',
+  INFORMACION_LIMITE: 'paso_no_disponible',
+  INFORMACION_REQUERIDA: 'datos_invalidos',
+  MOTIVO_NO_APLICA: 'datos_invalidos',
+  PAIS_YA_ACTIVO: 'paso_no_disponible',
+  PAIS_NO_ENCONTRADO: 'no_encontrado',
+  ENLACE_NO_VALIDO: 'no_encontrado',
+  MOTIVO_INVALIDO: 'datos_invalidos',
+  MOTIVO_REQUERIDO: 'datos_invalidos',
+  DETALLE_LARGO: 'datos_invalidos',
+  IDIOMA_NO_DISPONIBLE: 'no_disponible',
+  PAIS_NO_DISPONIBLE: 'no_disponible',
 };
 
 /** Campo del registro al que apunta cada error de `PUT /cuenta/jugador` que no trae `detalles.campo`. */
@@ -288,6 +319,9 @@ export interface DetalleErrorApi {
   campos?: Partial<Record<keyof DatosJugador, string>>;
   /** En `ventas_suspendidas`: por qué. */
   motivo?: string;
+  /** En `fuera_de_lugar` y `lugar_desconocido`: dónde se vende la rifa y dónde está la persona. */
+  lugar?: LugarVenta;
+  tuLugar?: TuLugar;
 }
 
 /** Respuesta de error `{"error": {"codigo", "mensaje", "detalles"}}` → `ErrorDatos`. */
@@ -311,6 +345,11 @@ export function errorHttp(estado: number, cuerpo: unknown): ErrorDatos {
   if (typeof detalles.pantalla === 'string') detalle.pantalla = detalles.pantalla;
   else if (codigoApi === 'DATOS_JUGADOR_INCOMPLETOS' || codigoApi === 'DATOS_JUGADOR_POR_ACTUALIZAR') detalle.pantalla = 'registro_jugador';
   if (typeof detalles.motivo === 'string' && codigoApi === 'VENTAS_SUSPENDIDAS') detalle.motivo = detalles.motivo;
+  if (codigo === 'fuera_de_lugar' || codigo === 'lugar_desconocido') {
+    const lugar = M.lugarVentaDe(detalles.lugar);
+    if (lugar) detalle.lugar = lugar;
+    detalle.tuLugar = M.tuLugarDe(detalles.tu_lugar);
+  }
   const porDefecto = codigoApi === 'SESION_REEMPLAZADA' ? MENSAJE_SESION_REEMPLAZADA : undefined;
   return new ErrorDatos(codigo, typeof error?.mensaje === 'string' ? mensaje : (porDefecto ?? mensaje), detalle);
 }
@@ -362,18 +401,32 @@ const TIPOS_ARCHIVO: Record<string, string> = {
   pdf: 'application/pdf',
 };
 
+/**
+ * En el navegador, una foto de la cámara (`data:`) o recién elegida (`blob:`) se vuelve archivo: su FormData no
+ * lee direcciones y mandaría «[object Object]». En React Native la dirección se manda tal cual.
+ */
+async function archivoDeDireccion(uri: string): Promise<Blob | null> {
+  const enMovil = typeof navigator !== 'undefined' && (navigator as { product?: string }).product === 'ReactNative';
+  if (!/^(data|blob):/i.test(uri) || enMovil) return null;
+  if (/^blob:/i.test(uri)) return (await fetch(uri)).blob();
+  const coma = uri.indexOf(',');
+  const cabeza = uri.slice(5, coma);
+  const cuerpo = uri.slice(coma + 1);
+  const texto = /;base64$/i.test(cabeza) ? atob(cuerpo) : decodeURIComponent(cuerpo);
+  // La app móvil comparte este archivo y su tipo de Blob solo nombra textos y Blobs; los bytes sirven igual.
+  const bytes = Uint8Array.from(texto, (c) => c.charCodeAt(0)) as unknown as Blob;
+  const forma = { type: cabeza.split(';')[0] || 'image/jpeg', lastModified: Date.now() };
+  return new Blob([bytes], forma);
+}
+
 /** «file:///…/IMG_0001.JPG» → «IMG_0001.JPG». */
 const nombreDeUri = (uri: string): string | undefined => uri.split(/[\\/?#]/).filter(Boolean).pop();
 
 const espera = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
 
-/** Lo que la API no guarda de las preferencias de C16: en memoria mientras dure la app. */
-const PREFERENCIAS_LOCALES: M.PreferenciasLocales = { canales: true, correo: false };
-
 export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   const base = opciones.baseUrl.replace(/\/+$/, '');
   const hacerFetch: typeof fetch = opciones.fetch ?? ((entrada, init) => fetch(entrada, init));
-  const respaldo = opciones.respaldo;
 
   // ---- Sesión ---------------------------------------------------------------------------------
 
@@ -398,11 +451,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   }
 
   /** Tokens de las reservas hechas sin sesión (`X-Token-Reserva`), solo en este dispositivo. */
-  const tokensReserva = new Map<Id, string>();
+  const tokensReserva = new Map<Id, string>(Object.entries(opciones.tokensReserva?.leer() ?? {}));
+  function recordarReserva(id: Id, token: string | null): void {
+    if (token) tokensReserva.set(id, token);
+    else if (!tokensReserva.delete(id)) return;
+    opciones.tokensReserva?.guardar(Object.fromEntries(tokensReserva));
+  }
   /** Minutos que dura una reserva (los dice `GET /rifas/{codigo}/numeros`). */
   let minutosReserva: number | undefined;
-  /** Preferencias de C16 que la API no guarda (canales y correo). */
-  let preferenciasLocales: M.PreferenciasLocales = { ...PREFERENCIAS_LOCALES };
 
   // ---- Peticiones -----------------------------------------------------------------------------
 
@@ -413,8 +469,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   }
 
   /** Hace la petición y devuelve la respuesta sin juzgarla. Sin red → `sin_conexion`. */
+  /** Idioma que pidió la persona (`usarIdioma`). Sin él, el servidor usa el de la petición. */
+  let idioma: CodigoIdioma | null = null;
+
   async function enviar(metodo: string, ruta: string, init: Envio = {}) {
-    const encabezados: Record<string, string> = { Accept: 'application/json', ...init.encabezados };
+    const encabezados: Record<string, string> = { Accept: 'application/json', ...(idioma ? { 'Accept-Language': idioma } : {}), ...init.encabezados };
     if (init.cuerpo !== undefined && !init.formulario) encabezados['Content-Type'] = 'application/json';
     const token = leerToken();
     if (token) encabezados.Authorization = `Bearer ${token}`;
@@ -443,16 +502,37 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     return { respuesta, cuerpo, token };
   }
 
+  /** Baja un archivo (PDF, ZIP, JSON…) con la sesión, si la hay. Errores → `ErrorDatos`. */
+  async function bajar(ruta: string): Promise<ArchivoDescargado> {
+    const token = leerToken();
+    let respuesta: Response;
+    try {
+      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch (causa) {
+      throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
+    }
+    if (!respuesta.ok) {
+      const error = errorHttp(respuesta.status, await respuesta.json().catch(() => null));
+      if (respuesta.status === 401 && token) perderSesion(error);
+      throw error;
+    }
+    return {
+      nombre: MS.nombreDeDescarga(respuesta.headers.get('Content-Disposition'), ruta),
+      tipo: respuesta.headers.get('Content-Type')?.split(';')[0]?.trim() || 'application/pdf',
+      contenido: await respuesta.blob(),
+    };
+  }
+
   /** Pide JSON a la API. Errores HTTP → `ErrorDatos`; sin red → `sin_conexion`. */
   async function pedir<T>(metodo: string, ruta: string, init: Envio = {}): Promise<T> {
     const { respuesta, cuerpo, token } = await enviar(metodo, ruta, init);
     if (!respuesta.ok) {
-      const error = errorHttp(respuesta.status, cuerpo);
+      const error = errorHttp(respuesta.status, M.sinMarcaDePrueba(cuerpo));
       // Un token que la API ya no acepta no sirve: se olvida (y se avisa: sesión única o vencida).
       if (respuesta.status === 401 && token) perderSesion(error);
       throw error;
     }
-    return cuerpo as T;
+    return M.sinMarcaDePrueba(cuerpo as T);
   }
 
   function rutaDe<K extends ClaveOperacion>(clave: K, valores?: Record<string, string | number>): string {
@@ -504,34 +584,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** La lista única, o `null` si no se pudo leer (el mapeo usa entonces lo que trae cada respuesta). */
   const catalogoOpcional = (): Promise<CatalogoCategorias | null> => catalogoCategorias().catch(() => null);
 
-  // ---- Delegación -----------------------------------------------------------------------------
+  // ---- Lo que no tiene ruta -------------------------------------------------------------------
 
-  const faltantes: string[] = [...SIN_CONTRATO];
-  if (!rutaLista(RUTA_RANGO)) faltantes.push('numeros');
-  if (!rutaLista(RUTA_NUMERO)) faltantes.push('buscarNumero');
-  // Transparencia (TC1–TC5): lo que el contrato todavía no tiene en «listo».
-  if (!rutaLista(RUTAS_TRANSPARENCIA.sello)) faltantes.push('selloBoleto');
-  if (!rutaLista(RUTAS_TRANSPARENCIA.comprobar)) faltantes.push('comprobarSello');
-  if (!rutaLista(RUTAS_TRANSPARENCIA.pdf)) faltantes.push('verificarBoletoPdf');
-  if (!rutaLista(RUTAS_TRANSPARENCIA.reporte)) faltantes.push('reportarArchivo');
-  if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo)) faltantes.push('sorteo', 'suscribirSorteo', 'paginaPublicaSorteo');
-  faltantes.push('recordarSorteo');
-
-  /** Llama al respaldo, o falla con `no_implementado` si no hay. */
-  function delegar<K extends keyof RepositorioCompradores>(metodo: K, args: unknown[]): Promise<never> {
-    if (!respaldo) return Promise.reject(new ErrorDatos('no_implementado', `Falta en la API: ${metodo}`));
-    return (respaldo[metodo] as (...a: unknown[]) => Promise<never>).apply(respaldo, args);
-  }
-
-  const delegados = Object.fromEntries(
-    SIN_CONTRATO.map((m) => [m, (...args: unknown[]) => delegar(m, args)]),
-  ) as unknown as Pick<RepositorioCompradores, MetodoDelegado>;
-
-  /** Lo delegado (chat, canal, asistente…) nombra rifas y rifadores del respaldo: esos se leen allí. */
-  const rifaDelRespaldo = (id: Id) => !CODIGO_RIFA_API.test(id) && respaldo !== undefined;
-  const rifadorDelRespaldo = (id: Id) => !CODIGO_USUARIO_API.test(id) && respaldo !== undefined;
-  /** Un premio de un boleto del respaldo («b-0058»): los de la API son UUID. */
-  const premioDelRespaldo = (boletoId: Id) => !UUID.test(boletoId) && respaldo !== undefined;
+  const faltantes: string[] = [];
 
   // ---- Rifas ----------------------------------------------------------------------------------
 
@@ -544,15 +599,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     }
   }
 
-  /** Rifadores vistos en las fichas: C1 pide el de cada tarjeta y así no se pide otra ficha. */
-  const rifadoresVistos = new Map<Id, { rifador: Rifador; en: number }>();
-
   async function rifaCompleta(codigo: string) {
     const [ficha, catalogo] = await Promise.all([llamar('GET /rifas/{codigo}', { ruta: { codigo } }), catalogoOpcional()]);
     const resultado = M.estadoRifaDe(ficha.estado) === 'sorteada' ? await resultadoConfirmado(codigo) : undefined;
-    const rifa = M.rifaDe(ficha, resultado, catalogo);
+    const rifa = M.rifaDe(ficha, resultado, catalogo, base);
     const rifador = M.rifadorDe(ficha.rifador, ficha.rifador_id);
-    if (rifador.id) rifadoresVistos.set(rifador.id, { rifador, en: Date.now() });
     return { rifa, rifador };
   }
 
@@ -588,18 +639,6 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const c = await llamar('GET /rifas', { consulta: { ...consulta, pagina, por_pagina: 100 } });
       return { elementos: c.items, paginas: c.paginas, total: c.total };
     });
-  }
-
-  let catalogoReciente: { en: number; promesa: Promise<TarjetaRifa[]> } | null = null;
-  /** Tarjetas del catálogo de un rifador («US-…»). No hay ruta pública del rifador (C19): sale del catálogo. */
-  async function tarjetasDeRifador(id: Id): Promise<TarjetaRifa[]> {
-    // C1 pide el rifador de cada tarjeta: el catálogo completo se recuerda 30 s para no pedirlo una vez por tarjeta.
-    if (!catalogoReciente || Date.now() - catalogoReciente.en > 30_000) {
-      const promesa = catalogo({});
-      catalogoReciente = { en: Date.now(), promesa };
-      promesa.catch(() => (catalogoReciente = null));
-    }
-    return (await catalogoReciente.promesa).filter((t) => (t.rifador_id ?? t.rifador.id) === id);
   }
 
   // ---- Números --------------------------------------------------------------------------------
@@ -749,7 +788,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       ruta: { reserva_id: id },
       encabezados: tokenDe(id),
     });
-    tokensReserva.delete(id);
+    recordarReserva(id, null);
     return detalle;
   }
 
@@ -833,13 +872,35 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     if (typeof archivo === 'string') {
       const t = archivo.trim();
       if (/^ARC-/i.test(t)) return t;
-      if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return subirArchivo(proposito, { uri: t }, nombrePorDefecto);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(t)) {
+        const leido = await archivoDeDireccion(t).catch(() => {
+          throw sinContenido();
+        });
+        return subirArchivo(proposito, leido ?? { uri: t }, nombrePorDefecto);
+      }
       throw sinContenido();
     }
-    if (esBlob(archivo) || 'uri' in archivo) return subirArchivo(proposito, archivo, nombrePorDefecto);
+    if (esBlob(archivo)) return subirArchivo(proposito, archivo, nombrePorDefecto);
+    if ('uri' in archivo) {
+      const leido = await archivoDeDireccion(archivo.uri).catch(() => {
+        throw sinContenido();
+      });
+      return subirArchivo(proposito, leido ?? archivo, archivo.nombre ?? nombrePorDefecto);
+    }
     if (archivo.referencia) return archivo.referencia;
-    if (archivo.contenido) return subirArchivo(proposito, archivo.contenido, archivo.nombre || nombrePorDefecto);
+    if (archivo.contenido) return referenciaDe(archivo.contenido, proposito, archivo.nombre || nombrePorDefecto);
     throw sinContenido();
+  }
+
+  /** Mis reclamos a soporte (C16), del más nuevo al más viejo, todas las páginas. */
+  async function reclamosApi(): Promise<ReclamoCuenta[]> {
+    const lista: ReclamoCuenta[] = [];
+    for (let pagina = 1, paginas = 1; pagina <= paginas; pagina++) {
+      const p = await llamar('GET /cuenta/reclamos', { consulta: { pagina, por_pagina: 100 } });
+      lista.push(...p.items.map(M.reclamoSoporteDe));
+      paginas = p.paginas;
+    }
+    return lista;
   }
 
   // ---- Municipios y registro del jugador (§3.3.2.1) --------------------------------------------
@@ -896,10 +957,28 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** Nombre y tamaño de la última declaración subida por boleto (la API no los devuelve). */
   const declaraciones = new Map<Id, { nombre: string; tamano: number }>();
 
+  /** Último premio visto de cada boleto: la entrega de un combo se hace premio por premio (`?premio=`). */
+  const premioVisto = new Map<Id, Id>();
+
+  const consultaPremio = (boletoId: Id, opcionesPremio?: OpcionesPremio): { consulta?: { premio: Id } } => {
+    const premio = opcionesPremio?.premioId ?? premioVisto.get(boletoId);
+    return premio ? { consulta: { premio } } : {};
+  };
+
+  function recordarPremio(boletoId: Id, r: unknown): Reclamo {
+    const reclamo = M.reclamoDe(r, declaraciones.get(boletoId));
+    if (reclamo.premioId) premioVisto.set(boletoId, reclamo.premioId);
+    return reclamo;
+  }
+
+  async function leerPremio(boletoId: Id, premioId?: Id): Promise<Reclamo> {
+    return recordarPremio(boletoId, await llamar('GET /premios/{boleto_id}', { ruta: { boleto_id: boletoId }, ...(premioId ? { consulta: { premio: premioId } } : {}) }));
+  }
+
   /** Reclamo de la respuesta de una acción; si no trae el premio entero, se vuelve a leer. */
-  async function reclamoDeRespuesta(boletoId: Id, r: unknown): Promise<Reclamo> {
-    if (typeof r === 'object' && r !== null && 'pasos' in r) return M.reclamoDe(r, declaraciones.get(boletoId));
-    return M.reclamoDe(await llamar('GET /premios/{boleto_id}', { ruta: { boleto_id: boletoId } }), declaraciones.get(boletoId));
+  async function reclamoDeRespuesta(boletoId: Id, r: unknown, opcionesPremio?: OpcionesPremio): Promise<Reclamo> {
+    if (typeof r === 'object' && r !== null && 'pasos' in r) return recordarPremio(boletoId, r);
+    return leerPremio(boletoId, consultaPremio(boletoId, opcionesPremio).consulta?.premio);
   }
 
   // ---- Parámetros -----------------------------------------------------------------------------
@@ -917,7 +996,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
   // ---- Transparencia (TC1–TC5) ----------------------------------------------------------------
 
-  /** «GET /rifas/{codigo}/sorteo-en-vivo» → la ruta con sus valores (estas rutas aún no tienen tipos generados). */
+  /** «GET /rifas/{codigo}/sorteo-en-vivo» → la ruta con sus valores (sus respuestas no tienen esquema en el contrato). */
   function rutaTransparencia(clave: string, valores: Record<string, string> = {}): string {
     const ruta = clave.slice(clave.indexOf(' ') + 1);
     return ruta.replace(/\{([^}]+)\}/g, (_, nombre: string) => {
@@ -960,6 +1039,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   }
 
   /** La página del sorteo y, si ya hay número, su prueba (TC3b, TC3c). */
+  const recordatorios = new Map<string, RecordatorioSorteo>();
+
   async function sorteoCrudo(codigo: string, intento?: number): Promise<{ json: unknown; prueba?: unknown }> {
     const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.sorteo, { codigo }));
     const resultado = (json as { resultado?: unknown } | null)?.resultado;
@@ -976,15 +1057,59 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
   async function sorteoApi(codigo: string, intento?: number): Promise<SorteoRifa> {
     const { json, prueba } = await sorteoCrudo(codigo, intento);
-    return MT.sorteoDe(json, prueba);
+    const s = MT.sorteoDe(json, prueba);
+    // El sorteo no dice si la persona pidió que se lo recuerden: se pregunta una vez por sesión.
+    const token = leerToken();
+    if (!token || s.momento !== 'antes') return s;
+    const clave = `${token}|${codigo}`;
+    const recordatorio = recordatorios.get(clave) ?? (await llamar('GET /rifas/{codigo}/recordatorio', { ruta: { codigo } }).then(MT.recordatorioDe, () => undefined));
+    if (!recordatorio) return s;
+    recordatorios.set(clave, recordatorio);
+    return { ...s, recordatorio };
   }
+
+  // ---- Social (comunidad, chat, grupos, Descubrir, asistente) -----------------------------------
+
+  const social = crearSocial({
+    base,
+    llamar,
+    haySesion: () => leerToken() !== null,
+    exigirSesion,
+    catalogo: catalogoOpcional,
+    yo: async () => (await cuentaApi()).comprador,
+    alAzar: (rifaId, cantidad, excluir) => repo.alAzar(rifaId, cantidad, excluir),
+    referenciaDe,
+  });
+
+  const cuentaComunidad = crearCuentaComunidad({
+    base,
+    llamar,
+    haySesion: () => leerToken() !== null,
+    exigirSesion,
+    bajar,
+    referenciaDe,
+    usarIdioma: (i) => (idioma = i),
+  });
+
+  // ---- Documentos -----------------------------------------------------------------------------
+
+  /** Lista de documentos; una rifa o un premio sin documentos no es una falla. */
+  const documentosOpcionales = async (pedirlos: () => Promise<unknown>): Promise<DocumentoDescarga[]> => {
+    try {
+      return MS.documentosDe(await pedirlos());
+    } catch (e) {
+      if (e instanceof ErrorDatos && e.codigo === 'no_encontrado') return [];
+      throw e;
+    }
+  };
 
   // ---- Repositorio ----------------------------------------------------------------------------
 
   const repo: RepositorioApi = {
     modo: 'api',
     faltantes,
-    ...delegados,
+    ...social,
+    ...cuentaComunidad,
 
     // Registro del jugador (§3.3.2.1) ---------------------------------------------------------------
 
@@ -1083,17 +1208,32 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     async premios() {
       exigirSesion();
       const lista = await llamar('GET /premios');
-      return lista.map((r) => M.reclamoDe(r, declaraciones.get(String((r as { boleto_id?: unknown }).boleto_id ?? ''))));
+      const salida = lista.map((r) => M.reclamoDe(r, declaraciones.get(String((r as { boleto_id?: unknown }).boleto_id ?? ''))));
+      if (salida.length > 0) return salida;
+      // `GET /premios` deja por fuera los boletos ganadores que ya pasaron a entrega (ver BRECHAS-api.md): se completa
+      // con los boletos marcados como ganadores.
+      const grupos = await todasLasPaginas(async (pagina) => {
+        const m = await llamar('GET /boletos', { consulta: { pagina, por_pagina: 100 } });
+        return { elementos: m.items, paginas: m.paginas, total: m.total };
+      });
+      const ganadores = grupos.flatMap((g) => g.boletos.filter((b) => b.ganador === true).map((b) => b.id));
+      const premios = await Promise.all(
+        ganadores.map((id) =>
+          leerPremio(id).catch((e: unknown) => {
+            if (e instanceof ErrorDatos && e.codigo === 'no_encontrado') return null;
+            throw e;
+          }),
+        ),
+      );
+      return premios.filter((p): p is Reclamo => p !== null);
     },
 
-    async reclamo(boletoId) {
-      if (premioDelRespaldo(boletoId)) return delegar('reclamo', [boletoId]);
+    async reclamo(boletoId, opcionesPremio = {}) {
       exigirSesion();
-      return M.reclamoDe(await llamar('GET /premios/{boleto_id}', { ruta: { boleto_id: boletoId } }), declaraciones.get(boletoId));
+      return leerPremio(boletoId, opcionesPremio.premioId);
     },
 
     async enviarVerificacion(boletoId, archivos, opcionesVerificacion = {}) {
-      if (premioDelRespaldo(boletoId)) return delegar('enviarVerificacion', [boletoId, archivos, opcionesVerificacion]);
       exigirSesion();
       const biometria = opcionesVerificacion.biometriaAutorizada ?? true;
       const cuerpo: Operaciones['POST /premios/{boleto_id}/verificacion']['cuerpo'] = { biometria_autorizada: biometria };
@@ -1111,31 +1251,34 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return reclamoDeRespuesta(boletoId, r);
     },
 
-    async aceptarEntrega(boletoId, direccion) {
-      if (premioDelRespaldo(boletoId)) return delegar('aceptarEntrega', [boletoId, direccion]);
+    async aceptarEntrega(boletoId, direccion, opcionesPremio) {
       exigirSesion();
       const r = await llamar('POST /premios/{boleto_id}/entrega/aceptacion', {
         ruta: { boleto_id: boletoId },
+        ...consultaPremio(boletoId, opcionesPremio),
         cuerpo: { direccion: direccion.trim() || null },
       });
-      return reclamoDeRespuesta(boletoId, r);
+      return reclamoDeRespuesta(boletoId, r, opcionesPremio);
     },
 
-    async proponerEntrega(boletoId, fecha, franja, comentario) {
-      if (premioDelRespaldo(boletoId)) return delegar('proponerEntrega', [boletoId, fecha, franja, comentario]);
+    async proponerEntrega(boletoId, fecha, franja, comentario, opcionesPremio) {
       exigirSesion();
       const r = await llamar('POST /premios/{boleto_id}/entrega/contrapropuesta', {
         ruta: { boleto_id: boletoId },
-        cuerpo: { fecha: fecha.slice(0, 10), franja: franjaApi(franja), comentario: comentario?.trim() || null },
+        ...consultaPremio(boletoId, opcionesPremio),
+        cuerpo: { fecha: fecha.slice(0, 10), franja: franjaApi(franja), comentario: comentario?.trim() || null, ...(opcionesPremio?.direccion?.trim() ? { direccion: opcionesPremio.direccion.trim() } : {}) },
       });
-      return reclamoDeRespuesta(boletoId, r);
+      return reclamoDeRespuesta(boletoId, r, opcionesPremio);
     },
 
-    async subirDeclaracion(boletoId, archivo) {
-      if (premioDelRespaldo(boletoId)) return delegar('subirDeclaracion', [boletoId, archivo]);
+    async subirDeclaracion(boletoId, archivo, opcionesPremio) {
       exigirSesion();
       const referencia = await referenciaDe(archivo, 'declaracion_jurada', 'declaracion-jurada.pdf');
-      const r = await llamar('PUT /premios/{boleto_id}/declaracion', { ruta: { boleto_id: boletoId }, cuerpo: { archivo_ref: referencia } });
+      const r = await llamar('PUT /premios/{boleto_id}/declaracion', {
+        ruta: { boleto_id: boletoId },
+        ...consultaPremio(boletoId, opcionesPremio),
+        cuerpo: { archivo_ref: referencia },
+      });
       const nombre =
         typeof archivo === 'string'
           ? (nombreDeUri(archivo) ?? archivo)
@@ -1146,43 +1289,82 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
               : archivo.nombre;
       const tamano = esBlob(archivo) ? archivo.size : typeof archivo === 'object' && 'tamano' in archivo ? archivo.tamano : 0;
       declaraciones.set(boletoId, { nombre, tamano });
-      return reclamoDeRespuesta(boletoId, r);
+      return reclamoDeRespuesta(boletoId, r, opcionesPremio);
     },
 
-    async confirmarRecibido(boletoId) {
-      if (premioDelRespaldo(boletoId)) return delegar('confirmarRecibido', [boletoId]);
+    async pedirCodigoEntrega(boletoId) {
       exigirSesion();
-      const r = await llamar('POST /premios/{boleto_id}/recibido', { ruta: { boleto_id: boletoId }, cuerpo: { confirmo: true } });
-      return reclamoDeRespuesta(boletoId, r);
+      return reclamoDeRespuesta(boletoId, await llamar('POST /premios/{boleto_id}/codigo', { ruta: { boleto_id: boletoId } }));
     },
 
-    /**
-     * C21 Mi perfil: el perfil propio sale de la cuenta de la API (alias, ciudad, intereses).
-     * El de otra persona (C22) sigue en el respaldo: el contrato no tiene perfiles públicos de compradores.
-     */
-    async perfilComprador(id: Id) {
-      if (leerToken()) {
-        let yo: Comprador | null = null;
-        try {
-          yo = (await cuentaApi()).comprador;
-        } catch {
-          yo = null;
-        }
-        if (yo && (yo.id === id || yo.alias === id)) {
-          return {
-            id: yo.id,
-            alias: yo.alias,
-            iniciales: `${yo.nombre.charAt(0)}${yo.apellido.charAt(0)}`.toUpperCase(),
-            ciudad: yo.ciudad || undefined,
-            intereses: yo.intereses,
-            siguiendo: [],
-            premios: [],
-            aceptaMensajes: true,
-          };
-        }
-      }
-      return delegar('perfilComprador', [id]);
+    async confirmarRecibido(boletoId, opcionesPremio) {
+      exigirSesion();
+      const r = await llamar('POST /premios/{boleto_id}/recibido', {
+        ruta: { boleto_id: boletoId },
+        ...consultaPremio(boletoId, opcionesPremio),
+        cuerpo: { confirmo: true },
+      });
+      return reclamoDeRespuesta(boletoId, r, opcionesPremio);
     },
+
+    // Respaldo de entrega Clover ------------------------------------------------------------------------
+
+    async respaldo(codigo) {
+      return MR.respaldoPublicoDe(await llamar('GET /respaldos/{codigo}', { ruta: { codigo: codigo.trim() } }));
+    },
+
+    async respaldoPremio(boletoId, opcionesPremio) {
+      exigirSesion();
+      return MR.respaldoPremioDe(await llamar('GET /premios/{boleto_id}/respaldo', { ruta: { boleto_id: boletoId }, ...consultaPremio(boletoId, opcionesPremio) }));
+    },
+
+    async pedirRespaldo(boletoId, pedido, opcionesPremio) {
+      exigirSesion();
+      const r = await llamar('POST /premios/{boleto_id}/respaldo', {
+        ruta: { boleto_id: boletoId },
+        ...consultaPremio(boletoId, opcionesPremio),
+        cuerpo: { motivo: pedido.motivo, direccion: pedido.direccion.trim(), detalle: pedido.detalle?.trim() || null },
+      });
+      return MR.respaldoPremioDe(r);
+    },
+
+    async responderRespaldo(boletoId, acepta, opcionesPremio) {
+      exigirSesion();
+      return MR.respaldoPremioDe(
+        await llamar('POST /premios/{boleto_id}/respaldo/respuesta', { ruta: { boleto_id: boletoId }, ...consultaPremio(boletoId, opcionesPremio), cuerpo: { acepta } }),
+      );
+    },
+
+    async confirmarRespaldo(boletoId, opcionesPremio) {
+      exigirSesion();
+      return MR.respaldoPremioDe(await llamar('POST /premios/{boleto_id}/respaldo/recibido', { ruta: { boleto_id: boletoId }, ...consultaPremio(boletoId, opcionesPremio) }));
+    },
+
+    // Descargas ---------------------------------------------------------------------------------------
+    // Aquí se enchufan los documentos nuevos (respaldo, regalos): el servidor los agrega a la misma lista.
+
+    async documentos(de) {
+      if ('rifaId' in de) return documentosOpcionales(() => llamar('GET /rifas/{codigo}/documentos', { ruta: { codigo: de.rifaId } }));
+      exigirSesion();
+      const { boletoId } = de;
+      const [boleto, sello] = await Promise.all([
+        llamar('GET /boletos/{boleto_id}', { ruta: { boleto_id: boletoId } }),
+        repo.selloBoleto(boletoId).catch(() => null),
+      ]);
+      const premio = M.boletoDeDetalle(boleto).estado === 'ganador'
+        ? await documentosOpcionales(() => llamar('GET /premios/{boleto_id}/documentos', { ruta: { boleto_id: boletoId }, ...consultaPremio(boletoId) }))
+        : [];
+      const id = encodeURIComponent(boletoId);
+      // La API no lista los documentos de un boleto: tiene estas dos rutas fijas.
+      return [
+        { clave: 'boleto', titulo: 'Boleto en PDF', ruta: `/boletos/${id}/comprobante.pdf`, formato: 'pdf' },
+        // La prueba existe cuando el sello ya está en el registro público.
+        ...(sello?.estado === 'sellado' && !sello.registro?.ensayo ? [{ clave: 'prueba_sello', titulo: 'Prueba del sello', ruta: `/boletos/${id}/prueba-sello.pdf`, formato: 'pdf' }] : []),
+        ...premio,
+      ];
+    },
+
+    descargar: (ruta) => bajar(ruta),
 
     // Sesión y cuenta -----------------------------------------------------------------------------
 
@@ -1240,21 +1422,50 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async cuenta(): Promise<Cuenta> {
       const { salida, comprador } = await cuentaApi();
-      // C16: datos y preferencias salen de la API. El permiso del teléfono y los reclamos de soporte
-      // (que el contrato aún no tiene) salen del respaldo; sin respaldo, los valores iniciales.
-      const otros = respaldo ? await respaldo.cuenta().catch(() => null) : null;
       return {
         comprador,
-        notificaciones: M.preferenciasDe(salida.preferencias, preferenciasLocales),
-        permisoNotificaciones: otros?.permisoNotificaciones ?? 'sin_preguntar',
-        reclamos: otros?.reclamos ?? [],
+        notificaciones: M.preferenciasDe(salida.preferencias),
+        // El permiso lo sabe el teléfono, no la API.
+        permisoNotificaciones: 'sin_preguntar',
+        reclamos: await reclamosApi(),
       };
+    },
+
+    async abrirReclamo(tema, detalle, rifaId, adjuntos = []) {
+      exigirSesion();
+      const tipo = M.tipoReclamoDe(tema);
+      // Los soportes van primero: si uno no sube, el reclamo no se abre a medias y la persona se entera.
+      const refs = await Promise.all(adjuntos.map((a, i) => referenciaDe(a, 'adjunto_reclamo', `soporte-${i + 1}.jpg`)));
+      const r = await llamar('POST /cuenta/reclamos', {
+        cuerpo: {
+          tipo,
+          descripcion: detalle.trim(),
+          ...(tipo === 'otro' ? { asunto: tema.trim() || 'Otro' } : {}),
+          ...(rifaId && CODIGO_RIFA_API.test(rifaId) ? { rifa_codigo: rifaId } : {}),
+          ...(refs.length ? { adjuntos: refs } : {}),
+        },
+      });
+      return { id: M.reclamoSoporteDe(r).id };
+    },
+
+    async reclamoCuenta(id) {
+      exigirSesion();
+      return M.reclamoSoporteDetalleDe(await llamar('GET /cuenta/reclamos/{numero}', { ruta: { numero: id } }));
+    },
+
+    async escribirEnReclamo(id, texto) {
+      exigirSesion();
+      return M.reclamoSoporteDetalleDe(await llamar('POST /cuenta/reclamos/{numero}/mensajes', { ruta: { numero: id }, cuerpo: { texto: texto.trim() } }));
+    },
+
+    async cerrarReclamo(id) {
+      exigirSesion();
+      return M.reclamoSoporteDetalleDe(await llamar('POST /cuenta/reclamos/{numero}/cierre', { ruta: { numero: id } }));
     },
 
     async guardarNotificaciones(prefs: PreferenciasNotificacion) {
       exigirSesion();
       await llamar('PUT /usuarios/yo/notificaciones', { cuerpo: M.preferenciasApi(prefs) });
-      preferenciasLocales = { canales: prefs.canales, correo: prefs.correo };
     },
 
     async actualizarCuenta(datos) {
@@ -1271,8 +1482,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         ...(datos.apellido !== undefined ? { apellidos: datos.apellido.trim() } : {}),
         ...(datos.ciudad !== undefined ? { ciudad: datos.ciudad.trim() } : {}),
       };
-      if (Object.keys(cuerpo).length === 0) return actual ?? (await cuentaApi()).comprador;
+      if (Object.keys(cuerpo).length === 0 && datos.foto === undefined) return actual ?? (await cuentaApi()).comprador;
       exigirSesion();
+      if (datos.foto !== undefined) {
+        const foto_ref = datos.foto === null ? null : await referenciaDe(datos.foto, 'foto_perfil', 'perfil.jpg');
+        await llamar('PATCH /cuenta/perfil-social', { cuerpo: { foto_ref } });
+        if (Object.keys(cuerpo).length === 0) return actual ?? (await cuentaApi()).comprador;
+      }
       return compradorDeSalida(() => llamar('PATCH /usuarios/yo', { cuerpo }));
     },
 
@@ -1301,13 +1517,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     // Descubrir e intereses -----------------------------------------------------------------------
 
     async guardarIntereses(categorias) {
-      // Con sesión, en la cuenta (con los códigos de grupo de la lista única); el respaldo los usa en Descubrir.
-      if (leerToken()) {
-        const { grupos } = await catalogoCategorias();
-        const codigos = categorias.map((c) => grupos.find((g) => g.nombre === c || g.codigo === c)?.codigo ?? c);
-        await llamar('PATCH /usuarios/yo', { cuerpo: { intereses: [...new Set(codigos)] } });
-      } else if (!respaldo) throw new ErrorDatos('sin_sesion', 'Inicia sesión para continuar.');
-      if (respaldo) await respaldo.guardarIntereses(categorias);
+      exigirSesion();
+      const { grupos } = await catalogoCategorias();
+      const codigos = categorias.map((c) => grupos.find((g) => g.nombre === c || g.codigo === c)?.codigo ?? c);
+      await llamar('PATCH /usuarios/yo', { cuerpo: { intereses: [...new Set(codigos)] } });
     },
 
     // Catálogo y ficha ----------------------------------------------------------------------------
@@ -1316,10 +1529,15 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async rifas(filtro: FiltroRifas = {}) {
       // El servidor filtra y ordena todo (grupo, categorías, tramo, orden); la tarjeta ya trae lo de la rifa.
-      return (await catalogo(M.consultaCatalogo(filtro))).map(M.rifaDeTarjeta);
+      return (await catalogo(M.consultaCatalogo(filtro))).map((t) => M.rifaDeTarjeta(t, base));
     },
 
-    rifa: (id) => (rifaDelRespaldo(id) && respaldo ? respaldo.rifa(id) : rifaCompleta(id)),
+    async lugarCatalogo(filtro = {}) {
+      const c = await llamar('GET /rifas', { consulta: { ...M.consultaCatalogo({ ...filtro, todas: false }), pagina: 1, por_pagina: 1 } });
+      return { lugar: M.tuLugarDe(c.tu_lugar), fuera: c.fuera_de_tu_lugar };
+    },
+
+    rifa: (id) => rifaCompleta(id),
 
     async comprobantes(rifaId) {
       const g = await llamar('GET /rifas/{codigo}/garantias', { ruta: { codigo: rifaId } });
@@ -1376,7 +1594,6 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       if (!Number.isInteger(rango.desde) || !Number.isInteger(rango.hasta) || rango.desde < 0 || rango.hasta < rango.desde) {
         throw new ErrorDatos('rango_invalido', 'El rango no es válido.', { rango });
       }
-      if (!rutaLista(RUTA_RANGO)) return delegar('numeros', [rifaId, rango]);
       const salida = await llamar(RUTA_RANGO, {
         ruta: { codigo: rifaId },
         consulta: { desde: rango.desde, hasta: rango.hasta },
@@ -1387,14 +1604,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     },
 
     async buscarNumero(rifaId, numero) {
-      if (rutaLista(RUTA_NUMERO)) {
-        const b = await llamar(RUTA_NUMERO, {
-          ruta: { codigo: rifaId, numero: M.enteroDeNumero(numero) },
-          encabezados: tokenReciente(),
-        });
-        return { numero: b.texto, estado: M.estadoNumeroDe(b) };
-      }
-      return delegar('buscarNumero', [rifaId, numero]);
+      const b = await llamar(RUTA_NUMERO, {
+        ruta: { codigo: rifaId, numero: M.enteroDeNumero(numero) },
+        encabezados: tokenReciente(),
+      });
+      return { numero: b.texto, estado: M.estadoNumeroDe(b) };
     },
 
     async alAzar(rifaId, cantidadPedida, excluir = []) {
@@ -1410,12 +1624,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return r.numeros_texto;
     },
 
-    conteos: (rifaId) => (rifaDelRespaldo(rifaId) && respaldo ? respaldo.conteos(rifaId) : conteosEnVivo(rifaId)),
+    conteos: (rifaId) => conteosEnVivo(rifaId),
 
-    suscribirConteos(rifaId, alCambiar, alError) {
-      if (rifaDelRespaldo(rifaId) && respaldo) return respaldo.suscribirConteos(rifaId, alCambiar, alError);
-      return suscribirEnVivo(rifaId, alCambiar, alError);
-    },
+    suscribirConteos: (rifaId, alCambiar, alError) => suscribirEnVivo(rifaId, alCambiar, alError),
 
     // A-08 (RQ-109): la ubicación va en la reserva y en el pago cuando la app la tiene.
     async reservar(rifaId, numeros, opcionesReserva = {}) {
@@ -1426,7 +1637,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         cuerpo: { numeros: enteros, ...(opcionesReserva.ubicacion ? { ubicacion: M.ubicacionApi(opcionesReserva.ubicacion) } : {}) },
       });
       // Sin sesión, la API entrega el token de la reserva una sola vez.
-      if (r.token_reserva) tokensReserva.set(r.id, r.token_reserva);
+      if (r.token_reserva) recordarReserva(r.id, r.token_reserva);
       return M.reservaDeCreada(r, minutosReserva);
     },
 
@@ -1459,7 +1670,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
           if (codigo !== 'RESERVA_NO_ACTIVA' && codigo !== 'RESERVA_VENCIDA') throw e;
         }
       }
-      tokensReserva.delete(id);
+      recordarReserva(id, null);
     },
 
     /**
@@ -1556,34 +1767,6 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return r;
     },
 
-    // Rifadores (C19) ------------------------------------------------------------------------------
-    // El id es el código público de la API («US-200005»). No hay ruta pública del rifador: sale de la
-    // ficha de una de sus rifas en venta (recordada 5 minutos); sin rifas en venta, se delega.
-
-    async rifador(id) {
-      if (rifadorDelRespaldo(id)) return delegar('rifador', [id]);
-      const visto = rifadoresVistos.get(id);
-      if (visto && Date.now() - visto.en < 300_000) return visto.rifador;
-      const [primera] = await tarjetasDeRifador(id);
-      if (!primera) return delegar('rifador', [id]);
-      return (await rifaCompleta(primera.codigo)).rifador;
-    },
-
-    async rifasDeRifador(id) {
-      if (rifadorDelRespaldo(id)) return delegar('rifasDeRifador', [id]);
-      const tarjetas = await tarjetasDeRifador(id);
-      if (tarjetas.length === 0) return delegar('rifasDeRifador', [id]);
-      // Las rifas pasadas no están en el contrato (solo las que están en venta).
-      return { activas: tarjetas.map(M.rifaDeTarjeta).filter((r) => r.estado === 'en_venta'), pasadas: [] };
-    },
-
-    async videosDeRifador(id) {
-      if (rifadorDelRespaldo(id)) return delegar('videosDeRifador', [id]);
-      // El contrato no tiene videos con id (la ficha trae solo el nombre del archivo): un rifador de la API no tiene.
-      if ((await tarjetasDeRifador(id)).length === 0) return delegar('videosDeRifador', [id]);
-      return [];
-    },
-
     // Verificador público -------------------------------------------------------------------------
 
     async verificarBoleto(codigo) {
@@ -1591,8 +1774,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       if (!limpio) return { valido: false, motivo: 'formato' };
       try {
         const v = M.verificacionDe(await llamar('GET /verificador/{codigo}', { ruta: { codigo: limpio } }));
-        // TC2b: el sello con su prueba, cuando la ruta del módulo de transparencia esté lista (si falla, sin sello).
-        if (v.valido && v.boleto.estado !== 'anulado' && rutaLista(RUTAS_TRANSPARENCIA.comprobar)) {
+        // TC2b: el sello con su prueba (si falla, sin sello).
+        if (v.valido && v.boleto.estado !== 'anulado') {
           try {
             const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.comprobar, { codigo: limpio }));
             v.sello = MT.comprobacionDe(json, base);
@@ -1609,19 +1792,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     },
 
     // Transparencia del sorteo (TC1–TC5) -------------------------------------------------------------
-    // Cada método usa su ruta cuando el contrato la tenga en «listo»; si no, se delega (ver `faltantes`).
 
-    async selloBoleto(boletoId, opcionesSello) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.sello) || premioDelRespaldo(boletoId)) {
-        return delegar('selloBoleto', [boletoId, opcionesSello]);
-      }
+    async selloBoleto(boletoId) {
       exigirSesion();
       const json = await pedir<unknown>('GET', rutaTransparencia(RUTAS_TRANSPARENCIA.sello, { boleto_id: boletoId }));
       return MT.selloDe(json, boletoId, base);
     },
 
     async comprobarSello(codigo, opcionesComprobacion = {}) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.comprobar)) return delegar('comprobarSello', [codigo, opcionesComprobacion]);
       const limpio = codigo.trim().toUpperCase();
       if (!limpio) return { encontrado: false, motivo: 'formato', mensaje: 'Escribe el código del boleto.' };
       try {
@@ -1634,8 +1812,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       }
     },
 
-    async verificarBoletoPdf(archivo, opcionesComprobacion) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.pdf)) return delegar('verificarBoletoPdf', [archivo, opcionesComprobacion]);
+    async verificarBoletoPdf(archivo) {
       const formulario = formularioPdf(archivo);
       try {
         return MT.verificacionSelloDe(await pedir<unknown>('POST', rutaTransparencia(RUTAS_TRANSPARENCIA.pdf), { formulario }), base);
@@ -1645,7 +1822,6 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     },
 
     async reportarArchivo(reporte) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.reporte)) return delegar('reportarArchivo', [reporte]);
       const r = await pedir<{ reporte?: string; mensaje?: string }>('POST', rutaTransparencia(RUTAS_TRANSPARENCIA.reporte), {
         cuerpo: {
           codigo: reporte.codigo.trim().toUpperCase(),
@@ -1660,25 +1836,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       };
     },
 
-    async sorteo(rifaId, opcionesSorteo) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) return delegar('sorteo', [rifaId, opcionesSorteo]);
-      return sorteoApi(rifaId, opcionesSorteo?.intento);
-    },
+    sorteo: (rifaId, opcionesSorteo) => sorteoApi(rifaId, opcionesSorteo?.intento),
 
     async paginaPublicaSorteo(rifaId, opcionesSorteo) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) {
-        return delegar('paginaPublicaSorteo', [rifaId, opcionesSorteo]);
-      }
       const { json, prueba } = await sorteoCrudo(rifaId, opcionesSorteo?.intento);
       return MT.paginaPublicaDe(json, prueba);
     },
 
     suscribirSorteo(rifaId, alCambiar, alError, opcionesSorteo) {
-      if (!rutaLista(RUTAS_TRANSPARENCIA.sorteo) || rifaDelRespaldo(rifaId)) {
-        if (respaldo) return respaldo.suscribirSorteo(rifaId, alCambiar, alError, opcionesSorteo);
-        void Promise.resolve().then(() => alError?.(new ErrorDatos('no_implementado', 'Falta en la API: suscribirSorteo')));
-        return () => undefined;
-      }
       // El backend no publica eventos del sorteo: se consulta cada `intervaloSorteoMs` y se avisa solo si cambió.
       let activa = true;
       let ultima = '';
@@ -1703,8 +1868,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       };
     },
 
-    // Sin ruta en el backend: siempre al respaldo.
-    recordarSorteo: (rifaId, activar) => delegar('recordarSorteo', [rifaId, activar]),
+    async recordarSorteo(rifaId, activar) {
+      exigirSesion();
+      const ruta = { codigo: rifaId };
+      const r = MT.recordatorioDe(activar ? await llamar('PUT /rifas/{codigo}/recordatorio', { ruta }) : await llamar('DELETE /rifas/{codigo}/recordatorio', { ruta }));
+      recordatorios.set(`${leerToken()}|${rifaId}`, r);
+      return r;
+    },
   };
 
   return repo;

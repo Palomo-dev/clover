@@ -25,14 +25,20 @@ PERMISOS = {
 
 
 def _al_iniciar() -> None:
-    """Suscripciones: emisión (pago aprobado) y cierre de ventas. Idempotente."""
-    from app.core import eventos
-    from app.modulos.transparencia import sellado
+    """Suscripciones (emisión, cierre de ventas y cancelación) y reportes de fiscalización. Idempotente."""
+    from app.core import eventos, proveedores
+    from app.modulos.auditoria import reportes
+    from app.modulos.transparencia import adaptadores, autoridad, informes, sellado
 
+    adaptadores.comprobar_produccion()
     if sellado.al_cambiar_pago not in eventos.suscriptores("pago.estado_cambiado"):
         eventos.suscribir("pago.estado_cambiado", sellado.al_cambiar_pago)
     if sellado.al_cambiar_rifa not in eventos.suscriptores("rifa.estado_cambiado"):
         eventos.suscribir("rifa.estado_cambiado", sellado.al_cambiar_rifa)
+    eventos.suscribir("configuracion.cambio_aplicado", autoridad.al_cambiar_configuracion)
+    proveedores.registrar("autoridad", autoridad.Autoridad())
+    for reporte in informes.REPORTES:
+        reportes.registrar(reporte)
 
 
 def _sellos(db: Any) -> int:
@@ -59,6 +65,12 @@ def _semilla_ensayo(db: Any) -> list[str]:
     return semilla.ensayo(db)
 
 
+def _avisos_autoridad(db: Any) -> int:
+    from app.modulos.transparencia import autoridad
+
+    return autoridad.enviar_pendientes(db)
+
+
 MODULO = Modulo(
     nombre="transparencia",
     descripcion="Transparencia: boletos sellados (OpenTimestamps), sorteo con número aleatorio y transmisión en vivo",
@@ -70,6 +82,7 @@ MODULO = Modulo(
         "transparencia_sellos": _sellos,
         "transparencia_sorteos": _sorteos,
         "transparencia_transmisiones": _transmisiones,
+        "transparencia_avisos_autoridad": _avisos_autoridad,
     },
     al_iniciar=_al_iniciar,
     plan_contrato=[
@@ -92,15 +105,26 @@ MODULO = Modulo(
         ("TR3", "GET", "/rifador/rifas/{codigo}/sellos", "Sello de mis boletos"),
         ("TR3", "GET", "/rifador/rifas/{codigo}/sellos.csv", "Reporte de sellos"),
         ("TA1", "GET", "/admin/transparencia/sorteos", "Sorteos con número aleatorio"),
+        ("TA1", "GET", "/admin/transparencia/avisos-autoridad", "Avisos a la autoridad, enviados y pendientes"),
         ("TA1", "GET", "/admin/transparencia/sorteos/{codigo}", "Conducir el sorteo"),
         ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/armado", "Persona 1 arma"),
         ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/confirmacion", "Persona 2 confirma"),
         ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/decisiones", "Proponer decisión"),
-        ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/decisiones/{id}/aprobacion", "Aprobar decisión"),
-        ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/decisiones/{id}/rechazo", "Rechazar decisión"),
+        (
+            "TA1",
+            "POST",
+            "/admin/transparencia/sorteos/{codigo}/decisiones/{decision_id}/aprobacion",
+            "Aprobar decisión",
+        ),
+        ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/decisiones/{decision_id}/rechazo", "Rechazar decisión"),
         ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/acta/firmas", "Firmar el acta"),
         ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/reprogramaciones", "Registrar reprogramación"),
-        ("TA1", "POST", "/admin/transparencia/sorteos/{codigo}/reprogramaciones/{id}/aprobacion", "Confirmarla"),
+        (
+            "TA1",
+            "POST",
+            "/admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion",
+            "Confirmarla",
+        ),
         ("TA2", "GET", "/admin/transparencia/transmisiones/{codigo}", "Transmisión"),
         ("TA2", "PUT", "/admin/transparencia/transmisiones/{codigo}/prueba", "Prueba en el canal alterno"),
         ("TA2", "POST", "/admin/transparencia/transmisiones/{codigo}/inicio", "Salir al aire"),

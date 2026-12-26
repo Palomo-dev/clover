@@ -1,0 +1,295 @@
+"""Descubrir según el gusto: qué aprende, qué no mira, cómo se explica, cómo se borra y cómo lo ve el panel."""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import func, select
+
+from app.core import reloj
+from app.core.analisis import SIMULADO
+from app.modulos.rifas import garantias
+from app.modulos.rifas.modelos import PremioRifa, RevisionRifa
+from app.modulos.social_contenido import gustos, reconocimiento
+from app.modulos.social_contenido.modelos import GustoPersona, ListaDescubrir, PulsoRifa, SenalGusto, VideoPremio
+from tests.fabricas import (
+    CARRO,
+    CELULAR,
+    cabeceras,
+    crear_admin,
+    crear_combo,
+    crear_rifa,
+    crear_rifador,
+    crear_usuario,
+    vender,
+)
+from tests.social_contenido.ayudas import moderador, rifa_en_venta, video_directo
+
+
+def _video(db: Any, categoria: str = "Motos", dias: int = 60, rifador: Any = None, **k: Any) -> Any:
+    rifador = rifador or crear_rifador(db)[0]
+    rifa = rifa_en_venta(db, rifador, categoria=categoria, con_numeros=False, **k)
+    rifa.cierre_ventas_en = reloj.ahora() + timedelta(days=dias)
+    db.commit()
+    return video_directo(db, rifa, publicado_en=reloj.ahora() - timedelta(days=5))
+
+
+def _feed(cliente: Any, token: str | None, extra: str = "") -> list[dict[str, Any]]:
+    r = cliente.get(f"/descubrir{extra}", headers=cabeceras(token) if token else {})
+    assert r.status_code == 200, r.text
+    return r.json()["items"]
+
+
+def test_aprende_de_lo_que_guarda_lo_explica_y_se_borra(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    visto = _video(db, "Motos")
+    moto, celular = _video(db, "Motos"), _video(db, "Celulares")
+    assert cliente.put(f"/videos/{visto.codigo}/guardado", headers=h).status_code == 200
+    for _ in range(3):
+        cliente.post(f"/videos/{visto.codigo}/vistas", headers=h, json={"segundos": 30})
+    items = _feed(cliente, token)
+    assert [i["codigo"] for i in items] == [moto.codigo, celular.codigo]
+    assert items[0]["por_que"][0] == "Porque te gustan las motos"
+    g = cliente.get("/cuenta/gustos", headers=h).json()
+    assert g["categorias"][0]["motivo"] == "Viste 1 video hasta el final y guardaste 1"
+    # Insistir no suma: una señal por video y tipo.
+    n = select(func.count()).select_from(SenalGusto).where(SenalGusto.usuario_id == laura.id)
+    assert db.scalar(n) == 2
+    vacio = cliente.delete("/cuenta/gustos", headers=h).json()
+    assert vacio["categorias"] == [] and vacio["hay_aprendido"] is False and db.scalar(n) == 0
+
+
+def test_con_aprender_apagado_no_guarda_senales(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    assert cliente.patch("/cuenta/gustos", headers=h, json={"aprender": False}).json()["aprender"] is False
+    cliente.put(f"/videos/{_video(db).codigo}/guardado", headers=h)
+    assert db.scalar(select(func.count()).select_from(SenalGusto)) == 0
+
+
+def test_no_mostrarme_y_no_me_interesa(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    _video(db, "Motos")
+    celular = _video(db, "Celulares")
+    r = cliente.put("/cuenta/gustos/categorias/motos", headers=h, json={"ajuste": "nunca"})
+    assert r.status_code == 200 and r.json()["categorias"][0]["nivel"] == "nunca"
+    assert [i["codigo"] for i in _feed(cliente, token)] == [celular.codigo]
+    cliente.put(f"/videos/{celular.codigo}/no-me-interesa", headers=h)
+    assert _feed(cliente, token) == []
+
+
+def test_no_usa_cuanto_gasta(db) -> None:
+    """Uno o cien boletos dejan la misma señal, y el pulso cuenta personas."""
+    rifador, _ = crear_rifador(db)
+    rifa = rifa_en_venta(db, rifador, cantidad=100)
+    poco, _ = crear_usuario(db)
+    mucho, _ = crear_usuario(db)
+    for u, monto in ((poco, 80_000), (mucho, 8_000_000), (mucho, 8_000_000)):
+        gustos.al_pagar(
+            db,
+            {
+                "tipo": "compra_boletos",
+                "hacia": "aprobado",
+                "pagador_id": str(u.id),
+                "rifa_id": str(rifa.id),
+                "monto": monto,
+            },
+        )
+    db.commit()
+    fuerzas = dict(
+        db.execute(select(SenalGusto.usuario_id, func.sum(SenalGusto.fuerza)).group_by(SenalGusto.usuario_id)).all()
+    )
+    assert fuerzas[poco.id] == fuerzas[mucho.id]
+    vender(db, rifa, [1], poco)
+    vender(db, rifa, list(range(2, 40)), mucho)
+    db.commit()
+    assert gustos.tomar_pulso(db) == 1
+    assert db.scalar(select(PulsoRifa.personas)) == 2
+
+
+def test_solo_sale_lo_que_puede_comprar_donde_esta(cliente, db) -> None:
+    _, token = crear_usuario(db, municipio="05001")
+    cerca = _video(db, lugar=("municipio", ["05001"]))
+    _video(db, lugar=("municipio", ["76001"]))
+    assert [i["codigo"] for i in _feed(cliente, token)] == [cerca.codigo]
+
+
+def test_un_combo_entra_en_la_categoria_de_cada_premio(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    combo = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000, con_numeros=False)
+    video = video_directo(db, combo, publicado_en=reloj.ahora() - timedelta(days=5))
+    laura, token = crear_usuario(db)
+    laura.intereses = ["celulares"]
+    db.commit()
+    [item] = _feed(cliente, token)
+    assert item["codigo"] == video.codigo and item["por_que"][0] == "Porque te gustan los celulares"
+    # De un combo cuenta solo la parte que vio: la primera mitad es del carro.
+    reconocimiento.analizar(db, video)
+    db.commit()
+    cliente.post(f"/videos/{video.codigo}/vistas", headers=cabeceras(token), json={"segundos": 15})
+    assert set(db.scalars(select(SenalGusto.categoria).where(SenalGusto.usuario_id == laura.id))) == {
+        gustos.premios.codigos_categoria(db)[CARRO["categoria"].lower()]
+    }
+
+
+def test_menos_de_85_por_ciento_lo_confirma_una_persona(cliente, db) -> None:
+    video = _video(db)
+    premio = db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == video.rifa_id))
+    from app.core.analisis import PremioVisto
+
+    SIMULADO.fijar(video.codigo, premios=(PremioVisto(str(premio.id), 2, 20, 8400),))
+    assert reconocimiento.reconocer_pendientes(db) == 1
+    assert db.execute(select(VideoPremio.estado, VideoPremio.seguridad_pb)).one() == ("por_confirmar", 8400)
+    _, t = moderador(db)
+    url = f"/admin/videos/{video.codigo}/premios"
+    assert cliente.get(url, headers=cabeceras(t)).status_code == 200
+    partes = {"premios": [{"premio_id": str(premio.id), "aparece": True, "desde": 2, "hasta": 20}]}
+    r = cliente.put(url, headers=cabeceras(t), json=partes)
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert db.scalar(select(VideoPremio.estado)) == "confirmado"
+    partes["premios"][0]["hasta"] = 900
+    assert cliente.put(url, headers=cabeceras(t), json=partes).status_code == 422
+
+
+def test_no_salen_mas_de_dos_seguidos_del_mismo_rifador(cliente, db) -> None:
+    uno, _ = crear_rifador(db)
+    otro, _ = crear_rifador(db, nombre_titular="Motos Norte S.A.S.")
+    for _ in range(4):
+        _video(db, dias=5, rifador=uno)
+    for _ in range(2):
+        _video(db, dias=80, rifador=otro)
+    quienes = [i["rifador"]["codigo"] for i in _feed(cliente, None, "?limite=10")]
+    assert len(quienes) == 6
+    assert all(len(set(quienes[i : i + 3])) > 1 for i in range(len(quienes) - 2))
+
+
+def test_sin_sesion_la_lista_se_comparte_y_no_guarda_a_nadie(cliente, db) -> None:
+    v = _video(db)
+    for _ in range(3):
+        assert [i["codigo"] for i in _feed(cliente, None)] == [v.codigo]
+    assert db.scalar(select(func.count()).select_from(ListaDescubrir)) == 1
+    assert db.scalar(select(func.count()).select_from(GustoPersona)) == 0
+
+
+def test_los_pesos_los_cambian_dos_personas(cliente, db) -> None:
+    _, ta = crear_admin(db)
+    _, tb = crear_admin(db, "Julián", "Torres")
+    base = {"motivo_codigo": "comite_producto", "motivo_detalle": "Lo decidió el comité del lunes."}
+    pesos = {"gusto": 30, "cierra_pronto": 20, "interesa": 20, "nueva": 15, "variedad": 15}
+    mal = cliente.post("/admin/descubrir/pesos", headers=cabeceras(ta), json={**base, **pesos, "gusto": 40})
+    assert mal.status_code == 422 and mal.json()["error"]["codigo"] == "PESOS_NO_SUMAN_100"
+    r = cliente.post("/admin/descubrir/pesos", headers=cabeceras(ta), json={**base, **pesos})
+    assert r.status_code < 300, r.text
+    ap = r.json()["aprobacion"]
+    r = cliente.post(f"/admin/aprobaciones/{ap}/aprobacion", headers=cabeceras(tb), json={})
+    assert r.status_code == 200, r.text
+    panel = cliente.get("/admin/descubrir", headers=cabeceras(ta)).json()
+    assert {p["clave"]: p["valor"] for p in panel["pesos"]} == pesos
+
+
+def test_persona_de_ejemplo_en_el_panel(cliente, db) -> None:
+    moto = _video(db, "Motos")
+    _video(db, "Celulares")
+    _, t = crear_admin(db)
+    r = cliente.post("/admin/descubrir/ejemplo", headers=cabeceras(t), json={"categorias": ["motos"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["videos"][0]["codigo"] == moto.codigo
+    assert r.json()["videos"][0]["partes"]["gusto"] == pytest.approx(22.12, abs=0.01)
+
+
+@pytest.mark.parametrize("nivel", ["verificada", "cinco_garantias"])
+def test_el_sello_por_lote_dice_lo_mismo_que_el_de_la_rifa(db, nivel) -> None:
+    rifador, _ = crear_rifador(db)
+    rifas = [crear_rifa(db, rifador, estado=e, nivel=nivel) for e in ("borrador", "en_revision", "en_venta")]
+    rifas.append(crear_rifa(db, rifador, estado="en_venta", nivel=nivel))
+    quien = crear_admin(db)[0].id
+    db.add(
+        RevisionRifa(
+            rifa_id=rifas[-1].id, nivel=nivel, revisada_por=quien, revisada_en=reloj.ahora(), comprobaciones=[]
+        )
+    )
+    if nivel == "cinco_garantias":
+        for poliza in ("PZ-1", None):
+            completa = crear_rifa(db, rifador, estado="en_venta", nivel=nivel)
+            completa.numero_autorizacion, completa.derechos_pagados = f"Res. {len(rifas)}", 1000
+            completa.poliza_numero = poliza
+            rifas.append(completa)
+    db.commit()
+    assert garantias.resumenes(db, rifas) == {r.id: garantias.sello(db, r)["resumen"] for r in rifas}
+
+
+# ---- «No me interesa»: por qué, y deshacerlo ---------------------------------------------------------------------
+
+
+def _ruta(v: Any) -> str:
+    return f"/videos/{v.codigo}/no-me-interesa"
+
+
+def test_deshacer_no_me_interesa(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    v = _video(db)
+    assert cliente.put(_ruta(v), headers=h).json()["descartado"] is True
+    assert _feed(cliente, token) == [] and db.scalar(select(func.count()).select_from(SenalGusto)) == 1
+    for _ in range(2):
+        r = cliente.delete(_ruta(v), headers=h)
+        assert r.status_code == 200 and r.json()["descartado"] is False
+    assert [i["codigo"] for i in _feed(cliente, token)] == [v.codigo]
+    assert db.scalar(select(func.count()).select_from(SenalGusto)) == 0  # ya no baja su categoría
+    assert cliente.delete(_ruta(v)).status_code == 401
+    assert cliente.delete("/videos/VD-99999/no-me-interesa", headers=h).status_code == 404
+
+
+def test_por_el_precio_bajan_las_de_ese_precio_o_mas_y_no_la_categoria(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    cara = _video(db, "Motos", precio=20_000)
+    otra_cara = _video(db, "Motos", dias=4, precio=30_000)  # cierra pronto: antes iba de primera
+    barata = _video(db, "Motos", dias=60, precio=5_000)
+    codigos = lambda: [i["codigo"] for i in _feed(cliente, token)]  # noqa: E731
+    assert codigos()[0] == otra_cara.codigo
+    r = cliente.put(_ruta(cara), headers=h, params={"motivo": "precio"}).json()
+    assert r["motivo"] == "precio" and "boletos de este precio" in r["mensaje"]
+    items = {i["codigo"]: i["puntaje_partes"]["cierra_pronto"] for i in _feed(cliente, token)}
+    assert items[otra_cara.codigo] < 10 and set(items) == {otra_cara.codigo, barata.codigo}  # baja, no desaparece
+    assert db.scalar(select(func.count()).select_from(SenalGusto)) == 0
+    g = cliente.get("/cuenta/gustos", headers=h).json()
+    assert g["mostramos_menos"] == [{"motivo": "precio", "texto": "Rifas con boletos de $ 20.000 o más"}]
+    assert g["hay_aprendido"] is True
+    cliente.delete(_ruta(cara), headers=h)
+    assert cliente.get("/cuenta/gustos", headers=h).json()["mostramos_menos"] == []
+
+
+def test_por_ser_combo_bajan_los_combos(cliente, db) -> None:
+    u, token = crear_usuario(db)
+    h = cabeceras(token)
+    videos = []
+    for _ in range(2):
+        combo = crear_combo(db, crear_rifador(db)[0], [CARRO, CELULAR], estado="en_venta", con_numeros=False)
+        combo.cierre_ventas_en = reloj.ahora() + timedelta(days=4)
+        db.commit()
+        videos.append(video_directo(db, combo, publicado_en=reloj.ahora() - timedelta(days=5)))
+    una = _video(db, "Motos", dias=20)
+    assert [i["codigo"] for i in _feed(cliente, token)][-1] == una.codigo
+    assert cliente.put(_ruta(videos[0]), headers=h, params={"motivo": "combo"}).json()["motivo"] == "combo"
+    assert [i["codigo"] for i in _feed(cliente, token)] == [una.codigo, videos[1].codigo]
+    r = cliente.put(_ruta(una), headers=h, params={"motivo": "combo"})
+    assert r.status_code == 422 and r.json()["error"]["codigo"] == "MOTIVO_NO_APLICA"
+    assert cliente.put(_ruta(una), headers=h, params={"motivo": "suerte"}).status_code == 422
+    # Borrar lo aprendido olvida el porqué; el video sigue sin salir.
+    cliente.delete("/cuenta/gustos", headers=h)
+    assert gustos.de(db, u).sin_combos is False
+    assert videos[0].codigo not in [i["codigo"] for i in _feed(cliente, token)]
+
+
+def test_con_aprender_apagado_no_se_guarda_el_porque(cliente, db) -> None:
+    u, token = crear_usuario(db)
+    h = cabeceras(token)
+    v = _video(db, precio=20_000)
+    cliente.patch("/cuenta/gustos", headers=h, json={"aprender": False})
+    r = cliente.put(_ruta(v), headers=h, params={"motivo": "precio"}).json()
+    assert r["motivo"] is None and r["mensaje"] == "Listo. Ya no te mostramos este video."
+    assert gustos.de(db, u).precio_desde is None and _feed(cliente, token) == []

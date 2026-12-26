@@ -1,37 +1,27 @@
 'use client';
 
 /**
- * Piezas del flujo 3 (perfiles, mensajes y asistente): insignia, sello, tarjetas, menú desplegable,
- * avisos, diálogos de confirmación y modales de 588, subnavegación de ajustes y compartir.
- * Marcado y clases de las mesas de `diseno/cweb/f3/*.html` (cl- y cw-f3-).
+ * Piezas 2026 que se repiten en el flujo 3: perfiles, mensajes y Asistente. Avatares con insignia, menú de opciones,
+ * avisos, confirmaciones, foto pequeña de la rifa y el submenú de ajustes. Estilos en `src/estilos/mensajes.css` y
+ * `perfiles.css`. Lo que sirve a toda la web está en `@/locales/kit`.
  */
 import Link from 'next/link';
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import {
-  cantidad,
-  fecha,
-  fechaHora,
-  partesColombia,
-  miles,
-  nombreLoteria,
-  pesos,
-  type Garantias,
-  type Rifa,
-} from '@clover/datos-compradores';
-import { InsigniaVerificado } from '@clover/ui-web';
-import { Dialogo, Icono, Progreso } from '@/locales';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { fecha, miles, nivelDe, type Rifa } from '@clover/datos-compradores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Avatar, InsigniaVerificado, Notificacion, SelloGarantias, useIdioma } from '@clover/ui-web';
+import { Dialogo, Icono } from '@/locales';
+import { FilaMenu, FotoRifa, MenuEmergente } from '@/locales/kit';
+import { useHidratado } from '@/datos/hidratado';
+import { ENTRADAS_AJUSTES, IconoEntrada, type EntradaAjustes } from '../cuenta2026/entradas';
+
+export type { EntradaAjustes };
+
+const unir = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(' ');
 
 /* ------------------------------------------------------------------------- */
-/* Datos pequeños                                                            */
+/* Avatares, insignia, sello y foto                                          */
 /* ------------------------------------------------------------------------- */
 
 export function iniciales(nombre: string): string {
@@ -44,200 +34,85 @@ export function iniciales(nombre: string): string {
   return `${a}${b}`.toUpperCase();
 }
 
-export function contarGarantias(g: Garantias): number {
-  return [g.rifadorVerificado, g.premioVerificado, Boolean(g.autorizacion), g.polizaVigente, g.derechosPagados].filter(Boolean)
-    .length;
-}
-
-/** Días de calendario (hora de Colombia) hasta una fecha: «46 días». Así cuenta la especificación. */
-export function diasHasta(desde: Date, hasta: string): string {
-  const a = partesColombia(desde);
-  const b = partesColombia(hasta);
-  const dias = Math.round((Date.UTC(b.anio, b.mes - 1, b.dia) - Date.UTC(a.anio, a.mes - 1, a.dia)) / 86400000);
-  return cantidad(Math.max(0, dias), 'día');
-}
-
-/** «Sorteo 15/01/2027 · 23:00» */
-export const sorteo = (r: Pick<Rifa, 'fechaSorteo'>) => `Sorteo ${fechaHora(r.fechaSorteo)}`;
-
-/* ------------------------------------------------------------------------- */
-/* Insignia, sello y marcadores                                              */
-/* ------------------------------------------------------------------------- */
-
 /** Insignia de rifador verificado (sello ondulado de @clover/ui-web). Sola dice «Rifador verificado»; decorativa si el texto al lado ya lo dice. */
 export function Insignia({ tam = 16, decorativo = false }: { tam?: 16 | 18 | 20 | 24 | 40; decorativo?: boolean }) {
   return <InsigniaVerificado tamano={tam} decorativo={decorativo} />;
 }
 
-export function Sello({ garantias }: { garantias: Garantias }) {
+export type TamAvatar = 32 | 36 | 40 | 42 | 46 | 52 | 76 | 96 | 112 | 120;
+
+/** Avatar decorativo con el tamaño del tablero; el nombre siempre va escrito al lado. `icono` para grupos y canales. */
+export function Av({
+  nombre,
+  tam,
+  rifador,
+  verificado,
+  icono,
+  imagen,
+  siglas,
+  apagado,
+}: {
+  nombre: string;
+  tam: TamAvatar;
+  rifador?: boolean;
+  verificado?: boolean;
+  icono?: NombreIcono;
+  imagen?: string | null;
+  siglas?: string;
+  apagado?: boolean;
+}) {
+  const clase = unir('cw-av', `cw-av--${tam}`, apagado && 'is-apagado');
   return (
-    <span className="cl-sello">
-      <Icono nombre="verificado" tam={16} />
-      Garantías <span className="cl-sello__cuenta">{contarGarantias(garantias)}/5</span>
+    <span className="cw-av-caja" aria-hidden="true">
+      {icono ? (
+        <span className={unir('cl-avatar', rifador && 'cl-avatar--rifador', clase)}>
+          <Icono nombre={icono} tam={tam > 60 ? 32 : 20} />
+        </span>
+      ) : (
+        <Avatar className={clase} nombre={nombre} iniciales={siglas ?? iniciales(nombre)} decorativo {...(rifador ? { rifador } : {})} {...(imagen ? { imagen } : {})} />
+      )}
+      {verificado && (
+        <span className="cw-av__sello">
+          <InsigniaVerificado tamano={tam > 60 ? 24 : 16} decorativo />
+        </span>
+      )}
     </span>
   );
 }
 
-/** Sello compacto con el número de autorización a su lado. */
-export function SelloRes({ rifa }: { rifa: Rifa }) {
+export function AvatarAsistente({ tam = 46 }: { tam?: 32 | 36 | 42 | 46 }) {
   return (
-    <div className="cw-f3-fila">
-      <Sello garantias={rifa.garantias} />
-      <span className="cw-f3-res">{rifa.garantias.autorizacion}</span>
-    </div>
-  );
-}
-
-export function Foto({ nota, icono = 'premio', tam, className }: { nota?: string; icono?: string; tam?: 16 | 20 | 48; className?: string }) {
-  return (
-    <div className={['cl-foto', className ?? ''].filter(Boolean).join(' ')} aria-hidden={nota ? undefined : true}>
-      <Icono nombre={icono} tam={tam} />
-      {nota && <span className="cl-foto__nota">{nota}</span>}
-    </div>
-  );
-}
-
-export function AvatarAsistente({ tam = 's' }: { tam?: 's' | 48 | 24 }) {
-  const clase = tam === 's' ? 'cl-avatar--s' : `cw-f3-avatar-${tam}`;
-  return (
-    <span className={`cl-avatar ${clase} cw-f3-avatar-asistente`} aria-hidden="true">
+    <span className={`cl-avatar cw-av cw-av--${tam} cw-av--asistente`} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/marca/clover_simbolo_negativo_sinfondo.svg" alt="" />
     </span>
   );
 }
 
-/* ------------------------------------------------------------------------- */
-/* Tarjetas de rifa                                                          */
-/* ------------------------------------------------------------------------- */
+/** El sello de la rifa sale de sus datos (`nivelDe`): el mismo en toda la web. */
+export function Sello({ rifa }: { rifa: Rifa }) {
+  return <SelloGarantias nivel={nivelDe(rifa)} />;
+}
 
-/** Tarjeta de rifa vertical (C19 y panel de contexto). */
-export function TarjetaRifa({
-  rifa,
-  etiqueta,
-  tuBoleto,
-  lineas = 'cuatro',
-  progresoCorto,
-  conSello,
-}: {
-  rifa: Rifa;
-  etiqueta?: ReactNode;
-  tuBoleto?: string;
-  /** «cuatro»: una línea por dato; «tres»: precio y cantidad juntos (C19). */
-  lineas?: 'cuatro' | 'tres';
-  progresoCorto?: boolean;
-  conSello?: boolean;
-}) {
+/** Foto cuadrada de la rifa con la esquina recta. */
+export function FotoMini({ rifa, tam = 48 }: { rifa: Pick<Rifa, 'portada' | 'categoria'> | undefined; tam?: 48 | 56 | 88 | 96 }) {
   return (
-    <Link className="cw-f3-tarjeta" href={`/rifas/${rifa.id}`}>
-      <Foto nota="Foto del premio" tam={48} className="cl-foto--4x3" />
-      <div className="cw-f3-tarjeta__cuerpo">
-        {etiqueta}
-        <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-        <p className="cl-cuerpo">
-          Premio de <span className="cw-f3-mono">{pesos(rifa.valorPremio)}</span>
-        </p>
-        <div className="cw-f3-lineas">
-          {lineas === 'tres' ? (
-            <span>
-              {pesos(rifa.precioBoleto)} por boleto · {miles(rifa.cantidadBoletos)} boletos
-            </span>
-          ) : (
-            <>
-              <span>{pesos(rifa.precioBoleto)} por boleto</span>
-              <span>{miles(rifa.cantidadBoletos)} boletos</span>
-            </>
-          )}
-          <span>{sorteo(rifa)}</span>
-          <span>{nombreLoteria(rifa.loteria)}</span>
-        </div>
-        {progresoCorto ? <ProgresoCorto rifa={rifa} /> : <ProgresoTexto rifa={rifa} />}
-        {tuBoleto && <p className="cl-dato">Tu boleto: {tuBoleto}</p>}
-        {conSello && (
-          <div className="cw-f3-tarjeta__pie">
-            <Sello garantias={rifa.garantias} />
-            <span className="cw-f3-res">{rifa.garantias.autorizacion}</span>
-          </div>
-        )}
-      </div>
-    </Link>
+    <span className={`cw-fmini cw-fmini--${tam}`} aria-hidden="true">
+      {rifa && <FotoRifa rifa={rifa} />}
+    </span>
   );
 }
 
-/** Barra con «640 de 1.000 vendidos · 64 %» en una línea (C19). */
-export function ProgresoTexto({ rifa }: { rifa: Rifa }) {
-  const pct = rifa.cantidadBoletos > 0 ? Math.floor((rifa.vendidos / rifa.cantidadBoletos) * 100) : 0;
-  return (
-    <div className="cl-progreso">
-      <div
-        className="cl-progreso__barra"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
-      >
-        <span style={{ ['--valor' as string]: `${pct}%` }} />
-      </div>
-      <div className="cl-progreso__texto">
-        <span>
-          {miles(rifa.vendidos)} de {miles(rifa.cantidadBoletos)} vendidos · {pct} %
-        </span>
-      </div>
-    </div>
-  );
-}
+/** Cierra una frase con un nombre sin repetir el punto de «S.A.S.». */
+export const conPunto = (frase: string) => (frase.endsWith('.') ? frase : `${frase}.`);
 
-/** Barra con «640 de 1.000 vendidos», sin porcentaje (panel de contexto). */
-export function ProgresoCorto({ rifa }: { rifa: Rifa }) {
-  const pct = rifa.cantidadBoletos > 0 ? Math.floor((rifa.vendidos / rifa.cantidadBoletos) * 100) : 0;
-  return (
-    <div className="cl-progreso">
-      <div
-        className="cl-progreso__barra"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
-      >
-        <span style={{ ['--valor' as string]: `${pct}%` }} />
-      </div>
-      <div className="cl-progreso__texto">
-        <span>
-          <b>{miles(rifa.vendidos)}</b> de {miles(rifa.cantidadBoletos)} vendidos
-        </span>
-      </div>
-    </div>
-  );
-}
+export const miembrosDe = (n: number) => `${miles(n)} ${n === 1 ? 'miembro' : 'miembros'}`;
 
-export { Progreso };
-
-/** Tarjeta de rifa en chat, disposición horizontal de 480 (C26). */
-export function TarjetaChatRifa({ rifa }: { rifa: Rifa }) {
-  return (
-    <div className="cw-f3-chat-rifa">
-      <div className="cw-f3-chat-rifa__arriba">
-        <Foto />
-        <div className="cw-f3-pila">
-          <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-          <p className="cl-dato">
-            {pesos(rifa.precioBoleto)} · {miles(rifa.cantidadBoletos)} boletos · Sorteo {fecha(rifa.fechaSorteo)}
-          </p>
-          <Progreso vendidos={rifa.vendidos} total={rifa.cantidadBoletos} />
-          <span className="cw-f3-res">{rifa.garantias.autorizacion}</span>
-          <Link className="cl-btn cl-btn--texto cw-f3-plano" href={`/rifas/${rifa.id}`} style={{ alignSelf: 'flex-start' }}>
-            Ver la rifa
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
+/** «Sortea el 15/01/2027», o «Sorteo 15/01/2027» si ya no está en venta. */
+export const sorteaEl = (r: Pick<Rifa, 'fechaSorteo' | 'estado'>) => `${r.estado === 'en_venta' ? 'Sortea el' : 'Sorteo'} ${fecha(r.fechaSorteo)}`;
 
 /* ------------------------------------------------------------------------- */
-/* Avisos (arriba a la derecha; los de error se quedan hasta cerrarlos)      */
+/* Avisos: abajo al centro; los de error se quedan hasta cerrarlos           */
 /* ------------------------------------------------------------------------- */
 
 export type TipoAviso = 'exito' | 'info' | 'error';
@@ -255,7 +130,7 @@ const emitir = () => oyentes.forEach((o) => o());
 /** Muestra un aviso. Éxito e información se van solos a los 5 s. */
 export function avisar(texto: string, tipo: TipoAviso = 'exito') {
   const id = siguiente++;
-  avisos = [...avisos.filter((a) => a.texto !== texto), { id, texto, tipo }].slice(-3);
+  avisos = [...avisos.filter((a) => a.texto !== texto), { id, texto, tipo }].slice(-2);
   emitir();
   if (tipo !== 'error') window.setTimeout(() => quitarAviso(id), 5000);
 }
@@ -269,6 +144,7 @@ const sinAvisos: AvisoVivo[] = [];
 
 /** Lugar de los avisos. Va una sola vez por página. */
 export function Avisos() {
+  const hidratado = useHidratado();
   const lista = useSyncExternalStore(
     (o) => {
       oyentes.add(o);
@@ -277,22 +153,26 @@ export function Avisos() {
     () => avisos,
     () => sinAvisos,
   );
-  return (
-    <div className="cw-f3-avisos" aria-live="polite">
-      {lista.map((a) => (
-        <div
-          key={a.id}
-          className={`cl-aviso ${a.tipo === 'error' ? 'cl-aviso--alerta' : 'cl-aviso--exito'} cw-f3-aviso`}
-          role={a.tipo === 'error' ? 'alert' : 'status'}
-        >
-          <Icono nombre={a.tipo === 'error' ? 'alerta' : a.tipo === 'info' ? 'info' : 'check-circulo'} />
-          <p className="cl-cuerpo">{a.texto}</p>
-          <button type="button" className="cl-btn-icono" aria-label="Cerrar el aviso" onClick={() => quitarAviso(a.id)}>
-            <Icono nombre="cerrar" tam={20} />
-          </button>
-        </div>
-      ))}
-    </div>
+  if (!hidratado) return null;
+  return createPortal(
+    <div className="cw-aviso cw-avisos cl-app" aria-live="polite">
+      {lista.map((a) =>
+        a.tipo === 'error' ? (
+          <div key={a.id} className="cw-aviso-error" role="alert">
+            <Icono nombre="alerta" />
+            <p>{a.texto}</p>
+            <button type="button" className="cl-btn-icono" aria-label="Cerrar aviso" onClick={() => quitarAviso(a.id)}>
+              <Icono nombre="cerrar" tam={20} />
+            </button>
+          </div>
+        ) : (
+          <Notificacion key={a.id} icono={a.tipo === 'info' ? 'info' : 'check'} alCerrar={() => quitarAviso(a.id)}>
+            {a.texto}
+          </Notificacion>
+        ),
+      )}
+    </div>,
+    document.body,
   );
 }
 
@@ -329,11 +209,15 @@ export function puedeCompartir(): boolean {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Menú desplegable (reemplaza la hoja de acciones de la app)               */
+/* Menú de opciones, sobre el del kit                                        */
 /* ------------------------------------------------------------------------- */
 
 export interface OpcionMenu {
   texto: string;
+  icono: NombreIcono;
+  apoyo?: string;
+  /** Con esta prop la fila lleva un interruptor y no cierra el menú (Silenciar). */
+  activo?: boolean;
   alElegir: () => void;
 }
 
@@ -341,101 +225,72 @@ export function MenuMas({
   etiqueta = 'Más opciones',
   opciones,
   icono = 'mas-opciones',
-  tam,
+  clase = 'cl-btn-icono',
   className,
-  boton,
+  lado = 'derecha',
+  ancho = 288,
+  contenido,
 }: {
   etiqueta?: string;
   opciones: OpcionMenu[];
-  icono?: string;
-  tam?: 16 | 20;
+  icono?: NombreIcono;
+  /** Clase del botón. */
+  clase?: string;
   className?: string;
-  /** Contenido del botón en lugar del ícono (p. ej. «Cambiar» o una fila de miembro). */
-  boton?: { contenido: ReactNode; clase: string };
+  lado?: 'derecha' | 'izquierda';
+  ancho?: 240 | 288 | 336;
+  /** Contenido del botón en lugar del ícono (una fila de miembro). */
+  contenido?: ReactNode;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  const id = useId();
-  const caja = useRef<HTMLSpanElement>(null);
-  const disparador = useRef<HTMLButtonElement>(null);
-
-  const cerrar = useCallback((devolverFoco: boolean) => {
-    setAbierto(false);
-    if (devolverFoco) disparador.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!abierto) return;
-    caja.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const fuera = (e: MouseEvent) => {
-      if (!caja.current?.contains(e.target as Node)) cerrar(false);
-    };
-    document.addEventListener('mousedown', fuera);
-    return () => document.removeEventListener('mousedown', fuera);
-  }, [abierto, cerrar]);
-
-  const teclas = (e: React.KeyboardEvent) => {
-    const items = Array.from(caja.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      cerrar(true);
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      items[(i + 1) % items.length]?.focus();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      items[(i - 1 + items.length) % items.length]?.focus();
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      items[0]?.focus();
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (e.key === 'Tab') {
-      cerrar(false);
-    }
-  };
-
+  // Sin espacio debajo (barra de escribir, última fila), el menú sube.
+  const [sube, setSube] = useState(false);
   return (
-    <span ref={caja} className={['cw-f3-menu-caja', className ?? ''].filter(Boolean).join(' ')} onKeyDown={abierto ? teclas : undefined}>
-      <button
-        ref={disparador}
-        type="button"
-        className={boton ? boton.clase : 'cl-btn-icono'}
-        aria-label={boton ? undefined : etiqueta}
-        data-tip={boton ? undefined : etiqueta}
-        aria-haspopup="menu"
-        aria-expanded={abierto}
-        aria-controls={abierto ? id : undefined}
-        onClick={() => setAbierto((a) => !a)}
-      >
-        {boton ? boton.contenido : <Icono nombre={icono} tam={tam} />}
-      </button>
-      {abierto && (
-        <div className="cw-menu cw-f3-menu" id={id} role="menu" aria-label={etiqueta}>
-          {opciones.map((o) => (
-            <button
-              key={o.texto}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                cerrar(true);
-                o.alElegir();
-              }}
-            >
-              {o.texto}
-            </button>
-          ))}
-        </div>
+    <MenuEmergente
+      etiqueta={etiqueta}
+      lado={lado}
+      ancho={ancho}
+      className={unir('cw-menu3', sube && 'cw-menu3--sube', className)}
+      boton={(p) => (
+        <button
+          type="button"
+          className={clase}
+          aria-label={contenido ? undefined : etiqueta}
+          {...p}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const alto = opciones.length * 60 + 32;
+            setSube(r.bottom + alto > window.innerHeight && r.top > alto);
+            p.onClick();
+          }}
+        >
+          {contenido ?? <Icono nombre={icono} tam={20} />}
+        </button>
       )}
-    </span>
+    >
+      {opciones.map((o) =>
+        o.activo === undefined ? (
+          <FilaMenu key={o.texto} icono={o.icono} apoyo={o.apoyo} alElegir={o.alElegir}>
+            {o.texto}
+          </FilaMenu>
+        ) : (
+          <label key={o.texto} className="cw-pop__fila cw-pop__fila--interruptor">
+            <span className="cw-pop__icono">
+              <Icono nombre={o.icono} tam={20} />
+            </span>
+            <span className="cw-pop__texto">
+              <b>{o.texto}</b>
+              {o.apoyo && <small>{o.apoyo}</small>}
+            </span>
+            <input type="checkbox" role="switch" className="cl-interruptor" aria-label={o.texto} checked={o.activo} onChange={o.alElegir} />
+          </label>
+        ),
+      )}
+    </MenuEmergente>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Diálogos sobre `Dialogo` de @/locales                                     */
+/* Diálogos                                                                  */
 /* ------------------------------------------------------------------------- */
 
 /**
@@ -450,7 +305,7 @@ export function useEstable<A extends unknown[], R>(f: (...a: A) => R): (...a: A)
   return useCallback((...a: A) => ref.current(...a), []);
 }
 
-/** Diálogo de confirmación de 480: título, texto y la acción alineada a la izquierda. */
+/** Pregunta corta de 480: título, qué pasa y dos botones. `peligro` cuando algo se pierde. */
 export function Confirmar({
   abierto,
   alCerrar,
@@ -460,6 +315,7 @@ export function Confirmar({
   confirmar,
   cancelar = 'Cancelar',
   ocupado,
+  peligro,
 }: {
   abierto: boolean;
   alCerrar: () => void;
@@ -469,6 +325,7 @@ export function Confirmar({
   confirmar: { texto: string; alElegir: () => void };
   cancelar?: string;
   ocupado?: boolean;
+  peligro?: boolean;
 }) {
   const cerrar = useEstable(alCerrar);
   return (
@@ -476,68 +333,78 @@ export function Confirmar({
       abierto={abierto}
       alCerrar={cerrar}
       titulo={titulo}
-      sinCerrar
+      className="cw-dialogo--480"
       pie={
         <>
-          <button type="button" className="cl-btn" onClick={confirmar.alElegir} disabled={ocupado}>
-            {confirmar.texto}
-          </button>
-          <button type="button" className="cl-btn cl-btn--texto" onClick={alCerrar}>
+          <button type="button" className="cl-btn cl-btn--secundario" onClick={alCerrar}>
             {cancelar}
+          </button>
+          <button type="button" className={unir('cl-btn', peligro && 'cl-btn--destructivo')} onClick={confirmar.alElegir} disabled={ocupado}>
+            {confirmar.texto}
           </button>
         </>
       }
     >
-      <div className="cw-f3-confirmar-cuerpo">
-        {texto && <p className="cl-cuerpo cl-texto-2">{texto}</p>}
-        {children}
-      </div>
+      {texto && <p>{texto}</p>}
+      {children}
     </Dialogo>
   );
 }
 
-/** Diálogo modal de escritorio de 588: cabecera 64, cuerpo con desplazamiento propio, pie 80. */
+/** Diálogo del kit con el `alCerrar` estable. */
 export function Modal({
   abierto,
   alCerrar,
   titulo,
   children,
   pie,
-  alto,
-  cuerpoClase,
+  ancho = 520,
 }: {
   abierto: boolean;
   alCerrar: () => void;
   titulo: string;
   children: ReactNode;
   pie?: ReactNode;
-  /** Alto fijo (C29: 804). */
-  alto?: boolean;
-  cuerpoClase?: string;
+  ancho?: 480 | 520 | 540 | 680;
 }) {
   const cerrar = useEstable(alCerrar);
   return (
-    <Dialogo abierto={abierto} alCerrar={cerrar} titulo={titulo} pie={pie}>
-      <div className={['cw-f3-modal__cuerpo', alto ? 'cw-f3-modal__cuerpo--alto' : '', cuerpoClase ?? ''].filter(Boolean).join(' ')}>
-        {children}
-      </div>
+    <Dialogo abierto={abierto} alCerrar={cerrar} titulo={titulo} pie={pie} ancho={ancho === 680} {...(ancho === 480 || ancho === 540 ? { className: `cw-dialogo--${ancho}` } : {})}>
+      {children}
     </Dialogo>
   );
 }
 
+/** Renglón con ícono que abre algo (diálogo «Nuevo», «Lo que hace y lo que no»). */
+export function FilaOpcion({ icono, titulo, apoyo, href, alElegir }: { icono: NombreIcono; titulo: string; apoyo?: string; href?: string; alElegir?: () => void }) {
+  const dentro = (
+    <>
+      <span className="cw-pop__icono">
+        <Icono nombre={icono} tam={20} />
+      </span>
+      <span className="cw-pop__texto">
+        <b>{titulo}</b>
+        {apoyo && <small>{apoyo}</small>}
+      </span>
+      <Icono nombre="adelante" tam={20} />
+    </>
+  );
+  return href ? (
+    <Link className="cw-pop__fila cw-fila-opcion" href={href} onClick={alElegir}>
+      {dentro}
+    </Link>
+  ) : (
+    <button type="button" className="cw-pop__fila cw-fila-opcion" onClick={alElegir}>
+      {dentro}
+    </button>
+  );
+}
+
 /* ------------------------------------------------------------------------- */
-/* Subnavegación de ajustes (C21, C23)                                       */
+/* Submenú de ajustes (C21, C23)                                             */
 /* ------------------------------------------------------------------------- */
 
-export type EntradaAjustes = 'perfil' | 'privacidad' | 'intereses' | 'cuenta';
-
-const ENTRADAS: { id: EntradaAjustes; texto: string; href: string }[] = [
-  { id: 'perfil', texto: 'Mi perfil', href: '/perfil' },
-  { id: 'privacidad', texto: 'Privacidad', href: '/perfil/privacidad' },
-  { id: 'intereses', texto: 'Intereses', href: '/perfil/intereses' },
-  { id: 'cuenta', texto: 'Cuenta y soporte', href: '/perfil/cuenta' },
-];
-
+/** Columna de 220 en escritorio y fila de chips en tableta y celular. */
 export function SubnavAjustes({
   activa,
   alSalir,
@@ -546,9 +413,17 @@ export function SubnavAjustes({
   /** Si hay cambios sin guardar: recibe la ruta y decide (C23). */
   alSalir?: (href: string) => boolean;
 }) {
+  const { t } = useIdioma();
+  const menu = useRef<HTMLElement>(null);
+  // En celular el submenú se desplaza de lado: la entrada activa queda a la vista.
+  useEffect(() => {
+    const nav = menu.current;
+    const enlace = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && enlace) nav.scrollLeft = enlace.offsetLeft - (nav.clientWidth - enlace.offsetWidth) / 2;
+  }, [activa]);
   return (
-    <nav className="cw-c3 cw-subnav cw-f3-subnav" aria-label="Ajustes de perfil">
-      {ENTRADAS.map((e) => (
+    <nav ref={menu} className="cw-ajustes__menu" aria-label={t('Ajustes de perfil')}>
+      {ENTRADAS_AJUSTES.map((e) => (
         <Link
           key={e.id}
           href={e.href}
@@ -557,20 +432,8 @@ export function SubnavAjustes({
             if (alSalir && e.id !== activa && !alSalir(e.href)) ev.preventDefault();
           }}
         >
-          {e.texto}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-/** Pestañas de sección del celular y la tableta para los ajustes (base.md §0.4). */
-export function PestanasAjustes({ activa }: { activa: EntradaAjustes }) {
-  return (
-    <nav className="cl-pestanas cw-f3-pestanas-ajustes" aria-label="Ajustes de perfil">
-      {ENTRADAS.map((e) => (
-        <Link key={e.id} href={e.href} aria-current={e.id === activa ? 'page' : undefined}>
-          {e.texto}
+          <IconoEntrada nombre={e.icono} />
+          {t(e.texto)}
         </Link>
       ))}
     </nav>

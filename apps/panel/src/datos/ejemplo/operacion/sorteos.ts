@@ -30,7 +30,7 @@ const SIN_VENDER_136 = [2, 9, 14, 21, 27, 30, 38, 44, 49, 55, 61, 66, 70, 77, 83
 export const SORTEOS_SEMILLA: Sorteo[] = [
   {
     id: "RF-00139", numeroSorteo: "2867", recibido: T("2026-12-03", "23:16"), compradores: 63,
-    ventasCerradas: T("2026-12-02", "22:30"),
+    ventasCerradas: T("2026-12-02", "23:00"),
     reportePrevio: {
       cuando: T("2026-12-03", "20:41"), quien: "jtorres", acuse: T("2026-12-03", "20:44"),
       archivo: { nombre: "reporte-previo-RF-00139.pdf", peso: "88 KB" },
@@ -57,7 +57,7 @@ export const SORTEOS_SEMILLA: Sorteo[] = [
   },
   {
     id: "RF-00168", numeroSorteo: "4612", recibido: T("2026-12-04", "09:48"), compradores: 71,
-    ventasCerradas: T("2026-11-27", "22:40"),
+    ventasCerradas: T("2026-11-27", "23:00"),
     reportePrevio: {
       cuando: T("2026-11-28", "20:52"), quien: "vortiz", acuse: T("2026-11-28", "20:55"),
       archivo: { nombre: "reporte-previo-RF-00168.pdf", peso: "84 KB" },
@@ -164,7 +164,7 @@ export const BITACORA_SORTEOS: Semilla[] = [
   ev(T("2026-12-03", "23:16"), P("vortiz"), "Capturó la fuente 2: 7341, serie 112", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-03", "22:58"), P("jtorres"), "Capturó la fuente 1: 7341, serie 112", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-03", "20:41"), P("jtorres"), "Envió el reporte previo al operador", { pantalla: "A6", rifa: "RF-00139" }),
-  ev(T("2026-12-02", "22:30"), SISTEMA, "Cerró las ventas: 100 de 100 boletos", { pantalla: "A6", rifa: "RF-00139" }),
+  ev(T("2026-12-02", "23:00"), SISTEMA, "Cerró las ventas: 100 de 100 boletos", { pantalla: "A6", rifa: "RF-00139" }),
   ev(T("2026-12-04", "09:48"), P("jtorres"), "Pidió la corrección (aprobación 1 de 2)", { pantalla: "A6", rifa: "RF-00168" }),
   ev(T("2026-12-04", "09:41"), P("vortiz"), "Capturó la nueva fuente 2", { pantalla: "A6", rifa: "RF-00168" }),
   ev(T("2026-12-04", "09:20"), P("jtorres"), "Capturó la nueva fuente 1", { pantalla: "A6", rifa: "RF-00168" }),
@@ -176,7 +176,7 @@ export const BITACORA_SORTEOS: Semilla[] = [
 
 // ───────────────────────────── Reglas de tiempo y estado ─────────────────────────────
 
-/** A-01: el día hábil anterior al sorteo, a la hora del sorteo (antes eran 3 horas). */
+/** A-01: el día hábil anterior al sorteo, a las 23:00 (antes eran 3 horas). */
 const cierreVentas = (rifa: Rifa) => cierreVentasDe(rifa);
 
 /** Números sin vender (A-10, A-22). Sin lista en la semilla se reparten de forma fija. */
@@ -442,7 +442,10 @@ function acciones(est: EstadoOperacion, s: Sorteo, rifa: Rifa, sesion: Sesion, a
     lista.push(con("confirmar", b));
     if (razon) lista.push(con("pedir_confirmacion"));
   }
-  if (coincidenFuentes(s) === false && permisos.includes("sorteos.capturar") && !s.pedido) lista.push(con("pedir_nueva_captura"));
+  // Si no coinciden, la pide quien captura; si coinciden, también quien va a confirmar y vio algo raro en la evidencia.
+  const coinciden = coincidenFuentes(s);
+  const vaAConfirmar = lista.some((a) => a.accion === "confirmar" && !a.bloqueo);
+  if (permisos.includes("sorteos.capturar") && !s.pedido && (coinciden === false || (coinciden === true && vaAConfirmar))) lista.push(con("pedir_nueva_captura"));
   return lista;
 }
 
@@ -734,9 +737,10 @@ export function crearSorteos(ctx: Contexto, est: EstadoOperacion): MetodosSorteo
       const x = buscar(id);
       if (!x) return falla("no_encontrado", "No encontramos ese sorteo.");
       if (x.s.confirmacion) return falla("estado_invalido", "Este resultado ya se confirmó.");
-      if (!puedenConfirmar(est, x.s).includes(a)) return falla("separacion_funciones", `${nombre(a)} no puede confirmar este sorteo.`);
-      ctx.registrar({ actor: P(sesion.sesion.persona.clave), accion: `Le pidió a ${nombre(a)} que confirme el resultado`, pantalla: "A6", rifa: id });
-      return exito(undefined, `Le avisamos a ${nombre(a)}. Queda en la bitácora.`);
+      const quien = puedenConfirmar(est, x.s).find((c) => c === a);
+      if (!quien) return falla("separacion_funciones", `${nombre(a as ClavePersona)} no puede confirmar este sorteo.`);
+      ctx.registrar({ actor: P(sesion.sesion.persona.clave), accion: `Le pidió a ${nombre(quien)} que confirme el resultado`, pantalla: "A6", rifa: id });
+      return exito(undefined, `Le avisamos a ${nombre(quien)}. Queda en la bitácora.`);
     },
 
     async pedirNuevaCaptura(token, id, fuente, nota) {

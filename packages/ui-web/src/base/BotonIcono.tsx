@@ -3,15 +3,15 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono, type TamanoIcono } from "./Icono";
 
-export type VarianteBotonIcono = "normal" | "relleno" | "tinta" | "sobre-video";
+export type VarianteBotonIcono = "normal" | "relleno" | "tinta" | "compra" | "sobre-video";
 
 export interface BotonIconoProps extends Omit<ComponentPropsWithRef<"button">, "children" | "disabled"> {
   icono: NombreIcono;
   /** Texto accesible (aria-label): «Volver», «Cerrar», «Compartir». Obligatorio. */
   etiqueta: string;
   /**
-   * «normal» transparente; «relleno» gris; «tinta» negro (enviar).
-   * «sobre-video» es el normal: dentro de cl-video el color ya pasa a blanco.
+   * «normal» transparente; «relleno» blanco con borde; «tinta» negro; «compra» Trébol (enviar);
+   * «sobre-video» es un círculo de vidrio oscuro, para flotar sobre foto o video.
    */
   variante?: VarianteBotonIcono;
   /** Para botones que se prenden y apagan (sonido, guardar): aria-pressed. */
@@ -24,7 +24,8 @@ const claseVariante: Record<VarianteBotonIcono, string | false> = {
   normal: false,
   relleno: "cl-btn-icono--relleno",
   tinta: "cl-btn-icono--tinta",
-  "sobre-video": false,
+  compra: "cl-btn-icono--compra",
+  "sobre-video": "cl-vidrio cl-vidrio--oscuro cl-vidrio--circulo",
 };
 
 /** Botón redondo de 48 × 48 con un solo ícono (cl-btn-icono). */

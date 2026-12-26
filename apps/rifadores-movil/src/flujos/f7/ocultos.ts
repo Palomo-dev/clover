@@ -71,7 +71,7 @@ export function errorContacto(texto: string, mensajes: Record<AvisoOcultado, str
 }
 
 /** Promesas de ganar que el asistente detecta en textos públicos (guionizado). */
-const PROMESAS = /(aqu[ií] s[ií] ganas|gana seguro|seguro te la llevas|seguro ganas|ganar es f[aá]cil|tu suerte va a cambiar)/i;
+const PROMESAS = /(aqu[ií] s[ií] ganas|gana seguro|seguro te la llevas|seguro te la ganas|seguro ganas|ganar es f[aá]cil|tu suerte va a cambiar)/i;
 
 export function promesaEn(texto: string): string | null {
   const m = PROMESAS.exec(texto);

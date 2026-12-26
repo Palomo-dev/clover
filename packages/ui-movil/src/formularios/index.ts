@@ -9,3 +9,5 @@ export { GrupoOpciones, type GrupoOpcionesProps } from "./GrupoOpciones";
 export { Interruptor, type InterruptorProps } from "./Interruptor";
 export { CargaArchivo, type CargaArchivoProps, type EstadoCarga } from "./CargaArchivo";
 export { useCampo, type DatosCampo } from "./contextoCampo";
+export { Buscador, type BuscadorProps } from "./Buscador";
+export { TarjetaInteres, type TarjetaInteresProps } from "./TarjetaInteres";

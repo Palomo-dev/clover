@@ -1,94 +1,120 @@
 'use client';
 
-/** C21 · Mi perfil (`/perfil`, `?editar=1`). */
+/** C21 · Mi perfil (`/perfil`), Editar (`?editar=1`), Tu gente (`?ver=amigos|siguiendo|seguidores`) y cómo te ven (`?ver=publico`). */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
-import { fecha, nombreLoteria, type BoletoConRifa, type Comprador, type PerfilComprador, type Privacidad } from '@clover/datos-compradores';
+import { useEffect, useRef, useState } from 'react';
+import { Campo, Entrada } from '@clover/ui-web';
+import { ErrorDatos, miles, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
-import { useRepositorio } from '@/datos/proveedor';
-import { Cargando, Esqueleto, ErrorCarga, Icono, Marco, Pagina } from '@/locales';
-import {
-  Avisos,
-  avisar,
-  compartir,
-  Foto,
-  iniciales,
-  Insignia,
-  Modal,
-  PestanasAjustes,
-  SubnavAjustes,
-} from '@/locales/f3/comunes';
-import { chipInteres, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { Icono, Marco, Pagina } from '@/locales';
+import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
+import { Av, Avisos, avisar, compartir, FotoMini, Modal, SubnavAjustes } from '@/locales/f3/comunes';
+import { PildorasIntereses } from '@/locales/f3/intereses';
+import { BloquePerfil, CabezaPerfil, EsqueletoPerfil, FilaPerfil, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
 import { useExigirSesion } from '@/locales/f3/sesion';
-import { seguidoresDe, siguiendoDe } from '@/locales/f3/brechas';
+import { TuGente, vistaDeGente } from '@/locales/cuenta2026/comunidad';
+
+interface Seguido {
+  nombre: string;
+  href: string;
+  rifador?: Rifador;
+  ciudad?: string;
+}
 
 interface DatosMiPerfil {
   publico: PerfilComprador;
   privacidad: Privacidad;
-  premios: BoletoConRifa[];
-  siguiendo: { nombre: string; href: string; verificado: boolean }[];
+  boletos: BoletoConRifa[];
+  grupos: Conversacion[];
+  siguiendo: Seguido[];
 }
 
 const ALIAS_VALIDO = /^[A-Za-z0-9._]{3,20}$/;
+const cuantos = (n: number, uno: string, varios: string) => `${miles(n)} ${n === 1 ? uno : varios}`;
+const corto = (nombre: string) => nombre.replace(/ S\.A\.S\.?$/i, '');
+
+/** La foto nueva vive aquí hasta que el repositorio la guarde. */
+const local: { foto?: string | null } = {};
+/** Con la API, la foto guardada; con datos de ejemplo, la elegida en esta visita. */
+const fotoDe = (p: PerfilComprador): string | null => (local.foto !== undefined ? local.foto : (p.foto ?? null));
 
 export default function MiPerfil() {
   const { comprador } = useExigirSesion('/perfil');
   const params = useSearchParams();
   const router = useRouter();
   const editar = params.get('editar') === '1';
-  const [viendo, setViendo] = useState(false);
+  const ver = params.get('ver');
+  const gente = vistaDeGente(ver);
 
   const c = useConsulta<DatosMiPerfil>(
     async (repo) => {
       const yo = await repo.sesion();
       if (!yo) throw new Error('sin sesión');
-      const [publico, privacidad, boletos] = await Promise.all([repo.perfilComprador(yo.id), repo.privacidad(), repo.boletos()]);
-      const siguiendo = await Promise.all(siguiendoDe(publico).map(async (s) => {
-        const rifador = s.rifadorId ? await repo.rifador(s.rifadorId).catch(() => null) : null;
-        return {
-          nombre: s.nombre,
-          href: rifador ? `/rifadores/${rifador.id}?desde=perfil` : `/compradores/${encodeURIComponent(s.nombre)}?desde=perfil`,
-          verificado: Boolean(rifador?.verificado),
-        };
-      }));
-      return { publico, privacidad, premios: boletos.filter((b) => b.boleto.estado === 'ganador'), siguiendo };
+      const [publico, privacidad, boletos, conversaciones] = await Promise.all([
+        repo.perfilComprador(yo.id),
+        repo.privacidad(),
+        repo.boletos(),
+        repo.conversaciones().catch(() => []),
+      ]);
+      const siguiendo = await Promise.all(
+        (await repo.seguidos()).map(async (p): Promise<Seguido> => {
+          const rifador = p.tipo === 'rifador' ? await repo.rifador(p.id).catch(() => null) : null;
+          if (rifador) return { nombre: p.nombre, href: `/rifadores/${rifador.id}?desde=perfil`, rifador, ciudad: rifador.ciudad };
+          const alias = p.alias ?? p.nombre;
+          return { nombre: alias, href: `/compradores/${encodeURIComponent(alias)}?desde=perfil`, ...(p.ciudad ? { ciudad: p.ciudad } : {}) };
+        }),
+      );
+      return { publico, privacidad, boletos, grupos: conversaciones.filter((x) => x.tipo === 'grupo'), siguiendo };
     },
     [comprador?.id],
   );
 
-  const ponerEditar = (si: boolean) => router.replace(si ? '/perfil?editar=1' : '/perfil', { scroll: false });
+  const ir = (ruta: string) => router.push(ruta);
+  const listo = c.estado === 'listo' && comprador;
+  const conMenu = editar || gente !== null;
+  const titulo = editar ? 'Editar perfil' : gente ? 'Tu gente' : ver === 'publico' ? 'Así te ven' : 'Perfil';
+
+  const cuerpo = c.estado === 'error' ? (
+    <EstadoErrorCarga titulo="No cargó tu perfil" alReintentar={c.recargar} />
+  ) : !listo ? (
+    <EsqueletoPerfil etiqueta="Cargando tu perfil" />
+  ) : editar ? (
+    <Editar comprador={comprador} fotoActual={fotoDe(c.datos.publico)} alSalir={() => ir('/perfil')} />
+  ) : gente ? (
+    <TuGente key={gente} vista={gente} />
+  ) : ver === 'publico' ? (
+    <>
+      <div className="cw-p-vista" role="status">
+        <Icono nombre="ojo" tam={24} />
+        <b>Así te ven otros compradores</b>
+        <Link className="cl-btn cl-btn--compra cl-btn--compacto" href="/perfil/privacidad">
+          Cambiar lo que se ve
+        </Link>
+        <Link className="cl-btn cl-btn--secundario cl-btn--compacto" href="/perfil">
+          Salir
+        </Link>
+      </div>
+      <PerfilPublico perfil={c.datos.publico} {...oculto(c.datos.privacidad)} />
+    </>
+  ) : (
+    <Vista comprador={comprador} datos={c.datos} alEditar={() => ir('/perfil?editar=1')} />
+  );
 
   return (
-    <Marco activa="perfil" pie celular={{ titulo: 'Perfil' }}>
-      <Pagina className="cw-f3">
-        {viendo && c.datos ? (
-          <>
-            <div className="cw-f3-franja-vista" role="status">
-              <span className="cl-cuerpo">Así te ven otros compradores</span>
-              <button type="button" className="cl-btn cl-btn--texto" onClick={() => setViendo(false)}>
-                Salir
-              </button>
+    <Marco activa="perfil" pie celular={{ titulo, ...(conMenu || ver ? { atras: '/perfil' } : {}) }}>
+      <Pagina className="cw-llena">
+        {conMenu ? (
+          <div className="cw-ajustes">
+            <SubnavAjustes activa="perfil" />
+            <div className="cw-ajustes__contenido">
+              <Encabezado titulo={titulo} />
+              {cuerpo}
             </div>
-            <PerfilPublico perfil={c.datos.publico} />
-          </>
+          </div>
         ) : (
-          <>
-            <h1 className="cl-h1">Perfil</h1>
-            <PestanasAjustes activa="perfil" />
-            <div className="cw-reticula cw-f3-ajustes">
-              <SubnavAjustes activa="perfil" />
-              <div className="cw-f3-pila cw-f3-pila--5 cw-f3-contenido-ajustes">
-                {(c.estado === 'cargando' || !comprador) && c.estado !== 'error' && <EsqueletoMiPerfil />}
-                {c.estado === 'error' && <ErrorCarga titulo="No pudimos cargar tu perfil." alReintentar={c.recargar} />}
-                {c.estado === 'listo' && comprador && (editar ? (
-                  <Editar comprador={comprador} alSalir={() => ponerEditar(false)} />
-                ) : (
-                  <Vista comprador={comprador} datos={c.datos} alEditar={() => ponerEditar(true)} alVer={() => setViendo(true)} />
-                ))}
-              </div>
-            </div>
-          </>
+          cuerpo
         )}
       </Pagina>
       <Avisos />
@@ -96,175 +122,152 @@ export default function MiPerfil() {
   );
 }
 
-/** Lo que se cambió en «Editar» vive aquí hasta que el repositorio tenga `guardarPerfil`. */
-const local: { alias?: string; ciudad?: string; foto?: string | null } = {};
+/** «Tus premios y a quién sigues están ocultos», según lo que eligió en Privacidad. */
+function oculto(p: Privacidad): { nota: string } {
+  const partes = [!p.mostrarFoto && 'tu foto', !p.mostrarIntereses && 'tus intereses', !p.mostrarPremios && 'tus premios', !p.mostrarSiguiendo && 'a quién sigues'].filter(
+    (x): x is string => Boolean(x),
+  );
+  if (partes.length === 0) return { nota: 'No ocultas nada: se ven tu foto, tus intereses, tus premios y a quién sigues.' };
+  const ultimo = partes.pop();
+  const frase = partes.length ? `${partes.join(', ')} y ${ultimo}` : `${ultimo}`;
+  return { nota: `No se ve: ${frase}.` };
+}
 
-function Vista({
-  comprador,
-  datos,
-  alEditar,
-  alVer,
-}: {
-  comprador: Comprador;
-  datos: DatosMiPerfil;
-  alEditar: () => void;
-  alVer: () => void;
-}) {
-  const alias = local.alias ?? comprador.alias;
-  const ciudad = local.ciudad ?? comprador.ciudad;
-  const intereses = comprador.intereses;
-  const premiosVisibles = datos.privacidad.mostrarPremios;
+function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: DatosMiPerfil; alEditar: () => void }) {
+  const { alias, ciudad, intereses } = comprador;
+  const visibles = datos.privacidad.mostrarPremios;
+  const premios = datos.boletos.filter((b) => b.boleto.estado === 'ganador');
+  const rifas = new Map<string, { b: BoletoConRifa; n: number }>();
+  for (const b of datos.boletos) {
+    if (b.boleto.estado === 'ganador' || b.boleto.estado === 'no_ganador') continue;
+    rifas.set(b.rifa.id, { b, n: (rifas.get(b.rifa.id)?.n ?? 0) + 1 });
+  }
   return (
     <>
-      <div className="cw-f3-identidad">
-        <Avatar88 texto={iniciales(alias)} foto={local.foto ?? undefined} />
-        <div className="cw-f3-identidad__texto" style={{ paddingTop: 4 }}>
-          <p className="cl-h2">{alias}</p>
-          <p className="cl-cuerpo cl-texto-2">{ciudad}</p>
-          <p className="cl-pie cl-texto-2">Tu nombre y tus datos de contacto no se muestran en tu perfil.</p>
-        </div>
-      </div>
-      <div className="cw-f3-cifras-linea">
-        <Link href="/perfil#siguiendo">
-          <b>{datos.siguiendo.length}</b>
-          <span>Siguiendo</span>
-        </Link>
-        <Link href="/perfil#seguidores">
-          <b>{seguidoresDe(comprador.id)}</b>
-          <span>Seguidores</span>
-        </Link>
-      </div>
-      <div className="cw-f3-fila">
-        <button className="cl-btn" type="button" style={{ minWidth: 120 }} onClick={alEditar}>
-          Editar
-        </button>
-        <button className="cl-btn cl-btn--texto" type="button" onClick={alVer}>
-          Ver cómo te ven
-        </button>
-        <button
-          className="cl-btn-icono"
-          type="button"
-          aria-label="Compartir perfil"
-          data-tip="Compartir perfil"
-          onClick={() => void compartir(`/compradores/${encodeURIComponent(alias)}`, alias)}
-        >
-          <Icono nombre="compartir" />
-        </button>
-      </div>
-
-      <section className="cw-f3-seccion" style={{ marginTop: 24 }}>
-        <div className="cw-f3-seccion__titulo">
-          <h2 className="cl-h3">Intereses</h2>
-          {intereses.length > 0 && (
-            <Link className="cl-btn cl-btn--texto" href="/perfil/intereses">
+      <CabezaPerfil
+        avatar={<Av nombre={alias} tam={120} {...(fotoDe(datos.publico) ? { imagen: fotoDe(datos.publico) as string } : {})} />}
+        nombre={alias}
+        lugar={ciudad}
+        cifras={[
+          { valor: `${datos.siguiendo.length}`, texto: 'Siguiendo', href: '/perfil?ver=siguiendo' },
+          { valor: `${datos.publico.seguidores ?? 0}`, texto: 'Seguidores', href: '/perfil?ver=seguidores' },
+        ]}
+        acciones={
+          <>
+            <button className="cl-btn" type="button" onClick={alEditar}>
               Editar
+            </button>
+            <Link className="cl-btn cl-btn--secundario" href="/perfil?ver=publico">
+              Ver cómo te ven
             </Link>
-          )}
-        </div>
-        {intereses.length > 0 ? (
-          <div className="cl-chips cw-f3-chips-lectura">
-            {intereses.map((i) => (
-              <span key={i} className="cl-chip">
-                {chipInteres(i)}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="cl-cuerpo cl-texto-2">
-            Todavía no elegiste intereses.{' '}
-            <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/perfil/intereses">
-              Elegir intereses
-            </Link>
-          </p>
-        )}
-      </section>
-
-      <section className="cw-f3-seccion" style={{ marginTop: 24 }} id="siguiendo">
-        <div className="cw-f3-seccion__titulo">
-          <h2 className="cl-h3">Siguiendo</h2>
-          {datos.siguiendo.length > 0 && (
-            <Link className="cl-btn cl-btn--texto" href="/perfil#siguiendo">
-              Ver todos
-            </Link>
-          )}
-        </div>
-        {datos.siguiendo.length > 0 ? (
-          <div className="cw-f3-siguiendo">
-            {datos.siguiendo.slice(0, 4).map((s) => (
-              <Link key={s.nombre} href={s.href}>
-                <span className={`cl-avatar cw-f3-avatar-56${s.verificado ? ' cl-avatar--rifador' : ''}`} aria-hidden="true">
-                  {iniciales(s.nombre)}
-                </span>
-                <span>
-                  {s.nombre}
-                  {s.verificado && <Insignia />}
-                </span>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="cl-cuerpo cl-texto-2">
-            Sigue a rifadores para ver sus rifas primero.{' '}
-            <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/rifas">
-              Ver rifas
-            </Link>
-          </p>
-        )}
-      </section>
-
-      {datos.premios.length > 0 && (
-        <section className={`cw-f3-seccion${premiosVisibles ? '' : ' cw-f3-solo-tu'}`} style={{ marginTop: 24 }}>
-          <div className="cw-f3-seccion__titulo">
-            <h2 className="cl-h3">Premios ganados</h2>
-            {premiosVisibles && (
-              <span className="cw-f3-fila">
-                <span className="cl-pie cl-texto-2">Visible en tu perfil</span>
-                <Link className="cl-btn cl-btn--texto" href="/perfil/privacidad">
-                  Cambiar
-                </Link>
-              </span>
+            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => void compartir(`/compradores/${encodeURIComponent(alias)}`, alias)}>
+              <Icono nombre="compartir" tam={20} />
+              Compartir
+            </button>
+          </>
+        }
+      />
+      <div className="cw-p-columnas">
+        <div>
+          <BloquePerfil titulo="Tus rifas" accion={rifas.size > 0 && <Link className="cl-enlace" href="/boletos">Ver boletos</Link>}>
+            {rifas.size === 0 && (
+              <p className="cw-p-vacio">
+                No tienes boletos por sortear. <Link href="/rifas">Ver rifas</Link>
+              </p>
             )}
-          </div>
-          {!premiosVisibles && (
-            <p className="cl-cuerpo">
-              Solo tú lo ves. Puedes mostrarlo en tu perfil desde Privacidad.{' '}
-              <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/perfil/privacidad">
-                Ir a Privacidad
-              </Link>
-            </p>
+            {[...rifas.values()].slice(0, 3).map(({ b, n }) => (
+              <FilaPerfil
+                key={b.rifa.id}
+                antes={<FotoMini rifa={b.rifa} tam={56} />}
+                titulo={b.rifa.nombre}
+                apoyo={`${cuantos(n, 'boleto', 'boletos')} · Solo tú lo ves`}
+                href={n === 1 ? `/boletos/${b.boleto.id}` : '/boletos'}
+              />
+            ))}
+          </BloquePerfil>
+          {premios.length > 0 && (
+            <BloquePerfil
+              titulo="Premios ganados"
+              accion={
+                <Link className="cl-enlace" href="/perfil/privacidad">
+                  {visibles ? 'Cambiar' : 'Ir a Privacidad'}
+                </Link>
+              }
+            >
+              {premios.map(({ boleto, rifa }) => (
+                <FilaPerfil
+                  key={boleto.id}
+                  antes={<FotoMini rifa={rifa} tam={56} />}
+                  titulo={rifa.nombre}
+                  apoyo={`Boleto ${boleto.numero} · ${visibles ? 'Visible en tu perfil' : 'Solo tú lo ves'}`}
+                  href={`/boletos/${boleto.id}`}
+                />
+              ))}
+            </BloquePerfil>
           )}
-          {datos.premios.map(({ boleto, rifa }) => (
-            <Link key={boleto.id} className="cw-f3-compacta" href={`/boletos/${boleto.id}`}>
-              <Foto />
-              <div className="cw-f3-pila" style={{ gap: 2 }}>
-                <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-                <p className="cl-dato cl-texto-2">
-                  Boleto {boleto.numero} · Sorteo {fecha(rifa.fechaSorteo)} · {nombreLoteria(rifa.loteria)}
-                </p>
-              </div>
-              <span className="cl-etiqueta cl-etiqueta--ganador">Ganador</span>
-            </Link>
-          ))}
-        </section>
-      )}
+          <BloquePerfil
+            titulo="Te interesan"
+            accion={
+              <Link className="cl-enlace" href="/perfil/intereses">
+                {intereses.length > 0 ? 'Editar' : 'Elegir'}
+              </Link>
+            }
+          >
+            {intereses.length > 0 ? <PildorasIntereses intereses={intereses} /> : <p className="cw-p-vacio">Elige qué te gusta y te mostramos primero esas rifas.</p>}
+          </BloquePerfil>
+        </div>
+        <div>
+          <BloquePerfil titulo="Tus grupos" accion={<Link className="cl-enlace" href="/mensajes/nuevo-grupo">Crear</Link>}>
+            {datos.grupos.length === 0 && <p className="cw-p-vacio">Crea uno para elegir rifas con tu gente.</p>}
+            {datos.grupos.map((g) => (
+              <FilaPerfil
+                key={g.id}
+                antes={<Av nombre={g.nombre} tam={52} icono="usuarios" />}
+                titulo={g.nombre}
+                {...(g.miembros ? { apoyo: cuantos(g.miembros, 'miembro', 'miembros') } : {})}
+                href={`/mensajes/${g.id}`}
+              />
+            ))}
+          </BloquePerfil>
+          <BloquePerfil titulo="Sigues a" accion={datos.siguiendo.length > 0 && <Link className="cl-enlace" href="/perfil?ver=siguiendo">Ver todos</Link>}>
+            {datos.siguiendo.length > 0 ? (
+              <ul className="cw-p-gente">
+                {datos.siguiendo.slice(0, 5).map((s) => (
+                  <li key={s.nombre}>
+                    <Link href={s.href}>
+                      <Av nombre={s.nombre} tam={52} rifador={Boolean(s.rifador)} verificado={Boolean(s.rifador?.verificado)} />
+                      <span>{corto(s.nombre)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="cw-p-vacio">
+                Sigue a rifadores para ver sus rifas primero. <Link href="/rifas">Ver rifas</Link>
+              </p>
+            )}
+          </BloquePerfil>
+          <BloquePerfil>
+            <FilaPerfil icono="usuarios" titulo="Tus amigos" apoyo="Se siguen los dos y se escriben directo" href="/perfil?ver=amigos" />
+            <FilaPerfil icono="buscar" titulo="Tu gente en Clover" apoyo="Personas de tus mismas rifas y grupos" href="/comunidad" />
+            <FilaPerfil icono="ojo" titulo="Privacidad" apoyo="Tú eliges qué se ve y quién te escribe" href="/perfil/privacidad" />
+            <FilaPerfil icono="ajustes" titulo="Cuenta y soporte" href="/perfil/cuenta" />
+          </BloquePerfil>
+        </div>
+      </div>
     </>
   );
 }
 
-function Avatar88({ texto, foto, cargando }: { texto: string; foto?: string; cargando?: boolean }) {
-  return (
-    <span className="cl-avatar cw-f3-avatar-88 cw-f3-avatar-foto" aria-hidden="true" style={foto ? { backgroundImage: `url(${foto})` } : undefined}>
-      {cargando ? <span className="cw-f3-girando" /> : foto ? null : texto}
-    </span>
-  );
-}
-
-function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => void }) {
+function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; fotoActual: string | null; alSalir: () => void }) {
   const repo = useRepositorio();
-  const id = useId();
-  const [alias, setAlias] = useState(local.alias ?? comprador.alias);
-  const [ciudad, setCiudad] = useState(local.ciudad ?? comprador.ciudad);
-  const [foto, setFoto] = useState<string | null>(local.foto ?? null);
+  const { refrescar } = useSesion();
+  const [alias, setAlias] = useState(comprador.alias);
+  const [ciudad, setCiudad] = useState(comprador.ciudad);
+  const [foto, setFoto] = useState<string | null>(fotoActual);
+  /** Archivo por subir; `null` quita la foto; `undefined` si no cambió. */
+  const [porSubir, setPorSubir] = useState<File | null | undefined>(undefined);
+  const elegido = useRef<File | null>(null);
   const [recorte, setRecorte] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -282,6 +285,7 @@ function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => v
       avisar('No pudimos subir tu foto. Intenta de nuevo.', 'error');
       return;
     }
+    elegido.current = f;
     setRecorte(URL.createObjectURL(f));
   };
 
@@ -301,9 +305,16 @@ function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => v
         return;
       }
     }
-    local.alias = limpio;
-    local.ciudad = ciudad.trim();
-    local.foto = foto;
+    try {
+      await repo.actualizarCuenta({ alias: limpio, ciudad: ciudad.trim(), ...(porSubir !== undefined ? { foto: porSubir } : {}) });
+    } catch (e) {
+      setGuardando(false);
+      if (e instanceof ErrorDatos && e.message) setError(e.message);
+      else avisar('No pudimos guardar tu perfil. Intenta de nuevo.', 'error');
+      return;
+    }
+    if (porSubir !== undefined) local.foto = foto;
+    await refrescar();
     setGuardando(false);
     avisar('Guardamos tu perfil.');
     alSalir();
@@ -311,75 +322,46 @@ function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => v
 
   return (
     <form
-      className="cw-f3-pila cw-f3-pila--5"
+      className="cw-p-editar"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void guardar();
       }}
     >
-      <h2 className="cl-h2">Editar perfil</h2>
-      <div className="cw-f3-foto-fila">
-        <Avatar88 texto={iniciales(alias)} foto={foto ?? undefined} cargando={subiendo} />
-        <div className="cl-grupo-botones">
-          <button className="cl-btn cl-btn--texto" type="button" onClick={() => archivo.current?.click()}>
-            Cambiar foto
+      <div className="cw-p-foto">
+        <Av nombre={alias} tam={112} {...(foto ? { imagen: foto } : {})} apagado={subiendo} />
+        <button className="cl-btn cl-btn--secundario" type="button" onClick={() => archivo.current?.click()} disabled={subiendo}>
+          <Icono nombre="camara" tam={20} />
+          {subiendo ? 'Subiendo…' : 'Cambiar foto'}
+        </button>
+        {foto && (
+          <button className="cl-enlace" type="button" onClick={() => { setFoto(null); setPorSubir(null); }}>
+            Quitar foto
           </button>
-          {foto && (
-            <button className="cl-btn cl-btn--texto" type="button" onClick={() => setFoto(null)}>
-              Quitar foto
-            </button>
-          )}
-          <input
-            ref={archivo}
-            type="file"
-            accept="image/jpeg,image/png"
-            hidden
-            onChange={(e) => {
-              elegir(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-        </div>
-      </div>
-      <div className={`cl-campo${error ? ' is-error' : ''}`}>
-        <label className="cl-campo__etiqueta" htmlFor={`${id}-alias`}>
-          Alias
-        </label>
-        <div className="cl-entrada">
-          <input
-            ref={campoAlias}
-            id={`${id}-alias`}
-            type="text"
-            value={alias}
-            maxLength={20}
-            onChange={(e) => setAlias(e.target.value)}
-            aria-invalid={Boolean(error) || undefined}
-            aria-describedby={`${id}-ayuda${error ? ` ${id}-error` : ''}`}
-          />
-        </div>
-        {error && (
-          <p className="cl-campo__error" id={`${id}-error`}>
-            <Icono nombre="alerta" tam={16} />
-            {error}
-          </p>
         )}
-        <p className="cl-campo__ayuda" id={`${id}-ayuda`}>
-          Entre 3 y 20 caracteres: letras, números, punto o guion bajo.
-        </p>
+        <input
+          ref={archivo}
+          type="file"
+          accept="image/jpeg,image/png"
+          hidden
+          onChange={(e) => {
+            elegir(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
       </div>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor={`${id}-ciudad`}>
-          Ciudad
-        </label>
-        <div className="cl-entrada">
-          <input id={`${id}-ciudad`} type="text" value={ciudad} onChange={(e) => setCiudad(e.target.value)} />
-        </div>
-      </div>
-      <div className="cl-grupo-botones" style={{ marginTop: 24 }}>
+      <Campo etiqueta="Alias" ayuda="De 3 a 20: letras, números, punto o guion bajo." {...(error ? { error } : {})}>
+        <Entrada ref={campoAlias} valor={alias} alCambiar={setAlias} maxLength={20} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      </Campo>
+      <Campo etiqueta="Ciudad" ayuda="Es la de tu perfil. No cambia las rifas que ves.">
+        <Entrada valor={ciudad} alCambiar={setCiudad} autoComplete="address-level2" />
+      </Campo>
+      <div className="cw-p-guardar">
         <button className="cl-btn" type="submit" disabled={guardando}>
           {guardando ? 'Guardando…' : 'Guardar'}
         </button>
-        <button className="cl-btn cl-btn--texto" type="button" onClick={alSalir}>
+        <button className="cl-btn cl-btn--secundario" type="button" onClick={alSalir}>
           Cancelar
         </button>
       </div>
@@ -387,9 +369,12 @@ function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => v
       <Modal
         abierto={recorte !== null}
         alCerrar={() => setRecorte(null)}
-        titulo="Foto de perfil"
+        titulo="Tu foto"
         pie={
           <>
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => archivo.current?.click()}>
+              Elegir otra
+            </button>
             <button
               type="button"
               className="cl-btn"
@@ -399,47 +384,24 @@ function Editar({ comprador, alSalir }: { comprador: Comprador; alSalir: () => v
                 setSubiendo(true);
                 window.setTimeout(() => {
                   setFoto(url);
+                  setPorSubir(elegido.current ?? undefined);
                   setSubiendo(false);
                 }, 600);
               }}
             >
               Usar foto
             </button>
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => archivo.current?.click()}>
-              Elegir otra
-            </button>
           </>
         }
       >
-        <div className="cw-f3-recorte">
+        <div className="cw-p-recorte">
           {recorte && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={recorte} alt="Vista previa de tu foto" />
           )}
         </div>
+        <p className="cw-m-letra cw-p-aire">Se ve en círculo. JPG o PNG.</p>
       </Modal>
     </form>
-  );
-}
-
-function EsqueletoMiPerfil() {
-  return (
-    <Cargando etiqueta="Cargando tu perfil">
-      <div className="cw-f3-identidad">
-        <span className="cl-esqueleto" style={{ width: 88, height: 88, borderRadius: '50%' }} />
-        <div className="cw-f3-identidad__texto" style={{ width: 240 }}>
-          <Esqueleto alto={28} ancho="70%" />
-          <Esqueleto ancho="40%" />
-        </div>
-      </div>
-      <div className="cw-f3-pila" style={{ marginTop: 24 }}>
-        <Esqueleto ancho={160} alto={20} />
-        <Esqueleto ancho="80%" />
-      </div>
-      <div className="cw-f3-pila" style={{ marginTop: 24 }}>
-        <Esqueleto ancho={160} alto={20} />
-        <Esqueleto ancho="60%" />
-      </div>
-    </Cargando>
   );
 }

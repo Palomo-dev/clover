@@ -1,22 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Garantias } from "./Garantias";
-import { esMono } from "../utiles-prueba";
+import { Garantias, type ItemGarantia } from "./Garantias";
+import { FRASE_SIN_AUTORIZACION } from "./SelloGarantias";
+
+const alVer = jest.fn();
+const items: ItemGarantia[] = [
+  { clave: "premio", titulo: "Premio verificado", detalle: "Factura revisada", alVer },
+  { clave: "derechos", titulo: "Derechos pagados", detalle: "Todavía no. Se pagan al autorizar la rifa.", estado: "pendiente" },
+];
 
 describe("Garantias", () => {
-  it("cuenta las cumplidas, muestra los datos en mono y abre el comprobante", async () => {
-    const alVer = jest.fn();
-    await render(
-      <Garantias
-        items={[
-          { clave: "autorizacion", titulo: "Autorización", detalle: "Res. 0000 de 2026", alVer },
-          { clave: "derechos", titulo: "Derechos pagados", detalle: "Pendiente de pago", estado: "pendiente" },
-        ]}
-      />,
-    );
-    expect(screen.getByText("1 de 2")).toBeTruthy();
-    expect(esMono(screen.getByText("Res. 0000 de 2026"))).toBe(true);
-    await fireEvent.press(screen.getByRole("button", { name: "Autorización: Res. 0000 de 2026. Cumplida" }));
+  it("cada fila dice su estado y abre el comprobante", async () => {
+    await render(<Garantias items={items} />);
+    expect(screen.getByText("Falta 1")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Premio verificado: Factura revisada. Cumplida" }));
     expect(alVer).toHaveBeenCalled();
-    expect(screen.getByLabelText("Derechos pagados: Pendiente de pago. Pendiente")).toBeTruthy();
+    expect(screen.getByLabelText("Derechos pagados: Todavía no. Se pagan al autorizar la rifa. Pendiente")).toBeTruthy();
+  });
+
+  it("verificada: avisa que no hay autorización; con las cinco, no", async () => {
+    await render(<Garantias items={items} nivel="verificada" />);
+    expect(screen.getByText("Verificada por Clover")).toBeTruthy();
+    expect(screen.getByText(FRASE_SIN_AUTORIZACION)).toBeTruthy();
+    await screen.rerender(<Garantias items={items.slice(0, 1)} nivel="cinco" />);
+    expect(screen.queryByText(FRASE_SIN_AUTORIZACION)).toBeNull();
   });
 });

@@ -76,6 +76,7 @@ export type Parte = string | { mono: string };
 
 /** «El ganador sale de las últimas cifras del premio mayor de la Lotería de Medellín» (o de la serie y el premio mayor). */
 export function origenGanador(rifa: Pick<Rifa, "cantidadBoletos" | "loteria">): string {
+  if (!rifa.loteria) return "El ganador sale de las últimas cifras de un número al azar";
   return reglaSorteo(rifa.cantidadBoletos).usaSerie
     ? `El ganador sale de la serie y el premio mayor de la ${nombreLoteria(rifa.loteria)}`
     : `El ganador sale de las últimas cifras del premio mayor de la ${nombreLoteria(rifa.loteria)}`;
@@ -95,8 +96,13 @@ function tamanoYRegla(rifa: Pick<Rifa, "cantidadBoletos" | "cifras">): Parte[] {
 
 /** C10 · «Cómo se elige al ganador» para un número de la rifa. */
 export function comoSeElige(rifa: Pick<Rifa, "cantidadBoletos" | "cifras" | "loteria" | "fechaSorteo">, numero: string): Parte[][] {
-  const regla = reglaSorteo(rifa.cantidadBoletos);
   const completo = numeroBoleto(numero, rifa.cifras);
+  if (!rifa.loteria)
+    return [
+      [`${origenGanador(rifa)} que se pide en vivo el `, { mono: fecha(rifa.fechaSorteo) }, "."],
+      ["Si termina en ", { mono: completo }, ", ganas."],
+    ];
+  const regla = reglaSorteo(rifa.cantidadBoletos);
   const ultimas = completo.slice(-regla.cifrasQueCuentan);
   const si = regla.usaSerie ? " Si la serie y el premio mayor, escritos juntos, terminan en " : " Si el premio mayor termina en ";
   return [
@@ -123,7 +129,7 @@ export function comoSeEligio(rifa: Pick<Rifa, "cantidadBoletos" | "cifras" | "lo
     : [" El premio mayor fue ", { mono: resultado.premioMayor }, ": termina en "];
   return [
     [`${origenGanador(rifa)}.`],
-    [...tamanoYRegla(rifa), ...fue, { mono: ganador.slice(-regla.cifrasQueCuentan) }, ", gana el boleto ", { mono: ganador }, "."],
+    [...tamanoYRegla(rifa), ...fue, { mono: ganador.slice(-regla.cifrasQueCuentan) }, ...(resultado.sinVender ? [", el boleto ", { mono: ganador }, ", que nadie compró."] : [", gana el boleto ", { mono: ganador }, "."])],
     ["Boletos vendidos al cierre: ", { mono: `${miles(resultado.vendidosAlCierre)} de ${miles(rifa.cantidadBoletos)}` }, "."],
   ];
 }
@@ -173,6 +179,12 @@ export function codigoDeTexto(texto: string): string | null {
  */
 export function formatearCodigo(valor: string): string {
   let t = valor.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // El código de un respaldo de entrega: «rc00142» → «RC-00142».
+  if (t.startsWith("RC")) {
+    const cifras = t.slice(2).replace(/\D/g, "").slice(0, 8);
+    return cifras || valor.includes("-") ? `RC-${cifras}` : "RC";
+  }
+  if (t === "R") return t;
   if (t.startsWith("CLV")) t = t.slice(3);
   else if ("CLV".startsWith(t)) return t;
   const cuerpo = t.slice(0, 11);

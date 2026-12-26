@@ -9,40 +9,50 @@ import {
   type Rifa,
   type VerificacionBoleto,
   CODIGO_BOLETO,
+  esCodigoRespaldo,
+  respaldoDeQr,
+  type RespaldoPublico,
   fecha,
   fechaHora,
   miles,
+  nivelDe,
   nombreLoteria,
   numeroBoleto,
 } from "@clover/datos-compradores";
+import { Bloque, CifraMonumental } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, ScrollView, View, type TextInput } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Keyboard, View, type ScrollView, type TextInput } from "react-native";
+import { useDocumento } from "@/datos/documentos";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import {
   Aviso,
   Boton,
-  BotonIcono,
+  Cabecera,
+  CajaIcono,
   Campo,
+  Datos,
+  Desplazable,
+  Dock,
+  Enlace,
   Esqueleto,
   Estado,
-  Etiqueta,
   Icono,
-  Logo,
+  LineaResponsable,
   Pantalla,
   Pasos,
-  ProveedorTema,
   SelloGarantias,
   Seccion,
+  Tarjeta,
   Texto,
-  useTema,
+  TituloGrande,
   type PasoVisual,
 } from "@/locales";
-import { claro, color, esquina, espacio, margen } from "@/tema";
+import { espacio } from "@/tema";
+import { autorizacionDe, Enlaces, FilaDeRifa } from "../comun/rifa";
+import { buscarRespaldo, RespaldoNoExiste, RespaldoReal } from "../compra2026/respaldo-piezas";
 import { type BoletoAnulado } from "./comun/anulados";
-import { ListaDatos, verificadoExtra, type FilaDato } from "./comun/componentes";
 import { useEscaneo } from "./comun/estado";
 import { ETIQUETA_BOLETO, codigoDeTexto, formatearCodigo } from "./comun/texto";
 
@@ -58,15 +68,17 @@ type Resultado =
   | { tipo: "valido"; v: Valido; rifa: Rifa | null; consultado: Date }
   | { tipo: "no_valido" }
   | { tipo: "anulado"; a: BoletoAnulado; rifa: Rifa; historial: EventoLinea[] }
+  | { tipo: "respaldo"; r: RespaldoPublico; rifa: Rifa | null; consultado: Date }
+  | { tipo: "sin_respaldo" }
   | { tipo: "limite" }
   | { tipo: "error" };
 
 /** Historial de la rifa (línea de tiempo) con los textos de C15. */
-export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendidos" | "cantidadBoletos" | "loteria" | "cifras" | "resultado" | "garantias"> | null, loteria: string, autorizacion: string): PasoVisual[] {
+export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendidos" | "cantidadBoletos" | "loteria" | "cifras" | "resultado" | "garantias"> | null, loteria: string, autorizacion?: string): PasoVisual[] {
   const textos = (e: EventoLinea): string => {
     switch (e.titulo) {
       case "Rifa autorizada":
-        return `${fecha(e.fecha)} · ${autorizacion}`;
+        return autorizacion ? `${fecha(e.fecha)} · ${autorizacion}` : fecha(e.fecha);
       case "En venta":
         return rifa ? `Desde el ${fecha(e.fecha)} · ${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos` : `Desde el ${fecha(e.fecha)}`;
       case "Cierre de ventas":
@@ -87,7 +99,8 @@ export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendido
   // En venta queda «actual» mientras no cierren las ventas.
   const actual = eventos.findIndex((e, i) => !e.hecho || (e.titulo === "En venta" && eventos[i + 1] && !eventos[i + 1]?.hecho));
   return eventos.map((e, i) => ({
-    titulo: e.titulo,
+    // Sin autorización de operador, quien aprobó la rifa fue Clover.
+    titulo: e.titulo === "Rifa autorizada" && !autorizacion ? "Rifa aprobada por Clover" : e.titulo,
     estado: i === actual ? "actual" : e.hecho ? "hecho" : "pendiente",
     texto: textos(e),
   }));
@@ -96,10 +109,10 @@ export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendido
 export default function C15Verificador() {
   const { codigo: deEnlace } = useLocalSearchParams<{ codigo?: string }>();
   const repo = useRepositorio();
-  const { sesion, avisar } = useApp();
-  const zonas = useSafeAreaInsets();
+  const { sesion } = useApp();
+  const abrirDocumento = useDocumento();
   const escaneo = useEscaneo();
-  const [codigo, setCodigo] = useState(() => (deEnlace ? (codigoDeTexto(deEnlace) ?? formatearCodigo(deEnlace)) : ""));
+  const [codigo, setCodigo] = useState(() => (deEnlace ? (codigoDeTexto(deEnlace) ?? respaldoDeQr(deEnlace) ?? formatearCodigo(deEnlace)) : ""));
   const [tocado, setTocado] = useState(false);
   const [resultado, setResultado] = useState<Resultado>({ tipo: "nada" });
   const consultas = useRef<number[]>([]);
@@ -107,7 +120,8 @@ export default function C15Verificador() {
   const lista = useRef<ComponentRef<typeof ScrollView>>(null);
   const ultimoEscaneo = useRef<number | null>(null);
 
-  const completo = CODIGO_BOLETO.test(codigo);
+  const deRespaldo = codigo.startsWith("RC");
+  const completo = CODIGO_BOLETO.test(codigo) || esCodigoRespaldo(codigo);
 
   const verificar = useCallback(
     async (c: string) => {
@@ -121,6 +135,12 @@ export default function C15Verificador() {
       consultas.current.push(ahora);
       setResultado({ tipo: "cargando" });
       try {
+        if (esCodigoRespaldo(c)) {
+          const r = await buscarRespaldo(repo, c);
+          if (!r) return setResultado({ tipo: "sin_respaldo" });
+          const extra = await repo.rifa(r.rifa.id).catch(() => null);
+          return setResultado({ tipo: "respaldo", r, rifa: extra?.rifa ?? null, consultado: new Date() });
+        }
         const v = await repo.verificarBoleto(c);
         if (v.valido && v.boleto.estado === "anulado") {
           const { rifa } = await repo.rifa(v.rifa.id);
@@ -149,7 +169,7 @@ export default function C15Verificador() {
   // Desde el enlace del QR (cámara del teléfono o C10): el resultado se muestra sin tocar «Verificar».
   const inicial = useRef(codigo);
   useEffect(() => {
-    if (CODIGO_BOLETO.test(inicial.current)) void verificar(inicial.current);
+    if (CODIGO_BOLETO.test(inicial.current) || esCodigoRespaldo(inicial.current)) void verificar(inicial.current);
   }, [verificar]);
 
   // Desde el escáner de la app.
@@ -176,208 +196,181 @@ export default function C15Verificador() {
     setTimeout(() => campo.current?.focus(), 200);
   };
 
-  const errorCampo = tocado && codigo.length > 0 && !completo ? "Escribe el código completo: CLV-0000-XXXX." : null;
+  const errorCampo = tocado && codigo.length > 0 && !completo ? (deRespaldo ? "Escribe el código completo: RC-00000." : "Escribe el código completo: CLV-0000-XXXX.") : null;
+
+  if (resultado.tipo === "sin_respaldo") {
+    return (
+      <Pantalla>
+        <Cabecera titulo="Verificador" onAtras={otro} />
+        <Desplazable contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+          <RespaldoNoExiste codigo={codigo} onOtro={otro} />
+        </Desplazable>
+      </Pantalla>
+    );
+  }
+
+  /* ---------- El boleto o el respaldo existe: su propia pantalla ---------- */
+  if (resultado.tipo === "valido" || resultado.tipo === "anulado" || resultado.tipo === "respaldo") {
+    return (
+      <Pantalla sinZonaInferior>
+        <Cabecera titulo="Verificador" onAtras={otro} />
+        <Desplazable ref={lista}>
+          {resultado.tipo === "respaldo" ? <RespaldoReal {...resultado} /> : resultado.tipo === "valido" ? <BoletoValido {...resultado} codigo={codigo} /> : <BoletoAnuladoVista {...resultado} />}
+        </Desplazable>
+        <Dock>
+          <Boton onPress={otro}>Verificar otro</Boton>
+        </Dock>
+      </Pantalla>
+    );
+  }
 
   return (
-    <Pantalla negativa sinZonaInferior>
-      <View style={{ minHeight: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: espacio[1], backgroundColor: color.tinta }}>
-        <BotonIcono icono={sesion ? "atras" : "cerrar"} etiqueta={sesion ? "Volver" : "Cerrar"} onPress={volver} color={color.papel} />
-        <View style={{ flex: 1, alignItems: "center" }}>
-          <Logo nombre="horizontal_negativo_sinfondo" ancho={104} />
+    <Pantalla sinZonaInferior>
+      <Cabecera onAtras={volver} iconoAtras={sesion ? "atras" : "cerrar"} etiquetaAtras={sesion ? "Volver" : "Cerrar"} />
+      <Desplazable ref={lista}>
+        <TituloGrande detalle={deRespaldo ? "Mira qué rifa cubre, hasta cuánto y si sigue activo. No necesitas cuenta." : "Compruébalo sin cuenta: escribe el código o escanea el QR."}>
+          {deRespaldo ? "¿Es real este respaldo?" : "¿Es real este boleto?"}
+        </TituloGrande>
+
+        <Campo
+          ref={campo}
+          etiqueta="Código de verificación"
+          placeholder="CLV-0000-XXXX"
+          mono
+          value={codigo}
+          onChangeText={(v) => setCodigo(formatearCodigo(v))}
+          onBlur={() => setTocado(true)}
+          onSubmitEditing={() => completo && void verificar(codigo)}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          returnKeyType="search"
+          ayuda={deRespaldo ? "Está en el documento, al lado del QR." : "Está en el talón, debajo del número. También sirve el de un respaldo: RC-00000."}
+          error={errorCampo}
+          testID="campo-codigo"
+        />
+
+        <View accessibilityLiveRegion="polite">
+          <SinBoleto tipo={resultado.tipo} onReintentar={() => void verificar(codigo)} onReportar={() => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "venta" } })} />
         </View>
-        <View style={{ width: 96, alignItems: "flex-end", paddingRight: espacio[3] }}>
-          <Texto nivel="rotulo" style={{ color: color.neutro[400] }}>
-            Verificador
-          </Texto>
-        </View>
-      </View>
 
-      <ProveedorTema tema={claro}>
-        <View style={{ flex: 1, backgroundColor: color.papel }}>
-          <ScrollView ref={lista} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: margen, gap: espacio[5], paddingBottom: espacio[6] }}>
-            <View style={{ gap: espacio[2] }}>
-              <Texto nivel="h2">Verifica un boleto</Texto>
-              <Texto tono="2">Comprueba que un boleto de Clover es real y a nombre de quién está. No necesitas cuenta.</Texto>
-            </View>
-
-            <View style={{ gap: espacio[4] }}>
-              <Campo
-                ref={campo}
-                etiqueta="Código de verificación"
-                placeholder="CLV-0000-XXXX"
-                mono
-                value={codigo}
-                onChangeText={(t) => setCodigo(formatearCodigo(t))}
-                onBlur={() => setTocado(true)}
-                onSubmitEditing={() => completo && void verificar(codigo)}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                autoComplete="off"
-                returnKeyType="search"
-                ayuda="Está en el talón del boleto, debajo del QR."
-                error={errorCampo}
-                testID="campo-codigo"
-              />
-              <Boton bloque deshabilitado={!completo} cargando={resultado.tipo === "cargando"} onPress={() => void verificar(codigo)}>
-                {resultado.tipo === "cargando" ? "Verificando…" : "Verificar"}
-              </Boton>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }} importantForAccessibility="no-hide-descendants">
-                <View style={{ flex: 1, height: 1, backgroundColor: color.neutro[200] }} />
-                <Texto tono="2">o</Texto>
-                <View style={{ flex: 1, height: 1, backgroundColor: color.neutro[200] }} />
-              </View>
-              <Boton bloque variante="secundario" icono="camara" onPress={() => router.push("/verificar/escaner")}>
-                Escanear el QR
-              </Boton>
-            </View>
-
-            <View
-              accessibilityLiveRegion="polite"
-              onLayout={(ev) => {
-                if (resultado.tipo !== "nada") lista.current?.scrollTo({ y: ev.nativeEvent.layout.y - espacio[4], animated: true });
-              }}
-            >
-              <BloqueResultado resultado={resultado} onOtro={otro} onReintentar={() => void verificar(codigo)} />
-            </View>
-          </ScrollView>
-
-          <View style={{ backgroundColor: color.neutro[50], paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: Math.max(zonas.bottom, espacio[3]), gap: espacio[2] }}>
-            <Texto nivel="pie">Los boletos de Clover solo se venden en Clover y siempre llevan este código.</Texto>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", marginLeft: -espacio[3] }}>
-              <Boton variante="texto" onPress={() => avisar("El visor de documentos todavía no está disponible.")}>
-                Términos y condiciones
-              </Boton>
-              <Boton variante="texto" onPress={() => avisar("El visor de documentos todavía no está disponible.")}>
-                Tratamiento de datos
-              </Boton>
-              <Boton variante="texto" onPress={() => router.push("/asistente")}>
-                Ayuda
-              </Boton>
-            </View>
-          </View>
-        </View>
-      </ProveedorTema>
+        <Texto nivel="pie" tono="2">
+          Los boletos de Clover solo se venden en Clover y siempre tienen código.
+        </Texto>
+        <Enlaces>
+          <Enlace onPress={() => void abrirDocumento("/legales/terminos.pdf")}>Términos</Enlace>
+          <Enlace onPress={() => void abrirDocumento("/legales/politica-datos.pdf")}>Datos</Enlace>
+          <Enlace onPress={() => router.push("/asistente")}>Ayuda</Enlace>
+        </Enlaces>
+      </Desplazable>
+      <Dock>
+        <Boton variante="secundario" icono="qr" onPress={() => router.push("/verificar/escaner")}>
+          Escanear
+        </Boton>
+        <Boton deshabilitado={!completo} cargando={resultado.tipo === "cargando"} onPress={() => void verificar(codigo)}>
+          Verificar
+        </Boton>
+      </Dock>
     </Pantalla>
   );
 }
 
-function BloqueResultado({ resultado, onOtro, onReintentar }: { resultado: Resultado; onOtro: () => void; onReintentar: () => void }) {
-  switch (resultado.tipo) {
-    case "nada":
-      return null;
-    case "cargando":
-      return (
-        <View style={{ gap: espacio[3] }} accessible accessibilityLabel="Verificando…">
-          <Esqueleto alto={48} ancho={200} />
-          <Esqueleto alto={16} />
-          <Esqueleto alto={16} ancho="80%" />
-          <Esqueleto alto={16} ancho="60%" />
-        </View>
-      );
-    case "limite":
-      return <Aviso>Hiciste muchas consultas seguidas. Espera 1 minuto y vuelve a intentarlo.</Aviso>;
-    case "error":
-      return <Estado icono="error-circulo" titulo="No pudimos verificar el boleto ahora" texto="Revisa tu conexión e intenta de nuevo." accion={{ texto: "Intentar de nuevo", onPress: onReintentar }} />;
-    case "no_valido":
-      return (
-        <View style={{ gap: espacio[3] }}>
-          <EncabezadoResultado icono="alerta" titulo="No encontramos ese código" />
-          <Texto>Revisa que esté completo: CLV, cuatro cifras y cuatro letras o números. Si lo copiaste de un mensaje, compáralo con el talón del boleto.</Texto>
-          <Aviso>Si alguien te vendió un boleto por fuera de la app de Clover, no es válido.</Aviso>
-        </View>
-      );
-    case "anulado": {
-      const { a, rifa, historial } = resultado;
-      return (
-        <View style={{ gap: espacio[4] }}>
-          <View style={{ gap: espacio[2] }}>
-            <EncabezadoResultado icono="alerta" titulo="Boleto anulado" tinta />
-            <Etiqueta tono="activa" icono="alerta">
-              Anulado
-            </Etiqueta>
-          </View>
-          <ListaDatos
-            filas={[
-              { rotulo: "Rifa", valor: rifa.nombre },
-              { rotulo: "Número", valor: numeroBoleto(a.numero, rifa.cifras), mono: true },
-              { rotulo: "Anulado el", valor: fecha(a.anuladoEl), mono: true },
-              { rotulo: "Motivo", valor: a.motivo },
-            ]}
-          />
-          <Texto>Este boleto ya no participa en el sorteo. El número volvió a quedar disponible.</Texto>
-          <Seccion titulo="Historial de la rifa">
-            <Pasos pasos={historialPasos(historial, rifa, rifa.loteria, rifa.garantias.autorizacion)} />
-          </Seccion>
-          <Boton variante="texto" onPress={onOtro} style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}>
-            Verificar otro boleto
-          </Boton>
-        </View>
-      );
-    }
-    case "valido": {
-      const { v, rifa, consultado } = resultado;
-      const g = v.rifa.garantias;
-      const garantias = [g.rifadorVerificado, g.premioVerificado, true, g.polizaVigente, g.derechosPagados].filter(Boolean).length;
-      const sorteada = v.boleto.estado === "ganador" || v.boleto.estado === "no_ganador";
-      const estadoBoleto: FilaDato = sorteada
-        ? {
-            rotulo: "Estado del boleto",
-            valor: ETIQUETA_BOLETO[v.boleto.estado].texto,
-            nodo: (
-              <Etiqueta tono={ETIQUETA_BOLETO[v.boleto.estado].tono} icono={ETIQUETA_BOLETO[v.boleto.estado].icono}>
-                {ETIQUETA_BOLETO[v.boleto.estado].texto}
-              </Etiqueta>
-            ),
-          }
-        : { rotulo: "Estado del boleto", valor: "Participa en el sorteo" };
-      const estadoRifa: FilaDato = sorteada
-        ? { rotulo: "Estado de la rifa", valor: `Sorteada el ${fecha(v.rifa.fechaSorteo)}` }
-        : {
-            rotulo: "Estado de la rifa",
-            valor: ETIQUETA_BOLETO[v.boleto.estado].texto,
-            nodo: <Etiqueta tono={ETIQUETA_BOLETO[v.boleto.estado].tono} icono={ETIQUETA_BOLETO[v.boleto.estado].icono}>{ETIQUETA_BOLETO[v.boleto.estado].texto}</Etiqueta>,
-          };
-      return (
-        <View style={{ gap: espacio[4] }}>
-          <View style={{ gap: 2 }}>
-            <EncabezadoResultado icono="verificado" titulo="Boleto válido" verde />
-            <Texto nivel="datoPie" tono="2" style={{ marginLeft: 60 }}>{`Consultado el ${fechaHora(consultado)}`}</Texto>
-          </View>
-          <ListaDatos
-            filas={[
-              { rotulo: "Rifa", valor: v.rifa.nombre },
-              { rotulo: "Número", valor: numeroBoleto(v.boleto.numero, v.rifa.cifras), mono: true },
-              { rotulo: "Titular", valor: v.boleto.titular },
-              estadoBoleto,
-              estadoRifa,
-              { rotulo: "Sorteo", valor: `${fechaHora(v.rifa.fechaSorteo)} · ${nombreLoteria(v.rifa.loteria)}`, mono: true },
-              { rotulo: "Rifador", valor: v.rifador.nombre, extra: verificadoExtra(v.rifador.verificado) },
-              { rotulo: "Autorización", valor: g.autorizacion, mono: true },
-            ]}
-          />
-          <SelloGarantias cumplidas={garantias} />
-          <Seccion titulo="Historial de la rifa">
-            <Pasos pasos={historialPasos(v.historial, rifa, v.rifa.loteria, g.autorizacion)} />
-          </Seccion>
-          <Boton variante="texto" onPress={onOtro} style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}>
-            Verificar otro boleto
-          </Boton>
-        </View>
-      );
-    }
+function SinBoleto({ tipo, onReintentar, onReportar }: { tipo: Resultado["tipo"]; onReintentar: () => void; onReportar: () => void }) {
+  if (tipo === "cargando") {
+    return (
+      <View style={{ gap: espacio[3] }} accessible accessibilityLabel="Verificando…">
+        <Esqueleto alto={48} ancho={200} />
+        <Esqueleto alto={16} />
+        <Esqueleto alto={16} ancho="80%" />
+      </View>
+    );
   }
+  if (tipo === "limite") return <Aviso>Hiciste muchas consultas seguidas. Espera 1 minuto y vuelve a intentarlo.</Aviso>;
+  if (tipo === "error") {
+    return <Estado error icono="alerta" titulo="No pudimos verificarlo ahora" texto="Revisa tu conexión e intenta de nuevo." accion={{ texto: "Intentar de nuevo", onPress: onReintentar }} />;
+  }
+  if (tipo !== "no_valido") return null;
+  return (
+    <Tarjeta style={{ gap: espacio[3] }}>
+      <CajaIcono icono="alerta" tono="gris" />
+      <Texto nivel="h3" accessibilityRole="header">
+        No encontramos ese código
+      </Texto>
+      <Texto tono="2">Son CLV, cuatro cifras y cuatro letras o números. Compáralo con el talón.</Texto>
+      <Texto nivel="cuerpoFuerte">Si alguien te vendió un boleto por fuera de Clover, no es válido.</Texto>
+      <Enlace onPress={onReportar}>Reportar una venta sospechosa</Enlace>
+    </Tarjeta>
+  );
 }
 
-function EncabezadoResultado({ icono, titulo, verde, tinta }: { icono: "verificado" | "alerta"; titulo: string; verde?: boolean; tinta?: boolean }) {
-  const tema = useTema();
+function BoletoValido({ v, rifa, consultado, codigo }: Extract<Resultado, { tipo: "valido" }> & { codigo: string }) {
+  const { boleto, rifador } = v;
+  const sorteada = boleto.estado === "ganador" || boleto.estado === "no_ganador";
+  const estado = boleto.estado === "ganador" ? "Es el boleto ganador" : boleto.estado === "no_ganador" ? "No ganó el sorteo" : "Participa en el sorteo";
+  const autorizacion = autorizacionDe(v.rifa);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-      <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center", backgroundColor: verde ? color.verdeTrebol : tinta ? color.tinta : tema.superficie, ...esquina.s }}>
-        <Icono nombre={icono} tamano={24} color={tinta ? color.papel : color.tinta} />
-      </View>
-      <Texto nivel="h3" style={{ flex: 1 }} accessibilityRole="header">
-        {titulo}
-      </Texto>
-    </View>
+    <>
+      <Bloque tono="trebol" style={{ gap: espacio[2] }}>
+        <Icono nombre="verificado" tamano={48} />
+        <Texto nivel="h1" accessibilityRole="header">
+          Es real
+        </Texto>
+        <Texto nivel="cuerpoFuerte">{`${codigo} · ${estado}`}</Texto>
+        <CifraMonumental tamano="numero" valor={numeroBoleto(boleto.numero, v.rifa.cifras)} />
+      </Bloque>
+      <FilaDeRifa rifa={rifa ?? { nombre: v.rifa.nombre, categoria: "Hogar", portada: undefined }} detalle={rifador.nombre} onPress={() => router.push(`/rifa/${v.rifa.id}`)}>
+        <Datos
+          pares={[
+            { rotulo: "Titular", valor: boleto.titular },
+            { rotulo: "Rifa", valor: sorteada ? "Sorteada" : ETIQUETA_BOLETO[boleto.estado].texto },
+            { rotulo: "Sorteo", valor: fecha(v.rifa.fechaSorteo) },
+            { rotulo: "Lotería", valor: v.rifa.loteria },
+          ]}
+        />
+      </FilaDeRifa>
+      <SelloGarantias nivel={nivelDe(v.rifa)} resolucion={autorizacion} />
+      <Historia pasos={historialPasos(v.historial, rifa, v.rifa.loteria, autorizacion)} />
+      <Texto nivel="datoPie" tono="2">{`Consultado el ${fechaHora(consultado)}`}</Texto>
+      <LineaResponsable />
+    </>
+  );
+}
+
+function BoletoAnuladoVista({ a, rifa, historial }: Extract<Resultado, { tipo: "anulado" }>) {
+  return (
+    <>
+      <Bloque tono="negro" style={{ gap: espacio[2] }}>
+        <Texto nivel="h1" accessibilityRole="header">
+          Está anulado
+        </Texto>
+        <Texto>Ya no participa. El número volvió a quedar libre.</Texto>
+        <View style={{ opacity: 0.55 }}>
+          <CifraMonumental tamano="numero" valor={numeroBoleto(a.numero, rifa.cifras)} />
+        </View>
+      </Bloque>
+      <Tarjeta>
+        <Datos
+          pares={[
+            { rotulo: "Rifa", valor: rifa.nombre },
+            { rotulo: "Anulado el", valor: fecha(a.anuladoEl) },
+          ]}
+        />
+        <View style={{ marginTop: 14 }}>
+          <Datos columnas={1} pares={[{ rotulo: "Motivo", valor: a.motivo }]} />
+        </View>
+      </Tarjeta>
+      <Historia pasos={historialPasos(historial, rifa, rifa.loteria, autorizacionDe(rifa))} />
+      <LineaResponsable />
+    </>
+  );
+}
+
+function Historia({ pasos }: { pasos: PasoVisual[] }) {
+  return (
+    <Seccion titulo="Historia de la rifa">
+      <Tarjeta>
+        <Pasos pasos={pasos} />
+      </Tarjeta>
+    </Seccion>
   );
 }

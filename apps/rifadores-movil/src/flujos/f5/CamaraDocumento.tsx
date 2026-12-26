@@ -1,13 +1,12 @@
 /**
- * Cámara de documentos (R10): vista a pantalla completa en negro, marco guía con esquina
- * ganadora, obturador blanco de 72 px y «Cancelar»; después, vista previa con «Usar foto» y
- * «Repetir». Usa `CameraView` de expo-camera.
+ * Cámara para la foto del chasis o del serial: vista a pantalla completa en negro con el marco guía, la linterna,
+ * el obturador y «Subir un archivo»; después, la foto con «Repetir» y «Usar». Usa `CameraView` de expo-camera.
  */
 import { CameraView } from "expo-camera";
 import { useRef, useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Boton, Texto } from "@/locales";
+import { Boton, BotonIcono, Texto } from "@/locales";
 import { color, esquina, espacio, margen } from "@/tema";
 
 export interface FotoTomada {
@@ -18,19 +17,24 @@ export interface FotoTomada {
 
 export function CamaraDocumento({
   visible,
-  guia = "Pon la factura sobre una superficie plana y encuádrala completa.",
+  titulo,
+  guia = "Encuadra el número completo",
   onCancelar,
   onUsar,
+  onArchivo,
 }: {
   visible: boolean;
+  titulo: string;
   guia?: string;
   onCancelar: () => void;
   onUsar: (foto: FotoTomada) => void;
+  onArchivo: () => void;
 }) {
   const zona = useSafeAreaInsets();
   const camara = useRef<CameraView | null>(null);
   const [foto, setFoto] = useState<string | null>(null);
   const [tomando, setTomando] = useState(false);
+  const [linterna, setLinterna] = useState(false);
 
   const tomar = async () => {
     if (tomando) return;
@@ -43,52 +47,57 @@ export function CamaraDocumento({
     }
   };
 
-  const cerrar = () => {
+  const dejar = (accion: () => void) => {
     setFoto(null);
-    onCancelar();
+    setLinterna(false);
+    accion();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={cerrar}>
-      <View style={[estilos.raiz, { paddingTop: zona.top, paddingBottom: zona.bottom + espacio[4] }]}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => dejar(onCancelar)}>
+      <View style={[estilos.raiz, { paddingTop: zona.top + espacio[2], paddingBottom: zona.bottom + espacio[5] }]}>
+        {visible && !foto ? <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="back" enableTorch={linterna} /> : null}
+        {foto ? <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Vista previa de la foto" /> : null}
+
         <View style={estilos.arriba}>
-          <Boton texto="Cancelar" variante="secundarioSobreTinta" onPress={cerrar} />
+          <BotonIcono icono="cerrar" etiqueta="Cancelar" sobreTinta relleno onPress={() => dejar(onCancelar)} />
+          <Texto nivel="h3" tono="sobreTinta" centrado style={{ flex: 1 }} accessibilityRole="header">
+            {titulo}
+          </Texto>
+          {foto ? (
+            <View style={{ width: 48 }} />
+          ) : (
+            <BotonIcono icono="rayo" etiqueta={linterna ? "Apagar la linterna" : "Prender la linterna"} sobreTinta relleno onPress={() => setLinterna((v) => !v)} />
+          )}
         </View>
+
+        <View style={estilos.centro} pointerEvents="none">
+          <View style={[estilos.marco, { borderColor: foto ? color.lienzo : color.protagonista }]} />
+          <Texto nivel="h2" tono="sobreTinta" centrado style={{ marginTop: espacio[5] }}>
+            {foto ? "¿Se lee completo?" : guia}
+          </Texto>
+          <Texto nivel="pieFuerte" centrado style={{ color: color.energia }}>
+            {foto ? "Si salió borrosa o cortada, repítela." : "Sin reflejos y de cerca."}
+          </Texto>
+        </View>
+
         {foto ? (
-          <>
-            <View style={estilos.vista}>
-              <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Vista previa de la foto" />
-            </View>
-            <View style={{ paddingHorizontal: margen, gap: espacio[2] }}>
-              <Boton
-                texto="Usar foto"
-                variante="sobreTinta"
-                bloque
-                onPress={() => {
-                  onUsar({ uri: foto, nombre: `foto-${Date.now()}.jpg`, bytes: 2.4 * 1024 * 1024 });
-                  setFoto(null);
-                }}
-              />
-              <Boton texto="Repetir" variante="secundarioSobreTinta" bloque onPress={() => setFoto(null)} />
-            </View>
-          </>
-        ) : (
-          <>
-            <Texto tono="sobreTinta" centrado style={{ paddingHorizontal: margen }}>
-              {guia}
-            </Texto>
-            <View style={estilos.vista}>
-              {visible ? <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="back" /> : null}
-              <View style={estilos.marco} pointerEvents="none" />
-            </View>
-            <Pressable
-              onPress={() => void tomar()}
-              accessibilityRole="button"
-              accessibilityLabel="Tomar foto"
-              accessibilityState={{ busy: tomando }}
-              style={estilos.obturador}
+          <View style={estilos.abajo}>
+            <Boton texto="Repetir" variante="secundario" onPress={() => setFoto(null)} style={{ flex: 1 }} />
+            <Boton
+              texto="Usar"
+              variante="compra"
+              onPress={() => dejar(() => onUsar({ uri: foto, nombre: `foto-${Date.now()}.jpg`, bytes: 2.4 * 1024 * 1024 }))}
+              style={{ flex: 1 }}
             />
-          </>
+          </View>
+        ) : (
+          <View style={{ alignItems: "center", gap: espacio[3] }}>
+            <Pressable onPress={() => void tomar()} accessibilityRole="button" accessibilityLabel="Tomar foto" accessibilityState={{ busy: tomando }} style={estilos.anillo}>
+              <View style={estilos.obturador} />
+            </Pressable>
+            <Boton texto="Subir un archivo" variante="secundario" compacto onPress={() => dejar(onArchivo)} style={{ alignSelf: "center" }} />
+          </View>
         )}
       </View>
     </Modal>
@@ -96,9 +105,11 @@ export function CamaraDocumento({
 }
 
 const estilos = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: color.tinta, gap: espacio[4] },
-  arriba: { flexDirection: "row", paddingHorizontal: margen, paddingTop: espacio[2] },
-  vista: { flex: 1, marginHorizontal: margen, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  marco: { ...esquina.l, position: "absolute", top: "10%", bottom: "10%", left: "6%", right: "6%", borderWidth: 2, borderColor: color.papel },
-  obturador: { alignSelf: "center", width: 72, height: 72, borderRadius: 36, backgroundColor: color.papel, borderWidth: 4, borderColor: color.neutro[400] },
+  raiz: { flex: 1, backgroundColor: color.estructura },
+  arriba: { flexDirection: "row", alignItems: "center", paddingHorizontal: margen },
+  centro: { flex: 1, justifyContent: "center", paddingHorizontal: margen + espacio[2] },
+  marco: { ...esquina.tarjeta, height: 130, borderWidth: 3 },
+  anillo: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: color.lienzo, alignItems: "center", justifyContent: "center" },
+  obturador: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.lienzo },
+  abajo: { flexDirection: "row", gap: espacio[3], paddingHorizontal: margen },
 });

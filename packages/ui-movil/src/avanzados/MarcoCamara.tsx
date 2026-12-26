@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Animated, Easing, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
-import { color, espacio, esquina, radio } from "@clover/tokens";
+import { color, espacio, esquina } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
-import { Boton, Icono, Negativo, useReducirMovimiento, useTema } from "../base";
+import { Boton, CajaIcono, Negativo, useReducirMovimiento, useTema } from "../base";
 import { usarControladorNativo } from "../base/movimiento";
-import { sans } from "./_comun";
+import { sans, titular } from "./_comun";
 
 export type ModoCamara = "qr" | "documento" | "rostro";
 export type EstadoCamara = "pidiendo-permiso" | "denegado" | "listo" | "leyendo" | "error";
@@ -62,7 +62,7 @@ const GROSOR = 4;
 
 /** Las cuatro esquinas de la guía: tres redondeadas y la superior derecha recta (esquina ganadora). */
 function Esquinas({ colorTrazo }: { colorTrazo: string }) {
-  const r = radio.l;
+  const r = 20;
   const base = { position: "absolute" as const, width: LARGO, height: LARGO, borderColor: colorTrazo };
   return (
     <>
@@ -103,10 +103,10 @@ function Barrido({ h, w, reducir }: { h: number; w: number; reducir: boolean }) 
         position: "absolute",
         left: w * 0.06,
         width: w * 0.88,
-        height: 2,
-        borderRadius: 1,
+        height: 3,
+        borderRadius: 2,
         top: 0,
-        backgroundColor: color.verdeTrebol,
+        backgroundColor: color.protagonista,
         transform: [{ translateY: avance.interpolate({ inputRange: [0, 1], outputRange: [h * 0.08, h * 0.92] }) }],
       }}
     />
@@ -121,11 +121,14 @@ function Barrido({ h, w, reducir }: { h: number; w: number; reducir: boolean }) 
  */
 export function MarcoCamara(props: MarcoCamaraProps) {
   return (
-    <Negativo style={[{ ...esquina.l, overflow: "hidden" }, props.style]} testID={props.testID}>
+    <Negativo style={[esquina.bloque, { overflow: "hidden", backgroundImage: FONDO }, props.style]} testID={props.testID}>
       <Contenido {...props} />
     </Negativo>
   );
 }
+
+/** El visor apagado: verde casi negro, para que la guía blanca se lea. */
+const FONDO = "linear-gradient(180deg, #26302C, #151B18)";
 
 function Contenido({
   modo,
@@ -146,7 +149,7 @@ function Contenido({
   const conVista = estado === "listo" || estado === "leyendo";
   const leyendo = estado === "leyendo";
   const guia = tamanoGuia(modo, ancho, alto);
-  const trazo = leyendo ? color.verdeTrebol : color.papel;
+  const trazo = leyendo ? color.protagonista : color.lienzo;
   const medir = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
     if (w > 0 && w !== ancho) setAncho(w);
@@ -163,9 +166,9 @@ function Contenido({
         style={{
           minHeight: conVista ? alto : undefined,
           height: conVista ? alto : undefined,
-          ...esquina.m,
+          ...esquina.tarjeta,
           overflow: "hidden",
-          backgroundColor: tema.superficie,
+          backgroundColor: "rgba(0,0,0,.36)",
           alignItems: "center",
           justifyContent: "center",
           paddingVertical: conVista ? 0 : espacio[6],
@@ -196,15 +199,13 @@ function Contenido({
           </View>
         ) : (
           <View style={{ alignItems: "center", gap: espacio[3] }}>
-            <View style={{ width: 64, height: 64, ...esquina.m, backgroundColor: tema.superficie2, alignItems: "center", justifyContent: "center" }}>
-              <Icono nombre={estado === "error" ? "error-circulo" : estado === "denegado" ? "candado" : ICONO_MODO[modo]} tamano={32} />
-            </View>
+            <CajaIcono tamano="l" icono={estado === "error" ? "error-circulo" : estado === "denegado" ? "candado" : ICONO_MODO[modo]} />
             {estado === "pidiendo-permiso" ? (
               <>
-                <Text accessibilityRole="header" style={[sans("h3"), { color: tema.texto, textAlign: "center" }]}>
+                <Text accessibilityRole="header" style={[titular(800), { color: tema.texto, textAlign: "center" }]}>
                   Necesitamos tu cámara
                 </Text>
-                <Text style={[sans("cuerpo"), { color: tema.texto2, textAlign: "center" }]}>{PARA_QUE[modo]}</Text>
+                <Text style={[sans("cuerpo"), { color: tema.textoTerciario, textAlign: "center" }]}>{PARA_QUE[modo]}</Text>
                 {alPermitir ? (
                   <Boton icono="camara" onPress={alPermitir} style={{ alignSelf: "center" }}>
                     Permitir la cámara
@@ -214,10 +215,10 @@ function Contenido({
             ) : null}
             {estado === "denegado" ? (
               <>
-                <Text accessibilityRole="header" style={[sans("h3"), { color: tema.texto, textAlign: "center" }]}>
+                <Text accessibilityRole="header" style={[titular(800), { color: tema.texto, textAlign: "center" }]}>
                   La cámara está bloqueada
                 </Text>
-                <Text style={[sans("cuerpo"), { color: tema.texto2, textAlign: "center" }]}>
+                <Text style={[sans("cuerpo"), { color: tema.textoTerciario, textAlign: "center" }]}>
                   Actívala en los ajustes del teléfono y vuelve a intentarlo, o sube un archivo.
                 </Text>
                 {alAbrirAjustes ? (
@@ -235,8 +236,8 @@ function Contenido({
             {estado === "error" ? (
               <>
                 <View accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ alignItems: "center", gap: espacio[3] }}>
-                  <Text style={[sans("h3"), { color: tema.texto, textAlign: "center" }]}>{`No pudimos leer ${NOMBRE_MODO[modo]}`}</Text>
-                  <Text style={[sans("cuerpo"), { color: tema.texto2, textAlign: "center" }]}>
+                  <Text style={[titular(800), { color: tema.texto, textAlign: "center" }]}>{`No pudimos leer ${NOMBRE_MODO[modo]}`}</Text>
+                  <Text style={[sans("cuerpo"), { color: tema.textoTerciario, textAlign: "center" }]}>
                     {mensajeError ?? "Revisa la luz y que no haya reflejos."}
                   </Text>
                 </View>
@@ -254,8 +255,8 @@ function Contenido({
       {/* Instrucción en texto: se anuncia al cambiar. Fuera del visor, solo para lectores de pantalla. */}
       <View accessibilityLiveRegion="polite" accessible accessibilityLabel={leyendo ? `Leyendo… ${instruccion}` : instruccion}>
         {conVista ? (
-          <Text testID="marco-instruccion" style={[sans("cuerpo"), { color: tema.texto, textAlign: "center" }]}>
-            {leyendo ? <Text style={[sans("cuerpo", "seminegrita"), { color: tema.textoVerde }]}>Leyendo… </Text> : null}
+          <Text testID="marco-instruccion" style={[sans("cuerpo", "seminegrita"), { color: tema.texto, textAlign: "center" }]}>
+            {leyendo ? <Text style={[sans("cuerpo", "seminegrita"), { color: tema.textoSecundario }]}>Leyendo… </Text> : null}
             {instruccion}
           </Text>
         ) : null}

@@ -46,6 +46,8 @@ class UsuarioPublico(BaseModel):
     permisos: list[str] = []
     solo_lectura: bool = False
     usuario_panel: str | None = None
+    idioma: str | None = Field(default=None, description="es, en o pt. null: el del teléfono o navegador")
+    pais: str = Field(default="CO", description="Donde compra o rifa. No depende del idioma")
 
     @classmethod
     def de(cls, u: Usuario) -> "UsuarioPublico":
@@ -55,7 +57,7 @@ class UsuarioPublico(BaseModel):
             id=str(u.id),
             codigo=u.codigo,
             correo=u.correo,
-            celular=u.celular,
+            celular=u.celular_confirmado,
             alias=u.alias,
             nombres=u.nombres,
             apellidos=u.apellidos,
@@ -67,6 +69,8 @@ class UsuarioPublico(BaseModel):
             permisos=lista,
             solo_lectura=permisos_panel.es_solo_lectura(u),
             usuario_panel=u.usuario_panel,
+            idioma=u.idioma,
+            pais=u.pais,
         )
 
 
@@ -153,10 +157,53 @@ class ResumenCola(BaseModel):
     mas_antiguo: datetime | None
 
 
+class SegundaAprobacion(BaseModel):
+    """Si hay con quién aprobar los cambios de configuración. La regla de dos personas no cambia."""
+
+    personas: int = Field(description="Personas activas que pueden aprobar")
+    falta: bool = Field(description="True si hay menos de dos: mostrar `texto`")
+    texto: str | None
+
+
 class Pendientes(BaseModel):
     A3: ResumenCola
     A4: ResumenCola
     A5: ResumenCola
     A6: ResumenCola
+    A7: ResumenCola = Field(description="Finanzas: la misma cifra de `pendientes` de `/admin/finanzas/resumen`")
     aprobaciones: ResumenCola
+    segunda_aprobacion: SegundaAprobacion
     calculado_en: datetime
+
+
+class PersonaPanel(BaseModel):
+    id: str
+    codigo: str
+    nombre: str
+    clave: str | None
+
+
+class PersonaConRoles(PersonaPanel):
+    roles: list[str]
+
+
+class PersonasAsignables(BaseModel):
+    personas: list[PersonaConRoles]
+
+
+class PasarCaso(BaseModel):
+    responsable: str | None = Field(
+        default=None, max_length=64, description="Usuario del panel o código US-…. Sin él, queda a tu nombre"
+    )
+    motivo_codigo: str | None = Field(default=None, description="Lista «pasar_caso»")
+    motivo_detalle: str | None = Field(default=None, max_length=1000)
+
+
+class CasoAsignado(BaseModel):
+    tipo: str
+    objeto: str
+    responsable: PersonaPanel
+    por: PersonaPanel
+    motivo: dict[str, str]
+    cuando: datetime
+    mensaje: str

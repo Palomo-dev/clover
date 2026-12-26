@@ -4,11 +4,11 @@
  * (01/12/2026). Los eventos en vivo se simulan con un `EventSource` falso.
  */
 import { describe, expect, it } from 'vitest';
-import { crearRepositorioEjemplo } from '../ejemplo/repositorio';
 import { catalogoCategorias as catalogoEjemplo } from '../ejemplo/catalogo';
 import { ErrorDatos } from '../repositorio';
 import type { ConteosRifa } from '../tipos';
 import type * as C from './contrato';
+import { RECLAMO } from './reclamos-api.test-datos';
 import { OPERACIONES, RUTAS_PENDIENTES } from './contrato';
 import { crearRepositorioApi, errorHttp, type FuenteEventos, type OpcionesApi } from './index';
 import { catalogoCategoriasDe, consultaCatalogo, loteriaDe, pesosDeTexto, titularCorto } from './mapeo';
@@ -25,16 +25,23 @@ const BOLETO_IPHONE = '9dbcbf54-8e37-496a-8b5e-8a5c0bbd62be';
 const TOKEN = 'token-de-prueba';
 
 const sello: C.SelloSalida = {
+  nivel: 'cinco_garantias',
+  nivel_nombre: '5 garantías',
+  aviso: null,
   completo: true,
   resumen: '5 garantías · Res. 0000 de 2026',
   filas: [
-    { clave: 'rifador_verificado', titulo: 'Rifador verificado', cumple: true, dato: 'NIT 900000000-0' },
-    { clave: 'premio_verificado', titulo: 'Premio verificado', cumple: true, dato: null },
-    { clave: 'autorizada', titulo: 'Autorizada · Res. 0000 de 2026', cumple: true, dato: 'Res. 0000 de 2026' },
-    { clave: 'poliza_vigente', titulo: 'Póliza vigente', cumple: true, dato: 'Póliza N.º 000000' },
-    { clave: 'derechos_pagados', titulo: 'Derechos pagados', cumple: true, dato: 'Comprobante N.º 000000' },
+    { clave: 'rifador_verificado', titulo: 'Rifador verificado', cumple: true, dato: 'NIT 900000000-0', estado: 'cumplida', explicacion: '', evidencia: null },
+    { clave: 'premio_verificado', titulo: 'Premio verificado', cumple: true, dato: null, estado: 'cumplida', explicacion: '', evidencia: null },
+    { clave: 'autorizada', titulo: 'Autorizada · Res. 0000 de 2026', cumple: true, dato: 'Res. 0000 de 2026', estado: 'cumplida', explicacion: '', evidencia: null },
+    { clave: 'poliza_vigente', titulo: 'Póliza vigente', cumple: true, dato: 'Póliza N.º 000000', estado: 'cumplida', explicacion: '', evidencia: null },
+    { clave: 'derechos_pagados', titulo: 'Derechos pagados', cumple: true, dato: 'Comprobante N.º 000000', estado: 'cumplida', explicacion: '', evidencia: null },
   ],
 };
+
+const LUGAR_PAIS: C.LugarSalida = { tipo: 'pais', pais: 'CO', codigos: [], lugares: [], texto: 'Todo el país' };
+
+const SIN_LUGAR: C.LugarPersonaSalida = { municipio: null, municipio_nombre: null, departamento: null, departamento_nombre: null, origen: 'desconocido' };
 
 const loteria = { codigo: 'medellin', nombre: 'Lotería de Medellín', juega: 'Juega los viernes · 23:00' };
 
@@ -101,6 +108,10 @@ const ficha: C.FichaSalida = {
   preguntas: 0,
   categoria_codigo: 'motos',
   grupo: 'motos',
+  nivel_garantias: 'cinco_garantias',
+  numero_autorizacion: 'Res. 0000 de 2026',
+  lugar: LUGAR_PAIS,
+  tu_lugar: SIN_LUGAR,
 };
 
 const fichaIphone: C.FichaSalida = {
@@ -143,6 +154,9 @@ const tarjetaMoto: C.TarjetaRifa = {
   categoria_codigo: 'motos',
   grupo: 'motos',
   grupo_nombre: 'Motos',
+  nivel_garantias: 'cinco_garantias',
+  numero_autorizacion: 'Res. 0000 de 2026',
+  lugar: LUGAR_PAIS,
 };
 
 const tarjetaIphone: C.TarjetaRifa = {
@@ -168,6 +182,9 @@ const tarjetaIphone: C.TarjetaRifa = {
   categoria_codigo: 'celulares',
   grupo: 'tecnologia',
   grupo_nombre: 'Tecnología',
+  nivel_garantias: 'cinco_garantias',
+  numero_autorizacion: 'Res. 0000 de 2026',
+  lugar: LUGAR_PAIS,
 };
 
 const paginaDe = (items: C.TarjetaRifa[]): C.CatalogoSalida => ({
@@ -177,6 +194,8 @@ const paginaDe = (items: C.TarjetaRifa[]): C.CatalogoSalida => ({
   por_pagina: 100,
   paginas: 1,
   texto: `${items.length} rifas en venta`,
+  tu_lugar: SIN_LUGAR,
+  fuera_de_tu_lugar: 0,
 });
 
 const resumenRifa: C.ResumenRifa = {
@@ -298,6 +317,8 @@ const cuentaLaura: C.CuentaSalida = {
   mayor_de_edad: true,
   puede_cambiar_nombre: false,
   documento_texto: 'Tu documento no se puede cambiar porque tus boletos están a tu nombre.',
+  idioma: 'es',
+  pais: 'CO',
   creado_en: '2026-09-14T10:00:00-05:00',
 };
 
@@ -613,6 +634,8 @@ const rutasRifa: Record<string, Manejador> = {
   [`GET /rifas/${MOTO}/garantias`]: () => ({
     cuerpo: {
       codigo: MOTO,
+      nivel_garantias: 'cinco_garantias',
+      nivel_nombre: '5 garantías',
       titulo: 'Garantías de esta rifa',
       subtitulo: 'Moto Yamaha MT-03 2027 · Motos del Valle S.A.S.',
       texto: 'Cada sello tiene su comprobante.',
@@ -621,6 +644,7 @@ const rutasRifa: Record<string, Manejador> = {
           clave: 'poliza_vigente',
           titulo: 'Póliza vigente',
           cumple: true,
+          estado: 'cumplida',
           descripcion: 'Respalda la entrega del premio por su valor total.',
           dato: 'Póliza N.º 000000 · Aseguradora aliada · $ 32.000.000',
           comprobante: [
@@ -640,6 +664,8 @@ const rutasRifa: Record<string, Manejador> = {
       hora_servidor: '2026-12-01T12:17:44-05:00',
       reloj_desplazado: false,
       version: '0.1.0',
+      nivel_garantias_defecto: 'cinco_garantias',
+      hay_operador: true,
     } satisfies C.InfoEntorno,
   }),
 };
@@ -656,11 +682,9 @@ async function hasta(condicion: () => boolean, ms = 1000): Promise<void> {
 // ---- Pruebas --------------------------------------------------------------------------------
 
 describe('contrato generado', () => {
-  it('trae las 290 rutas en «listo», con las nuevas de la segunda ronda', () => {
-    // 128 de la segunda ronda + 54 del módulo «dinero y entrega» + registro del jugador, municipios y piloto
-    // (199) + los módulos integrados después el 01/12/2026, como «social_mensajes» (CAMBIOS.md): 290.
-    // El módulo «transparencia» (TC1–TC5) todavía no está en el contrato.
-    expect(Object.keys(OPERACIONES)).toHaveLength(290);
+  it('trae todas las rutas en «listo», con las nuevas de la segunda ronda', () => {
+    // El contrato sigue creciendo: aquí solo importa que no pierda rutas y que ninguna quede pendiente.
+    expect(Object.keys(OPERACIONES).length).toBeGreaterThan(500);
     expect(RUTAS_PENDIENTES).toHaveLength(0);
     for (const ruta of [
       'GET /categorias/catalogo',
@@ -717,8 +741,9 @@ describe('mapeo', () => {
 
   it('lleva C3 a comprobantes', async () => {
     const { repo } = repoCon(rutasRifa);
-    expect(await repo.comprobantes(MOTO)).toEqual([
+    expect(await repo.comprobantes(MOTO)).toMatchObject([
       {
+        cumplida: true,
         id: 'poliza_vigente',
         tipo: 'poliza',
         titulo: 'Póliza vigente',
@@ -811,7 +836,7 @@ describe('boletos (C9 y C10)', () => {
       titular: 'Laura R.',
       compradoEn: '2026-11-30T09:12:00-05:00',
       valor: 80000,
-      codigo: 'ENSAYO-CLV-0427-7KQ2',
+      codigo: 'CLV-0427-7KQ2',
       codigoCorto: 'CLV-0427-7KQ2',
       estado: 'en_venta',
     });
@@ -829,7 +854,7 @@ describe('boletos (C9 y C10)', () => {
       titular: 'Laura R.',
       compradoEn: '2026-11-30T09:12:00-05:00',
       valor: 80000,
-      codigo: 'ENSAYO-CLV-0427-7KQ2',
+      codigo: 'CLV-0427-7KQ2',
       codigoCorto: 'CLV-0427-7KQ2',
       estado: 'en_venta',
     });
@@ -1030,15 +1055,6 @@ describe('disponibilidad en vivo (C2, C4)', () => {
     expect(llamadas.length).toBe(total);
   });
 
-  it('las rifas del respaldo escuchan en el respaldo', async () => {
-    const { repo, llamadas } = repoCon({}, { respaldo: crearRepositorioEjemplo() });
-    expect((await repo.conteos('moto-yamaha-mt03')).emitidos).toBe(1000);
-    const vistos: ConteosRifa[] = [];
-    const cancelar = repo.suscribirConteos('moto-yamaha-mt03', (c) => vistos.push(c));
-    await hasta(() => vistos.length === 1);
-    cancelar();
-    expect(llamadas).toHaveLength(0);
-  });
 });
 
 describe('acceso con código', () => {
@@ -1076,7 +1092,7 @@ describe('acceso con código', () => {
     expect(guardados).toEqual([TOKEN]);
     expect(llamadas.find((l) => l.ruta === '/acceso/sesiones')?.cuerpo).toMatchObject({ app: 'compradores', canal: 'correo' });
     expect(await repo.sesion()).toMatchObject({
-      id: usuario.id,
+      id: usuario.codigo,
       nombre: 'Laura',
       apellido: 'Restrepo',
       alias: 'laura.r',
@@ -1114,6 +1130,7 @@ describe('acceso con código', () => {
     });
   });
 });
+
 
 describe('cuenta (C16)', () => {
   /** Servidor de la cuenta: con boletos, el nombre no cambia y la cuenta no se elimina. */
@@ -1172,11 +1189,14 @@ describe('cuenta (C16)', () => {
               resultados: true,
               novedades_rifas: p.novedades_rifas ?? actual.preferencias.novedades_rifas,
               mensajes: p.mensajes ?? actual.preferencias.mensajes,
+              seguidos: p.seguidos ?? true,
+              correo: p.correo ?? false,
               fijas: ['resultados'],
             },
           };
           return { cuerpo: actual.preferencias };
         },
+        'GET /cuenta/reclamos': () => ({ cuerpo: { items: [RECLAMO], total: 1, pagina: 1, por_pagina: 100, paginas: 1 } }),
         'DELETE /usuarios/yo': (l) => {
           if (!autenticado(l)) return sinSesion;
           if (opciones.boletos) {
@@ -1196,11 +1216,11 @@ describe('cuenta (C16)', () => {
           };
         },
       },
-      { token: () => (eliminada ? null : TOKEN), respaldo: crearRepositorioEjemplo() },
+      { token: () => (eliminada ? null : TOKEN) },
     );
   }
 
-  it('lee la cuenta y sus preferencias de la API; los reclamos siguen en el respaldo', async () => {
+  it('lee la cuenta, sus preferencias y sus reclamos de la API', async () => {
     const { repo, llamadas } = cuenta();
     const c = await repo.cuenta();
     expect(c.comprador).toMatchObject({ nombre: 'Laura', ciudad: 'Medellín', intereses: ['Motos', 'Tecnología'], correo: 'laura@ejemplo.com' });
@@ -1213,12 +1233,14 @@ describe('cuenta (C16)', () => {
       pasosPremio: true,
       correo: false,
     });
-    expect(c.reclamos.length).toBeGreaterThan(0);
+    expect(c.reclamos).toEqual([
+      { id: 'REC-2026-0101', tema: 'Entrega del premio', estado: 'abierto', fecha: RECLAMO.abierto_en, respuestaAntesDe: RECLAMO.respuesta_antes_de },
+    ]);
     expect(llamadas.some((l) => l.ruta === '/usuarios/yo/cuenta')).toBe(true);
     for (const m of ['actualizarCuenta', 'eliminarCuenta', 'guardarNotificaciones', 'guardarIntereses']) {
       expect(repo.faltantes).not.toContain(m);
     }
-    expect(repo.faltantes).toEqual(expect.arrayContaining(['abrirReclamo', 'reclamoCuenta']));
+    for (const m of ['abrirReclamo', 'reclamoCuenta', 'escribirEnReclamo', 'cerrarReclamo']) expect(repo.faltantes).not.toContain(m);
   });
 
   it('guarda las notificaciones con resultados siempre activa', async () => {
@@ -1235,7 +1257,7 @@ describe('cuenta (C16)', () => {
     expect(llamadas.at(-1)).toMatchObject({
       metodo: 'PUT',
       ruta: '/usuarios/yo/notificaciones',
-      cuerpo: { sorteos: false, resultados: true, novedades_rifas: true, mensajes: false },
+      cuerpo: { sorteos: false, resultados: true, novedades_rifas: true, mensajes: false, seguidos: false, correo: true },
     });
     expect((await repo.cuenta()).notificaciones).toEqual({
       mensajes: false,
@@ -1408,7 +1430,7 @@ describe('reserva y pago', () => {
     if (pago.estado !== 'aprobado') return;
     expect(pago.boletos[0]).toMatchObject({
       numero: '0700',
-      codigo: 'ENSAYO-CLV-0700-AB12',
+      codigo: 'CLV-0700-AB12',
       codigoCorto: 'CLV-0700-AB12',
       titular: 'Laura R.',
       valor: 80000,
@@ -1519,21 +1541,21 @@ describe('errores', () => {
   });
 });
 
-describe('respaldo', () => {
-  it('delega lo que el contrato no ofrece y lo dice en faltantes', async () => {
-    const { repo, llamadas } = repoCon({}, { respaldo: crearRepositorioEjemplo() });
-    expect(repo.faltantes).toEqual(expect.arrayContaining(['descubrir', 'preguntas', 'conversaciones', 'preguntarAsistente']));
-    for (const m of ['rifas', 'numeros', 'alAzar', 'buscarNumero', 'conteos', 'reclamo', 'leerDocumento']) expect(repo.faltantes).not.toContain(m);
-    expect((await repo.descubrir()).length).toBeGreaterThan(0);
-    expect((await repo.conversaciones()).length).toBeGreaterThan(0);
-    // Las rifas y rifadores que nombra lo delegado (ids del respaldo, no «RF-…» ni «US-…») se leen en el respaldo.
-    expect((await repo.rifa('moto-yamaha-mt03')).rifa.id).toBe('moto-yamaha-mt03');
-    expect((await repo.rifador('motos-del-valle')).id).toBe('motos-del-valle');
+describe('sin datos de ejemplo', () => {
+  it('no falta nada por conectar', async () => {
+    const { repo, llamadas } = repoCon({});
+    expect(repo.faltantes).toEqual([]);
     expect(llamadas).toHaveLength(0);
   });
 
-  it('arma el rifador US-… con el catálogo y la ficha, sin delegar, y recuerda los ya vistos', async () => {
-    const { repo, llamadas } = repoCon({ ...rutasRifa, 'GET /rifas': () => ({ cuerpo: paginaDe([tarjetaMoto, tarjetaIphone]) }) });
+  it('los ids de ejemplo no existen en la API', async () => {
+    const { repo } = repoCon({});
+    await expect(repo.rifa('moto-yamaha-mt03')).rejects.toMatchObject({ codigo: 'no_encontrado' });
+    await expect(repo.rifador('motos-del-valle')).rejects.toMatchObject({ codigo: 'no_encontrado' });
+  });
+
+  it('arma la línea de tiempo de la rifa con su ficha', async () => {
+    const { repo } = repoCon(rutasRifa);
     const linea = await repo.lineaTiempo(MOTO);
     expect(linea.map((e) => [e.titulo, e.hecho])).toEqual([
       ['Cierre de ventas', false],
@@ -1542,20 +1564,6 @@ describe('respaldo', () => {
       ['Entrega del premio', false],
     ]);
     expect(linea[0]?.fecha).toBe('2027-01-15T20:00:00-05:00');
-    const antes = llamadas.length;
-    // La ficha ya trajo al rifador: no se pide nada más.
-    expect(await repo.rifador(RIFADOR_MOTO)).toMatchObject({ id: RIFADOR_MOTO, nombre: 'Motos del Valle S.A.S.', verificado: true });
-    expect(llamadas.length).toBe(antes);
-    expect(await repo.rifador(RIFADOR_IPHONE)).toMatchObject({ id: RIFADOR_IPHONE, ciudad: 'Pereira' });
-    expect((await repo.rifasDeRifador(RIFADOR_MOTO)).activas.map((r) => r.id)).toEqual([MOTO]);
-    expect(await repo.videosDeRifador(RIFADOR_MOTO)).toEqual([]);
-    // Un rifador sin rifas en venta se delega (sin respaldo: no_implementado).
-    await expect(repo.rifador('US-999999')).rejects.toMatchObject({ codigo: 'no_implementado' });
-  });
-
-  it('sin respaldo falla con no_implementado', async () => {
-    const { repo } = repoCon({});
-    await expect(repo.preguntas(MOTO)).rejects.toMatchObject({ codigo: 'no_implementado' });
   });
 });
 
@@ -1568,7 +1576,7 @@ describe('verificador público (C15)', () => {
     expect(r.boleto).toEqual({
       numero: '0427',
       titular: 'Laura R.',
-      codigo: 'ENSAYO-CLV-0427-7KQ2',
+      codigo: 'CLV-0427-7KQ2',
       codigoCorto: 'CLV-0427-7KQ2',
       estado: 'en_venta',
       compradoEn: '2026-11-30T09:12:00-05:00',

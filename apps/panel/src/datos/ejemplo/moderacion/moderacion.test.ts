@@ -344,6 +344,19 @@ describe("camino feliz de cada acción", () => {
     expect((await repo.pendientes()).A15).toBe(4);
   });
 
+  it("A16: sin cambios no pide explicación, salvo con «Otro», y la cola dice cuándo y a quién", async () => {
+    expect(await repo.cerrarConversacionSinCambios(santiago, "AS-02820", motivo("otro", ""))).toMatchObject({ ok: false, error: "motivo_requerido" });
+    expect(await repo.cerrarConversacionSinCambios(santiago, "AS-02820", motivo("", ""))).toMatchObject({ ok: false });
+    expect(await repo.cerrarConversacionSinCambios(santiago, "AS-02820", motivo("cumple", ""))).toMatchObject({ ok: true });
+    expect((await repo.detalleAsistente(santiago, "AS-02820"))?.cierre?.motivo).toMatchObject({ codigo: "cumple", detalle: "" });
+
+    const escaladas = await repo.colaAsistente(santiago, { pestana: "escaladas" });
+    expect(escaladas.elementos[0]).toMatchObject({ id: "AS-02824", destino: "vortiz", decidido: "2026-12-03T16:00:00-05:00" });
+    const abierta = (await repo.colaAsistente(santiago, {})).elementos[0];
+    expect(abierta?.decidido).toBeUndefined();
+    expect(abierta?.destino).toBeUndefined();
+  });
+
   it("A16: guardar corrección, escalar, cerrar sin cambios y cambiar límite", async () => {
     const d = await repo.detalleAsistente(santiago, "AS-02836");
     const original = d?.original.trozos.map((t) => t.texto).join("") ?? "";

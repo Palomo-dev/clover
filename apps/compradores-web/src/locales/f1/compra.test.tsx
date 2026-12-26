@@ -51,18 +51,17 @@ describe('C4 · Selector de números', () => {
     expect(libre).toBeTruthy();
     const numero = libre!.textContent ?? '';
 
-    // Sin números, «Reservar» está deshabilitado.
-    const reservar = () => screen.getAllByRole('button', { name: 'Reservar' })[0]!;
-    expect(reservar()).toHaveProperty('disabled', true);
+    // Sin números no se puede reservar, y el botón dice qué falta.
+    expect(screen.getAllByRole('button', { name: 'Elige un número' })[0]).toHaveProperty('disabled', true);
 
     fireEvent.click(libre!);
     expect(libre!.getAttribute('aria-label')).toBe(`${numero}, elegido por ti`);
     expect(screen.getAllByRole('button', { name: `Quitar ${numero}` }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('1 número').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Total por 1 boleto').length).toBeGreaterThan(0);
     expect(screen.getAllByText('$ 80.000').length).toBeGreaterThan(0);
 
     await act(async () => {
-      fireEvent.click(reservar());
+      fireEvent.click(screen.getAllByRole('button', { name: 'Reservar 1' })[0]!);
     });
     await waitFor(() => expect(empujar).toHaveBeenCalled(), { timeout: 5000 });
     expect(empujar.mock.calls[0]?.[0]).toMatch(/^\/compra\/[^/]+\/pago$/);
@@ -108,14 +107,5 @@ describe('C5 · Validaciones de tus datos', () => {
     expect(e.mayor).toBe('Para comprar debes ser mayor de 18 años.');
     expect(e.datos).toBe('Necesitamos tu autorización para crear la cuenta.');
     expect(datosCompletos({ ...base, terminos: false })).toBe(false);
-  });
-});
-
-describe('código del boleto en ensayo (C7)', () => {
-  it('pone «ENSAYO-» una sola vez, aunque la API ya lo traiga', async () => {
-    const { codigoVisible } = await import('./boleto');
-    expect(codigoVisible('CLV-0427-7KQ2', true)).toBe('ENSAYO-CLV-0427-7KQ2');
-    expect(codigoVisible('ENSAYO-CLV-0427-7KQ2', true)).toBe('ENSAYO-CLV-0427-7KQ2');
-    expect(codigoVisible('CLV-0427-7KQ2', false)).toBe('CLV-0427-7KQ2');
   });
 });

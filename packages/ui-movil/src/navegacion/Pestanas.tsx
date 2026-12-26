@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, medida } from "@clover/tokens";
+import { color, espacio, medida } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
+import { estiloFamilia } from "../base/tipografia";
 import { estiloFoco, type EstadoPulsable } from "../base/interaccion";
 
 export interface DefPestanaTexto<C extends string = string> {
@@ -20,11 +21,11 @@ export interface PestanasProps<C extends string = string> {
   testID?: string;
 }
 
-/** Pestañas de texto con raya inferior (equivale a cl-pestanas). La activa en negro, nunca en verde. */
+/** Pestañas de texto (equivale a cl-pestanas). La activa va en negro con subrayado Trébol de 3 y puntas redondas. */
 export function Pestanas<C extends string = string>({ pestanas, activa, alCambiar, etiqueta, style, testID }: PestanasProps<C>) {
   const tema = useTema();
   return (
-    <View testID={testID} style={[{ borderBottomWidth: 1, borderBottomColor: tema.linea }, style]}>
+    <View testID={testID} style={[{ borderBottomWidth: 1, borderBottomColor: tema.borde }, style]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -46,18 +47,18 @@ export function Pestanas<C extends string = string>({ pestanas, activa, alCambia
               onPress={() => alCambiar(p.clave)}
               style={(e: EstadoPulsable) => [
                 estilos.pestana,
-                { borderBottomColor: sel ? tema.texto : "transparent" },
                 estiloFoco(e, tema, -2),
               ]}
             >
-              <Texto nivel="cuerpo-fuerte" tono={sel ? "normal" : "secundario"}>
+              <Texto nivel="cuerpo-fuerte" tono={sel ? "normal" : "secundario"} style={estiloFamilia(700, "marca")}>
                 {p.etiqueta}
               </Texto>
               {p.cuenta !== undefined ? (
-                <Texto nivel="pie" mono tono={sel ? "normal" : "secundario"}>
+                <Texto nivel="metadato" mono tono={sel ? "normal" : "secundario"}>
                   {String(p.cuenta)}
                 </Texto>
               ) : null}
+              {sel ? <View style={estilos.subrayado} /> : null}
             </Pressable>
           );
         })}
@@ -72,8 +73,15 @@ const estilos = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: medida.areaTactil,
-    borderBottomWidth: 2,
-    marginBottom: -1,
+    minHeight: medida.areaTactil,
+  },
+  subrayado: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: color.protagonista,
   },
 });

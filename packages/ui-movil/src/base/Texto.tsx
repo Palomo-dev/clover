@@ -1,15 +1,16 @@
 import { Platform, Text, type TextProps } from "react-native";
 import { useTema } from "./tema";
 import { estiloTexto, type NivelTexto } from "./tipografia";
+import { traducirHijos, useTraduccion } from "./traduccion";
 
 export type TonoTexto = "normal" | "secundario" | "verde" | "error";
 
 export interface TextoProps extends TextProps {
-  /** Nivel de la escala (equivale a cl-display … cl-dato, cl-cuerpo-fuerte y cl-rotulo). */
+  /** Nivel de la escala (equivale a cl-monumental … cl-legal). `tecnico` solo para huellas y códigos largos. */
   nivel?: NivelTexto;
-  /** Geist Mono 500 al tamaño del nivel: para todo dato (precios, fechas, números, códigos). */
+  /** Cifra en la familia de marca al tamaño del nivel (precios, fechas, números, códigos cortos). */
   mono?: boolean;
-  /** `verde` usa el verde de texto del tema (#00804A en papel, Verde Trébol en negativo). */
+  /** `secundario` es el gris de metadatos; `verde`, Verde Pino (Menta sobre oscuro) para subtítulos y datos. */
   tono?: TonoTexto;
   centrado?: boolean;
   /** En la web reparte las líneas (text-wrap: balance). En iOS y Android no tiene efecto. */
@@ -18,8 +19,8 @@ export interface TextoProps extends TextProps {
 
 /**
  * Texto de Clover: aplica la escala estricta, la familia según el peso y el color del tema.
- * Los títulos (display, h1, h2, h3) se anuncian como encabezado.
- * Los datos (mono) no se encogen dentro de una fila: nunca se parten ni se abrevian.
+ * Los títulos (h1, h2 y los viejos display y h3) se anuncian como encabezado.
+ * Las cifras no se encogen dentro de una fila: nunca se parten ni se abrevian.
  */
 export function Texto({
   nivel = "cuerpo",
@@ -29,19 +30,21 @@ export function Texto({
   balanceado = false,
   style,
   accessibilityRole,
+  children,
   ...resto
 }: TextoProps) {
   const tema = useTema();
+  const traducir = useTraduccion();
   const color =
-    tono === "secundario" || (nivel === "rotulo" && tono === "normal")
-      ? tema.texto2
-      : tono === "verde"
-        ? tema.textoVerde
+    tono === "secundario"
+      ? tema.textoTerciario
+      : tono === "verde" || (nivel === "rotulo" && tono === "normal")
+        ? tema.textoSecundario
         : tono === "error"
-          ? tema.error
+          ? tema.alertaTexto
           : tema.texto;
   const esTitulo = nivel === "display" || nivel === "h1" || nivel === "h2" || nivel === "h3";
-  const esDato = mono || nivel === "dato";
+  const esDato = mono || nivel === "dato" || nivel === "precio" || nivel === "monumental";
   return (
     <Text
       accessibilityRole={accessibilityRole ?? (esTitulo ? "header" : undefined)}
@@ -54,6 +57,8 @@ export function Texto({
         style,
       ]}
       {...resto}
-    />
+    >
+      {traducirHijos(children, traducir)}
+    </Text>
   );
 }

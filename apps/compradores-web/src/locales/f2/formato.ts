@@ -54,9 +54,37 @@ export const TEXTO_ESTADO: Record<EstadoBoleto, string> = {
  */
 export function premioCorto(rifa: Pick<Rifa, 'nombre' | 'premioCorto'>): string {
   if (rifa.premioCorto) return rifa.premioCorto;
-  const primera = rifa.nombre.split(' ')[0] ?? rifa.nombre;
+  // «Combo: nevera, televisor y celular» → «el combo».
+  const primera = (rifa.nombre.split(' ')[0] ?? rifa.nombre).replace(/[:,]$/, '');
   const palabra = /^[a-z][A-Z]/.test(primera) ? primera : primera.toLowerCase();
   return `${/a$/i.test(primera) ? 'la' : 'el'} ${palabra}`;
+}
+
+/** El premio se nombra en femenino: «la nevera» sí, «el carro» no. */
+const enFemenino = (rifa: Pick<Rifa, 'nombre' | 'premioCorto'>) => premioCorto(rifa).startsWith('la ');
+
+/** Pone un adjetivo o participio («nuevo», «tuyo») en el género del premio. */
+export function segunPremio(rifa: Pick<Rifa, 'nombre' | 'premioCorto'>, enMasculino: string): string {
+  return enFemenino(rifa) ? enMasculino.replace(/o$/, 'a') : enMasculino;
+}
+
+/** «la recibí» o «lo recibí»: el pronombre que reemplaza al premio. */
+export function pronombrePremio(rifa: Pick<Rifa, 'nombre' | 'premioCorto'>): 'la' | 'lo' {
+  return enFemenino(rifa) ? 'la' : 'lo';
+}
+
+/** «Premio de la nevera», «Premio del carro». */
+export function premioDe(rifa: Pick<Rifa, 'nombre' | 'premioCorto'>): string {
+  return `Premio de ${premioCorto(rifa)}`.replace('de el ', 'del ');
+}
+
+export function mayuscula(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Cierra la frase sin repetir el punto de «S.A.S.». */
+export function conPunto(t: string): string {
+  return t.endsWith('.') ? t : `${t}.`;
 }
 
 /** «Entre 09:00 y 12:00» → «entre 09:00 y 12:00». */

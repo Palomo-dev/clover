@@ -12,6 +12,7 @@ import {
   FALLAS_ASISTENTE, MOTIVOS_CAMBIAR_LIMITE, MOTIVOS_ESCALAR, MOTIVOS_SIN_CAMBIOS, POR_PAGINA_MODERACION,
 } from "../../tipos/moderacion";
 import { fecha, pesos } from "../../../locales/formato";
+import { textoErrorMotivo, validarMotivo } from "../../../reglas/motivo";
 import type { Contexto } from "../contexto";
 import { persona } from "../equipo";
 import type { RegistroSemilla } from "../tipos";
@@ -414,9 +415,12 @@ export function crearAsistente(ctx: Contexto, est: EstadoModeracion): MetodosAsi
   }
 
   function fila(c: ConversacionInterna): FilaConversacion {
+    const decidido = (c.correccion ?? c.escalamiento ?? c.cierre)?.cuando;
     return {
       id: c.id, usuarioId: c.usuarioId, usuario: nombreUsuario(c), origen: c.origenes[0] ?? "deteccion", falla: c.falla,
       riesgo: c.riesgo, recibido: c.recibido, estado: c.estado,
+      ...(decidido ? { decidido } : {}),
+      ...(c.escalamiento ? { destino: c.escalamiento.destino } : {}),
     };
   }
 
@@ -561,14 +565,15 @@ export function crearAsistente(ctx: Contexto, est: EstadoModeracion): MetodosAsi
       const x = exigirConversacion(token, id);
       if (!x.ok) return x;
       const { sesion, c } = x;
-      const m = revisarMotivo(motivo, MOTIVOS_SIN_CAMBIOS);
-      if (m) return m;
+      // La explicación es opcional, salvo con «Otro», que solo no dice nada.
+      const e = validarMotivo(motivo, MOTIVOS_SIN_CAMBIOS, { detalleOpcional: motivo.codigo !== "otro" });
+      if (e) return falla("motivo_requerido", textoErrorMotivo(e));
       const limpio = limpiarMotivo(motivo);
       c.estado = "sin_cambios";
       c.cierre = { quien: sesion.persona.clave, cuando: ctx.ahora(), motivo: limpio };
       anotar(ctx, c.historial, {
         actor: { tipo: "persona", clave: sesion.persona.clave }, accion: "Cerró sin cambios",
-        objeto: c.id, motivo: `${limpio.codigo}: ${limpio.detalle}`, pantalla: "A16", usuario: c.usuarioId,
+        objeto: c.id, motivo: [limpio.codigo, limpio.detalle].filter(Boolean).join(": "), pantalla: "A16", usuario: c.usuarioId,
       });
       return exitoVacio("Cerrada sin cambios. Queda en la bitácora.");
     },

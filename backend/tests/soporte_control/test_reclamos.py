@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core import reloj
 from app.modulos.acceso.notificador import notificador  # noqa: F401  (el buzón simulado recibe los avisos)
 from app.modulos.soporte_control.modelos import SopCaso
-from tests.fabricas import crear_rifa, crear_rifador
+from tests.fabricas import cabeceras, crear_rifa, crear_rifador
 from tests.soporte_control.ayudas import (
     RECLAMO,
     codigo_error,
@@ -87,6 +87,21 @@ def test_validaciones_del_formulario_de_reclamo(cliente, db) -> None:  # type: i
     assert r.status_code == 422 and codigo_error(r) == "DEMASIADOS_ADJUNTOS"
     r = cliente.post("/cuenta/reclamos", json={**RECLAMO, "tipo": "liquidacion"}, headers=h)
     assert r.status_code == 422  # «liquidación» es del rifador
+
+
+def test_captura_de_pantalla_al_abrir_el_reclamo(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    from tests.social_mensajes.ayudas import subir_foto
+
+    _, h = comprador(db)
+    _, otra = comprador(db, nombre="Pao")
+    token = h["Authorization"].removeprefix("Bearer ")
+    captura = subir_foto(cliente, token, "adjunto_reclamo")
+    r = cliente.post("/cuenta/reclamos", json={**RECLAMO, "adjuntos": [captura]}, headers=h)
+    assert r.status_code == 201, r.text
+    detalle = cliente.get(f"/cuenta/reclamos/{r.json()['numero']}", headers=h)
+    assert captura in detalle.text
+    r = cliente.post("/cuenta/reclamos", json={**RECLAMO, "adjuntos": [captura]}, headers=otra)
+    assert r.status_code in (403, 404, 422)  # la captura de otra persona no sirve
 
 
 def test_nadie_ve_el_reclamo_de_otro(cliente, db) -> None:  # type: ignore[no-untyped-def]
@@ -272,3 +287,50 @@ def test_caso_abierto_desde_el_panel(cliente, db) -> None:  # type: ignore[no-un
     # El documento del usuario sale enmascarado: nunca el número completo.
     assert r.json()["usuario"]["documento"].startswith("terminada en ")
     assert u.numero_documento not in r.text
+
+
+# ---- Reclamos resueltos en el perfil del rifador -------------------------------------------------------
+
+
+def test_reclamos_resueltos_en_el_perfil(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    """Cuentan los de quien compró que dependen de quien rifa: ni pagos, ni su propio soporte, ni los retirados."""
+    persona, _ = comprador(db)
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+
+    def perfiles() -> list:  # type: ignore[type-arg]
+        propio = cliente.get("/rifador/perfil-publico", headers=cabeceras(token))
+        publico = cliente.get(f"/rifadores/{rifador.codigo}/perfil")
+        assert propio.status_code == publico.status_code == 200, (propio.text, publico.text)
+        return [propio.json()["reclamos_resueltos"], publico.json()["reclamos_resueltos"]]
+
+    assert perfiles() == [None, None]
+    ahora = reloj.ahora()
+    casos = [
+        ("comprador", "entrega", "resuelto"),
+        ("comprador", "rifa", "cerrado_sin_accion"),
+        ("comprador", "sorteo", "abierto"),
+        ("comprador", "rifa", "retirado"),
+        ("comprador", "pago", "abierto"),
+        ("rifador", "rifa", "abierto"),
+    ]
+    for i, (perfil, tipo, estado) in enumerate(casos):
+        db.add(
+            SopCaso(
+                numero_publico=f"REC-PRUEBA-{i}",
+                perfil=perfil,
+                tipo=tipo,
+                asunto="Asunto",
+                descripcion="Descripción",
+                usuario_id=persona.id,
+                rifa_id=rifa.id,
+                canal="app",
+                estado=estado,
+                recibido_en=ahora,
+                vence_en=ahora,
+                respuesta_antes_de=ahora,
+                actualizado_en=ahora,
+            )
+        )
+    db.commit()
+    assert perfiles() == [{"cuantos": 2, "total": 3, "texto": "2 de 3 resueltos"}] * 2

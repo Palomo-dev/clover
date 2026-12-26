@@ -56,6 +56,9 @@ def test_filtro_por_chequeo_y_busqueda(cliente, db) -> None:
     items = cliente.get("/admin/videos?chequeo=sin_promesas", headers=cabeceras(t_mod)).json()["items"]
     assert [i["codigo"] for i in items] == [con_promesa["codigo"]]
     assert items[0]["riesgo"] == "alto"
+    for clave in ("sin_efectivo", "solo_adultos"):
+        r = cliente.get(f"/admin/videos?chequeo={clave}", headers=cabeceras(t_mod))
+        assert r.status_code == 200 and r.json()["items"] == []
     por_codigo = cliente.get(f"/admin/videos?q={limpio['codigo']}", headers=cabeceras(t_mod)).json()["items"]
     assert [i["codigo"] for i in por_codigo] == [limpio["codigo"]]
 
@@ -178,7 +181,8 @@ def test_retiro_por_moderacion_con_motivo(cliente, db) -> None:
 
 
 def test_territorio_de_la_rifa(cliente, db) -> None:
-    rifador, _, rifa = escenario(db)
+    rifador, _, publicada = escenario(db)
+    rifa = crear_rifa(db, rifador, estado="aprobada")
     admin, t_admin = crear_usuario(db, ("administrador",), "Andrea", "Gómez")
     assert (
         cliente.get(f"/admin/rifas/{rifa.codigo}/territorio", headers=cabeceras(t_admin)).json()["alcance"]
@@ -196,6 +200,21 @@ def test_territorio_de_la_rifa(cliente, db) -> None:
         json={"alcance": "departamental", "departamentos": ["05", "05"], "fuente": "Res. local"},
     )
     assert ok.status_code == 200 and ok.json()["departamentos"] == ["05"]
+    assert ok.json()["lugar"]["texto"] == "Antioquia" and ok.json()["fuente"] == "Res. local"
+    municipal = cliente.put(
+        f"/admin/rifas/{rifa.codigo}/territorio",
+        headers=cabeceras(t_admin),
+        json={"alcance": "municipal", "municipios": ["05266", "05001"]},
+    )
+    assert municipal.status_code == 200 and municipal.json()["municipios"] == ["05001", "05266"]
+    assert municipal.json()["departamentos"] == ["05"] and municipal.json()["editable"] is True
+    # Publicada: el lugar donde se vende ya no cambia.
+    tarde = cliente.put(
+        f"/admin/rifas/{publicada.codigo}/territorio",
+        headers=cabeceras(t_admin),
+        json={"alcance": "departamental", "departamentos": ["05"]},
+    )
+    assert tarde.status_code == 409 and tarde.json()["error"]["codigo"] == "LUGAR_CONGELADO"
     _, t_mod = moderador(db)
     assert (
         cliente.put(
@@ -203,4 +222,4 @@ def test_territorio_de_la_rifa(cliente, db) -> None:
         ).status_code
         == 403
     )
-    _ = (rifador, admin, crear_rifa, Video)
+    _ = (admin, Video)

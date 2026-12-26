@@ -1,30 +1,52 @@
 /**
  * Hoja inferior para subir un archivo (C14 declaración, C16 adjuntos): «Tomar una foto» (con el
- * Permiso previo de cámara si aún no se pidió), «Elegir de tus fotos» y «Elegir un archivo».
- * La base aún no tiene `expo-document-picker`: «Elegir un archivo» usa el selector de fotos (ver informe).
+ * Permiso previo de cámara si aún no se pidió), «Elegir de la galería» y «Elegir un archivo» (tablero EntregaArchivo).
  */
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { View } from "react-native";
-import { Aviso, Boton, CajaIcono, Fila, Hoja, Texto } from "@/locales";
+import { Aviso, Enlace, Fila, Hoja, Texto } from "@/locales";
 import { PermisoPrevio, abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { espacio, margen } from "@/tema";
 
 export const MAXIMO_BYTES = 10 * 1024 * 1024;
 export const FORMATOS = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
 
+/** Lo que se eligió: una foto de la cámara o de la galería, o un archivo del teléfono. */
+export type ArchivoElegido = Pick<ImagePicker.ImagePickerAsset, "uri" | "type" | "fileName" | "fileSize" | "mimeType">;
+
 /** Error de un archivo elegido, o null si sirve. */
-export function errorArchivo(asset: Pick<ImagePicker.ImagePickerAsset, "mimeType" | "type" | "fileSize">, mensajes: { formato: string; peso: string }): string | null {
+export function errorArchivo(asset: Pick<ArchivoElegido, "mimeType" | "type" | "fileSize">, mensajes: { formato: string; peso: string }): string | null {
   const tipo = asset.mimeType ?? (asset.type === "image" ? "image/jpeg" : "");
   if (tipo && !FORMATOS.includes(tipo)) return mensajes.formato;
   if ((asset.fileSize ?? 0) > MAXIMO_BYTES) return mensajes.peso;
   return null;
 }
 
-export function HojaArchivo({ visible, titulo, onCerrar, onElegido }: { visible: boolean; titulo: string; onCerrar: () => void; onElegido: (a: ImagePicker.ImagePickerAsset) => void }) {
+async function elegirArchivo(): Promise<ArchivoElegido | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: FORMATOS, copyToCacheDirectory: true });
+  const a = r.canceled ? undefined : r.assets[0];
+  return a ? { uri: a.uri, type: undefined, fileName: a.name, fileSize: a.size, mimeType: a.mimeType } : null;
+}
+
+export function HojaArchivo({
+  visible,
+  titulo,
+  soloFotos = false,
+  onCerrar,
+  onElegido,
+}: {
+  visible: boolean;
+  titulo: string;
+  /** Sin «Elegir un archivo»: donde un PDF no sirve. */
+  soloFotos?: boolean;
+  onCerrar: () => void;
+  onElegido: (a: ArchivoElegido) => void;
+}) {
   const camara = usePermiso("camara");
   const [previa, setPrevia] = useState(false);
-  const [aviso, setAviso] = useState<"camara" | "fotos" | null>(null);
+  const [aviso, setAviso] = useState<"camara" | "fotos" | "archivo" | null>(null);
 
   const cerrar = () => {
     setPrevia(false);
@@ -39,6 +61,13 @@ export function HojaArchivo({ visible, titulo, onCerrar, onElegido }: { visible:
       if (camara.estado !== "concedido") return setPrevia(true);
     }
     try {
+      if (origen === "archivo") {
+        const elegido = await elegirArchivo();
+        if (!elegido) return;
+        cerrar();
+        onElegido(elegido);
+        return;
+      }
       const r =
         origen === "camara"
           ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
@@ -48,7 +77,7 @@ export function HojaArchivo({ visible, titulo, onCerrar, onElegido }: { visible:
       cerrar();
       onElegido(asset);
     } catch {
-      setAviso(origen === "camara" ? "camara" : "fotos");
+      setAviso(origen);
     }
   }
 
@@ -60,7 +89,7 @@ export function HojaArchivo({ visible, titulo, onCerrar, onElegido }: { visible:
   }
 
   return (
-    <Hoja visible={visible} onCerrar={previa ? () => setPrevia(false) : cerrar} titulo={previa ? undefined : titulo}>
+    <Hoja visible={visible} onCerrar={previa ? () => setPrevia(false) : cerrar} titulo={previa ? "Tomar una foto" : titulo}>
       {previa ? (
         <View style={{ marginHorizontal: -margen }}>
           <PermisoPrevio
@@ -76,22 +105,21 @@ export function HojaArchivo({ visible, titulo, onCerrar, onElegido }: { visible:
         <>
           {aviso ? (
             <Aviso>
-              <View style={{ gap: espacio[1] }}>
-                <Texto>{aviso === "camara" ? "Para tomar la foto, permite el acceso a la cámara en Ajustes." : "Para tomar la foto, permite el acceso a tus fotos en Ajustes."}</Texto>
-                <Boton variante="texto" onPress={abrirAjustesTelefono} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}>
-                  Abrir ajustes del teléfono
-                </Boton>
-              </View>
+              {aviso === "archivo" ? (
+                "No pudimos abrir tus archivos. Intenta de nuevo."
+              ) : (
+                <View style={{ gap: espacio[1] }}>
+                  <Texto>{aviso === "camara" ? "Para tomar la foto, permite el acceso a la cámara en Ajustes." : "Para elegir la foto, permite el acceso a tus fotos en Ajustes."}</Texto>
+                  <Enlace onPress={abrirAjustesTelefono}>Abrir ajustes del teléfono</Enlace>
+                </View>
+              )}
             </Aviso>
           ) : null}
           <View>
-            <Fila titulo="Tomar una foto" izquierda={<CajaIcono icono="camara" tamano={40} />} onPress={() => void abrir("camara")} />
-            <Fila titulo="Elegir de tus fotos" izquierda={<CajaIcono icono="imagen" tamano={40} />} onPress={() => void abrir("fotos")} />
-            <Fila titulo="Elegir un archivo" izquierda={<CajaIcono icono="documento" tamano={40} />} onPress={() => void abrir("archivo")} linea={false} />
+            <Fila sinFlecha titulo="Tomar una foto" icono="camara" onPress={() => void abrir("camara")} />
+            <Fila sinFlecha titulo="Elegir de la galería" icono="imagen" onPress={() => void abrir("fotos")} linea={!soloFotos} />
+            {soloFotos ? null : <Fila sinFlecha titulo="Elegir un archivo" detalle="PDF, JPG o PNG · máximo 10 MB" icono="documento" onPress={() => void abrir("archivo")} linea={false} />}
           </View>
-          <Boton bloque variante="texto" onPress={cerrar}>
-            Cancelar
-          </Boton>
         </>
       )}
     </Hoja>

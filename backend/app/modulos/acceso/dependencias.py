@@ -17,6 +17,7 @@ requiere_rol(*roles)              -> dependencia que devuelve el Usuario o 403 (
 solo_admin                        -> cualquier rol del panel que no sea de solo lectura (fiscalizador: SOLO_LECTURA)
 lectura_panel                     -> cualquier rol del panel
 solo_rifador                      -> rol rifador
+idioma_pedido                     -> "es" | "en" | "pt": el guardado, luego Accept-Language, luego español
 
 `solo_admin` y `lectura_panel` se conservan para los módulos de la primera ronda; se reemplazan por
 `requiere_permiso(...)` ruta por ruta.
@@ -25,9 +26,10 @@ solo_rifador                      -> rol rifador
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request, Response
 from sqlalchemy.orm import Session
 
+from app.core import idiomas
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, NoAutenticado, SinPermiso
 from app.modulos.acceso import permisos, servicio
@@ -55,13 +57,22 @@ class ContextoSesion:
 
 
 def contexto_sesion(
-    authorization: str | None = Header(default=None), db: Session = Depends(obtener_db)
+    request: Request, authorization: str | None = Header(default=None), db: Session = Depends(obtener_db)
 ) -> ContextoSesion:
     token = _token(authorization)
     if not token:
         return ContextoSesion(None, None)
     usuario, motivo = servicio.sesion_por_token(db, token)
+    if usuario is not None:
+        idiomas.preferir(request, usuario.idioma)  # también para el error que pueda venir después
     return ContextoSesion(usuario, motivo)
+
+
+def idioma_pedido(request: Request, response: Response, _: ContextoSesion = Depends(contexto_sesion)) -> str:
+    """El idioma de la respuesta. Sirve con o sin sesión."""
+    idioma = idiomas.de_peticion(request)
+    response.headers.update(idiomas.cabeceras(idioma))
+    return idioma
 
 
 def usuario_opcional(ctx: ContextoSesion = Depends(contexto_sesion)) -> Usuario | None:
@@ -97,12 +108,16 @@ def usuario_actual(ctx: ContextoSesion = Depends(contexto_sesion)) -> Usuario:
     return ctx.usuario
 
 
-def usuario_para_apelar(authorization: str | None = Header(default=None), db: Session = Depends(obtener_db)) -> Usuario:
+def usuario_para_apelar(
+    request: Request, authorization: str | None = Header(default=None), db: Session = Depends(obtener_db)
+) -> Usuario:
     """Única excepción a «la sesión de una cuenta expulsada no sirve»: ver la sanción propia y apelarla (A15)."""
     token = _token(authorization)
     if not token:
         raise NoAutenticado()
     usuario, motivo = servicio.sesion_por_token(db, token, permitir_expulsada=True)
+    if usuario is not None:
+        idiomas.preferir(request, usuario.idioma)
     return usuario_actual(ContextoSesion(usuario, motivo))
 
 

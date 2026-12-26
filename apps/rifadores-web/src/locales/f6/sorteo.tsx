@@ -1,26 +1,18 @@
 'use client';
 
 /**
- * R15 · Sorteo y resultado (rweb/f6.md, plantilla Estado 7 + 5). Mesas: R15-1440 (resultado y
- * ganador) y `?estado=cerradas` (ventas cerradas, esperando el sorteo). Sin parámetro se muestra
- * el resultado si el repositorio ya lo tiene. El ganador sale de `boletoGanador({ numero, serie }, tamano)`.
- * Con la API, las horas (cierre de ventas, publicación), el nombre completo y la ciudad del ganador, el estado
- * de su identidad y la línea del ganador salen de `ResultadoSorteo`; las horas y la cédula de la escena
- * (`datos-locales.ts`) solo se usan con la fuente de ejemplo.
- * Coljuegos 2025: la hora del cierre se lee (`resultado.ventasCerradas` o `rifa.cierreVentas`, A-01); el mapa al
- * cierre dice Vendido, No vendido y Ganador (A-10); si el ganador no se vendió, «Próximo a reprogramar» (A-20); y el
- * plazo para reclamar y el de entrega salen de `reglas.plazoReclamoPremio` y `reglas.plazoEntregaDias` (A-02).
- * Transparencia (diseno/sorteo, TR2): si la rifa es con número aleatorio (`rifa.tipoSorteo === 'aleatorio'`), la pantalla
- * es el día del sorteo (`dia-sorteo.tsx`) según `obtenerDiaSorteo`; `?estado=en-vivo`, `?estado=ganador` y
- * `?estado=sin-vender` muestran los datos de ejemplo de cada mesa. Con lotería, R15 sigue igual.
+ * R15 · Sorteo con lotería: el conteo hasta el sorteo, la confirmación del resultado, quién ganó y su verificación.
+ * Tableros: SorteoCerradas, Esperando, Resultado, Verificando, Verificado, Rechazada, SinVender y sus diálogos.
+ * Si la rifa sortea con número al azar, la pantalla es el día del sorteo (`dia-sorteo.tsx`).
+ *
+ * `?estado=` para revisar: cerradas, esperando, resultado, verificando, verificado, rechazada, sin-vender, sin-red, cargando, error.
+ * Las horas y la cédula de la escena (`datos-locales.ts`) solo salen con los datos de ejemplo.
  */
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useEffect, useState, type CSSProperties } from 'react';
 import {
   boletoGanador,
-  cifrasGanadoras,
   explicarGanador,
-  formatearBoleto,
   formatearCantidad,
   formatearFecha,
   formatearHora,
@@ -36,21 +28,43 @@ import {
   type ReglasRifa,
   type ResultadoSorteo,
   type Rifa,
+  type SelloBoletos,
   type TamanoRifa,
 } from '@clover/datos-rifadores';
 import { DIA_SORTEO_EN_VIVO, DIA_SORTEO_GANADOR, DIA_SORTEO_SIN_VENDER } from '@clover/datos-rifadores/ejemplo';
+import { Bloque, Boton, CuadriculaNumeros, Icono, LeyendaNumeros, Selector } from '@clover/ui-web';
+import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { AvisoFlotante, AvisoSinRed, Dialogo, EstadoCentrado, horaAhora, useUltimos } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
-import { ComoSeElige, EtiquetaContorno, FranjaLegal, migasRifa, Paso, razonCierre, rutaConversacion, textoPlazoReclamo, TituloConEtiqueta, useRifaId } from './comunes';
-import { REPORTE_SORTEO, RESULTADO_ESCENA } from './datos-locales';
+import { nombreParcial, razonCierre, rutaConversacion, textoPlazoReclamo, useRifaId } from './comunes';
+import { HORA_ESCENA, RESULTADO_ESCENA } from './datos-locales';
 import { DiaDelSorteo } from './dia-sorteo';
-import { bloqueDe, CLASE_ESTADO, estadoNorma, rangoBloque, rangoEnTexto, TAMANO_TRAMO, tramoDe } from './mapa';
-
-/** A-20: etiqueta del resultado cuando el número ganador no se vendió. */
-const PROXIMO_A_REPROGRAMAR = 'Próximo a reprogramar';
+import { bloqueDe, estadoNorma, rangoBloque, rangoEnTexto, TAMANO_TRAMO, tramoDe, type EstadoNorma } from './mapa';
+import { bajarPdf } from './pdf';
+import {
+  ahoraEnColombia,
+  Acciones,
+  CargandoRifa,
+  CifrasPremio,
+  Datos,
+  diaDe,
+  DialogoComo,
+  ErrorRifa,
+  fechaYHora,
+  Fila,
+  Filas,
+  Ganador,
+  LineaPasos,
+  MarcoRifa,
+  partirPremio,
+  plural,
+  textoCuentan,
+  textoFalta,
+  useAhora,
+  type PasoLinea,
+} from './piezas-sorteo';
+import { NumeroSuelto, ProponerFecha, SolicitudEnviada, type Propuesta } from './proponer-fecha';
 
 interface DatosSorteo {
   rifa: Rifa;
@@ -59,487 +73,647 @@ interface DatosSorteo {
   tamano: TamanoRifa;
   bloques: BloqueNumeros[];
   conversaciones: Conversacion[];
+  sello: SelloBoletos | null;
 }
 
-/** TR2: variantes por URL para revisar contra las mesas (datos de ejemplo de cada estado). */
-const DIA_POR_VARIANTE: Record<string, DiaSorteo> = { 'en-vivo': DIA_SORTEO_EN_VIVO, ganador: DIA_SORTEO_GANADOR, 'sin-vender': DIA_SORTEO_SIN_VENDER };
+type CargaSorteo = { hora: string } & (({ tipo: 'loteria' } & DatosSorteo) | { tipo: 'aleatorio'; rifa: Rifa; dia: DiaSorteo | null; reglas: ReglasRifa | null; conversaciones: Conversacion[] });
 
-type CargaSorteo = ({ tipo: 'loteria' } & DatosSorteo) | { tipo: 'aleatorio'; rifa: Rifa; dia: DiaSorteo | null };
+/** Datos de ejemplo de cada estado del día del sorteo, para revisar por URL. */
+const DIA_POR_VARIANTE: Record<string, DiaSorteo> = { 'en-vivo': DIA_SORTEO_EN_VIVO, 'en-vivo-sin-red': DIA_SORTEO_EN_VIVO, ganador: DIA_SORTEO_GANADOR, 'sin-vender': DIA_SORTEO_SIN_VENDER, 'sin-vender-error': { ...DIA_SORTEO_SIN_VENDER, reprogramacion: undefined } as DiaSorteo };
+
+type Fase = 'abiertas' | 'cerradas' | 'esperando' | 'resultado' | 'verificando' | 'verificado' | 'rechazada' | 'sin-vender';
+const FASES: readonly string[] = ['abiertas', 'cerradas', 'esperando', 'resultado', 'verificando', 'verificado', 'rechazada', 'sin-vender'];
 
 export function SorteoResultado() {
   const id = useRifaId();
   const variante = useVariante();
-  const datos = useDatos<CargaSorteo>(async (r) => {
-    // Lo de la lotería se pide a la vez que la rifa; si la rifa es con número aleatorio, no se usa.
-    const resto = Promise.all([r.obtenerResultado(id), r.obtenerReglas(), r.obtenerBloques(id), r.listarConversaciones()]);
+  const carga = useDatos<CargaSorteo>(async (r) => {
+    // Lo de la lotería se pide a la vez que la rifa; si la rifa sortea con número al azar, no se usa.
+    const conversaciones = r.listarConversaciones();
+    const resto = Promise.all([r.obtenerResultado(id), r.obtenerReglas(), r.obtenerBloques(id), conversaciones, r.obtenerSello(id).catch(() => null)]);
     resto.catch(() => undefined);
     const rifa = await r.obtenerRifa(id);
-    if (rifa.tipoSorteo === 'aleatorio') return { tipo: 'aleatorio', rifa, dia: await r.obtenerDiaSorteo(id) };
-    const [resultado, reglas, bloques, conversaciones] = await resto;
-    return { tipo: 'loteria', rifa, resultado, reglas, tamano: tamanoDe(rifa.boletos, reglas.tamanos), bloques, conversaciones };
+    if (rifa.tipoSorteo === 'aleatorio') {
+      const [dia, reglas, c] = await Promise.all([r.obtenerDiaSorteo(id), r.obtenerReglas().catch(() => null), conversaciones.catch(() => [])]);
+      return { tipo: 'aleatorio', rifa, dia, reglas, conversaciones: c, hora: horaAhora() };
+    }
+    const [resultado, reglas, bloques, c, sello] = await resto;
+    return { tipo: 'loteria', rifa, resultado, reglas, tamano: tamanoDe(rifa.boletos, reglas.tamanos), bloques, conversaciones: c, sello, hora: horaAhora() };
   }, [id]);
+  const { datos, viejo } = useUltimos(carga);
 
-  if (variante === 'error' || datos.estado === 'error') {
+  if (variante === 'error' || (carga.estado === 'error' && !datos)) {
+    return <ErrorRifa id={id} tituloCelular="Sorteo" titulo="No pudimos cargar el sorteo" alReintentar={carga.recargar} />;
+  }
+  if (variante === 'cargando' || !datos) return <CargandoRifa id={id} titulo="Sorteo" etiqueta="Cargando el sorteo" />;
+
+  const sinRed = viejo || variante.endsWith('sin-red');
+  if (datos.tipo === 'aleatorio') {
     return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo="Sorteo y resultado">
-        <ErrorCarga titulo="No pudimos cargar el resultado. Revisa tu conexión." texto="" reintentar={datos.recargar} />
-      </MarcoEscritorio>
+      <DiaDelSorteo
+        key={variante}
+        rifa={datos.rifa}
+        dia={DIA_POR_VARIANTE[variante] ?? datos.dia}
+        reglas={datos.reglas}
+        canal={rutaDelCanal(datos.conversaciones, id)}
+        sinRed={sinRed ? datos.hora : null}
+        recargar={carga.recargar}
+        fijo={variante in DIA_POR_VARIANTE}
+      />
     );
   }
-  if (variante === 'cargando' || datos.estado === 'cargando') {
-    return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo="Sorteo y resultado">
-        <Cargando texto="Cargando el sorteo…" />
-      </MarcoEscritorio>
-    );
+  return <ConLoteria key={variante} d={datos} variante={variante} sinRed={sinRed ? datos.hora : null} recargar={carga.recargar} />;
+}
+
+function rutaDelCanal(conversaciones: readonly Conversacion[], id: string): string {
+  return rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === id);
+}
+
+/** En qué va el sorteo, según lo que ya se sabe del resultado. */
+function faseDe({ rifa, resultado }: DatosSorteo, ahora: number): Fase {
+  if (resultado) {
+    if (!resultado.vendido) return 'sin-vender';
+    const ge = resultado.ganadorEntrega;
+    if (!ge) return resultado.ganador?.verificado ? 'verificado' : 'resultado';
+    if (ge.verificacionIdentidad === 'verificada') return 'verificado';
+    if (ge.verificacionIdentidad === 'rechazada') return 'rechazada';
+    const mirando = resultado.lineaGanador?.some((p) => p.paso === 'verificando_identidad' && p.estado !== 'pendiente');
+    return mirando ? 'verificando' : 'resultado';
   }
-  if (datos.datos.tipo === 'aleatorio') {
-    const { rifa, dia } = datos.datos;
-    return <DiaDelSorteo key={variante} rifa={rifa} dia={DIA_POR_VARIANTE[variante] ?? dia} />;
-  }
-  const d = datos.datos;
-  const cerradas = variante === 'cerradas' || !d.resultado;
-  const etiqueta = cerradas ? 'Ventas cerradas' : d.resultado?.vendido === false ? PROXIMO_A_REPROGRAMAR : 'Sorteada';
-  return (
-    <MarcoEscritorio
-      activo="rifas"
-      migas={migasRifa(d.rifa)}
-      titulo={<TituloConEtiqueta titulo="Sorteo y resultado" etiqueta={<EtiquetaContorno>{etiqueta}</EtiquetaContorno>} />}
-      sinContenido
-    >
-      <FranjaLegal rifa={d.rifa} />
-      <main className="w6-contenido r6-contenido">{cerradas ? <VentasCerradas d={d} /> : <Resultado d={d} resultado={d.resultado as ResultadoSorteo} />}</main>
-    </MarcoEscritorio>
-  );
+  if (!['Ventas cerradas', 'Sorteada', 'Ganador no vendido'].includes(rifa.estado)) return 'abiertas';
+  return ahora >= Date.parse(`${rifa.fechaSorteo}T${rifa.horaSorteo}:00-05:00`) ? 'esperando' : 'cerradas';
 }
 
-/** Cuenta regresiva `HH:MM:SS` que corre. */
-function Reloj({ inicial }: { inicial: number }) {
-  const [s, setS] = useState(inicial);
-  useEffect(() => {
-    const t = setInterval(() => setS((v) => Math.max(0, v - 1)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    <p className="w6-cuenta" style={{ margin: '4px 0' }} role="timer" aria-live="off">
-      {p(Math.floor(s / 3600))}:{p(Math.floor((s % 3600) / 60))}:{p(s % 60)}
-    </p>
-  );
-}
+type Hoja = 'reporte' | 'como' | 'evidencia' | 'numeros' | null;
 
-function minutos(h: string): number {
-  const [a, b] = h.split(':').map(Number) as [number, number];
-  return a * 60 + b;
-}
-
-/** `15/01/2027 · 23:40` de un instante ISO. */
-function fechaYHora(instante: string): string {
-  return `${formatearFecha(instante)} · ${formatearHora(instante)}`;
-}
-
-// ---------------------------------------------------------------- (a) ventas cerradas
-
-function VentasCerradas({ d }: { d: DatosSorteo }) {
-  const { rifa, resultado, reglas, tamano } = d;
-  // Horas del reporte y su código: marcadores de la escena, solo con la fuente de ejemplo.
+function ConLoteria({ d, variante, sinRed, recargar }: { d: DatosSorteo; variante: string; sinRed: string | null; recargar: () => void }) {
+  const { rifa, resultado, tamano, reglas, conversaciones } = d;
   const escena = useRepositorio().origen === 'ejemplo';
+  const ahora = useAhora(escena ? `${rifa.fechaSorteo}T${HORA_ESCENA}:00-05:00` : undefined);
+  const fase: Fase = variante === 'sin-red' ? 'cerradas' : FASES.includes(variante) ? (variante as Fase) : faseDe(d, ahora);
+  const [hoja, setHoja] = useState<Hoja>(null);
+  const [aviso, setAviso] = useState('');
+  const [proponiendo, setProponiendo] = useState(false);
+  const [enviada, setEnviada] = useState<(Propuesta & { cuando: string }) | null>(null);
+  const cerrar = useCallback(() => setHoja(null), []);
+  const canal = rutaDelCanal(conversaciones, rifa.id);
   const vendidos = resultado?.vendidosAlCierre ?? rifa.vendidos;
-  const noVendidos = rifa.boletos - vendidos;
-  const porcentaje = Math.round((vendidos * 100) / rifa.boletos);
-  // A-01: el instante real del cierre si el resultado lo trae; si no, el que da la rifa. La app no lo calcula.
-  const cerradasEn = resultado?.ventasCerradas || rifa.cierreVentas || resultado?.cierreVentas || undefined;
-  const fechaCierre = cerradasEn ? fechaYHora(cerradasEn) : undefined;
-  const razon = razonCierre(reglas);
-  const publicado = resultado?.resultadoPublicado;
-  const lot = loteria(rifa.loteria).nombre;
-  return (
-    <div className="w-reticula">
-      <section className="w6-tarjeta w-c7" aria-label="Reporte previo al sorteo">
-        <h2 className="w6-h3">Reporte previo al sorteo</h2>
-        <p style={{ margin: '8px 0 24px' }}>
-          Es la lista de los <span className="w6-dato">{formatearCantidad(vendidos)}</span> boletos vendidos. Se envía antes del sorteo para que nadie pueda cambiarla después.
-        </p>
-        <ol className="cl-pasos w6-tiempo">
-          <Paso estado="hecho" n={1} titulo="Ventas cerradas" fecha={fechaCierre} />
-          <Paso estado="hecho" n={2} titulo="Lista enviada a Clover" fecha={escena && cerradasEn ? `${formatearFecha(cerradasEn)} · ${REPORTE_SORTEO.enviadaAClover}` : undefined} />
-          <Paso estado="hecho" n={3} titulo="Lista enviada al operador" fecha={escena && cerradasEn ? `${formatearFecha(cerradasEn)} · ${REPORTE_SORTEO.enviadaAlOperador}` : undefined} />
-          <Paso estado={publicado ? 'hecho' : 'pendiente'} n={4} titulo={`Sorteo de la ${lot}`} fecha={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`} />
-          <Paso estado={publicado ? 'hecho' : 'pendiente'} n={5} titulo="Resultado publicado en Clover" fecha={publicado ? fechaYHora(publicado) : undefined} />
-        </ol>
-        {escena ? (
-          <div className="w6-datos__fila" style={{ marginTop: 16, borderTop: '1px solid var(--cl-linea)' }}>
-            <span>Código del reporte</span>
-            <span>{REPORTE_SORTEO.codigo}</span>
-          </div>
-        ) : null}
-        <button className="cl-btn cl-btn--secundario" type="button" style={{ marginTop: 8 }}>
-          <Icono nombre="documento" tamano={20} />
-          Ver el reporte (PDF)
-        </button>
-        <p className="w6-pie" style={{ marginTop: 16 }}>
-          Tu copia muestra el número y el alias de cada boleto. Clover y el operador reciben además el nombre y el documento de cada comprador.
-        </p>
-      </section>
+  const conResultado = resultado && !['abiertas', 'cerradas', 'esperando'].includes(fase) ? resultado : null;
+  const ctx: Contexto = { d, escena, ahora, fase, vendidos, canal, abrir: setHoja };
 
-      <div className="w-c5 w-pila-4">
-        <section className="w6-tarjeta w-pila-2" aria-label="Cierre de ventas">
-          <p className="w6-pie">
-            {cerradasEn ? (
-              <>
-                Ventas cerradas el <span className="w6-mono">{formatearFecha(cerradasEn)}</span> a las <span className="w6-mono">{formatearHora(cerradasEn)}</span>
-                {razon ? `, ${razon}` : ''}
-              </>
-            ) : (
-              <>Ventas cerradas{razon ? `, ${razon}` : ''}</>
-            )}
-          </p>
-          <div className="w6-fila w6-fila--base" style={{ gap: 12 }}>
-            <span className="w6-ventas__grande">{formatearCantidad(vendidos)}</span>
-            <span>
-              de <span className="w6-dato">{formatearCantidad(rifa.boletos)}</span> boletos vendidos
-            </span>
-          </div>
-          <div className="w6-barra" role="img" aria-label={`${porcentaje} % vendido: ${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} boletos`}>
-            <div className="cl-progreso__barra">
-              <span style={{ '--valor': `${porcentaje}%` } as CSSProperties} />
-            </div>
-            <span>{porcentaje} %</span>
-          </div>
-          <div className="w6-datos w6-datos--compacta">
-            <div className="w6-datos__fila">
-              <span>Recaudo</span>
-              <span>{formatearPesos(vendidos * rifa.precio)}</span>
-            </div>
-            <div className="w6-datos__fila">
-              <span>No vendidos</span>
-              <span>{formatearCantidad(noVendidos)} boletos</span>
-            </div>
-          </div>
-          <p className="w6-pie">
-            Los <span className="w6-mono">{formatearCantidad(noVendidos)}</span> boletos no vendidos no participan en el sorteo.
-          </p>
-        </section>
-        <section className="w6-tarjeta" aria-label="Cuenta regresiva al sorteo">
-          <p className="w6-pie">El sorteo empieza en</p>
-          <Reloj inicial={(minutos(rifa.horaSorteo) - minutos(REPORTE_SORTEO.enviadaAlOperador)) * 60} />
-          <p className="w6-pie">
-            Hoy, <span className="w6-mono">{formatearFecha(rifa.fechaSorteo)}</span>, a las <span className="w6-mono">{rifa.horaSorteo}</span> · {lot}
-          </p>
-        </section>
-        <ComoSeElige rifa={rifa} tamano={tamano} compacto />
-        <div className="w-pila-2">
-          <p className="w6-pie" id="r6-ayuda-coordinar">
-            Podrás coordinar la entrega cuando Clover verifique al ganador.
-          </p>
-          <button className="cl-btn cl-btn--bloque r6-deshabilitado" type="button" disabled aria-describedby="r6-ayuda-coordinar">
-            Coordinar la entrega
-          </button>
-        </div>
+  const premio = conResultado ? { numero: conResultado.numeroPremioMayor, serie: conResultado.seriePremioMayor } : undefined;
+  return (
+    <MarcoRifa
+      rifa={rifa}
+      activa="sorteo"
+      canal={canal}
+      {...(fase === 'abiertas' ? {} : { vendidos, etapa: rifa.estado === 'Liquidada' ? 'terminada' : 'cerrada' })}
+      capas={
+        <>
+          <DialogoComo abierto={hoja === 'como'} alCerrar={cerrar} rifa={rifa} tamano={tamano} resultado={premio} />
+          <DialogoReporte abierto={hoja === 'reporte'} alCerrar={cerrar} ctx={ctx} avisar={setAviso} />
+          {conResultado ? <DialogoEvidencia abierto={hoja === 'evidencia'} alCerrar={cerrar} ctx={ctx} resultado={conResultado} avisar={setAviso} /> : null}
+          {fase !== 'abiertas' ? <DialogoNumeros abierto={hoja === 'numeros'} alCerrar={cerrar} d={d} ganador={conResultado} /> : null}
+          {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}
+        </>
+      }
+    >
+      {sinRed ? <AvisoSinRed hora={sinRed} texto="Es lo último que cargamos, a las" alReintentar={recargar} /> : null}
+      {fase === 'abiertas' ? (
+        <VentasAbiertas ctx={ctx} />
+      ) : !conResultado ? (
+        <AntesDelResultado ctx={ctx} />
+      ) : enviada ? (
+        <SolicitudEnviada
+          propuesta={enviada}
+          motivo="Boleto sin vender"
+          siguen={vendidos}
+          enviada={enviada.cuando}
+          canal={canal}
+          alVerComo={() => setHoja('como')}
+        />
+      ) : proponiendo ? (
+        <ProponerLoteria ctx={ctx} resultado={conResultado} reglas={reglas} alVolver={() => setProponiendo(false)} alEnviar={setEnviada} />
+      ) : (
+        <ConResultado ctx={ctx} resultado={conResultado} alProponer={() => setProponiendo(true)} />
+      )}
+    </MarcoRifa>
+  );
+}
+
+interface Contexto {
+  d: DatosSorteo;
+  escena: boolean;
+  ahora: number;
+  fase: Fase;
+  vendidos: number;
+  canal: string;
+  abrir: (h: Hoja) => void;
+}
+
+/** El instante en que cerraron las ventas: el del resultado o el de la rifa. La app no lo calcula. */
+function cierreDe({ rifa, resultado }: DatosSorteo): string | undefined {
+  return resultado?.ventasCerradas || rifa.cierreVentas || resultado?.cierreVentas || undefined;
+}
+
+// ---------------------------------------------------------------- todavía se vende
+
+function VentasAbiertas({ ctx }: { ctx: Contexto }) {
+  const { rifa, reglas } = ctx.d;
+  const cierre = rifa.cierreVentas;
+  const razon = razonCierre(reglas);
+  return (
+    <EstadoCentrado
+      icono="reloj"
+      nivel={2}
+      titulo="Las ventas siguen abiertas"
+      texto={`${cierre ? `Cierran el ${formatearFecha(cierre)} a las ${formatearHora(cierre)}${razon ? `, ${razon}` : ''}. ` : ''}El sorteo es el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo} con la ${loteria(rifa.loteria).nombre}. Ese día lo sigues aquí.`}
+      acciones={
+        <>
+          <Boton href={`/rifas/${encodeURIComponent(rifa.id)}`} comoEnlace={Link}>
+            Ver la rifa
+          </Boton>
+          <Boton variante="secundario" onClick={() => ctx.abrir('como')}>
+            Cómo se elige al ganador
+          </Boton>
+        </>
+      }
+    />
+  );
+}
+
+// ---------------------------------------------------------------- antes del resultado
+
+function AntesDelResultado({ ctx }: { ctx: Contexto }) {
+  const { d, ahora, fase, vendidos, canal, abrir } = ctx;
+  const { rifa } = d;
+  const lot = loteria(rifa.loteria).nombre;
+  const sinVender = rifa.boletos - vendidos;
+  const falta = textoFalta(Math.floor((Date.parse(`${rifa.fechaSorteo}T${rifa.horaSorteo}:00-05:00`) - ahora) / 1000));
+  const hoy = diaDe(ahora) === rifa.fechaSorteo;
+  return (
+    <div className="rw-dos rw-dos--400">
+      <div className="rw-dos__principal">
+        {fase === 'esperando' ? (
+          <>
+            <Bloque tono="menta" role="status">
+              <h2 className="rw-bloque-t">Estamos confirmando el resultado</h2>
+              <p className="rw-bloque-p">La lotería ya jugó. Lo revisamos en dos fuentes de la lotería antes de publicarlo.</p>
+            </Bloque>
+            <Filas className="rw-aire-12">
+              <Fila icono="documento" titulo={`Sitio web de la ${lot}`} detalle="Consultando…" />
+              <Fila icono="reproducir" titulo={`Transmisión de la ${lot}`} detalle="Consultando…" />
+            </Filas>
+          </>
+        ) : (
+          <>
+            <Bloque tono="pino" aria-label="Cuánto falta para el sorteo">
+              <div className="rw-monto" role="timer" aria-live="off">
+                <span>{falta ? 'El sorteo empieza en' : 'El sorteo'}</span>
+                <b>{falta || 'Empieza ya'}</b>
+                <span className="rw-monto__pie">
+                  {hoy ? 'Hoy, ' : ''}
+                  {formatearFecha(rifa.fechaSorteo)} · {rifa.horaSorteo} · {lot}
+                </span>
+              </div>
+              <dl className="rw-pares">
+                <div>
+                  <dt>Vendidos</dt>
+                  <dd>
+                    {formatearCantidad(vendidos)} de {formatearCantidad(rifa.boletos)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Recaudo</dt>
+                  <dd>{formatearPesos(vendidos * rifa.precio)}</dd>
+                </div>
+              </dl>
+            </Bloque>
+            <p className="rw-nota rw-aire-12">
+              {sinVender > 0
+                ? sinVender === 1
+                  ? 'El boleto sin vender no participa en el sorteo.'
+                  : `Los ${formatearCantidad(sinVender)} boletos sin vender no participan en el sorteo.`
+                : 'Se vendieron todos: todos los boletos participan en el sorteo.'}
+            </p>
+          </>
+        )}
+      </div>
+      <div className="rw-dos__lateral">
+        <Reporte ctx={ctx} />
+        <Filas className="rw-aire-24">
+          <Fila icono="info" titulo="Cómo se elige al ganador" alPresionar={() => abrir('como')} />
+          <Fila icono="boleto" titulo="Los números al cierre" detalle={`${formatearCantidad(vendidos)} vendidos, ${formatearCantidad(sinVender)} sin vender`} alPresionar={() => abrir('numeros')} />
+          <Fila icono="canal" titulo="Escribir en el canal" detalle="Les llega a todos tus compradores" href={canal} />
+        </Filas>
       </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- (b) y (c) resultado y ganador
+/** «R-00142-0114»: el código de la lista en la escena. El servidor todavía no lo da. */
+function codigoReporte(ctx: Contexto): string | null {
+  const cierre = cierreDe(ctx.d);
+  return ctx.escena && cierre ? `R-${ctx.d.rifa.id.replace(/\D/g, '')}-${cierre.slice(5, 7)}${cierre.slice(8, 10)}` : null;
+}
 
-/** Número del premio mayor con las cifras que no cuentan en gris y las que cuentan subrayadas. */
-function CifrasPremio({ valor, cuentan, etiqueta }: { valor: string; cuentan: number; etiqueta: string }) {
-  const corte = Math.max(0, valor.length - cuentan);
+function Reporte({ ctx }: { ctx: Contexto }) {
+  const { d, vendidos, escena, abrir } = ctx;
+  const { rifa, sello } = d;
+  const cierre = cierreDe(d);
+  const sinVender = rifa.boletos - vendidos;
+  const sellada = escena || (sello !== null && sello.vendidos > 0 && sello.sellados >= sello.vendidos);
+  const codigo = codigoReporte(ctx);
+  const pasos: PasoLinea[] = [
+    { titulo: 'Se cerraron las ventas', detalle: cierre ? fechaYHora(cierre) : razonCierre(d.reglas), estado: 'hecho' },
+    { titulo: 'Se guardó la lista de boletos', detalle: `${formatearCantidad(vendidos)} vendidos, ${formatearCantidad(sinVender)} sin vender`, estado: 'hecho' },
+    sellada
+      ? { titulo: 'Se selló la lista', detalle: 'Nadie la puede cambiar', estado: 'hecho' }
+      : { titulo: 'Estamos sellando la lista', detalle: sello ? `${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)} boletos` : 'Para que nadie la pueda cambiar', estado: 'actual' },
+    { titulo: 'Lista publicada', detalle: codigo ? `Código ${codigo}` : undefined, estado: sellada ? 'hecho' : 'pendiente' },
+  ];
   return (
-    <p className="w6-premio" role="img" aria-label={`${etiqueta} ${valor}. Cuentan: ${valor.slice(corte).split('').join(', ')}.`}>
-      {corte > 0 ? <span className="gris">{valor.slice(0, corte)}</span> : null}
-      <u>{valor.slice(corte)}</u>
-    </p>
+    <section aria-label="Reporte antes del sorteo">
+      <h2 className="rw-h2">Reporte antes del sorteo</h2>
+      <LineaPasos pasos={pasos} etiqueta="Reporte antes del sorteo" />
+      <Filas className="rw-aire-12">
+        <Fila icono="documento" titulo="Ver el reporte" detalle={`PDF · ${plural(vendidos, 'boleto', 'boletos')}`} alPresionar={() => abrir('reporte')} />
+      </Filas>
+    </section>
   );
 }
 
-function Resultado({ d, resultado }: { d: DatosSorteo; resultado: ResultadoSorteo }) {
-  // Horas de la escena y cédula del ganador: solo con los datos de ejemplo. La API no las trae (BRECHAS-api.md).
-  const escena = useRepositorio().origen === 'ejemplo';
-  const conHora = (f: string, h: string) => (escena ? `${f} · ${h}` : f);
-  const { rifa, tamano, conversaciones, reglas } = d;
+function DialogoReporte({ abierto, alCerrar, ctx, avisar }: { abierto: boolean; alCerrar: () => void; ctx: Contexto; avisar: (t: string) => void }) {
+  const { rifa } = ctx.d;
+  const cierre = cierreDe(ctx.d);
+  const codigo = codigoReporte(ctx);
+  const filas = [
+    ...(codigo ? [{ concepto: 'Código', valor: codigo }] : []),
+    { concepto: 'Boletos vendidos', valor: formatearCantidad(ctx.vendidos) },
+    { concepto: 'Sin vender', valor: formatearCantidad(rifa.boletos - ctx.vendidos) },
+    ...(cierre ? [{ concepto: 'Cierre', valor: fechaYHora(cierre) }] : []),
+  ];
+  const quien = `Tú ves el alias y el boleto. Clover ${rifa.autorizacion ? 'y el operador reciben' : 'recibe'} además el nombre y el documento de cada comprador.`;
+  const repo = useRepositorio();
+  const bajar = async () => {
+    alCerrar();
+    const r = await descargar(repo, { clave: 'reporte_previo', rifaId: rifa.id }, () => bajarPdf(`reporte-${rifa.id}.pdf`, {
+      titulo: 'Reporte antes del sorteo',
+      renglones: [['Rifa', `${rifa.titulo} · ${rifa.id}`], ['Sorteo', `${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo} · ${loteria(rifa.loteria).nombre}`], ...filas.map((f) => [f.concepto, f.valor] as const), '', quien],
+    }));
+    avisar(r.ok ? 'Reporte descargado.' : r.mensaje);
+  };
+  return (
+    <Dialogo
+      abierto={abierto}
+      alCerrar={alCerrar}
+      titulo="Reporte antes del sorteo"
+      ancho={600}
+      pie={
+        <Boton icono="descargar" onClick={() => void bajar()}>
+          Descargar PDF
+        </Boton>
+      }
+    >
+      <Datos className="rw-filas rw-filas--gris" filas={filas} />
+      <p className="rw-nota rw-aire-12">{quien}</p>
+    </Dialogo>
+  );
+}
+
+// ---------------------------------------------------------------- con resultado
+
+function ConResultado({ ctx, resultado, alProponer }: { ctx: Contexto; resultado: ResultadoSorteo; alProponer: () => void }) {
+  const { d, escena, fase, vendidos, canal, abrir } = ctx;
+  const { rifa, tamano, reglas } = d;
   const premio = { numero: resultado.numeroPremioMayor, ...(resultado.seriePremioMayor ? { serie: resultado.seriePremioMayor } : {}) };
-  const ganador = boletoGanador(premio, tamano);
+  // La variante «sin-vender» muestra el premio mayor de su tablero, no el del ganador de ejemplo.
+  const premioVisto = fase === 'sin-vender' && resultado.vendido && escena ? { ...premio, numero: '5315' } : premio;
+  const partes = partirPremio(premioVisto.numero, premioVisto.serie, tamano);
+  const boleto = numeroBoleto(boletoGanador(premioVisto, tamano), tamano.cifras);
+  const lot = loteria(rifa.loteria).nombre;
+  const g = resultado.ganador;
+  const ge = resultado.ganadorEntrega;
+  const nombre = ge?.nombreCompleto || g?.nombre || '';
+  const parcial = ge?.nombrePublico || nombreParcial(nombre) || g?.alias || '';
+  const ciudad = ge?.ciudad || g?.ciudad || 'Ciudad por confirmar';
+  const avisado = ge ? Boolean(ge.notificado) : true;
+  const explicacion = `${tamano.regla.tipo === 'ultimas-cifras' ? textoCuentan(partes) : explicarGanador(premioVisto, tamano)}${fase !== 'sin-vender' && avisado ? ' Clover ya le avisó al ganador.' : ''}`;
+  const plazo = plazoParaReclamar(rifa, reglas);
+
+  const tarjetaResultado = (conEvidencia: boolean) => (
+    <section aria-label="Resultado" className="rw-aire-28">
+      <h2 className="rw-h2">{partes.serie ? 'Así se formó el número' : 'Resultado'}</h2>
+      <div className="rw-filas rw-filas--suelta">
+        <p className="rw-nota">Premio mayor · {lot}</p>
+        <CifrasPremio numero={premioVisto.numero} partes={partes} />
+        <p className="rw-nota">{explicacion}</p>
+      </div>
+      {conEvidencia ? filasEvidencia : null}
+    </section>
+  );
+  const filasEvidencia = (
+    <Filas className="rw-aire-12">
+      <Fila icono="imagen" titulo="Evidencia del resultado" detalle="Captura y dos fuentes de la lotería" alPresionar={() => abrir('evidencia')} />
+      <Fila icono="info" titulo="Cómo se elige al ganador" alPresionar={() => abrir('como')} />
+      <Fila icono="boleto" titulo="Los números al cierre" detalle={`${formatearCantidad(vendidos)} vendidos, ${formatearCantidad(rifa.boletos - vendidos)} sin vender`} alPresionar={() => abrir('numeros')} />
+    </Filas>
+  );
+
+  if (fase === 'sin-vender') {
+    return (
+      <div className="rw-dos rw-dos--400">
+        <div className="rw-dos__principal">
+          <NumeroSuelto rotulo="Salió el número" numero={boleto} titulo="Nadie tenía ese boleto">
+            No hay ganador en este intento. Tu rifa sigue y {vendidos === 1 ? 'el boleto vendido vuelve' : `los ${formatearCantidad(vendidos)} boletos vendidos vuelven`} a participar.
+          </NumeroSuelto>
+          <Filas className="rw-aire-20">
+            <Fila icono="canal" titulo="Cuéntales a tus compradores" href={canal} />
+          </Filas>
+          {escena ? (
+            <Acciones>
+              <Boton variante="compra" onClick={alProponer}>
+                Proponer una fecha
+              </Boton>
+            </Acciones>
+          ) : (
+            // El siguiente sorteo lo programa el servidor: aquí no hay nada que pedir.
+            <p className="rw-nota rw-aire-12">
+              {resultado.siguienteSorteo
+                ? `Se sortea de nuevo el ${formatearFecha(resultado.siguienteSorteo)} con la ${loteria(rifa.loteria).nombre}, entre los boletos vendidos. No tienes que hacer nada.`
+                : 'Clover está definiendo qué sigue. Te avisamos apenas haya una fecha.'}
+            </p>
+          )}
+        </div>
+        <div className="rw-dos__lateral">
+          {tarjetaResultado(true)}
+        </div>
+      </div>
+    );
+  }
+
+  if (fase === 'rechazada') {
+    return (
+      <div className="rw-angosta">
+        <NumeroSuelto rotulo="Boleto ganador" numero={boleto} titulo="Todavía no pudimos verificar al ganador">
+          El documento no coincide con la compra. Clover habla con esa persona. No le entregues el premio hasta que te avisemos.
+        </NumeroSuelto>
+        <div className="rw-aire-20">
+          <LineaPasos etiqueta="Verificación del ganador" pasos={pasosVerificacion(ctx, resultado)} />
+        </div>
+        {filasEvidencia}
+        <Acciones>
+          <Boton variante="secundario" href={canal} comoEnlace={Link}>
+            Escribir en el canal
+          </Boton>
+        </Acciones>
+      </div>
+    );
+  }
+
+  const verificado = fase === 'verificado';
+  const boletosCompra = escena && !ge ? ' · 6 boletos' : '';
+  const detalle: ReactNode = verificado
+    ? `${ciudad}${escena && !ge ? ` · C.C. terminada en ${RESULTADO_ESCENA.cedulaTermina}${boletosCompra}` : ''}`
+    : fase === 'resultado'
+      ? 'Verás su nombre completo cuando Clover verifique su identidad'
+      : 'Podrás coordinar la entrega cuando Clover verifique su identidad';
+  const dias = reglas.plazoEntregaDias;
+  return (
+    <div className="rw-dos rw-dos--400">
+      <div className="rw-dos__principal">
+        <Bloque tono={verificado ? 'trebol' : 'menta'} aria-label="Boleto ganador">
+          <Ganador rotulo={verificado ? 'Ganó el boleto' : 'Boleto ganador'} numero={boleto} nombre={verificado ? nombre : parcial ? `Lo tiene ${parcial}` : 'Ya tiene dueño'} detalle={detalle} />
+        </Bloque>
+        {verificado ? (
+          <>
+            <p className="rw-listo">
+              <Icono nombre="check" tamano={20} />
+              Identidad verificada. Ya puedes coordinar la entrega.
+            </p>
+            {dias !== undefined ? (
+              <p className="rw-nota rw-aire-8">
+                Entrega el premio antes del {formatearFecha(sumarDias(rifa.fechaSorteo, dias))}, {plural(dias, 'día', 'días')} después del sorteo.
+              </p>
+            ) : null}
+            <Acciones>
+              <Boton href={`/rifas/${encodeURIComponent(rifa.id)}/entrega`} comoEnlace={Link}>
+                Coordinar la entrega
+              </Boton>
+            </Acciones>
+          </>
+        ) : plazo ? (
+          <p className="rw-nota rw-aire-12">{plazo}</p>
+        ) : null}
+      </div>
+      <div className="rw-dos__lateral">
+        <section aria-label="Verificación del ganador">
+          <h2 className="rw-h2">Verificación del ganador</h2>
+          <LineaPasos etiqueta="Verificación del ganador" pasos={pasosVerificacion(ctx, resultado)} />
+          {ge && !verificado && ge.verificacionTexto ? (
+            <p className="rw-nota rw-aire-8" role="status">
+              {ge.verificacionTexto}
+            </p>
+          ) : null}
+        </section>
+        {tarjetaResultado(true)}
+      </div>
+    </div>
+  );
+}
+
+/** «Tiene hasta el 15/01/2028 para reclamar el premio.» Con las reglas, nunca escrito a mano. */
+function plazoParaReclamar(rifa: Rifa, reglas: ReglasRifa): string {
+  const p = reglas.plazoReclamoPremio;
+  if (p?.meses !== undefined && p.meses % 12 === 0) {
+    const [a, resto] = [Number(rifa.fechaSorteo.slice(0, 4)), rifa.fechaSorteo.slice(4)];
+    return `Tiene hasta el ${formatearFecha(`${a + p.meses / 12}${resto === '-02-29' ? '-02-28' : resto}`)} para reclamar el premio.`;
+  }
+  if (p?.dias !== undefined) return `Tiene hasta el ${formatearFecha(sumarDias(rifa.fechaSorteo, p.dias))} para reclamar el premio.`;
+  const texto = textoPlazoReclamo(reglas);
+  return texto ? `Tiene ${texto} desde el sorteo para reclamar el premio.` : '';
+}
+
+function pasosVerificacion({ d, escena, fase }: Contexto, r: ResultadoSorteo): PasoLinea[] {
+  const linea = (paso: string) => r.lineaGanador?.find((p) => p.paso === paso);
+  const ge = r.ganadorEntrega;
+  const conDatos = Boolean(ge || r.lineaGanador?.length);
+  const aviso = linea('ganador_notificado')?.fecha ?? ge?.notificado;
+  const avisado = conDatos ? Boolean(aviso) || linea('ganador_notificado')?.estado === 'hecho' : true;
+  const verificado = fase === 'verificado';
+  const fecha = ge?.identidadVerificada || r.ganador?.verificado;
+  const sorteo = formatearFecha(d.rifa.fechaSorteo);
+  const siguiente = formatearFecha(sumarDias(d.rifa.fechaSorteo, 1));
+  const pasos: PasoLinea[] = [
+    {
+      titulo: avisado ? 'Le avisamos' : 'Le vamos a avisar',
+      detalle: aviso ? fechaYHora(aviso) : escena && !conDatos ? `${sorteo} · 23:20` : undefined,
+      estado: avisado ? 'hecho' : 'actual',
+    },
+  ];
+  // Que la persona confirme su boleto solo se sabe en la escena: el servidor no trae ese paso.
+  if (escena && !conDatos) {
+    pasos.push(fase === 'resultado' ? { titulo: 'Confirma que es su boleto', detalle: 'Esperamos su respuesta', estado: 'actual' } : { titulo: 'Confirma que es su boleto', detalle: `${siguiente} · 08:12`, estado: 'hecho' });
+  }
+  if (fase === 'rechazada') {
+    pasos.push({ titulo: 'El documento no coincide', detalle: escena && !conDatos ? `Clover pidió uno nuevo · ${formatearFecha(sumarDias(d.rifa.fechaSorteo, 2))}` : ge?.verificacionTexto || 'Clover pidió uno nuevo', estado: 'observacion' });
+  } else {
+    pasos.push({ titulo: 'Revisamos su documento', detalle: 'Clover compara la cédula y su cara', estado: verificado ? 'hecho' : fase === 'verificando' ? 'actual' : 'pendiente' });
+  }
+  pasos.push({ titulo: 'Listo para la entrega', detalle: verificado && conDatos && fecha ? formatearFecha(fecha) : undefined, estado: verificado ? 'hecho' : 'pendiente' });
+  return pasos;
+}
+
+function DialogoEvidencia({ abierto, alCerrar, ctx, resultado, avisar }: { abierto: boolean; alCerrar: () => void; ctx: Contexto; resultado: ResultadoSorteo; avisar: (t: string) => void }) {
+  const { rifa, tamano } = ctx.d;
   const lot = loteria(rifa.loteria).nombre;
   const fecha = formatearFecha(resultado.fecha);
-  const regla = tamano.regla;
-  const cuentanNumero = regla.tipo === 'ultimas-cifras' ? regla.cifras : regla.cifrasNumero;
-  const g = resultado.ganador;
-  const rutaCanal = rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id);
-  // Datos reales del ganador para coordinar la entrega (API). Sin ellos, la pantalla sigue como en la escena.
-  const ge = resultado.ganadorEntrega;
-  const nombreGanador = ge?.nombreCompleto || g?.nombre || '';
-  const ciudadGanador = ge ? ge.ciudad || g?.ciudad || 'Ciudad por confirmar' : '';
-  const verificada = ge ? ge.verificacionIdentidad === 'verificada' : Boolean(g?.verificado);
-  const fechaVerificada = ge?.identidadVerificada || g?.verificado || '';
-  const avisado = ge ? Boolean(ge.notificado) : true;
-  const confirmado = resultado.resultadoPublicado ? fechaYHora(resultado.resultadoPublicado) : conHora(fecha, RESULTADO_ESCENA.confirmado);
-  // A-02: plazos que dan las reglas, nunca escritos a mano.
-  const plazoReclamo = textoPlazoReclamo(reglas);
-  const diasEntrega = reglas.plazoEntregaDias;
-  const limiteEntrega = diasEntrega !== undefined ? sumarDias(rifa.fechaSorteo, diasEntrega) : undefined;
+  const confirmado = resultado.resultadoPublicado ? fechaYHora(resultado.resultadoPublicado) : ctx.escena ? `${fecha} · ${RESULTADO_ESCENA.confirmado}` : fecha;
+  const serie = resultado.seriePremioMayor;
+  const repo = useRepositorio();
+  const bajar = async () => {
+    alCerrar();
+    const r = await descargar(repo, { clave: 'acta_resultado', rifaId: rifa.id }, () => bajarPdf(`evidencia-${rifa.id}.pdf`, {
+      titulo: 'Evidencia del resultado',
+      renglones: [
+        ['Rifa', `${rifa.titulo} · ${rifa.id}`],
+        ['Lotería', `${lot} · ${fecha}`],
+        ['Premio mayor', `${resultado.numeroPremioMayor}${serie ? ` · serie ${serie}` : ''}`],
+        ['Boleto ganador', numeroBoleto(resultado.boletoGanador, tamano.cifras)],
+        ['Fuente 1', `Sitio web de la ${lot}`],
+        ['Fuente 2', `Transmisión de la ${lot}`],
+        ['Confirmado por Clover', confirmado],
+        '',
+        explicarGanador({ numero: resultado.numeroPremioMayor, ...(serie ? { serie } : {}) }, tamano),
+      ],
+    }));
+    avisar(r.ok ? 'Evidencia descargada.' : r.mensaje);
+  };
   return (
-    <div className="w-reticula">
-      <div className="w-c7 w-pila-5">
-        <section className="w6-tarjeta" aria-label="Resultado oficial">
-          <p className="w6-pie">
-            Resultado oficial · {lot} · Sorteo del <span className="w6-mono">{fecha}</span>
-          </p>
-          <div className="r6-premio">
-            <div>
-              <p style={{ marginTop: 12, fontWeight: 600 }}>Premio mayor</p>
-              <div style={{ margin: '4px 0 12px' }}>
-                <CifrasPremio valor={resultado.numeroPremioMayor} cuentan={cuentanNumero} etiqueta="Premio mayor" />
-              </div>
-            </div>
-            {resultado.seriePremioMayor && regla.tipo === 'numero-y-serie' ? (
-              <div>
-                <p style={{ marginTop: 12, fontWeight: 600 }}>Serie</p>
-                <div style={{ margin: '4px 0 12px' }}>
-                  <CifrasPremio valor={resultado.seriePremioMayor} cuentan={regla.cifrasSerie} etiqueta="Serie" />
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <p>{explicarGanador(premio, tamano)}</p>
-        </section>
-
-        <section className="w6-tarjeta" aria-label="Evidencia oficial">
-          <h2 className="w6-h3" style={{ marginBottom: 16 }}>
-            Evidencia oficial
-          </h2>
-          <div className="w6-evidencia">
-            <div className="w6-evidencia__foto">
-              <Icono nombre="documento" tamano={32} />
-              Captura del resultado oficial
-            </div>
-            <div>
-              <div className="w6-datos w6-datos--apilada">
-                <div className="w6-datos__fila">
-                  <span>Fuente 1</span>
-                  <span className="w6-texto">Sitio oficial de la {lot}</span>
-                </div>
-                <div className="w6-datos__fila">
-                  <span>Fuente 2</span>
-                  <span className="w6-texto">Acta del sorteo publicada por la lotería</span>
-                </div>
-                <div className="w6-datos__fila">
-                  <span>Confirmado por Clover</span>
-                  <span>{confirmado}</span>
-                </div>
-              </div>
-              <button className="cl-btn cl-btn--secundario" type="button" style={{ marginTop: 12 }}>
-                Ver la evidencia
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <MapaCierre d={d} ganador={resultado.vendido ? ganador : null} numeroGanador={ganador} />
+    <Dialogo
+      abierto={abierto}
+      alCerrar={alCerrar}
+      titulo="Evidencia del resultado"
+      ancho={600}
+      pie={
+        <Boton icono="descargar" onClick={() => void bajar()}>
+          Descargar
+        </Boton>
+      }
+    >
+      <div className="rw-captura">
+        <span>Captura del resultado</span>
+        <b>{resultado.numeroPremioMayor}</b>
+        <span>
+          {serie ? `Serie ${serie} · ` : ''}
+          {lot} · {fecha}
+        </span>
       </div>
-
-      <div className="w-c5 w-pila-5">
-        {resultado.vendido && g ? (
-          <div className="w-pila-2">
-            <section className="w6-ganador" aria-label="Boleto ganador">
-              <span className="cl-etiqueta cl-etiqueta--ganador">
-                <Icono nombre="ganador" tamano={16} />
-                Ganador
-              </span>
-              <p className="w6-ganador__rotulo">Boleto ganador</p>
-              <p className="w6-ganador__numero">{formatearBoleto(ganador, tamano.cifras)}</p>
-              <p className="w6-ganador__nombre">{nombreGanador}</p>
-              <p className="w6-ganador__sub">
-                {g.alias}
-                {ciudadGanador ? ` · ${ciudadGanador}` : null}
-                {escena && !ge ? (
-                  <>
-                    {' '}· C.C. terminada en <span className="w6-mono">{RESULTADO_ESCENA.cedulaTermina}</span>
-                  </>
-                ) : null}
-              </p>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="w6-ganador__simbolo r6-giro" src="/marca/clover_simbolo_negativo_sinfondo.svg" alt="" />
-            </section>
-            <p>
-              El boleto <span className="w6-dato">{formatearBoleto(ganador, tamano.cifras)}</span> ganó la {rifa.titulo}.{avisado ? ' Clover ya le avisó al ganador.' : ''}
-              {plazoReclamo ? (
-                <>
-                  {' '}Tiene <span className="w6-dato">{plazoReclamo}</span> para reclamarlo.
-                </>
-              ) : null}
-            </p>
-          </div>
-        ) : !resultado.vendido ? (
-          <section className="w6-tarjeta w-pila-3" aria-label="Número ganador no vendido">
-            <span className="cl-etiqueta cl-etiqueta--pendiente r6-etiqueta-sola">
-              <Icono nombre="reloj" tamano={16} />
-              {PROXIMO_A_REPROGRAMAR}
-            </span>
-            <p>
-              El número ganador <span className="w6-dato">{numeroBoleto(ganador, cifrasGanadoras(tamano))}</span> no se vendió. El sorteo se reprograma con el operador y Clover te avisa la nueva fecha.
-            </p>
-            <p className="w6-pie">
-              Los <span className="w6-mono">{formatearCantidad(resultado.vendidosAlCierre)}</span> boletos vendidos siguen en la rifa.
-            </p>
-          </section>
-        ) : null}
-
-        {g ? (
-          <section className="w6-tarjeta" aria-label="Verificación del ganador">
-            <h2 className="w6-h3" style={{ marginBottom: 16 }}>
-              Verificación del ganador
-            </h2>
-            <ol className="cl-pasos w6-tiempo w6-tiempo--compacta">
-              {resultado.lineaGanador?.length ? (
-                resultado.lineaGanador.map((p, i) => <Paso key={p.paso} estado={p.estado} n={i + 1} titulo={p.titulo} fecha={p.fecha ? fechaYHora(p.fecha) : undefined} />)
-              ) : (
-                <>
-                  <Paso estado="hecho" n={1} titulo="Resultado publicado" fecha={confirmado} />
-                  <Paso estado="hecho" n={2} titulo="Ganador notificado" fecha={conHora(fecha, RESULTADO_ESCENA.notificado)} />
-                  <Paso estado="hecho" n={3} titulo="Verificando identidad" />
-                  <Paso estado={verificada ? 'hecho' : 'actual'} n={4} titulo="Identidad verificada" fecha={fechaVerificada ? formatearFecha(fechaVerificada) : undefined} />
-                </>
-              )}
-            </ol>
-            {verificada ? (
-              <div className="cl-aviso cl-aviso--exito" style={{ marginTop: 16 }}>
-                <Icono nombre="verificado" className="r6-icono-negro" />
-                <p>
-                  Clover verificó la identidad del ganador
-                  {fechaVerificada ? (
-                    <>
-                      {' '}el <span className="w6-dato">{formatearFecha(fechaVerificada)}</span>
-                    </>
-                  ) : null}
-                  . Ya puedes coordinar la entrega.
-                </p>
-              </div>
-            ) : ge?.verificacionIdentidad === 'rechazada' ? (
-              <div className="cl-aviso cl-aviso--alerta" style={{ marginTop: 16 }} role="status">
-                <Icono nombre="alerta" className="r6-icono-negro" />
-                <p id="r6-ayuda-coordinar">
-                  <b>{ge.verificacionTexto}</b>. Todavía no puedes coordinar la entrega.
-                </p>
-              </div>
-            ) : (
-              <div className="cl-aviso" style={{ marginTop: 16 }} role="status">
-                <Icono nombre="reloj" />
-                <p id="r6-ayuda-coordinar">
-                  <b>{ge?.verificacionTexto || 'Verificando identidad'}</b>. Podrás coordinar la entrega cuando Clover verifique al ganador.
-                </p>
-              </div>
-            )}
-          </section>
-        ) : null}
-
-        <div className="w-pila-2">
-          {g && limiteEntrega && diasEntrega !== undefined ? (
-            <p className="w6-pie">
-              Debes entregar el premio antes del <span className="w6-mono">{formatearFecha(limiteEntrega)}</span>, <span className="w6-mono">{formatearCantidad(diasEntrega)}</span> {diasEntrega === 1 ? 'día' : 'días'} después del sorteo.
-            </p>
-          ) : null}
-          {g && verificada ? (
-            <Link className="cl-btn cl-btn--bloque" href={`/rifas/${rifa.id}/entrega`}>
-              Coordinar la entrega
-            </Link>
-          ) : g ? (
-            <button className="cl-btn cl-btn--bloque r6-deshabilitado" type="button" disabled aria-describedby="r6-ayuda-coordinar">
-              Coordinar la entrega
-            </button>
-          ) : null}
-          <Link className="cl-btn cl-btn--texto" href={rutaCanal} style={{ alignSelf: 'center' }}>
-            <Icono nombre="canal" tamano={20} />
-            Escribir en el canal de la rifa
-          </Link>
-        </div>
-
-        <ComoSeElige rifa={rifa} tamano={tamano} />
-      </div>
-    </div>
+      <Filas className="rw-filas--gris rw-aire-12">
+        <Fila icono="documento" titulo={`Sitio web de la ${lot}`} detalle={ctx.escena ? 'Consultado a las 23:14' : 'Fuente 1'} />
+        <Fila icono="reproducir" titulo="Transmisión de la lotería" detalle={ctx.escena ? 'Consultada a las 23:16' : 'Fuente 2'} />
+        <Fila icono="verificado" titulo="Confirmado por Clover" detalle={confirmado} />
+      </Filas>
+    </Dialogo>
   );
 }
 
-/** Mapa al cierre: el tramo de 100 números del ganador, con el ganador en verde. */
-function MapaCierre({ d, ganador, numeroGanador }: { d: DatosSorteo; ganador: number | null; numeroGanador: number }) {
+// ---------------------------------------------------------------- otra fecha
+
+function ProponerLoteria({ ctx, resultado, reglas, alVolver, alEnviar }: { ctx: Contexto; resultado: ResultadoSorteo; reglas: ReglasRifa; alVolver: () => void; alEnviar: (p: Propuesta & { cuando: string }) => void }) {
+  const repo = useRepositorio();
+  const { rifa, tamano } = ctx.d;
+  const numero = ctx.escena && resultado.vendido ? '0315' : numeroBoleto(resultado.boletoGanador, tamano.cifras);
+  return (
+    <ProponerFecha
+      numero={numero}
+      desde={rifa.fechaSorteo}
+      inicial={{ hora: loteria(rifa.loteria).hora }}
+      reglas={reglas}
+      idLoteria={rifa.loteria}
+      siguen={ctx.vendidos}
+      alVolver={alVolver}
+      alEnviar={async (p) => {
+        // En los datos de ejemplo la solicitud queda en la pantalla: el repositorio de ejemplo solo la guarda para el número al azar.
+        const dia = repo.origen === 'ejemplo' ? null : await repo.pedirReprogramacion(rifa.id, p);
+        alEnviar({ ...p, cuando: dia?.reprogramacion?.enviada ?? (ctx.escena ? `${rifa.fechaSorteo}T23:40:00-05:00` : ahoraEnColombia()) });
+      }}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- los números al cierre
+
+const CELDA: Record<EstadoNorma, 'vendido' | 'no-vendido' | 'ganador'> = { Vendido: 'vendido', Reservado: 'no-vendido', Disponible: 'no-vendido', 'No vendido': 'no-vendido', Ganador: 'ganador' };
+const NADA = () => undefined;
+
+/** Los números como quedaron al cerrar las ventas, de a 100, empezando por el tramo del ganador. */
+function DialogoNumeros({ abierto, alCerrar, d, ganador }: { abierto: boolean; alCerrar: () => void; d: DatosSorteo; ganador: ResultadoSorteo | null }) {
   const repo = useRepositorio();
   const { rifa, bloques, tamano } = d;
-  const [bloque, setBloque] = useState(() => bloqueDe(numeroGanador, bloques));
+  const numero = ganador?.boletoGanador ?? 0;
+  const [bloque, setBloque] = useState(() => bloqueDe(numero, bloques));
+  const [pedido, setPedido] = useState(0);
   const b = bloques[bloque];
-  const desde = b ? (numeroGanador >= b.desde && numeroGanador <= b.hasta ? tramoDe(numeroGanador) : b.desde) : 0;
+  const desde = b ? (ganador && numero >= b.desde && numero <= b.hasta ? tramoDe(numero) : b.desde) : 0;
   const hasta = Math.min(rifa.boletos - 1, desde + TAMANO_TRAMO - 1);
-  const [estados, setEstados] = useState<{ desde: number; lista: EstadoNumero[] } | null>(null);
+  const [estados, setEstados] = useState<{ desde: number; lista: EstadoNumero[] | null } | null>(null);
 
   useEffect(() => {
+    if (!abierto) return;
     let vivo = true;
     repo.obtenerMapa(rifa.id, { desde, hasta }).then(
-      (m) => vivo && setEstados({ desde: m.desde, lista: m.estados }),
-      () => vivo && setEstados({ desde, lista: [] }),
+      (m) => vivo && setEstados({ desde, lista: m.estados }),
+      () => vivo && setEstados({ desde, lista: null }),
     );
     return () => {
       vivo = false;
     };
-  }, [repo, rifa.id, desde, hasta]);
+  }, [abierto, repo, rifa.id, desde, hasta, pedido]);
 
-  const lista = estados && estados.desde === desde ? estados.lista : [];
-  const vendidos = lista.filter((e: EstadoNumero) => e === 'Vendido').length;
-  // A-10: al cierre, lo disponible y lo reservado es «No vendido»; el boleto ganador vendido, «Ganador».
-  const cierre = { cerrada: true, ganador };
-  const tramo = { desde, hasta };
+  const actual = estados && estados.desde === desde ? estados : null;
+  const cierre = { cerrada: true, ganador: ganador?.vendido ? numero : null };
+  const lista = actual?.lista?.map((e, i) => estadoNorma(e, desde + i, cierre));
+  const vendidos = lista?.filter((e) => e !== 'No vendido').length ?? 0;
+  const rango = rangoEnTexto({ desde, hasta }, tamano.cifras);
   return (
-    <section className="w6-tarjeta" aria-label="Mapa al cierre">
-      <div className="w6-tarjeta__cabeza">
-        <div>
-          <h2 className="w6-h3">Números {rangoEnTexto(tramo, tamano.cifras)}</h2>
-          <p className="w6-pie w6-mono" style={{ marginTop: 2 }}>
-            {lista.length ? `${formatearCantidad(vendidos)} vendidos · ${formatearCantidad(lista.length - vendidos)} no vendidos` : ' '}
-          </p>
-        </div>
-        <label className="w6-fila" style={{ gap: 8 }}>
-          <span className="w6-pie">Bloque</span>
-          <span className="w6-selector r6-selector">
-            <select value={bloque} onChange={(e) => setBloque(Number(e.target.value))} aria-label="Elegir bloque">
-              {bloques.map((x, i) => (
-                <option key={x.desde} value={i}>
-                  {rangoBloque(x, tamano.cifras)}
-                </option>
-              ))}
-            </select>
-            <Icono nombre="abajo" tamano={16} />
-          </span>
+    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo="Los números al cierre" ancho={720}>
+      <div className="rw-numeros__cabeza">
+        <p>
+          <b>{rango}</b>
+          <span>{lista ? `${formatearCantidad(vendidos)} vendidos · ${formatearCantidad(lista.length - vendidos)} no vendidos` : ' '}</span>
+        </p>
+        <label>
+          <span>Bloque</span>
+          <Selector
+            aria-label="Elegir bloque"
+            opciones={bloques.map((x, i) => ({ valor: String(i), etiqueta: rangoBloque(x, tamano.cifras) }))}
+            valor={String(bloque)}
+            alCambiar={(v) => setBloque(Number(v))}
+          />
         </label>
       </div>
-      <div className={`w6-celdas w6-celdas--cierre r6-celdas-cierre${tamano.cifras > 4 ? ' r6-celdas--5' : ''}`} role="group" aria-label={`Números ${rangoEnTexto(tramo, tamano.cifras)}`} aria-busy={!lista.length}>
-        {Array.from({ length: hasta - desde + 1 }, (_, i) => {
-          const n = desde + i;
-          const e = lista[i];
-          const norma = e ? estadoNorma(e, n, cierre) : undefined;
-          const clase = norma ? CLASE_ESTADO[norma] : 'r6-celda--cargando';
-          const texto = numeroBoleto(n, tamano.cifras);
-          return (
-            <span key={n} className={`w6-celda ${clase}`} aria-label={norma ? `Número ${texto}, ${norma.toLowerCase()}` : `Número ${texto}`}>
-              {texto}
-            </span>
-          );
-        })}
-      </div>
-      <ul className="w6-leyenda" aria-label="Leyenda" style={{ marginTop: 16 }}>
-        <li>
-          <span className="w6-muestra w6-muestra--v" />
-          Vendido
-        </li>
-        <li>
-          <span className="w6-muestra" />
-          No vendido
-        </li>
-        {ganador !== null ? (
-          <li>
-            <span className="w6-muestra w6-muestra--g" />
-            Ganador
-          </li>
-        ) : null}
-      </ul>
-    </section>
+      {actual && !actual.lista ? (
+        <p className="rw-error" role="alert">
+          <Icono nombre="alerta" tamano={16} />
+          No pudimos cargar estos números.
+          <button type="button" className="cl-enlace" onClick={() => setPedido((n) => n + 1)}>
+            Reintentar
+          </button>
+        </p>
+      ) : (
+        <div className="rw-numeros" aria-busy={!lista}>
+          {lista ? (
+            <CuadriculaNumeros etiqueta={`Números ${rango}`} alAlternar={NADA} numeros={lista.map((e, i) => ({ numero: numeroBoleto(desde + i, tamano.cifras), estado: CELDA[e] }))} />
+          ) : (
+            <span className="cl-esqueleto rw-esq-lateral" />
+          )}
+        </div>
+      )}
+      <LeyendaNumeros
+        abierta
+        items={[{ estado: 'vendido', texto: 'Vendido' }, { estado: 'no-vendido', texto: 'No vendido' }, ...(ganador?.vendido ? [{ estado: 'ganador' as const, texto: 'Ganador' }] : [])]}
+      />
+    </Dialogo>
   );
 }

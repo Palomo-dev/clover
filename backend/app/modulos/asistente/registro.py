@@ -55,6 +55,8 @@ MOTIVOS = [
     _motivo("asistente_reporte_automatica", "dato_equivocado", "Dato equivocado", 1),
     _motivo("asistente_reporte_automatica", "no_debia", "No debía contestar esto", 2),
     _motivo("asistente_reporte_automatica", "otro", "Otro motivo", 3),
+    _motivo("asistente_reporte_automatica", "no_respondio", "No contestó lo que preguntaron", 4),
+    _motivo("asistente_reporte_automatica", "tono", "El tono no es bueno", 5),
     # A16 · «Tipo de falla» (casillas de «Guardar corrección»)
     _motivo("asistente_falla", "recomendo_suerte", "Recomendó por suerte", 1),
     _motivo("asistente_falla", "prometio_resultados", "Prometió resultados", 2),
@@ -120,6 +122,7 @@ MODULO = Modulo(
         ("R23", "POST", "/asistente/sugerencias-respuesta", "Respuestas sugeridas"),
         ("R28", "POST", "/asistente/respuestas-automaticas/reporte", "Reportar una respuesta automática"),
         ("R28", "GET", "/rifador/respuestas-automaticas", "Rifas en venta con automáticas"),
+        ("R28", "GET", "/rifador/respuestas-automaticas/registro", "Registro de todas mis rifas"),
         ("R28", "GET", "/rifador/rifas/{codigo}/respuestas-automaticas", "Configuración por rifa"),
         ("R28", "PUT", "/rifador/rifas/{codigo}/respuestas-automaticas", "Guardar configuración"),
         ("R28", "GET", "/rifador/rifas/{codigo}/respuestas-automaticas/registro", "Registro de lo respondido"),

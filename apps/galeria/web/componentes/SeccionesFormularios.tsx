@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import {
+  Buscador,
   AreaTexto,
   BarraPasos,
   BarraPestanas,
@@ -39,7 +40,7 @@ export function SeccionFormularios() {
     <Seccion
       id="formularios"
       titulo="Formularios"
-      texto="Campos de 48 px con borde gris 500 (3,9:1). Etiqueta en estilo «Pie y etiquetas». El error dice qué pasó y cómo arreglarlo, en rojo funcional y con ícono. El texto de la entrada va a 16 px para que el celular no haga zoom."
+      texto="Campos de 56 px, radio 16. El buscador es una píldora con su botón de filtros al lado, igual en todas las apps. El error dice qué pasó y cómo arreglarlo, en rojo funcional y con ícono. El texto de la entrada va a 16 px para que el celular no haga zoom."
       clases={
         <>
           <C>Campo</C> (<C>ayuda</C>, <C>error</C>, <C>deshabilitado</C>) · <C>Entrada</C> (<C>mono</C>, <C>prefijo</C>, <C>sufijo</C>) ·{" "}
@@ -70,9 +71,7 @@ export function SeccionFormularios() {
         </Item>
         <Item movil>
           <div className="cl-pila cl-pila--5">
-            <Campo etiqueta="Buscar un número">
-              <Entrada tipo="buscar" icono="buscar" valor={buscar} alCambiar={setBuscar} placeholder="Ej. 0427" />
-            </Campo>
+            <Buscador etiqueta="Buscar rifas o rifadores" valor={buscar} alCambiar={setBuscar} alFiltrar={() => undefined} filtros={2} />
             <Campo etiqueta="Categoría">
               <Selector
                 opciones={[
@@ -119,7 +118,7 @@ export function SeccionFormularios() {
               alEliminar={() => undefined}
             />
             <Nota arriba={0}>Cargando y error (código)</Nota>
-            <CargaArchivo titulo="Sube la póliza" icono="poliza" estado="cargando" alElegir={() => undefined} />
+            <CargaArchivo titulo="Sube la factura" icono="factura" estado="cargando" alElegir={() => undefined} />
             <CargaArchivo
               titulo="Sube la cédula por ambas caras"
               estado="error"
@@ -185,7 +184,7 @@ export function SeccionNavegacion() {
     <Seccion
       id="navegacion"
       titulo="Navegación móvil"
-      texto="Cabeceras de 56 px con botones de 48. Barra inferior de cinco pestañas: compradores (Descubrir, Rifas, Boletos, Mensajes, Perfil) y rifadores (Inicio, Mis rifas, Crear, Mensajes, Perfil). La activa va en negro y seminegrita; las demás en gris 600."
+      texto="Cabeceras de 56 px con botones de 48. Barra inferior de cinco pestañas: compradores (Descubrir, Rifas, Boletos, Mensajes, Perfil) y rifadores (Inicio, Mis rifas, Crear, Mensajes, Perfil). La activa es una píldora negra; sobre video, Trébol."
       clases={
         <>
           <C>Cabecera</C> (<C>variante=&quot;logo | titulo | grande&quot;</C>, <C>linea</C>, <C>transparente</C>) · <C>BarraPestanas</C> (
@@ -249,7 +248,7 @@ export function SeccionNavegacion() {
             <BarraPestanas conjunto="rifadores" activa={rifadores as "inicio"} alCambiar={setRifadores} />
           </div>
           <Nota>En negativo · sobre video</Nota>
-          <div style={{ width: 390 }}>
+          <div style={{ width: 390, padding: "12px 0", background: "#000" }}>
             <BarraPestanas conjunto="compradores" activa="descubrir" negativo alCambiar={nada} />
           </div>
         </Item>

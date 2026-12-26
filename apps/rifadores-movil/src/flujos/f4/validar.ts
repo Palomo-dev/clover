@@ -42,7 +42,7 @@ export function validarNitAlta(nit: string): Error_ {
   const m = /^(\d{3})\.?(\d{3})\.?(\d{3})-(\d)$/.exec(t);
   if (!m) return "Revisa el NIT: son 9 dígitos y el dígito de verificación, así: 900.000.000-0.";
   if (t === NIT_MARCADOR) return null;
-  return digitoVerificacion(`${m[1]}${m[2]}${m[3]}`) === Number(m[4]) ? null : "El dígito de verificación no corresponde a este NIT. Revísalo.";
+  return digitoVerificacion(`${m[1]}${m[2]}${m[3]}`) === Number(m[4]) ? null : "El dígito de verificación no coincide.";
 }
 
 /** `9000000000` → `900.000.000-0` mientras se escribe. */
@@ -55,6 +55,12 @@ export function formatearNit(t: string): string {
 /** Cédula con puntos de miles: `0000000000` → `0.000.000.000`. */
 export function formatearCedula(t: string): string {
   return soloDigitos(t).slice(0, 10).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export function validarCedulaAlta(cedula: string, vacia: string): Error_ {
+  const n = soloDigitos(cedula).length;
+  if (n === 0) return vacia;
+  return n >= 6 && n <= 10 ? null : "La cédula tiene entre 6 y 10 números.";
 }
 
 export interface FormularioRegistro {
@@ -92,11 +98,11 @@ export type CampoRegistro =
 export const ORDEN_CAMPOS: CampoRegistro[] = [
   "contacto",
   "tipo",
+  "certificado",
   "razonSocial",
   "nit",
   "representante",
   "cedulaRepresentante",
-  "certificado",
   "nombreCompleto",
   "cedula",
   "mayor",
@@ -108,29 +114,44 @@ export function validarRegistro(f: FormularioRegistro): Partial<Record<CampoRegi
   const e: Partial<Record<CampoRegistro, string>> = {};
   const contacto = f.medio === "correo" ? validarCorreoAlta(f.correo) : validarCelularAlta(f.celular);
   if (contacto) e.contacto = contacto;
-  if (!f.tipo) e.tipo = "Elige si rifas como persona natural o jurídica.";
+  if (!f.tipo) e.tipo = "Elige a nombre de quién vas a rifar.";
   if (f.tipo === "juridica") {
     if (!f.razonSocial.trim()) e.razonSocial = "Escribe la razón social.";
     const nit = validarNitAlta(f.nit);
     if (nit) e.nit = nit;
-    if (!f.representante.trim()) e.representante = "Escribe el nombre del representante legal.";
-    if (!f.cedulaRepresentante.trim()) e.cedulaRepresentante = "Escribe la cédula del representante legal.";
+    if (!f.representante.trim()) e.representante = "Escribe el nombre del representante.";
+    const cedula = validarCedulaAlta(f.cedulaRepresentante, "Escribe la cédula del representante.");
+    if (cedula) e.cedulaRepresentante = cedula;
     if (!f.certificado) e.certificado = "Sube el certificado de Cámara de Comercio.";
   }
   if (f.tipo === "natural") {
     if (!f.nombreCompleto.trim()) e.nombreCompleto = "Escribe tu nombre completo.";
-    if (!f.cedula.trim()) e.cedula = "Escribe tu número de cédula.";
+    const cedula = validarCedulaAlta(f.cedula, "Escribe tu número de cédula.");
+    if (cedula) e.cedula = cedula;
   }
-  if (!f.mayor) e.mayor = "Confirma que eres mayor de 18 años para seguir.";
+  if (!f.mayor) e.mayor = "Confirma que tienes más de 18 años para seguir.";
   if (!f.terminos) e.terminos = "Acepta los términos para seguir.";
-  if (!f.datos) e.datos = "Autoriza el tratamiento de datos para seguir.";
+  if (!f.datos) e.datos = "Acepta la política de datos para seguir.";
   return e;
+}
+
+/** Las tres pantallas del registro: a dónde te escribimos, tus datos y lo que aceptas. */
+export type PasoRegistro = 1 | 2 | 3;
+
+export function pasoDeCampo(c: CampoRegistro): PasoRegistro {
+  if (c === "contacto" || c === "tipo") return 1;
+  return c === "mayor" || c === "terminos" || c === "datos" ? 3 : 2;
+}
+
+/** Solo los errores de una pantalla: no se avanza con ellos, y los de más adelante no se muestran todavía. */
+export function erroresDelPaso(f: FormularioRegistro, paso: PasoRegistro): Partial<Record<CampoRegistro, string>> {
+  return Object.fromEntries(Object.entries(validarRegistro(f)).filter(([c]) => pasoDeCampo(c as CampoRegistro) === paso));
 }
 
 /** Número de cuenta en grupos de cuatro: `000000004321` → `0000 0000 4321`. */
 export function formatearCuenta(t: string): string {
   return soloDigitos(t)
-    .slice(0, 20)
+    .slice(0, 16)
     .replace(/(\d{4})(?=\d)/g, "$1 ");
 }
 
@@ -146,11 +167,11 @@ export type CampoCuenta = "banco" | "tipo" | "numero" | "confirmacion" | "certif
 
 export function validarCuentaAlta(f: FormularioCuenta): Partial<Record<CampoCuenta, string>> {
   const e: Partial<Record<CampoCuenta, string>> = {};
-  if (!f.banco) e.banco = "Elige el banco.";
+  if (!f.banco) e.banco = "Elige tu banco.";
   if (!f.tipo) e.tipo = "Elige si es de ahorros o corriente.";
   const n = soloDigitos(f.numero);
-  if (n.length < 6) e.numero = "Escribe el número de cuenta completo.";
-  else if (soloDigitos(f.confirmacion) !== n) e.confirmacion = "Los números de cuenta no coinciden. Revísalos.";
+  if (n.length < 9 || n.length > 16) e.numero = "El número tiene entre 9 y 16 cifras.";
+  else if (soloDigitos(f.confirmacion) !== n) e.confirmacion = "No es igual al de arriba. Revísalo.";
   if (!f.certificacion) e.certificacion = "Sube la certificación bancaria.";
   return e;
 }

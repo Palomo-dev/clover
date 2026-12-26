@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core import proveedores, reloj
 from app.core.dinero import formato_pb, formato_pesos
 from app.core.errores import ErrorClover, NoEncontrado
+from app.core.idiomas import nombre_en_espanol
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import numeros as boletos_numeros
@@ -26,12 +27,16 @@ from app.modulos.boletos import servicio as boletos_servicio
 from app.modulos.boletos.modelos import EstadoNumero, NumeroRifa
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria
+from app.modulos.jugadores import lugar as lugar_persona
+from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifadores import requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import ciclo
+from app.modulos.rifas import azar, ciclo, lugares, premios, reglas
+from app.modulos.rifas import garantias as garantias_rifa
 from app.modulos.rifas import servicio as srv
-from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, Rifa, TipoEvidencia
+from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, ModoPoliza, PremioRifa, Rifa, TipoEvidencia
+from app.modulos.sorteos import fechas
 
 E = EstadoRifa
 
@@ -53,7 +58,7 @@ ESTADO_VISIBLE_COMPRADOR = {
     E.PREMIO_ENTREGADO: "Premio entregado",
     E.LIQUIDADA: "Premio entregado",
 }
-ORDENES = ("sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas")
+ORDENES = ("sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas", "cercania")
 
 
 def _escapar_like(texto: str) -> str:
@@ -66,11 +71,15 @@ def _portadas(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     salida: dict[uuid.UUID, str] = {}
     filas = db.scalars(
         select(EvidenciaRifa)
+        .join(PremioRifa, PremioRifa.id == EvidenciaRifa.premio_id)
         .where(EvidenciaRifa.rifa_id.in_(ids), EvidenciaRifa.tipo == TipoEvidencia.FOTO)
-        .order_by(EvidenciaRifa.rifa_id, EvidenciaRifa.orden)
+        .order_by(EvidenciaRifa.rifa_id, PremioRifa.orden, EvidenciaRifa.orden)
     )
+    filas = list(filas)
+    existen = premios.fotos_que_existen(db, [e.archivo_ref for e in filas])
     for e in filas:
-        salida.setdefault(e.rifa_id, e.archivo_ref)
+        if e.archivo_ref in existen:
+            salida.setdefault(e.rifa_id, e.archivo_ref)
     return salida
 
 
@@ -95,7 +104,7 @@ def _nombres_de_categorias(db: Session, valores: list[str]) -> list[str]:
 
 
 def _nombres_de_grupo(db: Session, grupo: str) -> list[str]:
-    g = grupo.strip().lower()
+    g = nombre_en_espanol(grupo.strip()).lower()
     filas = [c for c in catalogo.categorias(db, solo_usables=False) if c.grupo == g or c.grupo_nombre.lower() == g]
     if not filas:
         grupos = sorted({c.grupo for c in catalogo.categorias(db, solo_usables=False)})
@@ -136,23 +145,36 @@ def listar(
     cantidad_min: int | None = None,
     cantidad_max: int | None = None,
     usuario: Usuario | None = None,
+    persona: LugarPersona | None = None,
+    todas: bool = False,
+    combos: bool | None = None,
+    sin_compra_minima: bool = False,
 ) -> dict[str, Any]:
     """C1. `orden=recomendadas` (supuesto de esta ronda, sin modelo de recomendación): primero las rifas de
     las categorías o grupos en los intereses del usuario con sesión, luego el sorteo más cercano; sin sesión o
-    sin intereses es igual a `sorteo_cercano`. `orden=mas_vendidas`: mayor porcentaje vendido primero."""
+    sin intereses es igual a `sorteo_cercano`. `orden=mas_vendidas`: mayor porcentaje vendido primero.
+    `persona`: dónde está quien mira (por omisión, el municipio de su registro). Solo salen las rifas que puede
+    comprar ahí; con `todas`, también las demás, marcadas con `puede_comprar_aqui`. Un combo sale en la categoría de
+    cualquiera de sus premios; `combos` deja solo los combos, o solo las rifas de un premio.
+    `orden=cercania`: primero las que se venden en su municipio, luego en su departamento y luego en todo el país; si no
+    se sabe dónde está, es igual a `sorteo_cercano`. `sin_compra_minima`: solo las que se compran desde 1 boleto."""
     pag = pag or Paginacion(1, 20)
     consulta = (
         select(Rifa).join(PerfilRifador, PerfilRifador.usuario_id == Rifa.rifador_id).where(Rifa.estado == E.EN_VENTA)
     )
     if categoria:
-        consulta = consulta.where(func.lower(Rifa.categoria) == categoria.strip().lower())
+        consulta = consulta.where(premios.en_categorias([nombre_en_espanol(categoria.strip())]))
     valores = [v.strip() for v in (categorias or []) if v.strip()]
     if valores:
         nombres = _nombres_de_categorias(db, valores)
-        consulta = consulta.where(func.lower(Rifa.categoria).in_([n.lower() for n in nombres]))
+        consulta = consulta.where(premios.en_categorias(nombres))
     if grupo and grupo.strip():
         nombres = _nombres_de_grupo(db, grupo)
-        consulta = consulta.where(func.lower(Rifa.categoria).in_([n.lower() for n in nombres]))
+        consulta = consulta.where(premios.en_categorias(nombres))
+    if combos is not None:
+        consulta = consulta.where(Rifa.es_combo.is_(combos))
+    if sin_compra_minima:
+        consulta = consulta.where(Rifa.compra_minima == 1)
     if cantidad_min is not None:
         consulta = consulta.where(Rifa.cantidad_boletos >= cantidad_min)
     if cantidad_max is not None:
@@ -176,10 +198,18 @@ def listar(
         consulta = consulta.where(
             or_(
                 Rifa.nombre_premio.ilike(patron, escape="\\"),
+                select(PremioRifa.id)
+                .where(PremioRifa.rifa_id == Rifa.id, PremioRifa.nombre.ilike(patron, escape="\\"))
+                .exists(),
                 PerfilRifador.nombre_titular.ilike(patron, escape="\\"),
             )
         )
-    total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
+    persona = persona or lugar_persona.de_consulta(db, usuario, None, None)
+    todas_total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
+    aqui = consulta.where(lugares.filtro(persona))
+    aqui_total = db.scalar(select(func.count()).select_from(aqui.subquery())) or 0
+    total = todas_total if todas else aqui_total
+    consulta = consulta if todas else aqui
     if orden == "precio":
         consulta = consulta.order_by(Rifa.precio_boleto.asc(), Rifa.fecha_sorteo.asc(), Rifa.codigo)
     elif orden == "recientes":
@@ -193,10 +223,12 @@ def listar(
         )
         avance = (vendidos * 10_000) / func.nullif(Rifa.cantidad_boletos, 0)  # puntos básicos, entero
         consulta = consulta.order_by(avance.desc().nulls_last(), vendidos.desc(), Rifa.fecha_sorteo.asc(), Rifa.codigo)
+    elif orden == "cercania":
+        consulta = consulta.order_by(lugares.cercania(persona), Rifa.fecha_sorteo.asc(), Rifa.codigo)
     elif orden == "recomendadas":
-        preferidas = [n.lower() for n in nombres_de_intereses(db, usuario.intereses if usuario else None)]
+        preferidas = nombres_de_intereses(db, usuario.intereses if usuario else None)
         if preferidas:
-            interes = case((func.lower(Rifa.categoria).in_(preferidas), 0), else_=1)
+            interes = case((premios.en_categorias(preferidas), 0), else_=1)
             consulta = consulta.order_by(interes, Rifa.fecha_sorteo.asc(), Rifa.codigo)
         else:
             consulta = consulta.order_by(Rifa.fecha_sorteo.asc(), Rifa.codigo)
@@ -214,6 +246,9 @@ def listar(
     lots = {lot.codigo: lot for lot in db.scalars(select(Loteria))}
     portadas = _portadas(db, ids)
     conteos = boletos_servicio.conteos_de_rifas(db, filas)
+    donde = lugares.bloques(db, filas)
+    de_combo = premios.de_combos(db, filas)
+    codigos = premios.codigos_categoria(db) if any(r.es_combo for r in filas) else {}
     tarjetas = []
     for r in filas:
         c = conteos[r.id]
@@ -225,12 +260,14 @@ def listar(
                 "nombre": r.nombre_premio,
                 "categoria": r.categoria,
                 "portada": portadas.get(r.id),
+                "portada_url": f"/rifas/{r.codigo}/portada" if r.id in portadas else None,
                 "rifador": {
                     "id": codigos_rifador.get(r.rifador_id),
                     "nombre": p.nombre_titular if p else "",
                     "verificado": bool(p and p.verificado),
                 },
                 "precio": r.precio_boleto,
+                "moneda": r.moneda,
                 "fecha_sorteo": srv.bogota(r.fecha_sorteo),
                 "cantidad": r.cantidad_boletos,
                 "vendidos": c.vendidos,
@@ -238,6 +275,8 @@ def listar(
                 "porcentaje_vendido": c.porcentaje_vendido,
                 "progreso": _progreso(c),
                 "sello": ciclo.sello_garantias(db, r)["resumen"],
+                "nivel_garantias": r.nivel_garantias,
+                "numero_autorizacion": r.numero_autorizacion,
                 "loteria": srv.loteria_salida(lots.get(r.loteria_codigo or "")),
                 # Segunda ronda (aditivos)
                 "valor_premio": r.valor_premio,
@@ -248,11 +287,19 @@ def listar(
                 "categoria_codigo": cat.codigo if cat else None,
                 "grupo": cat.grupo if cat else None,
                 "grupo_nombre": cat.grupo_nombre if cat else None,
+                "compra_minima": r.compra_minima,
+                "pago_minimo": r.compra_minima * (r.precio_boleto or 0),
+                "lugar": donde[r.id],
+                "puede_comprar_aqui": lugares.puede_comprar(donde[r.id], persona),
+                "es_combo": r.es_combo,
+                "premios": premios.breves(de_combo[r.id], codigos),
             }
         )
     return {
         **pag.armar(tarjetas, total).model_dump(),
         "texto": f"{total} {srv._plural(total, 'rifa', 'rifas')} en venta",
+        "tu_lugar": persona.salida(),
+        "fuera_de_tu_lugar": todas_total - aqui_total,
     }
 
 
@@ -270,6 +317,9 @@ def rifa_publica(db: Session, codigo: str) -> Rifa:
 def _texto_sorteo_c2(params: Any, rifa: Rifa, loteria: str | None) -> str | None:
     """«El ganador sale de las 3 últimas cifras del número del premio mayor de la Lotería de Medellín. Si el
     premio mayor es 5427, gana el boleto N.º 0427.» Regla y ejemplo salen del catálogo de tamaños."""
+    if azar.es_gna(rifa):
+        texto = azar.como_se_elige(params, rifa.cantidad_boletos, None)
+        return f"{texto} {azar.ejemplo(params, rifa.cantidad_boletos) or ''}".strip()
     regla = srv._regla_sorteo(params, rifa.cantidad_boletos)
     if regla is None:
         return None
@@ -289,8 +339,30 @@ def _faltan(fecha: Any) -> str | None:
     return f"Faltan {dias} {srv._plural(dias, 'día', 'días')}"
 
 
-def ficha(db: Session, codigo: str) -> dict[str, Any]:
+def _texto_plazos(db: Session, params: Any, rifa: Rifa) -> str:
+    """«Tienes un año desde el sorteo para reclamarlo y el rifador tiene 30 días para entregarlo desde…»"""
+    meses = int(catalogo.parametro(db, "plazo_reclamo_premio_meses", 0) or 0)
+    if meses:
+        plazo = "un año" if meses == 12 else f"{meses} {srv._plural(meses, 'mes', 'meses')}"
+    else:
+        plazo = f"{params.plazo_reclamo_premio_dias} días"
+    if rifa.es_combo:
+        lista = premios.de_rifa(db, rifa.id)
+        return (
+            f"Tienes {plazo} desde el sorteo para reclamarlos. Cada premio tiene su plazo desde que los reclamas: "
+            f"{premios.texto_entrega(db, lista)}"
+        )
+    dias = catalogo.dias_de_entrega(db, rifa.categoria)
+    return (
+        f"Tienes {plazo} desde el sorteo para reclamarlo. Desde que lo reclamas, el rifador tiene {dias} días para "
+        "entregarlo."
+    )
+
+
+def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict[str, Any]:
+    persona = persona or LugarPersona()
     rifa = rifa_publica(db, codigo)
+    donde = lugares.bloque(db, rifa)
     params = srv.params_rifa(db, rifa)
     evs = srv.evidencias(db, rifa.id)
     en_venta = rifa.estado == E.EN_VENTA
@@ -301,43 +373,96 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
     c = boletos_servicio.conteos_de_rifas(db, [rifa])[rifa.id]
     lot = db.get(Loteria, rifa.loteria_codigo) if rifa.loteria_codigo else None
     perfil = requisitos.perfil(db, rifa.rifador_id)
-    premio = srv.bloque_premio(rifa, evs)
+    premio = srv.bloque_premio(rifa, evs, db)
+    lista = premios.de_rifa(db, rifa.id)
+    gastos = premios.gastos(params, lista, premios.codigos_categoria(db), rifa.quien_paga_gastos)
     siguiente = srv._siguiente_sorteo(db, rifa)
     regla = srv._regla_sorteo(params, rifa.cantidad_boletos)
     descripcion = srv.catalogo.descripcion_regla(regla) if regla else "las últimas cifras del premio mayor"
+    gna = azar.es_gna(rifa)
+    sorteo_en = fechas.vigente(db, rifa)
+    dia_sorteo = srv.fecha_txt(sorteo_en) if sorteo_en else None
     reglas_ficha = [
         {
             "titulo": "Cómo se elige al ganador",
-            "texto": (
+            "texto": f"{azar.como_se_elige(params, rifa.cantidad_boletos, dia_sorteo)} El resultado se publica en la "
+            "app con su prueba."
+            if gna
+            else (
                 f"El ganador sale de {descripcion}"
                 f" de la {lot.nombre if lot else 'lotería'}"
-                f"{' del ' + srv.fecha_txt(rifa.fecha_sorteo) if rifa.fecha_sorteo else ''}. El resultado se "
-                "publica en la app y puedes ver la evidencia oficial."
+                f"{' del ' + dia_sorteo if dia_sorteo else ''}. El resultado se "
+                "publica en la app y puedes ver la evidencia."
             ),
         },
         {
             "titulo": "Si el número ganador no se vendió",
-            "texto": srv.texto_regla_no_vendido(params, lot.nombre if lot else None, siguiente).replace(
+            "texto": azar.regla_no_vendido(params)
+            if gna
+            else srv.texto_regla_no_vendido(params, lot.nombre if lot else None, siguiente).replace(
                 "Si ese boleto no se vendió, el premio", "El premio"
             ),
         },
         {
             "titulo": "Cómo se entrega el premio",
             "texto": "Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo "
-            "firmas un acta.",
+            f"firmas un acta. {_texto_plazos(db, params, rifa)}",
         },
         {
             "titulo": "Boletos no vendidos",
             "texto": "Los boletos que no se vendan no participan en el sorteo.",
         },
     ]
+    if rifa.es_combo:
+        reglas_ficha[:0] = [
+            {
+                "titulo": "Quién gana",
+                "texto": f"Un solo boleto gana los {len(lista)} premios. No se reparten entre varias personas.",
+            }
+        ]
+        reglas_ficha += [
+            {"titulo": "Cuándo se entrega", "texto": premios.texto_entrega(db, lista)},
+            {
+                "titulo": "Se puede pedir dinero a cambio",
+                "texto": "No. Cada premio se entrega tal como aparece aquí.",
+            },
+        ]
+    if gastos["texto"]:
+        reglas_ficha.append({"titulo": "Gastos e impuestos", "texto": gastos["texto"]})
+    if rifa.compra_minima > 1:
+        reglas_ficha.append(
+            {
+                "titulo": "Compra mínima",
+                "texto": f"Se compran {rifa.compra_minima} boletos o más: desde "
+                f"{formato_pesos(rifa.compra_minima * (rifa.precio_boleto or 0))}. Si quedan menos, puedes comprar "
+                "los que queden.",
+            }
+        )
+    if donde["tipo"] != "pais":
+        reglas_ficha.append(
+            {
+                "titulo": "Dónde se vende",
+                "texto": f"Solo se vende en {lugares.en_frase(donde['texto'])}. El premio se puede reclamar desde "
+                "cualquier lugar.",
+            }
+        )
     cierre = rifa.cierre_ventas_en
     cantidad = rifa.cantidad_boletos or 0
-    usa_serie = bool(regla) and any(p.get("fuente") == "serie" for p in (regla or {}).get("partes", []))
+    usa_serie = not gna and bool(regla) and any(p.get("fuente") == "serie" for p in (regla or {}).get("partes", []))
     ancho = len(boletos_numeros.formato_numero(max(cantidad - 1, 0), cantidad, params.ancho_minimo_numero))
     rifador_id = db.scalar(select(Usuario.codigo).where(Usuario.id == rifa.rifador_id))
     cat = _categorias_por_nombre(db).get((rifa.categoria or "").lower())
+    de_cada_premio = premios.publicos(db, rifa, lista, evs)
+    fotos = [ref for p in de_cada_premio for ref in p["fotos"]]
+    fotos_url = [f"/rifas/{rifa.codigo}/fotos/{n}" for n in range(1, len(fotos) + 1)]
     return {
+        "es_combo": rifa.es_combo,
+        "premios": de_cada_premio,
+        "suma_texto": premios.texto_suma(lista) if rifa.es_combo else None,
+        "quien_gana_texto": f"Una persona gana los {len(lista)}. Con un solo boleto. No se reparten."
+        if rifa.es_combo
+        else None,
+        "gastos": gastos if gastos["quien_paga"] else None,
         "rifador_id": rifador_id,
         "ancho_numero": ancho,
         "usa_serie": usa_serie,
@@ -352,9 +477,17 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
         "categoria": rifa.categoria,
         "descripcion": rifa.descripcion,
         "valor_premio": rifa.valor_premio,
-        "fotos": premio["fotos"],
+        "fotos": fotos,
+        "fotos_url": fotos_url,
         "video": premio["video"],
         "precio": rifa.precio_boleto,
+        "moneda": rifa.moneda,
+        "compra_minima": rifa.compra_minima,
+        "compra_minima_vigente": reglas.compra_minima_vigente(rifa.compra_minima, c.disponibles),
+        "pago_minimo": rifa.compra_minima * (rifa.precio_boleto or 0),
+        "lugar": donde,
+        "puede_comprar_aqui": lugares.puede_comprar(donde, persona),
+        "tu_lugar": persona.salida(),
         "conteos": {
             "emitidos": c.emitidos,
             "vendidos": c.vendidos,
@@ -365,9 +498,10 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
         "vendidos_texto": f"{srv.miles(c.vendidos)} de {srv.miles(c.emitidos)} vendidos · {c.porcentaje_vendido} %",
         "en_vivo": f"En vivo · {srv.miles(c.reservados)} en reserva ahora" if en_venta else None,
         "sorteo": {
-            "fecha_sorteo": srv.bogota(rifa.fecha_sorteo),
-            "fecha_texto": srv.fecha_hora_txt(rifa.fecha_sorteo) if rifa.fecha_sorteo else None,
-            "faltan": _faltan(rifa.fecha_sorteo),
+            "fecha_sorteo": srv.bogota(sorteo_en),
+            "fecha_texto": srv.fecha_hora_txt(sorteo_en) if sorteo_en else None,
+            "faltan": _faltan(sorteo_en),
+            "tipo_sorteo": rifa.tipo_sorteo,
             "loteria": srv.loteria_salida(lot),
             "cierre_ventas_en": srv.bogota(cierre),
             "cierre_texto": f"Las ventas cierran el {srv.fecha_txt(cierre)} a las {srv.hora_txt(cierre)}."
@@ -375,9 +509,13 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
             else ("Ventas cerradas" if cierre else None),
             "cifras": params.tamanos_rifa.get(rifa.cantidad_boletos or 0),
             "como_se_elige": _texto_sorteo_c2(params, rifa, lot.nombre if lot else None),
-            "ejemplo": srv.texto_ejemplo(params, rifa.cantidad_boletos),
+            "ejemplo": azar.ejemplo(params, rifa.cantidad_boletos)
+            if gna
+            else srv.texto_ejemplo(params, rifa.cantidad_boletos),
         },
         "sello": ciclo.sello_garantias(db, rifa),
+        "nivel_garantias": rifa.nivel_garantias,
+        "numero_autorizacion": rifa.numero_autorizacion,
         "rifador": {
             "id": rifador_id,
             "nombre": perfil.nombre_titular if perfil else "",
@@ -395,11 +533,77 @@ def ficha(db: Session, codigo: str) -> dict[str, Any]:
 # ---- C3 · Garantías ---------------------------------------------------------------------------------
 
 
+def _filas_revision(db: Session, rifa: Rifa) -> list[dict[str, str]]:
+    """Qué comprobó el equipo (sin nombres de personas ni notas internas) y cuándo."""
+    revision = garantias_rifa.ultima_revision(db, rifa.id)
+    if revision is None:
+        return []
+    todas = (*garantias_rifa.COMPROBACIONES, *garantias_rifa.COMPROBACIONES_VIVIENDA)
+    publicos = {c.clave: c.publico for c in todas if c.grupo == "premio"}
+    claves = [c["clave"].split(":")[0] for c in revision.comprobaciones]  # «premio_factura:2» en un combo
+    hechas = list(dict.fromkeys(publicos[c] for c in claves if c in publicos))
+    return [
+        {"etiqueta": "Revisado por", "valor": "Equipo de Clover"},
+        {"etiqueta": "Revisado el", "valor": srv.fecha_txt(revision.revisada_en)},
+        {"etiqueta": "Qué comprobamos", "valor": " · ".join(hechas)},
+    ]
+
+
+def _premios_verificados(db: Session, rifa: Rifa, evs: list[EvidenciaRifa], vale: str) -> dict[str, Any]:
+    """La fila «premio verificado» de un combo o de una vivienda: cada premio con sus papeles. La matrícula inmobiliaria
+    y la dirección no se publican."""
+    lista = premios.de_rifa(db, rifa.id)
+    comprobante = []
+    for p in premios.publicos(db, rifa, lista, evs):
+        serial = next((e for e in evs if str(e.premio_id) == p["id"] and e.tipo == TipoEvidencia.SERIAL), None)
+        datos = (serial.datos or {}) if serial else {}
+        numero = next((datos[k] for k in premios.CLAVES_SERIAL if datos.get(k)), None)
+        partes = [p["valor_texto"], premios.unir(p["papeles_revisados"]), f"Serial {numero}" if numero else None]
+        comprobante.append({"etiqueta": p["nombre"] or "Premio", "valor": " · ".join(x for x in partes if x)})
+    n = len(lista)
+    if rifa.es_combo and n > 1:
+        return {
+            "titulo": f"Los {n} premios verificados",
+            "descripcion": f"Uno por uno, con sus papeles. Todos están a nombre del rifador. {vale}".strip(),
+            "dato": f"{n} premios · {formato_pesos(rifa.valor_premio or 0)}",
+            "comprobante": [*comprobante, *_filas_revision(db, rifa)],
+        }
+    return {
+        "descripcion": "Revisamos el certificado de tradición, el avalúo y los paz y salvos. El inmueble está a nombre "
+        f"del rifador. {vale}".strip(),
+        "dato": formato_pesos(rifa.valor_premio) if rifa.valor_premio else None,
+        "comprobante": [*comprobante, *_filas_revision(db, rifa)],
+    }
+
+
+def _comprobante_respaldo(respaldo: dict[str, Any] | None) -> list[dict[str, str]]:
+    if respaldo is None:
+        return []
+    if respaldo["tipo"] == "poliza":
+        p = respaldo["poliza"]
+        filas = [
+            ("Número", f"Póliza N.º {p['numero']}"),
+            ("Aseguradora", p["aseguradora"]),
+            ("Valor asegurado", formato_pesos(p["valor_asegurado"])),
+            ("Vigencia", f"Hasta el {srv.fecha_txt(date.fromisoformat(p['vigente_hasta']))}"),
+        ]
+    else:
+        filas = [
+            ("Código", respaldo["codigo"]),
+            ("Responde", "Clover S.A.S."),
+            ("Cubre hasta", formato_pesos(respaldo["cubre_hasta"])),
+            ("Emitido el", srv.fecha_txt(respaldo["emitido"])),
+        ]
+    return [{"etiqueta": e, "valor": str(v)} for e, v in filas]
+
+
 def garantias(db: Session, codigo: str) -> dict[str, Any]:
     rifa = rifa_publica(db, codigo)
     params = srv.params_rifa(db, rifa)
     perfil = requisitos.perfil(db, rifa.rifador_id)
-    sello = {f["clave"]: f for f in ciclo.sello_garantias(db, rifa)["filas"]}
+    completo = ciclo.sello_garantias(db, rifa)
+    sello = {f["clave"]: f for f in completo["filas"]}
+    verificada = garantias_rifa.es_verificada(rifa)
     evs = srv.evidencias(db, rifa.id)
     factura = next(iter(srv._de_tipo(evs, TipoEvidencia.FACTURA)), None)
     serial = next(iter(srv._de_tipo(evs, TipoEvidencia.SERIAL)), None)
@@ -484,9 +688,42 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
                 dato("A nombre de", datos_factura.get("a_nombre_de") or titular),
                 dato("Valor", formato_pesos(rifa.valor_premio) if rifa.valor_premio else None),
                 dato("Serial", identificador),
+                *_filas_revision(db, rifa),
             ]
         ),
     }
+    if rifa.es_combo or any(e.tipo in premios.DE_VIVIENDA for e in evs):
+        fila_premio |= _premios_verificados(db, rifa, evs, vale)
+    comun = {
+        "codigo": rifa.codigo,
+        "nivel_garantias": rifa.nivel_garantias,
+        "nivel_nombre": completo["nivel_nombre"],
+        "titulo": "Garantías de esta rifa",
+        "subtitulo": f"{rifa.nombre_premio or ''} · {titular}".strip(" ·"),
+    }
+
+    def con_estado(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{**f, "estado": sello[f["clave"]]["estado"]} for f in filas]
+
+    respaldo = proveedores.obtener("respaldos").bloque(db, rifa)
+    if verificada:
+        # Las que esta rifa no tiene se muestran igual, sin adorno: no se esconden (DIRECCION-2026 §8 bis).
+        no_aplican = [
+            {
+                "clave": f["clave"],
+                "titulo": f["titulo"],
+                "cumple": f["cumple"],
+                "descripcion": f["explicacion"],
+                "dato": f["dato"],
+                "comprobante": _comprobante_respaldo(respaldo) if f["cumple"] else [],
+            }
+            for f in completo["filas"][2:]
+        ]
+        return {
+            **comun,
+            "texto": f"El equipo de Clover revisó y aprobó esta rifa a mano. {completo['aviso']}",
+            "filas": con_estado([fila_rifador, fila_premio, *no_aplican]),
+        }
 
     # 3. Autorizada
     fila_autorizada = {
@@ -536,6 +773,17 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
         ),
     }
 
+    if rifa.poliza_modo == ModoPoliza.RESPALDO:
+        f = sello["poliza_vigente"]
+        fila_poliza = {
+            "clave": f["clave"],
+            "titulo": f["titulo"],
+            "cumple": f["cumple"],
+            "descripcion": f["explicacion"],
+            "dato": f["dato"],
+            "comprobante": _comprobante_respaldo(respaldo) if f["cumple"] else [],
+        }
+
     # 5. Derechos pagados
     pct_derechos = formato_pb(params.derechos_explotacion_pb)
     fila_derechos = {
@@ -562,9 +810,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
         ),
     }
     return {
-        "codigo": rifa.codigo,
-        "titulo": "Garantías de esta rifa",
-        "subtitulo": f"{rifa.nombre_premio or ''} · {titular}".strip(" ·"),
+        **comun,
         "texto": "Cada sello tiene su comprobante. Clover los revisa antes de publicar la rifa.",
-        "filas": [fila_rifador, fila_premio, fila_autorizada, fila_poliza, fila_derechos],
+        "filas": con_estado([fila_rifador, fila_premio, fila_autorizada, fila_poliza, fila_derechos]),
     }

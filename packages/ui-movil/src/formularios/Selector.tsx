@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Platform, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { espacio } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
-import type { EstadoPulsable } from "../base/interaccion";
+import { useReducirMovimiento } from "../base/movimiento";
+import { estiloPulsado, type EstadoPulsable } from "../base/interaccion";
 import { HojaInferior } from "../capas/HojaInferior";
 import { useCampo } from "./contextoCampo";
-import { estiloCaja } from "./control";
+import { estiloCaja, useColorAlerta } from "./control";
 import { Opcion } from "./Opcion";
 
 export interface OpcionSelector {
@@ -45,6 +46,8 @@ export function Selector({
   testID,
 }: SelectorProps) {
   const tema = useTema();
+  const colorAlerta = useColorAlerta();
+  const reducir = useReducirMovimiento();
   const campo = useCampo();
   const [abierto, setAbierto] = useState(false);
   const elegida = opciones.find((o) => o.valor === valor);
@@ -63,14 +66,16 @@ export function Selector({
         accessibilityState={{ disabled: inactivo, expanded: abierto }}
         {...(Platform.OS === "web" ? { "aria-haspopup": "dialog", "aria-invalid": conError || undefined } : null)}
         style={(e: EstadoPulsable) => [
-          estiloCaja(tema, { foco: Boolean(e.focused), error: conError, deshabilitado: inactivo }),
+          estiloCaja(tema, { foco: Boolean(e.focused) || abierto, error: conError, deshabilitado: inactivo, colorAlerta }),
+          estilos.caja,
+          inactivo ? null : estiloPulsado(e, reducir),
           style,
         ]}
       >
-        <Texto style={{ flex: 1 }} tono={elegida ? "normal" : "secundario"} numberOfLines={1}>
+        <Texto style={estilos.texto} tono={elegida && !inactivo ? "normal" : "secundario"}>
           {elegida?.etiqueta ?? marcador}
         </Texto>
-        <Icono nombre="abajo" tamano={20} color={tema.texto2} />
+        <Icono nombre="abajo" tamano={20} color={tema.textoTerciario} />
       </Pressable>
       <HojaInferior abierta={abierto} alCerrar={() => setAbierto(false)} titulo={nombre}>
         <View role="radiogroup" accessibilityLabel={nombre} style={{ gap: espacio[1] }}>
@@ -91,3 +96,9 @@ export function Selector({
     </>
   );
 }
+
+const estilos = StyleSheet.create({
+  // Con el texto del sistema grande la opción baja a otra línea en vez de cortarse.
+  caja: { paddingVertical: espacio[2] },
+  texto: { flex: 1 },
+});

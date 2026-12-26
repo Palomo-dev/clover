@@ -1,11 +1,12 @@
 /**
  * A12 · «Exportar reporte» y «Exportar ficha (PDF)». GET con `reporte` (rifas, ventas,
  * resultados, derechos, bitacora o ficha), `formato`, `desde`, `hasta` (DD/MM/AAAA o
- * AAAA-MM-DD), `aplicar=si` con los filtros actuales y `rifa` para la ficha. El archivo
- * lleva marca de agua y huella; la exportación queda en la bitácora (lo hace el repositorio).
+ * AAAA-MM-DD), `aplicar=si` con los filtros actuales y `rifa` para la ficha (solo en PDF).
+ * La exportación queda en la bitácora (lo hace el repositorio).
  */
 import type { NextRequest } from "next/server";
 import { obtenerRepositorio } from "@/datos";
+import { leerFormato } from "@/datos/archivos";
 import type { IdRifa } from "@/datos/tipos/comun";
 import type { ReporteFiscal } from "@/datos/tipos/dinero";
 import { avisar } from "@/acciones/comun";
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
   const desde = aIso(sp.get("desde"));
   const hasta = aIso(sp.get("hasta"));
   if (!desde || !hasta) return respuestaError("Escribe las fechas como DD/MM/AAAA.");
-  const formato = sp.get("formato") === "csv" ? "csv" : "pdf";
+  const formato = leerFormato(sp.get("formato"), "pdf");
   const rifa = sp.get("rifa") ?? undefined;
   if (reporte === "ficha" && !rifa) return respuestaError("Elige una rifa en la tabla para exportar su ficha.");
   let filtros;

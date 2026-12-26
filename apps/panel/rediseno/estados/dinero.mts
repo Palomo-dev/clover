@@ -1,0 +1,72 @@
+/** Estados de «Finanzas» (A07) y «Entregas» (A08), con el tablero aprobado de cada uno. */
+import { A, C, D, type Estado } from "./tipos.mts";
+
+const F7 = "/finanzas";
+const CO = `${F7}?pestana=conciliacion&id=RF-00151`;
+const DE = `${F7}?pestana=derechos`;
+const DV = `${F7}?pestana=devoluciones&id=MV-004820`;
+const KK = `${F7}?pestana=contracargos&id=MV-004611`;
+const E8 = "/entregas";
+
+export const DINERO: Estado[] = [
+  { nombre: "A07-desembolso", persona: C, ruta: `${F7}?id=MV-004812`, tablero: "Finanzas" },
+  { nombre: "A07-propio", persona: C, ruta: `${F7}?id=MV-004797`, tablero: "FinPropio" },
+  { nombre: "A07-solo-ver", persona: A, ruta: `${F7}?id=MV-004797`, tablero: "FinSoloVer" },
+  { nombre: "A07-una", persona: C, ruta: `${F7}?id=MV-004809`, tablero: "FinUna" },
+  { nombre: "A07-retenido", persona: A, ruta: `${F7}?segmento=retenidos&id=RF-00146`, tablero: "FinRetenido" },
+  { nombre: "A07-retenido-sorteo", persona: C, ruta: `${F7}?segmento=retenidos&id=RF-00139` },
+  { nombre: "A07-retenido-mano", persona: C, ruta: `${F7}?id=MV-004809`, escenario: "a7-retenidos-a-mano", tablero: "FinRetenidoMano" },
+  { nombre: "A07-dialogo-liberar", persona: C, ruta: `${F7}?id=MV-004809&accion=liberar`, escenario: "a7-retenidos-a-mano", tablero: "FinLiberar" },
+  { nombre: "A07-devolucion-retenida", persona: C, ruta: `${F7}?pestana=devoluciones&id=MV-004819`, escenario: "a7-retenidos-a-mano" },
+  { nombre: "A07-por-aprobar", persona: C, ruta: `${F7}?segmento=por_aprobar`, tablero: "FinPorAprobar" },
+  { nombre: "A07-pagados", persona: C, ruta: `${F7}?segmento=pagados`, tablero: "FinPagados" },
+  { nombre: "A07-pagado", persona: C, ruta: `${F7}?segmento=pagados&id=MV-004812`, escenario: "a7-desembolso-pagado", tablero: "FinPagado" },
+  { nombre: "A07-filtros", persona: C, ruta: `${F7}?filtros=1`, tablero: "FinFiltros" },
+  { nombre: "A07-sin-resultados", persona: C, ruta: `${F7}?q=zzzz`, tablero: "FinVacio" },
+  { nombre: "A07-segunda-dada", persona: D, ruta: `${F7}?id=MV-004812` },
+  { nombre: "A07-dialogo-aprobar", persona: C, ruta: `${F7}?id=MV-004812&accion=aprobar`, tablero: "FinAprobar" },
+  { nombre: "A07-dialogo-aprobar-una", persona: C, ruta: `${F7}?id=MV-004809&accion=aprobar` },
+  { nombre: "A07-dialogo-retener", persona: C, ruta: `${F7}?id=MV-004812&accion=retener`, tablero: "FinRetener" },
+  { nombre: "A07-dialogo-pedir", persona: A, ruta: `${F7}?id=RF-00143&accion=pedir`, escenario: "a8-entrega-cerrada", tablero: "FinPedir" },
+  { nombre: "A07-conciliacion", persona: C, ruta: CO, tablero: "Conciliacion" },
+  { nombre: "A07-conciliacion-lista", persona: C, ruta: CO, escenario: "a7-por-conciliar", tablero: "ConciliacionLista" },
+  { nombre: "A07-conciliada", persona: C, ruta: CO, escenario: "a7-conciliada" },
+  { nombre: "A07-dialogo-devolucion", persona: C, ruta: `${CO}&accion=pedir-devolucion&partida=MV-004801`, tablero: "FinPedirDevolucion" },
+  { nombre: "A07-dialogo-caso", persona: C, ruta: `${CO}&accion=abrir-caso&partida=MV-004803`, tablero: "FinAbrirCaso" },
+  { nombre: "A07-dialogo-explicar", persona: C, ruta: `${CO}&accion=explicar&partida=MV-004801`, tablero: "FinExplicar" },
+  { nombre: "A07-dialogo-anular", persona: C, ruta: `${CO}&accion=anular-boleto&partida=MV-004803`, tablero: "FinAnular" },
+  { nombre: "A07-dialogo-conciliar", persona: C, ruta: `${CO}&accion=conciliar`, escenario: "a7-por-conciliar", tablero: "FinConciliar" },
+  { nombre: "A07-derechos", persona: C, ruta: `${DE}&id=RF-00158`, tablero: "Derechos" },
+  { nombre: "A07-derechos-verificar", persona: C, ruta: `${DE}&id=RF-00157`, tablero: "DerechosVerificar" },
+  { nombre: "A07-derechos-girados", persona: C, ruta: `${DE}&id=RF-00142` },
+  { nombre: "A07-dialogo-saldo", persona: C, ruta: `${DE}&id=RF-00158&accion=pedir-saldo`, tablero: "FinPedirSaldo" },
+  { nombre: "A07-dialogo-verificar", persona: C, ruta: `${DE}&id=RF-00157&accion=verificar`, tablero: "FinVerificar" },
+  { nombre: "A07-devoluciones", persona: C, ruta: DV, tablero: "Devoluciones" },
+  { nombre: "A07-devolucion-primera", persona: C, ruta: `${F7}?pestana=devoluciones&id=MV-004819`, tablero: "DevolucionPrimera" },
+  { nombre: "A07-devolucion-propia", persona: C, ruta: `${F7}?pestana=devoluciones&id=MV-004819`, escenario: "a7-devolucion-1-de-2", tablero: "DevolucionPropia" },
+  { nombre: "A07-dialogo-compradores", persona: C, ruta: `${DV}&accion=compradores`, tablero: "DevolucionCompradores" },
+  { nombre: "A07-dialogo-aprobar-devolucion", persona: C, ruta: `${DV}&accion=aprobar`, tablero: "FinAprobarDevolucion" },
+  { nombre: "A07-dialogo-retener-devolucion", persona: C, ruta: `${DV}&accion=retener` },
+  { nombre: "A07-contracargos", persona: C, ruta: KK, tablero: "Contracargos" },
+  { nombre: "A07-dialogo-responder", persona: C, ruta: `${KK}&accion=responder`, tablero: "FinResponder" },
+  { nombre: "A07-dialogo-aceptar", persona: C, ruta: `${KK}&accion=aceptar`, tablero: "FinAceptarContra" },
+  { nombre: "A07-comisiones", persona: C, ruta: `${F7}?pestana=comisiones`, tablero: "Comisiones" },
+
+  { nombre: "A08-vencida", persona: A, ruta: `${E8}?id=RF-00146`, tablero: "Entregas" },
+  { nombre: "A08-falta-declaracion", persona: A, ruta: `${E8}?id=RF-00149`, tablero: "EntregaFalta" },
+  { nombre: "A08-agendada", persona: A, ruta: `${E8}?id=RF-00150`, tablero: "EntregaAgendada" },
+  { nombre: "A08-pausa", persona: A, ruta: `${E8}?id=RF-00153`, escenario: "a9-cuenta-bloqueada", tablero: "EntregaPausa" },
+  { nombre: "A08-acta", persona: A, ruta: `${E8}?id=RF-00143`, tablero: "EntregaActa" },
+  { nombre: "A08-sin-resultado", persona: A, ruta: `${E8}?id=RF-00139`, tablero: "EntregaSinResultado" },
+  { nombre: "A08-cerrada", persona: A, ruta: `${E8}?pestana=cerradas`, escenario: "a8-entrega-cerrada", tablero: "EntregaCerrada" },
+  { nombre: "A08-codigo-enmascarado", persona: C, ruta: `${E8}?id=RF-00149` },
+  { nombre: "A08-alerta", persona: A, ruta: `${E8}?id=RF-00153` },
+  { nombre: "A08-todas", persona: A, ruta: `${E8}?pestana=todas`, tablero: "EntregasTodas" },
+  { nombre: "A08-filtros", persona: A, ruta: `${E8}?filtros=1`, tablero: "EntregasFiltros" },
+  { nombre: "A08-sin-resultados", persona: A, ruta: `${E8}?q=nevecon` },
+  { nombre: "A08-dialogo-cerrar", persona: A, ruta: `${E8}?id=RF-00143&accion=cerrar`, tablero: "EntregaCerrar" },
+  { nombre: "A08-dialogo-corregir", persona: A, ruta: `${E8}?id=RF-00149&accion=corregir`, tablero: "EntregaCorregir" },
+  { nombre: "A08-dialogo-escribir", persona: A, ruta: `${E8}?id=RF-00146&accion=escribir`, tablero: "EntregaEscribir" },
+  { nombre: "A08-dialogo-incumplimiento", persona: A, ruta: `${E8}?id=RF-00146&accion=incumplimiento`, tablero: "EntregaIncumplimiento" },
+  { nombre: "A08-dialogo-datos", persona: A, ruta: `${E8}?id=RF-00146&accion=datos`, tablero: "EntregaDatos" },
+];

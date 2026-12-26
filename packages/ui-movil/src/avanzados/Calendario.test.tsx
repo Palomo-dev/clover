@@ -47,10 +47,10 @@ describe("Calendario", () => {
     expect(fecha.props.ellipsizeMode).toBe("clip");
   });
 
-  it("los días van en mono", async () => {
+  it("los días van en la familia de marca; el elegido, en extranegrita", async () => {
     await render(<Calendario valor="2027-01-15" alElegir={() => undefined} />);
     const quince = screen.getByText("15");
-    expect(StyleSheet.flatten(quince.props.style).fontFamily).toBe(familiaMovil.monoMedio);
+    expect(StyleSheet.flatten(quince.props.style).fontFamily).toBe(familiaMovil.marcaExtra);
   });
 
   it("navega entre meses y respeta el mínimo", async () => {

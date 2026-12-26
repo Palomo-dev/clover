@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   repo: null as unknown as RepositorioCompradores,
   params: {} as Record<string, string>,
   busqueda: '',
+  ruta: '/',
   comprador: null as unknown,
 }));
 
@@ -22,7 +23,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   useParams: () => h.params,
   useSearchParams: () => new URLSearchParams(h.busqueda),
-  usePathname: () => '/',
+  usePathname: () => h.ruta,
 }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...resto }: { href: string; children: ReactNode }) => (
@@ -61,6 +62,7 @@ function con(base: RepositorioCompradores, cambios: Partial<Record<keyof Reposit
 beforeEach(() => {
   h.params = {};
   h.busqueda = '';
+  h.ruta = '/';
   h.comprador = null;
   h.repo = crearRepositorioEjemplo({ latenciaMs: 0 });
 });
@@ -77,13 +79,12 @@ describe('TC1 · Boleto con sello público', () => {
     const sello = await tarjeta('sellado');
     expect(screen.getByRole('heading', { name: 'Tu boleto tiene sello público' })).toBeTruthy();
     expect(screen.getByText('Sellado el 30/11/2026 · 23:58')).toBeTruthy();
-    expect(screen.getByText('978.416')).toBeTruthy();
-    expect(screen.getByText('a3f9…5e2b')).toBeTruthy();
     const comprobar = screen.getByRole('link', { name: 'Comprobar el sello' });
     expect(comprobar.getAttribute('href')).toBe(`/verificar?codigo=CLV-0427-7KQ2&huella=${sello.huella}`);
     fireEvent.click(screen.getByRole('button', { name: 'Ver la prueba completa' }));
     const dialogo = await screen.findByRole('dialog', { name: 'La prueba de tu sello' });
     expect(within(dialogo).getByText('a3f91c07 8e2d4b19 c05f7a36 91e8d2b4 07c3f5a1 6b9e2d08 4f17c6a3 9d2e5e2b')).toBeTruthy();
+    expect(within(dialogo).getByText('978.416')).toBeTruthy();
     expect(within(dialogo).getByText('Bitcoin, con OpenTimestamps')).toBeTruthy();
     expect(within(dialogo).getByRole('button', { name: 'Copiar huella' })).toBeTruthy();
   });
@@ -93,17 +94,21 @@ describe('TC1 · Boleto con sello público', () => {
     const tarjetaSello = screen.getByRole('region', { name: 'Estamos sellando tu boleto' });
     expect(tarjetaSello.getAttribute('aria-live')).toBe('polite');
     expect(screen.getByText(/Tu boleto ya es válido y participa en el sorteo/)).toBeTruthy();
-    expect(screen.getByText('Pendiente')).toBeTruthy();
-    expect(screen.getByText('Enviada al registro público')).toBeTruthy();
     expect(screen.queryByText('Comprobar el sello')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Qué es el sello público' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Qué es el sello público' });
+    expect(within(dialogo).getByText('Pendiente')).toBeTruthy();
+    expect(within(dialogo).getByText('Enviada al registro público', { exact: false, selector: '.cw-historia__titulo' })).toBeTruthy();
+    expect(within(dialogo).getByText('a3f9…5e2b')).toBeTruthy();
   });
 
   it('demorado: el boleto sigue válido, intentos y «Escribir a soporte»', async () => {
     await tarjeta('demorado');
     expect(screen.getByRole('heading', { name: 'El sello público se está demorando' })).toBeTruthy();
-    expect(screen.getByText('Tu boleto es válido y participa')).toBeTruthy();
-    expect(screen.getByText('3 · el próximo a las 02:10')).toBeTruthy();
+    expect(screen.getByText(/^Tu boleto es válido y participa: .*el próximo intento es a las 02:10\.$/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Escribir a soporte' }).getAttribute('href')).toBe('/perfil/cuenta/reclamo?tipo=boleto&boleto=b-0427');
+    fireEvent.click(screen.getByRole('button', { name: 'Qué es el sello público' }));
+    expect(within(await screen.findByRole('dialog')).getByText('3 · el próximo a las 02:10')).toBeTruthy();
   });
 
   it('huella única: sin sello queda la huella de A-09; en revisión se usa el sello de las mesas', async () => {
@@ -124,12 +129,11 @@ describe('TC1 · Boleto con sello público', () => {
 describe('TC2 · Verificador público', () => {
   it('por código: válido y sellado, con la prueba de inclusión comprobada en el navegador', async () => {
     render(<Verificador repo={h.repo} />);
-    fireEvent.change(screen.getByLabelText('Código del boleto'), { target: { value: 'CLV-0427-7KQ2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Comprobar' }));
-    expect(await screen.findByRole('heading', { name: 'Boleto válido y sellado' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Código de verificación'), { target: { value: 'CLV-0427-7KQ2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+    expect(await screen.findByRole('heading', { name: 'Es real' })).toBeTruthy();
     expect(screen.getByText(TEXTO_PRUEBA_NAVEGADOR)).toBeTruthy();
-    expect(screen.getAllByText('Las dos huellas coinciden').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('978.416').length).toBeGreaterThan(0);
+    expect(screen.getByText('Bitcoin · Bloque 978.416')).toBeTruthy();
   });
 
   it('si la prueba no llega a la raíz sellada, lo dice (la cuenta se hace aquí, no en el servidor)', async () => {
@@ -144,6 +148,7 @@ describe('TC2 · Verificador público', () => {
     });
     render(<Verificador repo={alterado} codigoInicial="CLV-0427-7KQ2" />);
     expect(await screen.findByText(TEXTO_PRUEBA_FALLA)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'La prueba no coincide' })).toBeTruthy();
     expect(screen.queryByText(TEXTO_PRUEBA_NAVEGADOR)).toBeNull();
   });
 
@@ -151,10 +156,11 @@ describe('TC2 · Verificador público', () => {
     const reportar = vi.fn(async () => ({ id: 'RPA-0001', mensaje: 'Gracias. El reporte va al equipo de Clover y queda en la bitácora que revisa la autoridad.' }));
     const repo = con(h.repo, { reportarArchivo: reportar });
     render(<Verificador repo={repo} />);
-    const zona = screen.getByRole('button', { name: 'Elegir archivo: el PDF de tu boleto' });
+    fireEvent.click(screen.getByRole('tab', { name: 'PDF' }));
+    const zona = screen.getByText('Arrastra aquí el PDF del boleto').closest('label')!;
     const archivo = new File(['%PDF-1.4'], 'boleto-0472.pdf', { type: 'application/pdf' });
     fireEvent.drop(zona, { dataTransfer: { files: [archivo] } });
-    expect(await screen.findByRole('heading', { name: 'Este boleto no coincide' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Este PDF fue cambiado' })).toBeTruthy();
     const tabla = screen.getByRole('table');
     expect(within(tabla).getByText('Carlos M.')).toBeTruthy();
     expect(within(tabla).getByText('0472')).toBeTruthy();
@@ -167,15 +173,15 @@ describe('TC2 · Verificador público', () => {
     expect(screen.getByText(/Gracias\. El reporte va al equipo/)).toBeTruthy();
   });
 
-  it('la zona del PDF es un botón: con el teclado abre el selector de archivos', () => {
+  it('el PDF también se elige con el teclado: la entrada de archivo recibe el foco y tiene nombre', async () => {
     render(<Verificador repo={h.repo} />);
-    const zona = screen.getByRole('button', { name: 'Elegir archivo: el PDF de tu boleto' });
-    const entrada = document.querySelector<HTMLInputElement>('input[type=file]');
-    const clic = vi.spyOn(entrada as HTMLInputElement, 'click');
-    zona.focus();
-    expect(document.activeElement).toBe(zona);
-    fireEvent.click(zona);
-    expect(clic).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'PDF' }));
+    const entrada = screen.getByLabelText(/Arrastra aquí el PDF del boleto/) as HTMLInputElement;
+    expect(entrada.type).toBe('file');
+    entrada.focus();
+    expect(document.activeElement).toBe(entrada);
+    fireEvent.change(entrada, { target: { files: [new File(['%PDF-1.4'], 'boleto-0427.pdf', { type: 'application/pdf' })] } });
+    expect(await screen.findByRole('heading', { name: 'El PDF es auténtico' })).toBeTruthy();
   });
 });
 
@@ -204,11 +210,11 @@ describe('TC4 · Sorteo en vivo', () => {
     h.params = { rifa: 'yamaha-tracer-9gt' };
     h.busqueda = 'estado=antes';
     const { unmount } = render(<PaginaSorteo />);
-    expect(await screen.findByRole('heading', { name: 'Empieza en' })).toBeTruthy();
-    expect(screen.getByRole('timer')).toBeTruthy();
+    expect(await screen.findByText('Empieza en')).toBeTruthy();
+    expect(document.querySelector('[role=timer]')).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText('Qué está pasando').length).toBeGreaterThan(0), { timeout: 5000 });
     // El cambio de estado se anuncia una vez (aria-live), no cada segundo.
-    await waitFor(() => expect(screen.getAllByText('Número ganador').length).toBeGreaterThan(0), { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByText(/Ganó el boleto/).length).toBeGreaterThan(0), { timeout: 5000 });
     expect(screen.getAllByText('31508').length).toBeGreaterThan(0);
     expect(document.querySelector('[aria-live="polite"][aria-atomic="true"]')?.textContent).toBe('Número ganador: 31508.');
     expect(avisos).toBeGreaterThanOrEqual(3);
@@ -224,8 +230,8 @@ describe('TC4 · Sorteo en vivo', () => {
     expect(await screen.findByRole('heading', { name: 'No hubo ganador en este intento' })).toBeTruthy();
     expect(screen.getByText('86203')).toBeTruthy();
     expect(screen.getByText('Boleto sin vender')).toBeTruthy();
-    expect(screen.getByText('Tu boleto 00427 sigue participando')).toBeTruthy();
-    expect(screen.getByText('Próximo a reprogramar')).toBeTruthy();
+    expect(screen.getByText(/Tu boleto 00427 sigue participando\./)).toBeTruthy();
+    expect(screen.getByText('Por definir')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ver la prueba de este intento' }).getAttribute('href')).toBe('/rifas/yamaha-tracer-9gt/sorteo/prueba?estado=sin_vender');
   });
 
@@ -241,13 +247,14 @@ describe('TC5 · Página pública del sorteo', () => {
   it('sin sesión: el enlace único, el número recibido, los pasos y la invitación a ingresar', async () => {
     h.repo = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: false });
     h.params = { rifa: 'RF-00231' };
+    h.ruta = '/sorteos/RF-00231';
     h.busqueda = 'estado=numero_recibido';
     render(<PaginaPublica />);
-    expect(await screen.findByRole('heading', { name: 'Sorteo de la Yamaha Tracer 9 GT 2027' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sorteo: Yamaha Tracer 9 GT 2027' })).toBeTruthy();
     expect(screen.getByText('sorteos.clover.co/RF-00231')).toBeTruthy();
-    expect(screen.getByText('31508')).toBeTruthy();
+    expect(screen.getAllByText('31508').length).toBeGreaterThan(0);
     expect(screen.getByText('Verificando el boleto 31508')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Ingresa' }).getAttribute('href')).toBe('/ingresar?volver=%2Fsorteos%2FRF-00231');
+    expect(screen.getByRole('link', { name: 'Ingresa' }).getAttribute('href')).toBe('/ingresar?volver=%2Fsorteos%2FRF-00231%3Festado%3Dnumero_recibido');
     expect(screen.queryByText(/Tu boleto/)).toBeNull();
   });
 });

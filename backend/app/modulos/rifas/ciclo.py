@@ -17,9 +17,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
-from app.core.errores import NoEncontrado
+from app.core.errores import Conflicto, NoEncontrado, TransicionNoPermitida
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo import niveles
+from app.modulos.rifas import garantias, premios
 from app.modulos.rifas.modelos import MAQUINA_RIFA, EstadoRifa, HistorialEstadoRifa, Rifa
 
 
@@ -33,6 +34,21 @@ def obtener(db: Session, codigo: str, bloquear: bool = False) -> Rifa:
     return rifa
 
 
+def validar_transicion(rifa: Rifa, hacia: EstadoRifa) -> None:
+    """La máquina de estados MÁS el camino del nivel: con operador se radica y se autoriza; «Verificada por Clover»
+    pasa de aprobada a en venta. Ninguna rifa se salta la autorización ni la recibe si no le toca."""
+    MAQUINA_RIFA.validar(rifa.estado, hacia)
+    verificada = garantias.es_verificada(rifa)
+    if verificada and hacia in (EstadoRifa.RADICADA, EstadoRifa.AUTORIZADA):
+        raise Conflicto(
+            "SIN_OPERADOR",
+            "Esta rifa no pasa por un operador: la aprueba el equipo de Clover y la publica el rifador.",
+            detalles={"nivel_garantias": rifa.nivel_garantias},
+        )
+    if not verificada and rifa.estado == EstadoRifa.APROBADA and hacia == EstadoRifa.EN_VENTA:
+        raise TransicionNoPermitida("la rifa", rifa.estado, hacia)
+
+
 def cambiar_estado(
     db: Session,
     rifa: Rifa,
@@ -42,12 +58,13 @@ def cambiar_estado(
     datos: dict[str, Any] | None = None,
 ) -> None:
     desde = rifa.estado
-    MAQUINA_RIFA.validar(desde, hacia)
+    validar_transicion(rifa, hacia)
     ahora = reloj.ahora()
     rifa.estado = hacia
     rifa.actualizada_en = ahora
     if hacia == EstadoRifa.VENTAS_CERRADAS and rifa.ventas_cerradas_en is None:
         rifa.ventas_cerradas_en = ahora
+    premios.seguir_a_la_rifa(db, rifa, actor)
     db.add(
         HistorialEstadoRifa(
             rifa_id=rifa.id,
@@ -116,9 +133,10 @@ def _mes_siguiente(d: date) -> date:
     return (d.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
-def cupo_mes(db: Session, rifador_id: uuid.UUID, instante: datetime | None = None) -> CupoMes:
-    """Rifas contadas por mes de envío a revisión, en hora de Bogotá (rifa/COMUN.md)."""
-    params = catalogo.parametros(db)
+def cupo_mes(db: Session, rifador_id: uuid.UUID, instante: datetime | None = None, nivel: str | None = None) -> CupoMes:
+    """Rifas contadas por mes de envío a revisión, en hora de Bogotá (rifa/COMUN.md). Cuentan las de los dos
+    niveles; el máximo es el del nivel pedido (por omisión, el de las rifas nuevas)."""
+    params = niveles.parametros_vigentes(db, nivel)
     hoy = (instante or reloj.ahora()).astimezone(reloj.ZONA_NEGOCIO).date()
     inicio = reloj.en_bogota(_inicio_mes(hoy), datetime.min.time())
     fin = reloj.en_bogota(_mes_siguiente(hoy), datetime.min.time())
@@ -143,46 +161,5 @@ def cupo_mes(db: Session, rifador_id: uuid.UUID, instante: datetime | None = Non
 
 
 def sello_garantias(db: Session, rifa: Rifa) -> dict[str, Any]:
-    """Las cinco garantías, en el orden y con el texto de las pantallas."""
-    from app.modulos.rifadores.requisitos import perfil as perfil_rifador
-
-    p = perfil_rifador(db, rifa.rifador_id)
-    autorizada = rifa.numero_autorizacion is not None
-    filas = [
-        {
-            "clave": "rifador_verificado",
-            "titulo": "Rifador verificado",
-            "cumple": bool(p and p.verificado),
-            "dato": f"NIT {p.nit}" if p and p.nit else None,
-        },
-        {
-            "clave": "premio_verificado",
-            "titulo": "Premio verificado",
-            "cumple": rifa.estado not in ("borrador", "en_revision", "devuelta", "rechazada"),
-            "dato": None,
-        },
-        {
-            "clave": "autorizada",
-            "titulo": f"Autorizada · {rifa.numero_autorizacion}" if autorizada else "Autorizada",
-            "cumple": autorizada,
-            "dato": rifa.numero_autorizacion,
-        },
-        {
-            "clave": "poliza_vigente",
-            "titulo": "Póliza vigente",
-            "cumple": bool(rifa.poliza_numero) and autorizada,
-            "dato": f"Póliza N.º {rifa.poliza_numero}" if rifa.poliza_numero else None,
-        },
-        {
-            "clave": "derechos_pagados",
-            "titulo": "Derechos pagados",
-            "cumple": rifa.derechos_pagados is not None,
-            "dato": f"Comprobante N.º {rifa.comprobante_derechos}" if rifa.comprobante_derechos else None,
-        },
-    ]
-    cumplidas = sum(1 for f in filas if f["cumple"])
-    return {
-        "completo": cumplidas == len(filas),
-        "resumen": f"{cumplidas} garantías · {rifa.numero_autorizacion}" if autorizada else f"{cumplidas} garantías",
-        "filas": filas,
-    }
+    """Las cinco garantías con su estado real (ver `rifas/garantias.py`, que es quien las arma)."""
+    return garantias.sello(db, rifa)

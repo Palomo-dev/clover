@@ -1,5 +1,5 @@
-import { CargandoConfiguracion } from "@/locales/dinero/control/estados";
+import { CargandoCola } from "@/locales/estados";
 
 export default function Cargando() {
-  return <CargandoConfiguracion />;
+  return <CargandoCola titulo="Configuración" />;
 }

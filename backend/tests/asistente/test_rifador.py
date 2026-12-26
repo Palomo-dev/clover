@@ -1,6 +1,7 @@
 """R27 · Asistente del rifador: reglas con parámetros reales, descripción (aplicar y deshacer), factura (lectura
 simulada), qué falta, guion, subtítulos y revisión previa. Nada cambia sin la confirmación del rifador."""
 
+import pytest
 from sqlalchemy import select
 
 from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
@@ -30,6 +31,39 @@ def test_regla_del_40_con_los_datos_de_la_rifa(cliente, db) -> None:
     assert calc["cumple"] is True
     assert "al menos $ 36.000.000" in m["texto"]
     assert "Es una regla legal" in m["texto"]
+
+
+@pytest.mark.parametrize(
+    "pregunta",
+    [
+        "¿Cuánto debe valer el premio?",
+        "¿Cuánto tiene que costar el premio?",
+        "¿De cuánto debe ser el premio?",
+        "¿Cuál es el valor mínimo del premio?",
+        "¿El premio debe valer al menos cuánto?",
+        "Explícame la regla",
+    ],
+)
+@pytest.mark.parametrize(
+    ("nivel", "porcentaje"),
+    [
+        pytest.param("verificada", "30 %", marks=pytest.mark.nivel("verificada")),
+        pytest.param("cinco_garantias", "40 %", marks=pytest.mark.nivel("cinco_garantias")),
+    ],
+)
+def test_cuanto_debe_valer_el_premio_sin_decir_cual_rifa(cliente, db, pregunta, nivel, porcentaje) -> None:
+    _, token = crear_rifador(db)
+    texto = preguntar(cliente, token, conversar(cliente, token, "rifadores", {}), pregunta).json()["texto"]
+    assert texto.startswith(f"El premio debe valer al menos el {porcentaje} del total emitido."), texto
+    if nivel == "verificada":
+        assert not any(p in texto.lower() for p in ("legal", "autoriza", "oficial", "coljuegos", "40 %"))
+
+
+def test_cuanto_debe_valer_el_premio_de_una_rifa(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "¿Cuánto debe valer el premio?").json()
+    assert "Cumples la regla" in m["texto"] and len(bloques(m, "calculo")) == 1
 
 
 def test_descripcion_se_aplica_solo_con_confirmacion_y_se_deshace(cliente, db) -> None:
@@ -62,7 +96,7 @@ def test_no_se_aplica_en_una_rifa_que_ya_no_es_editable(cliente, db) -> None:
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
     sug = bloques(preguntar(cliente, token, conv, "Redacta la descripción").json(), "sugerencia")[0]
     r = db.get(Rifa, rifa.id)
-    r.estado = "en_revision"
+    r.estado, r.nivel_garantias = "en_revision", "cinco_garantias"
     db.commit()
     res = confirmar(cliente, token, sug["accion_id"])
     assert res.status_code in (409, 422)

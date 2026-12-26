@@ -113,7 +113,7 @@ export const RECORRIDO_F7: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R26", nombre: "Preguntas · ¿Ocultar esta pregunta?", ruta: "/mensajes/preguntas?variante=ocultar" },
 
   { codigo: "R27a", nombre: "Asistente · Primera vez", ruta: "/mensajes/asistente" },
-  { codigo: "R27b", nombre: "Asistente · Regla del 40 %", ruta: "/mensajes/asistente?variante=regla" },
+  { codigo: "R27b", nombre: "Asistente · Regla del 30 %", ruta: "/mensajes/asistente?variante=regla" },
   { codigo: "R27c", nombre: "Asistente · Descripción sugerida", ruta: "/mensajes/asistente?variante=descripcion" },
   { codigo: "R27d", nombre: "Asistente · Confirmar cambio de descripción", ruta: "/mensajes/asistente?variante=confirmar-descripcion" },
   { codigo: "R27", nombre: "Asistente · Descripción aplicada", ruta: "/mensajes/asistente?variante=aplicado" },
@@ -146,4 +146,20 @@ export const RECORRIDO_F7: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R28", nombre: "Respuestas automáticas · ¿Salir sin guardar?", ruta: "/cuenta/respuestas-automaticas?variante=salir" },
 
   { codigo: "Ajustes", nombre: "Notificaciones", ruta: "/cuenta/notificaciones" },
+
+  { codigo: "R22", nombre: "Mensajes · Opciones de una conversación", ruta: "/mensajes?variante=fila" },
+  { codigo: "R22", nombre: "Mensajes · Archivados", ruta: "/mensajes?variante=archivados" },
+  { codigo: "R22", nombre: "Mensajes · Bloqueados", ruta: "/mensajes?variante=bloqueados" },
+  { codigo: "R23", nombre: "Conversación · Opciones", ruta: "/mensajes/CV-laura?variante=opciones" },
+  { codigo: "R23", nombre: "Conversación · Adjuntar", ruta: "/mensajes/CV-laura?variante=adjuntar" },
+  { codigo: "R24", nombre: "Canal · Escribir una novedad", ruta: "/mensajes/canal/RF-00142?variante=escribir" },
+  { codigo: "R24", nombre: "Canal · Opciones de una novedad", ruta: "/mensajes/canal/RF-00142?variante=novedad" },
+  { codigo: "R24", nombre: "Canal · Opciones", ruta: "/mensajes/canal/RF-00142?variante=opciones" },
+  { codigo: "R26", nombre: "Preguntas · Respuesta con teléfono", ruta: "/mensajes/preguntas?variante=telefono" },
+  { codigo: "R26", nombre: "Preguntas · Respuesta vacía", ruta: "/mensajes/preguntas?variante=vacia" },
+  { codigo: "R26", nombre: "Preguntas · Elegir la rifa", ruta: "/mensajes/preguntas?variante=filtro" },
+  { codigo: "R26", nombre: "Preguntas · Opciones de una pregunta", ruta: "/mensajes/preguntas?variante=opciones" },
+  { codigo: "R27", nombre: "Asistente · Opciones", ruta: "/mensajes/asistente?variante=menu" },
+  { codigo: "R27", nombre: "Asistente · Adjuntar", ruta: "/mensajes/asistente?variante=adjuntar" },
+  { codigo: "R27", nombre: "Asistente · Confirmar los subtítulos", ruta: "/mensajes/asistente?contexto=video&variante=confirmar-subtitulos" },
 ];

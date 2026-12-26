@@ -49,7 +49,14 @@ def test_cuenta_trae_los_datos_nuevos(cliente, db):
         "resultados": True,
         "novedades_rifas": False,
         "mensajes": True,
-        "fijas": ["resultados"],
+        "premios": True,
+        "seguidos": False,
+        "correo": False,
+        "preguntas": True,
+        "revisiones": True,
+        "sorteo_entrega": True,
+        "resumen_ventas": False,
+        "fijas": ["resultados", "premios"],
     }
     assert c["mayor_de_edad"] is True and c["mayor_de_edad_declarado_en"] is not None
     assert c["puede_cambiar_nombre"] is True
@@ -197,6 +204,13 @@ def test_preferencias_de_notificacion(cliente, db):
         "resultados": True,
         "novedades_rifas": True,
         "mensajes": False,
+        "premios": True,
+        "seguidos": False,
+        "correo": False,
+        "preguntas": True,
+        "revisiones": True,
+        "sorteo_entrega": True,
+        "resumen_ventas": False,
     }
     assert cliente.get("/usuarios/yo/notificaciones", headers=h).json() == p
 

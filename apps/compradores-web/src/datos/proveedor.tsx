@@ -13,13 +13,14 @@
  * Variables de entorno:
  * - NEXT_PUBLIC_CLOVER_DATOS = ejemplo | api (por defecto, ejemplo)
  * - NEXT_PUBLIC_CLOVER_API_URL = URL base de la API (solo con api)
- * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 para la banda de ensayo
+ * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 en ensayo (muestra las ayudas para simular; no cambia ningún código)
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Comprador, RepositorioCompradores } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
 import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
+import { URL_API } from './entorno';
 import { useHidratado } from './hidratado';
 import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPerdidaActual } from './sesion-perdida';
 
@@ -27,6 +28,28 @@ export { useHidratado } from './hidratado';
 
 const CLAVE_SESION = 'clover-compradores-sesion';
 const CLAVE_TOKEN = 'clover-compradores-token';
+const CLAVE_RESERVAS = 'clover-compradores-reservas';
+
+/** Las reservas sin sesión de esta pestaña: así recargar no las pierde. */
+const tokensReserva = {
+  leer(): Record<string, string> {
+    if (typeof window === 'undefined') return {};
+    try {
+      return JSON.parse(window.sessionStorage.getItem(CLAVE_RESERVAS) ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  },
+  guardar(tokens: Record<string, string>) {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem(CLAVE_RESERVAS, JSON.stringify(tokens));
+    } catch {
+      // Sin almacenamiento, siguen en memoria.
+    }
+  },
+};
+
 
 let repositorio: RepositorioCompradores | null = null;
 
@@ -42,20 +65,20 @@ const alPerderSesion = (motivo: 'reemplazada' | 'vencida') => avisarSesionPerdid
 function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
   if (modo === 'api') {
-    // Lo que el contrato aún no ofrece (lo social, Descubrir) sale del repositorio de ejemplo.
+    // En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado` (ver BRECHAS-api.md).
     return crearRepositorioApi({
-      baseUrl: process.env.NEXT_PUBLIC_CLOVER_API_URL ?? 'http://127.0.0.1:8000',
+      baseUrl: URL_API,
       token: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(CLAVE_TOKEN)),
       guardarToken: (t) => {
         if (typeof window === 'undefined') return;
         if (t) window.localStorage.setItem(CLAVE_TOKEN, t);
         else window.localStorage.removeItem(CLAVE_TOKEN);
       },
+      tokensReserva,
       alPerderSesion,
-      respaldo: crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada() }),
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), alPerderSesion });
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion });
 }
 
 /** Repositorio único de la pestaña, envuelto para notar `sesion_reemplazada` en cualquier llamada. */

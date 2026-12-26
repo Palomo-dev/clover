@@ -5,6 +5,8 @@ Firmas comunes de `@clover/ui-web` y `@clover/ui-movil`. Las dos implementacione
 - **Web**: `onClick`, `onChange`, `href`, `className`, `id`; los componentes extienden los atributos HTML de su elemento raíz.
 - **Móvil**: `onPress`, `onChangeText`, `style`, `testID`.
 
+`packages/ui-web/src/contrato.test.ts` revisa que esto se cumpla: compara los dos paquetes y falla si algo queda en un solo lado.
+
 Convenciones:
 
 - Las props van en español; `children` es el contenido.
@@ -32,7 +34,7 @@ Negativo    { children }                                                        
 Boton       { variante?: "principal"|"compra"|"secundario"|"texto"; bloque?: boolean;
               icono?: NombreIcono; iconoFinal?: NombreIcono; dato?: string  /* parte mono, ej. "$ 160.000" */;
               cargando?: boolean; deshabilitado?: boolean; href?: string (web: se vuelve <a>) }
-BotonIcono  { icono: NombreIcono; etiqueta: string; variante?: "normal"|"relleno"|"tinta"|"sobre-video"; presionado?: boolean }
+BotonIcono  { icono: NombreIcono; etiqueta: string; variante?: "normal"|"relleno"|"tinta"|"compra"|"sobre-video"; presionado?: boolean }
             // Nota (web A, 01/12/2026): se suman «relleno» (cl-btn-icono--relleno, existe en el diseño) y presionado (aria-pressed).
 ```
 
@@ -66,26 +68,41 @@ Pestanas      { pestanas: {clave; etiqueta; cuenta?: number}[]; activa; alCambia
 Segmentado    { opciones: {clave; etiqueta}[]; activa; alCambiar(clave); etiqueta: string }
 Chips / Chip  { seleccionado?: boolean; icono?: NombreIcono; alPresionar? } (Chips = contenedor desplazable)
 Pasos         { pasos: {titulo; detalle?; fecha?; estado: "hecho"|"actual"|"observacion"|"pendiente"}[] }   // Nota (web A): «observacion» existe en el diseño (is-observacion)
-BarraPasos    { actual: number; total: number; titulo?: string }                            // «Paso 2 de 6»
+BarraPasos    { actual: number; total: number; titulo?: string; nota?: string }             // «Paso 2 de 6»
 ```
 
 ## Rifa
 
 ```ts
-TarjetaRifa   { titulo; precio: string; fechaSorteo: string; boletos: string /* "1.000 boletos" */;
-                vendidos?: number; total?: number; rifador?: string; verificado?: boolean;
-                destacada?: boolean; etiqueta?: ReactNode; href?/alPresionar? }
-FotoPremio    { proporcion?: "4:3"|"1:1"|"16:9"; etiqueta?: string }   // marcador gris con ícono de premio
+TarjetaRifa   { titulo; precio: string; fechaSorteo: string; faltan?: string /* "Sortea en 23 días" */; boletos?: string;
+                vendidos?: number; total?: number; rifador?: string; verificado?: boolean; loteria?: string; premio?: string;
+                minimo?: string /* "Desde 5: $ 10.000" */; alcance?: string /* "Solo Medellín" */; formato?: "vertical"|"fila";
+                destacada?: boolean; nivel?: "verificada"|"cinco"; sello?: ReactNode|null; etiqueta?: ReactNode; href?/alPresionar? }
+FotoPremio    { proporcion?: "4:3"|"1:1"|"16:9"; etiqueta?: string; imagen?; alt?; categoria?: NombreCategoria|NombreIcono }   // sin foto: marcador Menta con el dibujo de la categoría
+Ilustracion   { categoria: NombreCategoria; tamano?: number; sobreTrebol?: boolean; sobreOscuro?: boolean }   // dibujos en @clover/tokens/categorias
+TarjetaInteres{ categoria: NombreCategoria; texto: string; elegida: boolean; alAlternar() }   // role=checkbox
 Etiqueta      { tono: "activa"|"ganador"|"exito"|"pendiente"|"neutra"|"alerta"|"dato"; icono?: NombreIcono; children }
 Verificado    { etiqueta?: string }
-SelloGarantias{ cuenta?: string /* "5/5" */; resolucion?: string /* "Res. 0000 de 2026" */ }               // compacto
+SelloGarantias{ nivel?: "verificada"|"cinco"; resolucion?: string /* solo con "cinco" y un número real */ }      // «Verificada por Clover» o «5 garantías»
 Garantias     { items: {clave; titulo; detalle; icono: NombreIcono; estado?: "listo"|"pendiente"; comprobante?: string /* ruta */; alVer?()}[]; titulo?: string }  // completo
               // Nota (web A): icono y estado salen del diseño (cada garantía tiene su ícono; «pendiente» del lado del rifador)
 Boleto        { orientacion?: "vertical"|"horizontal"; numero: string; rifa: string; sorteo: string; valor: string;
-                titular: string; loteria: string; codigo?: string; qr?: ReactNode; estado?: "vigente"|"ganador"|"no-ganador" }
+                titular: string; loteria: string; rifador?: string; nivel?: "verificada"|"cinco"; codigo?: string; alCopiar?();
+                qr?: ReactNode; alAbrirQr?(); acciones?: ReactNode; legal?: string;
+                estado?: "vigente"|"por-confirmar"|"ganador"|"no-ganador"|"vencido" }   // muescas recortadas, no pintadas
 CuadriculaNumeros { numeros: {numero: string; estado: "libre"|"reservado"|"vendido"|"seleccionado"|"mio"|"ganador"}[];
                 alAlternar(numero); etiqueta: string }      // role=grid, flechas para moverse
 Progreso      { vendidos: number; total: number; texto?: string; etiqueta?: string }   // role=progressbar
+```
+
+### Compra mínima y combos (24/12/2026)
+
+```ts
+Buscador      { valor; alCambiar; etiqueta; ayuda?; alBuscar?; alFiltrar?; filtros?: number }   // el único buscador del sistema
+CantidadBoletos { cantidad: number; alCambiar; minimo?: number; maximo: number; atajos?: number[] }
+NumerosElegidos { numeros: string[]; minimo: number; alQuitar?; alCompletar? }                   // «Llevas 3 de 5»
+ListaPremios  { premios: {clave; nombre; detalle?; valor?; imagen?; alt?; estado?: ReactNode}[] }
+BloqueCombo   { cantidad: number }                                                               // «Una persona gana los 3»
 ```
 
 ## Conversación y perfil
@@ -93,7 +110,7 @@ Progreso      { vendidos: number; total: number; texto?: string; etiqueta?: stri
 ```ts
 Burbuja       { tipo: "propia"|"ajena"|"asistente"|"automatica"; hora?: string; children }
 AvisoBloqueo  { children }                 // cl-chat__bloqueo
-ContextoChat  { titulo; detalle; href?/alPresionar? }
+ContextoChat  { titulo; detalle; foto?: ReactNode; href?/alPresionar? }
 DatoOculto    { children? }                // «dato oculto»
 Perfil        { nombre; usuario?; verificado?; detalle?; avatar?: ReactNode; cifras?: {valor; etiqueta}[] }
 Avatar        { nombre: string; tamano?: 32|40|72; rifador?: boolean; imagen?: string; decorativo?: boolean }   // iniciales por defecto
@@ -104,7 +121,7 @@ Avatar        { nombre: string; tamano?: 32|40|72; rifador?: boolean; imagen?: s
 
 ```ts
 EstadoVacio   { icono?: NombreIcono; titulo; detalle?; accion?: ReactNode }
-EstadoError   { titulo; detalle?; accion?: ReactNode }           // negro, ícono y palabra; nunca rojo
+EstadoError   { icono?; titulo; detalle?; accion?: ReactNode }   // caja blanca, ícono negro y palabra; nunca rojo
 Cargando      { texto?: string }                                 // símbolo con cl-giro; respeta reducir movimiento
 Esqueleto     { forma?: "linea"|"bloque"|"tarjeta"; ancho?; alto? }
 Aviso         { tono?: "info"|"exito"|"alerta"; titulo?; children; accion? }   // role=status / alert

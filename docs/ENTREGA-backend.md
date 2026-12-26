@@ -439,7 +439,7 @@ Recorrido completo sin errores.
 
 Todos están en `parametros` (o en `tamanos_rifa`) con fuente «ley», menos los marcados:
 - **Derechos de explotación:** 14 % del total emitido, por adelantado, y su ajuste a lo vendido (el ajuste lo marqué como supuesto).
-- **Premio mínimo:** 40 % del total emitido.
+- **Premio mínimo:** 40 % del total emitido en rifas autorizadas (Decreto 1068 de 2015, art. 2.7.3.12, modificado por el Decreto 1486 de 2024). En «Verificada por Clover» rige la regla propia de Clover: 30 % (decidido el 2026-12-24), que se cambia en el panel.
 - **Máximo 2 rifas al mes por rifador**, contadas por el mes de envío a revisión. Falta confirmar cómo se cuenta el mes.
 - **Fecha del sorteo a más de 30 días**: el día 31 es el primero válido.
 - **Póliza:** por el valor del premio y vigente hasta 4 meses después del sorteo.
@@ -448,6 +448,7 @@ Todos están en `parametros` (o en `tamanos_rifa`) con fuente «ley», menos los
 - **Hora de cierre de ventas** (supuesto, ver 6.1): ¿el mismo día o el día hábil anterior?
 - **Ganador no vendido** (supuesto): se sortea de nuevo con el siguiente sorteo de la misma lotería.
 - **Edad mínima de 18 años** (supuesto: el decreto no la regula).
+- **Grabación del sorteo con número aleatorio:** se guarda 24 meses desde el sorteo (`grabacion_meses_guardada`, supuesto del 25/12/2026). Falta confirmar cuánto exige la norma.
 - **Devolución de derechos y comisión si la rifa no se autoriza** (supuesto).
 
 ## 8. Lo que no alcancé o no pude probar

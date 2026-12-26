@@ -5,6 +5,8 @@
 - Solo publica el rifador de la rifa. Una novedad con teléfono, correo, enlace o dato de pago NO se publica con
   fragmentos ocultos: se rechaza para que la corrija (llega a muchas personas; R24 variante 5).
 - Clover publica por su cuenta («Dato de Clover»): ventas cerradas y resultado del sorteo.
+- El rifador borra una novedad suya mientras la rifa siga en marcha: queda en la bitácora. Con el premio entregado o el
+  canal cerrado ya no, porque lo que prometió es prueba.
 - Al liquidarse o cancelarse la rifa, el canal se cierra: se sigue leyendo, no se publica.
 """
 
@@ -12,7 +14,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
@@ -22,8 +24,9 @@ from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import numeros
 from app.modulos.catalogo.modelos import Loteria
+from app.modulos.rifas import azar
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_mensajes import filtro, reglas, sanciones, servicio, tarjetas, timbre
+from app.modulos.social_mensajes import filtro, fotos, reglas, sanciones, servicio, tarjetas, timbre
 from app.modulos.social_mensajes.modelos import (
     Conversacion,
     EstadoConversacion,
@@ -51,10 +54,9 @@ _ERROR_NOVEDAD = {
 
 
 def asegurar_canal(db: Session, rifa: Rifa) -> Conversacion:
-    """Devuelve el canal de la rifa; lo crea si falta. No hace commit."""
-    conv = db.scalar(
-        select(Conversacion).where(Conversacion.tipo == TipoConversacion.CANAL, Conversacion.rifa_id == rifa.id)
-    )
+    """Devuelve el canal de la rifa; lo crea si falta. Dos peticiones a la vez reciben el mismo. No hace commit."""
+    buscar = select(Conversacion).where(Conversacion.tipo == TipoConversacion.CANAL, Conversacion.rifa_id == rifa.id)
+    conv = db.scalar(buscar)
     if conv is not None:
         return conv
     conv = Conversacion(
@@ -65,9 +67,7 @@ def asegurar_canal(db: Session, rifa: Rifa) -> Conversacion:
         if rifa.estado in tarjetas.ESTADOS_CANAL_CERRADO
         else EstadoConversacion.ACTIVA,
     )
-    db.add(conv)
-    db.flush()
-    return conv
+    return servicio.crear_o_leer(db, conv, lambda: db.scalar(buscar))[0]
 
 
 def _rifa_publica(db: Session, codigo: str) -> Rifa:
@@ -153,9 +153,16 @@ def publicar_novedad(
     if foto_ref:
         archivos.validar_referencia(db, foto_ref, usuario.id, {PROPOSITO_FOTO_NOVEDAD})
         adjuntos = [foto_ref]
+    if id_cliente:  # con el candado de inserción: el mismo envío repetido a la vez no se publica dos veces
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": servicio.CANDADO_MENSAJES})
+        ya = db.scalar(select(Mensaje).where(Mensaje.autor_id == usuario.id, Mensaje.id_cliente == id_cliente))
+        if ya is not None:
+            return ya
     m = servicio.insertar_mensaje(
         db, conv, usuario.id, TipoMensaje.NOVEDAD, texto, titulo=titulo, adjuntos=adjuntos, id_cliente=id_cliente
     )
+    for ref in adjuntos:
+        fotos.enviar_a_revision(db, conv, usuario.id, ref, m)
     eventos.publicar(
         db,
         "canal.novedad_publicada",
@@ -184,6 +191,9 @@ def borrar_novedad(db: Session, usuario: Usuario, codigo: str, mensaje_id: str) 
         raise NoEncontrado("No encontramos esa novedad.", "NOVEDAD_NO_ENCONTRADA")
     if m.estado == EstadoMensaje.BORRADO:
         return
+    if rifa.estado == EstadoRifa.PREMIO_ENTREGADO or rifa.estado in tarjetas.ESTADOS_CANAL_CERRADO:
+        raise ErrorClover("NOVEDAD_NO_SE_BORRA", "La rifa ya terminó: las novedades quedan como están.", 409)
+    fotos.retirar_de_mensaje(db, m)
     m.estado = EstadoMensaje.BORRADO
     m.cambiado_en = reloj.ahora()
     auditoria.registrar(db, "canal.novedad_borrada", "mensaje", m.id, usuario, {"rifa_codigo": rifa.codigo})
@@ -198,9 +208,12 @@ def _fecha(d: Any) -> str:
     return d.astimezone(reloj.ZONA_NEGOCIO).strftime("%d/%m/%Y a las %H:%M") if d else ""
 
 
-def _loteria(db: Session, rifa: Rifa) -> str:
+def _con_que(db: Session, rifa: Rifa) -> str:
+    """«la Lotería de Medellín» o «número aleatorio»."""
+    if azar.es_gna(rifa):
+        return "número aleatorio"
     lo = db.get(Loteria, rifa.loteria_codigo) if rifa.loteria_codigo else None
-    return lo.nombre if lo else ""
+    return f"la {lo.nombre}" if lo else "la lotería"
 
 
 def _dato_clover(db: Session, conv: Conversacion, titulo: str, texto: str, datos: dict[str, Any]) -> Mensaje:
@@ -231,7 +244,7 @@ def al_cambiar_estado_rifa(db: Session, datos: dict[str, Any]) -> None:
             conv,
             "Ventas cerradas",
             f"Ventas cerradas: {vendidos:,} de {cantidad:,} boletos. El sorteo es el {_fecha(rifa.fecha_sorteo)} "
-            f"con la {_loteria(db, rifa)}.".replace(",", "."),
+            f"con {_con_que(db, rifa)}.".replace(",", "."),
             {"evento": "ventas_cerradas", "vendidos": vendidos, "cantidad": cantidad},
         )
     elif hacia in (EstadoRifa.LIQUIDADA, EstadoRifa.CANCELADA) and conv.estado != EstadoConversacion.CERRADA:
@@ -249,7 +262,7 @@ def al_confirmar_sorteo(db: Session, datos: dict[str, Any]) -> None:
     numero = numeros.formato_numero(int(ganador), rifa.cantidad_boletos) if ganador is not None else None
     resultado = datos.get("resultado") or {}
     mayor = resultado.get("numero") if isinstance(resultado, dict) else None
-    texto = f"Resultado del sorteo con la {_loteria(db, rifa)}."
+    texto = f"Resultado del sorteo con {_con_que(db, rifa)}."
     if mayor:
         texto += f" El premio mayor fue {mayor}."
     if numero:

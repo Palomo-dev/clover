@@ -134,7 +134,7 @@ def test_recorrido_completo_de_borrador_a_en_venta(cliente, db):
     assert d["faltantes"] == []
     assert [p["completo"] for p in d["pasos"]] == [True, True, True, True, True, False]
     assert d["cupo"]["texto"] == "Al enviarla, usas 1 de tus 2 rifas de noviembre."
-    assert d["sorteo"]["cierre_texto"] == "15/01/2027 · 20:00"
+    assert d["sorteo"]["cierre_texto"] == "14/01/2027 · 23:00"
     assert d["poliza"]["vigente_hasta"] == "2027-05-15"
     assert d["premio"]["portada"] == "foto-1.jpg"
 
@@ -574,8 +574,11 @@ def test_simulador_con_las_cifras_del_ejemplo(cliente):
     assert s["nota"] == "Porcentajes de ejemplo. Los valores finales los confirma Clover."
 
     s = cliente.post("/simulaciones", json={"cantidad": 1000, "precio": 90_000, "valor_premio": 32_000_000}).json()
-    assert s["regla_40"]["cumple"] is False and s["escenarios"] == []
-    assert s["cuentas_ocultas"] == "Las cuentas aparecen cuando la rifa cumpla la regla del 40 %."
+    assert s["regla_40"]["cumple"] is False and s["cumple"] is False and s["cuentas_ocultas"] is None
+    assert [e["ventas"] for e in s["escenarios"]] == [90_000_000, 54_000_000]
+    assert s["aviso_no_cumple"].startswith(
+        "Así no la puedes enviar: el premio debe valer al menos el 40 % de lo emitido, $ 36.000.000."
+    )
 
     s = cliente.post(
         "/simulaciones", json={"cantidad": 1000, "precio": 80_000, "valor_premio": 32_000_000, "poliza": "propia"}

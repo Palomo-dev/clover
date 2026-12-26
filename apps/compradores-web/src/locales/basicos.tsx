@@ -1,12 +1,14 @@
 /**
- * Componentes locales pequeños. Usan las clases cl- de clover.css (copia local del diseño).
- * Cuando @clover/ui-web tenga su equivalente listo, se cambia aquí y no en cada pantalla.
+ * Componentes locales pequeños que usan todas las pantallas.
  */
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { iconos, type NombreIcono as NombreIconoSistema } from '@clover/tokens/iconos';
+import { Icono as IconoSistema, TextoApp } from '@clover/ui-web';
 
 export type NombreIcono = string;
 
-/** Ícono de línea del sprite oficial (`public/iconos.svg`). Decorativo salvo que lleve `etiqueta`. */
+/** Ícono del sistema (los de `@clover/tokens`). Decorativo salvo que lleve `etiqueta`. En pantallas nuevas sirve igual el de ui-web. */
 export function Icono({
   nombre,
   tam,
@@ -18,6 +20,17 @@ export function Icono({
   etiqueta?: string;
   className?: string;
 }) {
+  if (nombre in iconos) {
+    return (
+      <IconoSistema
+        nombre={nombre as NombreIconoSistema}
+        tamano={tam === 40 ? 24 : (tam ?? 24)}
+        {...(etiqueta ? { etiqueta } : {})}
+        {...(className || tam === 40 ? { className: [tam === 40 ? 'cl-icono--40' : '', className ?? ''].filter(Boolean).join(' ') } : {})}
+      />
+    );
+  }
+  // Nombres que solo están en el sprite viejo.
   const clases = ['cl-icono', tam && tam !== 24 ? `cl-icono--${tam}` : '', className ?? ''].filter(Boolean).join(' ');
   return (
     <svg className={clases} aria-hidden={etiqueta ? undefined : true} role={etiqueta ? 'img' : undefined} aria-label={etiqueta}>
@@ -39,17 +52,8 @@ export const TEXTO_RESPONSABLE = 'Juega con responsabilidad · +18 · Aplican co
 
 /** Línea de juego responsable: va en toda pantalla donde se compra. */
 export function Responsable({ className }: { className?: string }) {
-  return <p className={['cl-responsable', className ?? ''].filter(Boolean).join(' ')}>{TEXTO_RESPONSABLE}</p>;
-}
-
-/** Banda de ensayo, a todo el ancho y fija arriba. */
-export function BandaEnsayo() {
-  return (
-    <div className="cl-banda-ensayo" role="status">
-      <b>ENSAYO</b>
-      <span>Entorno de ensayo · Ninguna compra es real</span>
-    </div>
-  );
+  return <p className={['cl-responsable', className ?? ''].filter(Boolean).join(' ')}>
+      <TextoApp>{TEXTO_RESPONSABLE}</TextoApp></p>;
 }
 
 export function Progreso({ vendidos, total, compacto }: { vendidos: number; total: number; compacto?: boolean }) {
@@ -79,21 +83,19 @@ export function Progreso({ vendidos, total, compacto }: { vendidos: number; tota
   );
 }
 
-/** Migas de pan de escritorio: «Rifas / Motos / Moto Yamaha MT-03 2027». */
+/** Migas de pan, desde 768 px: «Rifas › Moto Yamaha MT-03 2027». La última es la página actual. */
 export function Migas({ pasos }: { pasos: { texto: string; href?: string }[] }) {
   return (
-    <nav className="cw-migas cw-solo-escritorio" aria-label="Migas">
-      {pasos.map((p, i) =>
-        p.href && i < pasos.length - 1 ? (
-          <a key={p.texto} href={p.href}>
-            {p.texto}
-          </a>
-        ) : (
-          <span key={p.texto} aria-current={i === pasos.length - 1 ? 'page' : undefined}>
-            {p.texto}
+    <nav className="cw-migas cw-solo-escritorio" aria-label="Ruta">
+      {pasos.map((p, i) => {
+        const ultima = i === pasos.length - 1;
+        return (
+          <span className="cw-migas__paso" key={p.texto}>
+            {i > 0 && <Icono nombre="adelante" tam={16} />}
+            {p.href && !ultima ? <Link href={p.href}>{p.texto}</Link> : <span aria-current={ultima ? 'page' : undefined}>{p.texto}</span>}
           </span>
-        ),
-      )}
+        );
+      })}
     </nav>
   );
 }

@@ -1,0 +1,43 @@
+import type { Catalogo } from "./traductor";
+
+/** Lo que dicen los propios componentes y se repite en las tres apps web. */
+export const COMUNES: Record<"en" | "pt", Catalogo> = {
+  en: {
+    "Contraer menú": "Collapse menu",
+    "Abrir menú": "Open menu",
+    "Juega con responsabilidad · +18 · Aplican condiciones": "Play responsibly · 18+ · Terms apply",
+    "Verificada por Clover": "Verified by Clover",
+    "5 garantías": "5 guarantees",
+    Inicio: "Home",
+    "Mis rifas": "My raffles",
+    Rifas: "Raffles",
+    Boletos: "Tickets",
+    Descubrir: "Discover",
+    Crear: "Create",
+    Mensajes: "Messages",
+    Perfil: "Profile",
+    Cerrar: "Close",
+    Atrás: "Back",
+    Reintentar: "Try again",
+    Entendido: "Got it",
+  },
+  pt: {
+    "Contraer menú": "Recolher menu",
+    "Abrir menú": "Abrir menu",
+    "Juega con responsabilidad · +18 · Aplican condiciones": "Jogue com responsabilidade · +18 · Aplicam-se condições",
+    "Verificada por Clover": "Verificada pela Clover",
+    "5 garantías": "5 garantias",
+    Inicio: "Início",
+    "Mis rifas": "Minhas rifas",
+    Rifas: "Rifas",
+    Boletos: "Bilhetes",
+    Descubrir: "Descobrir",
+    Crear: "Criar",
+    Mensajes: "Mensagens",
+    Perfil: "Perfil",
+    Cerrar: "Fechar",
+    Atrás: "Voltar",
+    Reintentar: "Tentar de novo",
+    Entendido: "Entendi",
+  },
+};

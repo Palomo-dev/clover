@@ -1,0 +1,174 @@
+/**
+ * A4 · lo que el servidor sabe de una rifa: los premios de un combo con sus papeles y reglas, la compra
+ * mínima, dónde se vende, y los documentos que se pueden bajar.
+ */
+import { Datos, Documentos, ListaReglas, Pliegue, SeccionDetalle, type ReglaPanel } from "@clover/ui-web";
+import type { DocumentoServidor, PedidoAprobacion, PremioRevision, RifaServidor } from "@/datos/tipos/servidor";
+import { pesos } from "@/locales/formato";
+import { BotonEnlace, EnlaceTexto } from "@/locales/marco";
+import { Etiq } from "@/locales/operacion/piezas";
+import { EtiquetaColor, SemaforoRevision } from "./Semaforo";
+
+/** Las referencias de los archivos subidos no tienen extensión visible en la ruta; se abren en otra pestaña. */
+export const hrefArchivo = (ref: string) => `/rifas/archivo?ref=${encodeURIComponent(ref)}`;
+
+function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
+  return {
+    clave: x.clave,
+    texto: x.texto,
+    detalle: x.aceptada ? `${x.detalle} · Lo aceptaron dos personas` : x.detalle,
+    estado: x.cumple || x.aceptada ? "cumple" : "no-cumple",
+  };
+}
+
+function Premio({ p, con, puede, combo }: { p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {
+  const mal = p.reglas.filter((x) => !x.cumple && !x.aceptada);
+  const bien = p.reglas.filter((x) => x.cumple || x.aceptada);
+  const abierto = p.estado === "por_revisar";
+  return (
+    <SeccionDetalle
+      titulo={combo ? `${p.orden}. ${p.nombre}` : "Premio"}
+      accion={<Etiq texto={p.estadoTexto} tono={p.estado === "aprobado" ? "exito" : p.estado === "devuelto" ? "alerta" : "neutra"} {...(p.estado === "aprobado" ? { icono: "check" as const } : {})} />}
+    >
+      <Datos
+        filas={[
+          { etiqueta: "Valor", valor: pesos(p.valor) },
+          ...(p.categoria ? [{ etiqueta: "Categoría", valor: p.categoria }] : []),
+          ...(p.detalle ? [{ etiqueta: "Descripción", valor: p.detalle }] : []),
+        ]}
+      />
+      {mal.length > 0 && <ListaReglas className="pn-tras-datos" reglas={mal.map(reglaDe)} />}
+      {bien.length > 0 && (
+        <Pliegue className="pn-tras-lista" titulo={bien.length === 1 ? "1 regla cumple" : `${bien.length} reglas cumplen`} detalle="Factura, serial, propiedad y fotos">
+          <ListaReglas reglas={bien.map(reglaDe)} />
+        </Pliegue>
+      )}
+      {p.papeles.length > 0 && (
+        <Documentos
+          className="pn-tras-lista"
+          items={p.papeles.map((x, i) => ({
+            clave: `${p.id}-${i}`,
+            nombre: x.nombre,
+            detalle: x.listo ? (x.archivo ?? "Listo") : "Falta",
+            icono: "documento" as const,
+            ...(x.archivo ? { href: hrefArchivo(x.archivo) } : {}),
+          }))}
+        />
+      )}
+      {p.revision && (
+        <p className="pn-semaforo pn-tras-lista">
+          <EtiquetaColor color={p.revision.color} texto={p.revision.texto} />
+          <span className="pn-tenue">{p.revision.razones.map((x) => x.titulo).join(" · ")}</span>
+        </p>
+      )}
+      {puede && abierto && (
+        <p className="pn-enlaces pn-tras-lista">
+          {combo && mal.length === 0 && <EnlaceTexto href={con("premio-aprobar", { premio: p.id })}>Aprobar este premio</EnlaceTexto>}
+          {combo && mal.length === 0 && " · "}
+          {combo && <EnlaceTexto href={con("premio-devolver", { premio: p.id })}>Devolver solo este premio</EnlaceTexto>}
+          {mal.filter((x) => x.aceptable).map((x) => (
+            <span key={x.clave}>
+              {combo && " · "}
+              <EnlaceTexto href={con("papel", { premio: p.id, regla: x.clave })}>Aceptar: {x.texto.toLowerCase()}</EnlaceTexto>
+            </span>
+          ))}
+        </p>
+      )}
+    </SeccionDetalle>
+  );
+}
+
+export function PremiosServidor({ s, con, puede }: { s: RifaServidor; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean }) {
+  return s.premios.map((p) => <Premio key={p.id} p={p} con={con} puede={puede} combo={s.combo} />);
+}
+
+/** Un papel que no cumple del todo lo aceptan dos personas distintas. */
+export function PedidosDePapel({ pedidos, con }: { pedidos: PedidoAprobacion[]; con: (accion: string, extra?: Record<string, string>) => string }) {
+  if (pedidos.length === 0) return null;
+  return (
+    <SeccionDetalle titulo="Falta la segunda persona">
+      <ul className="pn-premios">
+        {pedidos.map((x) => (
+          <li key={x.codigo}>
+            <div>
+              <b>{x.titulo}</b>
+              <p>{x.motivo ?? x.razon}</p>
+            </div>
+            <div className="pn-premios__lado">
+              {x.puedeRechazar && (
+                <BotonEnlace compacto tono="rechazar" href={con("pedido-no", { pedido: x.codigo })}>
+                  No aceptar
+                </BotonEnlace>
+              )}
+              {x.puedeAprobar ? (
+                <BotonEnlace compacto tono="negro" href={con("pedido-si", { pedido: x.codigo })}>
+                  Aceptar
+                </BotonEnlace>
+              ) : (
+                <span className="pn-tenue">{x.razon ?? "Lo decide otra persona"}</span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </SeccionDetalle>
+  );
+}
+
+export function CondicionesRifa({ s }: { s: RifaServidor }) {
+  const filas = [
+    ...(s.suma ? [{ etiqueta: "Los premios juntos", valor: s.suma }] : []),
+    ...(s.lugar ? [{ etiqueta: "Dónde se vende", valor: s.lugar }] : []),
+    ...(s.compraMinima
+      ? [
+          {
+            etiqueta: "Compra mínima",
+            valor: s.compraMinima.cumple ? s.compraMinima.texto : <span className="pn-rojo">{s.compraMinima.texto}</span>,
+            ...(s.compraMinima.mensaje ? { nota: s.compraMinima.mensaje } : s.compraMinima.pago ? { nota: `Desde ${pesos(s.compraMinima.pago)}` } : {}),
+          },
+        ]
+      : []),
+    ...(s.gastos ? [{ etiqueta: "Impuestos y gastos", valor: s.gastos }] : []),
+    ...(s.numeroAlAzar ? [{ etiqueta: "Cómo se elige", valor: "Con número aleatorio, a la vista de todos" }] : []),
+  ];
+  if (filas.length === 0) return null;
+  return (
+    <SeccionDetalle titulo="Cómo se vende">
+      <Datos filas={filas} />
+    </SeccionDetalle>
+  );
+}
+
+export function DocumentosServidor({ rifa, documentos, premio }: { rifa: string; documentos: DocumentoServidor[]; /** El premio de un combo. */ premio?: string }) {
+  if (documentos.length === 0) return null;
+  const listos = documentos.filter((d) => d.disponible);
+  return (
+    <SeccionDetalle>
+      <Pliegue icono="documento" titulo="Documentos para bajar" detalle={listos.length ? `${listos.length} ${listos.length === 1 ? "listo" : "listos"}` : "Todavía no hay ninguno"}>
+        <ul className="pn-premios">
+          {documentos.map((d) => (
+            <li key={d.clave}>
+              <div>
+                <b>{d.titulo}</b>
+                <p>{d.detalle}</p>
+              </div>
+              <div className="pn-premios__lado">
+                {d.disponible
+                  ? d.formatos.map((f) => (
+                      <a key={f} className="cl-enlace" href={`/rifas/documento?rifa=${rifa}&clave=${encodeURIComponent(d.clave)}&formato=${f}${premio ? `&premio=${encodeURIComponent(premio)}` : ""}`} download aria-label={`${d.titulo} en ${f.toUpperCase()}`}>
+                        {f === "xlsx" ? "Excel" : f.toUpperCase()}
+                      </a>
+                    ))
+                  : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Pliegue>
+    </SeccionDetalle>
+  );
+}
+
+export function SemaforoRifa({ s, enlace }: { s: RifaServidor; enlace: boolean }) {
+  return <SemaforoRevision {...(s.revision ? { revision: s.revision } : {})} enlace={enlace} />;
+}

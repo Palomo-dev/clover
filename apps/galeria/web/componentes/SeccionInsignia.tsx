@@ -36,7 +36,7 @@ export function SeccionInsignia() {
     <Seccion
       id="insignia"
       titulo="Insignia de rifador verificado"
-      texto="Sello ondulado en Verde Trébol con el chulo en tinta. Es el único ícono relleno y a dos colores fijos: no hereda el color del texto y se ve igual sobre papel, gris y negativo. Reemplaza al escudo del manual por decisión del usuario del 01/12/2026. A 16 px usa una variante afinada."
+      texto="Sello ondulado en Verde Trébol con el chulo negro. Es el único ícono relleno y a dos colores fijos: no hereda el color del texto y se ve igual sobre papel, gris y negativo. Reemplaza al escudo del manual por decisión del usuario del 01/12/2026. A 16 px usa una variante afinada."
       clases={
         <>
           <C>InsigniaVerificado</C> (<C>tamano</C> 16 · 18 · 20 · 24 · 40, <C>decorativo</C>) · <C>Verificado</C> ·{" "}
@@ -84,7 +84,7 @@ export function SeccionInsignia() {
           <Garantias
             items={[
               { clave: "rifador", titulo: "Rifador verificado", detalle: "Motos del Valle S.A.S. · identidad y RUT", icono: "verificado" },
-              { clave: "premio", titulo: "Premio verificado", detalle: "Factura a su nombre · nuevo", icono: "premio" },
+              { clave: "premio", titulo: "Premio verificado", detalle: "Factura revisada", icono: "premio" },
               { clave: "autorizacion", titulo: "Autorización", detalle: "Res. 0000 de 2026", icono: "autorizacion" },
             ]}
           />

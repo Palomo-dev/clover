@@ -1,210 +1,77 @@
-import Link from "next/link";
-import { obtenerRepositorio } from "@/datos";
-import type { Persona, Rol } from "@/datos/tipos/comun";
-import type {
-  Ajuste, Bloqueo, CambioConfiguracion, Configuracion, DiaSemana, ObjetoCambio, ValorCambio, ValorMatriz,
-} from "@/datos/tipos/dinero";
+import { BarraLote } from "@clover/ui-web";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
+import type { Rol } from "@/datos/tipos/comun";
+import type { CambioConfiguracion, ObjetoCambio } from "@/datos/tipos/dinero";
 import { MOTIVOS_DINERO } from "@/datos/tipos/dinero";
 import { aprobarCambioConfiguracion, guardarConfiguracion, rechazarCambioConfiguracion, suspenderVentas } from "@/acciones/dinero";
 import { tienePermiso } from "@/reglas/permisos";
-import type { Parametros } from "@/locales/cola";
-import { Razon } from "@/locales/bloques";
+import { pedirCambioPais, pedirCorreoAutoridad, pedirPaginaResultados } from "@/acciones/servidor";
+import { urlCon, type Parametros } from "@/locales/cola";
 import { Icono } from "@/locales/Icono";
-import { fechaHora, NOMBRE_LOTERIA, numero, pesos, porcentaje } from "@/locales/formato";
+import { cuando, NOMBRE_LOTERIA, numero } from "@/locales/formato";
+import { BotonEnlace, EnlaceTexto, Pagina, Pestanas } from "@/locales/marco";
 import { exigirPantalla } from "@/locales/sesion";
+import { Etiq } from "@/locales/operacion/piezas";
 import { DialogoDinero } from "@/locales/dinero/DialogoDinero";
-import { nombrePersona } from "@/locales/dinero/piezas";
-import { CambiarRol, CampoAjuste, IndiceAncla, InterruptorUrl } from "@/locales/dinero/control/ConfiguracionCliente";
-import { DialogoProponer } from "@/locales/dinero/control/DialogoProponer";
-import { ConDatos } from "@/locales/dinero/control/piezas";
-
-import { SeccionVentas, textoMotivoConfiguracion } from "@/locales/dinero/control/ventas";
+import { nombrePersona, Nota } from "@/locales/dinero/piezas";
+import { CabezaAjustes, DIA, TablaCambios, TablaPermisos, TarjetaAjustes, TarjetaCambio, textoAjuste, textoValor } from "@/locales/dinero/control/configuracion";
+import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
+import { listaDe } from "@/locales/servidor/lista";
+import { PedidosPendientes } from "@/locales/servidor/automatica";
+import { DialogosPedido } from "@/locales/servidor/DialogosPedido";
+import { TablaPaises } from "@/locales/servidor/paises";
+import { InterruptorUrl, TarjetaPorcentajes, type FilaAjuste } from "@/locales/dinero/control/ConfiguracionCliente";
+import { DialogoProponer, type PropsProponer } from "@/locales/dinero/control/DialogoProponer";
+import { Dos } from "@/locales/dinero/control/piezas";
+import { SeccionVentas } from "@/locales/dinero/control/ventas";
 import {
-  aDia, aIso, cambiosSinGuardar, codificarObjeto, leerObjeto, parametrosSinGuardar, primeroDelMesSiguiente, resumenCambio, textoCambio,
-  uno, urlLista, type CambioSinGuardar,
+  aDia, aIso, cambiosSinGuardar, codificarObjeto, leerObjeto, parametrosSinGuardar, primeroDelMesSiguiente, uno, urlLista, type CambioSinGuardar,
 } from "@/locales/dinero/control/filtros";
 
 export const metadata = { title: "Configuración" };
 
 const RUTA = "/configuracion";
-const DIA: Record<DiaSemana, string> = {
-  lunes: "Lunes", martes: "Martes", miercoles: "Miércoles", jueves: "Jueves", viernes: "Viernes", sabado: "Sábado", domingo: "Domingo",
-};
-const SECCIONES = [
-  { id: "loterias", texto: "Loterías" },
-  { id: "porcentajes", texto: "Porcentajes y límites" },
-  { id: "tamanos", texto: "Tamaños de rifa" },
-  { id: "categorias", texto: "Categorías de premio" },
-  { id: "roles", texto: "Roles y permisos" },
+const PESTANAS = [
+  { codigo: "ventas", texto: "Ventas" },
+  { codigo: "loterias", texto: "Loterías" },
+  { codigo: "porcentajes", texto: "Porcentajes" },
+  { codigo: "tamanos", texto: "Tamaños" },
+  { codigo: "categorias", texto: "Categorías" },
+  { codigo: "equipo", texto: "Equipo" },
+  // Solo con el servidor: los datos de ejemplo no tienen países.
+  ...(fuenteDeDatos() === "api" ? [{ codigo: "paises", texto: "Países" }] : []),
 ];
-const ROTULO_DOBLE = "Cambiar pide doble aprobación y motivo";
+/** Los que Finanzas y Cumplimiento pueden proponer. */
+const PORCENTAJES = ["derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela"];
+const DOBLE = "pide-doble";
 
-// ───────────────────────────── Textos de valores ─────────────────────────────
-
-function textoAjuste(a: Pick<Ajuste, "unidad">, v: number): string {
-  if (a.unidad === "porcentaje") return porcentaje(v);
-  if (a.unidad === "pesos") return pesos(v);
-  if (a.unidad === "dias") return `${numero(v)} días`;
-  return numero(v);
+/** «el nuevo costo de la pasarela»; los demás, «el cambio de «Rifas al mes por rifador»». */
+function queCambia(c: CambioConfiguracion): string {
+  const nombre = `${c.nombre.charAt(0).toLowerCase()}${c.nombre.slice(1)}`;
+  if (c.objeto.tipo === "ajuste" && c.objeto.clave === "comision") return `la nueva ${nombre}`;
+  if (c.objeto.tipo === "ajuste" && c.objeto.clave === "derechos") return `los nuevos ${nombre}`;
+  if (c.objeto.tipo === "ajuste" && PORCENTAJES.includes(c.objeto.clave)) return `el nuevo ${nombre}`;
+  return `el cambio de «${c.nombre}»`;
 }
 
-function textoValor(cfg: Configuracion, o: ObjetoCambio, v: ValorCambio): string {
-  if (o.tipo === "ajuste") {
-    const a = cfg.ajustes.find((x) => x.clave === o.clave);
-    return a && typeof v === "number" ? textoAjuste(a, v) : String(v);
-  }
-  if (o.tipo === "loteria") {
-    if (typeof v === "boolean") return v ? "Habilitada" : "Deshabilitada";
-    return o.campo === "dia" ? (DIA[v as DiaSemana] ?? String(v)) : String(v);
-  }
-  if (o.tipo === "ventas") return v === true ? "Suspendidas" : v === false ? "Activas" : String(v);
-  return v === "habilitado" ? "Habilitado" : v === "por_validar" ? "Por validar" : String(v);
-}
+const rifas = (n: number) => (n === 1 ? "1 rifa abierta" : `${n} rifas abiertas`);
 
-/** Artículo de cada ajuste: «el costo de pasarela», «la comisión de Clover», «los derechos de explotación». */
-const ARTICULO: Record<string, "el" | "la" | "los"> = {
-  derechos: "los", premio_minimo: "el", comision: "la", pasarela: "el", rifas_mes: "el", dias_sorteo: "los", plazo_entrega: "el", umbral_desembolso: "el",
-};
-const enMinuscula = (t: string) => `${t.charAt(0).toLowerCase()}${t.slice(1)}`;
-
-/** «del costo de pasarela», «de la comisión de Clover»; lo demás, «de …». */
-function delNombre(c: CambioConfiguracion): string {
-  if (c.objeto.tipo === "ventas") return "de las ventas";
-  if (c.objeto.tipo !== "ajuste") return `de ${c.nombre}`;
-  const a = ARTICULO[c.objeto.clave] ?? "el";
-  return `${a === "el" ? "del" : `de ${a}`} ${enMinuscula(c.nombre)}`;
-}
-
-/** «El costo de pasarela» para ajustes; el nombre tal cual para lo demás. */
-function sujeto(c: CambioConfiguracion): string {
-  if (c.objeto.tipo === "ventas") return "Las ventas";
-  if (c.objeto.tipo !== "ajuste") return c.nombre;
-  const a = ARTICULO[c.objeto.clave] ?? "el";
-  return `${a.charAt(0).toUpperCase()}${a.slice(1)} ${enMinuscula(c.nombre)}`;
-}
-
-const textoMotivo = textoMotivoConfiguracion;
-/** ¿El sujeto va en plural? («Los derechos … pasan», «Las ventas … pasan»). */
-const plural = (c: CambioConfiguracion) => c.objeto.tipo === "ventas" || (c.objeto.tipo === "ajuste" && ARTICULO[c.objeto.clave] === "los");
-
-function Dato({ children }: { children: React.ReactNode }) {
-  return <span className="cl-dato">{children}</span>;
-}
-
-// ───────────────────────────── Cambio pendiente ─────────────────────────────
-
-function CambioPendiente({
-  c,
-  cfg,
-  equipo,
-  acciones,
-  yo,
-  p,
-}: {
-  c: CambioConfiguracion;
-  cfg: Configuracion;
-  equipo: Persona[];
-  acciones: { aprobar: true | Bloqueo; rechazar: true | Bloqueo } | undefined;
-  yo: string;
-  p: Parametros;
-}) {
-  const propuse = c.doble.primera.quien === yo;
-  const puedeDecidir = acciones?.aprobar === true;
-  const idRazon = `razon-${c.id}`;
-  return (
-    <section className="px-doble px-g2-pendiente" aria-labelledby={`pendiente-${c.id}`}>
-      <div className="px-g2-pendiente__texto">
-        <span className="cl-rotulo">Cambio pendiente de segunda aprobación</span>
-        <p className="cl-cuerpo-fuerte" id={`pendiente-${c.id}`}>
-          {c.nombre}: de <Dato>{textoValor(cfg, c.objeto, c.anterior)}</Dato> a <Dato>{textoValor(cfg, c.objeto, c.nuevo)}</Dato> · Vigente desde{" "}
-          <Dato>{aDia(c.vigenteDesde)}</Dato>
-        </p>
-        <p className="px-g2-nota">
-          Motivo: {textoMotivo(c.doble.motivo.codigo)}
-          {c.doble.motivo.detalle ? (
-            <>
-              {" · "}
-              <ConDatos texto={c.doble.motivo.detalle} />
-            </>
-          ) : null}
-        </p>
-        {c.efecto && (
-          <p className="px-g2-ids">
-            Un rifador que vende {pesos(c.efecto.vendido)} recibiría {pesos(c.efecto.netoNuevo)} en lugar de {pesos(c.efecto.netoActual)}.
-          </p>
-        )}
-      </div>
-      <div className="px-g2-pendiente__pasos">
-        <div className="px-doble__paso">
-          <Icono nombre="check-circulo" />
-          <div>
-            Aprobación 1 de 2 · {nombrePersona(c.doble.primera.quien, equipo)}
-            <span className="cl-pie cl-mono px-g2-bloque">{fechaHora(c.doble.primera.cuando)}</span>
-          </div>
-        </div>
-        <div className="px-doble__paso is-pendiente">
-          <Icono nombre="reloj" />
-          <div>Falta la segunda aprobación</div>
-        </div>
-      </div>
-      {puedeDecidir ? (
-        <div className="cl-grupo-botones">
-          <Link className="cl-btn cl-btn--secundario" href={urlLista(RUTA, p, { accion: "rechazar", id: c.id })} scroll={false}>
-            Rechazar cambio
-          </Link>
-          <Link className="cl-btn" href={urlLista(RUTA, p, { accion: "aprobar", id: c.id })} scroll={false}>
-            Aprobar cambio
-          </Link>
-        </div>
-      ) : propuse ? (
-        <div className="px-g2-pendiente__bloqueo">
-          <div className="cl-grupo-botones">
-            <button type="button" className="cl-btn cl-btn--secundario" disabled aria-describedby={idRazon}>
-              Rechazar cambio
-            </button>
-            <button type="button" className="cl-btn" disabled aria-describedby={idRazon}>
-              <Icono nombre="candado" />
-              Aprobar cambio
-            </button>
-          </div>
-          <Razon id={idRazon}>Lo propusiste tú. Lo aprueba otra persona con permiso.</Razon>
-        </div>
-      ) : (
-        <p className="px-g2-nota">Lo aprueba otra persona con permiso.</p>
-      )}
-    </section>
-  );
-}
-
-// ───────────────────────────── Matriz ─────────────────────────────
-
-function CeldaMatriz({ v }: { v: ValorMatriz }) {
-  if (v === "si")
-    return (
-      <span role="img" aria-label="Sí">
-        <Icono nombre="check" />
-      </span>
-    );
-  if (v === "proponer") return <span className="cl-etiqueta">Proponer</span>;
-  if (v === "ver")
-    return (
-      <span className="px-g2-ver">
-        <Icono nombre="ojo" />
-        Ver
-      </span>
-    );
-  return (
-    <>
-      <span aria-hidden="true">—</span>
-      <span className="cl-oculto">No</span>
-    </>
-  );
+/** La pestaña de un objeto, para los enlaces que solo traen la acción. */
+function pestanaDe(p: Parametros): string {
+  const pedida = uno(p, "pestana");
+  if (pedida && PESTANAS.some((x) => x.codigo === pedida)) return pedida;
+  const o = leerObjeto(uno(p, "objeto"));
+  if (o?.tipo === "ajuste") return "porcentajes";
+  if (o?.tipo === "loteria") return "loterias";
+  if (o?.tipo === "tamano") return "tamanos";
+  if (uno(p, "cat")) return "categorias";
+  return uno(p, "accion") === "rol" ? "equipo" : "ventas";
 }
 
 /**
- * A11 · Configuración. Estados: ?accion=aprobar&id=CF-0007 (6.b) · ?accion=rechazar&id=CF-0007 ·
- * ?accion=guardar (6.a, con los cambios sin guardar en la URL: ?cat=deportes:true&rol=jtorres:cumplimiento) ·
- * ?accion=proponer&objeto=ajuste:pasarela&nuevo=3,1&vigente=2027-01-01 (cambio con doble aprobación).
+ * A11 · Configuración. Cada pestaña es una URL (`?pestana=`). Acciones: aprobar y rechazar (`&id=CF-0007`),
+ * suspender, proponer (`&objeto=ajuste:pasarela&nuevo=3,1`), guardar (las categorías sin guardar van en
+ * `cat=deportes:true`) y rol (`&persona=jtorres`).
  */
 export default async function ConfiguracionPagina({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
@@ -216,563 +83,549 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   const equipo = await repo.equipo();
   const yo = sesion.persona.clave;
   const hoy = aIso(sesion.ahora.slice(0, 10)) ?? "2026-12-04";
-  const textoRol = (rol: Rol) => cfg.roles.find((x) => x.rol === rol)?.texto ?? rol;
+  const textoRol = (rol: Rol) => cfg.roles.find((x) => x.rol === rol)?.texto.replace(" · ", ", ") ?? rol;
+  const pestana = pestanaDe(p);
+  const accion = uno(p, "accion");
 
   const puedeGuardar = cfg.acciones.guardar === true;
   const editarTodo = tienePermiso(sesion, "configuracion.editar");
-  const proponePorcentajes = cfg.acciones.proponer === true;
   const puedeProponer = (o: ObjetoCambio) =>
-    o.tipo === "ventas" ? cfg.acciones.reanudar === true && cfg.ventas.suspendidas && !cfg.ventas.pendiente :
-    editarTodo || (proponePorcentajes && o.tipo === "ajuste" && ["derechos", "premio_minimo", "comision", "pasarela"].includes(o.clave));
+    o.tipo === "ventas"
+      ? cfg.acciones.reanudar === true && cfg.ventas.suspendidas && !cfg.ventas.pendiente
+      : editarTodo || (cfg.acciones.proponer === true && o.tipo === "ajuste" && PORCENTAJES.includes(o.clave));
 
-  const sinGuardar: CambioSinGuardar[] = puedeGuardar ? cambiosSinGuardar(p, cfg.categorias.permitidas, cfg.equipo) : [];
-  const conCambios = (lista: CambioSinGuardar[]) => {
-    const x = parametrosSinGuardar(lista);
-    return urlLista(RUTA, p, { cat: x.cat, rol: x.rol, accion: undefined, id: undefined, objeto: undefined, nuevo: undefined, vigente: undefined });
-  };
-  const base = conCambios(sinGuardar);
-  /** Parámetros de `base` (solo los cambios sin guardar), para sumarle una acción. */
-  const pBase: Parametros = parametrosSinGuardar(sinGuardar);
-  const conAccion = (cambios: Record<string, string | undefined>) => urlLista(RUTA, pBase, cambios);
+  // Direcciones: todas conservan la pestaña y las categorías sin guardar.
+  const sinGuardar = puedeGuardar ? cambiosSinGuardar(p, cfg.categorias.permitidas) : [];
+  const con = (lista: CambioSinGuardar[], cambios: Record<string, string | undefined> = {}) =>
+    urlLista(RUTA, { ...(pestana !== "ventas" ? { pestana } : {}), cat: parametrosSinGuardar(lista) }, cambios);
+  const base = con(sinGuardar);
+  const conAccion = (cambios: Record<string, string | undefined>) => con(sinGuardar, cambios);
+  const hrefProponer = (o: ObjetoCambio, nuevo?: string) => conAccion({ accion: "proponer", objeto: codificarObjeto(o), nuevo });
+
+  const conApi = fuenteDeDatos() === "api";
+  // Países: el correo de la autoridad se pide aquí y lo aprueba otra persona.
+  const [correo, pedidos, paises, pedidosPais] =
+    conApi && pestana === "paises"
+      ? await Promise.all([repo.correoAutoridad(token), repo.pedidosAprobacion(token, "configuracion.parametro"), repo.paises(token), repo.pedidosAprobacion(token, "configuracion.pais")])
+      : [];
+  const pais = accion === "pais" && correo?.ok && correo.valor.puede && paises?.ok ? paises.valor.find((x) => x.codigo === uno(p, "pais") && !x.pendiente) : undefined;
+  // El único país abierto no se cierra; uno sin reglas no se abre.
+  const cambiaEstado = pais && (pais.activo ? paises?.ok && paises.valor.filter((x) => x.activo).length > 1 : !pais.porQueNo);
+  // Con el servidor, cada decisión trae su lista de motivos.
+  const [motivosReanudar, motivosRechazo] = conApi
+    ? await Promise.all([accion === "proponer" ? listaDe(repo, token, "reanudar_ventas") : [], accion === "rechazar" ? listaDe(repo, token, "sop_rechazo_configuracion") : []])
+    : [];
+  const avisoSegunda = cfg.faltaSegunda && <Nota>{cfg.faltaSegunda}</Nota>;
+  const pedidosCorreo = pedidos?.ok ? pedidos.valor.filter((x) => x.objeto === "correo_autoridad") : [];
+  const pedidosPaises = [...pedidosCorreo, ...(pedidosPais?.ok ? pedidosPais.valor : [])];
+  const volverPais = urlCon(RUTA, { pestana: "paises" }, {});
+  const conPais = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, { pestana: "paises" }, { accion: a, ...extra });
+  const paginaDe = conApi && accion === "pagina-resultados" && cfg.acciones.proponer === true ? cfg.loterias.find((l) => l.loteria === uno(p, "loteria") && !l.pendiente) : undefined;
   const pendientes = cfg.cambios.filter((c) => c.estado === "pendiente");
-  const accion = uno(p, "accion");
-  const idCambio = uno(p, "id");
-  const cambioElegido = pendientes.find((c) => c.id === idCambio);
-  const accionesElegido = cambioElegido ? cfg.acciones.cambios[cambioElegido.id] : undefined;
-  const vigentePorOmision = primeroDelMesSiguiente(hoy);
-  const casillaAprobar = cambioElegido?.objeto.tipo === "ventas"
-    ? "Revisé el motivo de la suspensión."
-    : cambioElegido?.comunicado ? "Leí el comunicado de la pasarela." : "Revisé el cambio y su motivo.";
-
-  // Diálogo de proponer (objeto en la URL).
+  const aprobados = cfg.cambios.filter((c) => c.estado === "aprobado");
+  const programados = aprobados.filter((c) => c.vigenteDesde > hoy);
+  const ultimos = aprobados
+    .filter((c) => c.vigenteDesde <= hoy)
+    .sort((a, b) => (b.doble.segunda?.cuando ?? b.vigenteDesde).localeCompare(a.doble.segunda?.cuando ?? a.vigenteDesde))
+    .slice(0, 5);
+  const elegido = pendientes.find((c) => c.id === uno(p, "id"));
+  const puedeElegido = elegido ? cfg.acciones.cambios[elegido.id] : undefined;
+  const persona = puedeGuardar ? cfg.equipo.find((x) => x.clave === uno(p, "persona") && x.clave !== yo && x.clave !== "fiscal.01") : undefined;
   const objeto = accion === "proponer" ? leerObjeto(uno(p, "objeto")) : undefined;
-  const hrefProponer = (o: ObjetoCambio, nuevo?: string) =>
-    conAccion({ accion: "proponer", objeto: codificarObjeto(o), ...(nuevo !== undefined ? { nuevo } : {}) });
 
-  const resumen = [
-    `Vigente desde ${aDia(cfg.vigenteDesde)}`,
-    pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? "cambio pendiente" : "cambios pendientes"} de segunda aprobación` : "",
-    sinGuardar.length ? `${sinGuardar.length} ${sinGuardar.length === 1 ? "cambio sin guardar" : "cambios sin guardar"}` : "",
-  ].filter(Boolean).join(" · ");
-
-  const descrDoble = "rotulo-doble";
+  const descripcion = [
+    cfg.vigenteDesde ? `Vigente desde el ${aDia(cfg.vigenteDesde)}` : "",
+    programados.length ? (programados.length === 1 ? "un cambio programado" : `${programados.length} cambios programados`) : "",
+    "todo cambio queda en la bitácora",
+  ].filter(Boolean).join(" · ").replace(/^t/, "T");
+  const pideDos = cfg.acciones.guardarPideDos === true;
 
   return (
-    <div className="px-g2-pagina">
-      <div className="cl-panel-cabecera px-g2-cabecera px-g2-cabecera--fila">
-        <h1 className="cl-h2">Configuración</h1>
-        <p className="px-g2-resumen">{resumen}</p>
-      </div>
-      <div className="px-g2-desplaza">
-        <SeccionVentas
-          ventas={cfg.ventas}
-          {...(cfg.acciones.suspender ? { suspender: cfg.acciones.suspender } : {})}
-          {...(cfg.acciones.reanudar ? { reanudar: cfg.acciones.reanudar } : {})}
-          {...(cfg.ventas.cambio ? { quien: nombrePersona(cfg.ventas.cambio.quien, equipo) } : {})}
-          hrefSuspender={conAccion({ accion: "suspender" })}
-          hrefReanudar={conAccion({ accion: "proponer", objeto: "ventas", nuevo: "false", vigente: hoy })}
+    <Pagina
+      titulo="Configuración"
+      descripcion={descripcion}
+      pestanas={
+        <Pestanas
+          etiqueta="Secciones de la configuración"
+          ruta={RUTA}
+          parametros={{}}
+          actual={pestana}
+          pestanas={PESTANAS.map((x) => (x.codigo === "ventas" && pendientes.length ? { ...x, conteo: pendientes.length } : x))}
         />
-        <p className="px-g2-nota px-g2-nota--ancha">
-          Los cambios de porcentajes aplican a las rifas que se creen desde la fecha de vigencia; las rifas abiertas conservan sus condiciones. El costo de pasarela
-          aplica a las transacciones desde su fecha de vigencia.
-        </p>
-        {pendientes.map((c) => (
-          <CambioPendiente key={c.id} c={c} cfg={cfg} equipo={equipo} acciones={cfg.acciones.cambios[c.id]} yo={yo} p={p} />
-        ))}
-        <IndiceAncla secciones={SECCIONES} />
+      }
+    >
+      <div className="pn-control">
+        {pestana === "ventas" && (
+          <>
+            <SeccionVentas
+              ventas={cfg.ventas}
+              ahora={sesion.ahora}
+              {...(cfg.acciones.suspender ? { suspender: cfg.acciones.suspender } : {})}
+              {...(cfg.acciones.reanudar ? { reanudar: cfg.acciones.reanudar } : {})}
+              {...(cfg.ventas.cambio ? { quien: nombrePersona(cfg.ventas.cambio.quien, equipo) } : {})}
+              hrefSuspender={conAccion({ accion: "suspender" })}
+              hrefReanudar={hrefProponer({ tipo: "ventas" }, "false")}
+            />
+            {[...pendientes].sort((a, b) => Number(b.objeto.tipo === "ventas") - Number(a.objeto.tipo === "ventas")).map((c) => (
+              <TarjetaCambio
+                key={c.id}
+                c={c}
+                cfg={cfg}
+                equipo={equipo}
+                acciones={cfg.acciones.cambios[c.id]}
+                yo={yo}
+                hoy={hoy}
+                hayVarios={pendientes.length > 1}
+                hrefAprobar={conAccion({ accion: "aprobar", id: c.id })}
+                hrefRechazar={conAccion({ accion: "rechazar", id: c.id })}
+              />
+            ))}
+            {programados.length > 0 && <TablaCambios titulo="Cambios programados" cambios={programados} cfg={cfg} equipo={equipo} columnas={["Hoy", "Nuevo"]} />}
+            {ultimos.length > 0 && (
+              <TablaCambios
+                titulo="Últimos cambios"
+                cambios={ultimos}
+                cfg={cfg}
+                equipo={equipo}
+                columnas={["Antes", "Ahora"]}
+                {...(tienePermiso(sesion, "bitacora.ver") ? { hrefTodo: "/bitacora?tipo=configuracion" } : {})}
+              />
+            )}
+          </>
+        )}
 
-        {/* 6.1 Loterías */}
-        <section className="px-g2-tarjeta" id="loterias" tabIndex={-1} aria-labelledby="t-loterias">
-          <div className="px-g2-tarjeta__cabeza">
-            <div>
-              <h2 className="cl-h3" id="t-loterias">
-                Loterías habilitadas
-              </h2>
-              <p className="cl-cuerpo cl-texto-2">
-                El sorteo usa las últimas cifras del premio mayor. Si deshabilitas una lotería, las rifas abiertas con ella no cambian; las nuevas no la pueden elegir.
-              </p>
-            </div>
-            <span className="cl-etiqueta cl-etiqueta--pendiente" id={descrDoble}>
-              {ROTULO_DOBLE}
-            </span>
-          </div>
-          <table className="cl-tabla">
-            <caption className="cl-oculto">Loterías habilitadas</caption>
-            <thead>
-              <tr>
-                <th scope="col">Lotería</th>
-                <th scope="col">Día y hora de juego</th>
-                <th scope="col">Cifras que usa</th>
-                <th scope="col" className="cl-tabla__num">
-                  Rifas abiertas
-                </th>
-                <th scope="col" style={{ width: 200 }}>
-                  Habilitada
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {cfg.loterias.map((l) => {
-                const editable = puedeProponer({ tipo: "loteria", loteria: l.loteria, campo: "habilitada" }) && !l.pendiente;
-                return (
-                  <tr key={l.loteria}>
-                    <td className="cl-tabla__principal">
-                      {NOMBRE_LOTERIA[l.loteria]}
-                      {l.pendiente && <span className="cl-tabla__sub">Cambio pendiente de segunda aprobación</span>}
-                    </td>
-                    <td>
-                      {DIA[l.dia]} · <Dato>{l.hora}</Dato>
-                    </td>
-                    <td>{l.cifras.join(", ").replace(/, (\d)$/, " o $1")} últimas del premio mayor</td>
-                    <td className="cl-tabla__num">
-                      <span className="cl-tabla__dato">{l.rifasAbiertas.length}</span>
-                      {l.rifasAbiertas.length > 0 && (
-                        <span className="px-g2-sub-mono">
-                          {l.rifasAbiertas.map((a) => `${a.id}${a.estado === "sorteo_por_confirmar" ? " · por confirmar" : ""}`).join(" · ")}
-                        </span>
+        {pestana === "paises" && (
+          <>
+            <PedidosPendientes pedidos={pedidosPaises} con={conPais} />
+            <TablaPaises
+              r={paises ?? (await repo.paises(token))}
+              {...(correo?.ok && correo.valor.puede ? { hrefCambiar: (codigo: string) => conPais("pais", { pais: codigo }) } : {})}
+              {...(correo?.ok
+                ? {
+                    correo: {
+                      ...(correo.valor.correo ? { correo: correo.valor.correo } : {}),
+                      pendiente: pedidosCorreo.length > 0,
+                      ...(correo.valor.puede ? { hrefCambiar: conPais("correo-autoridad") } : {}),
+                    },
+                  }
+                : {})}
+            />
+            <DialogoServidor
+              titulo="Correo de la autoridad"
+              detalle="Ahí llegan los avisos cuando un sorteo se detiene, se suspende o cambia de fecha. Lo aprueba otra persona; apenas quede, salen los que están guardados."
+              abierto={accion === "correo-autoridad" && correo?.ok === true && correo.valor.puede && pedidosCorreo.length === 0}
+              hrefCerrar={volverPais}
+              accion={pedirCorreoAutoridad}
+              ocultos={{ id: "correo-autoridad" }}
+              textoBoton="Pedir el cambio"
+              campos={[{ nombre: "correo", tipo: "texto", etiqueta: "Correo", valor: correo?.ok ? (correo.valor.correo ?? "") : "", ayuda: "Uno solo. Déjalo vacío para no enviar avisos.", opcional: true, maximo: 200 }]}
+              motivo={{ opciones: accion === "correo-autoridad" ? await listaDe(repo, token, "configuracion") : [] }}
+            />
+            {pais && (
+              <DialogoServidor
+                key={pais.codigo}
+                titulo={`Cambiar ${pais.nombre}`}
+                detalle={cfg.faltaSegunda ?? "Sigue como está hasta que otra persona lo apruebe."}
+                abierto
+                hrefCerrar={volverPais}
+                accion={pedirCambioPais}
+                ocultos={{ id: pais.codigo, autoridad_antes: pais.autoridad ?? "", idioma_antes: pais.idiomaLegal, activo_antes: String(pais.activo) }}
+                textoBoton="Pedir el cambio"
+                campos={[
+                  { nombre: "autoridad", tipo: "texto", etiqueta: "Autoridad", valor: pais.autoridad ?? "", maximo: 80, ayuda: "Solo la ve el equipo." },
+                  { nombre: "idioma", tipo: "lista", etiqueta: "Textos legales en", valor: pais.idiomaLegal, opciones: [{ valor: "es", texto: "Español" }, { valor: "en", texto: "Inglés" }, { valor: "pt", texto: "Portugués" }] },
+                  ...(cambiaEstado ? [{ nombre: "activo", tipo: "opciones" as const, etiqueta: "Estado", valor: String(pais.activo), opciones: [{ valor: "true", texto: "Abierto" }, { valor: "false", texto: "Cerrado" }] }] : []),
+                ]}
+                motivo={{ opciones: await listaDe(repo, token, "configuracion") }}
+              >
+                {pais.porQueNo && <p className="pn-cuerpo pn-tenue">{pais.porQueNo}</p>}
+              </DialogoServidor>
+            )}
+            <DialogosPedido
+              pedido={pedidosPaises.find((x) => x.codigo === uno(p, "pedido"))}
+              accion={accion}
+              volver={volverPais}
+              motivos={accion === "pedido-no" ? await listaDe(repo, token, "sop_rechazo_configuracion") : []}
+            />
+          </>
+        )}
+
+        {pestana === "loterias" && (
+          <TarjetaAjustes
+            titulo="Loterías habilitadas"
+            doble={DOBLE}
+            pie="Si deshabilitas una lotería, las rifas abiertas con ella siguen igual; las nuevas no la pueden elegir."
+          >
+            <table className="cl-tabla cl-tabla--estatica">
+              <caption className="cl-oculto">Loterías habilitadas</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Lotería</th>
+                  <th scope="col">Día y hora</th>
+                  <th scope="col">Cifras que usa</th>
+                  <th scope="col" className="cl-tabla__num">
+                    Rifas abiertas
+                  </th>
+                  {conApi && <th scope="col">Página de resultados</th>}
+                  <th scope="col">Habilitada</th>
+                  {editarTodo && (
+                    <th scope="col">
+                      <span className="cl-oculto">Acción</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {cfg.loterias.map((l) => {
+                  const nombre = NOMBRE_LOTERIA[l.loteria];
+                  const o = { tipo: "loteria", loteria: l.loteria } as const;
+                  const editable = puedeProponer({ ...o, campo: "habilitada" }) && !l.pendiente;
+                  return (
+                    <tr key={l.loteria}>
+                      <td>
+                        <Dos principal={nombre} detalle={l.pendiente && "Con un cambio en curso"} />
+                      </td>
+                      <td>
+                        {DIA[l.dia]} · {l.hora}
+                      </td>
+                      <td>{l.cifras.join(", ").replace(/, (\d)$/, " o $1")} últimas del premio mayor</td>
+                      <td className="cl-tabla__num">
+                        {l.cuantasAbiertas ?? l.rifasAbiertas.length}
+                        {l.rifasAbiertas.length > 0 && (
+                          <span className="cl-tabla__sub">
+                            {l.rifasAbiertas.map((a) => `${a.id}${a.estado === "sorteo_por_confirmar" ? ", por confirmar" : ""}`).join(" · ")}
+                          </span>
+                        )}
+                      </td>
+                      {conApi && (
+                        <td>
+                          {l.paginaResultados ? (
+                            <a className="cl-enlace" href={l.paginaResultados} target="_blank" rel="noopener noreferrer">
+                              Abrir
+                            </a>
+                          ) : (
+                            "Sin página"
+                          )}
+                          {cfg.acciones.proponer === true && !l.pendiente && (
+                            <span className="cl-tabla__sub">
+                              <EnlaceTexto href={urlCon("/configuracion", { pestana: "loterias" }, { accion: "pagina-resultados", loteria: l.loteria })}>{l.paginaResultados ? "Cambiar" : "Agregar"}</EnlaceTexto>
+                            </span>
+                          )}
+                        </td>
                       )}
-                    </td>
-                    <td>
-                      <span className="px-g2-origen">
+                      <td>
                         <InterruptorUrl
                           marcado={l.habilitada}
-                          etiqueta={`${NOMBRE_LOTERIA[l.loteria]} habilitada`}
-                          href={hrefProponer({ tipo: "loteria", loteria: l.loteria, campo: "habilitada" }, String(!l.habilitada))}
+                          etiqueta={`${nombre} habilitada`}
+                          href={hrefProponer({ ...o, campo: "habilitada" }, String(!l.habilitada))}
                           reemplazar={false}
                           deshabilitado={!editable}
-                          descrito={descrDoble}
+                          descrito={DOBLE}
                         />
-                        {editable && (
-                          <Link
-                            className="px-g2-enlace px-g2-enlace--16"
-                            href={hrefProponer({ tipo: "loteria", loteria: l.loteria, campo: "dia" })}
-                            scroll={false}
-                            aria-label={`Editar ${NOMBRE_LOTERIA[l.loteria]}`}
-                          >
-                            Editar
-                          </Link>
-                        )}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
-
-        {/* 6.2 Porcentajes y límites */}
-        <section className="px-g2-tarjeta" id="porcentajes" tabIndex={-1} aria-labelledby="t-porcentajes">
-          <div className="px-g2-tarjeta__cabeza">
-            <div>
-              <h2 className="cl-h3" id="t-porcentajes">
-                Porcentajes y límites
-              </h2>
-              <p className="cl-cuerpo cl-texto-2">Cada valor aplica desde su fecha de vigencia. Mientras un cambio espera la segunda aprobación, sigue el valor actual.</p>
-            </div>
-            <span className="cl-etiqueta cl-etiqueta--pendiente">{ROTULO_DOBLE}</span>
-          </div>
-          <div className="px-g2-config">
-            {cfg.ajustes.map((a) => {
-              const o: ObjetoCambio = { tipo: "ajuste", clave: a.clave };
-              const pendiente = a.pendiente ? pendientes.find((c) => c.id === a.pendiente) : undefined;
-              const idNota = `nota-${a.clave}`;
-              const escribir = a.unidad === "porcentaje" ? String(a.valor).replace(".", ",") : a.unidad === "pesos" ? numero(a.valor) : String(a.valor);
-              return (
-                <div key={a.clave} className="px-g2-config__fila">
-                  <div className="px-g2-config__nombre">
-                    <b>{a.nombre}</b>
-                    <small>{a.ayuda}</small>
-                    {pendiente && (
-                      <span className="cl-etiqueta cl-etiqueta--pendiente" id={idNota} style={{ alignSelf: "flex-start", marginTop: 6 }}>
-                        Cambio pendiente: <span className="cl-mono">{textoValor(cfg, o, pendiente.nuevo)}</span>&nbsp;desde&nbsp;
-                        <span className="cl-mono">{aDia(pendiente.vigenteDesde)}</span>
-                      </span>
-                    )}
-                    {a.programado && (
-                      <span className="cl-etiqueta" id={pendiente ? undefined : idNota} style={{ alignSelf: "flex-start", marginTop: 6 }}>
-                        Programado: <span className="cl-mono">{textoAjuste(a, a.programado.valor)}</span>&nbsp;desde&nbsp;
-                        <span className="cl-mono">{aDia(a.programado.desde)}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="px-g2-config__actual">
-                    <small>Actual</small>
-                    {a.unidad === "pesos" ? `Más de ${pesos(a.valor)}` : textoAjuste(a, a.valor)}
-                  </div>
-                  <CampoAjuste
-                    key={escribir}
-                    id={`ajuste-${a.clave}`}
-                    actual={escribir}
-                    nombre={a.nombre}
-                    {...(a.unidad === "pesos" ? { prefijo: "$" } : { sufijo: a.unidad === "porcentaje" ? "%" : a.unidad === "dias" ? "días" : "rifas" })}
-                    hrefBase={hrefProponer(o)}
-                    deshabilitado={!puedeProponer(o)}
-                    {...(pendiente || a.programado ? { descrito: idNota } : {})}
-                  />
-                </div>
-              );
-            })}
-          </div>
-          <label className="cl-campo" style={{ width: 240 }} htmlFor="vigente-ajustes">
-            <span className="cl-campo__etiqueta">Vigente desde</span>
-            <span className="cl-entrada cl-entrada--mono">
-              <Icono nombre="fecha" />
-              <input id="vigente-ajustes" defaultValue={aDia(vigentePorOmision)} placeholder="DD/MM/AAAA" inputMode="numeric" />
-            </span>
-          </label>
-        </section>
-
-        {/* Tamaños de rifa (cambio posterior al diseño) */}
-        <section className="px-g2-tarjeta" id="tamanos" tabIndex={-1} aria-labelledby="t-tamanos">
-          <div className="px-g2-tarjeta__cabeza">
-            <div>
-              <h2 className="cl-h3" id="t-tamanos">
-                Tamaños de rifa
-              </h2>
-              <p className="cl-cuerpo cl-texto-2">
-                Cada tamaño fija la cantidad de boletos, cuántas cifras tiene el número y cómo sale el ganador del premio mayor. El rifador solo puede elegir un tamaño
-                habilitado; uno «Por validar» espera la confirmación de la autoridad.
-              </p>
-            </div>
-            <span className="cl-etiqueta cl-etiqueta--pendiente">Habilitar pide doble aprobación y motivo</span>
-          </div>
-          <table className="cl-tabla">
-            <caption className="cl-oculto">Tamaños de rifa</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="cl-tabla__num" style={{ width: 128 }}>
-                  Boletos
-                </th>
-                <th scope="col" style={{ width: 96 }}>
-                  Cifras
-                </th>
-                <th scope="col">Regla de sorteo</th>
-                <th scope="col" style={{ width: 152 }}>
-                  Estado
-                </th>
-                <th scope="col">Fuente</th>
-                <th scope="col" className="cl-tabla__num" style={{ width: 120 }}>
-                  Rifas abiertas
-                </th>
-                <th scope="col" style={{ width: 176 }}>
-                  <span className="cl-oculto">Acción</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {cfg.tamanos.map((t) => {
-                const o: ObjetoCambio = { tipo: "tamano", boletos: t.boletos };
-                const habilitado = t.estado === "habilitado";
-                return (
-                  <tr key={t.boletos}>
-                    <td className="cl-tabla__num cl-tabla__dato">{numero(t.boletos)}</td>
-                    <td>
-                      <Dato>{t.cifras}</Dato> cifras
-                    </td>
-                    <td>{t.regla}</td>
-                    <td>
-                      <span className={`cl-etiqueta${habilitado ? "" : " cl-etiqueta--pendiente"}`}>{habilitado ? "Habilitado" : "Por validar"}</span>
-                      {t.pendiente && <span className="cl-tabla__sub">Cambio pendiente</span>}
-                    </td>
-                    <td className="cl-texto-2">{t.fuente}</td>
-                    <td className="cl-tabla__num cl-tabla__dato">{t.rifasAbiertas}</td>
-                    <td>
-                      {puedeProponer(o) && !t.pendiente && (
-                        <Link
-                          className="px-g2-enlace px-g2-enlace--16"
-                          href={hrefProponer(o, habilitado ? "por_validar" : "habilitado")}
-                          scroll={false}
-                          aria-label={`${habilitado ? "Pasar a «Por validar»" : "Habilitar"} el tamaño de ${numero(t.boletos)} boletos`}
-                        >
-                          {habilitado ? "Pasar a «Por validar»" : "Habilitar"}
-                        </Link>
+                      </td>
+                      {editarTodo && (
+                        <td>
+                          {editable && (
+                            <BotonEnlace compacto href={hrefProponer({ ...o, campo: "dia" })} aria-label={`Cambiar día u hora de la ${nombre}`}>
+                              Cambiar día u hora
+                            </BotonEnlace>
+                          )}
+                        </td>
                       )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
-
-        {/* 6.3 Categorías de premio */}
-        <section className="px-g2-tarjeta" id="categorias" tabIndex={-1} aria-labelledby="t-categorias">
-          <div className="px-g2-tarjeta__cabeza">
-            <div>
-              <h2 className="cl-h3" id="t-categorias">
-                Categorías de premio
-              </h2>
-              <p className="cl-cuerpo cl-texto-2">El premio debe ser nuevo, con factura a nombre del rifador y póliza por su valor.</p>
-            </div>
-          </div>
-          <div className="px-g2-columnas">
-            <div>
-              <p className="cl-rotulo" style={{ marginBottom: 8 }} id="r-permitidas">
-                Permitidas
-              </p>
-              <ul aria-labelledby="r-permitidas">
-                {cfg.categorias.permitidas.map((c) => {
-                  const cambio = sinGuardar.find((x) => x.tipo === "categoria" && x.codigo === c.codigo);
-                  const valor = cambio ? cambio.despues === true : c.habilitada;
-                  const otros = sinGuardar.filter((x) => x !== cambio);
-                  const alternar: CambioSinGuardar[] = cambio
-                    ? otros
-                    : [...otros, { tipo: "categoria", codigo: c.codigo, nombre: c.nombre, antes: c.habilitada, despues: !c.habilitada }];
-                  return (
-                    <li key={c.codigo} className="px-g2-interruptor">
-                      <span>
-                        {c.nombre}
-                        {cambio && <span className="cl-etiqueta cl-etiqueta--alerta">Sin guardar</span>}
-                      </span>
-                      <InterruptorUrl marcado={valor} etiqueta={`${c.nombre} permitida`} href={conCambios(alternar)} deshabilitado={!puedeGuardar} />
-                    </li>
+                    </tr>
                   );
                 })}
-              </ul>
-            </div>
-            <div>
-              <p className="cl-rotulo" style={{ marginBottom: 8 }} id="r-prohibidas">
-                Prohibidas
-              </p>
-              <ul aria-labelledby="r-prohibidas">
-                {cfg.categorias.prohibidas.map((x) => (
-                  <li key={x} className="px-g2-prohibida">
-                    <Icono nombre="candado" />
-                    {x}
-                  </li>
-                ))}
-              </ul>
-              <p className="px-g2-nota" style={{ marginTop: 12 }}>
-                Las prohibiciones vienen de las reglas del producto y no se desactivan desde aquí.
-              </p>
-            </div>
-          </div>
-        </section>
+              </tbody>
+            </table>
+          </TarjetaAjustes>
+        )}
+        {paginaDe && (
+          <DialogoServidor
+            titulo="Página de resultados"
+            detalle={`${NOMBRE_LOTERIA[paginaDe.loteria]}. Quien compró abre desde ahí lo que publica la lotería. Lo aprueba otra persona.`}
+            abierto
+            hrefCerrar="/configuracion?pestana=loterias"
+            accion={pedirPaginaResultados}
+            ocultos={{ id: paginaDe.loteria }}
+            textoBoton="Pedir el cambio"
+            campos={[{ nombre: "url", tipo: "texto", etiqueta: "Dirección", valor: paginaDe.paginaResultados ?? "", ayuda: "Tiene que empezar por https.", maximo: 500 }]}
+            motivo={{ opciones: await listaDe(repo, token, "configuracion") }}
+          />
+        )}
 
-        {/* 6.4 Roles y permisos */}
-        <section className="px-g2-tarjeta" id="roles" tabIndex={-1} aria-labelledby="t-roles">
-          <div className="px-g2-tarjeta__cabeza">
-            <div>
-              <h2 className="cl-h3" id="t-roles">
-                Roles y permisos
-              </h2>
-              <p className="cl-cuerpo cl-texto-2">Nadie aprueba lo que pidió. Lo que pide doble aprobación lo confirman dos personas distintas con permiso.</p>
-            </div>
-            <div className="cl-fila">
-              <span className="px-g2-ids">
-                Sí <Icono nombre="check" tam={16} /> · Proponer · Ver · — no
-              </span>
-            </div>
-          </div>
-          <table className="cl-tabla px-g2-matriz">
-            <caption className="cl-oculto">Permisos por rol</caption>
-            <thead>
-              <tr>
-                <th scope="col">Permiso</th>
-                {cfg.roles.map((x) => (
-                  <th key={x.rol} scope="col">
-                    {x.rol === "fiscalizacion" ? "Fiscalización" : x.texto}
+        {pestana === "porcentajes" && (
+          <TarjetaPorcentajes
+            cabeza={<CabezaAjustes titulo="Porcentajes y límites" doble={DOBLE} />}
+            pie={
+              <p className="pn-ct-pie">
+                Las rifas ya creadas conservan sus condiciones. El costo de la pasarela aplica a los pagos desde su fecha.
+                {!editarTodo && cfg.acciones.proponer === true && " Tu rol solo propone los porcentajes; los demás límites los cambia el superadministrador."}
+              </p>
+            }
+            filas={cfg.ajustes.map((a): FilaAjuste => {
+              const pendiente = a.pendiente ? pendientes.find((c) => c.id === a.pendiente) : undefined;
+              const o: ObjetoCambio = { tipo: "ajuste", clave: a.clave };
+              const notas = [
+                pendiente ? `Cambio pendiente: ${textoValor(cfg, o, pendiente.nuevo)} desde el ${aDia(pendiente.vigenteDesde)}.` : "",
+                a.programado ? `Programado: ${textoAjuste(a, a.programado.valor)} desde el ${aDia(a.programado.desde)}.` : "",
+              ].filter(Boolean).join(" ");
+              return {
+                clave: a.clave,
+                nombre: a.nombre,
+                ayuda: a.ayuda,
+                hoy: textoAjuste(a, a.valor),
+                escrito: a.unidad === "porcentaje" ? String(a.valor).replace(".", ",") : numero(a.valor),
+                sufijo: SUFIJO[a.unidad],
+                ...(notas ? { nota: notas } : {}),
+                ...(puedeProponer(o) && !pendiente ? { href: hrefProponer(o) } : {}),
+              };
+            })}
+          />
+        )}
+
+        {pestana === "tamanos" && (
+          <TarjetaAjustes
+            titulo="Tamaños de rifa"
+            doble={DOBLE}
+            pie="El rifador solo puede elegir un tamaño habilitado. Uno «Por validar» espera la confirmación de la autoridad."
+          >
+            <table className="cl-tabla cl-tabla--estatica">
+              <caption className="cl-oculto">Tamaños de rifa</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Boletos</th>
+                  <th scope="col">Número</th>
+                  <th scope="col">Cómo sale el ganador</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col" className="cl-tabla__num">
+                    Rifas abiertas
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {cfg.matriz.map((m) => (
-                <tr key={m.codigo}>
-                  <th scope="row" className="px-g2-matriz__permiso">
-                    {m.permiso}
-                  </th>
-                  {cfg.roles.map((x) => (
-                    <td key={x.rol}>
-                      <CeldaMatriz v={m.valores[x.rol]} />
-                    </td>
-                  ))}
+                  {editarTodo && (
+                    <th scope="col">
+                      <span className="cl-oculto">Acción</span>
+                    </th>
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="px-g2-nota">{cfg.reglasFijas.join(" ")}</p>
+              </thead>
+              <tbody>
+                {cfg.tamanos.map((t) => {
+                  const o: ObjetoCambio = { tipo: "tamano", boletos: t.boletos };
+                  const habilitado = t.estado === "habilitado";
+                  return (
+                    <tr key={t.boletos}>
+                      <td className="pn-ct-tamano">{numero(t.boletos)}</td>
+                      <td>{t.cifras} cifras</td>
+                      <td>
+                        {t.regla}
+                        <span className="cl-tabla__sub">{t.fuente}</span>
+                      </td>
+                      <td>
+                        <Etiq texto={habilitado ? "Habilitado" : "Por validar"} tono={habilitado ? "exito" : "neutra"} icono={habilitado ? "check" : "reloj"} />
+                      </td>
+                      <td className="cl-tabla__num">{t.rifasAbiertas}</td>
+                      {editarTodo && (
+                        <td>
+                          {t.pendiente ? (
+                            <span className="pn-tenue">Con un cambio en curso</span>
+                          ) : (
+                            <BotonEnlace
+                              compacto
+                              tono={habilitado ? "blanco" : "negro"}
+                              href={hrefProponer(o, habilitado ? "por_validar" : "habilitado")}
+                              aria-label={`${habilitado ? "Pasar a «Por validar»" : "Habilitar"} el tamaño de ${numero(t.boletos)} boletos`}
+                            >
+                              {habilitado ? "Pasar a «Por validar»" : "Habilitar"}
+                            </BotonEnlace>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TarjetaAjustes>
+        )}
 
-          <h3 className="cl-cuerpo-fuerte" style={{ marginTop: 8 }}>
-            Personas del equipo
-          </h3>
-          <table className="cl-tabla">
-            <caption className="cl-oculto">Personas del equipo</caption>
-            <thead>
-              <tr>
-                <th scope="col">Persona</th>
-                <th scope="col">Usuario</th>
-                <th scope="col">Rol</th>
-                <th scope="col">Último ingreso</th>
-                <th scope="col">Segundo paso</th>
-                <th scope="col" style={{ width: 160 }}>
-                  <span className="cl-oculto">Acción</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {cfg.equipo.map((x) => {
-                const cambio = sinGuardar.find((c) => c.tipo === "rol" && c.clave === x.clave);
-                const rolVisible = cambio && cambio.tipo === "rol" ? cambio.despues : x.rol;
-                const otros = sinGuardar.filter((c) => c !== cambio);
-                const hrefs: Partial<Record<Rol, string>> = {};
-                for (const ro of cfg.roles) {
-                  hrefs[ro.rol] = conCambios(ro.rol === x.rol ? otros : [...otros, { tipo: "rol", clave: x.clave, nombre: x.nombre, antes: x.rol, despues: ro.rol }]);
-                }
-                return (
-                  <tr key={x.clave}>
-                    <td className="cl-tabla__principal">{x.nombre}</td>
-                    <td className="cl-tabla__dato">{x.clave}</td>
-                    <td>
-                      {textoRol(rolVisible)}
-                      {cambio && (
-                        <span className="cl-etiqueta cl-etiqueta--alerta" style={{ marginLeft: 8 }}>
-                          Sin guardar
-                        </span>
-                      )}
-                    </td>
-                    <td className="cl-tabla__dato">{x.ultimoIngreso ? fechaHora(x.ultimoIngreso) : "—"}</td>
-                    <td>{x.segundoPaso === "activo" ? "Activo" : "Inactivo"}</td>
-                    <td>
-                      {puedeGuardar && x.clave !== yo && x.clave !== "fiscal.01" && (
-                        <CambiarRol nombre={x.nombre} actual={rolVisible} roles={cfg.roles.filter((ro) => ro.rol !== "fiscalizacion")} hrefs={hrefs} />
-                      )}
-                    </td>
+        {pestana === "categorias" && (
+          <>
+            <div className="pn-ct-categorias">
+              <TarjetaAjustes titulo="Permitidas" texto="El premio debe ser nuevo, con factura a nombre del rifador y la entrega respaldada por su valor.">
+                <ul className="pn-ct-lista">
+                  {cfg.categorias.permitidas.map((c) => {
+                    const cambio = sinGuardar.find((x) => x.codigo === c.codigo);
+                    const otros = sinGuardar.filter((x) => x !== cambio);
+                    const alternar = cambio ? otros : [...otros, { codigo: c.codigo, nombre: c.nombre, antes: c.habilitada, despues: !c.habilitada }];
+                    return (
+                      <li key={c.codigo}>
+                        <b className="pn-fuerte">{c.nombre}</b>
+                        {cambio && <Etiq texto="Sin guardar" />}
+                        <InterruptorUrl
+                          marcado={cambio ? cambio.despues : c.habilitada}
+                          etiqueta={`${c.nombre} permitida`}
+                          href={con(alternar)}
+                          deshabilitado={!puedeGuardar}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </TarjetaAjustes>
+              <TarjetaAjustes titulo="Prohibidas" pie="No se activan desde aquí: vienen de las reglas de Clover.">
+                <ul className="pn-ct-lista">
+                  {cfg.categorias.prohibidas.map((x) => (
+                    <li key={x}>
+                      <Icono nombre="bloquear" tam={16} />
+                      <span>{x}</span>
+                    </li>
+                  ))}
+                </ul>
+              </TarjetaAjustes>
+            </div>
+            {sinGuardar.length > 0 && (
+              <BarraLote className="pn-ct-barra" texto={sinGuardar.length === 1 ? "1 cambio sin guardar" : `${sinGuardar.length} cambios sin guardar`}>
+                <BotonEnlace href={con([])}>Descartar</BotonEnlace>
+                <BotonEnlace tono="aprobar" href={conAccion({ accion: "guardar" })}>
+                  {pideDos ? "Pedir aprobación" : "Guardar"}
+                </BotonEnlace>
+              </BarraLote>
+            )}
+          </>
+        )}
+
+        {pestana === "equipo" && (
+          <>
+            {avisoSegunda}
+            <TarjetaAjustes titulo="Personas">
+              <table className="cl-tabla cl-tabla--estatica">
+                <caption className="cl-oculto">Personas del equipo</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Persona</th>
+                    <th scope="col">Rol</th>
+                    <th scope="col">Último ingreso</th>
+                    <th scope="col">Segundo paso</th>
+                    {puedeGuardar && (
+                      <th scope="col">
+                        <span className="cl-oculto">Acción</span>
+                      </th>
+                    )}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
+                </thead>
+                <tbody>
+                  {cfg.equipo.map((x) => (
+                    <tr key={x.clave}>
+                      <td>
+                        <div className="pn-ct-persona">
+                          <span className="cl-avatar" aria-hidden="true">
+                            {x.nombre.split(" ").slice(0, 2).map((y) => y.charAt(0).toUpperCase()).join("")}
+                          </span>
+                          <div>
+                            <Dos principal={x.nombre} detalle={x.clave} />
+                          </div>
+                        </div>
+                      </td>
+                      <td>{textoRol(x.rol)}</td>
+                      <td>{x.ultimoIngreso ? cuando(x.ultimoIngreso, sesion.ahora) : "—"}</td>
+                      <td>{x.segundoPaso === "activo" ? <Etiq texto="Activo" tono="exito" icono="check" /> : <Etiq texto="Inactivo" />}</td>
+                      {puedeGuardar && (
+                        <td>
+                          {x.clave !== yo && x.clave !== "fiscal.01" && (
+                            <BotonEnlace compacto href={conAccion({ accion: "rol", persona: x.clave })} aria-label={`Cambiar el rol de ${x.nombre}`}>
+                              Cambiar rol
+                            </BotonEnlace>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TarjetaAjustes>
+            <TarjetaAjustes titulo="Permisos por rol" pie={`Nadie aprueba lo que pidió. ${cfg.reglasFijas.join(" ")}`}>
+              <TablaPermisos cfg={cfg} />
+            </TarjetaAjustes>
+          </>
+        )}
       </div>
 
+      {/* Guardar categorías: sin segunda aprobación */}
       {sinGuardar.length > 0 && (
-        <div className="px-g2-barra-cambios" role="region" aria-label="Cambios sin guardar">
-          <span className="cl-dato">
-            {sinGuardar.length} {sinGuardar.length === 1 ? "cambio sin guardar" : "cambios sin guardar"}
-          </span>
-          <span className="cl-cuerpo cl-texto-2">{sinGuardar.map((c) => textoCambio(c, textoRol)).join(" · ")}</span>
-          <div className="cl-grupo-botones">
-            <Link className="cl-btn cl-btn--secundario" href={conCambios([])} scroll={false}>
-              Descartar
-            </Link>
-            <Link className="cl-btn" href={conAccion({ accion: "guardar" })} scroll={false}>
-              Guardar cambios
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* 6.a · Guardar cambios sin doble aprobación */}
-      {puedeGuardar && sinGuardar.length > 0 && (
         <DialogoDinero
-          titulo={`¿Guardar ${sinGuardar.length} ${sinGuardar.length === 1 ? "cambio" : "cambios"}?`}
+          titulo={
+            sinGuardar.length === 1
+              ? `¿${sinGuardar[0]?.despues ? "Habilitar" : "Deshabilitar"} la categoría ${sinGuardar[0]?.nombre}?`
+              : `¿Guardar ${sinGuardar.length} cambios?`
+          }
           abierto={accion === "guardar"}
           hrefCerrar={base}
           accion={guardarConfiguracion}
           ocultos={{}}
-          textoBoton="Guardar cambios"
+          textoBoton={pideDos ? "Pedir aprobación" : "Guardar"}
+          tono="aprobar"
           texto={
-            sinGuardar.length === 1 && sinGuardar[0]?.tipo === "categoria" ? (
-              <>
-                Se {sinGuardar[0].despues ? "habilita" : "deshabilita"} la categoría {sinGuardar[0].nombre} para las rifas que se creen desde hoy,{" "}
-                <Dato>{aDia(hoy)}</Dato>. No necesita segunda aprobación.
-              </>
-            ) : (
-              <>
-                Los cambios aplican desde hoy, <Dato>{aDia(hoy)}</Dato>. No necesitan segunda aprobación.
-              </>
-            )
+            sinGuardar.length === 1
+              ? `Los rifadores ${sinGuardar[0]?.despues ? "la pueden" : "no la pueden"} elegir ${pideDos ? "cuando otra persona lo apruebe" : "desde hoy. No necesita segunda aprobación"}.`
+              : `${pideDos ? "Cuando otra persona los apruebe" : "Desde hoy"}: ${sinGuardar.map((c) => `${c.nombre}, ${c.despues ? "habilitada" : "deshabilitada"}`).join("; ")}.${pideDos ? "" : " No necesitan segunda aprobación."}`
           }
-          motivo={{ opciones: MOTIVOS_DINERO.configuracion, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Detalle del motivo", filas: 2 }}
+          motivo={{ opciones: MOTIVOS_DINERO.configuracion, filas: 2 }}
         >
-          <div className="px-g2-huella" style={{ gridTemplateColumns: "1fr" }}>
-            {sinGuardar.map((c) => (
-              <span key={c.tipo === "categoria" ? c.codigo : c.clave} style={{ display: "block" }}>
-                {resumenCambio(c, textoRol)}
-              </span>
-            ))}
-          </div>
-          {sinGuardar.map((c) =>
-            c.tipo === "categoria" ? (
-              <input key={c.codigo} type="hidden" name="categoria" value={`${c.codigo}:${c.despues}`} />
-            ) : (
-              <input key={c.clave} type="hidden" name="rol" value={`${c.clave}:${c.despues}`} />
-            ),
-          )}
+          {sinGuardar.map((c) => (
+            <input key={c.codigo} type="hidden" name="categoria" value={`${c.codigo}:${c.despues}`} />
+          ))}
         </DialogoDinero>
       )}
 
-      {/* 6.b · Aprobar cambio pendiente */}
-      {cambioElegido && accionesElegido?.aprobar === true && (
+      {/* Cambiar el rol de una persona */}
+      {persona && (
         <DialogoDinero
-          titulo={`¿Aprobar el cambio ${delNombre(cambioElegido)}?`}
-          abierto={accion === "aprobar"}
+          key={persona.clave}
+          titulo={`¿Cambiar el rol de ${persona.nombre}?`}
+          abierto={accion === "rol"}
           hrefCerrar={base}
-          accion={aprobarCambioConfiguracion}
-          ocultos={{ id: cambioElegido.id, casilla_texto: casillaAprobar }}
-          textoBoton="Aprobar cambio"
-          texto={
-            cambioElegido.objeto.tipo === "ventas" ? (
-              <>
-                Las ventas pasan de <Dato>Suspendidas</Dato> a <Dato>Activas</Dato> desde el <Dato>{aDia(cambioElegido.vigenteDesde)}</Dato>: reservar y
-                pagar vuelven a funcionar en todas las rifas. Con tu aprobación se completan las dos.
-              </>
-            ) : (
-              <>
-                {sujeto(cambioElegido)} {plural(cambioElegido) ? "pasan" : "pasa"} de <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato> a{" "}
-                <Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.nuevo)}</Dato>{" "}
-                {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? "para las transacciones" : "para lo que se cree"} desde el{" "}
-                <Dato>{aDia(cambioElegido.vigenteDesde)}</Dato>. Con tu aprobación se completan las dos.
-                {cambioElegido.objeto.tipo === "ajuste" && cambioElegido.objeto.clave === "pasarela" ? " Lo ya cobrado no cambia." : ""}
-              </>
-            )
-          }
-          casilla={{ nombre: "leido", texto: casillaAprobar }}
+          accion={guardarConfiguracion}
+          ocultos={{}}
+          textoBoton={pideDos ? "Pedir el cambio" : "Cambiar el rol"}
+          {...(avisoSegunda ? { despues: avisoSegunda } : {})}
+          texto={`Hoy es ${textoRol(persona.rol)}. ${pideDos ? "Cuando otra persona lo apruebe, entra" : "Entra"} con los permisos nuevos y lo que aprobó antes sigue contando.`}
+          motivo={{ opciones: MOTIVOS_DINERO.configuracion, filas: 2 }}
         >
-          <div className="px-doble">
-            <div className="px-doble__paso">
-              <Icono nombre="check-circulo" />
-              <div>
-                Aprobación 1 de 2 · {nombrePersona(cambioElegido.doble.primera.quien, equipo)} · <Dato>{fechaHora(cambioElegido.doble.primera.cuando)}</Dato>
-                <span className="cl-pie px-g2-bloque">Motivo: {textoMotivo(cambioElegido.doble.motivo.codigo)}</span>
-              </div>
-            </div>
-            <div className="px-doble__paso is-pendiente">
-              <Icono nombre="reloj" />
-              <div>Falta la segunda aprobación · la tuya</div>
-            </div>
-          </div>
-          <label className="cl-campo" htmlFor="aprobar-comentario">
-            <span className="cl-campo__etiqueta">Comentario (opcional)</span>
+          <div className="cl-campo">
+            <label className="cl-campo__etiqueta" htmlFor="rol-nuevo">
+              Rol nuevo
+            </label>
             <span className="cl-entrada">
-              <textarea id="aprobar-comentario" name="comentario" rows={2} placeholder="Agrega un comentario" maxLength={500} />
+              <select id="rol-nuevo" name="rol" defaultValue="">
+                <option value="" disabled>
+                  Elige un rol
+                </option>
+                {cfg.roles.filter((x) => x.rol !== "fiscalizacion" && x.rol !== persona.rol).map((x) => (
+                  <option key={x.rol} value={`${persona.clave}:${x.rol}`}>
+                    {x.texto}
+                  </option>
+                ))}
+              </select>
+              <Icono nombre="abajo" tam={16} />
             </span>
-          </label>
+          </div>
         </DialogoDinero>
       )}
 
-      {/* Rechazar cambio pendiente */}
-      {cambioElegido && accionesElegido?.rechazar === true && (
+      {elegido && puedeElegido?.aprobar === true && <Aprobar c={elegido} abierto={accion === "aprobar"} hrefCerrar={base} hoy={textoValor(cfg, elegido.objeto, elegido.anterior)} nuevo={textoValor(cfg, elegido.objeto, elegido.nuevo)} />}
+
+      {elegido && puedeElegido?.rechazar === true && (
         <DialogoDinero
-          titulo={`¿Rechazar el cambio ${delNombre(cambioElegido)}?`}
+          titulo="¿Rechazar el cambio?"
           abierto={accion === "rechazar"}
           hrefCerrar={base}
           accion={rechazarCambioConfiguracion}
-          ocultos={{ id: cambioElegido.id }}
-          textoBoton="Rechazar cambio"
-          texto={
-            <>
-              {sujeto(cambioElegido)} {plural(cambioElegido) ? "siguen" : "sigue"} {cambioElegido.objeto.tipo === "ventas" ? "" : "en "}<Dato>{textoValor(cfg, cambioElegido.objeto, cambioElegido.anterior)}</Dato>. Le avisamos a{" "}
-              {nombrePersona(cambioElegido.doble.primera.quien, equipo)}.
-            </>
-          }
-          motivo={{ opciones: MOTIVOS_DINERO.configuracion, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Detalle del motivo", filas: 2 }}
+          ocultos={{ id: elegido.id }}
+          textoBoton="Rechazar el cambio"
+          texto={`${elegido.objeto.tipo === "ventas" ? "Las ventas siguen suspendidas." : `Sigue el valor actual, ${textoValor(cfg, elegido.objeto, elegido.anterior)}.`} Le avisamos a ${nombrePersona(elegido.doble.primera.quien, equipo)}.`}
+          motivo={{ opciones: motivosRechazo ?? MOTIVOS_DINERO.configuracion, filas: 2 }}
         />
       )}
 
-      {/* A-14 · Suspender todas las ventas (inmediato, con motivo) */}
       {cfg.acciones.suspender === true && !cfg.ventas.suspendidas && (
         <DialogoDinero
           titulo="¿Suspender todas las ventas?"
@@ -781,41 +634,113 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
           accion={suspenderVentas}
           ocultos={{}}
           textoBoton="Suspender ventas"
-          texto="Se suspenden de inmediato: reservar y pagar quedan bloqueados en todas las rifas hasta que se reanuden. Reanudar lo aprueban dos personas distintas con permiso."
-          motivo={{ opciones: MOTIVOS_DINERO.suspender_ventas, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Detalle del motivo", filas: 2 }}
+          tono="rechazar"
+          texto="Desde ya, nadie puede reservar ni pagar en ninguna rifa. Para reanudar se necesitan dos personas."
+          motivo={{ opciones: MOTIVOS_DINERO.suspender_ventas, filas: 2 }}
         />
       )}
 
-      {/* Cambio con doble aprobación */}
-      {objeto && puedeProponer(objeto) && (() => {
-        const lot = objeto.tipo === "loteria" ? cfg.loterias.find((l) => l.loteria === objeto.loteria) : undefined;
-        const aj = objeto.tipo === "ajuste" ? cfg.ajustes.find((a) => a.clave === objeto.clave) : undefined;
-        const tam = objeto.tipo === "tamano" ? cfg.tamanos.find((t) => t.boletos === objeto.boletos) : undefined;
-        const nombre = objeto.tipo === "ventas" ? "Ventas" : (aj?.nombre ?? (lot ? NOMBRE_LOTERIA[lot.loteria] : tam ? `Tamaño de rifa de ${numero(tam.boletos)} boletos` : ""));
-        const actual = objeto.tipo === "ventas" ? "Suspendidas" : aj
-          ? textoAjuste(aj, aj.valor)
-          : lot
-            ? `${DIA[lot.dia]} · ${lot.hora} · ${lot.habilitada ? "Habilitada" : "Deshabilitada"}`
-            : tam
-              ? (tam.estado === "habilitado" ? "Habilitado" : "Por validar")
-              : "";
-        if (!nombre) return null;
-        const nuevo = uno(p, "nuevo");
-        return (
-          <DialogoProponer
-            key={uno(p, "objeto")}
-            abierto
-            hrefCerrar={base}
-            objeto={objeto}
-            nombre={nombre}
-            actual={actual}
-            {...(nuevo ? { nuevo: aj && aj.unidad === "pesos" ? numero(Number(nuevo)) : nuevo } : {})}
-            vigente={aIso(uno(p, "vigente")) ?? (objeto.tipo === "ventas" ? hoy : vigentePorOmision)}
-            {...(aj ? (aj.unidad === "pesos" ? { prefijo: "$" } : { sufijo: aj.unidad === "porcentaje" ? "%" : aj.unidad === "dias" ? "días" : "rifas" }) : {})}
-            {...(lot ? { loteria: { dia: lot.dia, hora: lot.hora } } : {})}
-          />
-        );
-      })()}
-    </div>
+      {objeto && puedeProponer(objeto) && dialogoProponer(objeto)}
+    </Pagina>
+  );
+
+  function dialogoProponer(o: ObjetoCambio) {
+    const nuevo = uno(p, "nuevo");
+    const vigente = aIso(uno(p, "vigente")) ?? (o.tipo === "ventas" ? hoy : primeroDelMesSiguiente(hoy));
+    const comun = { abierto: true, hrefCerrar: base, objeto: o, vigente };
+    let props: Pick<PropsProponer, "titulo" | "detalle" | "nuevo" | "sufijo" | "loteria" | "confirmar" | "motivos"> | undefined;
+    if (o.tipo === "ventas") {
+      props = {
+        titulo: "¿Pedir que se reanuden las ventas?",
+        detalle: "Tu aprobación queda como 1 de 2. Las ventas siguen suspendidas hasta que otra persona apruebe.",
+        nuevo: "false",
+        ...(motivosReanudar ? { motivos: motivosReanudar } : {}),
+      };
+    } else if (o.tipo === "ajuste") {
+      const a = cfg.ajustes.find((x) => x.clave === o.clave);
+      if (!a) return null;
+      const valor = nuevo ? Number(nuevo.replace(",", ".")) : NaN;
+      const actual = textoAjuste(a, a.valor);
+      props = {
+        titulo: "¿Guardar y pedir la segunda aprobación?",
+        detalle: `${a.nombre} ${Number.isFinite(valor) ? `pasa de ${actual} a ${textoAjuste(a, valor)}` : `hoy está en ${actual}`}. Sigue en ${actual} hasta que otra persona apruebe.`,
+        sufijo: SUFIJO[a.unidad],
+        ...(nuevo ? { nuevo: a.unidad === "pesos" && Number.isFinite(valor) ? numero(valor) : nuevo } : {}),
+      };
+    } else if (o.tipo === "loteria") {
+      const l = cfg.loterias.find((x) => x.loteria === o.loteria);
+      if (!l) return null;
+      const nombre = NOMBRE_LOTERIA[l.loteria];
+      const habilitar = nuevo ? nuevo === "true" : !l.habilitada;
+      const abiertas = l.cuantasAbiertas ?? l.rifasAbiertas.length;
+      props = o.campo === "habilitada"
+        ? {
+            titulo: `¿${habilitar ? "Habilitar" : "Deshabilitar"} la ${nombre}?`,
+            detalle: habilitar
+              ? "Los rifadores la podrán elegir cuando otra persona apruebe."
+              : `${abiertas ? `Hay ${rifas(abiertas)} con esta lotería y ${abiertas === 1 ? "sigue" : "siguen"} igual; las nuevas no la podrán elegir.` : "Las rifas nuevas no la podrán elegir."} Sigue habilitada hasta que otra persona apruebe.`,
+            nuevo: String(habilitar),
+          }
+        : {
+            titulo: `¿Cambiar el día o la hora de la ${nombre}?`,
+            detalle: abiertas
+              ? `Hay ${rifas(abiertas)} con esta lotería. Sus fechas no cambian solas: hay que reprogramarlas.`
+              : `Hoy juega el ${DIA[l.dia].toLowerCase()} a las ${l.hora}. Sigue así hasta que otra persona apruebe.`,
+            loteria: { dia: l.dia, hora: l.hora },
+          };
+    } else {
+      const t = cfg.tamanos.find((x) => x.boletos === o.boletos);
+      if (!t) return null;
+      const habilitar = nuevo ? nuevo === "habilitado" : t.estado !== "habilitado";
+      props = habilitar
+        ? {
+            titulo: `¿Habilitar rifas de ${numero(t.boletos)} boletos?`,
+            detalle: `Los rifadores podrán crearlas cuando otra persona apruebe. Cómo sale el ganador: ${t.regla.charAt(0).toLowerCase()}${t.regla.slice(1)}.`,
+            nuevo: "habilitado",
+            confirmar: "La autoridad confirmó esta regla por escrito.",
+          }
+        : {
+            titulo: `¿Pasar ${numero(t.boletos)} boletos a «Por validar»?`,
+            detalle: `Nadie podrá crear rifas nuevas de este tamaño. ${t.rifasAbiertas ? `Hay ${rifas(t.rifasAbiertas)} y ${t.rifasAbiertas === 1 ? "sigue" : "siguen"} igual.` : "No hay rifas abiertas."}`,
+            nuevo: "por_validar",
+          };
+    }
+    return <DialogoProponer key={codificarObjeto(o)} {...comun} {...props} {...(cfg.faltaSegunda && o.tipo !== "ventas" ? { aviso: cfg.faltaSegunda } : {})} />;
+  }
+}
+
+const SUFIJO = { porcentaje: "%", pesos: "$", dias: "días", rifas: "rifas", boletos: "boletos" } as const;
+
+/** La segunda aprobación: la da otra persona, después de confirmar que lo revisó. */
+function Aprobar({ c, abierto, hrefCerrar, hoy, nuevo }: { c: CambioConfiguracion; abierto: boolean; hrefCerrar: string; hoy: string; nuevo: string }) {
+  const ventas = c.objeto.tipo === "ventas";
+  const pasarela = c.objeto.tipo === "ajuste" && c.objeto.clave === "pasarela";
+  const casilla = ventas ? "Revisé el motivo de la suspensión." : c.comunicado ? "Leí el comunicado de la pasarela." : "Revisé el cambio y su motivo.";
+  return (
+    <DialogoDinero
+      titulo={ventas ? "¿Reanudar las ventas?" : `¿Aprobar ${queCambia(c)}?`}
+      abierto={abierto}
+      hrefCerrar={hrefCerrar}
+      accion={aprobarCambioConfiguracion}
+      ocultos={{ id: c.id, casilla_texto: casilla }}
+      textoBoton={ventas ? "Reanudar las ventas" : "Aprobar el cambio"}
+      tono="aprobar"
+      texto={
+        ventas
+          ? "Eres la segunda aprobación. Las personas pueden comprar otra vez en todas las rifas a la venta."
+          : `Pasa de ${hoy} a ${nuevo} ${pasarela ? "para los pagos " : ""}desde el ${aDia(c.vigenteDesde)}. Con tu aprobación se completan las dos.${pasarela ? " Lo ya cobrado no cambia." : ""}`
+      }
+      casilla={{ nombre: "leido", texto: casilla }}
+      despues={
+        <label className="cl-campo">
+          <span className="cl-campo__etiqueta">
+            Comentario <span className="pn-rotulo-nota">(opcional)</span>
+          </span>
+          <span className="cl-entrada">
+            <textarea name="comentario" rows={2} maxLength={500} />
+          </span>
+        </label>
+      }
+    />
   );
 }

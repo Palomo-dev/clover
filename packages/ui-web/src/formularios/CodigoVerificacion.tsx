@@ -45,6 +45,9 @@ export function CodigoVerificacion({
   const escribir = (i: number, texto: string) => {
     const digitos = texto.replace(/\D/g, "");
     if (!digitos) return;
+    // Después de un código que no sirvió, escribir desde la primera casilla empieza de nuevo: si las cifras viejas
+    // siguieran ahí, cada tecla completaría otro código equivocado y gastaría los intentos.
+    if (i === 0 && invalido && valor.length === longitud) return fijar(digitos, digitos.length);
     // No deja huecos: si se escribe más allá de la primera casilla vacía, la cifra va a esa casilla.
     const pos = Math.min(i, valor.length);
     fijar(valor.slice(0, pos) + digitos + valor.slice(pos + digitos.length), pos + digitos.length);
@@ -61,6 +64,10 @@ export function CodigoVerificacion({
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
       refs.current[i + 1]?.focus();
+    } else if (cifras[i] && e.key === cifras[i] && !e.ctrlKey && !e.metaKey) {
+      // Volver a escribir la misma cifra no cambia el campo y no habría aviso: se avanza aquí.
+      e.preventDefault();
+      escribir(i, e.key);
     }
   };
 
@@ -85,13 +92,17 @@ export function CodigoVerificacion({
           value={c}
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
-          maxLength={1}
+          {...(i === 0 ? {} : { maxLength: 1 })}
           aria-label={`Cifra ${i + 1} de ${longitud}`}
           aria-invalid={invalido || undefined}
           aria-describedby={campo?.describedBy}
           disabled={deshabilitado ?? campo?.deshabilitado}
           onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => escribir(i, e.target.value.slice(-1) || e.target.value)}
+          onChange={(e) => {
+            // El autocompletado del teléfono pone el código entero en la primera casilla.
+            const t = e.target.value.replace(/\D/g, "");
+            escribir(i, i === 0 && t.length > 2 ? t : t.slice(-1));
+          }}
           onKeyDown={(e) => alTeclear(i, e)}
           onPaste={alPegar}
         />

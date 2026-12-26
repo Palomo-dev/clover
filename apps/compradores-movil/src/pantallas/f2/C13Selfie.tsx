@@ -87,7 +87,7 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
   return (
     <Pantalla negativa>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <EncabezadoCamara titulo="Selfie con prueba de vida" onCerrar={onCerrar} />
+      <EncabezadoCamara titulo="Selfie" subtitulo={paso < ultimo ? `Paso ${paso + 1} de ${ultimo}` : undefined} onCerrar={onCerrar} />
       <View style={{ flex: 1 }}>
         <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" onCameraReady={() => setLista(true)} onMountError={() => setSinCamara(true)} />
         <MarcoVisor
@@ -95,7 +95,7 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
           alto={300}
           abajo={
             <View style={{ gap: espacio[3], alignItems: "center" }}>
-              <Texto nivel="h3" alineacion="center" style={{ color: color.papel }} accessibilityLiveRegion="assertive" accessibilityRole="text">
+              <Texto nivel="h2" alineacion="center" accessibilityLiveRegion="assertive" accessibilityRole="text">
                 {instruccion}
               </Texto>
               {fallo ? (
@@ -112,12 +112,18 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
             </View>
           }
         >
-          <View style={[StyleSheet.absoluteFill, { ...esquina.l, overflow: "visible" }]} pointerEvents="none">
+          <View style={[StyleSheet.absoluteFill, { ...esquina.bloque, overflow: "visible" }]} pointerEvents="none">
             <AnilloAvance ancho={240} alto={300} hechos={paso} />
           </View>
         </MarcoVisor>
       </View>
-      <View style={{ height: margen * 2, backgroundColor: color.tinta }} />
+      {negado.alternativa ? (
+        <View style={{ padding: margen, alignItems: "center", backgroundColor: color.estructura }}>
+          <Boton variante="texto" onPress={negado.alternativa.onPress}>
+            Lo hago en persona
+          </Boton>
+        </View>
+      ) : null}
     </Pantalla>
   );
 }

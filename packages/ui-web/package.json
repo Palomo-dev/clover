@@ -2,7 +2,7 @@
   "name": "@clover/ui-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Componentes de React para las apps web de Clover (Next.js). Marcado cl-* idéntico al diseño.",
+  "description": "Componentes de React para las apps web de Clover (Next.js). Sistema de diseño 2026.",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -15,9 +15,8 @@
     "*.css"
   ],
   "scripts": {
-    "estilos": "node herramientas/copiar-estilos.mjs",
     "tipos": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint src herramientas",
+    "lint": "eslint src",
     "test": "vitest run",
     "prueba": "vitest run"
   },

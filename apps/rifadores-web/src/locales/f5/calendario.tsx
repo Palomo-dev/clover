@@ -1,17 +1,17 @@
 'use client';
 
 /**
- * Calendario de dos meses (R9). Las fechas válidas llegan de `fechasSorteoValidas` del paquete.
+ * Calendario de un mes (R9). Las fechas válidas llegan de `fechasSorteoValidas` del paquete.
  * Teclado: flechas izquierda/derecha (un día), arriba/abajo (una semana), Inicio/Fin (semana);
- * si la flecha sale de los dos meses visibles, el calendario avanza o retrocede un mes.
+ * si la flecha sale del mes visible, el calendario avanza o retrocede.
  * Los días no válidos quedan con `aria-disabled` y al elegirlos se explica por qué.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { diaSemana, formatearFecha, sumarDias } from '@clover/datos-rifadores';
-import { Icono } from '@/locales/icono';
-import { M, mesCapital } from './comun';
+import { Icono } from '@clover/ui-web';
+import { mesCapital } from './comun';
 
-const SEMANA = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
+const SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 function iso(a: number, m: number, d: number): string {
   return `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -20,12 +20,12 @@ function diasDelMes(a: number, m: number): number {
   return new Date(Date.UTC(a, m, 0)).getUTCDate();
 }
 function mesSiguiente(a: number, m: number, n = 1): [number, number] {
-  const t = (a * 12 + (m - 1) + n);
+  const t = a * 12 + (m - 1) + n;
   return [Math.floor(t / 12), (t % 12) + 1];
 }
 
 export interface PropsCalendario {
-  /** Primer mes visible: `AAAA-MM`. */
+  /** Mes visible: `AAAA-MM`. */
   mes: string;
   alCambiarMes: (mes: string) => void;
   /** No se puede ir antes de este mes. */
@@ -40,10 +40,10 @@ export interface PropsCalendario {
 
 export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alElegir, alNoValida, descripcion }: PropsCalendario) {
   const [a, m] = mes.split('-').map(Number) as [number, number];
-  const meses: [number, number][] = [[a, m], mesSiguiente(a, m)];
   const primeraVisible = iso(a, m, 1);
-  const [a2, m2] = mesSiguiente(a, m);
-  const ultimaVisible = iso(a2, m2, diasDelMes(a2, m2));
+  const total = diasDelMes(a, m);
+  const ultimaVisible = iso(a, m, total);
+  const inicio = (diaSemana(primeraVisible) + 6) % 7;
   const [foco, setFoco] = useState<string | null>(null);
   const moverFoco = useRef(false);
   const refCal = useRef<HTMLDivElement>(null);
@@ -81,68 +81,56 @@ export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alE
     }
   };
 
-  const puedeAtras = mes > mesMinimo;
+  const titulo = `${mesCapital(m)} ${a}`;
   return (
-    <div className="w5-cal" ref={refCal} style={{ marginTop: 8 }} role="group" aria-label="Fecha del sorteo" {...(descripcion ? { 'aria-describedby': descripcion } : {})}>
-      <button
-        className="w5-cal__flecha w5-cal__flecha--izq"
-        type="button"
-        aria-label="Mes anterior"
-        disabled={!puedeAtras}
-        onClick={() => alCambiarMes(iso(...mesSiguiente(a, m, -1), 1).slice(0, 7))}
-      >
-        <Icono nombre="atras" tamano={20} />
-      </button>
-      <button className="w5-cal__flecha w5-cal__flecha--der" type="button" aria-label="Mes siguiente" onClick={() => alCambiarMes(iso(...mesSiguiente(a, m, 1), 1).slice(0, 7))}>
-        <Icono nombre="adelante" tamano={20} />
-      </button>
-      {meses.map(([ma, mm]) => {
-        const inicio = (diaSemana(iso(ma, mm, 1)) + 6) % 7;
-        const total = diasDelMes(ma, mm);
-        const titulo = `${mesCapital(mm)} ${ma}`;
-        return (
-          <div key={`${ma}-${mm}`}>
-            <p className="w5-mes__titulo" id={`r9-mes-${ma}-${mm}`}>
-              {mesCapital(mm)} <M>{ma}</M>
-            </p>
-            <div className="w5-dias" role="group" aria-label={titulo}>
-              {SEMANA.map((s) => (
-                <span key={s} className="w5-sem" aria-hidden="true">
-                  {s}
-                </span>
-              ))}
-              {Array.from({ length: inicio }, (_, i) => (
-                <span key={`h${i}`} aria-hidden="true" />
-              ))}
-              {Array.from({ length: total }, (_, i) => {
-                const f = iso(ma, mm, i + 1);
-                const valida = validas.has(f);
-                const es = elegida === f;
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    data-fecha={f}
-                    className={es ? 'is-elegida' : valida ? 'is-disp' : undefined}
-                    tabIndex={f === activo ? 0 : -1}
-                    aria-pressed={es}
-                    aria-disabled={!valida}
-                    aria-label={`${formatearFecha(f)}${es ? ', elegida' : valida ? ', disponible' : ', no disponible'}`}
-                    onClick={() => {
-                      setFoco(f);
-                      if (valida) alElegir(f);
-                      else alNoValida(f);
-                    }}
-                    onKeyDown={(e) => tecla(e, f)}
-                  >
-                    {i + 1}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
+    <div className="rw-c-tarjeta rw-c-cal" ref={refCal} role="group" aria-label="Fecha del sorteo" {...(descripcion ? { 'aria-describedby': descripcion } : {})}>
+      <div className="rw-c-cal__cabeza">
+        <button className="cl-btn-icono" type="button" aria-label="Mes anterior" disabled={mes <= mesMinimo} onClick={() => alCambiarMes(iso(...mesSiguiente(a, m, -1), 1).slice(0, 7))}>
+          <Icono nombre="atras" />
+        </button>
+        <p aria-live="polite">{titulo}</p>
+        <button className="cl-btn-icono" type="button" aria-label="Mes siguiente" onClick={() => alCambiarMes(iso(...mesSiguiente(a, m, 1), 1).slice(0, 7))}>
+          <Icono nombre="adelante" />
+        </button>
+      </div>
+      <div className="rw-c-cal__dias" role="group" aria-label={titulo}>
+        {SEMANA.map((s, i) => (
+          <span key={i} aria-hidden="true">
+            {s}
+          </span>
+        ))}
+        {Array.from({ length: total }, (_, i) => {
+          const f = iso(a, m, i + 1);
+          const valida = validas.has(f);
+          const es = elegida === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              data-fecha={f}
+              className={es ? 'is-elegida' : valida ? 'is-disponible' : undefined}
+              {...(i === 0 ? { style: { gridColumnStart: inicio + 1 } } : {})}
+              tabIndex={f === activo ? 0 : -1}
+              aria-pressed={es}
+              aria-disabled={!valida}
+              aria-label={`${formatearFecha(f)}${es ? ', elegida' : valida ? ', disponible' : ', no disponible'}`}
+              onClick={() => {
+                setFoco(f);
+                if (valida) alElegir(f);
+                else alNoValida(f);
+              }}
+              onKeyDown={(e) => tecla(e, f)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+      <div className="rw-c-cal__leyenda" aria-hidden="true">
+        <span>Disponible</span>
+        <span>Elegida</span>
+        <span>No disponible</span>
+      </div>
     </div>
   );
 }

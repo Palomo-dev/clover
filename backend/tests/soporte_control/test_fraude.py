@@ -3,14 +3,15 @@
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import func, select, text
 
-from app.core import eventos, reloj
-from app.modulos.boletos.modelos import Reserva
+from app.core import eventos, modulos, reloj
+from app.modulos.boletos.modelos import Boleto, Reserva
 from app.modulos.pagos.modelos import Pago
 from app.modulos.soporte_control import alertas, reglas
 from app.modulos.soporte_control.modelos import SopAlerta, SopBloqueo
-from tests.fabricas import crear_rifa, crear_rifador, poblar_numeros, vender_masivo
+from tests.fabricas import crear_rifa, crear_rifador, poblar_numeros, vender, vender_masivo
 from tests.soporte_control.ayudas import codigo_error, comprador, equipo, eventos_bitacora
 
 
@@ -58,7 +59,7 @@ def _escenario(db):  # type: ignore[no-untyped-def]
     c, _ = comprador(db, nombre="Juan")
     _reservas_vencidas(db, rifa, a, 5)
     _pagos(db, rifa, c, ["aprobado", "rechazado", "rechazado", "rechazado"])
-    vender_masivo(db, rifa, 30, c)
+    vender_masivo(db, rifa, 101, c)
     return rifa, a, b, c
 
 
@@ -312,3 +313,86 @@ def test_escalar_una_alerta(cliente, db) -> None:  # type: ignore[no-untyped-def
     )
     assert r.status_code == 200 and r.json()["estado"] == "escalada" and r.json()["area"] == "cumplimiento"
     assert poblar_numeros is not None
+
+
+def test_compra_masiva_cuenta_varias_compras_seguidas_de_la_misma_persona(db) -> None:  # type: ignore[no-untyped-def]
+    """Una compra de 100 está permitida y no es sospechosa; repetirla en la misma ventana, sí."""
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    una, _ = comprador(db)
+    otra, _ = comprador(db, nombre="Karen")
+
+    def compra(quien, desde: int, cuantos: int) -> None:  # type: ignore[no-untyped-def]
+        """Boletos de una sola compra: comparten la reserva."""
+        boletos = vender(db, rifa, list(range(desde, desde + cuantos)), quien)
+        reserva = uuid.uuid4()
+        db.execute(text("SET LOCAL session_replication_role = replica"))
+        for b in boletos:
+            db.get(Boleto, b.id).reserva_id = reserva
+        db.commit()
+
+    compra(una, 0, 100)
+    compra(otra, 200, 50)
+    assert reglas.compra_masiva(db) == 0, "una sola compra de 100 no abre alerta"
+    compra(otra, 300, 50)
+    assert reglas.compra_masiva(db) == 0, "dos compras que suman 100 justos tampoco"
+    compra(una, 400, 1)
+    assert reglas.compra_masiva(db) == 1
+    db.commit()
+    alerta = db.scalar(select(SopAlerta).where(SopAlerta.regla == "compra_masiva"))
+    assert alerta.evidencia["boletos"] == 101 and alerta.evidencia["compras"] == 2
+
+    # El umbral es un parámetro.
+    db.execute(
+        text("UPDATE parametros SET valor = CAST(:v AS jsonb) WHERE clave = 'sop_regla_compra_masiva'"),
+        {"v": '{"ventana_minutos": 10, "boletos": 99, "compras": 2}'},
+    )
+    db.commit()
+    assert reglas.compra_masiva(db) == 1, "con 99, la segunda persona también pasa"
+    # Fuera de la ventana no cuenta.
+    reloj.fijar_desplazamiento(timedelta(minutes=30))
+    db.execute(text("DELETE FROM sop_alertas"))
+    assert reglas.compra_masiva(db) == 0
+    db.rollback()
+
+
+@pytest.mark.skipif("social_mensajes" not in {m.nombre for m in modulos.activos()}, reason="sin sanciones")
+def test_la_advertencia_de_un_caso_la_aprueba_otra_persona(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    if reglas.al_contacto_bloqueado not in eventos.suscriptores("mensaje.contacto_bloqueado"):
+        eventos.suscribir("mensaje.contacto_bloqueado", reglas.al_contacto_bloqueado)
+    rifador, _ = crear_rifador(db, "Electro Antioquia S.A.S.")
+    rifa = crear_rifa(db, rifador)
+    ganador, _ = comprador(db, nombre="Juan")
+    datos = {
+        "emisor_id": str(rifador.id),
+        "receptor_id": str(ganador.id),
+        "rifa_codigo": rifa.codigo,
+        "tipo": "enlace_pago",
+        "extracto": "págalo aquí: [enlace de pago bloqueado]",
+        "conversacion_ref": "CONV-9",
+        "mensaje_ref": "MSG-9",
+    }
+    eventos.publicar(db, "mensaje.contacto_bloqueado", datos)
+    db.commit()
+    _, ha = equipo(db, "operaciones")
+    _, hb = equipo(db, "superadministrador", "Daniel", "Cárdenas")
+    caso = cliente.get("/admin/casos?pestana=chats", headers=ha).json()["items"][0]["codigo"]
+    ajena, _ = comprador(db, nombre="Karen")
+    cuerpo = {"decision": "mantener_bloqueo", "proponer_advertencia": True}
+    r = cliente.post(f"/admin/casos/{caso}/decision", json={**cuerpo, "advertencia_para": ajena.codigo}, headers=ha)
+    assert r.status_code == 422 and codigo_error(r) == "CUENTA_REQUERIDA"
+    r = cliente.post(f"/admin/casos/{caso}/decision", json=cuerpo, headers=ha)
+    assert r.status_code == 200, r.text
+    sancion = r.json()["decision_datos"]["advertencia"]
+    pendientes = cliente.get("/admin/sanciones?pestana=pendientes", headers=hb).json()["items"]
+    assert [s["codigo"] for s in pendientes] == [sancion]
+    url = f"/admin/sanciones/{sancion}/segunda-aprobacion"
+    r = cliente.post(url, json={}, headers=ha)
+    assert r.status_code in (403, 409) and codigo_error(r) in ("MISMA_PERSONA", "SIN_PERMISO"), r.text
+    assert not eventos_bitacora(db, "sancion.aplicada")
+    r = cliente.post(url, json={}, headers=hb)
+    assert r.status_code == 200, r.text
+    assert cliente.get(f"/admin/sanciones/{sancion}", headers=hb).json()["sancion"]["estado"] == "vigente"
+    assert len(eventos_bitacora(db, "sancion.aplicada")) == 1
+    assert cliente.post(url, json={}, headers=hb).status_code == 409
+    assert cliente.get("/admin/sanciones?pestana=pendientes", headers=hb).json()["items"] == []

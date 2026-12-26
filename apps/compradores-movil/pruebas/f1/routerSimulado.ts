@@ -9,17 +9,21 @@ export function fabricaRouter() {
     back: jest.fn(),
     navigate: jest.fn(),
     dismissAll: jest.fn(),
+    dismissTo: jest.fn(),
     canGoBack: jest.fn(() => true),
     canDismiss: jest.fn(() => true),
   };
   return {
     router: r,
     useRouter: () => r,
+    useSegments: () => [],
+    usePathname: () => "/",
     useLocalSearchParams: jest.fn(() => ({})),
     useNavigation: () => ({ addListener: jest.fn(() => () => undefined), dispatch: jest.fn() }),
     useScrollToTop: jest.fn(),
     usePreventRemove: jest.fn(),
     useIsFocused: () => true,
+    useFocusEffect: (cb: () => void) => (jest.requireActual("react") as { useEffect: (f: () => void, d: unknown[]) => void }).useEffect(cb, [cb]),
     Redirect: () => null,
   };
 }

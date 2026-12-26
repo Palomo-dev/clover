@@ -178,7 +178,7 @@ def reservar(
 ) -> ReservaCreada:
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    creada = servicio.reservar(db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario)
+    creada = servicio.reservar(db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario, ubicacion)
     jugadores.registrar_ubicacion(
         db, "reserva", uuid.UUID(str(creada["id"])), None, usuario.id if usuario else None, ubicacion
     )
@@ -242,7 +242,7 @@ def pagar(
 ) -> PagoIniciado:
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio)
+    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio, ubicacion)
     pago = pagos_servicio.obtener_pago(db, iniciado["referencia"])
     jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
     db.commit()

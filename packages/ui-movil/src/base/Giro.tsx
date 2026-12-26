@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Animated, Easing } from "react-native";
 import { movimiento } from "@clover/tokens";
 import { Logo } from "./Logo";
-import { useNombreTema } from "./tema";
+import { useTemaOscuro } from "./tema";
 import { usarControladorNativo, useReducirMovimiento } from "./movimiento";
 
 export interface GiroProps {
@@ -24,7 +24,7 @@ const curva = Easing.bezier(...movimiento.giro.curva);
  */
 export function Giro({ tamano = 56, una = false, negativo, testID }: GiroProps) {
   const reducir = useReducirMovimiento();
-  const nombreTema = useNombreTema();
+  const oscuro = useTemaOscuro();
   const giro = useState(() => new Animated.Value(0))[0];
   const opacidad = useState(() => new Animated.Value(1))[0];
 
@@ -54,7 +54,7 @@ export function Giro({ tamano = 56, una = false, negativo, testID }: GiroProps) 
   }, [reducir, una, giro, opacidad]);
 
   const rotacion = giro.interpolate({ inputRange: [0, 1], outputRange: ["0deg", `${movimiento.giro.anguloGrados}deg`] });
-  const enNegativo = negativo ?? nombreTema === "negativo";
+  const enNegativo = negativo ?? oscuro;
   return (
     <Animated.View
       testID={testID}

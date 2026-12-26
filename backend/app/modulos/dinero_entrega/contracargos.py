@@ -12,7 +12,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
@@ -354,11 +354,31 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
     return salida
 
 
-def listar(db: Session, pag: Paginacion, estado: str | None = None) -> dict[str, Any]:
-    q = select(Contracargo).order_by(Contracargo.vence)
+def listar(
+    db: Session,
+    pag: Paginacion,
+    estado: str | None = None,
+    q: str | None = None,
+    loteria: str | None = None,
+    rifador: str | None = None,
+) -> dict[str, Any]:
+    consulta = select(Contracargo).order_by(Contracargo.vence, Contracargo.codigo)
+    if loteria or rifador:
+        rifas = select(Rifa.id).where(*comun.filtros_rifa(db, None, loteria, rifador))
+        consulta = consulta.where(Contracargo.rifa_id.in_(rifas))
+    if q and q.strip():
+        rifas = select(Rifa.id).where(*comun.filtros_rifa(db, q, None, None))
+        quien = select(Usuario.id).where(or_(Usuario.codigo == q.strip().upper(), Usuario.alias.ilike(q.strip())))
+        consulta = consulta.where(
+            or_(
+                Contracargo.codigo == q.strip().upper(),
+                Contracargo.rifa_id.in_(rifas),
+                Contracargo.usuario_id.in_(quien),
+            )
+        )
     if estado == "abiertos":
-        q = q.where(Contracargo.estado.in_(CONTRACARGOS_ABIERTOS))
+        consulta = consulta.where(Contracargo.estado.in_(CONTRACARGOS_ABIERTOS))
     elif estado and estado != "todos":
-        q = q.where(Contracargo.estado == estado)
-    filas = db.scalars(q).all()
+        consulta = consulta.where(Contracargo.estado == estado)
+    filas = db.scalars(consulta).all()
     return {"filas": [fila(db, c) for c in filas[pag.desde : pag.desde + pag.por_pagina]], "total": len(filas)}

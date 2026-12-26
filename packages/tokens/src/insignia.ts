@@ -43,9 +43,9 @@ export const insigniaVerificado16: DibujoInsignia = {
 
 export const coloresInsignia = {
   /** Silueta: Verde Trébol, también en negativo. */
-  silueta: color.verdeTrebol,
+  silueta: color.protagonista,
   /** Chulo: tinta, siempre (8,07:1 sobre Verde Trébol). */
-  chulo: color.tinta,
+  chulo: color.sobreProtagonista,
 } as const;
 
 export type TamanoInsignia = 16 | 18 | 20 | 24 | 40;

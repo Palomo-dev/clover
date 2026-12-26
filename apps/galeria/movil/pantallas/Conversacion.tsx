@@ -38,11 +38,11 @@ import { Estado, RIFA, Seccion } from "./comun";
 export function Conversacion() {
   const [mensaje, setMensaje] = useState("");
   return (
-    <Seccion titulo="Chat" detalle="Propia en negro; ajena en gris; el asistente siempre se identifica como IA; la respuesta automática va marcada.">
+    <Seccion titulo="Chat" detalle="Propia en Trébol; ajena en blanco; el asistente siempre se identifica como IA; la respuesta automática va marcada.">
       <View style={{ borderWidth: 1, borderColor: temas.claro.linea, borderRadius: 16, overflow: "hidden" }}>
         <ContextoChat titulo={RIFA.titulo} detalle={`${RIFA.precio} · ${RIFA.fecha}`} onPress={() => undefined} />
         <Chat etiqueta={`Conversación con ${RIFA.rifador}`} style={{ padding: espacio[4] }}>
-          <DiaChat>HOY</DiaChat>
+          <DiaChat>Hoy</DiaChat>
           <Burbuja tipo="propia" hora="10:41">
             Hola. ¿La moto viene con SOAT?
           </Burbuja>
@@ -71,7 +71,7 @@ export function Conversacion() {
 export function Perfiles() {
   const [siguiendo, setSiguiendo] = useState(true);
   return (
-    <Seccion titulo="Perfil" detalle="La insignia la pone el sistema. Rifadores con esquina ganadora; personas redondas. Cifras en mono, sin abreviar.">
+    <Seccion titulo="Perfil" detalle="La insignia la pone el sistema. Rifadores con esquina ganadora; personas redondas. Cifras completas, sin abreviar.">
       <Estado nombre="Rifador">
         <Perfil
           nombre={RIFA.rifador}
@@ -184,7 +184,7 @@ export function Avisos() {
             Tu boleto N.º 0427 ya está a tu nombre.
           </Aviso>
           <Aviso tono="alerta" titulo="El premio vale menos del 40 %.">
-            Con 1.000 boletos a $ 80.000 el premio debe valer al menos $ 32.000.000.
+            Con 1.000 boletos a ${"\u00a0"}80.000 el premio debe valer al menos ${"\u00a0"}32.000.000.
           </Aviso>
           <Aviso tono="tinta">Te quedan 1 de 2 rifas este mes.</Aviso>
           {notificar ? (

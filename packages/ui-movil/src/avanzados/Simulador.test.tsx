@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
-import { color, familiaMovil } from "@clover/tokens";
+import { color, familiaMovil, temas } from "@clover/tokens";
 import { Simulador, calcularSimulador, type CostoSimulador } from "./Simulador";
 import { formatoPesos } from "./_comun";
 
@@ -58,14 +58,13 @@ describe("Simulador", () => {
     expect(StyleSheet.flatten(screen.getByTestId("simulador-utilidad").props.style).color).toBe(color.textoVerde);
   });
 
-  it("con pérdida avisa en negro con ícono y palabra, nunca en rojo", async () => {
+  it("con pérdida avisa con ícono y palabra, sobre rosa suave; la cifra no va en rojo", async () => {
     await render(<Simulador precio={80_000} boletos={1_000} escenarios={[100, 60]} costos={costosFijos} />);
     await fireEvent.press(screen.getByRole("radio", { name: "Si vende el 60 %" }));
     const aviso = screen.getByRole("alert");
-    expect(StyleSheet.flatten(aviso.props.style).backgroundColor).toBe(color.tinta);
-    expect(JSON.stringify(screen.toJSON())).not.toContain(color.error);
+    expect(StyleSheet.flatten(aviso.props.style).backgroundColor).toBe(temas.claro.alertaSuave);
     expect(screen.getByLabelText("Pérdida: −$ 2.240.000")).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByTestId("simulador-utilidad").props.style).color).toBe(color.tinta);
+    expect(StyleSheet.flatten(screen.getByTestId("simulador-utilidad").props.style).color).toBe(temas.claro.texto);
   });
 
   it("avisa si el premio no llega al mínimo legal", async () => {

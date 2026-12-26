@@ -29,7 +29,7 @@ def _rutas_de_escritura() -> list[tuple[str, str]]:
 
 def test_hay_rutas_de_escritura_para_recorrer() -> None:
     rutas = _rutas_de_escritura()
-    assert len(rutas) == 16  # 6 de las apps y 10 del panel
+    assert len(rutas) == 18  # 6 de las apps y 12 del panel
     assert ("POST", "/admin/configuracion/cambios") in rutas
     assert ("POST", "/admin/usuarios/{codigo}/bloqueo") in rutas
     assert ("POST", "/cuenta/reclamos") in rutas

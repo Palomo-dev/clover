@@ -30,10 +30,12 @@ class LimiteArchivo:
     tipos: frozenset[TipoArchivo]
     tamano_maximo: int  # bytes
     sensible: bool = False
+    fotos_a_pdf: bool = False  # se guarda solo PDF, pero recibe una foto JPG o PNG y la convierte
 
     @property
     def nombres_tipos(self) -> list[str]:
-        return sorted(t.extension.upper() for t in self.tipos)
+        tipos = self.tipos | {JPG, PNG} if self.fotos_a_pdf else self.tipos
+        return sorted(t.extension.upper() for t in tipos)
 
 
 _FOTOS = LimiteArchivo(frozenset({JPG, PNG, WEBP}), 10 * MB)

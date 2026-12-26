@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AVISOS_CHAT, crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
+import { crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { ProveedorDatos } from '@/datos/proveedor';
-import { Bandeja } from './bandeja';
-import { ChatCanal } from './canal';
+import { PantallaCanal } from './canal';
 import { ChatComprador } from './conversacion';
 import { PantallaGrupos } from './grupos';
+import { PantallaMensajes } from './mensajes';
 import { PantallaPreguntas } from './preguntas';
 
 const parametros = { valor: new URLSearchParams() };
@@ -19,14 +19,15 @@ vi.mock('next/navigation', () => ({
 }));
 
 // El marco (menú y cabecera) es común y se prueba aparte: aquí solo importa el contenido.
-vi.mock('@/locales/marcos', () => ({
-  MarcoEscritorio: ({ children, capas }: { children: ReactNode; capas?: ReactNode }) => (
+vi.mock('@/locales/marcos', () => {
+  const Marco = ({ children, capas }: { children: ReactNode; capas?: ReactNode }) => (
     <div>
       {children}
       {capas}
     </div>
-  ),
-}));
+  );
+  return { Marco, MarcoEscritorio: Marco };
+});
 
 afterEach(() => {
   cleanup();
@@ -39,32 +40,62 @@ function conRepo(ui: ReactNode, repo: RepositorioRifadores = crearRepositorioEje
 
 describe('R22 · bandeja', () => {
   it('muestra laura.r con 2 sin leer y la banda de preguntas', async () => {
-    conRepo(<Bandeja />);
+    conRepo(<PantallaMensajes />);
     const fila = (await screen.findByText('laura.r')).closest('a');
     expect(fila).not.toBeNull();
     expect(fila?.getAttribute('href')).toBe('/mensajes/CV-laura');
     expect(within(fila as HTMLElement).getByLabelText('2 sin leer').textContent).toBe('2');
-    expect(screen.getByText(/preguntas sin responder/).textContent).toBe('Tienes 4 preguntas sin responder');
+    expect(screen.getByText('4 preguntas sin responder').closest('a')?.getAttribute('href')).toBe('/preguntas');
   });
 
   it('filtra por canales', async () => {
-    conRepo(<Bandeja />);
+    conRepo(<PantallaMensajes />);
     await screen.findByText('laura.r');
     fireEvent.click(screen.getByRole('button', { name: 'Canales' }));
     expect(screen.queryByText('laura.r')).toBeNull();
-    expect(screen.getByText('Moto Yamaha MT-03 2027 · Canal')).toBeTruthy();
+    expect(screen.getByText('Canal · Moto Yamaha MT-03 2027')).toBeTruthy();
   });
 });
 
-describe('R25 · canal: insignia de rifador verificado', () => {
+describe('R24 · canal', () => {
   it('sola junto al nombre: el sello con nombre accesible «Rifador verificado»', async () => {
     const repo = crearRepositorioEjemplo();
     const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-canal');
     if (!conv) throw new Error('Falta CV-canal en los datos de ejemplo');
-    conRepo(<ChatCanal conv={conv} alCambiar={() => undefined} />, repo);
+    conRepo(<PantallaCanal conv={conv} />, repo);
     const insignias = await screen.findAllByRole('img', { name: 'Rifador verificado' });
     expect(insignias.length).toBeGreaterThan(0);
     expect(insignias.every((i) => i.classList.contains('cl-insignia-verificado'))).toBe(true);
+  });
+
+  it('con la rifa en venta, la cabecera lleva a compartirla', async () => {
+    const repo = crearRepositorioEjemplo();
+    const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-canal');
+    if (!conv) throw new Error('Falta CV-canal en los datos de ejemplo');
+    conRepo(<PantallaCanal conv={conv} />, repo);
+    const botones = await screen.findAllByRole('link', { name: 'Compartir' });
+    expect(botones.some((b) => b.classList.contains('cl-btn--compra') && b.getAttribute('href') === '/rifas/RF-00142?pestana=compartir')).toBe(true);
+  });
+
+  it('una novedad pide confirmación y se publica; con teléfono no deja', async () => {
+    const repo = crearRepositorioEjemplo();
+    const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-canal');
+    if (!conv) throw new Error('Falta CV-canal en los datos de ejemplo');
+    const antes = (await repo.listarMensajes('CV-canal')).length;
+    conRepo(<PantallaCanal conv={conv} />, repo);
+    fireEvent.click((await screen.findAllByRole('button', { name: /¿Qué les cuentas|Escribir una novedad|Escribe una novedad/ }))[0]!);
+    const campo = await screen.findByRole('textbox');
+    fireEvent.change(campo, { target: { value: 'Escríbanme al 3001234567' } });
+    const publicar = () => screen.getByRole('button', { name: /^Publicar/ }) as HTMLButtonElement;
+    expect(publicar().disabled).toBe(true);
+    fireEvent.change(campo, { target: { value: 'Ya está lista la moto para la entrega.' } });
+    fireEvent.click(publicar());
+    const dialogo = await screen.findByRole('dialog');
+    expect((await repo.listarMensajes('CV-canal')).length).toBe(antes);
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole('button', { name: /^Publicar/ }));
+    });
+    await waitFor(async () => expect((await repo.listarMensajes('CV-canal')).at(-1)?.texto).toBe('Ya está lista la moto para la entrega.'));
   });
 });
 
@@ -82,11 +113,13 @@ describe('R23 · conversación con comprador', () => {
     const { repo, campo } = await abrirLaura();
     fireEvent.change(campo, { target: { value: 'Llámame al 3001234567' } });
     // Aviso previo antes de enviar.
-    expect(screen.getByText(/Tu mensaje tiene un número de teléfono/)).toBeTruthy();
+    fireEvent.keyDown(campo, { key: 'Enter' });
+    expect(screen.getByText('Tu mensaje lleva un teléfono')).toBeTruthy();
+    expect((await repo.listarMensajes('CV-laura')).at(-1)?.texto).not.toContain('Llámame');
     await act(async () => {
-      fireEvent.keyDown(campo, { key: 'Enter' });
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar oculto' }));
     });
-    await waitFor(() => expect(screen.getAllByText(AVISOS_CHAT.telefono).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByText('Ocultamos el teléfono. laura.r no lo ve.')).toBeTruthy());
     const burbuja = screen.getByText(/Llámame al/).closest('.cl-burbuja');
     expect(burbuja?.className).toContain('cl-burbuja--propia');
     expect(burbuja?.textContent).toContain('••••');
@@ -114,23 +147,31 @@ describe('R23 · conversación con comprador', () => {
     const chip = await screen.findByText(/Ese enlace no es nuestro/);
     fireEvent.click(chip);
     expect(campo.value).toContain('Ese enlace no es nuestro');
-    expect(screen.getByText('Texto sugerido por el asistente. Revísalo y edítalo antes de enviar.')).toBeTruthy();
+    expect(screen.getByText(/Texto sugerido\. Revísalo antes de enviar\./)).toBeTruthy();
     expect((await repo.listarMensajes('CV-laura')).length).toBe(antes);
   });
 });
 
 describe('R26 · preguntas', () => {
+  async function abrirPrimera() {
+    await screen.findByText('Elige una pregunta');
+    const [pregunta] = await screen.findAllByRole('button', { pressed: false });
+    fireEvent.click(pregunta!);
+    return (await screen.findByPlaceholderText('Escribe tu respuesta')) as HTMLTextAreaElement;
+  }
+
   it('una respuesta pública con enlace no se publica', async () => {
     const repo = crearRepositorioEjemplo();
     const responder = vi.spyOn(repo, 'responderPregunta');
     conRepo(<PantallaPreguntas />, repo);
-    const campo = (await screen.findByPlaceholderText('Escribe tu respuesta')) as HTMLTextAreaElement;
-    // La sugerencia del asistente llega copiada al campo, sin publicarse.
-    await waitFor(() => expect(campo.value).not.toBe(''));
+    const campo = await abrirPrimera();
+    // La propuesta del asistente se copia al campo, sin publicarse.
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar esta respuesta' }));
+    expect(campo.value).not.toBe('');
     expect(responder).not.toHaveBeenCalled();
     fireEvent.change(campo, { target: { value: 'Paga más barato en www.pagos-baratos.co/mt03' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
-    expect(screen.getByRole('alert').textContent).toContain('Quita el enlace. Las respuestas públicas no pueden tener enlaces.');
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar respuesta' }));
+    expect(screen.getByRole('alert').textContent).toContain('Quita el enlace');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(responder).not.toHaveBeenCalled();
     expect((await repo.listarPreguntas()).filter((p) => !p.respuesta)).toHaveLength(4);
@@ -139,26 +180,34 @@ describe('R26 · preguntas', () => {
   it('una respuesta válida pide confirmación y se publica', async () => {
     const repo = crearRepositorioEjemplo();
     conRepo(<PantallaPreguntas />, repo);
-    const campo = (await screen.findByPlaceholderText('Escribe tu respuesta')) as HTMLTextAreaElement;
-    await waitFor(() => expect(campo.value).not.toBe(''));
-    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
+    const campo = await abrirPrimera();
+    fireEvent.change(campo, { target: { value: 'Sí. Se entrega con matrícula y SOAT.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar respuesta' }));
     const dialogo = screen.getByRole('dialog', { name: '¿Publicar tu respuesta?' });
     await act(async () => {
-      fireEvent.click(within(dialogo).getByRole('button', { name: 'Publicar' }));
+      fireEvent.click(within(dialogo).getByRole('button', { name: /^Publicar/ }));
     });
-    await screen.findByText('Publicamos tu respuesta.');
+    await screen.findByText('Tu respuesta ya está en la ficha.');
     expect((await repo.listarPreguntas()).filter((p) => !p.respuesta)).toHaveLength(3);
   });
 });
 
 describe('R25 · grupos', () => {
+  it('al ir a elegir seguidores, el diálogo de invitar se cierra y no tapa la lista', async () => {
+    parametros.valor = new URLSearchParams('estado=invitar');
+    conRepo(<PantallaGrupos />);
+    const enlace = await screen.findByText('Elegir entre tus seguidores');
+    expect(screen.getByRole('dialog', { name: /Invita a/ })).toBeTruthy();
+    fireEvent.click(enlace);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('con seguidores en null la ayuda de «Tus seguidores» no inventa una cifra', async () => {
     parametros.valor = new URLSearchParams({ estado: 'crear' });
     const base = crearRepositorioEjemplo();
     conRepo(<PantallaGrupos />, { ...base, origen: 'api', obtenerRifador: async () => ({ ...(await base.obtenerRifador()), seguidores: null }) });
-    const dialogo = await screen.findByRole('dialog');
-    fireEvent.click(within(dialogo).getByRole('radio', { name: 'Tus seguidores' }));
-    expect(within(dialogo).getByText('Cualquiera de tus seguidores puede pedir entrar.')).toBeTruthy();
-    expect(within(dialogo).queryByText(/tus 0 seguidores/)).toBeNull();
+    fireEvent.click(await screen.findByRole('radio', { name: /Quienes te siguen/ }));
+    expect(screen.getByText(/^Cualquiera de tus seguidores puede pedir entrar\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\b0 seguidores/);
   });
 });

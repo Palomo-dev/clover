@@ -2,7 +2,7 @@ import { Stack } from "expo-router";
 import { HOY_CREACION } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { ProveedorBorrador } from "@/estado/borrador";
-import { color } from "@/tema";
+import { claro } from "@/tema";
 
 /** Fecha de hoy en Bogotá, `AAAA-MM-DD`. */
 function hoyEnBogota(): string {
@@ -19,7 +19,7 @@ export default function LayoutCrearRifa() {
   const hoy = repo.origen === "api" ? hoyEnBogota() : HOY_CREACION;
   return (
     <ProveedorBorrador hoy={hoy}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.papel } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />
     </ProveedorBorrador>
   );
 }

@@ -4,7 +4,7 @@ import { Boton } from "../base/Boton";
 import { Perfil } from "./Perfil";
 
 describe("Perfil", () => {
-  it("tarjeta de rifador con insignia, alias y cifras en mono sin abreviar", () => {
+  it("perfil de rifador con insignia, alias y cifras sin abreviar", () => {
     render(
       <Perfil
         nombre="Motos del Valle S.A.S."

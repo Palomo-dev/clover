@@ -14,8 +14,10 @@ import type {
   Grupo,
   Liquidacion,
   Mensaje,
+  NivelGarantias,
   Pregunta,
   RegistroAutomatico,
+  SolicitudGrupo,
   ReglasRifa,
   ResultadoSorteo,
   Rifa,
@@ -38,7 +40,8 @@ export const REGLAS: ReglasRifa = {
     comision: { valor: 8, origen: 'supuesto' },
     poliza: { valor: 2, origen: 'supuesto' },
     pasarela: { valor: 2.9, origen: 'supuesto' },
-    premioMinimo: { valor: 40, origen: 'ley' },
+    // «Verificada por Clover»: 30 %, regla de Clover. Con autorización de operador el mínimo es 40 % (lo da la API).
+    premioMinimo: { valor: 30, origen: 'supuesto' },
   },
   tamanos: [
     { boletos: 100, cifras: 4, regla: { tipo: 'ultimas-cifras', cifras: 2 }, estado: 'habilitado' },
@@ -66,6 +69,32 @@ export const REGLAS: ReglasRifa = {
   // TR1: en el ejemplo el sorteo con número aleatorio está disponible (sin costo definido: la fila no se muestra).
   sorteoAleatorio: { disponible: true, horaDesde: '08:00', horaHasta: '22:00', redes: ['YouTube', 'Facebook'] },
 };
+
+export const TOPES_COMPRA_MINIMA = { topeBoletos: 100, topePesos: 100_000 };
+
+/** Las reglas que da la API para cada nivel de garantías. */
+export function reglasDelNivel(nivel: NivelGarantias): ReglasRifa {
+  const { premioMinimo, derechos, poliza } = REGLAS.porcentajes;
+  return {
+    ...REGLAS,
+    nivelGarantias: nivel,
+    porcentajes: {
+      ...REGLAS.porcentajes,
+      ...(nivel === 'verificada'
+        ? { sinPagoPrevio: true as const, derechos: { ...derechos, valor: 0 }, poliza: { ...poliza, valor: 0 } }
+        : { premioMinimo: { ...premioMinimo, valor: 40, origen: 'ley' as const } }),
+    },
+    compraMinima: TOPES_COMPRA_MINIMA,
+    combo: { minimo: 2, maximo: 5 },
+  };
+}
+
+/** `fecha` más `dias`, sin zona horaria. */
+export function sumarDias(fecha: string, dias: number): string {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
 
 /**
  * Festivos de Colombia 2026 y 2027 para la fuente de ejemplo (con la API salen de `GET /calendario/festivos`).
@@ -133,6 +162,7 @@ export const CATEGORIAS: Categoria[] = (
     ['videojuegos', 'Videojuegos', 'videojuegos', 'Videojuegos'],
     ['herramientas', 'Herramientas', 'herramientas', 'Herramientas'],
     ['viajes', 'Viajes', 'viajes', 'Viajes'],
+    ['vivienda', 'Vivienda', 'vivienda', 'Vivienda'],
   ] as const
 ).map(([codigo, nombre, grupo, grupoNombre]) => ({
   codigo,
@@ -164,9 +194,9 @@ export const RIFA_MOTO: Rifa = {
   fechaSorteo: '2027-01-15',
   horaSorteo: '23:00',
   cierreVentas: cierreEjemplo('2027-01-15', '23:00'),
-  autorizacion: 'Res. 0000 de 2026',
-  poliza: { modo: 'aliada', numero: 'Póliza N.º 000000', valorAsegurado: 32_000_000, costo: 640_000, vigente: true },
-  comprobanteDerechos: 'Comprobante N.º 000000',
+  // El mismo nivel que muestran las apps de compradores para esta moto: sin autorización, póliza ni pago previo.
+  nivelGarantias: 'verificada',
+  nivelNombre: 'Verificada por Clover',
   evidencias: [
     { id: 'factura', nombre: 'Factura de compra', archivo: 'factura-mt03.pdf', estado: 'Aprobada' },
     { id: 'serial', nombre: 'Serial del motor y del chasis', archivo: 'serial-mt03.jpg', estado: 'Aprobada' },
@@ -176,8 +206,7 @@ export const RIFA_MOTO: Rifa = {
     { estado: 'En revisión', fecha: '2026-11-10', nota: 'Enviada' },
     { estado: 'Con observaciones', fecha: '2026-11-12', nota: 'Pedimos la factura legible.' },
     { estado: 'En revisión', fecha: '2026-11-12', nota: 'Corregida' },
-    { estado: 'Radicada', fecha: '2026-11-14', nota: 'Radicada ante el operador' },
-    { estado: 'Autorizada', fecha: '2026-11-20', nota: 'Res. 0000 de 2026' },
+    { estado: 'Aprobada', fecha: '2026-11-20', nota: 'Aprobada por Clover' },
     { estado: 'En venta', fecha: '2026-11-21' },
   ],
   creada: '2026-11-10',
@@ -186,6 +215,21 @@ export const RIFA_MOTO: Rifa = {
   reservados: 18,
   enlace: 'clover.co/r/moto-mt03',
 };
+
+/** Lo que cambia en la misma moto si fuera de una empresa autorizada («Cinco garantías»). Para revisar y probar ese camino. */
+export const MOTO_CINCO_GARANTIAS = {
+  nivelGarantias: 'cinco_garantias',
+  nivelNombre: 'Cinco garantías',
+  autorizacion: 'Res. 0000 de 2026',
+  poliza: { modo: 'aliada', numero: 'Póliza N.º 000000', valorAsegurado: 32_000_000, costo: 640_000, vigente: true },
+  comprobanteDerechos: 'Comprobante N.º 000000',
+  linea: [
+    ...RIFA_MOTO.linea.slice(0, 3),
+    { estado: 'Radicada', fecha: '2026-11-14', nota: 'Radicada ante el operador' },
+    { estado: 'Autorizada', fecha: '2026-11-20', nota: 'Res. 0000 de 2026' },
+    { estado: 'En venta', fecha: '2026-11-21' },
+  ],
+} satisfies Partial<Rifa>;
 
 /**
  * Rifa de ensayo de 100.000 boletos (tamaño «por validar»): solo aparece en la lista con el
@@ -276,6 +320,18 @@ export const ULTIMOS_DIAS = [
   { fecha: '2026-11-30', boletos: 38 },
 ];
 
+/** La rifa de 100.000, con compra mínima. */
+export const VENTAS_GRANDE = { compras: 5_430, dias: [610, 740, 1020, 680, 570, 830, 1320] } as const;
+
+/** Desde dónde compran la moto: boletos, no personas. */
+export const VENTAS_POR_DEPARTAMENTO = [
+  { nombre: 'Antioquia', boletos: 268 },
+  { nombre: 'Valle del Cauca', boletos: 214 },
+  { nombre: 'Bogotá', boletos: 71 },
+  { nombre: 'Caldas', boletos: 32 },
+  { nombre: 'Otros 9 departamentos', boletos: 55 },
+];
+
 export const VENTAS_RECIENTES: Venta[] = [
   { id: 'VT-90121', boletos: [427], comprador: { alias: 'laura.r', nombre: 'Laura Restrepo', ciudad: 'Medellín' }, instante: '2026-11-30T09:12:00-05:00', total: 80_000, medio: 'PSE' },
   { id: 'VT-90118', boletos: [313, 314], comprador: { alias: 'juanca88', nombre: 'Juan Carlos Mejía', ciudad: 'Cali' }, instante: '2026-11-30T08:55:00-05:00', total: 160_000, medio: 'Nequi' },
@@ -313,18 +369,35 @@ export const LIQUIDACION_MOTO: Liquidacion = {
   rifaId: 'RF-00142',
   ventas: 72_000_000,
   pasarela: 2_088_000,
-  derechosAjustados: 10_080_000,
-  devolucionDerechos: 1_120_000,
+  derechosAjustados: 0,
+  devolucionDerechos: 0,
   comisionAjustada: 5_760_000,
-  devolucionComision: 640_000,
-  desembolso: 71_672_000,
-  adelanto: 18_240_000,
+  devolucionComision: 0,
+  comisionDescontada: 5_760_000,
+  desembolso: 64_152_000,
+  adelanto: 0,
   linea: [
     { estado: 'Entrega registrada', fecha: '2027-01-22' },
     { estado: 'En revisión' },
     { estado: 'Aprobado', fecha: '2027-01-26', nota: 'Doble aprobación, por ser más de $ 20.000.000' },
     { estado: 'Transferido', fecha: '2027-01-27' },
   ],
+  dobleAprobacion: true,
+  cuentaTerminaEn: '4321',
+};
+
+/** La misma cuenta si la moto fuera «Cinco garantías»: con derechos y lo pagado por adelantado. */
+export const LIQUIDACION_CINCO_GARANTIAS: Liquidacion = {
+  rifaId: 'RF-00142',
+  ventas: 72_000_000,
+  pasarela: 2_088_000,
+  derechosAjustados: 10_080_000,
+  devolucionDerechos: 1_120_000,
+  comisionAjustada: 5_760_000,
+  devolucionComision: 640_000,
+  desembolso: 71_672_000,
+  adelanto: 18_240_000,
+  linea: LIQUIDACION_MOTO.linea,
   dobleAprobacion: true,
   cuentaTerminaEn: '4321',
 };
@@ -336,6 +409,30 @@ export const HISTORIAL: RifaPasada[] = [
   { id: 'RF-00054', titulo: 'Moto AKT CR4 125 2026', boletos: 100, precio: 120_000, vendidos: 100, loteria: 'manizales', fechaSorteo: '2026-03-11', boletoGanador: 47, entregado: '2026-03-20', estado: 'Liquidada' },
 ];
 
+/** La cuenta de una rifa ya pagada del historial: comisión del 8 % y pasarela del 2,9 %. */
+export function liquidacionPasada(p: RifaPasada): Liquidacion {
+  const ventas = p.vendidos * p.precio;
+  const pasarela = Math.round(ventas * 0.029);
+  const comision = Math.round(ventas * 0.08);
+  const dobleAprobacion = ventas - pasarela - comision > 20_000_000;
+  const pagado = new Date(Date.parse(`${p.entregado}T12:00:00Z`) + 5 * 86_400_000).toISOString().slice(0, 10);
+  return {
+    rifaId: p.id,
+    ventas,
+    pasarela,
+    derechosAjustados: 0,
+    devolucionDerechos: 0,
+    comisionAjustada: comision,
+    devolucionComision: 0,
+    comisionDescontada: comision,
+    desembolso: ventas - pasarela - comision,
+    adelanto: 0,
+    linea: [{ estado: 'Entrega registrada', fecha: p.entregado }, { estado: 'En revisión' }, { estado: 'Aprobado', fecha: pagado }, { estado: 'Transferido', fecha: pagado }],
+    dobleAprobacion,
+    cuentaTerminaEn: '4321',
+  };
+}
+
 export const CASOS_SOPORTE: CasoSoporte[] = [
   { id: 'SP-2031', asunto: 'Cambio de cuenta para desembolsos', estado: 'Cerrado', fecha: '2026-10-05' },
   { id: 'SP-2207', asunto: 'Factura ilegible en la rifa de la moto', estado: 'Respondido', fecha: '2026-11-12' },
@@ -344,8 +441,7 @@ export const CASOS_SOPORTE: CasoSoporte[] = [
 export const DOCUMENTOS: Documento[] = [
   { id: 'DC-1', nombre: 'Certificado de existencia y representación legal', fecha: '2025-03-04' },
   { id: 'DC-2', nombre: 'RUT', fecha: '2025-03-04' },
-  { id: 'DC-3', nombre: 'Res. 0000 de 2026 · Moto Yamaha MT-03 2027', fecha: '2026-11-20' },
-  { id: 'DC-4', nombre: 'Comprobante N.º 000000 · Derechos de explotación', fecha: '2026-11-10' },
+  { id: 'DC-3', nombre: 'Factura de compra · Moto Yamaha MT-03 2027', fecha: '2026-11-12' },
 ];
 
 export const VIDEOS: Video[] = [
@@ -379,15 +475,28 @@ export const MENSAJES: Mensaje[] = [
 ];
 
 export const GRUPOS: Grupo[] = [
-  { id: 'GR-1', nombre: 'Moteros del Valle', descripcion: 'Novedades de las rifas de Motos del Valle y rodadas en Cali.', miembros: 248, rol: 'Creador' },
-  { id: 'GR-2', nombre: 'Compradores MT-03', descripcion: 'Para quienes compraron boletos de la MT-03.', miembros: 96, rol: 'Administrador' },
+  { id: 'GR-1', nombre: 'Moteros del Valle', descripcion: 'Novedades de las rifas de Motos del Valle y rodadas en Cali.', miembros: 248, rol: 'Creador', creado: '2026-05-08T10:00:00-05:00', solicitudesPendientes: 2 },
+  { id: 'GR-2', nombre: 'Compradores MT-03', descripcion: 'Para quienes compraron boletos de la MT-03.', miembros: 96, rol: 'Administrador', creado: '2026-08-20T10:00:00-05:00' },
 ];
 
+/** Quienes pidieron entrar, por grupo. */
+export const SOLICITUDES_GRUPO: Record<string, SolicitudGrupo[]> = {
+  'GR-1': [
+    { persona: 'US-120', nombre: 'camilo.p', instante: '2026-11-30T08:12:00-05:00' },
+    { persona: 'US-121', nombre: 'vale.g', instante: '2026-11-29T20:45:00-05:00' },
+  ],
+};
 export const PREGUNTAS: Pregunta[] = [
   { id: 'PR-1', rifaId: 'RF-00142', alias: 'carlos.q', texto: '¿La moto incluye SOAT?', instante: '2026-11-30T08:10:00-05:00' },
   { id: 'PR-2', rifaId: 'RF-00142', alias: 'mafe_23', texto: '¿Si gano y vivo en Bogotá, me la envían?', instante: '2026-11-29T22:41:00-05:00' },
   { id: 'PR-3', rifaId: 'RF-00142', alias: 'jdavid', texto: '¿Qué pasa si el número ganador no se vendió?', instante: '2026-11-29T18:05:00-05:00' },
   { id: 'PR-4', rifaId: 'RF-00142', alias: 'sofi.r', texto: '¿De qué color es la moto?', instante: '2026-11-28T15:30:00-05:00' },
+];
+
+/** Para las conversaciones que no hablan de enlaces de pago: todas menos la de laura.r. */
+export const SUGERENCIAS_CHAT: SugerenciaAsistente[] = [
+  { id: 'SG-9', titulo: 'Responder', texto: 'Cada boleto cuesta $ 80.000. Eliges tu número y pagas en la ficha de la rifa.', aplicable: true },
+  { id: 'SG-10', titulo: 'Responder', texto: 'El sorteo es el 15/01/2027 a las 23:00, con la Lotería de Medellín.', aplicable: true },
 ];
 
 export const SUGERENCIAS: Record<'crear-rifa' | 'video' | 'chat' | 'pregunta', SugerenciaAsistente[]> = {
@@ -418,5 +527,5 @@ export const AUTOMATICAS: ConfiguracionAutomatica = {
 export const REGISTRO_AUTOMATICO: RegistroAutomatico[] = [
   { id: 'RA-1', rifaId: 'RF-00142', pregunta: '¿Cuánto vale cada boleto?', respuesta: 'Cada boleto cuesta $ 80.000. Hay 1.000 boletos y el sorteo es el 15/01/2027 con la Lotería de Medellín.', instante: '2026-11-30T08:47:00-05:00' },
   { id: 'RA-2', rifaId: 'RF-00142', pregunta: '¿Cuándo es el sorteo?', respuesta: 'El sorteo es el viernes 15/01/2027 a las 23:00 con la Lotería de Medellín.', instante: '2026-11-30T07:58:00-05:00' },
-  { id: 'RA-3', rifaId: 'RF-00142', pregunta: '¿La rifa está autorizada?', respuesta: 'Sí. Está autorizada con la Res. 0000 de 2026.', instante: '2026-11-29T20:14:00-05:00' },
+  { id: 'RA-3', rifaId: 'RF-00142', pregunta: '¿La rifa está autorizada?', respuesta: 'No tiene todavía autorización de operador. Clover verificó al rifador, revisó el premio y respalda la entrega.', instante: '2026-11-29T20:14:00-05:00' },
 ];

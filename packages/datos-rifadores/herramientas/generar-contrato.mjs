@@ -15,6 +15,7 @@ const spec = JSON.parse(readFileSync(ORIGEN, "utf8"));
 const esquemas = spec.components?.schemas ?? {};
 
 function nombre(n) {
+  n = n.replace(/-/g, "_"); // FastAPI separa `X-Input` y `X-Output`; el guion no sirve en un nombre de tipo
   if (!n.includes("__")) return n;
   const partes = n.split("__");
   return `${partes[partes.length - 1]}_${partes[2] ?? partes[0]}`;

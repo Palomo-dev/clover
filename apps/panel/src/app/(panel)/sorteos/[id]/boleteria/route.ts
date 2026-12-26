@@ -5,7 +5,9 @@
  */
 import { NextResponse } from "next/server";
 import { obtenerRepositorio } from "@/datos";
+import { nombreArchivo, TIPO_CONTENIDO } from "@/datos/archivos";
 import type { IdRifa } from "@/datos/tipos/comun";
+import { respuestaArchivo } from "@/locales/dinero/control/respuesta";
 import { csvBoleteria } from "@/locales/operacion/boleteria";
 import { leerToken } from "@/locales/sesion";
 
@@ -21,11 +23,5 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
     if (!d.boleteria.pdf) return new NextResponse("El PDF todavía no está disponible.", { status: 404 });
     return NextResponse.redirect(new URL(d.boleteria.pdf, peticion.url));
   }
-  return new NextResponse(csvBoleteria(id, d.boleteria), {
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="boleteria-${id}.csv"`,
-      "Cache-Control": "no-store",
-    },
-  });
+  return respuestaArchivo({ nombre: nombreArchivo("csv", "boleteria", id), tipoContenido: TIPO_CONTENIDO.csv, contenido: csvBoleteria(id, d.boleteria) });
 }

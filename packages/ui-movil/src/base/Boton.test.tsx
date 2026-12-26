@@ -16,7 +16,7 @@ describe("Boton", () => {
     expect(estilo(screen.getByTestId("b")).minHeight).toBeGreaterThanOrEqual(medida.areaTactil);
   });
 
-  it("compra: Verde Trébol con texto en tinta, nunca blanco", async () => {
+  it("compra: Verde Trébol con texto con texto negro, nunca blanco", async () => {
     await render(
       <Boton testID="b" variante="compra" dato="$ 160.000">
         Pagar
@@ -24,12 +24,12 @@ describe("Boton", () => {
     );
     const fondo = screen.getByTestId("b");
     const texto = screen.getByText("Pagar");
-    expect(estilo(fondo).backgroundColor).toBe(color.verdeTrebol);
-    expect(estilo(texto).color).toBe(color.tinta);
+    expect(estilo(fondo).backgroundColor).toBe(color.protagonista);
+    expect(estilo(texto).color).toBe(color.sobreProtagonista);
     expect(esBlancoSobreVerde(texto, fondo)).toBe(false);
   });
 
-  it("el dato va en mono y completo", async () => {
+  it("la cifra va completa en la familia de marca", async () => {
     await render(<Boton dato="$ 160.000">Pagar</Boton>);
     expect(esMono(screen.getByText("$ 160.000"))).toBe(true);
   });

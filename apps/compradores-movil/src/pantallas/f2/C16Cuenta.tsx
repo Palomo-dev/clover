@@ -3,46 +3,61 @@
  * sistema manda sobre los interruptores), reclamos, documentos legales, cerrar sesión y eliminar
  * la cuenta (bloqueado con boletos activos; con confirmación escrita cuando sí se puede).
  */
-import { type PreferenciasNotificacion, type ReclamoCuenta, cantidad, fecha } from "@clover/datos-compradores";
+import { type EstadoRegistro, type PreferenciasNotificacion, cantidad, fecha, nombreIdioma, nombrePais, premioRecibido } from "@clover/datos-compradores";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, View } from "react-native";
-import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { View } from "react-native";
+import { useDocumento } from "@/datos/documentos";
+import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, Cabecera, Campo, Desplazable, Dialogo, Esqueleto, Estado, Etiqueta, Fila, Icono, Interruptor, Pantalla, Seccion, Texto, useTema } from "@/locales";
+import { useLugar } from "@/estado/ciudad";
+import { useIdiomaApp, usePaisApp } from "@/idiomas";
+import { Aviso, Boton, Cabecera, Campo, Desplazable, Dialogo, Enlace, Esqueleto, Estado, Fila, Grupo, Interruptor, type NombreIcono, LineaResponsable, Pantalla, Seccion, Texto, useTema } from "@/locales";
 import { abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { espacio, margen } from "@/tema";
-import { ListaDatos } from "./comun/componentes";
+import { HojaLugar } from "../compra2026/lugar";
+import { useAlVolver } from "../cuenta/gustos-comun";
+import { type CualContacto, HojaContacto } from "./HojaContacto";
 
-const INTERRUPTORES: { clave: keyof PreferenciasNotificacion; texto: string; fijo?: string }[] = [
-  { clave: "resultados", texto: "Resultados de mis sorteos", fijo: "Siempre te avisamos si ganas o no." },
-  { clave: "recordatorios", texto: "Recordatorio el día del sorteo" },
-  { clave: "pasosPremio", texto: "Pasos para reclamar un premio", fijo: "Necesarios para que no pierdas tu premio." },
-  { clave: "mensajes", texto: "Mensajes nuevos" },
-  { clave: "canales", texto: "Novedades de rifadores que sigues" },
-  { clave: "novedades", texto: "Rifas nuevas según tus intereses" },
-  { clave: "correo", texto: "Recibirlas también por correo" },
+const INTERRUPTORES: { clave: keyof PreferenciasNotificacion; icono: NombreIcono; texto: string; fijo?: string }[] = [
+  { clave: "resultados", icono: "ganador", texto: "Resultados de mis boletos", fijo: "Siempre activo" },
+  { clave: "pasosPremio", icono: "premio", texto: "Premios y entregas", fijo: "Siempre activo" },
+  { clave: "recordatorios", icono: "fecha", texto: "Recordatorio el día del sorteo" },
+  { clave: "mensajes", icono: "mensajes", texto: "Mensajes" },
+  { clave: "canales", icono: "notificaciones", texto: "Rifas nuevas de quienes sigo" },
+  { clave: "novedades", icono: "guardar", texto: "Rifas nuevas según tus intereses" },
+  { clave: "correo", icono: "correo", texto: "Recibirlas también por correo" },
 ];
 
-export const estadoReclamo = (r: ReclamoCuenta) => (r.estado === "cerrado" ? "Resuelto" : "En trámite");
-export const fechaReclamo = (r: ReclamoCuenta) =>
-  r.estado === "cerrado" ? (r.cerradoEn ? fecha(r.cerradoEn) : "") : r.respuestaAntesDe ? `Respuesta antes del ${fecha(r.respuestaAntesDe)}` : "";
+const detalleRegistro = (r: EstadoRegistro | null) =>
+  !r ? undefined : !r.completo ? "Complétalos antes de tu primera compra" : r.requiereConfirmacion ? "Confirma si siguen iguales" : r.confirmadoEn ? `Actualizados el ${fecha(r.confirmadoEn)}` : "Completos";
 
 type DialogoCuenta = "nada" | "sesion" | "bloqueada" | "eliminar";
 
 export default function C16Cuenta() {
+  const tema = useTema();
   const repo = useRepositorio();
   const { avisar, setSesion } = useApp();
-  const carga = useCarga((r) => r.cuenta());
+  const abrirDocumento = useDocumento();
+  const carga = useCarga(async (r) => {
+    const [cuenta, registro] = await Promise.all([r.cuenta(), r.estadoRegistro().catch(() => null)]);
+    return { ...cuenta, registro };
+  });
   const notif = usePermiso("notificaciones");
   const [prefs, setPrefs] = useState<PreferenciasNotificacion | null>(null);
-  const [detalle, setDetalle] = useState<ReclamoCuenta | null>(null);
+  const [lugar, setLugar] = useState(false);
+  const [contacto, setContacto] = useState<CualContacto | null>(null);
+  const { ciudad } = useLugar();
+  const idioma = useIdiomaApp();
+  const pais = usePaisApp();
   const [dialogo, setDialogo] = useState<DialogoCuenta>("nada");
   const [motivoBloqueo, setMotivoBloqueo] = useState("");
   const [confirmacion, setConfirmacion] = useState("");
-  const [errorConfirmacion, setErrorConfirmacion] = useState(false);
+  const [errorConfirmacion, setErrorConfirmacion] = useState<string | null>(null);
+  const [eliminando, setEliminando] = useState(false);
 
+  useAlVolver(() => void carga.refrescar());
   const { refrescar } = notif;
   useFocusEffect(
     useCallback(() => {
@@ -51,14 +66,13 @@ export default function C16Cuenta() {
   );
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace("/perfil"));
-  const sinVisor = () => avisar("El visor de documentos todavía no está disponible.");
 
   if (carga.estado !== "listo") {
     return (
       <Pantalla sinZonaInferior>
         <Cabecera titulo="Cuenta y soporte" onAtras={volver} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos cargar tu cuenta" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
+          <Estado error icono="alerta" titulo="No pudimos cargar tu cuenta" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
         ) : (
           <View style={{ padding: margen, gap: espacio[3] }} accessible accessibilityLabel="Cargando tu cuenta">
             {Array.from({ length: 8 }, (_, i) => (
@@ -74,25 +88,6 @@ export default function C16Cuenta() {
   const valores = prefs ?? carga.datos.notificaciones;
   const negadas = notif.estado === "negado" || notif.estado === "bloqueado";
   const sinPedir = notif.estado === "sin_preguntar";
-
-  if (detalle) {
-    return (
-      <Pantalla sinZonaInferior>
-        <Cabecera titulo={detalle.id} onAtras={() => setDetalle(null)} />
-        <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
-          <ListaDatos
-            filas={[
-              { rotulo: "Asunto", valor: detalle.tema },
-              { rotulo: "Abierto el", valor: fecha(detalle.fecha), mono: true },
-              { rotulo: "Estado", valor: estadoReclamo(detalle) },
-              ...(detalle.respuestaAntesDe && detalle.estado !== "cerrado" ? [{ rotulo: "Respuesta antes del", valor: fecha(detalle.respuestaAntesDe), mono: true }] : []),
-              ...(detalle.cerradoEn ? [{ rotulo: "Resuelto el", valor: fecha(detalle.cerradoEn), mono: true }] : []),
-            ]}
-          />
-        </Desplazable>
-      </Pantalla>
-    );
-  }
 
   async function cambiar(clave: keyof PreferenciasNotificacion, v: boolean) {
     const nuevas = { ...valores, [clave]: v };
@@ -111,10 +106,10 @@ export default function C16Cuenta() {
       const activos = boletos.filter((b) => b.boleto.estado === "en_venta" || b.boleto.estado === "sorteo_pendiente").length;
       const ganadores = boletos.filter((b) => b.boleto.estado === "ganador");
       const reclamosPremio = await Promise.all(ganadores.map((b) => repo.reclamo(b.boleto.id).catch(() => null)));
-      const porReclamar = reclamosPremio.filter((r) => r && !(r.entrega?.recibido ?? false)).length;
+      const porReclamar = reclamosPremio.filter((r) => r && !premioRecibido(r)).length;
       if (activos === 0 && porReclamar === 0) {
         setConfirmacion("");
-        setErrorConfirmacion(false);
+        setErrorConfirmacion(null);
         setDialogo("eliminar");
         return;
       }
@@ -129,10 +124,35 @@ export default function C16Cuenta() {
     }
   }
 
+  async function eliminar() {
+    if (eliminando) return;
+    setEliminando(true);
+    try {
+      await repo.eliminarCuenta();
+    } catch (e) {
+      const codigo = codigoError(e);
+      if (codigo === "cuenta_con_boletos" || codigo === "cuenta_con_rifas") {
+        setMotivoBloqueo(
+          codigo === "cuenta_con_rifas"
+            ? "No puedes eliminar tu cuenta mientras tengas rifas en curso."
+            : "No puedes eliminar tu cuenta mientras tengas boletos por sortear, un premio por reclamar o una reserva activa.",
+        );
+        setDialogo("bloqueada");
+      } else setErrorConfirmacion("No pudimos eliminar tu cuenta. Intenta de nuevo en un momento.");
+      return;
+    } finally {
+      setEliminando(false);
+    }
+    await salir(true);
+  }
+
   async function salir(eliminada: boolean) {
     setDialogo("nada");
     try {
-      await repo.cerrarSesion();
+      // Al eliminar la cuenta, el servidor ya cerró la sesión.
+      if (!eliminada) await repo.cerrarSesion();
+    } catch {
+      /* Sin conexión también se sale: la llave guardada en el teléfono ya se borró. */
     } finally {
       setSesion(null);
       if (eliminada) avisar("Tu cuenta fue eliminada.");
@@ -145,112 +165,108 @@ export default function C16Cuenta() {
   return (
     <Pantalla sinZonaInferior>
       <Cabecera titulo="Cuenta y soporte" onAtras={volver} />
-      <Desplazable contentContainerStyle={{ paddingTop: espacio[2], gap: espacio[6] }}>
+      <Desplazable contentContainerStyle={{ gap: espacio[6] }}>
         <Seccion titulo="Tus datos">
-          <View>
-            {[
-              { t: "Nombre", d: `${comprador.nombre} ${comprador.apellido}` },
-              { t: "Alias", d: comprador.alias },
-              { t: "Correo", d: comprador.correo },
-              { t: "Celular", d: comprador.celular },
-              { t: "Ciudad", d: comprador.ciudad },
-            ].map((f) => (
-              <Fila key={f.t} titulo={f.t} detalle={f.d} detalleMono={f.t === "Celular"} onPress={() => router.push("/perfil/editar")} />
-            ))}
-            <Fila titulo="Documento" detalle={`C.C. terminada en ${comprador.documentoTerminaEn}`} derecha={<Icono nombre="candado" tamano={20} />} linea={false} />
-            <Texto nivel="pie" tono="2">
-              Tu documento no se puede cambiar porque tus boletos están a tu nombre. Si hay un error, abre un reclamo.
-            </Texto>
-          </View>
+          <Grupo>
+            <Fila icono="perfil" titulo={`${comprador.nombre} ${comprador.apellido}`} detalle={`C.C. terminada en ${comprador.documentoTerminaEn}`} />
+            <Fila icono="celular" titulo="Celular" detalle={comprador.celular || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar celular" onPress={() => setContacto("celular")}>{comprador.celular ? "Cambiar" : "Agregar"}</Enlace>} />
+            <Fila icono="correo" titulo="Correo" detalle={comprador.correo || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar correo" onPress={() => setContacto("correo")}>{comprador.correo ? "Cambiar" : "Agregar"}</Enlace>} />
+            <Fila icono="documento" titulo="Datos de registro" detalle={detalleRegistro(carga.datos.registro)} onPress={() => router.push("/registro")} linea={false} />
+          </Grupo>
+          <Texto nivel="pie" tono="2">
+            Tu documento no se cambia porque tus boletos están a tu nombre. Si hay un error, abre un reclamo.
+          </Texto>
         </Seccion>
 
         <Seccion titulo="Notificaciones">
           {negadas ? (
             <Aviso>
-              <View style={{ gap: espacio[1] }}>
-                <Texto>Las notificaciones están apagadas en este celular. Sin ellas no te podemos avisar si ganas.</Texto>
-                <Boton variante="texto" onPress={abrirAjustesTelefono} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}>
-                  Abrir ajustes del teléfono
-                </Boton>
-              </View>
+              <Texto>Están apagadas en este celular. Sin ellas no te podemos avisar si ganas.</Texto>
+              <Enlace onPress={abrirAjustesTelefono}>Abrir ajustes del teléfono</Enlace>
             </Aviso>
-          ) : (
-            <Fila
-              titulo="Notificaciones en este celular"
-              derecha={
-                sinPedir ? (
-                  <Boton variante="texto" onPress={() => router.push("/notificaciones/permiso")}>
-                    Activar
-                  </Boton>
-                ) : (
-                  <Texto nivel="pie" tono="2">
-                    {notif.estado === "concedido" ? "Activadas" : ""}
-                  </Texto>
-                )
-              }
-            />
-          )}
-          <View>
-            {INTERRUPTORES.map((i) => (
-              <Interruptor
-                key={i.clave}
-                etiqueta={i.texto}
-                detalle={i.fijo}
-                activo={i.fijo ? true : valores[i.clave]}
-                deshabilitado={Boolean(i.fijo) || (negadas && i.clave !== "correo")}
-                onCambio={(v) => void cambiar(i.clave, v)}
-                testID={`interruptor-${i.clave}`}
+          ) : null}
+          <Grupo>
+            {negadas ? null : (
+              <Fila
+                icono="notificaciones"
+                titulo="En este celular"
+                detalle={notif.estado === "concedido" ? "Activadas" : "Todavía sin activar"}
+                derecha={
+                  sinPedir ? (
+                    <Boton compacto variante="secundario" onPress={() => router.push("/notificaciones/permiso")}>
+                      Activar
+                    </Boton>
+                  ) : undefined
+                }
               />
-            ))}
-          </View>
-        </Seccion>
-
-        <Seccion titulo="Soporte">
-          <Boton bloque onPress={() => router.push("/reclamo/nuevo")}>
-            Abrir un reclamo
-          </Boton>
-          <View style={{ gap: espacio[1] }}>
-            <Texto nivel="cuerpoFuerte">Tus reclamos</Texto>
-            {reclamos.length === 0 ? (
-              <Texto tono="2">No tienes reclamos abiertos ni anteriores.</Texto>
-            ) : (
-              reclamos.map((r) => <FilaReclamo key={r.id} reclamo={r} onPress={() => setDetalle(r)} />)
             )}
-          </View>
-          <View>
-            <Fila titulo="Preguntas frecuentes" onPress={sinVisor} />
-            <Fila
-              titulo="Preguntarle al Asistente de Clover"
-              derecha={<Etiqueta>Inteligencia artificial</Etiqueta>}
-              onPress={() => router.push("/asistente")}
-              linea={false}
-            />
-          </View>
+            {INTERRUPTORES.map((i, n) => (
+              <View key={i.clave} style={{ borderBottomWidth: n < INTERRUPTORES.length - 1 ? 1 : 0, borderBottomColor: tema.borde }}>
+                <Interruptor
+                  etiqueta={i.texto}
+                  icono={i.icono}
+                  detalle={i.fijo}
+                  activo={i.fijo ? true : valores[i.clave]}
+                  deshabilitado={Boolean(i.fijo) || (negadas && i.clave !== "correo")}
+                  onCambio={(v) => void cambiar(i.clave, v)}
+                  testID={`interruptor-${i.clave}`}
+                />
+              </View>
+            ))}
+          </Grupo>
         </Seccion>
 
-        <Seccion titulo="Legal y privacidad">
-          <View>
-            <Fila titulo="Términos y condiciones" onPress={sinVisor} />
-            <Fila titulo="Política de tratamiento de datos" onPress={sinVisor} />
-            <Fila titulo="Autorizaciones que diste" onPress={sinVisor} />
-            <Fila titulo="Privacidad de tu perfil" onPress={() => router.push("/perfil/privacidad")} linea={false} />
-          </View>
+        <Seccion titulo="Idioma y país">
+          <Grupo>
+            <Fila icono="ubicacion" titulo={nombreIdioma(idioma)} detalle={pais === "CO" ? "Colombia · pesos colombianos" : nombrePais(pais)} onPress={() => router.push("/idioma-pais")} />
+            <Fila icono="ubicacion" titulo={ciudad ? `${ciudad.nombre}, ${ciudad.departamento}` : "Elige tu ciudad"} detalle="Donde ves rifas" onPress={() => setLugar(true)} linea={false} />
+          </Grupo>
         </Seccion>
 
-        <View style={{ alignItems: "flex-start", marginLeft: -espacio[3] }}>
-          <Boton variante="texto" onPress={() => setDialogo("sesion")}>
+        <Seccion titulo="Ayuda">
+          <Grupo>
+            <Fila icono="asistente" titulo="Preguntarle al Asistente" detalle="Responde a cualquier hora" onPress={() => router.push("/asistente")} />
+            <Fila icono="reportar" titulo="Abrir un reclamo" detalle="Pagos, boletos, premios o rifadores" onPress={() => router.push("/reclamo/nuevo")} />
+            <Fila icono="documento" titulo="Mis reclamos" detalle={reclamos.length ? `${reclamos.length} en total` : "No tienes reclamos"} onPress={() => router.push("/reclamo")} />
+            <Fila icono="qr" titulo="Verificar un boleto" onPress={() => router.push("/verificar")} linea={false} />
+          </Grupo>
+        </Seccion>
+
+        <Seccion titulo="Legal">
+          <Grupo>
+            <Fila icono="documento" titulo="Términos y condiciones" onPress={() => void abrirDocumento("/legales/terminos.pdf")} />
+            <Fila icono="candado" titulo="Tratamiento de datos" onPress={() => void abrirDocumento("/legales/politica-datos.pdf")} />
+            <Fila icono="autorizacion" titulo="Autorizaciones que diste" onPress={() => void abrirDocumento("/cuenta/autorizaciones.pdf")} />
+            <Fila icono="ojo" titulo="Privacidad de tu perfil" onPress={() => router.push("/perfil/privacidad")} linea={false} />
+          </Grupo>
+        </Seccion>
+
+        <View style={{ gap: espacio[5] }}>
+          <Boton bloque variante="secundario" icono="salir" onPress={() => setDialogo("sesion")}>
             Cerrar sesión
           </Boton>
-          <BotonGris onPress={() => void pedirEliminar()}>Eliminar mi cuenta</BotonGris>
+          <Enlace centrado peligro onPress={() => void pedirEliminar()}>
+            Eliminar mi cuenta
+          </Enlace>
+          <Texto nivel="datoPie" tono="2" alineacion="center">{`Clover ${version}`}</Texto>
         </View>
-
-        <Texto nivel="datoPie" tono="2">{`Clover · versión ${version}`}</Texto>
+        <LineaResponsable />
       </Desplazable>
 
+      <HojaLugar visible={lugar} onCerrar={() => setLugar(false)} />
+      <HojaContacto
+        cual={contacto}
+        onCerrar={() => setContacto(null)}
+        onListo={(persona) => {
+          carga.actualizar((d) => ({ ...d, comprador: persona }));
+          setSesion(persona);
+          avisar("Guardamos el cambio.");
+        }}
+      />
       <Dialogo
         visible={dialogo === "sesion"}
         titulo="¿Cerrar sesión?"
-        texto="Tus boletos siguen a tu nombre. Para volver a verlos, ingresa con tu correo o celular."
+        texto="Tus boletos siguen a tu nombre. Para verlos, vuelves a ingresar con tu celular o tu correo."
         confirmar={{ texto: "Cerrar sesión", onPress: () => void salir(false) }}
         cancelar={{ texto: "Cancelar", onPress: () => setDialogo("nada") }}
       />
@@ -273,9 +289,10 @@ export default function C16Cuenta() {
         texto="Borramos tu perfil, tus mensajes y tus preferencias. Guardamos las compras y los boletos el tiempo que exige la ley. No se puede deshacer."
         confirmar={{
           texto: "Eliminar mi cuenta",
+          peligro: true,
           onPress: () => {
-            if (confirmacion.trim() !== "ELIMINAR") return setErrorConfirmacion(true);
-            void salir(true);
+            if (confirmacion.trim() !== "ELIMINAR") return setErrorConfirmacion("Escribe ELIMINAR para confirmar.");
+            void eliminar();
           },
         }}
         cancelar={{ texto: "Cancelar", onPress: () => setDialogo("nada") }}
@@ -285,52 +302,13 @@ export default function C16Cuenta() {
           value={confirmacion}
           onChangeText={(t) => {
             setConfirmacion(t);
-            setErrorConfirmacion(false);
+            setErrorConfirmacion(null);
           }}
           autoCapitalize="characters"
           autoCorrect={false}
-          error={errorConfirmacion ? "Escribe ELIMINAR para confirmar." : null}
+          error={errorConfirmacion}
         />
       </Dialogo>
     </Pantalla>
-  );
-}
-
-/** Fila de reclamo (nuevo): código en mono, asunto, estado y fecha. */
-function FilaReclamo({ reclamo, onPress }: { reclamo: ReclamoCuenta; onPress: () => void }) {
-  const tema = useTema();
-  const estado = estadoReclamo(reclamo);
-  const cuando = fechaReclamo(reclamo);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${reclamo.id}, ${reclamo.tema}, ${estado}${cuando ? `, ${cuando}` : ""}`}
-      style={({ pressed }) => ({ paddingVertical: espacio[3], gap: 2, borderBottomWidth: 1, borderBottomColor: tema.linea, backgroundColor: pressed ? tema.superficie : "transparent" })}
-    >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[2] }}>
-        <Texto nivel="dato">{reclamo.id}</Texto>
-        <Texto nivel="pieFuerte" tono={reclamo.estado === "cerrado" ? "2" : "1"}>
-          {estado}
-        </Texto>
-      </View>
-      <Texto>{reclamo.tema}</Texto>
-      {cuando ? (
-        <Texto nivel="datoPie" tono="2">
-          {cuando}
-        </Texto>
-      ) : null}
-    </Pressable>
-  );
-}
-
-/** «Eliminar mi cuenta»: botón de texto en gris 600 (no en rojo). */
-function BotonGris({ children, onPress }: { children: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={children} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: espacio[3] }}>
-      <Texto nivel="cuerpoFuerte" tono="2" style={{ textDecorationLine: "underline" }}>
-        {children}
-      </Texto>
-    </Pressable>
   );
 }

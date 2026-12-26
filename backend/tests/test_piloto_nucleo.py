@@ -120,7 +120,10 @@ def test_los_adaptadores_se_eligen_por_variable(con_entorno) -> None:  # type: i
 
     assert isinstance(notificador(), NotificadorSimulado) and isinstance(almacen_actual(), AlmacenLocal)
     con_entorno(
-        NOTIFICADOR="correo", RESEND_API_KEY="re_PRUEBA_sin_uso_00000000", CORREO_REMITENTE="Clover <hola@clover.test>"
+        NOTIFICADOR="correo",
+        CORREO_PROVEEDOR="resend",
+        RESEND_API_KEY="re_PRUEBA_sin_uso_00000000",
+        CORREO_REMITENTE="Clover <hola@clover.test>",
     )
     assert isinstance(notificador(), NotificadorCorreo)
     con_entorno(ALMACEN="s3", S3_ENDPOINT="")
@@ -142,7 +145,10 @@ def test_en_internet_al_panel_no_se_entra_solo_con_codigo(con_entorno) -> None: 
 
 def test_con_correo_real_el_celular_se_apaga_de_frente(con_entorno, db) -> None:  # type: ignore[no-untyped-def]
     c = con_entorno(
-        NOTIFICADOR="correo", RESEND_API_KEY="re_PRUEBA_sin_uso_00000000", CORREO_REMITENTE="Clover <hola@clover.test>"
+        NOTIFICADOR="correo",
+        CORREO_PROVEEDOR="resend",
+        RESEND_API_KEY="re_PRUEBA_sin_uso_00000000",
+        CORREO_REMITENTE="Clover <hola@clover.test>",
     )
     assert c.get("/entorno").json()["ingreso_celular"] is False
     r = c.post("/acceso/codigos", json={"canal": "celular", "destino": "3001234567"})

@@ -1,13 +1,12 @@
 /**
- * Componentes nuevos del flujo 2 que aún no están en la base (ver informe):
- * Lista de datos, Boleto compacto, Celda de número, Marcador de premio, Pasos con avance,
- * Encabezado de cámara, Marco del visor, Carga de archivo e ícono de linterna.
+ * Piezas propias de boletos, premios y verificación, armadas con las compartidas: lista de datos, ficha de
+ * número, pasos para reclamar y el visor de cámara.
  */
 import { Fragment, type ReactNode } from "react";
-import { Linking, Platform, Pressable, Share, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, Share, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
-import { BotonIcono, Etiqueta, Icono, Progreso, Texto, useTema, Verificado, type NombreIcono } from "@/locales";
-import { color, esquina, espacio, fuente, margen } from "@/tema";
+import { BotonIcono, CajaIcono, FotoPremio, Grupo, Icono, Progreso, Texto, TituloGrande, useTema, Verificado, type NombreIcono } from "@/locales";
+import { color, esquina, espacio, margen, mono, negativo } from "@/tema";
 import { type Parte } from "./texto";
 
 /* ---------- Texto con cifras en mono ---------- */
@@ -19,7 +18,7 @@ export function TextoPartes({ partes, nivel = "cuerpo", tono }: { partes: Parte[
         typeof p === "string" ? (
           <Fragment key={i}>{p}</Fragment>
         ) : (
-          <Texto key={i} nivel={nivel} tono={tono} style={{ fontFamily: fuente.mono, fontWeight: "500" }}>
+          <Texto key={i} nivel={nivel} tono={tono} style={{ ...mono }}>
             {p.mono}
           </Texto>
         ),
@@ -28,24 +27,22 @@ export function TextoPartes({ partes, nivel = "cuerpo", tono }: { partes: Parte[
   );
 }
 
-/* ---------- Lista de datos (nuevo) ---------- */
+/* ---------- Lista de datos ---------- */
 
 export interface FilaDato {
   rotulo: string;
   valor: string;
-  /** Valor en Geist Mono (fechas, montos, códigos). */
-  mono?: boolean;
-  /** Algo debajo del valor (Insignia de verificado, Etiqueta). */
+  /** Algo debajo del valor (insignia, etiqueta). */
   extra?: ReactNode;
-  /** En lugar del valor de texto (p. ej. una Etiqueta). */
+  /** En lugar del valor de texto. */
   nodo?: ReactNode;
 }
 
-/** Pares etiqueta y valor con separadores gris 200. No navega (distinta de la Lista de ajustes). */
+/** Pares de dato y valor en una tarjeta blanca. No navega. */
 export function ListaDatos({ filas, style }: { filas: FilaDato[]; style?: StyleProp<ViewStyle> }) {
   const tema = useTema();
   return (
-    <View style={style}>
+    <Grupo style={style}>
       {filas.map((f, i) => (
         <View
           key={f.rotulo}
@@ -53,20 +50,21 @@ export function ListaDatos({ filas, style }: { filas: FilaDato[]; style?: StyleP
           accessibilityLabel={`${f.rotulo}: ${f.valor}`}
           style={{
             flexDirection: "row",
+            alignItems: "center",
             justifyContent: "space-between",
             gap: espacio[4],
             paddingVertical: espacio[3],
             minHeight: 48,
             borderBottomWidth: i === filas.length - 1 ? 0 : 1,
-            borderBottomColor: tema.linea,
+            borderBottomColor: tema.borde,
           }}
         >
-          <Texto tono="2" style={{ flexShrink: 1 }}>
+          <Texto nivel="pie" tono="2" style={{ flexShrink: 1 }}>
             {f.rotulo}
           </Texto>
           <View style={{ flexShrink: 1, alignItems: "flex-end", gap: 4 }}>
             {f.nodo ?? (
-              <Texto nivel={f.mono ? "dato" : "cuerpo"} alineacion="right">
+              <Texto nivel="cuerpoFuerte" alineacion="right">
                 {f.valor}
               </Texto>
             )}
@@ -74,101 +72,53 @@ export function ListaDatos({ filas, style }: { filas: FilaDato[]; style?: StyleP
           </View>
         </View>
       ))}
-    </View>
+    </Grupo>
   );
 }
 
-/** Valor con la Insignia de verificado debajo. */
+/** Insignia de verificado, si aplica. */
 export const verificadoExtra = (verificado: boolean) => (verificado ? <Verificado /> : null);
 
-/* ---------- Boleto compacto ---------- */
+/* ---------- Número de un boleto en una ficha ---------- */
 
-export function BoletoCompacto({ numero, tono = "normal", onPress, etiqueta }: { numero: string; tono?: "normal" | "ganador" | "apagado"; onPress?: () => void; etiqueta?: string }) {
+/** Ficha chica con el número: Pino si juega, Trébol si ganó, gris si ya no. */
+export function FichaNumero({ numero, tono = "normal", onPress, etiqueta }: { numero: string; tono?: "normal" | "ganador" | "apagado"; onPress?: () => void; etiqueta?: string }) {
   const tema = useTema();
-  const apagado = tono === "apagado";
+  const [fondo, tinta] =
+    tono === "ganador" ? [color.protagonista, color.sobreProtagonista] : tono === "apagado" ? [tema.superficieHundida, tema.textoTerciario] : [color.autoridad, color.energia];
   const contenido = (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        height: 32,
-        paddingHorizontal: 10,
-        borderWidth: 1,
-        borderColor: apagado ? tema.linea : tema.texto,
-        backgroundColor: tema.fondo,
-        ...esquina.s,
-      }}
-    >
-      <Icono nombre={tono === "ganador" ? "ganador" : "boleto"} tamano={16} color={tono === "ganador" ? tema.textoVerde : apagado ? tema.texto2 : tema.texto} />
-      <Texto nivel="dato" tono={apagado ? "2" : "1"}>
+    <View style={[{ height: 32, paddingHorizontal: 10, justifyContent: "center", backgroundColor: fondo }, esquina.celda]}>
+      <Texto nivel="dato" style={{ color: tinta, fontSize: 15, lineHeight: 20 }}>
         {numero}
       </Texto>
     </View>
   );
   if (!onPress) return <View style={{ alignSelf: "flex-start" }}>{contenido}</View>;
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={etiqueta ?? `Boleto ${numero}`} style={{ alignSelf: "flex-start" }}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={etiqueta ?? `Boleto ${numero}`} style={({ pressed }) => ({ alignSelf: "flex-start", opacity: pressed ? 0.7 : 1 })}>
       {contenido}
     </Pressable>
   );
 }
 
-/* ---------- Celda de número ---------- */
-
-/** Celda de número: «Tuyo» en negro; «ganador» en verde con texto negro; el resto en gris. */
-export function CeldaNumero({ numero, estado }: { numero: string; estado: "tuyo" | "ganador" | "no_ganador" }) {
-  const tema = useTema();
-  const fondo = estado === "tuyo" ? tema.accion : estado === "ganador" ? color.verdeTrebol : tema.superficie;
-  const texto = estado === "tuyo" ? tema.sobreAccion : estado === "ganador" ? color.sobreVerde : tema.texto2;
+/** Recuadro para la imagen de una publicación oficial. */
+export function MarcadorPremio({ alto, icono = "premio", nota, etiqueta }: { alto: number; icono?: NombreIcono; nota?: string; etiqueta?: string }) {
   return (
-    <View
-      accessible
-      accessibilityLabel={`Número ${numero}, ${estado === "tuyo" ? "tuyo" : estado === "ganador" ? "ganador" : "no ganador"}`}
-      style={{
-        minWidth: 64,
-        height: 48,
-        paddingHorizontal: espacio[3],
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: fondo,
-        borderWidth: estado === "ganador" ? 2 : 0,
-        borderColor: color.tinta,
-        ...esquina.s,
-      }}
-    >
-      <Texto nivel="dato" style={{ color: texto }}>
-        {numero}
-      </Texto>
+    <View accessible={Boolean(etiqueta)} accessibilityRole={etiqueta ? "image" : undefined} accessibilityLabel={etiqueta} style={[{ height: alto, overflow: "hidden" }, esquina.tarjeta]}>
+      <FotoPremio categoria={icono} etiqueta={nota} style={{ width: "100%", height: "100%" }} />
     </View>
   );
 }
 
-/* ---------- Marcador de imagen con ícono ---------- */
+/* ---------- Mensaje de un paso ---------- */
 
-export function MarcadorPremio({ tamano, alto, icono = "premio", nota, etiqueta }: { tamano?: number; alto?: number; icono?: NombreIcono; nota?: string; etiqueta?: string }) {
-  const tema = useTema();
+/** Lo que pasó con un paso (enviado, aprobado, por corregir): ícono, título grande, una frase y sus botones. */
+export function MensajePaso({ icono, tono = "verde", titulo, texto, children }: { icono: NombreIcono; tono?: "verde" | "tinta" | "gris"; titulo: string; texto: string; children?: ReactNode }) {
   return (
-    <View
-      accessible={Boolean(etiqueta)}
-      accessibilityRole={etiqueta ? "image" : undefined}
-      accessibilityLabel={etiqueta}
-      importantForAccessibility={etiqueta ? "yes" : "no-hide-descendants"}
-      style={{
-        width: tamano ?? "100%",
-        height: alto ?? tamano,
-        backgroundColor: tema.superficie2,
-        alignItems: "center",
-        justifyContent: "center",
-        ...(tamano && tamano <= 64 ? esquina.s : esquina.m),
-      }}
-    >
-      <Icono nombre={icono} tamano={tamano && tamano <= 48 ? 20 : tamano && tamano <= 64 ? 24 : 48} color={tema.texto2} />
-      {nota ? (
-        <Texto nivel="rotulo" tono="2" style={{ position: "absolute", left: espacio[2], bottom: espacio[2] }}>
-          {nota}
-        </Texto>
-      ) : null}
+    <View style={{ gap: espacio[5], paddingTop: espacio[6] }} accessibilityLiveRegion="polite">
+      <CajaIcono icono={icono} grande tono={tono} />
+      <TituloGrande detalle={texto}>{titulo}</TituloGrande>
+      {children ? <View style={{ gap: 10 }}>{children}</View> : null}
     </View>
   );
 }
@@ -185,66 +135,60 @@ export interface PasoAvance {
   destacado?: boolean;
 }
 
-export function PasosAvance({ pasos, hechos }: { pasos: PasoAvance[]; hechos: number }) {
+/** Los pasos para reclamar: número en negro el que toca, chulo Trébol el hecho y gris el que espera. */
+export function PasosAvance({ pasos, hechos, onPress }: { pasos: PasoAvance[]; hechos: number; onPress?: () => void }) {
   const tema = useTema();
   const total = pasos.length;
   return (
     <View style={{ gap: espacio[3] }}>
       <Progreso valor={(hechos / total) * 100} fina etiqueta={`${hechos} de ${total} pasos`} />
-      <Texto nivel="datoPie" tono="2">{`${hechos} de ${total} pasos`}</Texto>
-      <View>
+      <Grupo>
         {pasos.map((p, i) => {
-          const ultimo = i === total - 1;
+          const abre = p.forma === "disponible" && p.destacado && onPress;
           return (
-            <View
+            <Pressable
               key={p.titulo}
+              disabled={!abre}
+              onPress={onPress}
               accessible
+              accessibilityRole={abre ? "button" : "text"}
               accessibilityLabel={`Paso ${i + 1}, ${p.titulo}, ${p.estado}${p.texto ? `. ${p.texto}` : ""}`}
-              style={{ flexDirection: "row", gap: espacio[3], paddingBottom: ultimo ? 0 : espacio[4] }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, borderBottomWidth: i === total - 1 ? 0 : 1, borderBottomColor: tema.borde }}
             >
-              {!ultimo ? <View style={{ position: "absolute", left: 15, top: 34, bottom: 2, width: 2, backgroundColor: tema.linea }} /> : null}
               <View
-                style={{
-                  width: 32,
-                  height: 32,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: p.forma === "disponible" ? tema.accion : tema.superficie,
-                  ...esquina.s,
-                }}
+                style={[
+                  { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+                  { backgroundColor: p.forma === "hecho" ? color.protagonista : p.forma === "disponible" ? tema.accion : tema.superficieHundida },
+                  esquina.celda,
+                ]}
               >
                 {p.forma === "hecho" ? (
-                  <Icono nombre="check" tamano={20} color={tema.textoVerde} />
+                  <Icono nombre="check" tamano={20} color={color.sobreProtagonista} />
                 ) : (
-                  <Texto nivel="dato" style={{ color: p.forma === "disponible" ? tema.sobreAccion : color.neutro[400] }}>
+                  <Texto nivel="h3" style={{ color: p.forma === "disponible" ? tema.sobreAccion : tema.textoTerciario }}>
                     {String(i + 1)}
                   </Texto>
                 )}
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: espacio[2] }}>
-                  <Texto nivel={p.forma === "bloqueado" ? "cuerpo" : "cuerpoFuerte"} tono={p.forma === "bloqueado" ? "2" : "1"} style={{ flex: 1 }}>
-                    {p.titulo}
+              <View style={{ flex: 1, gap: 1 }}>
+                <Texto nivel="cuerpoFuerte">{p.titulo}</Texto>
+                {p.texto ? (
+                  <Texto nivel="pie" tono="2">
+                    {p.texto}
                   </Texto>
-                  <Etiqueta tono={p.destacado ? "activa" : "neutra"}>{p.estado}</Etiqueta>
-                </View>
-                {p.texto ? <Texto tono="2">{p.texto}</Texto> : null}
+                ) : null}
+                {p.forma === "hecho" ? null : (
+                  <Texto nivel="rotulo" tono={p.destacado ? "1" : "3"}>
+                    {p.estado}
+                  </Texto>
+                )}
               </View>
-            </View>
+              {abre ? <Icono nombre="adelante" tamano={20} /> : null}
+            </Pressable>
           );
         })}
-      </View>
+      </Grupo>
     </View>
-  );
-}
-
-/* ---------- Encabezado de sección en mayúsculas (C9) ---------- */
-
-export function RotuloSeccion({ children }: { children: string }) {
-  return (
-    <Texto nivel="rotulo" tono="2" accessibilityRole="header">
-      {children}
-    </Texto>
   );
 }
 
@@ -252,11 +196,11 @@ export function RotuloSeccion({ children }: { children: string }) {
 
 /** Ícono de linterna (no está entre los 88 de la base): mismo trazo de 2 px en retícula 24. */
 export function IconoLinterna({ encendida, tamano = 24 }: { encendida?: boolean; tamano?: number }) {
-  const c = color.papel;
+  const c = color.lienzo;
   return (
     <Svg width={tamano} height={tamano} viewBox="0 0 24 24" fill="none">
       <Path d="M7 3h10v3l-2 4v10a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V10L7 6V3Z" stroke={c} strokeWidth={2} strokeLinejoin="round" fill={encendida ? c : "none"} />
-      <Path d="M7 6h10M12 13v2" stroke={encendida ? color.tinta : c} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M7 6h10M12 13v2" stroke={encendida ? color.estructura : c} strokeWidth={2} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -264,17 +208,17 @@ export function IconoLinterna({ encendida, tamano = 24 }: { encendida?: boolean;
 /* ---------- Visor de cámara (nuevo) ---------- */
 
 /** Velo negro al 60 % fuera del marco. */
-export const VELO = `${color.tinta}99`;
+export const VELO = `${color.estructura}99`;
 
 export function EncabezadoCamara({ titulo, subtitulo, onCerrar, derecha }: { titulo: string; subtitulo?: string; onCerrar: () => void; derecha?: ReactNode }) {
   return (
-    <View style={{ minHeight: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: espacio[1] }}>
-      <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={onCerrar} color={color.papel} />
+    <View style={{ minHeight: 60, flexDirection: "row", alignItems: "center", paddingHorizontal: espacio[4] }}>
+      <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={onCerrar} variante="sobre-video" />
       <View style={{ flex: 1, alignItems: "center" }}>
-        <Texto nivel="cuerpoFuerte" style={{ color: color.papel }} accessibilityRole="header">
+        <Texto nivel="h3" accessibilityRole="header">
           {titulo}
         </Texto>
-        {subtitulo ? <Texto nivel="datoPie" style={{ color: color.neutro[400] }}>{subtitulo}</Texto> : null}
+        {subtitulo ? <Texto nivel="datoPie" tono="2">{subtitulo}</Texto> : null}
       </View>
       <View style={{ width: 48, alignItems: "center" }}>{derecha}</View>
     </View>
@@ -293,7 +237,7 @@ export function MarcoVisor({ ancho, alto, children, abajo, borde = true }: { anc
         <View style={{ flex: 1, backgroundColor: VELO }} />
         <View style={{ width: ancho, height: alto }}>
           {children}
-          {borde ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderWidth: 2, borderColor: color.papel, ...esquina.l }]} /> : null}
+          {borde ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderWidth: 2, borderColor: color.lienzo, ...esquina.bloque }]} /> : null}
         </View>
         <View style={{ flex: 1, backgroundColor: VELO }} />
       </View>
@@ -318,8 +262,8 @@ export function AnilloAvance({ ancho, alto, hechos, total = 4 }: { ancho: number
   const verde = verdes > 0 ? `${Array.from({ length: verdes }, () => dash).join(" ")} 0 ${perimetro}` : `0 ${perimetro}`;
   return (
     <Svg width={ancho + m * 2} height={alto + m * 2} style={{ position: "absolute", left: -m, top: -m }} pointerEvents="none">
-      <Rect x={4} y={4} width={w} height={h} rx={r} stroke={color.neutro[600]} strokeWidth={4} strokeDasharray={dash} fill="none" />
-      <Rect x={4} y={4} width={w} height={h} rx={r} stroke={color.verdeTrebol} strokeWidth={4} strokeDasharray={verde} fill="none" />
+      <Rect x={4} y={4} width={w} height={h} rx={r} stroke={negativo.bordeControl} strokeWidth={4} strokeDasharray={dash} fill="none" />
+      <Rect x={4} y={4} width={w} height={h} rx={r} stroke={color.protagonista} strokeWidth={4} strokeDasharray={verde} fill="none" />
     </Svg>
   );
 }
@@ -333,58 +277,10 @@ export function BotonCaptura({ onPress, deshabilitado }: { onPress: () => void; 
       accessibilityRole="button"
       accessibilityLabel="Tomar la foto"
       accessibilityState={{ disabled: Boolean(deshabilitado) }}
-      style={{ width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: color.papel, alignItems: "center", justifyContent: "center", opacity: deshabilitado ? 0.5 : 1 }}
+      style={{ width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: color.lienzo, alignItems: "center", justifyContent: "center", opacity: deshabilitado ? 0.5 : 1 }}
     >
-      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: color.papel }} />
+      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: color.lienzo }} />
     </Pressable>
-  );
-}
-
-/* ---------- Carga de archivo (nuevo) ---------- */
-
-export function ZonaCarga({ titulo, ayuda, onPress, deshabilitado }: { titulo: string; ayuda: string; onPress: () => void; deshabilitado?: boolean }) {
-  const tema = useTema();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={deshabilitado}
-      accessibilityRole="button"
-      accessibilityLabel={`${titulo}. ${ayuda}`}
-      accessibilityState={{ disabled: Boolean(deshabilitado) }}
-      style={{
-        minHeight: 96,
-        borderWidth: 1,
-        borderStyle: "dashed",
-        borderColor: color.neutro[deshabilitado ? 200 : 400],
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 4,
-        padding: espacio[4],
-        ...esquina.m,
-      }}
-    >
-      <Icono nombre="subir" tamano={24} color={deshabilitado ? tema.texto3 : tema.texto} />
-      <Texto nivel="cuerpoFuerte" tono={deshabilitado ? "3" : "1"}>
-        {titulo}
-      </Texto>
-      <Texto nivel="pie" tono="2">
-        {ayuda}
-      </Texto>
-    </Pressable>
-  );
-}
-
-export function Subiendo({ nombre, avance }: { nombre: string; avance: number }) {
-  const tema = useTema();
-  return (
-    <View style={{ gap: espacio[2], padding: espacio[4], borderWidth: 1, borderColor: tema.linea, ...esquina.m }} accessibilityLiveRegion="polite">
-      <Texto numberOfLines={1}>{nombre}</Texto>
-      <Progreso valor={avance} fina etiqueta={`Subiendo, ${avance} %`} />
-      <Texto nivel="pie" tono="2">
-        Subiendo…{" "}
-        <Texto nivel="pie" tono="2" style={{ fontFamily: fuente.mono, fontWeight: "500" }}>{`${avance} %`}</Texto>
-      </Texto>
-    </View>
   );
 }
 
@@ -410,18 +306,4 @@ export async function copiarTexto(texto: string): Promise<boolean> {
     /* La persona cerró la hoja. */
   }
   return false;
-}
-
-/**
- * Abre un documento o enlace externo. Las rutas de ejemplo (sin http) no tienen visor todavía:
- * se devuelve false para que la pantalla avise.
- */
-export async function abrirDocumento(ruta: string | undefined): Promise<boolean> {
-  if (!ruta || !/^https?:\/\//.test(ruta)) return false;
-  try {
-    await Linking.openURL(ruta);
-    return true;
-  } catch {
-    return false;
-  }
 }

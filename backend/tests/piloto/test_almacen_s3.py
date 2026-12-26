@@ -2,7 +2,8 @@
 
 import hashlib
 import io
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from pydantic import SecretStr
 from app.core.errores import ErrorClover
 from app.modulos.archivos.almacen import AlmacenLocal, RutaAlmacenInvalida
 from app.modulos.archivos.almacen_s3 import AlmacenS3, ConfigAlmacen, FirmadorV4, RespuestaS3
+from app.modulos.archivos.credenciales_aws import VARIABLE_ECS, Credencial, CredencialesDeTarea
 
 ID_AWS = "AKIAIOSFODNN7EXAMPLE"
 SECRETO_AWS = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # llave pública de la documentación de AWS
@@ -175,3 +177,68 @@ def test_faltantes_de_configuracion() -> None:
     ]
     assert _config().faltantes() == []
     assert ConfigAlmacen(almacen="s3", s3_endpoint="http://inseguro").faltantes()[0] == "CLOVER_S3_ENDPOINT"
+
+
+# ---- rol de la tarea de ECS (sin llaves de larga vida) ----------------------------------------------------------
+
+TOKEN = "TOKEN/temporal+de==prueba"
+
+
+def _respuesta_rol(vence: datetime, llave: str = "ASIAPRUEBA") -> bytes:
+    return json.dumps(
+        {"AccessKeyId": llave, "SecretAccessKey": SECRETO, "Token": TOKEN, "Expiration": f"{vence:%Y-%m-%dT%H:%M:%SZ}"}
+    ).encode()
+
+
+def test_rol_de_tarea_firma_con_token_y_se_renueva_antes_de_vencer() -> None:
+    reloj = [datetime(2026, 12, 23, 12, 0, tzinfo=UTC)]
+    pedidos: list[str] = []
+
+    def leer(url: str) -> bytes:
+        pedidos.append(url)
+        return _respuesta_rol(reloj[0] + timedelta(hours=6), f"ASIA{len(pedidos)}")
+
+    cred = CredencialesDeTarea("/v2/credentials/abc", leer=leer, ahora=lambda: reloj[0])
+    falso = FalsoS3()
+    almacen = AlmacenS3(
+        _config(s3_access_key_id="", s3_secret_access_key=SecretStr("")),
+        transporte=falso,
+        ahora=lambda: reloj[0],
+        credenciales=cred,
+    )
+    ruta = almacen.guardar(b"hola", "pdf")
+    almacen.abrir(ruta).close()
+    assert pedidos == ["http://169.254.170.2/v2/credentials/abc"]  # una sola lectura mientras sirva
+    cab = falso.llamadas[0]["cabeceras"]
+    assert cab["x-amz-security-token"] == TOKEN
+    assert "x-amz-security-token" in cab["Authorization"].split("SignedHeaders=")[1].split(",")[0]
+    assert "X-Amz-Security-Token=TOKEN%2Ftemporal%2Bde%3D%3Dprueba" in almacen.url_firmada(ruta)
+
+    reloj[0] += timedelta(hours=5, minutes=41)  # le quedan 19 min: un enlace de 15 no puede nacer casi vencido
+    almacen.abrir(ruta).close()
+    assert len(pedidos) == 2 and "Credential=ASIA2/" in falso.llamadas[-1]["cabeceras"]["Authorization"]
+
+
+def test_rol_de_tarea_caido_no_filtra_y_da_error_claro() -> None:
+    def leer(url: str) -> bytes:
+        raise OSError(f"no se pudo {SECRETO}")
+
+    almacen = AlmacenS3(_config(), credenciales=CredencialesDeTarea("/v2/x", leer=leer), transporte=FalsoS3())
+    with pytest.raises(ErrorClover) as e:
+        almacen.guardar(b"x", "pdf")
+    assert e.value.codigo == "ALMACEN_NO_DISPONIBLE" and SECRETO not in repr(e.value)
+
+
+def test_credencial_no_muestra_secreto_ni_token() -> None:
+    texto = repr(Credencial("ASIAPRUEBA", SECRETO, TOKEN))
+    assert SECRETO not in texto and TOKEN not in texto
+
+
+def test_sin_llaves_solo_vale_dentro_de_ecs(monkeypatch: pytest.MonkeyPatch) -> None:
+    sin = _config(s3_access_key_id="", s3_secret_access_key=SecretStr(""), s3_region="us-east-1")
+    monkeypatch.delenv(VARIABLE_ECS, raising=False)
+    assert sin.faltantes() == ["CLOVER_S3_ACCESS_KEY_ID", "CLOVER_S3_SECRET_ACCESS_KEY"]
+    monkeypatch.setenv(VARIABLE_ECS, "/v2/credentials/abc")
+    assert sin.faltantes() == []
+    # A medias no se adivina: con una sola llave se avisa cuál falta.
+    assert _config(s3_secret_access_key=SecretStr("")).faltantes() == ["CLOVER_S3_SECRET_ACCESS_KEY"]

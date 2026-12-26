@@ -6,6 +6,10 @@ Ejemplo que cuadra (rifa/COMUN.md): premio $ 32.000.000, 1.000 boletos a $ 80.00
   vende todo  → desembolso 77.680.000, te quedan 59.440.000
   vende 60 %  → desembolso 53.648.000, te quedan 35.408.000
   cierra con 900 → desembolso 71.672.000
+
+La misma rifa «Verificada por Clover» (sin derechos ni póliza; la comisión se descuenta de lo vendido):
+  pago previo = 0
+  vende todo  → 80.000.000 − 2.320.000 (pasarela) − 6.400.000 (comisión) = desembolso 71.280.000
 """
 
 from dataclasses import asdict, dataclass
@@ -55,6 +59,7 @@ class Escenario:
     te_quedan: int
     valor_premio: int
     ganancia_estimada: int
+    comision_descontada: int = 0  # «Verificada por Clover»: la comisión sale de lo vendido, no por adelantado
 
 
 def _pesos(monto: int) -> str:
@@ -64,7 +69,7 @@ def _pesos(monto: int) -> str:
 def regla_40(params: Parametros, cantidad: int, precio: int, valor_premio: int) -> Regla40:
     total = cantidad * precio
     minimo = porcentaje(total, params.premio_minimo_pb)
-    precio_maximo = (valor_premio * PB_TOTAL) // (params.premio_minimo_pb * cantidad)
+    precio_maximo = (valor_premio * PB_TOTAL) // (max(params.premio_minimo_pb, 1) * cantidad)
     return Regla40(total, minimo, valor_premio, valor_premio >= minimo, precio_maximo)
 
 
@@ -73,7 +78,7 @@ def pago_previo(
 ) -> PagoPrevio:
     total = cantidad * precio
     derechos = porcentaje(total, params.derechos_explotacion_pb)
-    comision = porcentaje(total, params.comision_plataforma_pb)
+    comision = 0 if params.comision_al_liquidar else porcentaje(total, params.comision_plataforma_pb)
     poliza = porcentaje(valor_premio, params.poliza_prima_pb) if poliza_aliada else 0
     return PagoPrevio(derechos, comision, poliza, derechos + comision + poliza)
 
@@ -101,7 +106,8 @@ def liquidar(
         comision_causada = comision_pagada
     devolucion_derechos = max(derechos_pagados - derechos_causados, 0)
     devolucion_comision = max(comision_pagada - comision_causada, 0)
-    desembolso = ventas - pasarela + devolucion_derechos + devolucion_comision
+    descontada = max(comision_causada - comision_pagada, 0) if params.comision_al_liquidar else 0
+    desembolso = ventas - pasarela + devolucion_derechos + devolucion_comision - descontada
     adelanto = derechos_pagados + comision_pagada + poliza_pagada
     te_quedan = desembolso - adelanto
     return Escenario(
@@ -118,13 +124,15 @@ def liquidar(
         te_quedan=te_quedan,
         valor_premio=valor_premio,
         ganancia_estimada=te_quedan - valor_premio,
+        comision_descontada=descontada,
     )
 
 
 def simular(
     params: Parametros, cantidad: int, precio: int, valor_premio: int, poliza_aliada: bool = True
 ) -> dict[str, Any]:
-    """Lo que muestra R8: regla del 40 %, pago previo y lo que te queda si vendes todo o el 60 %."""
+    """Lo que muestra R8: la regla del premio mínimo, el pago previo y lo que te queda si vendes todo o una parte. Las
+    cuentas salen siempre: si no cumple la regla, lo dice `regla_40.cumple`."""
     r40 = regla_40(params, cantidad, precio, valor_premio)
     previo = pago_previo(params, cantidad, precio, valor_premio, poliza_aliada)
     parcial = (cantidad * params.simulador_escenario_parcial_pb) // PB_TOTAL
@@ -135,6 +143,55 @@ def simular(
     return {
         "regla_40": {**asdict(r40), "mensaje": r40.mensaje()},
         "pago_previo": asdict(previo),
-        # Si no cumple el 40 %, R8 oculta las cuentas: no se muestran cifras de una rifa que no se puede crear.
-        "escenarios": [asdict(e) for e in escenarios] if r40.cumple else [],
+        "escenarios": [asdict(e) for e in escenarios],
+    }
+
+
+# ---- Compra mínima (optativa por rifa) --------------------------------------------------------------
+
+
+def maximo_compra_minima(params: Parametros, precio: int | None) -> int:
+    """Hasta cuántos boletos puede pedir la compra mínima: que no obligue a pagar más del tope en pesos ni a llevar más
+    del tope en boletos (ni de lo que cabe en una compra). Con boletos muy caros queda en 1: sin mínimo."""
+    tope = min(params.compra_minima_tope_boletos, params.max_numeros_por_compra)
+    if precio and precio > 0:
+        tope = min(tope, params.compra_minima_tope_pesos // precio)
+    return max(tope, 1)
+
+
+def problema_compra_minima(params: Parametros, precio: int | None, minima: int) -> str | None:
+    """El mensaje si la compra mínima no se puede poner; None si está bien."""
+    if minima < 1:
+        return "La compra mínima es de 1 boleto o más."
+    maximo = maximo_compra_minima(params, precio)
+    if minima <= maximo:
+        return None
+    pesos = _pesos(params.compra_minima_tope_pesos)
+    if precio and precio * 2 > params.compra_minima_tope_pesos:
+        return (
+            f"Con boletos de {_pesos(precio)} no se puede poner compra mínima: nadie puede quedar obligado a "
+            f"pagar más de {pesos}."
+        )
+    if precio and maximo == params.compra_minima_tope_pesos // precio:
+        return f"Con boletos de {_pesos(precio)}, la compra mínima llega hasta {maximo} boletos ({pesos})."
+    return f"La compra mínima llega hasta {maximo} boletos."
+
+
+def compra_minima_vigente(minima: int, disponibles: int) -> int:
+    """Si quedan menos boletos que el mínimo, se venden sueltos."""
+    return minima if disponibles >= minima else 1
+
+
+def compra_minima_salida(params: Parametros, precio: int | None, minima: int) -> dict[str, Any]:
+    problema = problema_compra_minima(params, precio, minima)
+    pago = precio * minima if precio else None
+    return {
+        "cantidad": minima,
+        "maximo": maximo_compra_minima(params, precio),
+        "pago_minimo": pago,
+        "texto": f"Desde {minima} boletos: {_pesos(pago)}" if minima > 1 and pago else "Sin compra mínima",
+        "cumple": problema is None,
+        "mensaje": problema,
+        "tope_pesos": params.compra_minima_tope_pesos,
+        "tope_boletos": params.compra_minima_tope_boletos,
     }

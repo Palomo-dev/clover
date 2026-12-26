@@ -1,4 +1,5 @@
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, espacio, radio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
@@ -6,8 +7,9 @@ import { Texto } from "../base/Texto";
 export interface CuentaProps {
   /** Tiempo ya formateado: «09:42». */
   children: string;
+  /** Por defecto, el reloj. */
   icono?: NombreIcono;
-  /** 40 px (cl-cuenta--grande). */
+  /** Cifra de 28 (cl-cuenta--grande). */
   grande?: boolean;
   /** Nombre accesible («La reserva vence en 9 minutos y 42 segundos»). */
   etiqueta?: string;
@@ -15,20 +17,34 @@ export interface CuentaProps {
   testID?: string;
 }
 
-/** Cuenta regresiva de la reserva o del sorteo (equivale a cl-cuenta), en mono. La pantalla la actualiza. */
-export function Cuenta({ children, icono, grande = false, etiqueta, style, testID }: CuentaProps) {
+/** Cuenta regresiva de la reserva (equivale a cl-cuenta): cápsula amarilla, el único amarillo de Clover. La pantalla la actualiza. */
+export function Cuenta({ children, icono = "reloj", grande = false, etiqueta, style, testID }: CuentaProps) {
   return (
     <View
       testID={testID}
       role="timer"
       accessible
       accessibilityLabel={etiqueta ?? children}
-      style={[{ flexDirection: "row", alignItems: "center", gap: 6 }, style]}
+      style={[estilos.capsula, grande ? estilos.grande : null, style]}
     >
-      {icono ? <Icono nombre={icono} tamano={grande ? 32 : 16} /> : null}
-      <Texto nivel={grande ? "h1" : "dato"} mono>
+      <Icono nombre={icono} tamano={grande ? 24 : 16} color={color.sobreReserva} />
+      <Texto nivel={grande ? "h1" : "dato"} accessibilityRole="text" style={{ color: color.sobreReserva }}>
         {children}
       </Texto>
     </View>
   );
 }
+
+const estilos = StyleSheet.create({
+  capsula: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingVertical: espacio[1],
+    paddingHorizontal: espacio[3],
+    borderRadius: radio.pildora,
+    backgroundColor: color.reserva,
+  },
+  grande: { gap: espacio[2], paddingVertical: espacio[2], paddingHorizontal: espacio[4] },
+});

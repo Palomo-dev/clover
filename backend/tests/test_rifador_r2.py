@@ -23,6 +23,7 @@ from tests.fabricas import (
     crear_usuario,
     en_bogota,
     ir_a,
+    registrar_cuenta,
     vender,
     vender_masivo,
 )
@@ -192,7 +193,7 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     pagina = r.json()
     assert pagina["total"] == 2 and pagina["paginas"] == 1
     primera, segunda = pagina["items"]
-    assert primera["alias"] == "laura.r" and primera["nombre_publico"] == "Laura R."
+    assert primera["alias"] == primera["nombre_publico"] == "laura.r"
     assert primera["numeros"] == "0427, 0428" and primera["cantidad"] == 2
     assert primera["total"] == 160_000
     assert primera["medio"] == "nequi" and primera["medio_visible"] == "Nequi"
@@ -210,7 +211,7 @@ def test_enlace_para_compartir_en_el_detalle(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
     d = cliente.get(f"/rifador/rifas/{rifa.codigo}", headers=cabeceras(token)).json()
-    assert d["enlace"] == f"https://ensayo.clover.example/r/{rifa.codigo}"
+    assert d["enlace"] == f"https://clover.example/r/{rifa.codigo}"
     assert d["puede_descartar"] is False
 
 
@@ -248,14 +249,14 @@ def test_sorteo_del_rifador_trae_ganador_para_la_entrega_sin_documento(cliente, 
     r = cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=h)
     assert r.status_code == 200, r.text
     s = r.json()
-    assert s["ganador"] == {"numero": "0427", "nombre_publico": "Laura R."}  # forma de la primera ronda
+    assert s["ganador"] == {"numero": "0427", "nombre_publico": "laura.r"}  # el alias, hasta que se verifique
     g = s["ganador_entrega"]
-    assert g["numero"] == "0427" and g["nombre_completo"] == "Laura Restrepo"
+    assert g["numero"] == "0427" and g["nombre_completo"] is None
     assert g["ciudad"] == "Medellín"
     assert g["verificacion_identidad"] == "pendiente"
     assert g["resultado_publicado_en"] == s["resultado_publicado_en"] == s["resultado"]["confirmado_en"]
-    assert g["notificado_en"] is None and g["identidad_verificada_en"] is None
-    assert [x["estado"] for x in g["linea_tiempo"]] == ["hecho", "pendiente", "pendiente", "pendiente"]
+    assert g["notificado_en"] and g["identidad_verificada_en"] is None  # el aviso sale al confirmar el resultado
+    assert [x["estado"] for x in g["linea_tiempo"]] == ["hecho", "hecho", "pendiente", "pendiente"]
     assert [x["estado"] for x in s["reporte_previo"]["linea_tiempo"]] == ["hecho"] * 5
     _texto_sin_datos_sensibles(r.text)
 
@@ -517,13 +518,13 @@ def test_no_se_descarta_un_borrador_con_pago_pendiente(cliente, db):
 # ---- R6 · Contadores --------------------------------------------------------------------------------------
 
 
-def test_inicio_trae_contadores_en_null(cliente, db):
-    """null mientras el dueño del contador no esté activo; con social_contenido, preguntas sin responder (0 aquí)."""
+def test_inicio_cuenta_mensajes_y_preguntas(cliente, db):
+    """null mientras el dueño del contador no esté activo; con él, la cifra (0 aquí)."""
     from app.core import proveedores
 
     _, token = crear_rifador(db)
     i = cliente.get("/rifador/inicio", headers=cabeceras(token)).json()
-    assert i["mensajes_sin_leer"] is None
+    assert i["mensajes_sin_leer"] == (None if proveedores.es_sustituto("mensajeria") else 0)
     assert i["preguntas_sin_responder"] == (None if proveedores.es_sustituto("preguntas") else 0)
 
 
@@ -604,10 +605,10 @@ def test_certificaciones_de_registro_y_cuenta_validan_el_archivo(cliente, db):
         "numero_confirmacion": "000000004321",
         "certificacion_ref": _archivo(db, usuario, "certificado_camara").referencia,
     }
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta)
+    r = registrar_cuenta(cliente, h, cuenta)
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "ARCHIVO_INVALIDO"
     cuenta["certificacion_ref"] = _archivo(db, usuario, "certificacion_bancaria").referencia
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta)
+    r = registrar_cuenta(cliente, h, cuenta)
     assert r.status_code == 200, r.text
     assert r.json()["creada_en"].endswith("-05:00")
 

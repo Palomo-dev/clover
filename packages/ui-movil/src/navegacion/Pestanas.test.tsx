@@ -18,7 +18,7 @@ describe("Pestanas", () => {
     );
     const v = screen.getByRole("tab", { name: "Videos" });
     expect(v).toBeSelected();
-    expect(estilo(v).height).toBeGreaterThanOrEqual(medida.areaTactil);
+    expect(estilo(v).minHeight).toBeGreaterThanOrEqual(medida.areaTactil);
     await fireEvent.press(screen.getByRole("tab", { name: "Rifas activas, 2" }));
     expect(alCambiar).toHaveBeenCalledWith("activas");
   });

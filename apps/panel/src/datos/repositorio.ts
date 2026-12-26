@@ -21,6 +21,7 @@ import type {
 import type { RepositorioOperacion } from "./tipos/operacion";
 import type { RepositorioDinero } from "./tipos/dinero";
 import type { RepositorioModeracion } from "./tipos/moderacion";
+import type { RepositorioServidor } from "./tipos/servidor";
 
 /** Paso 1 del ingreso: usuario y contraseña. */
 export interface ResultadoIngreso {
@@ -95,4 +96,4 @@ export interface RepositorioComun {
  * tipos/dinero.ts y tipos/moderacion.ts. Todas las operaciones que escriben
  * reciben la sesión (`token`) como primer argumento.
  */
-export interface Repositorio extends RepositorioComun, RepositorioOperacion, RepositorioDinero, RepositorioModeracion {}
+export interface Repositorio extends RepositorioComun, RepositorioOperacion, RepositorioDinero, RepositorioModeracion, RepositorioServidor {}

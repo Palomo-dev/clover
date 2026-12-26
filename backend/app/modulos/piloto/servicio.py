@@ -6,8 +6,8 @@ Reglas que se cumplen aquí (pruebas en tests/piloto/):
   nada; se espera un rato parecido a un envío real para que el tiempo no delate la lista.
 - Tope diario de correos (`piloto_tope_correos_dia`): al llegar, ningún código sale (error igual para todos) y
   los avisos esperan al día siguiente. Los avisos se frenan antes (reserva para códigos).
-- Los avisos (boleto emitido, resultado del sorteo, ganador y los del núcleo) van a una cola (`pil_envios`) y
-  los envía un trabajo: nunca tumban la compra ni el sorteo que los causó y no se repiten (clave única).
+- Los avisos a las personas son del módulo `avisos`; aquí solo se les dice quién puede recibir (`puede_recibir`), cuánto
+  cupo queda hoy (`cupo_avisos`) y se cuentan. Los correos sueltos del núcleo van a una cola (`pil_envios`).
 - El registro de envíos no guarda el código ni el correo en claro (huella con el secreto de la app).
 """
 
@@ -34,11 +34,12 @@ from app.modulos.acceso.modelos import MensajeSimulado, Sesion, Usuario
 from app.modulos.acceso.notificador_correo import (
     AVISO,
     CODIGO_INGRESO,
-    ClienteResend,
+    ClienteCorreo,
     Decision,
     ErrorEnvio,
     Mensaje,
     config_correo,
+    crear_cliente,
 )
 from app.modulos.acceso.servicio import normalizar_destino
 from app.modulos.auditoria import servicio as auditoria
@@ -289,7 +290,8 @@ def _manana_bogota() -> datetime:
 def puede_recibir(db: Session, correo: str) -> tuple[bool, str]:
     if es_equipo(db, correo):
         return True, ""
-    if not es_invitado(db, correo):
+    # Con `CLOVER_PILOTO_CERRADO=false` (solo se admite en producción) entra cualquiera; la autorización se exige igual.
+    if config_correo().piloto_cerrado and not es_invitado(db, correo):
         return False, "no_invitado"
     if consentimiento_vigente(db, correo) is None:
         return False, "sin_consentimiento"
@@ -316,6 +318,13 @@ class PoliticaPiloto:
 
     def encolar(self, db: Session, mensaje: Mensaje) -> None:
         encolar_aviso(db, mensaje)
+
+    def puede_recibir(self, db: Session, correo: str) -> tuple[bool, str]:
+        return puede_recibir(db, correo)
+
+    def cupo_avisos(self, db: Session) -> int:
+        """Cuántos avisos caben hoy sin tocar la reserva para códigos de ingreso."""
+        return max(tope_diario(db) - int(catalogo.parametro(db, PARAM_RESERVA, 5)) - enviados_hoy(db), 0)
 
     def registrar(
         self, db: Session, mensaje: Mensaje, estado: str, motivo: str = "", proveedor_id: str = "", intentos: int = 0
@@ -375,108 +384,16 @@ def encolar_aviso(db: Session, mensaje: Mensaje) -> bool:
     return bool(r.rowcount)
 
 
-# ---- avisos por eventos del núcleo -------------------------------------------------------------------------------
-
-
-def al_cambiar_pago(db: Session, datos: dict[str, Any]) -> None:
-    """`pago.estado_cambiado` → «boleto emitido» al comprador cuando su compra queda aprobada."""
-    if datos.get("tipo") != "compra_boletos" or datos.get("hacia") != "aprobado":
-        return
-    u = db.get(Usuario, uuid.UUID(str(datos["pagador_id"])))
-    if u is None or not u.correo:
-        return
-    encolar_aviso(
-        db,
-        Mensaje(
-            canal="correo",
-            destino=u.correo,
-            asunto="",
-            cuerpo="",
-            plantilla="boleto_emitido",
-            datos={"clave": f"boleto:{datos['referencia']}", "pago": datos["referencia"]},
-        ),
-    )
-
-
-def al_confirmar_sorteo(db: Session, datos: dict[str, Any]) -> None:
-    """`sorteo.confirmado` → resultado a cada titular y aviso aparte al ganador."""
-    from app.modulos.boletos.modelos import Boleto
-    from app.modulos.sorteos.modelos import Sorteo
-
-    sorteo = db.get(Sorteo, uuid.UUID(str(datos["sorteo_id"])))
-    if sorteo is None:
-        return
-    ganador_id = None
-    if sorteo.boleto_ganador_id:
-        b = db.get(Boleto, sorteo.boleto_ganador_id)
-        ganador_id = b.titular_id if b else None
-    titulares = db.scalars(
-        select(Boleto.titular_id).where(Boleto.rifa_id == sorteo.rifa_id, Boleto.estado != "anulado").distinct()
-    ).all()
-    base = {"rifa_id": str(sorteo.rifa_id), "numero_ganador": str(datos.get("numero_ganador") or "")}
-    for titular in titulares:
-        u = db.get(Usuario, titular)
-        if u is None or not u.correo:
-            continue
-        es_ganador = titular == ganador_id
-        encolar_aviso(
-            db,
-            Mensaje(
-                canal="correo",
-                destino=u.correo,
-                asunto="",
-                cuerpo="",
-                plantilla="aviso_ganador" if es_ganador else "resultado_sorteo",
-                datos={
-                    **base,
-                    "clave": f"{'ganador' if es_ganador else 'sorteo'}:{sorteo.id}:{titular}",
-                },
-            ),
-        )
-
-
 # ---- trabajo: enviar la cola --------------------------------------------------------------------------------------
 
 
-def _construir(db: Session, f: PilEnvio) -> Mensaje | None:
-    """Arma el correo con los datos de HOY (nada de cuerpos viejos guardados). None si ya no aplica."""
-    from app.modulos.boletos.modelos import Boleto
-    from app.modulos.pagos.modelos import Pago
-    from app.modulos.rifas.modelos import Rifa
-
-    s = obtener_settings()
-    m = Mensaje(canal="correo", destino=f.destino or "", asunto=f.asunto or "", cuerpo=f.cuerpo or "", tipo=AVISO)
-    m.plantilla = f.plantilla
-    if f.plantilla == "generico":
-        return textos.generico(m)
-    if f.plantilla == "boleto_emitido":
-        pago = db.scalar(select(Pago).where(Pago.referencia == f.datos.get("pago")))
-        if pago is None or pago.rifa_id is None:
-            return None
-        boletos = list(db.scalars(select(Boleto).where(Boleto.pago_id == pago.id).order_by(Boleto.numero)))
-        if not boletos:
-            return None
-        rifa = db.get(Rifa, pago.rifa_id)
-        params = catalogo.parametros(db)
-        numeros = [catalogo.formato_numero(params, rifa.cantidad_boletos or 0, b.numero) for b in boletos]
-        return textos.boleto_emitido(
-            m,
-            rifa.codigo,
-            rifa.nombre_premio or "premio",
-            numeros,
-            [b.codigo_verificacion for b in boletos],
-            s.url_verificador,
-        )
-    rifa = db.get(Rifa, uuid.UUID(str(f.datos.get("rifa_id"))))
-    if rifa is None:
+def _construir(f: PilEnvio) -> Mensaje | None:
+    """Los avisos con plantilla propia ahora son del módulo `avisos`: si quedó uno viejo en la cola, se descarta."""
+    if f.plantilla != "generico":
         return None
-    url = f"{s.url_publica.rstrip('/')}/r/{rifa.codigo}"
-    numero = str(f.datos.get("numero_ganador") or "")
-    if f.plantilla == "resultado_sorteo":
-        return textos.resultado_sorteo(m, rifa.codigo, rifa.nombre_premio or "premio", numero, url)
-    if f.plantilla == "aviso_ganador":
-        return textos.aviso_ganador(m, rifa.codigo, rifa.nombre_premio or "premio", numero, url)
-    return None
+    return textos.generico(
+        Mensaje(canal="correo", destino=f.destino or "", asunto=f.asunto or "", cuerpo=f.cuerpo or "", tipo=AVISO)
+    )
 
 
 def _cerrar_fila(f: PilEnvio, estado: str, motivo: str | None = None) -> None:
@@ -487,16 +404,14 @@ def _cerrar_fila(f: PilEnvio, estado: str, motivo: str | None = None) -> None:
     f.cuerpo = None
 
 
-def enviar_pendientes(db: Session, cliente: ClienteResend | None = None, lote: int = 20) -> int:
+def enviar_pendientes(db: Session, cliente: ClienteCorreo | None = None, lote: int = 20) -> int:
     """Trabajo periódico. Seguro con varias réplicas (FOR UPDATE SKIP LOCKED). Hace su commit. Devuelve enviados."""
     cfg = config_correo()
     real = cfg.usa_correo_real
     if real and cliente is None:
         if cfg.faltantes():
             return 0
-        cliente = ClienteResend(
-            cfg.resend_api_key.get_secret_value(), cfg.resend_url, timeout=cfg.correo_timeout_segundos, intentos=1
-        )
+        cliente = crear_cliente(cfg, intentos=1)
     ahora = reloj.ahora()
     filas = list(
         db.scalars(
@@ -524,7 +439,7 @@ def enviar_pendientes(db: Session, cliente: ClienteResend | None = None, lote: i
             f.proximo_intento_en = _manana_bogota()
             f.motivo = "tope_diario"
             continue
-        m = _construir(db, f)
+        m = _construir(f)
         if m is None:
             _cerrar_fila(f, EstadoEnvio.OMITIDO, "sin_datos")
             continue

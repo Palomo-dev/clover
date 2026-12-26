@@ -130,6 +130,7 @@ def test_expulsion_no_rige_sin_segunda_aprobacion(cliente: Any, db: Any) -> None
     pend = cliente.get("/admin/sanciones?pestana=pendientes", headers=h(e["t_santiago"])).json()
     assert pend["items"][0]["codigo"] == s["codigo"] and pend["items"][0]["estado"] == "aprobacion_1_de_2"
     det = cliente.get(f"/admin/sanciones/{s['codigo']}", headers=h(e["t_andrea"])).json()
+    assert det["doble_aprobacion"]["vence_en"]  # hasta cuándo se puede aprobar
     assert (
         det["doble_aprobacion"]["puedes_aprobar"] is False and "primera aprobación" in det["doble_aprobacion"]["razon"]
     )

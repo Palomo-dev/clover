@@ -70,7 +70,7 @@ def test_la_huella_no_lleva_datos_personales_en_claro(db: Session) -> None:
     assert e.comprador.nombres not in texto and e.comprador.apellidos not in texto
     assert (e.comprador.numero_documento or "x") not in texto
     assert h.contenido["titular"] == sellado.titular_en_clave(e.comprador.id)
-    assert h.origen == "sustituto" and h.version == "trn-1"
+    assert h.origen == "sustituto" and h.version == "trn-2" and h.contenido["codigo"].startswith("CLV-")
 
 
 def test_registrar_la_huella_es_idempotente(db: Session) -> None:
