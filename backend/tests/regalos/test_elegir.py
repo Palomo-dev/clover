@@ -94,7 +94,6 @@ def test_una_oportunidad_por_persona_y_quienes_quedan_por_fuera(cliente, db) -> 
         ({"elegir_en": None}, 422, "REGALO_FECHA"),
         ({"elegir_en": "2020-01-01T10:00:00-05:00"}, 422, "REGALO_FECHA"),
         ({"elegir_en": "2099-01-01T10:00:00-05:00"}, 422, "REGALO_FECHA"),  # después del cierre de ventas
-        ({"tipo": "dinero"}, 409, "REGALO_DINERO_APAGADO"),
     ],
 )
 def test_lo_que_no_se_puede(cliente, db, cambios, estado, codigo) -> None:  # type: ignore[no-untyped-def]
@@ -206,10 +205,19 @@ def test_solo_lo_ve_quien_compro_y_nadie_mas(cliente, db) -> None:  # type: igno
     assert a.bien(cliente.get(ruta, headers=f.cabeceras(extrano)))["regalos"] == []
 
 
-def test_encender_el_dinero(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_el_dinero_se_apaga_desde_el_panel(cliente, db) -> None:  # type: ignore[no-untyped-def]
     esc = a.escenario(db)
-    db.get(Parametro, "regalos_dinero_activo").valor = True
+    db.get(Parametro, "regalos_dinero_activo").valor = False
     db.commit()
+    a.error(a.programar(cliente, esc, tipo="dinero"), 409, "REGALO_DINERO_APAGADO")
+    tipos = {t["tipo"]: t for t in a.bien(cliente.get(esc.url, headers=esc.rifador.h))["tipos"]}
+    assert tipos["dinero"]["disponible"] is False and tipos["dinero"]["nota"]
+
+
+def test_regalar_dinero(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    esc = a.escenario(db)
+    tipos = {t["tipo"]: t for t in a.bien(cliente.get(esc.url, headers=esc.rifador.h))["tipos"]}
+    assert tipos["dinero"] == {"tipo": "dinero", "disponible": True, "nota": None}
     r = a.elegido(cliente, db, esc, tipo="dinero", descripcion=None)
     url = f"/regalos/{r['codigo']}/datos"
     persona = esc.persona(a.quien(db, r["ganadores"][0]["id"]).usuario_id)
@@ -221,6 +229,19 @@ def test_encender_el_dinero(cliente, db) -> None:  # type: ignore[no-untyped-def
     p = a.bien(cliente.get(f"/admin/regalos/{r['codigo']}", headers=esc.eq.andrea.h))
     assert p["ganadores"][0]["datos"] == "Nequi terminado en 00"  # el panel nunca ve la cuenta completa
     assert "3000000000" not in json.dumps(p)
+    # A una cuenta de banco le falta el documento: el banco lo pide para la transferencia.
+    cuenta = {**nequi, "medio": "cuenta", "banco": "Banco Uno", "tipo_cuenta": "ahorros", "numero": "000-123456-00"}
+    e = a.error(cliente.put(url, headers=persona.h, json=cuenta), 422, "REGALO_DATOS")
+    assert e["detalles"]["campo"] == "documento"
+    a.bien(cliente.put(url, headers=persona.h, json={**cuenta, "documento": "1.000.000.001"}))
+    ganador = r["ganadores"][0]["id"]
+    d = a.bien(cliente.get(f"/rifador/regalos/{r['codigo']}/ganadores/{ganador}/datos", headers=esc.rifador.h))["datos"]
+    assert d["titular"] == "Persona Pruebas" and d["documento"] == "1000000001" and d["numero"] == "00012345600"
+    # Y sigue como cualquier regalo: comprobante, «me llegó» y cumplido.
+    base = f"/rifador/regalos/{r['codigo']}/ganadores/{ganador}"
+    a.bien(cliente.post(f"{base}/prueba", headers=esc.rifador.h, json={"archivo_ref": "comprobante.jpg"}), 201)
+    fin = a.bien(cliente.post(f"/regalos/{r['codigo']}/confirmacion", headers=persona.h, json={}))
+    assert fin["te_salio"]["estado"] == "cumplido"
 
 
 def test_la_cuenta_no_repite_puestos_ni_favorece_a_nadie() -> None:

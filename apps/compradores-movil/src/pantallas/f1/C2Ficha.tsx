@@ -208,7 +208,7 @@ function Ficha() {
   const fuera = local && rifa.lugar !== undefined && ciudad !== null && ciudad.origen !== "elegida" && seCompraDesde(rifa.lugar, ciudad.municipio) === false;
   const losas = abiertas ? (
     <View style={{ flexDirection: "row", gap: 10 }}>
-      <Losa tono="negro" rotulo="Boleto" valor={pesos(rifa.precioBoleto)} detalle={`${miles(rifa.cantidadBoletos)} boletos`} />
+      <Losa tono="negro" rotulo="Boleto" valor={pesos(rifa.precioBoleto, rifa.moneda)} detalle={`${miles(rifa.cantidadBoletos)} boletos`} />
       <Losa
         tono="menta"
         rotulo="Sortea el"
@@ -340,7 +340,7 @@ function Ficha() {
               {minimo > 1 ? (
                 <>
                   <Desplegable titulo="Cuántos boletos puedo comprar" abiertoInicial>
-                    {pegarPesos(`Desde ${minimo} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto)}, compres los que compres.`)}
+                    {pegarPesos(`Desde ${minimo} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto, rifa.moneda)}, compres los que compres.`)}
                   </Desplegable>
                   <Desplegable titulo="Qué opciones tengo de ganar" abiertoInicial>
                     {`Con ${minimo} boletos juegas con ${minimo} números de ${miles(rifa.cantidadBoletos)}. Todos los números tienen la misma opción.`}
@@ -419,7 +419,7 @@ function Ficha() {
       ) : fuera && rifa.lugar && ciudad ? (
         <DockFuera lugar={rifa.lugar} ciudad={ciudad} />
       ) : abiertas ? (
-        <Dock total={minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto)}` : `${miles(libres)} disponibles`} detalle={minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto)}` : `${pct} % vendido`}>
+        <Dock total={minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto, rifa.moneda)}` : `${miles(libres)} disponibles`} detalle={minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${pct} % vendido`}>
           <Boton variante="compra" iconoFinal={minimo > 1 ? undefined : "adelante"} onPress={() => router.push(`/numeros/${rifa.id}`)}>
             {combo && rifa.cantidadBoletos > 1000 ? "Elegir número" : "Elegir números"}
           </Boton>
@@ -491,11 +491,11 @@ function TarjetaValor({ rifa, libres, pct, rotulo, abiertas }: { rifa: Rifa; lib
   return (
     <Tarjeta style={{ gap: espacio[3] }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: espacio[3] }}>
-        <View accessible accessibilityLabel={`${t(rotulo)} ${t(pesos(rifa.valorPremio))}`} style={{ flexShrink: 1 }}>
+        <View accessible accessibilityLabel={`${t(rotulo)} ${t(pesos(rifa.valorPremio, rifa.moneda))}`} style={{ flexShrink: 1 }}>
           <Texto nivel="rotulo" tono="2">
             {rotulo}
           </Texto>
-          <Texto nivel="h3">{pesos(rifa.valorPremio)}</Texto>
+          <Texto nivel="h3">{pesos(rifa.valorPremio, rifa.moneda)}</Texto>
         </View>
         <Texto importantForAccessibility="no" style={{ ...mono, fontSize: 24, lineHeight: 28, letterSpacing: -0.7 }}>{`${pct} %`}</Texto>
       </View>

@@ -310,6 +310,7 @@ export default function PaginaPago() {
     }
   };
 
+  const moneda = compra.estado === 'listo' ? compra.rifa.moneda : undefined;
   const total = compra.estado === 'listo' ? compra.rifa.precioBoleto * compra.numeros.length : 0;
   const bloqueado = !medio || !reserva || Boolean(pausa);
   const abrirPago = async () => {
@@ -336,7 +337,7 @@ export default function PaginaPago() {
       aria-busy={pidiendo}
       onClick={() => void abrirPago()}
     >
-      {pidiendo ? 'Mirando dónde estás…' : medio ? `Pagar ${pesos(total)}` : 'Elige cómo pagar'}
+      {pidiendo ? 'Mirando dónde estás…' : medio ? `Pagar ${pesos(total, moneda)}` : 'Elige cómo pagar'}
     </button>
   );
 
@@ -354,7 +355,7 @@ export default function PaginaPago() {
           <div role="status">
             <h1>{enApp ? `Aprueba el pago en ${enApp}` : 'Estamos confirmando tu pago'}</h1>
             <p>
-              {enApp ? `Abre la app y acepta ${total ? pesos(total) : 'el pago'}. Apenas confirme, te mostramos tu boleto.` : 'Puede tardar unos minutos. Apenas confirme, te mostramos tu boleto.'}
+              {enApp ? `Abre la app y acepta ${total ? pesos(total, moneda) : 'el pago'}. Apenas confirme, te mostramos tu boleto.` : 'Puede tardar unos minutos. Apenas confirme, te mostramos tu boleto.'}
             </p>
             <p>
               No cierres esta ventana. Tus números siguen guardados
@@ -476,10 +477,10 @@ export default function PaginaPago() {
                   <div className="cw-pago__total cl-bloque--negro">
                     <CabezaResumen rifa={compra.rifa} apoyo={`${fechaHora(compra.rifa.fechaSorteo)} · ${nombreLoteria(compra.rifa.loteria)}`} />
                     <p>{rotulo}</p>
-                    <strong>{pesos(total)}</strong>
+                    <strong>{pesos(total, moneda)}</strong>
                     <div>
                       <NumerosCompra numeros={compra.numeros} sobreNegro />
-                      <span>{pesos(compra.rifa.precioBoleto)} cada uno</span>
+                      <span>{pesos(compra.rifa.precioBoleto, compra.rifa.moneda)} cada uno</span>
                     </div>
                   </div>
                   )}
@@ -510,7 +511,7 @@ export default function PaginaPago() {
 
       {compra.estado === 'listo' && (
         <div className="cw-solo-celular">
-          <BarraAccion etiqueta="Tu pago" valor={pesos(total)} apoyo={rotulo} accion={botonPagar('')} />
+          <BarraAccion etiqueta="Tu pago" valor={pesos(total, moneda)} apoyo={rotulo} accion={botonPagar('')} />
         </div>
       )}
       {compra.estado === 'listo' && medio && (
@@ -518,6 +519,7 @@ export default function PaginaPago() {
           abierto={pasarela}
           medio={medio}
           total={total}
+          {...(moneda ? { moneda } : {})}
           concepto={`${n === 1 ? 'Boleto' : 'Boletos'} ${compra.numeros.join(', ')} · ${compra.rifa.nombre}`}
           alResultado={(r) => void resultado(r)}
           alCancelar={() => setPasarela(false)}

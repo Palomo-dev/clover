@@ -1307,7 +1307,10 @@ export interface DatosComprador {
   autoriza_datos: boolean;
 }
 
-/** Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta. */
+/**
+ * Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta.
+ * Con cuenta de banco también va el documento del titular: el banco lo pide para la transferencia.
+ */
 export interface DatosDeEntrega {
   /** «Le doy estos datos al rifador solo para recibir el regalo» */
   autoriza: boolean;
@@ -1321,6 +1324,8 @@ export interface DatosDeEntrega {
   banco?: string | null;
   tipo_cuenta?: ('ahorros' | 'corriente') | null;
   titular?: string | null;
+  /** Del titular; solo con cuenta de banco. */
+  documento?: string | null;
 }
 
 /** Lo que la persona confirma. Todo lo que no venga se conserva como estaba. */
@@ -3552,7 +3557,7 @@ export interface RecordatorioBanco {
 }
 
 export interface RegaloNuevo {
-  /** «dinero» está apagado: 409 REGALO_DINERO_APAGADO. */
+  /** Si «dinero» se apaga en el panel: 409 REGALO_DINERO_APAGADO. */
   tipo: 'bono' | 'producto' | 'dinero';
   nombre?: string | null;
   /** La tienda del bono, o el producto. */
@@ -6698,6 +6703,8 @@ export interface Operaciones {
       departamento?: string | null;
       /** Incluye también las que no se venden donde está la persona (puede_comprar_aqui=false) */
       todas?: boolean;
+      /** Las rifas de otro país (ISO), cada una en su moneda. Se ven, pero no se compran desde aquí. */
+      pais?: string | null;
       /** Página, desde 1. */
       pagina?: number;
       /** Elementos por página (máximo 100) */

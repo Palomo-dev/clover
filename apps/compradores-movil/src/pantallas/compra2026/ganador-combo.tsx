@@ -79,7 +79,7 @@ function Premios({ rifa, reclamo, resultado }: { rifa: Rifa; reclamo: Reclamo | 
                     {p.nombre}
                   </Texto>
                   <Texto nivel="pie" tono="2" style={{ ...mono }}>
-                    {pesos(p.valor)}
+                    {pesos(p.valor, p.moneda)}
                   </Texto>
                   {hasta ? (
                     <Etiqueta tono="pendiente" icono="reloj" style={{ alignSelf: "flex-start", marginTop: 2 }}>

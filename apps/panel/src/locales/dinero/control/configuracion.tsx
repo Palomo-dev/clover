@@ -24,6 +24,7 @@ export const DIA: Record<DiaSemana, string> = {
 export function textoAjuste(a: Pick<Ajuste, "unidad">, v: number): string {
   if (a.unidad === "porcentaje") return porcentaje(v);
   if (a.unidad === "pesos") return pesos(v);
+  if (a.unidad === "si_no") return v ? "Encendido" : "Apagado";
   if (a.unidad === "boletos") return `${numero(v)} boletos`;
   if (a.unidad === "dias") return `${numero(v)} días`;
   return numero(v);

@@ -48,6 +48,7 @@ export function Pasarela({
   rifa,
   numero,
   total,
+  moneda,
   procesando,
   sinConexion,
   rechazo,
@@ -56,6 +57,8 @@ export function Pasarela({
   rifa: Rifa;
   numero: string;
   total: number;
+  /** Solo si no son pesos colombianos. */
+  moneda?: string;
   procesando: boolean;
   sinConexion: boolean;
   /** Aviso de pago rechazado (va sobre el bloque). */
@@ -134,7 +137,7 @@ export function Pasarela({
             <span className="cl-cuerpo">
               Boleto <b>{numero}</b> · {rifa.nombre}
             </span>
-            <span className="cl-dato">Total {pesos(total)}</span>
+            <span className="cl-dato">Total {pesos(total, moneda)}</span>
           </div>
           <div className="cw-pas__medio">
             <span className="cl-pie cl-texto-2">Medio de pago</span>

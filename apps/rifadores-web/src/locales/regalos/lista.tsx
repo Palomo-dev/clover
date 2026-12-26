@@ -118,7 +118,7 @@ export function ListaRegalos() {
             <section className="rw-g-vacio">
               <div>
                 <h2>Regala algo a quienes te compran</h2>
-                <p>Un bono, un producto o un detalle. Tú decides cuánto y cuándo; el sistema elige al azar.</p>
+                <p>Dinero, un bono o un producto. Tú decides cuánto y cuándo; el sistema elige al azar.</p>
                 {de.puedeCrear ? (
                   <Boton variante="compra" href={`${rutaRegalos(rifa.id)}/nuevo`} comoEnlace={Link}>
                     Crear un regalo

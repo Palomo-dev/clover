@@ -82,7 +82,7 @@ describe("R1 · Bienvenida", () => {
     await pintar(<Bienvenida />);
     expect(await screen.findByText("$ 80.000.000")).toBeTruthy();
     expect(screen.getByText("$ 24.000.000")).toBeTruthy();
-    expect(calcularEjemplo()).toEqual({ total: 80_000_000, premioMinimo: 24_000_000 });
+    expect(calcularEjemplo(REGLAS)).toEqual({ total: 80_000_000, premioMinimo: 24_000_000 });
   });
 
   it("en modo lectura no muestra «Ten a mano» ni el dock", async () => {

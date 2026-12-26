@@ -431,13 +431,14 @@ export default function C30Asistente() {
             {c && (c.fase === "reservada" || c.fase === "pagando" || c.fase === "rechazada") ? <TemporizadorReserva numeros={numeros} segundos={segundos} /> : null}
             {c && ficha && c.reserva ? (
               c.fase === "aprobada" && c.aprobadoEn ? (
-                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn)} />
+                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn, c.reserva.moneda)} />
               ) : c.fase === "vencida" ? (
                 <FranjaPasarela texto={`Tu reserva venció y ${varios ? "los números quedaron libres" : `el ${numeros[0]} quedó libre`}. No se cobró nada.`} />
               ) : (
                 <>
                   <PasarelaChat
                     total={c.reserva.total}
+                    moneda={c.reserva.moneda}
                     medio={c.medio}
                     pagando={c.fase === "pagando"}
                     rechazado={c.fase === "rechazada"}

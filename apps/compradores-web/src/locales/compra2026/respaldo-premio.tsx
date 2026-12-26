@@ -160,7 +160,7 @@ function Caso({
         <Filas
           className="cw-solo-escritorio"
           datos={[
-            ['Valor', pesos(r.valorPremio ?? premio?.valor ?? rifa.valorPremio)],
+            ['Valor', pesos(r.valorPremio ?? premio?.valor ?? rifa.valorPremio, rifa.moneda)],
             ['Rifador', rifador.nombre],
             ['Se sorteó', fecha(rifa.fechaSorteo)],
           ]}
@@ -286,8 +286,8 @@ function Caso({
           <Datos
             columnas={2}
             datos={[
-              ['Valor', pesos(p.valor)],
-              [`${lo === 'la' ? 'La tuya' : 'El tuyo'} valía`, pesos(valia)],
+              ['Valor', pesos(p.valor, rifa.moneda)],
+              [`${lo === 'la' ? 'La tuya' : 'El tuyo'} valía`, pesos(valia, rifa.moneda)],
               caso.cita && ['Llega el', fecha(caso.cita.fecha)],
               ciudad && ['Dónde', ciudad],
             ]}

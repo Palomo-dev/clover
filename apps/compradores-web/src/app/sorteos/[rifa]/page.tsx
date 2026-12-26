@@ -150,8 +150,8 @@ function Contenido({ pagina, alAviso, alCompartir }: { pagina: PaginaPublicaSort
                 datos={[
                   ['Boletos', miles(r.cantidadBoletos)],
                   vendidos !== undefined && ['Vendidos', miles(vendidos)],
-                  ['Valor del boleto', pesos(r.precioBoleto)],
-                  ['Premio', pesos(r.valorPremio)],
+                  ['Valor del boleto', pesos(r.precioBoleto, r.moneda)],
+                  ['Premio', pesos(r.valorPremio, r.moneda)],
                   ['Cierre de ventas', fechaHora(r.cierreVentas)],
                   ['Autorización', nivel === 'cinco' && r.autorizacion ? r.autorizacion : 'Todavía no tiene'],
                 ]}

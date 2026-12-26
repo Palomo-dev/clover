@@ -156,7 +156,7 @@ function Caso({ boletoId, premioId }: { boletoId: string; premioId?: string }) {
           Lo que aceptaste
         </Texto>
         <Texto nivel="cuerpoFuerte">{aceptado.descripcion}</Texto>
-        <Texto nivel="pie" tono="2">{pesos(aceptado.valor)}</Texto>
+        <Texto nivel="pie" tono="2">{pesos(aceptado.valor, rifa.moneda)}</Texto>
       </View>
     </Tarjeta>
   ) : null;
@@ -247,8 +247,8 @@ function Caso({ boletoId, premioId }: { boletoId: string; premioId?: string }) {
           </View>
           <Datos
             pares={[
-              { rotulo: "Valor", valor: pesos(p.valor) },
-              { rotulo: femenino ? "La tuya valía" : "El tuyo valía", valor: pesos(r.valorPremio ?? premio?.valor ?? rifa.valorPremio) },
+              { rotulo: "Valor", valor: pesos(p.valor, rifa.moneda) },
+              { rotulo: femenino ? "La tuya valía" : "El tuyo valía", valor: pesos(r.valorPremio ?? premio?.valor ?? rifa.valorPremio, rifa.moneda) },
               ...(caso.cita ? [{ rotulo: "Llega el", valor: fecha(caso.cita.fecha) }] : []),
               ...(ciudad ? [{ rotulo: "Dónde", valor: ciudad }] : []),
             ]}

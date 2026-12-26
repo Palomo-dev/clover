@@ -86,6 +86,8 @@ export type NivelRifa = 'verificada' | 'cinco';
 /** Un premio de una rifa con varios (combo). La rifa de un solo premio no los trae: es el de `Rifa`. */
 export interface PremioRifa {
   id: Id;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
   /** 1, 2, 3… en el orden en que se muestran. */
   orden: number;
   nombre: string;
@@ -208,6 +210,8 @@ export interface Rifa {
   descripcion: string;
   valorPremio: Pesos;
   precioBoleto: Pesos;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
   cantidadBoletos: CantidadBoletos;
   /** Cifras con que se escribe cada número: máx(4, cifras de cantidad − 1). 1.000 → 4, 100.000 → 5. */
   cifras: number;
@@ -377,6 +381,8 @@ export interface Reserva {
   creadaEn: FechaISO;
   vence: FechaISO;
   total: Pesos;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
 }
 
 export type MedioPago = 'pse' | 'tarjeta' | 'nequi' | 'daviplata';
@@ -411,6 +417,8 @@ export interface Boleto {
   titular: string; // «Laura R.»
   compradoEn: FechaISO;
   valor: Pesos;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
   codigo: string; // «CLV-0427-7KQ2»
   estado: EstadoBoleto;
   /** El código sin el prefijo de ensayo («CLV-0427-7KQ2» cuando `codigo` es «ENSAYO-CLV-0427-7KQ2»). */

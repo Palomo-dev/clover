@@ -52,7 +52,7 @@ export default function Bienvenida() {
           <Nota style={{ marginTop: 22 }}>{NOTA_AUTORIZACION}</Nota>
         </View>
         <View {...marcar("ejemplo")}>
-          <EjemploMoto />
+          <EjemploMoto reglas={reglas.datos} />
         </View>
         {lectura ? null : (
           <View style={{ marginTop: espacio[2] }}>

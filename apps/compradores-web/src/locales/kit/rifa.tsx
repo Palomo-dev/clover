@@ -96,7 +96,7 @@ export function TarjetaDeRifa({
       formato={celular ? 'vertical' : 'catalogo'}
       destacada={destacada}
       titulo={rifa.nombre}
-      precio={pesos(rifa.precioBoleto)}
+      precio={pesos(rifa.precioBoleto, rifa.moneda)}
       fechaSorteo={fecha(rifa.fechaSorteo)}
       faltan={textoFaltan(rifa)}
       loteria={nombreLoteria(rifa.loteria)}

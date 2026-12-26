@@ -75,8 +75,8 @@ function SinRed({ texto = SIN_CONEXION, onReintentar }: { texto?: string; onRein
   );
 }
 
-const detalleTotal = (n: number, rifa: Rifa) => (n === 1 ? "1 boleto" : `${n} boletos de ${pesos(rifa.precioBoleto)}`);
-const nombreReservar = (n: number, rifa: Rifa) => `Reservar ${contar(n, "número")} por ${pesos(rifa.precioBoleto * n)} de ${rifa.nombre}`;
+const detalleTotal = (n: number, rifa: Rifa) => (n === 1 ? "1 boleto" : `${n} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}`);
+const nombreReservar = (n: number, rifa: Rifa) => `Reservar ${contar(n, "número")} por ${pesos(rifa.precioBoleto * n, rifa.moneda)} de ${rifa.nombre}`;
 
 /* ---------- Al azar, con mínimo ---------- */
 
@@ -173,7 +173,7 @@ export function AlAzarConMinimo({ rifa, minimo, libres, cantidadInicial, onModo 
         </View>
         <LineaResponsable />
       </Desplazable>
-      <Dock total={pesos(rifa.precioBoleto * cuantos)} detalle={detalleTotal(cuantos, rifa)}>
+      <Dock total={pesos(rifa.precioBoleto * cuantos, rifa.moneda)} detalle={detalleTotal(cuantos, rifa)}>
         <Boton variante="compra" iconoFinal="adelante" deshabilitado={!listo} cargando={reserva.reservando} onPress={() => void reserva.reservar(visibles)} etiqueta={nombreReservar(cuantos, rifa)}>
           {`Reservar ${cuantos}`}
         </Boton>
@@ -484,8 +484,8 @@ export function NumeroDeCombo({ rifa, libres, inicial, onVerTodos }: { rifa: Rif
         </View>
         <LineaResponsable />
       </Desplazable>
-      <Dock total={pesos(rifa.precioBoleto)} detalle="1 número">
-        <Boton deshabilitado={!elegido} cargando={reserva.reservando} onPress={() => elegido && void reserva.reservar([elegido])} etiqueta={elegido ? `Continuar con el ${elegido} por ${pesos(rifa.precioBoleto)}` : "Continuar. Elige un número"}>
+      <Dock total={pesos(rifa.precioBoleto, rifa.moneda)} detalle="1 número">
+        <Boton deshabilitado={!elegido} cargando={reserva.reservando} onPress={() => elegido && void reserva.reservar([elegido])} etiqueta={elegido ? `Continuar con el ${elegido} por ${pesos(rifa.precioBoleto, rifa.moneda)}` : "Continuar. Elige un número"}>
           Continuar
         </Boton>
       </Dock>

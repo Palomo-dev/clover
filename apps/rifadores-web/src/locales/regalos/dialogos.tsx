@@ -91,7 +91,7 @@ export function DialogoDatos({ r, g, alCerrar, alSeguir }: { r: DetalleRegalo; g
                 icono={copiado ? 'check' : 'copiar'}
                 onClick={async () => setCopiado(await copiarTexto(datos.copiar ?? ''))}
               >
-                {copiado ? 'Copiado' : producto ? 'Copiar la dirección' : r.tipo === 'bono' ? 'Copiar el correo' : 'Copiar el número'}
+                {copiado ? 'Copiado' : producto ? 'Copiar la dirección' : r.tipo === 'bono' ? 'Copiar el correo' : datos.filas.some((f) => f.etiqueta === 'Llave') ? 'Copiar la llave' : 'Copiar el número'}
               </Boton>
             ) : null}
             <Boton variante="compra" onClick={alSeguir}>

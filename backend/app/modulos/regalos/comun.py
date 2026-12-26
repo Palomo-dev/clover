@@ -16,10 +16,7 @@ NOTA = (
     "Un regalo no es el premio de la rifa ni lo reemplaza. Lo paga el rifador, directo a quien gana. Clover no recibe "
     "ni guarda esa plata."
 )
-SIN_DINERO = (
-    "Regalar dinero todavía no está disponible. Estamos confirmando con nuestro abogado cómo hacerlo bien. Puedes "
-    "regalar un bono o un producto."
-)
+SIN_DINERO = "Regalar dinero no está disponible por ahora. Puedes regalar un bono o un producto."
 
 _DIAGRAMA = "Diagrama del servidor y pantallas aprobados el 24/12/2026 («Regalos»)"
 
@@ -38,10 +35,10 @@ def _p(clave: str, valor: Any, unidad: str, descripcion: str, referencia: str = 
 PARAMETROS: list[dict[str, Any]] = [
     _p(
         "regalos_dinero_activo",
-        False,
+        True,
         "sí/no",
-        "Si se puede regalar dinero. Apagado hasta que el abogado lo confirme por escrito.",
-        "Por confirmar con el abogado; encenderlo lo aprueban dos personas",
+        "Si se puede regalar dinero. Lo pasa el rifador, directo a quien gana: Clover no lo recibe ni lo guarda.",
+        "Decisión del usuario, 26/12/2026; apagarlo o encenderlo lo aprueban dos personas",
     ),
     _p("regalo_valor_minimo", 10_000, "pesos", "Lo mínimo que recibe cada persona."),
     _p("regalo_ganadores_maximo", 20, "personas", "Personas que pueden recibir un regalo en cada ronda."),

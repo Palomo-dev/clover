@@ -18,7 +18,7 @@ const ESTADO: Record<DatosBoleto['estado'], EstadoPieza> = {
 const SELLO: Record<EstadoSello, string> = { sellado: 'Sellado', sellando: 'En camino', demorado: 'Demorado' };
 
 type RifaBoleto = Pick<Rifa, 'nombre' | 'fechaSorteo' | 'loteria' | 'garantias' | 'nivel'>;
-type BoletoDatos = Pick<DatosBoleto, 'numero' | 'titular' | 'valor' | 'codigo' | 'codigoCorto' | 'estado'>;
+type BoletoDatos = Pick<DatosBoleto, 'numero' | 'titular' | 'valor' | 'moneda' | 'codigo' | 'codigoCorto' | 'estado'>;
 
 export function BoletoTalon({
   boleto,
@@ -48,7 +48,7 @@ export function BoletoTalon({
     rifa: rifa.nombre,
     rifador: rifador.nombre,
     sorteo: fecha(rifa.fechaSorteo),
-    valor: pesos(boleto.valor),
+    valor: pesos(boleto.valor, boleto.moneda),
     titular: boleto.titular,
     loteria: rifa.loteria,
     nivel: nivelDe(rifa),

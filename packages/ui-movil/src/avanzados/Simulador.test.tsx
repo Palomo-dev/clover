@@ -68,7 +68,7 @@ describe("Simulador", () => {
   });
 
   it("avisa si el premio no llega al mínimo legal", async () => {
-    await render(<Simulador precio={80_000} boletos={1_000} costos={[]} premio={20_000_000} />);
+    await render(<Simulador precio={80_000} boletos={1_000} costos={[]} premio={20_000_000} minimoPremio={0.4} />);
     expect(screen.getByTestId("simulador-aviso-premio")).toBeTruthy();
     expect(screen.getByLabelText("Premio / total emitido: 25 %")).toBeTruthy();
   });

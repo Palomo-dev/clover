@@ -318,7 +318,7 @@ export function codificarObjeto(o: ObjetoCambio): string {
   return `tamano:${o.boletos}`;
 }
 
-const CLAVES_AJUSTE = ["derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela", "rifas_mes", "dias_sorteo", "plazo_entrega", "umbral_desembolso", "rifas_mes_verificada", "dias_sorteo_verificada", "compra_minima_pesos", "compra_minima_boletos", "pago_solo_tope", "combo_tope"];
+const CLAVES_AJUSTE = ["regalo_dinero", "derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela", "rifas_mes", "dias_sorteo", "plazo_entrega", "umbral_desembolso", "rifas_mes_verificada", "dias_sorteo_verificada", "compra_minima_pesos", "compra_minima_boletos", "pago_solo_tope", "combo_tope"];
 
 export function leerObjeto(texto: string | undefined): ObjetoCambio | undefined {
   const [tipo, a, b] = (texto ?? "").split(":");

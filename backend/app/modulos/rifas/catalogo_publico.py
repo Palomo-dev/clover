@@ -149,6 +149,7 @@ def listar(
     todas: bool = False,
     combos: bool | None = None,
     sin_compra_minima: bool = False,
+    pais: str | None = None,
 ) -> dict[str, Any]:
     """C1. `orden=recomendadas` (supuesto de esta ronda, sin modelo de recomendación): primero las rifas de
     las categorías o grupos en los intereses del usuario con sesión, luego el sorteo más cercano; sin sesión o
@@ -157,11 +158,14 @@ def listar(
     comprar ahí; con `todas`, también las demás, marcadas con `puede_comprar_aqui`. Un combo sale en la categoría de
     cualquiera de sus premios; `combos` deja solo los combos, o solo las rifas de un premio.
     `orden=cercania`: primero las que se venden en su municipio, luego en su departamento y luego en todo el país; si no
-    se sabe dónde está, es igual a `sorteo_cercano`. `sin_compra_minima`: solo las que se compran desde 1 boleto."""
+    se sabe dónde está, es igual a `sorteo_cercano`. `sin_compra_minima`: solo las que se compran desde 1 boleto.
+    `pais`: las rifas de otro país, cada una en su moneda; se ven, pero no se compran desde aquí."""
     pag = pag or Paginacion(1, 20)
+    pais = (pais or lugares.PAIS).upper()
+    todas = todas or pais != lugares.PAIS
     consulta = (
         select(Rifa).join(PerfilRifador, PerfilRifador.usuario_id == Rifa.rifador_id).where(Rifa.estado == E.EN_VENTA)
-    )
+    ).where(Rifa.pais == pais)
     if categoria:
         consulta = consulta.where(premios.en_categorias([nombre_en_espanol(categoria.strip())]))
     valores = [v.strip() for v in (categorias or []) if v.strip()]
@@ -435,8 +439,8 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
             {
                 "titulo": "Compra mínima",
                 "texto": f"Se compran {rifa.compra_minima} boletos o más: desde "
-                f"{formato_pesos(rifa.compra_minima * (rifa.precio_boleto or 0))}. Si quedan menos, puedes comprar "
-                "los que queden.",
+                f"{formato_pesos(rifa.compra_minima * (rifa.precio_boleto or 0), rifa.moneda)}. Si quedan menos, "
+                "puedes comprar los que queden.",
             }
         )
     if donde["tipo"] != "pais":
@@ -566,13 +570,13 @@ def _premios_verificados(db: Session, rifa: Rifa, evs: list[EvidenciaRifa], vale
         return {
             "titulo": f"Los {n} premios verificados",
             "descripcion": f"Uno por uno, con sus papeles. Todos están a nombre del rifador. {vale}".strip(),
-            "dato": f"{n} premios · {formato_pesos(rifa.valor_premio or 0)}",
+            "dato": f"{n} premios · {formato_pesos(rifa.valor_premio or 0, rifa.moneda)}",
             "comprobante": [*comprobante, *_filas_revision(db, rifa)],
         }
     return {
         "descripcion": "Revisamos el certificado de tradición, el avalúo y los paz y salvos. El inmueble está a nombre "
         f"del rifador. {vale}".strip(),
-        "dato": formato_pesos(rifa.valor_premio) if rifa.valor_premio else None,
+        "dato": formato_pesos(rifa.valor_premio, rifa.moneda) if rifa.valor_premio else None,
         "comprobante": [*comprobante, *_filas_revision(db, rifa)],
     }
 
@@ -678,7 +682,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
             x
             for x in (
                 f"Factura N.º {numero_factura}" if numero_factura else None,
-                formato_pesos(rifa.valor_premio) if rifa.valor_premio else None,
+                formato_pesos(rifa.valor_premio, rifa.moneda) if rifa.valor_premio else None,
             )
             if x
         )
@@ -687,7 +691,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
             [
                 dato("Factura", f"N.º {numero_factura}" if numero_factura else None),
                 dato("A nombre de", datos_factura.get("a_nombre_de") or titular),
-                dato("Valor", formato_pesos(rifa.valor_premio) if rifa.valor_premio else None),
+                dato("Valor", formato_pesos(rifa.valor_premio, rifa.moneda) if rifa.valor_premio else None),
                 dato("Serial", identificador),
                 *_filas_revision(db, rifa),
             ]
@@ -753,7 +757,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
             for x in (
                 f"Póliza N.º {rifa.poliza_numero}" if rifa.poliza_numero else None,
                 rifa.poliza_aseguradora,
-                formato_pesos(rifa.poliza_valor_asegurado) if rifa.poliza_valor_asegurado else None,
+                formato_pesos(rifa.poliza_valor_asegurado, rifa.moneda) if rifa.poliza_valor_asegurado else None,
             )
             if x
         )
@@ -764,7 +768,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
                 dato("Aseguradora", rifa.poliza_aseguradora),
                 dato(
                     "Valor asegurado",
-                    formato_pesos(rifa.poliza_valor_asegurado) if rifa.poliza_valor_asegurado else None,
+                    formato_pesos(rifa.poliza_valor_asegurado, rifa.moneda) if rifa.poliza_valor_asegurado else None,
                 ),
                 dato(
                     "Vigencia",
@@ -796,7 +800,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
             x
             for x in (
                 f"Comprobante N.º {rifa.comprobante_derechos}" if rifa.comprobante_derechos else None,
-                formato_pesos(rifa.derechos_pagados) if rifa.derechos_pagados is not None else None,
+                formato_pesos(rifa.derechos_pagados, rifa.moneda) if rifa.derechos_pagados is not None else None,
             )
             if x
         )
@@ -804,8 +808,11 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
         "comprobante": limpiar(
             [
                 dato("Comprobante", f"N.º {rifa.comprobante_derechos}" if rifa.comprobante_derechos else None),
-                dato("Valor", formato_pesos(rifa.derechos_pagados) if rifa.derechos_pagados is not None else None),
-                dato("Base", f"{pct_derechos} de {formato_pesos(total)}" if total else None),
+                dato(
+                    "Valor",
+                    formato_pesos(rifa.derechos_pagados, rifa.moneda) if rifa.derechos_pagados is not None else None,
+                ),
+                dato("Base", f"{pct_derechos} de {formato_pesos(total, rifa.moneda)}" if total else None),
                 dato("Pagado el", srv.fecha_txt(pago.resuelto_en) if pago and pago.resuelto_en else None),
             ]
         ),

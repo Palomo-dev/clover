@@ -29,7 +29,7 @@ export function tituloMio(que: string): string {
 /** En medio de una frase: «tu bono de $ 100.000». */
 export const enFrase = (que: string): string => que.replace(/^1 /, "");
 /** El signo y la cifra nunca quedan en líneas distintas. */
-export const pegarPesos = (t: string): string => t.replace(/\$ (?=\d)/g, "$\u00a0");
+export const pegarPesos = (t: string): string => t.replace(/(\$|\b[A-Z]{3}) (?=\d)/g, "$1\u00a0");
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 /** «viernes», en hora de Colombia. */
@@ -91,6 +91,7 @@ export function resumenDatos(r: Regalo, d: DatosRegalo): { rotulo: string; valor
     medio === "llave" ? { rotulo: "Llave", valor: d.llave ?? "" } : { rotulo: "Número", valor: medio === "cuenta" ? (d.numero ?? "") : celularLegible(d.numero ?? "") },
     ...(medio === "cuenta" && d.tipoCuenta ? [{ rotulo: "Tipo de cuenta", valor: d.tipoCuenta === "ahorros" ? "Ahorros" : "Corriente" }] : []),
     { rotulo: "A nombre de", valor: d.titular ?? "" },
+    ...(medio === "cuenta" ? [{ rotulo: "Documento", valor: d.documento ?? "" }] : []),
     valor,
   ];
 }

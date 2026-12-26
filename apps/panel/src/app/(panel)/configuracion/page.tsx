@@ -376,6 +376,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                 hoy: textoAjuste(a, a.valor),
                 escrito: a.unidad === "porcentaje" ? String(a.valor).replace(".", ",") : numero(a.valor),
                 sufijo: SUFIJO[a.unidad],
+                ...(a.unidad === "si_no" ? { siNo: true } : {}),
                 ...(notas ? { nota: notas } : {}),
                 ...(puedeProponer(o) && !pendiente ? { href: hrefProponer(o) } : {}),
               };
@@ -648,7 +649,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
     const nuevo = uno(p, "nuevo");
     const vigente = aIso(uno(p, "vigente")) ?? (o.tipo === "ventas" ? hoy : primeroDelMesSiguiente(hoy));
     const comun = { abierto: true, hrefCerrar: base, objeto: o, vigente };
-    let props: Pick<PropsProponer, "titulo" | "detalle" | "nuevo" | "sufijo" | "loteria" | "confirmar" | "motivos"> | undefined;
+    let props: Pick<PropsProponer, "titulo" | "detalle" | "nuevo" | "fijo" | "sufijo" | "loteria" | "confirmar" | "motivos"> | undefined;
     if (o.tipo === "ventas") {
       props = {
         titulo: "¿Pedir que se reanuden las ventas?",
@@ -659,13 +660,14 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
     } else if (o.tipo === "ajuste") {
       const a = cfg.ajustes.find((x) => x.clave === o.clave);
       if (!a) return null;
-      const valor = nuevo ? Number(nuevo.replace(",", ".")) : NaN;
+      const siNo = a.unidad === "si_no";
+      const valor = siNo ? (nuevo ? Number(nuevo === "1") : Number(!a.valor)) : nuevo ? Number(nuevo.replace(",", ".")) : NaN;
       const actual = textoAjuste(a, a.valor);
       props = {
         titulo: "¿Guardar y pedir la segunda aprobación?",
         detalle: `${a.nombre} ${Number.isFinite(valor) ? `pasa de ${actual} a ${textoAjuste(a, valor)}` : `hoy está en ${actual}`}. Sigue en ${actual} hasta que otra persona apruebe.`,
         sufijo: SUFIJO[a.unidad],
-        ...(nuevo ? { nuevo: a.unidad === "pesos" && Number.isFinite(valor) ? numero(valor) : nuevo } : {}),
+        ...(siNo ? { nuevo: String(valor), fijo: true } : nuevo ? { nuevo: a.unidad === "pesos" && Number.isFinite(valor) ? numero(valor) : nuevo } : {}),
       };
     } else if (o.tipo === "loteria") {
       const l = cfg.loterias.find((x) => x.loteria === o.loteria);
@@ -709,7 +711,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   }
 }
 
-const SUFIJO = { porcentaje: "%", pesos: "$", dias: "días", rifas: "rifas", boletos: "boletos" } as const;
+const SUFIJO = { porcentaje: "%", pesos: "$", dias: "días", rifas: "rifas", boletos: "boletos", si_no: "" } as const;
 
 /** La segunda aprobación: la da otra persona, después de confirmar que lo revisó. */
 function Aprobar({ c, abierto, hrefCerrar, hoy, nuevo }: { c: CambioConfiguracion; abierto: boolean; hrefCerrar: string; hoy: string; nuevo: string }) {

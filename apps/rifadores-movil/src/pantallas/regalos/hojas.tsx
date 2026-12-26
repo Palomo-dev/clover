@@ -52,7 +52,7 @@ export function HojaDatos({ r, g, onCerrar, onSeguir }: { r: DetalleRegalo; g: G
                 bloque
                 variante="secundario"
                 icono={copiado ? "check" : "copiar"}
-                texto={copiado ? "Copiado" : producto ? "Copiar la dirección" : r.tipo === "bono" ? "Copiar el correo" : "Copiar el número"}
+                texto={copiado ? "Copiado" : producto ? "Copiar la dirección" : r.tipo === "bono" ? "Copiar el correo" : datos.filas.some((f) => f.etiqueta === "Llave") ? "Copiar la llave" : "Copiar el número"}
                 onPress={() => void Clipboard.setStringAsync(datos.copiar ?? "").then(() => setCopiado(true))}
               />
             ) : null}

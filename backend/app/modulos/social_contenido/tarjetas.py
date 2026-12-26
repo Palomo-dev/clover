@@ -135,11 +135,11 @@ def rifas(db: Session, lista: list[Rifa]) -> dict[uuid.UUID, dict[str, Any]]:
             "valor_premio": r.valor_premio,
             "valor_premio_texto": premios.texto_suma(de_combos[r.id])
             if de_combos[r.id]
-            else (f"Premio de {formato_pesos(r.valor_premio)}" if r.valor_premio else None),
+            else (f"Premio de {formato_pesos(r.valor_premio, r.moneda)}" if r.valor_premio else None),
             "es_combo": r.es_combo,
             "premios": premios.breves(de_combos[r.id], codigos_premio),
             "precio_boleto": r.precio_boleto,
-            "precio_boleto_texto": formato_pesos(r.precio_boleto) if r.precio_boleto else None,
+            "precio_boleto_texto": formato_pesos(r.precio_boleto, r.moneda) if r.precio_boleto else None,
             "compra_minima": r.compra_minima,
             "pago_minimo": r.compra_minima * (r.precio_boleto or 0),
             "lugar": donde[r.id],

@@ -86,7 +86,7 @@ export function TarjetaTipo({ icono, titulo, detalle, marcado, apagado, derecha,
       role="radio"
       aria-checked={marcado}
       accessibilityState={{ checked: marcado }}
-      accessibilityLabel={`${titulo}, ${detalle}${apagado ? ", pronto" : ""}`}
+      accessibilityLabel={`${titulo}, ${detalle}${apagado ? ", no disponible" : ""}`}
       style={({ pressed }) => [
         { flexDirection: "row", alignItems: "center", gap: 14, padding: espacio[4], backgroundColor: claro.superficieElevada, borderWidth: marcado ? 2 : 1, margin: marcado ? -1 : 0, borderColor: marcado ? claro.accion : claro.borde },
         esquina.tarjeta,

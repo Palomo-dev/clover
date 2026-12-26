@@ -46,9 +46,9 @@ export function porCercania(rifas: Rifa[]): Record<LugarVenta['tipo'], Rifa[]> {
 }
 
 /** «Desde 5: $ 10.000», o nada si se puede comprar de a uno. */
-export function textoMinimo(rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto'>): string | undefined {
+export function textoMinimo(rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto' | 'moneda'>): string | undefined {
   const n = rifa.compraMinima ?? 1;
-  return n > 1 ? `Desde ${n}: ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto)}` : undefined;
+  return n > 1 ? `Desde ${n}: ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto, rifa.moneda)}` : undefined;
 }
 
 /**

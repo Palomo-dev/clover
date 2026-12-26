@@ -37,7 +37,7 @@ export function textoVendido(rifa: Rifa): string {
 
 /** «Mira esta rifa en Clover: Moto Yamaha MT-03 2027. Boleto: $ 80.000. Sorteo: 15/01/2027, Lotería de Medellín.» */
 export function textoCompartirRifa(rifa: Rifa): string {
-  return `Mira esta rifa en Clover: ${rifa.nombre}. Boleto: ${pesos(rifa.precioBoleto)}. Sorteo: ${fecha(rifa.fechaSorteo)}, ${nombreLoteria(rifa.loteria)}.`;
+  return `Mira esta rifa en Clover: ${rifa.nombre}. Boleto: ${pesos(rifa.precioBoleto, rifa.moneda)}. Sorteo: ${fecha(rifa.fechaSorteo)}, ${nombreLoteria(rifa.loteria)}.`;
 }
 
 /** Hoja de compartir del sistema con el texto y el enlace de la ficha. */

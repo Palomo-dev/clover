@@ -30,8 +30,8 @@ def solicitud(
     documentos: Sequence[tuple[str, str, int | None, str]],
     contacto: str,
     derechos: int | None = None,
-    tarifa: str = "14 %",
-    premio_minimo: str = "40 %",
+    tarifa: str,
+    premio_minimo: str,
 ) -> bytes:
     """Carátula del expediente que se radica ante el operador o la autoridad, con el índice de lo que va adentro."""
     doc = Documento(

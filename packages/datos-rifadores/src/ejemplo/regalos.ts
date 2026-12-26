@@ -12,19 +12,18 @@ const RIFA = 'RF-00142';
 const HOY = '2026-11-30';
 const en = (fecha: string, hora: string) => `${fecha}T${hora}:00-05:00`;
 const CIERRE = en('2027-01-14', '23:00');
-const SIN_DINERO = 'Regalar dinero todavía no está disponible. Estamos confirmando con nuestro abogado cómo hacerlo bien. Puedes regalar un bono o un producto.';
 const NOTA_DATOS = 'Úsalos solo para este regalo. Los borramos 30 días después.';
 
 const DATOS: Record<string, Record<string, string>> = {
-  'laura.r': { correo: 'laura.ejemplo@correo.co', direccion: 'Calle 00 # 00-00', ciudad: 'Cali', talla: 'M' },
-  juanca88: { correo: 'juanca.ejemplo@correo.co', direccion: 'Carrera 00 # 00-00', ciudad: 'Palmira', talla: 'L' },
+  'laura.r': { numero: '300 000 0000', correo: 'laura.ejemplo@correo.co', direccion: 'Calle 00 # 00-00', ciudad: 'Cali', talla: 'M' },
+  juanca88: { numero: '300 000 0001', correo: 'juanca.ejemplo@correo.co', direccion: 'Carrera 00 # 00-00', ciudad: 'Palmira', talla: 'L' },
 };
 const PERSONAS = ['laura.r', 'juanca88', 'diana.s', 'pao.v', 'carlos.q', 'mafe_23', 'jdavid', 'sofi.r'];
 /** Puestos de la lista que salieron. Con más ganadores, siguen saltando por la lista de 412. */
 const puesto = (i: number) => (i === 0 ? 87 : i === 1 ? 301 : ((i * 149) % 412) + 1);
 
 export const nombreRegalo = (tipo: TipoRegalo, cantidad: number, valor: number, descripcion = ''): string =>
-  tipo === 'producto' ? `${cantidad} × ${descripcion}` : `${cantidad} ${cantidad === 1 ? 'bono' : 'bonos'} de ${formatearPesos(valor)}`;
+  tipo === 'producto' ? `${cantidad} × ${descripcion}` : `${cantidad} ${tipo === 'dinero' ? 'regalo' : 'bono'}${cantidad === 1 ? '' : 's'} de ${formatearPesos(valor)}`;
 
 const TEXTO_GANADOR: Record<EstadoGanadorRegalo, string> = {
   por_datos: 'Sin datos',
@@ -121,6 +120,7 @@ function rondasIniciales(): DetalleRegalo[] {
     ] }),
     ronda({ ...base, n: 8, nombre: 'Regalo de hoy', elegirEn: en(HOY, '09:41'), programado: en(HOY, '09:41'), estado: 'cerrado' }),
     ronda({ ...base, n: 9, elegirEn: ayer, estado: 'entregando', tipo: 'producto', valor: 250_000, cantidad: 1, descripcion: 'Casco integral', ganadores: [ganador(0, 'por_entregar', ayer, datosHoy)] }),
+    ronda({ ...base, n: 12, nombre: 'Regalo en dinero', elegirEn: ayer, estado: 'entregando', tipo: 'dinero', cantidad: 2, descripcion: '', ganadores: [ganador(0, 'por_entregar', ayer, datosHoy), ganador(1, 'por_datos', ayer, { datosHasta: en('2026-12-06', '23:59') })] }),
     ronda({ ...base, n: 10, nombre: 'Regalo del martes', elegirEn: en('2026-11-24', '18:00'), programado: en('2026-11-23', '09:52'), estado: 'cumplido', ganadores: [
       recibio(0, en('2026-11-24', '18:00'), en('2026-11-24', '18:24'), en('2026-11-25', '08:10'), 100_000, 'Me llegó, mil gracias'),
       recibio(1, en('2026-11-24', '18:00'), en('2026-11-24', '18:40'), en('2026-11-26', '11:02'), 100_000),
@@ -217,7 +217,7 @@ export function crearRegalosEjemplo({ esperar, intentar }: ContextoEjemplo): Ser
       puedeCrear: !impedimento,
       ...(impedimento ? { impedimento } : {}),
       tipos: [
-        { tipo: 'dinero', disponible: false, nota: SIN_DINERO },
+        { tipo: 'dinero', disponible: true },
         { tipo: 'bono', disponible: true },
         { tipo: 'producto', disponible: true },
       ],
@@ -245,7 +245,6 @@ export function crearRegalosEjemplo({ esperar, intentar }: ContextoEjemplo): Ser
         if (ya) return buscar(ya);
         const de = lista(rifaId);
         if (de.impedimento) throw new ErrorRepositorio('invalido', de.impedimento.mensaje, de.impedimento.codigo);
-        if (n.tipo === 'dinero') throw new ErrorRepositorio('invalido', SIN_DINERO, 'REGALO_DINERO_APAGADO');
         const mal = Object.values(validarRegalo({ ...n, enFecha: Boolean(n.elegirEn) }, de, ahora, formatearPesos, (i) => i.slice(0, 10).split('-').reverse().join('/')))[0];
         if (mal) throw new ErrorRepositorio('invalido', mal, 'REGALO_INVALIDO');
         if (!n.acepta) throw new ErrorRepositorio('invalido', 'Marca que lo entregas en 3 días.', 'COMPROMISO_REQUERIDO');
@@ -285,15 +284,17 @@ export function crearRegalosEjemplo({ esperar, intentar }: ContextoEjemplo): Ser
         const filas =
           r.tipo === 'producto'
             ? [{ etiqueta: 'Dirección', valor: d['direccion'] ?? '' }, { etiqueta: 'Ciudad', valor: d['ciudad'] ?? '' }, ...(d['talla'] ? [{ etiqueta: 'Talla', valor: d['talla'] }] : [])]
-            : [{ etiqueta: 'Correo', valor: d['correo'] ?? '' }];
-        return { alias: g.alias, que: nombreRegalo(r.tipo, 1, r.valor, r.descripcion), filas, copiar: r.tipo === 'producto' ? `${d['direccion']}, ${d['ciudad']}` : (d['correo'] ?? ''), nota: NOTA_DATOS };
+            : r.tipo === 'dinero'
+              ? [{ etiqueta: 'Medio', valor: 'Nequi' }, { etiqueta: 'Número', valor: d['numero'] ?? '300 000 0000' }]
+              : [{ etiqueta: 'Correo', valor: d['correo'] ?? '' }];
+        return { alias: g.alias, que: nombreRegalo(r.tipo, 1, r.valor, r.descripcion), filas, copiar: r.tipo === 'producto' ? `${d['direccion']}, ${d['ciudad']}` : r.tipo === 'dinero' ? (d['numero'] ?? '300 000 0000').replace(/\D/g, '') : (d['correo'] ?? ''), nota: NOTA_DATOS };
       }),
     leerPruebaRegalo: (codigo, id, archivoRef) =>
       intentar(() => {
         const { r, g } = buscarGanador(codigo, id);
         const leido = archivoRef === 'ARC-NO-COINCIDE' ? r.valor / 10 : r.valor;
         if (r.tipo === 'producto') return { coincide: true, chequeos: chequeos(r.valor, r.valor).filter((c) => c.codigo !== 'valor') };
-        const correo = DATOS[g.alias]?.['correo'];
+        const correo = DATOS[g.alias]?.[r.tipo === 'dinero' ? 'numero' : 'correo'];
         return { coincide: leido === r.valor, valor: leido, fecha: ahora, ...(correo ? { destino: correo } : {}), chequeos: chequeos(r.valor, leido) };
       }),
     guardarPruebaRegalo: (codigo, id, p) =>

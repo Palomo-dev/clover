@@ -154,6 +154,11 @@ def catalogo(
     todas: bool = Query(
         False, description="Incluye también las que no se venden donde está la persona (puede_comprar_aqui=false)"
     ),
+    pais: str | None = Query(
+        None,
+        pattern="^[A-Za-z]{2}$",
+        description="Las rifas de otro país (ISO), cada una en su moneda. Se ven, pero no se compran desde aquí",
+    ),
     pag: Paginacion = Depends(paginacion),
     usuario: Usuario | None = Depends(usuario_opcional),
     idioma: str = Depends(idioma_pedido),
@@ -180,6 +185,7 @@ def catalogo(
         usuario=usuario,
         persona=lugar_persona.de_consulta(db, usuario, municipio, departamento),
         todas=todas,
+        pais=pais,
     )
     return {**salida, "items": [_en_idioma(t, idioma) for t in salida["items"]]}
 

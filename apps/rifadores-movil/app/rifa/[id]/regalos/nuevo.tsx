@@ -1,8 +1,9 @@
 /**
  * Crear un regalo en tres pasos (qué, cuánto y cuándo) y revisarlo antes de confirmar.
+ * Dinero, bono o producto. El dinero se puede apagar desde el panel: ahí se ve sin elegir, con la nota del servidor.
  * Tableros: RegaloNuevo, RegaloBonoTipo, RegaloProductoTipo, RegaloSinDinero, RegaloValor, RegaloBono, RegaloProducto,
  * RegaloValorError, RegaloOtro, RegaloOtroElegido, RegaloFecha, RegaloAhora, RegaloFechaError, RegaloQuienes,
- * RegaloConfirmar y RegaloError. `?variante=` (ejemplo): producto · sin-dinero · valor · valor-producto · valor-error · otro ·
+ * RegaloConfirmar y RegaloError. `?variante=` (ejemplo): producto · dinero · valor-dinero · valor · valor-producto · valor-error · otro ·
  * otro-elegido · fecha · ahora · fecha-error · quienes · confirmar · error.
  */
 import { agruparMiles, formatearPesos, validarRegalo, type ErroresRegalo, type InstanteISO, type RegalosDeRifa, type Rifa, type Rifador, type TipoRegalo } from "@clover/datos-rifadores";
@@ -39,9 +40,11 @@ type Capa = "otro" | "quienes" | "foto" | "error" | null;
 
 const VACIO: Formulario = { tipo: "bono", descripcion: "", valor: 0, cantidad: 1, cuando: "fecha", fecha: "", hora: "18:00" };
 const BONO: Formulario = { ...VACIO, descripcion: "Motos del Valle", valor: 100_000, cantidad: 2, fecha: "04/12/2026" };
-const PREVIAS: Record<string, { paso: Paso; f?: Partial<Formulario>; capa?: Capa; sinDinero?: boolean; revisado?: boolean }> = {
+const PREVIAS: Record<string, { paso: Paso; f?: Partial<Formulario>; capa?: Capa; revisado?: boolean }> = {
   producto: { paso: 1, f: { tipo: "producto" } },
-  "sin-dinero": { paso: 1, sinDinero: true },
+  dinero: { paso: 1, f: { tipo: "dinero", descripcion: "" } },
+  "valor-dinero": { paso: 2, f: { tipo: "dinero", descripcion: "" } },
+  "confirmar-dinero": { paso: 4, f: { tipo: "dinero", descripcion: "" } },
   valor: { paso: 2 },
   "valor-producto": { paso: 2, f: { tipo: "producto", descripcion: "Casco integral", valor: 250_000, cantidad: 1 } },
   "valor-error": { paso: 2, f: { valor: 5_000 }, revisado: true },
@@ -79,9 +82,9 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
   const repo = useRepositorio();
   const previa = repo.origen === "ejemplo" ? PREVIAS[variante] : undefined;
   const [paso, setPaso] = useState<Paso>(previa?.paso ?? 1);
-  const [f, setF] = useState<Formulario>(previa ? { ...BONO, ...previa.f } : VACIO);
+  const [f, setF] = useState<Formulario>(previa ? { ...BONO, ...previa.f } : { ...VACIO, tipo: de.tipos.some((t) => t.tipo === "dinero" && t.disponible) ? "dinero" : "bono" });
   const [capa, setCapa] = useState<Capa>(previa?.capa ?? null);
-  const [sinDinero, setSinDinero] = useState(previa?.sinDinero ?? false);
+  const [sinDinero, setSinDinero] = useState(false);
   const [revisado, setRevisado] = useState(previa?.revisado ?? false);
   const [acepta, setAcepta] = useState(previa?.paso === 4);
   const [enviando, setEnviando] = useState(false);
@@ -97,7 +100,8 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
     setFallo("");
     clave.current = "";
   };
-  const dinero = de.tipos.find((t) => t.tipo === "dinero")?.disponible ?? false;
+  const deDinero = de.tipos.find((t) => t.tipo === "dinero");
+  const dinero = deDinero?.disponible ?? false;
   const fecha = leerFecha(f.fecha);
   const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(f.hora) ? f.hora : null;
   const elegirEn: InstanteISO | undefined = f.cuando === "fecha" && fecha && hora ? `${fecha}T${hora}:00-05:00` : undefined;
@@ -238,7 +242,7 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
         <Casilla marcada={acepta} onCambiar={(v) => (setAcepta(v), setFallo(""))}>
           {de.compromiso}
         </Casilla>
-        <NotaRegalo>Clover no cobra por esto.</NotaRegalo>
+        <NotaRegalo>{f.tipo === "dinero" ? "Se lo pasas tú, directo a su Nequi, Daviplata, llave o cuenta. Clover no recibe esa plata ni cobra por esto." : "Clover no cobra por esto."}</NotaRegalo>
       </Pantalla>
     );
   }
@@ -260,8 +264,8 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
               detalle="A su Nequi o cuenta"
               marcado={f.tipo === "dinero"}
               apagado={!dinero}
-              derecha={dinero ? undefined : <Etiqueta texto="Pronto" tipo="pendiente" />}
-              onPress={() => (dinero ? cambiar({ tipo: "dinero", descripcion: "" }) : setSinDinero(true))}
+              derecha={dinero ? undefined : <Etiqueta texto="No disponible" tipo="pendiente" />}
+              onPress={() => (!dinero ? setSinDinero(true) : f.tipo === "dinero" ? undefined : cambiar({ tipo: "dinero", descripcion: "" }))}
             />
             <TarjetaTipo icono="boleto" titulo="Bono de compra" detalle="Para usar en una tienda" marcado={f.tipo === "bono"} onPress={() => (setSinDinero(false), f.tipo === "bono" ? undefined : cambiar({ tipo: "bono", descripcion: "" }))} />
             <TarjetaTipo icono="regalo" titulo="Producto" detalle="Casco, accesorios, lo que quieras" marcado={f.tipo === "producto"} onPress={() => (setSinDinero(false), f.tipo === "producto" ? undefined : cambiar({ tipo: "producto", descripcion: "" }))} />
@@ -269,7 +273,7 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
               <Tarjeta style={{ flexDirection: "row", gap: 14 }}>
                 <Icono nombre="info" tamano={24} />
                 <Texto nivel="pie" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-                  Regalar dinero todavía no está disponible. Estamos confirmando con nuestro abogado cómo hacerlo bien.
+                  {deDinero?.nota ?? "Regalar dinero no está disponible por ahora."}
                 </Texto>
               </Tarjeta>
             ) : null}
@@ -290,7 +294,7 @@ function Asistente({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Reg
               </FilaChips>
             )}
             <Campo
-              etiqueta={f.tipo === "producto" ? "Cuánto vale" : "Cuánto vale cada uno"}
+              etiqueta={f.tipo === "producto" ? "Cuánto vale" : f.tipo === "dinero" ? "Cuánto recibe cada uno" : "Cuánto vale cada uno"}
               value={f.valor ? agruparMiles(f.valor) : ""}
               prefijo="$"
               keyboardType="number-pad"

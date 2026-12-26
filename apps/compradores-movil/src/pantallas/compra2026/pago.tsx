@@ -59,7 +59,7 @@ const A_LA_VISTA = 12;
 /** El bloque negro: qué rifa es, cuánto pagas y con qué números. */
 export function ResumenPago({ rifa, reserva }: { rifa: Rifa; reserva: Reserva }) {
   const reducir = useReducirMovimiento();
-  const total = pesos(reserva.total);
+  const total = pesos(reserva.total, reserva.moneda);
   const numeros = reserva.numeros.slice(0, A_LA_VISTA);
   const mas = reserva.numeros.length - numeros.length;
   return (
@@ -85,7 +85,7 @@ export function ResumenPago({ rifa, reserva }: { rifa: Rifa; reserva: Reserva })
           <Texto nivel="pieFuerte" style={{ alignSelf: "center" }}>{`y ${mas} más`}</Texto>
         ) : null}
       </View>
-      <Texto nivel="pieFuerte">{`${pesos(rifa.precioBoleto)} cada uno`}</Texto>
+      <Texto nivel="pieFuerte">{`${pesos(rifa.precioBoleto, rifa.moneda)} cada uno`}</Texto>
     </Bloque>
   );
 }

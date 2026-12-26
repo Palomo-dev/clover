@@ -36,7 +36,7 @@ describe("regalos", () => {
 
   it("el resumen de los datos sale según el tipo", () => {
     expect(resumenDatos(regalo({}), { correo: "a@b.co" })[0]).toEqual({ rotulo: "Correo", valor: "a@b.co" });
-    expect(resumenDatos(regalo({ tipo: "dinero" }), { medio: "cuenta", banco: "Banco Uno", tipoCuenta: "ahorros", numero: "12345678", titular: "Laura" }).map((x) => x.rotulo)).toEqual(["Lo recibes en", "Número", "Tipo de cuenta", "A nombre de", "Valor"]);
+    expect(resumenDatos(regalo({ tipo: "dinero" }), { medio: "cuenta", banco: "Banco Uno", tipoCuenta: "ahorros", numero: "12345678", titular: "Laura" }).map((x) => x.rotulo)).toEqual(["Lo recibes en", "Número", "Tipo de cuenta", "A nombre de", "Documento", "Valor"]);
   });
 
   it("muestra lo que explica el servidor, salvo cuando es la conexión", () => {

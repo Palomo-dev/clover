@@ -30,6 +30,8 @@ export interface PropsProponer {
   detalle: ReactNode;
   /** Valor propuesto, como se escribe («3,1», «false», «habilitado»). En un ajuste, sin él se pide. */
   nuevo?: string;
+  /** El valor ya está decidido (encender o apagar): no se vuelve a pedir. */
+  fijo?: boolean;
   vigente: string;
   /** Para ajustes: «%», «días», «rifas» o «$». */
   sufijo?: string;
@@ -47,7 +49,7 @@ const INICIAL: EstadoAccion = {};
 const FECHA_MAL = "Escribe la fecha como DD/MM/AAAA.";
 const mal = (campo: string, mensaje: string): EstadoAccion => ({ ok: false, error: "estado_invalido", mensaje, campos: { [campo]: mensaje } });
 
-export function DialogoProponer({ abierto, hrefCerrar, objeto, titulo, detalle, nuevo, vigente, sufijo, loteria, confirmar, motivos = MOTIVOS_DINERO.configuracion, aviso }: PropsProponer) {
+export function DialogoProponer({ abierto, hrefCerrar, objeto, titulo, detalle, nuevo, fijo, vigente, sufijo, loteria, confirmar, motivos = MOTIVOS_DINERO.configuracion, aviso }: PropsProponer) {
   const id = useId();
   const [confirmado, setConfirmado] = useState(false);
   const ventas = objeto.tipo === "ventas";
@@ -74,13 +76,13 @@ export function DialogoProponer({ abierto, hrefCerrar, objeto, titulo, detalle, 
 
   const errorMotivo = estado.campos?.motivo_detalle;
   const errorVigente = !ventas && (estado.campos?.vigente ?? (estado.ok === false && /fecha|vigencia/i.test(estado.mensaje ?? "") ? estado.mensaje : undefined));
-  const conCampo = objeto.tipo === "ajuste" || diaUHora;
+  const conCampo = (objeto.tipo === "ajuste" && !fijo) || diaUHora;
   const errorNuevo =
     estado.campos?.nuevo ?? (conCampo && estado.ok === false && !errorMotivo && !errorVigente && estado.error !== "sin_permiso" ? estado.mensaje : undefined);
   const errorGeneral = estado.ok === false && !errorMotivo && !errorVigente && !errorNuevo ? estado.mensaje : undefined;
   const tipoValor = objeto.tipo === "ajuste" ? "numero" : ventas || (objeto.tipo === "loteria" && objeto.campo === "habilitada") ? "booleano" : "texto";
   // El valor ya se escribió en la tabla: aquí solo se vuelve a pedir si falta o si no se aceptó.
-  const pedirValor = objeto.tipo === "ajuste" && (!nuevo || Boolean(errorNuevo));
+  const pedirValor = objeto.tipo === "ajuste" && !fijo && (!nuevo || Boolean(errorNuevo));
 
   const idNuevo = `${id}-nuevo`;
   const errNuevo = errorNuevo ? (

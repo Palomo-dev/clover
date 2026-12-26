@@ -676,7 +676,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "devolver_rifa",
         "codigo": "faltan_derechos",
-        "texto": "Faltan los derechos del 14 % o no están conciliados",
+        "texto": "Faltan los derechos de explotación o no están conciliados",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 7,
@@ -1477,7 +1477,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "rechazo_rifa",
         "codigo": "maximo_rifas_mes",
-        "texto": "Supera el máximo de 2 rifas al mes",
+        "texto": "Supera el máximo de rifas al mes",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 2,

@@ -413,7 +413,7 @@ function ConfirmarPremio({
         </span>
         <div>
           <b>{p.nombre}</b>
-          <small>{serie ? `${serie.rotulo} ${serie.valor}` : pesos(p.valor)}</small>
+          <small>{serie ? `${serie.rotulo} ${serie.valor}` : pesos(p.valor, datos.actual.rifa.moneda)}</small>
         </div>
       </div>
       {casillas.map((c, i) => (
@@ -561,7 +561,7 @@ export function EscrituraVivienda({ datos }: { datos: DatosPremio }) {
                 <FotoDePremio premio={deRifa ?? { nombre, categoria: rifa.categoria }} />
               </div>
               <h2>{nombre}</h2>
-              <Filas datos={[['Valor', pesos(p?.valor ?? rifa.valorPremio)], ...datosFicha.map((d) => [d.rotulo, d.valor] as const)]} />
+              <Filas datos={[['Valor', pesos(p?.valor ?? rifa.valorPremio, rifa.moneda)], ...datosFicha.map((d) => [d.rotulo, d.valor] as const)]} />
             </Tarjeta>
             {!firmado && (
               <section className="cw-notaria">

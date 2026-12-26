@@ -251,7 +251,7 @@ export default function C6Pago() {
 
   const datos = carga.estado === "listo" ? carga.datos : null;
   const combo = datos !== null && esCombo(datos.rifa);
-  const total = datos ? pesos(datos.reserva.total) : "";
+  const total = datos ? pesos(datos.reserva.total, datos.reserva.moneda) : "";
   const abrirMedios = () => {
     setBorrador(medio);
     setHojaMedios(true);

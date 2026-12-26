@@ -1263,16 +1263,16 @@ export interface LoteriaConfigurada {
  */
 export type ClaveAjuste =
   | "derechos" | "premio_minimo" | "premio_minimo_verificada" | "comision" | "pasarela" | "rifas_mes" | "dias_sorteo" | "plazo_entrega"
-  | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope";
+  | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope" | "regalo_dinero";
 
-export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos";
+export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos" | "si_no";
 
 export interface Ajuste {
   clave: ClaveAjuste;
   nombre: string;
   ayuda: string;
   unidad: UnidadAjuste;
-  /** 14, 2.9, 20000000. */
+  /** 14, 2.9, 20000000. En «si_no», 1 es encendido y 0 es apagado. */
   valor: number;
   /** Cambio aprobado que entra a regir más adelante. */
   programado?: { valor: number; desde: Fecha };

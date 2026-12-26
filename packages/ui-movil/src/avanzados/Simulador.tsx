@@ -33,7 +33,7 @@ export interface SimuladorProps {
   escenarios?: number[];
   /** Valor del premio. Si llega, se compara con el mínimo legal del total emitido. */
   premio?: number;
-  /** Fracción mínima del total emitido que debe valer el premio. Por defecto 0,4 (40 %). */
+  /** Fracción mínima del total emitido que debe valer el premio: 0,3 es 30 %. Se cambia en el panel; sin él, no se revisa. */
   minimoPremio?: number;
   /** Título del bloque. Por defecto «Simulador». */
   titulo?: string;
@@ -70,7 +70,7 @@ export function Simulador({
   formato = formatoPesos,
   escenarios = [100],
   premio,
-  minimoPremio = 0.4,
+  minimoPremio = 0,
   titulo = "Simulador",
   style,
   testID,

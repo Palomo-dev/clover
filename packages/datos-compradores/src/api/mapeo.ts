@@ -499,6 +499,12 @@ export function tuLugarDe(x: unknown): TuLugar {
 /** Rutas de fotos («/rifas/RF-00142/fotos/1») → direcciones completas. Sin rutas, vacío: se pinta el dibujo de la categoría. */
 const fotosDe = (base: string, rutas: unknown): string[] => (Array.isArray(rutas) ? rutas.filter((r): r is string => typeof r === 'string' && r !== '').map((r) => `${base}${r}`) : []);
 
+/** `moneda` de la rifa, solo si no son pesos colombianos. */
+export function monedaDe(...fuentes: unknown[]): { moneda?: string } {
+  const m = fuentes.map((x) => textoDe(abierto(x).moneda)).find(Boolean);
+  return m && m !== 'COP' ? { moneda: m } : {};
+}
+
 /** Premios de un combo, con sus fotos si las tienen. */
 export function premiosDe(x: unknown, base = ''): PremioRifa[] {
   if (!Array.isArray(x)) return [];
@@ -528,7 +534,7 @@ export function premiosDe(x: unknown, base = ''): PremioRifa[] {
 }
 
 /** Combo, compra mínima y lugar de venta: lo que comparten la ficha, la tarjeta y las listas. */
-export function ventaDe(x: unknown, base = ''): Pick<Rifa, 'esCombo' | 'premios' | 'quienGanaTexto' | 'compraMinima' | 'pagoMinimo' | 'lugar' | 'puedeComprarAqui' | 'sumaTexto' | 'gastos' | 'tuLugar'> {
+export function ventaDe(x: unknown, base = ''): Pick<Rifa, 'esCombo' | 'premios' | 'quienGanaTexto' | 'compraMinima' | 'pagoMinimo' | 'lugar' | 'puedeComprarAqui' | 'sumaTexto' | 'gastos' | 'tuLugar' | 'moneda'> {
   const o = abierto(x);
   // `compra_minima_vigente` baja cuando quedan menos boletos que el mínimo.
   const minima = numeroDeValor(o.compra_minima_vigente) ?? numeroDeValor(o.compra_minima);
@@ -537,8 +543,10 @@ export function ventaDe(x: unknown, base = ''): Pick<Rifa, 'esCombo' | 'premios'
   const quienGana = textoDe(o.quien_gana_texto);
   const suma = textoDe(o.suma_texto);
   const gastos = gastosDe(o.gastos);
+  const moneda = monedaDe(o);
   return {
-    ...(o.es_combo === true ? { esCombo: true, premios: premiosDe(o.premios, base) } : {}),
+    ...moneda,
+    ...(o.es_combo === true ? { esCombo: true, premios: premiosDe(o.premios, base).map((p) => ({ ...p, ...moneda })) } : {}),
     ...(quienGana ? { quienGanaTexto: quienGana } : {}),
     ...(minima !== undefined && minima > 1 ? { compraMinima: minima, ...(pago ? { pagoMinimo: pago } : {}) } : {}),
     ...(lugar ? { lugar } : {}),
@@ -871,6 +879,7 @@ export function reservaDeCreada(r: C.ReservaCreada, minutos?: number): Reserva {
     creadaEn: r.creada_en ?? creadaDesde(r.expira_en, minutos),
     vence: fechaApi(r.expira_en),
     total: pesosDe(r.total),
+    ...monedaDe(r),
   };
 }
 
@@ -882,6 +891,7 @@ export function reservaDeDetalle(r: C.DetalleReserva, minutos?: number): Reserva
     creadaEn: r.creada_en ?? creadaDesde(r.expira_en, minutos),
     vence: fechaApi(r.expira_en),
     total: pesosDe(r.total),
+    ...monedaDe(r, r.rifa),
   };
 }
 
@@ -904,7 +914,7 @@ export function titularCorto(nombre: string): string {
 /** Talón de C7/C10 → boleto del dominio. */
 export function boletoDeTalon(
   t: C.Talon,
-  extra: { estado?: EstadoBoleto; compradoEn?: FechaISO; valor?: Pesos; titular?: string } = {},
+  extra: { estado?: EstadoBoleto; compradoEn?: FechaISO; valor?: Pesos; titular?: string; moneda?: string } = {},
 ): Boleto {
   const boleto: Boleto = {
     id: t.id,
@@ -913,6 +923,7 @@ export function boletoDeTalon(
     titular: extra.titular ?? t.titular ?? '',
     compradoEn: extra.compradoEn ?? fechaApi(t.comprado_en),
     valor: extra.valor ?? pesosDe(t.valor),
+    ...monedaDe(extra, t),
     codigo: t.codigo_verificacion,
     estado: extra.estado ?? estadoBoletoDe(t.estado),
   };
@@ -926,6 +937,7 @@ export function boletoDeDetalle(d: C.DetalleBoleto): Boleto {
     estado: estadoBoletoDe(d.estado.clave),
     compradoEn: fechaApi(d.comprado_en ?? d.talon.comprado_en),
     valor: pesosDe(d.valor ?? d.talon.valor),
+    ...monedaDe(d),
   });
 }
 
@@ -939,6 +951,7 @@ export function boletoDeLista(b: C.BoletoCompacto, g: C.GrupoBoletos): Boleto {
     titular: titularCorto(b.titular ?? ''),
     compradoEn: fechaApi(b.comprado_en),
     valor: pesosDe(b.precio_pagado),
+    ...monedaDe(g, g.rifa),
     codigo: b.codigo_verificacion ?? '',
     // El grupo dice «ganador» si ganó uno de los boletos: los demás no ganaron.
     estado: b.ganador ? 'ganador' : estadoGrupo === 'ganador' && b.ganador === false ? 'no_ganador' : estadoBoletoDe(estadoGrupo, g.rifa.estado),
@@ -953,7 +966,7 @@ export function resultadoPagoDe(r: C.ResultadoCompra, referencia = ''): Resultad
   const ref = r.referencia_intento ?? referencia;
   switch (r.tipo) {
     case 'boletos_emitidos':
-      return { estado: 'aprobado', boletos: (r.boletos ?? []).map((t) => boletoDeTalon(t)), referencia: ref };
+      return { estado: 'aprobado', boletos: (r.boletos ?? []).map((t) => boletoDeTalon(t, monedaDe(r))), referencia: ref };
     case 'pago_fallido':
     case 'reserva_cancelada':
       return { estado: 'rechazado', motivo: r.textos[0] ?? r.titulo, referencia: ref };

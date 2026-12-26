@@ -450,7 +450,7 @@ export type NivelRifa = "autorizada" | "verificada";
 /** Piso del premio frente al total emitido, por nivel: parámetro y texto de respaldo. */
 export const PISO_PREMIO: Record<NivelRifa, { parametro: string; pb: number; texto: string }> = {
   autorizada: { parametro: "premio_minimo_pb", pb: 4000, texto: "40 %" },
-  verificada: { parametro: "premio_minimo_verificada_pb", pb: 3000, texto: "30 %" },
+  verificada: { parametro: "verificada_premio_minimo_pb", pb: 3000, texto: "30 %" },
 };
 
 export interface FiltroRifas extends FiltroCola {
@@ -618,7 +618,7 @@ export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
   { codigo: "poliza_no_cubre", texto: "La póliza no cubre el valor del premio" },
   { codigo: "poliza_vence", texto: "La póliza vence antes de la entrega del premio" },
   { codigo: "sorteo_30_dias", texto: "El sorteo no da los días mínimos desde la solicitud" },
-  { codigo: "faltan_derechos", texto: "Faltan los derechos del 14 % o no están conciliados" },
+  { codigo: "faltan_derechos", texto: "Faltan los derechos de explotación o no están conciliados" },
   { codigo: "fotos_insuficientes", texto: "Las fotos o la descripción del premio no alcanzan" },
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
 ];
@@ -644,7 +644,7 @@ export const MOTIVO_POR_REGLA: Record<CodigoRegla, string> = {
 export const MOTIVOS_RECHAZO_RIFA: OpcionMotivo[] = [
   { codigo: "premio_dinero_o_usado", texto: "El premio es dinero o un bien usado" },
   { codigo: "premio_ajeno", texto: "El premio no le pertenece al rifador" },
-  { codigo: "maximo_rifas_mes", texto: "Supera el máximo de 2 rifas al mes" },
+  { codigo: "maximo_rifas_mes", texto: "Supera el máximo de rifas al mes" },
   { codigo: "documentos_falsos", texto: "Documentos falsos o alterados" },
   { codigo: "categoria_no_permitida", texto: "La categoría del premio no está permitida" },
   { codigo: "sancion_vigente", texto: "El rifador tiene una sanción vigente" },

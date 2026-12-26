@@ -167,7 +167,7 @@ export function TarjetaCompartir({ rifa }: { rifa: Rifa }) {
       <span>
         <b>{rifa.nombre}</b>
         <small>
-          Boleto: {pesos(rifa.precioBoleto)} · Sortea el {fecha(rifa.fechaSorteo)}
+          Boleto: {pesos(rifa.precioBoleto, rifa.moneda)} · Sortea el {fecha(rifa.fechaSorteo)}
         </small>
       </span>
     </div>

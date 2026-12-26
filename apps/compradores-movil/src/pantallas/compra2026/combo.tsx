@@ -61,7 +61,7 @@ export function HojaPremio({ premio, onCerrar }: { premio: PremioRifa | null; on
           {p.descripcion ? <Texto>{p.descripcion}</Texto> : null}
           <Datos
             pares={[
-              { rotulo: "Valor", valor: pesos(p.valor) },
+              { rotulo: "Valor", valor: pesos(p.valor, p.moneda) },
               // La matrícula va con los papeles, en Garantías.
               ...(p.datos ?? []).filter((d) => !/matr[ií]cula/i.test(d.rotulo)),
               ...(p.entregaTexto ? [{ rotulo: "Entrega", valor: p.entregaTexto }] : []),
@@ -103,7 +103,7 @@ export function FilaPremioCombo({ premio, onPress, lado = 64, children }: { prem
               </Texto>
             ) : null}
             <Texto nivel="pieFuerte" style={{ ...mono, fontSize: 15 }}>
-              {pesos(premio.valor)}
+              {pesos(premio.valor, premio.moneda)}
             </Texto>
           </>
         )}
@@ -114,7 +114,7 @@ export function FilaPremioCombo({ premio, onPress, lado = 64, children }: { prem
   const estilo = { flexDirection: "row", alignItems: "center", gap: 14, minHeight: lado, paddingVertical: espacio[3] } as const;
   if (!onPress) return <View style={estilo}>{dentro}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${premio.nombre}. ${premio.detalle ? `${premio.detalle}. ` : ""}${pesos(premio.valor)}. Ver`} style={({ pressed }) => [estilo, pressed ? { opacity: 0.6 } : null]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${premio.nombre}. ${premio.detalle ? `${premio.detalle}. ` : ""}${pesos(premio.valor, premio.moneda)}. Ver`} style={({ pressed }) => [estilo, pressed ? { opacity: 0.6 } : null]}>
       {dentro}
     </Pressable>
   );

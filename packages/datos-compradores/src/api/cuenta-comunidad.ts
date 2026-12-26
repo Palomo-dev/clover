@@ -51,6 +51,7 @@ const CAMPO: Record<string, CampoRegalo> = {
   banco: 'banco',
   tipo_cuenta: 'tipoCuenta',
   titular: 'titular',
+  documento: 'documento',
 };
 
 function datosDe(x: unknown): DatosRegalo | undefined {

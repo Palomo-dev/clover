@@ -13,7 +13,7 @@ export function minimoDe(rifa: Pick<Rifa, 'compraMinima'>, libres?: number): num
   return libres !== undefined && libres < n ? 1 : n;
 }
 
-export function DialogoMinimo({ rifa, abierto, alCerrar }: { rifa: Pick<Rifa, 'compraMinima' | 'precioBoleto'>; abierto: boolean; alCerrar: () => void }) {
+export function DialogoMinimo({ rifa, abierto, alCerrar }: { rifa: Pick<Rifa, 'compraMinima' | 'precioBoleto' | 'moneda'>; abierto: boolean; alCerrar: () => void }) {
   const { t } = useIdioma();
   const n = rifa.compraMinima ?? 1;
   return (
@@ -42,7 +42,7 @@ export function DialogoMinimo({ rifa, abierto, alCerrar }: { rifa: Pick<Rifa, 'c
           <span>
             <b>{t('Cada boleto cuesta lo mismo')}</b>
             <small>
-              {t(`${pesos(rifa.precioBoleto)}, lleves ${n} o ${n * 4}`)}
+              {t(`${pesos(rifa.precioBoleto, rifa.moneda)}, lleves ${n} o ${n * 4}`)}
             </small>
           </span>
         </li>
@@ -79,7 +79,7 @@ export function DialogoMinimo({ rifa, abierto, alCerrar }: { rifa: Pick<Rifa, 'c
 }
 
 /** «Se compra desde 5 boletos · Son $ 10.000 por compra». Abre el porqué. */
-export function FilaMinimo({ rifa }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto'> }) {
+export function FilaMinimo({ rifa }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto' | 'moneda'> }) {
   const { t } = useIdioma();
   const [abierto, setAbierto] = useState(false);
   const n = rifa.compraMinima ?? 1;
@@ -91,7 +91,7 @@ export function FilaMinimo({ rifa }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMi
         </span>
         <span>
           <b>{t(`Se compra desde ${n} boletos`)}</b>
-          <small>{t(`Son ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto)} por compra`)}</small>
+          <small>{t(`Son ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto, rifa.moneda)} por compra`)}</small>
         </span>
         <Icono nombre="adelante" tamano={20} />
       </button>

@@ -53,7 +53,7 @@ export function RifaEnChat({ rifa, titulo = rifa.nombre, detalle, pie }: { rifa:
 }
 
 /** «$ 80.000 · Sortea 15/01/2027». */
-export const lineaRifa = (r: Rifa) => (r.estado === "en_venta" ? `${pesos(r.precioBoleto)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`);
+export const lineaRifa = (r: Rifa) => (r.estado === "en_venta" ? `${pesos(r.precioBoleto, r.moneda)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`);
 
 /** Respuesta con una rifa (C30): foto, nombre, sorteo, precio con su sello y las acciones. */
 export function TarjetaRespuesta({ rifa, acciones }: { rifa: Rifa; acciones?: ReactNode }) {
@@ -65,7 +65,7 @@ export function TarjetaRespuesta({ rifa, acciones }: { rifa: Rifa; acciones?: Re
         <Texto nivel="pie" tono="2">{`Sortea ${fecha(rifa.fechaSorteo)}`}</Texto>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}>
-        <Texto nivel="h2">{pesos(rifa.precioBoleto)}</Texto>
+        <Texto nivel="h2">{pesos(rifa.precioBoleto, rifa.moneda)}</Texto>
         <SelloGarantias nivel={nivelDe(rifa)} />
       </View>
       {acciones}

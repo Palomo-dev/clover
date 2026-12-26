@@ -268,7 +268,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
     if (o.tipo === "ajuste") {
       const a = est.config.ajustes.find((x) => x.clave === o.clave);
       if (typeof v !== "number") return String(v);
-      return a?.unidad === "porcentaje" ? porcentaje(v) : a?.unidad === "pesos" ? pesos(v) : a?.unidad === "dias" ? `${v} días` : String(v);
+      return a?.unidad === "porcentaje" ? porcentaje(v) : a?.unidad === "pesos" ? pesos(v) : a?.unidad === "si_no" ? (v ? "Encendido" : "Apagado") : a?.unidad === "dias" ? `${v} días` : String(v);
     }
     if (o.tipo === "ventas") return v === true ? "Suspendidas" : "Activas";
     if (typeof v === "boolean") return v ? "Habilitada" : "Deshabilitada";
@@ -282,9 +282,9 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       const a = est.config.ajustes.find((x) => x.clave === o.clave);
       if (!a) return "Ese ajuste no existe.";
       if (typeof v !== "number" || !Number.isFinite(v)) return "Escribe un número.";
+      if (a.unidad === "si_no") return v === 0 || v === 1 ? null : "Elige encendido o apagado.";
       if (a.unidad === "porcentaje" && (v < 0 || v > 100 || Math.round(v * 10) !== v * 10)) return "Escribe un porcentaje entre 0 y 100 con una coma decimal como máximo.";
       if (a.clave === "premio_minimo" && v < 40 && motivoCodigo !== "norma_autoridad") return "El premio mínimo de las rifas autorizadas no puede bajar del 40 % sin una norma que lo permita.";
-      if (a.clave === "premio_minimo_verificada" && v < 30) return "El premio mínimo de las rifas verificadas por Clover no puede bajar del 30 %.";
       if (a.unidad !== "porcentaje" && (v <= 0 || !Number.isInteger(v))) return "Escribe un número entero mayor que cero.";
       return null;
     }

@@ -39,7 +39,7 @@ const VALLE = 'Motos del Valle S.A.S.';
 const PIDE: Record<Regalo['tipo'], CampoRegalo[]> = {
   bono: ['correo'],
   producto: ['direccion', 'ciudad', 'talla'],
-  dinero: ['medio', 'numero', 'llave', 'banco', 'tipoCuenta', 'titular'],
+  dinero: ['medio', 'numero', 'llave', 'banco', 'tipoCuenta', 'titular', 'documento'],
 };
 
 const base = (id: string, mas: Partial<Regalo> = {}): Regalo => ({

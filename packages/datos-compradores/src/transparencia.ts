@@ -332,6 +332,8 @@ export interface RifaDelSorteo {
   vendidos?: number;
   precioBoleto: Pesos;
   valorPremio: Pesos;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
   fechaSorteo: FechaISO;
   cierreVentas: FechaISO;
   /** Cifras con que se escribe el número («00427» → 5). */

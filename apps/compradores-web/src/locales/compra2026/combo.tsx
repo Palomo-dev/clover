@@ -61,7 +61,7 @@ export function DialogoPremio({ premio, alCerrar }: { premio: PremioRifa | null;
           <dl className="cw-larifa__datos cw-premio-combo__datos">
             <div>
               <dt>Valor</dt>
-              <dd>{pesos(premio.valor)}</dd>
+              <dd>{pesos(premio.valor, premio.moneda)}</dd>
             </div>
             {/* La matrícula va con los papeles, en Garantías. */}
             {premio.datos?.filter((d) => !/matr[ií]cula/i.test(d.rotulo)).map((d) => (
@@ -118,7 +118,7 @@ export function PremiosDelCombo({ rifa }: { rifa: Rifa }) {
               <span className="cw-premios__texto">
                 <b>{p.nombre}</b>
                 {p.detalle && <small>{p.detalle}</small>}
-                <span className="cw-premios__valor">{pesos(p.valor)}</span>
+                <span className="cw-premios__valor">{pesos(p.valor, p.moneda)}</span>
               </span>
               {conDetalle(p) && <Icono nombre="adelante" tamano={20} className="cw-premios__ver" />}
             </>
@@ -153,7 +153,7 @@ export function FilasDePremios({ premios, apoyo, className }: { premios: PremioR
           <span>
             <b>{p.nombre}</b>
             {apoyo ? apoyo(p) : p.detalle && <small>{p.detalle}</small>}
-            <span className="cw-premios__valor">{pesos(p.valor)}</span>
+            <span className="cw-premios__valor">{pesos(p.valor, p.moneda)}</span>
           </span>
         </li>
       ))}

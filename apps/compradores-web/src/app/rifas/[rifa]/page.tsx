@@ -56,7 +56,7 @@ function BloqueCompra({ rifa, vivo, ahora, fuera, children }: { rifa: Rifa; vivo
       <div className="cw-compra__fila">
         <p>
           <span>{t('Boleto')}</span>
-          <b className={`cw-compra__precio${t(pesos(rifa.precioBoleto)).length > 9 ? ' cw-compra__precio--largo' : ''}`}>{t(pesos(rifa.precioBoleto))}</b>
+          <b className={`cw-compra__precio${t(pesos(rifa.precioBoleto, rifa.moneda)).length > 9 ? ' cw-compra__precio--largo' : ''}`}>{t(pesos(rifa.precioBoleto, rifa.moneda))}</b>
         </p>
         <p className="cw-compra__sorteo">
           <span>{t('Sortea el')}</span>
@@ -119,7 +119,7 @@ function Cierre({ rifa, boleto, ahora }: { rifa: Rifa; boleto: Boleto | null; ah
         <div className="cw-compra__fila">
           <p>
             <span>{t('Boleto')}</span>
-            <b>{t(pesos(rifa.precioBoleto))}</b>
+            <b>{t(pesos(rifa.precioBoleto, rifa.moneda))}</b>
           </p>
           <p>
             <span>{t('Vendidos')}</span>
@@ -314,7 +314,7 @@ export default function PaginaFicha() {
         </button>
       ) : (
         <Link className={`cl-btn cl-btn--compra ${clase}`} href={numeros}>
-          {t(minimo > 1 && clase ? `Elegir ${minimo} · ${pesos(minimo * rifa.precioBoleto)}` : textoElegir)}
+          {t(minimo > 1 && clase ? `Elegir ${minimo} · ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : textoElegir)}
           <Icono nombre="adelante" tamano={20} />
         </Link>
       );
@@ -349,8 +349,8 @@ export default function PaginaFicha() {
     ) : (
       <BarraAccion
         etiqueta={t('Comprar')}
-        valor={t(minimo > 1 ? `Desde ${pesos(minimo * rifa.precioBoleto)}` : pesos(rifa.precioBoleto))}
-        apoyo={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto)}` : `por boleto · ${miles(libres)} disponibles`)}
+        valor={t(minimo > 1 ? `Desde ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : pesos(rifa.precioBoleto, rifa.moneda))}
+        apoyo={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `por boleto · ${miles(libres)} disponibles`)}
         accion={elegir('')}
       />
     );
@@ -430,7 +430,7 @@ export default function PaginaFicha() {
                     titulo={t(`Los ${combo} premios`)}
                     accion={
                       <p className="cw-larifa__suma">
-                        {t('Suman')} <b>{t(pesos(rifa.valorPremio))}</b>
+                        {t('Suman')} <b>{t(pesos(rifa.valorPremio, rifa.moneda))}</b>
                       </p>
                     }
                   />
@@ -457,7 +457,7 @@ export default function PaginaFicha() {
                   )}
                   <div>
                     <dt>{t('Valor del premio')}</dt>
-                    <dd>{t(pesos(rifa.valorPremio))}</dd>
+                    <dd>{t(pesos(rifa.valorPremio, rifa.moneda))}</dd>
                   </div>
                   {!cerrada && estadoPremio && (
                     <div>
@@ -499,7 +499,7 @@ export default function PaginaFicha() {
                   {(rifa.compraMinima ?? 1) > 1 && (
                     <>
                       <Plegable titulo={t('Cuántos boletos puedo comprar')} abierto>
-                        {t(`Desde ${rifa.compraMinima} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto)}, compres los que compres.`)}
+                        {t(`Desde ${rifa.compraMinima} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto, rifa.moneda)}, compres los que compres.`)}
                       </Plegable>
                       <Plegable titulo={t('Qué opciones tengo de ganar')} abierto>
                         {t(`Con ${rifa.compraMinima} boletos juegas con ${rifa.compraMinima} números de ${miles(rifa.cantidadBoletos)}. Todos los números tienen la misma opción.`)}

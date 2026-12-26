@@ -843,7 +843,7 @@ export default function PaginaNumeros() {
       Por qué hay un mínimo
     </button>
   );
-  const apoyoRifa = rifa && (combo ? `Combo de ${combo} premios · ${pesos(rifa.precioBoleto)} por boleto` : `${rifa.nombre} · ${pesos(rifa.precioBoleto)} por boleto${minimoRifa > 1 ? ` · desde ${minimoRifa} boletos` : ''}`);
+  const apoyoRifa = rifa && (combo ? `Combo de ${combo} premios · ${pesos(rifa.precioBoleto, rifa.moneda)} por boleto` : `${rifa.nombre} · ${pesos(rifa.precioBoleto, rifa.moneda)} por boleto${minimoRifa > 1 ? ` · desde ${minimoRifa} boletos` : ''}`);
 
   if (faltaUbicacion && rifa) {
     const usar = async () => {
@@ -912,7 +912,7 @@ export default function PaginaNumeros() {
           />}
           {rifa && (
             <p className="cw-num__rifa cw-solo-celular">
-              <Link href={`/rifas/${rifa.id}`}>{rifa.nombre}</Link> · {pesos(rifa.precioBoleto)} por boleto
+              <Link href={`/rifas/${rifa.id}`}>{rifa.nombre}</Link> · {pesos(rifa.precioBoleto, rifa.moneda)} por boleto
             </p>
           )}
           {minimo > 1 && enVenta && (modo === 'azar' || eligeMil) && <ComoElegir modo={modo} alCambiar={setModoUsuario} />}
@@ -951,7 +951,7 @@ export default function PaginaNumeros() {
                     </div>
                     <div>
                       <dt>Boleto</dt>
-                      <dd>{pesos(rifa.precioBoleto)}</dd>
+                      <dd>{pesos(rifa.precioBoleto, rifa.moneda)}</dd>
                     </div>
                     {minimo > 1 && enVenta && (
                       <div>
@@ -998,7 +998,7 @@ export default function PaginaNumeros() {
                     )}
                     <p className="cw-num__total">
                       <span>{rotuloTotal}</span>
-                      <b>{pesos(total)}</b>
+                      <b>{pesos(total, rifa?.moneda)}</b>
                     </p>
                     {botonReservar('cl-btn--bloque cl-btn--grande')}
                     {minimo > 1 && modo === 'mano' && n < minimo && !pausa && (
@@ -1032,8 +1032,8 @@ export default function PaginaNumeros() {
       {conBarra && (
         <BarraAccion
           etiqueta="Tu compra"
-          valor={n < minimo ? `Llevas ${n} de ${minimo}` : pesos(total)}
-          apoyo={minimoRifa > 1 && n >= minimo ? `${n} ${n === 1 ? 'boleto' : 'boletos'} de ${pesos(rifa?.precioBoleto ?? 0)}` : rotuloTotal}
+          valor={n < minimo ? `Llevas ${n} de ${minimo}` : pesos(total, rifa?.moneda)}
+          apoyo={minimoRifa > 1 && n >= minimo ? `${n} ${n === 1 ? 'boleto' : 'boletos'} de ${pesos(rifa?.precioBoleto ?? 0, rifa?.moneda)}` : rotuloTotal}
           accion={
             n < minimo && modo === 'mano' ? (
               <button type="button" className="cl-btn" onClick={() => void completar(elegidos)}>
@@ -1049,7 +1049,7 @@ export default function PaginaNumeros() {
         </BarraAccion>
       )}
       <span className="cl-oculto" aria-live="polite">
-        {n > 0 ? `Tus números: ${lista(elegidos)}. ${rotuloTotal}, ${pesos(total)}.` : 'No has elegido números.'}
+        {n > 0 ? `Tus números: ${lista(elegidos)}. ${rotuloTotal}, ${pesos(total, rifa?.moneda)}.` : 'No has elegido números.'}
       </span>
 
       <Dialogo

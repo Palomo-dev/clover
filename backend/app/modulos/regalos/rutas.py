@@ -34,7 +34,9 @@ Gestionar = Annotated[Usuario, Depends(requiere_permiso(comun.GESTIONAR))]
 
 
 class RegaloNuevo(BaseModel):
-    tipo: Literal["bono", "producto", "dinero"] = Field(description="«dinero» está apagado: 409 REGALO_DINERO_APAGADO")
+    tipo: Literal["bono", "producto", "dinero"] = Field(
+        description="Si «dinero» se apaga en el panel: 409 REGALO_DINERO_APAGADO"
+    )
     nombre: str | None = Field(default=None, max_length=80, examples=["Regalo del viernes"])
     descripcion: str | None = Field(default=None, max_length=160, description="La tienda del bono, o el producto")
     valor: int = Field(gt=0, le=100_000_000, description="Pesos enteros para cada persona")
@@ -63,7 +65,8 @@ class Explicacion(BaseModel):
 
 
 class DatosDeEntrega(BaseModel):
-    """Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta."""
+    """Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta.
+    Con cuenta de banco también va el documento del titular: el banco lo pide para la transferencia."""
 
     autoriza: bool = Field(description="«Le doy estos datos al rifador solo para recibir el regalo»")
     correo: str | None = Field(default=None, max_length=254)
@@ -76,6 +79,7 @@ class DatosDeEntrega(BaseModel):
     banco: str | None = Field(default=None, max_length=80)
     tipo_cuenta: Literal["ahorros", "corriente"] | None = None
     titular: str | None = Field(default=None, max_length=120)
+    documento: str | None = Field(default=None, max_length=20, description="Del titular; solo con cuenta de banco")
 
 
 class Confirmacion(BaseModel):

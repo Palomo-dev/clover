@@ -117,7 +117,7 @@ export function TarjetaPremio({ rifa, rifador }: { rifa: Rifa; rifador: Rifador 
         <FotoRifa rifa={rifa} />
       </div>
       <h2>{rifa.nombre}</h2>
-      <Filas datos={[['Valor', pesos(rifa.valorPremio)], ['Rifador', <span key="r" className="cw-premio__rifador">{rifador.nombre}{rifador.verificado && <InsigniaVerificado tamano={16} />}</span>], ['Se sorteó', fecha(rifa.fechaSorteo)]]} />
+      <Filas datos={[['Valor', pesos(rifa.valorPremio, rifa.moneda)], ['Rifador', <span key="r" className="cw-premio__rifador">{rifador.nombre}{rifador.verificado && <InsigniaVerificado tamano={16} />}</span>], ['Se sorteó', fecha(rifa.fechaSorteo)]]} />
     </Tarjeta>
   );
 }

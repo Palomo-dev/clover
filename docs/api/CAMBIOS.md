@@ -577,14 +577,14 @@ lo aprueba una persona, como hoy. Por encima, dos.
 | Qué cambia | Apps | Qué hacer |
 | --- | --- | --- |
 | **Ver regalos:** `GET /regalos` (los míos), `GET /rifas/{codigo}/regalos` y `GET /regalos/{codigo}`. Solo los ve quien compró en esa rifa; a los demás, 404. | CW, CM | No anunciarlos en la ficha pública: un regalo no se usa para vender. |
-| **Si gané:** `PUT /regalos/{codigo}/datos` (7 días), `POST …/confirmacion`, `POST …/no-llego` y `GET …/ganadores/{id}/archivo?que=prueba` o `reclamo`. | CW, CM | Decir que los datos solo los ve ese rifador. |
+| **Si gané:** `PUT /regalos/{codigo}/datos` (7 días; en dinero con `medio: "cuenta"` se pide también `documento` del titular), `POST …/confirmacion`, `POST …/no-llego` y `GET …/ganadores/{id}/archivo?que=prueba` o `reclamo`. | CW, CM | Decir que los datos solo los ve ese rifador. |
 | **Comprobar:** `GET /regalos/{codigo}/prueba`, `…/lista.json` y `…/documento.pdf`, sin sesión. Antes de elegir, 409 `REGALO_SIN_ELEGIR`. | CW, CM | Verificador: los pasos llegan escritos, con alias. |
 
 ### Regalos · rifadores
 
 | Qué cambia | Apps | Qué hacer |
 | --- | --- | --- |
-| **Crear:** `GET` y `POST /rifador/rifas/{codigo}/regalos`. Hasta 20 personas por ronda y 5 rondas por rifa. `tipo: "dinero"` responde `REGALO_DINERO_APAGADO`. | RW, RM | No mostrar «Dinero» mientras esté apagado. Mandar una `clave_cliente` por intento. |
+| **Crear:** `GET` y `POST /rifador/rifas/{codigo}/regalos`. Hasta 20 personas por ronda y 5 rondas por rifa. `tipo: "dinero"` sirve desde el 26/12/2026: lo pasa el rifador, directo a quien gana. Si el panel lo apaga, responde `REGALO_DINERO_APAGADO`. | RW, RM | Mostrar «Dinero» según `tipos[].disponible`, con su `nota`. Mandar una `clave_cliente` por intento. |
 | **Antes de elegir:** `PUT /rifador/regalos/{codigo}/fecha`, `POST …/eleccion` (ahora mismo) y `POST …/cancelacion`. | RW, RM | Botones del regalo programado. |
 | **Entregar:** en `…/ganadores/{id}/`: `GET datos`, `POST lectura` (qué lee el sistema en la prueba), `POST prueba` y `POST respuesta`. Tres días desde que la persona deja sus datos. | RW, RM | El rifador ve alias; los datos de entrega solo con `GET datos`, que queda anotado. |
 | **Perfil público:** `regalos: {cumplidos, total, texto}` o `null`. | CW, CM, RW, RM | «5 de 5 a tiempo». |
@@ -1191,3 +1191,12 @@ Las reglas para los cinco módulos nuevos (y cómo llegan sus cambios a este arc
 - **Sesiones del panel** (comportamiento): cierre a los 15 minutos sin actividad y máximo 12 horas.
 - **Fechas** (formato): `-05:00` en lugar de `Z` o `+00:00`; mismo instante.
 - **A3 · aprobar con el proveedor sin aprobación automática** (regla ahora en el servidor): pide una nota de al menos 20 caracteres (en `nota` o en el `motivo` viejo). El panel ya la pedía en su interfaz; debe mandarla.
+
+### Moneda de cada rifa
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| **Cada rifa es de un país y va en su moneda** (`moneda`, ISO): precio, pago y premio. `GET /rifas?pais=MX` trae las de otro país; se ven, pero no se compran desde aquí (`puede_comprar_aqui: false`; al reservar, 403 `FUERA_DEL_LUGAR_DE_VENTA`). Sin `pais`, solo Colombia. | CW, CM | Escribir el monto con `pesos(valor, moneda)`: «$ 80.000» en Colombia, «MXN 1.500» afuera. No se convierte. |
+| Los montos van en unidades enteras, sin centavos, en todas las monedas. | Todas | — |
+
+Antes de abrir otro país (`internacional.CON_REGLAS`) falta pasar a su moneda lo que ve el rifador y el panel (`formatearPesos`, `pesos`), los correos y avisos, los PDF y la pasarela de ese país.

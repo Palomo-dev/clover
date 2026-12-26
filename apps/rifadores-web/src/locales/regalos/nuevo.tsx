@@ -2,7 +2,7 @@
 
 /**
  * Crear un regalo: qué, cuánto, para cuántas personas y cuándo se elige. Se confirma en un diálogo.
- * Previas (`?estado=`, solo con el ejemplo): `bono`, `producto`, `ahora`, `errores`, `sin-dinero`, `otro`, `otro-elegido`, `quienes`, `confirmar`, `error`.
+ * Previas (`?estado=`, solo con el ejemplo): `bono`, `producto`, `ahora`, `errores`, `dinero`, `confirmar-dinero`, `otro`, `otro-elegido`, `quienes`, `confirmar`, `error`.
  */
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -40,6 +40,8 @@ const VACIO: Formulario = { tipo: 'bono', descripcion: '', valor: 0, cantidad: 1
 const BONO: Formulario = { ...VACIO, descripcion: 'Bono de la tienda Motos del Valle', valor: 100_000, cantidad: 2, fecha: '2026-12-04' };
 const PREVIAS: Record<string, Formulario> = {
   bono: BONO,
+  dinero: { ...BONO, tipo: 'dinero', descripcion: '' },
+  'confirmar-dinero': { ...BONO, tipo: 'dinero', descripcion: '' },
   producto: { ...BONO, tipo: 'producto', descripcion: 'Casco integral talla M', valor: 250_000, cantidad: 1 },
   ahora: { ...BONO, cuando: 'ahora', fecha: '' },
   errores: { ...BONO, valor: 5_000, fecha: '2027-01-15' },
@@ -110,9 +112,9 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
   const [foto, setFoto] = useState<{ ref: string; nombre: string } | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [falloFoto, setFalloFoto] = useState('');
-  const [sinDinero, setSinDinero] = useState(ejemplo && variante === 'sin-dinero');
-  const [capa, setCapa] = useState<Capa>(ejemplo && (variante === 'otro' || variante === 'quienes' || variante === 'confirmar' || variante === 'error') ? variante : null);
-  const [acepta, setAcepta] = useState(ejemplo && variante === 'confirmar');
+  const [sinDinero, setSinDinero] = useState(false);
+  const [capa, setCapa] = useState<Capa>(ejemplo && (variante === 'otro' || variante === 'quienes' || variante === 'confirmar' || variante === 'error') ? variante : ejemplo && variante === 'confirmar-dinero' ? 'confirmar' : null);
+  const [acepta, setAcepta] = useState(ejemplo && variante.startsWith('confirmar'));
   const [enviando, setEnviando] = useState(false);
   const [falloEnvio, setFalloEnvio] = useState('');
   const [revisado, setRevisado] = useState(ejemplo && variante === 'errores');
@@ -212,7 +214,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
         <span>Vas a entregar</span>
         <strong>{formatearPesos(f.valor * f.cantidad)}</strong>
         <small>
-          {f.valor ? `${f.cantidad} × ${formatearPesos(f.valor)}. ` : ''}Lo pagas tú, directo a cada persona. Clover no cobra por esto.
+          {f.valor ? `${f.cantidad} × ${formatearPesos(f.valor)}. ` : ''}{f.tipo === 'dinero' ? 'Se lo pasas tú, directo a su Nequi, Daviplata, llave o cuenta. Clover no recibe esa plata ni cobra por esto.' : 'Lo pagas tú, directo a cada persona. Clover no cobra por esto.'}
         </small>
       </div>
     </div>
@@ -327,7 +329,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
                   <span className="rw-g-tipo__texto">
                     <b>{t.titulo}</b>
                     <small>{t.apoyo}</small>
-                    {apagado ? <Etiqueta tono="neutra">Pronto</Etiqueta> : null}
+                    {apagado ? <Etiqueta tono="neutra">No disponible</Etiqueta> : null}
                   </span>
                 </label>
               );
@@ -337,8 +339,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
             <div className="rw-g-info" role="status" id="rg-dinero">
               <Icono nombre="info" tamano={24} />
               <p>
-                <b>Regalar dinero todavía no está disponible</b>
-                <span>Estamos confirmando con nuestro abogado cómo hacerlo bien. Mientras tanto puedes dar un bono de compra o un producto.</span>
+                <span>{dinero?.nota ?? 'Regalar dinero no está disponible por ahora. Puedes regalar un bono o un producto.'}</span>
               </p>
             </div>
           ) : null}
@@ -352,7 +353,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
           </div>
         )}
         <div id="rg-valor">
-          <Campo className="rw-g-campo" etiqueta={f.tipo === 'producto' ? '¿Cuánto vale?' : '¿Cuánto vale cada uno?'} ayuda={`Mínimo ${formatearPesos(de.valorMinimo)}`} {...(errores.valor ? { error: errores.valor } : {})}>
+          <Campo className="rw-g-campo" etiqueta={f.tipo === 'producto' ? '¿Cuánto vale?' : f.tipo === 'dinero' ? '¿Cuánto recibe cada uno?' : '¿Cuánto vale cada uno?'} ayuda={`Mínimo ${formatearPesos(de.valorMinimo)}`} {...(errores.valor ? { error: errores.valor } : {})}>
             <Entrada tipo="numero" prefijo="$" valor={f.valor ? agruparMiles(f.valor) : ''} alCambiar={(t) => cambiar({ valor: Number(t.replace(/\D/g, '').slice(0, 10)) })} />
           </Campo>
         </div>

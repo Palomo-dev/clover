@@ -39,6 +39,7 @@ export const AJUSTES: DefAjuste[] = [
   { clave: "plazo_entrega", api: "plazo_entrega_dias", nombre: "Plazo para entregar el premio", ayuda: "Desde que se confirma el sorteo.", unidad: "dias" },
   { clave: "umbral_desembolso", api: "umbral_doble_aprobacion", nombre: "Desembolso con doble aprobación", ayuda: "Por encima de este valor, dos personas aprueban.", unidad: "pesos" },
   { clave: "pago_solo_tope", api: "pago_solo_tope", nombre: "Pago que sale solo, tope", ayuda: "Hasta este valor, un pago que cumple todo sale sin que nadie lo apruebe.", unidad: "pesos" },
+  { clave: "regalo_dinero", api: "regalos_dinero_activo", nombre: "Regalo en dinero", ayuda: "Lo pasa el rifador, directo a quien gana. Clover no recibe esa plata.", unidad: "si_no" },
 ];
 const POR_API = new Map(AJUSTES.map((a) => [a.api, a]));
 
@@ -79,7 +80,7 @@ const FILAS_MATRIZ: [string, string, string][] = [
 
 /** «pb» → %. */
 const enPanel = (def: DefAjuste | undefined, v: unknown): ValorCambio =>
-  typeof v === "number" ? (def?.unidad === "porcentaje" ? v / 100 : v) : typeof v === "boolean" || typeof v === "string" ? v : Array.isArray(v) ? v.join(", ") : "";
+  def?.unidad === "si_no" && typeof v === "boolean" ? Number(v) : typeof v === "number" ? (def?.unidad === "porcentaje" ? v / 100 : v) : typeof v === "boolean" || typeof v === "string" ? v : Array.isArray(v) ? v.join(", ") : "";
 
 interface Nombres {
   categorias: Map<string, string>;
@@ -270,10 +271,11 @@ export function operacionesConfiguracion(n: Nucleo, alCambiar: () => void): Oper
         const porClave = new Map(lista(x.parametros).map((p) => [texto(p.clave), p]));
         const ajustes = AJUSTES.flatMap((def): Ajuste[] => {
           const p = porClave.get(def.api);
-          const valor = numero(p?.valor);
+          const deAjuste = (v: unknown) => (def.unidad === "si_no" && typeof v === "boolean" ? Number(v) : numero(v));
+          const valor = deAjuste(p?.valor);
           if (!p || valor === undefined) return [];
           const prog = obj(p.programado);
-          const progValor = numero(prog?.despues);
+          const progValor = deAjuste(prog?.despues);
           return [
             {
               clave: def.clave,
@@ -380,7 +382,7 @@ export function operacionesConfiguracion(n: Nucleo, alCambiar: () => void): Oper
         if (o.tipo === "ajuste") {
           const def = AJUSTES.find((a) => a.clave === o.clave);
           if (!def) return falla("estado_invalido", "Ese valor no se cambia desde aquí.");
-          x = await pedir(token, "parametro", def.api, { valor: def.unidad === "porcentaje" && typeof e.nuevo === "number" ? Math.round(e.nuevo * 100) : e.nuevo }, e.motivo, e.vigenteDesde);
+          x = await pedir(token, "parametro", def.api, { valor: def.unidad === "si_no" ? e.nuevo === 1 : def.unidad === "porcentaje" && typeof e.nuevo === "number" ? Math.round(e.nuevo * 100) : e.nuevo }, e.motivo, e.vigenteDesde);
         } else if (o.tipo === "loteria") {
           const cambio: J = o.campo === "habilitada" ? { habilitada: e.nuevo } : o.campo === "dia" ? { dia_semana: DIAS.indexOf(e.nuevo as DiaSemana) } : { hora_sorteo: e.nuevo };
           x = await pedir(token, "loteria", o.loteria, cambio, e.motivo, e.vigenteDesde);

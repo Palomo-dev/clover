@@ -28,7 +28,7 @@ export function ChipsVideo({ rifa, cual, alCambiar, className }: { rifa: Rifa; c
   const n = minimoDe(rifa, disponibles(rifa));
   return n > 1 ? (
     <p className={clase}>
-      <span>{pesos(rifa.precioBoleto)} cada boleto</span>
+      <span>{pesos(rifa.precioBoleto, rifa.moneda)} cada boleto</span>
       <span className="is-activo">Mínimo {n}</span>
     </p>
   ) : null;
@@ -51,7 +51,7 @@ export function LineaRifa({ rifa }: { rifa: Rifa }) {
   return (
     <p className="cw-des__linea">
       <span className="cw-des__ancho">{combo ? `Una persona gana los ${cuantosPremios(rifa)}` : conLugar}</span>
-      <span className="cw-des__tableta">{n > 1 ? `Desde ${n} boletos de ${pesos(rifa.precioBoleto)} · ${dia}` : conLugar}</span>
+      <span className="cw-des__tableta">{n > 1 ? `Desde ${n} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)} · ${dia}` : conLugar}</span>
       <span className="cw-solo-celular">
         {dia} · {miles(disponibles(rifa))} disponibles
       </span>
@@ -73,7 +73,7 @@ export function PremiosEnPanel({ rifa }: { rifa: Rifa }) {
               </span>
               <span>
                 <b>{p.nombre}</b>
-                <strong>{pesos(p.valor)}</strong>
+                <strong>{pesos(p.valor, p.moneda)}</strong>
               </span>
               <Icono nombre="adelante" tamano={20} />
             </button>

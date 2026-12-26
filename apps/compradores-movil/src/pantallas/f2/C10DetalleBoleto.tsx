@@ -217,7 +217,7 @@ export default function C10DetalleBoleto() {
               alCopiar={() => void copiar()}
               alAbrirQr={() => setQrGrande(true)}
               loteria={rifa.loteria}
-              valor={pesos(boleto.valor)}
+              valor={pesos(boleto.valor, boleto.moneda)}
               titular={boleto.titular}
               estado={ESTADO_BOLETO[boleto.estado]}
             />
@@ -233,7 +233,7 @@ export default function C10DetalleBoleto() {
             { rotulo: "Titular", valor: comprador ? `${comprador.nombre} ${comprador.apellido}` : boleto.titular },
             ...(comprador ? [{ rotulo: "Documento", valor: `C.C. *${comprador.documentoTerminaEn}` }] : []),
             { rotulo: "Comprado el", valor: fecha(boleto.compradoEn) },
-            { rotulo: "Pagaste", valor: pesos(boleto.valor) },
+            { rotulo: "Pagaste", valor: pesos(boleto.valor, boleto.moneda) },
           ]}
         />
 
@@ -252,9 +252,9 @@ export default function C10DetalleBoleto() {
           <Datos
             pares={[
               { rotulo: "Rifador", valor: rifador.nombre },
-              { rotulo: "Premio", valor: pesos(rifa.valorPremio) },
+              { rotulo: "Premio", valor: pesos(rifa.valorPremio, rifa.moneda) },
               { rotulo: "Boletos", valor: miles(rifa.cantidadBoletos) },
-              { rotulo: "Precio del boleto", valor: pesos(rifa.precioBoleto) },
+              { rotulo: "Precio del boleto", valor: pesos(rifa.precioBoleto, rifa.moneda) },
             ]}
           />
           <SelloGarantias nivel={nivelDe(rifa)} resolucion={autorizacionDe(rifa)} onPress={() => router.push(`/rifa/${rifa.id}/garantias`)} />

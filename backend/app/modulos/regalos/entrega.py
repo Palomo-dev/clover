@@ -162,7 +162,11 @@ def _limpiar_datos(tipo: str, datos: dict[str, Any]) -> tuple[dict[str, Any], st
         banco = _texto(datos, "banco", 3, "Elige el banco.")
         if datos.get("tipo_cuenta") not in ("ahorros", "corriente"):
             raise _mal("tipo_cuenta", "Elige ahorros o corriente.")
+        documento = re.sub(r"[\s.\-]", "", str(datos.get("documento") or "")).upper()
+        if not re.fullmatch(r"[A-Z0-9]{5,15}", documento):
+            raise _mal("documento", "Escribe el número de documento del titular. El banco lo pide.")
         limpio = {"medio": medio, "banco": banco, "tipo_cuenta": datos["tipo_cuenta"], "numero": numero}
+        limpio["documento"] = documento
         return {**limpio, "titular": titular}, f"{banco} terminado en {numero[-4:]}"
     raise _mal("medio", "Elige Nequi, Daviplata, llave o cuenta.")
 

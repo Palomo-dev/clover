@@ -69,8 +69,8 @@ describe('API · regalos', () => {
 
   it('manda solo los datos del tipo y pone el error en su campo', async () => {
     const ok = repoDePrueba({ 'PUT /regalos/RG-1/datos': { cuerpo: { ...REGALO, te_salio: { ...MIO, estado: 'por_entregar' } } } });
-    await ok.repo.dejarDatosRegalo('RG-1', { medio: 'cuenta', banco: 'Bancolombia', tipoCuenta: 'ahorros', numero: '123 456 789', titular: 'Laura Restrepo' });
-    expect(ok.llamadas[0]?.cuerpo).toEqual({ autoriza: true, medio: 'cuenta', banco: 'Bancolombia', tipo_cuenta: 'ahorros', numero: '123456789', titular: 'Laura Restrepo' });
+    await ok.repo.dejarDatosRegalo('RG-1', { medio: 'cuenta', banco: 'Bancolombia', tipoCuenta: 'ahorros', numero: '123 456 789', documento: '52.000.000', titular: 'Laura Restrepo' });
+    expect(ok.llamadas[0]?.cuerpo).toEqual({ autoriza: true, medio: 'cuenta', banco: 'Bancolombia', tipo_cuenta: 'ahorros', numero: '123456789', documento: '52000000', titular: 'Laura Restrepo' });
 
     const mal = repoDePrueba({ 'PUT /regalos/RG-1/datos': { estado: 422, cuerpo: errorApi('REGALO_DATOS', 'Esa cuenta es de quien hace la rifa. Escribe una cuenta tuya.', { campo: 'tipo_cuenta' }) } });
     const e = await errorDe(mal.repo.dejarDatosRegalo('RG-1', { correo: 'laura@ejemplo.com' }));

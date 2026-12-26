@@ -202,7 +202,7 @@ export default function PaginaBoleto() {
           ))}
           <div className="cw-jugando__cual">
             <p aria-live="polite">
-              {n > 1 ? `Boleto ${cual + 1} de ${n}` : 'Tu boleto'} · {actual.boleto.titular} · <span className="cw-sin-corte">{pesos(actual.boleto.valor)}</span>
+              {n > 1 ? `Boleto ${cual + 1} de ${n}` : 'Tu boleto'} · {actual.boleto.titular} · <span className="cw-sin-corte">{pesos(actual.boleto.valor, actual.boleto.moneda)}</span>
             </p>
             {n === 2 && (
               <div>
@@ -302,7 +302,7 @@ export default function PaginaBoleto() {
           <small>
             {verEnsayo
               ? 'No se hizo ningún cobro.'
-              : `Pagaste ${pesos(total)}${medio ? ` con ${MEDIOS_PAGO[medio]}` : ''} el ${fecha(pago?.fecha ?? primero.boleto.compradoEn)}.${comprador ? ` Te enviamos el comprobante a ${comprador.correo}.` : ''}`}
+              : `Pagaste ${pesos(total, primero.boleto.moneda)}${medio ? ` con ${MEDIOS_PAGO[medio]}` : ''} el ${fecha(pago?.fecha ?? primero.boleto.compradoEn)}.${comprador ? ` Te enviamos el comprobante a ${comprador.correo}.` : ''}`}
           </small>
         </div>
       </div>

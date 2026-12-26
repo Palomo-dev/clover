@@ -46,7 +46,9 @@ describe('regalos · lógica', () => {
       banco: 'Elige el banco.',
       tipoCuenta: 'Elige ahorros o corriente.',
       numero: 'Revisa el número de la cuenta.',
+      documento: 'Escribe el número de documento del titular. El banco lo pide.',
     });
+    expect(limpiarDatosRegalo('dinero', { medio: 'cuenta', banco: 'Banco Uno', tipoCuenta: 'ahorros', numero: '000-123456', documento: '1.000.000-1', titular: 'Laura R.' })).toMatchObject({ numero: '000123456', documento: '10000001' });
     expect(validarDatosRegalo('bono', { correo: 'laura@ejemplo' }).correo).toBeDefined();
     expect(validarDatosRegalo('producto', { direccion: 'Calle 10 # 43-21', ciudad: 'Medellín' })).toEqual({});
     expect(limpiarDatosRegalo('dinero', { medio: 'llave', llave: ' @laura ', numero: '1', titular: 'Laura  R. ' })).toEqual({ medio: 'llave', llave: '@laura', titular: 'Laura R.' });

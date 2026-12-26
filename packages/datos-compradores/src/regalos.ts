@@ -2,7 +2,7 @@
  * Regalos de los rifadores a quienes ya compraron: tipos, plazos y la lógica que no depende de dónde salen los datos.
  *
  * Un regalo es aparte del premio de la rifa: lo paga y lo entrega el rifador, y Clover elige al azar y vigila que llegue.
- * El dinero como regalo está apagado; solo aparece si el servidor lo ofrece (`tipo: 'dinero'`).
+ * En dinero lo pasa el rifador, directo a quien gana: Clover no recibe esa plata.
  */
 import type { ArchivoDescargado, ArchivoSubido, FechaISO, Id, ImagenDocumento, Pesos } from './tipos';
 
@@ -25,6 +25,8 @@ export interface DatosRegalo {
   banco?: string;
   tipoCuenta?: 'ahorros' | 'corriente';
   titular?: string;
+  /** Del titular; solo con cuenta de banco: el banco lo pide para la transferencia. */
+  documento?: string;
 }
 export type CampoRegalo = keyof DatosRegalo;
 
@@ -301,6 +303,7 @@ export function validarDatosRegalo(tipo: TipoRegalo, d: DatosRegalo): Partial<Re
     if (!d.tipoCuenta) e.tipoCuenta = 'Elige ahorros o corriente.';
     if (cifras.length < 6 || cifras.length > 20) e.numero = 'Revisa el número de la cuenta.';
   }
+  if (d.medio === 'cuenta' && !/^[A-Za-z0-9]{5,15}$/.test((d.documento ?? '').replace(/[\s.-]/g, ''))) e.documento = 'Escribe el número de documento del titular. El banco lo pide.';
   if (largo(d.titular) < 5) e.titular = 'Escribe el nombre de quien es la cuenta.';
   return e;
 }
@@ -314,7 +317,7 @@ export function limpiarDatosRegalo(tipo: TipoRegalo, d: DatosRegalo): DatosRegal
   const numero = (d.numero ?? '').replace(/\D/g, '');
   const base: DatosRegalo = { medio, titular: t(d.titular) };
   if (medio === 'llave') return { ...base, llave: t(d.llave) };
-  if (medio === 'cuenta') return { ...base, banco: t(d.banco), numero, ...(d.tipoCuenta ? { tipoCuenta: d.tipoCuenta } : {}) };
+  if (medio === 'cuenta') return { ...base, banco: t(d.banco), numero, documento: (d.documento ?? '').replace(/[\s.-]/g, '').toUpperCase(), ...(d.tipoCuenta ? { tipoCuenta: d.tipoCuenta } : {}) };
   return { ...base, numero };
 }
 

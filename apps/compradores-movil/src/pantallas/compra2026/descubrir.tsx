@@ -9,14 +9,14 @@ import { dibujoDe, FotoDePremio } from "./dibujos";
 const minimo = (rifa: Rifa) => minimoDe(rifa, disponiblesDe(rifa));
 
 /** «Elegir número $ 50.000» o «Elegir 5 números $ 10.000». */
-export function compraVideo(rifa: Rifa): { texto: string; precio: number; etiqueta: string } {
+export function compraVideo(rifa: Rifa): { texto: string; precio: string; etiqueta: string } {
   const n = minimo(rifa);
   if (n > 1) {
     const total = rifa.pagoMinimo ?? n * rifa.precioBoleto;
-    return { texto: `Elegir ${n} números`, precio: total, etiqueta: `Elegir ${n} números, ${pesos(total)} en total` };
+    return { texto: `Elegir ${n} números`, precio: pesos(total, rifa.moneda), etiqueta: `Elegir ${n} números, ${pesos(total, rifa.moneda)} en total` };
   }
   const texto = esCombo(rifa) && rifa.cantidadBoletos > 1000 ? "Elegir número" : "Elegir números";
-  return { texto, precio: rifa.precioBoleto, etiqueta: `${texto}, ${pesos(rifa.precioBoleto)} por boleto` };
+  return { texto, precio: pesos(rifa.precioBoleto, rifa.moneda), etiqueta: `${texto}, ${pesos(rifa.precioBoleto, rifa.moneda)} por boleto` };
 }
 
 /** Sin video, el dibujo del premio (el elegido, si es un combo) en vez del marcador. */
@@ -50,9 +50,9 @@ export function ChipsVideo({ rifa, cual, onCambiar }: { rifa: Rifa; cual: number
   const n = minimo(rifa);
   if (n <= 1) return null;
   return (
-    <View accessible accessibilityLabel={`${pesos(rifa.precioBoleto)} cada boleto. Mínimo ${n}`} style={estilos.fila}>
+    <View accessible accessibilityLabel={`${pesos(rifa.precioBoleto, rifa.moneda)} cada boleto. Mínimo ${n}`} style={estilos.fila}>
       <View style={pastilla(false)}>
-        <Texto nivel="pieFuerte" style={{ color: color.lienzo }}>{`${pesos(rifa.precioBoleto)} cada boleto`}</Texto>
+        <Texto nivel="pieFuerte" style={{ color: color.lienzo }}>{`${pesos(rifa.precioBoleto, rifa.moneda)} cada boleto`}</Texto>
       </View>
       <View style={pastilla(true)}>
         <Texto nivel="pieFuerte" style={{ color: color.estructura }}>{`Mínimo ${n}`}</Texto>

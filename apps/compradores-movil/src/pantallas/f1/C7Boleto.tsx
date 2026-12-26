@@ -233,7 +233,7 @@ export default function C7Boleto() {
                         nivel={nivelDe(b.rifa)}
                         sorteo={fecha(b.rifa.fechaSorteo)}
                         loteria={b.rifa.loteria}
-                        valor={pesos(b.boleto.valor)}
+                        valor={pesos(b.boleto.valor, b.boleto.moneda)}
                         titular={b.boleto.titular}
                         alCopiar={() => void copiarCodigo(b.boleto.codigo)}
                       />
@@ -252,7 +252,7 @@ export default function C7Boleto() {
               </View>
             ) : null}
             <Texto nivel="pie" tono="2" alineacion="center">
-              {[varios ? `Boleto ${pagina + 1} de ${datos.boletos.length}` : null, actual.boleto.titular, pesos(actual.boleto.valor)].filter(Boolean).join(" · ")}
+              {[varios ? `Boleto ${pagina + 1} de ${datos.boletos.length}` : null, actual.boleto.titular, pesos(actual.boleto.valor, actual.boleto.moneda)].filter(Boolean).join(" · ")}
             </Texto>
           </View>
 
@@ -365,7 +365,7 @@ export default function C7Boleto() {
 /** «Pagaste $ 80.000 con PSE el 30/11/2026. Te enviamos el comprobante a laura@ejemplo.com.» */
 function textoPago(reservaId: string, datos: DatosBoleto): string {
   const pago = compra.pago(reservaId);
-  const total = pesos(datos.reserva.total);
+  const total = pesos(datos.reserva.total, datos.reserva.moneda);
   const cuando = fecha(datos.boletos[0]?.boleto.compradoEn ?? new Date());
   const con = pago ? ` con ${MEDIOS_PAGO[pago.medio]}` : "";
   const correo = datos.sesion?.correo ? ` Te enviamos el comprobante a ${datos.sesion.correo}.` : "";

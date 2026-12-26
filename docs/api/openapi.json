@@ -14240,6 +14240,25 @@
             "description": "Incluye también las que no se venden donde está la persona (puede_comprar_aqui=false)"
           },
           {
+            "name": "pais",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Las rifas de otro país (ISO), cada una en su moneda. Se ven, pero no se compran desde aquí",
+              "title": "Pais"
+            },
+            "description": "Las rifas de otro país (ISO), cada una en su moneda. Se ven, pero no se compran desde aquí"
+          },
+          {
             "name": "pagina",
             "in": "query",
             "required": false,
@@ -89352,6 +89371,19 @@
               }
             ],
             "title": "Titular"
+          },
+          "documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documento",
+            "description": "Del titular; solo con cuenta de banco"
           }
         },
         "type": "object",
@@ -89359,7 +89391,7 @@
           "autoriza"
         ],
         "title": "DatosDeEntrega",
-        "description": "Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta."
+        "description": "Bono: correo. Producto: dirección, ciudad y talla si aplica. Dinero: medio, titular y número, llave o cuenta.\nCon cuenta de banco también va el documento del titular: el banco lo pide para la transferencia."
       },
       "DatosJugadorEntrada": {
         "properties": {
@@ -101045,7 +101077,7 @@
               "dinero"
             ],
             "title": "Tipo",
-            "description": "«dinero» está apagado: 409 REGALO_DINERO_APAGADO"
+            "description": "Si «dinero» se apaga en el panel: 409 REGALO_DINERO_APAGADO"
           },
           "nombre": {
             "anyOf": [

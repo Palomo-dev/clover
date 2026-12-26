@@ -291,7 +291,7 @@ def _mi_regalo(db: Session, r: Ronda, g: Ganador) -> dict[str, Any]:
         "datos_pide": {
             TipoRegalo.BONO: ["correo"],
             TipoRegalo.PRODUCTO: ["direccion", "ciudad", "talla"],
-            TipoRegalo.DINERO: ["medio", "numero", "llave", "banco", "tipo_cuenta", "titular"],
+            TipoRegalo.DINERO: ["medio", "numero", "llave", "banco", "tipo_cuenta", "titular", "documento"],
         }[TipoRegalo(r.tipo)],
         "datos_se_borran_en": iso(g.datos_borrar_en),
         "plazos": {

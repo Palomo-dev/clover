@@ -59,7 +59,7 @@ describe("Simulador", () => {
   });
 
   it("avisa si el premio no llega al 40 % del total emitido", () => {
-    render(<Simulador precio={80_000} boletos={1_000} costos={[]} premio={30_000_000} />);
+    render(<Simulador precio={80_000} boletos={1_000} costos={[]} premio={30_000_000} minimoPremio={0.4} />);
     expect(screen.getByText("37,5 %")).toBeInTheDocument();
     expect(screen.getByText(/al menos el 40 % del total emitido/)).toBeInTheDocument();
     expect(screen.getByText("$ 32.000.000")).toHaveClass("cl-dato");

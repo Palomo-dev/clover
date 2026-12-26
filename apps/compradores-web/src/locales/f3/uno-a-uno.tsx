@@ -332,7 +332,7 @@ export function FranjaRifa({ rifa, boleto }: { rifa: Rifa; boleto?: string }) {
       <FotoMini rifa={rifa} />
       <span className="cw-m-fila__texto">
         <b>{rifa.nombre}</b>
-        <small>{boleto ? `Tu boleto ${boleto}` : `${pesos(rifa.precioBoleto)} · ${sorteaEl(rifa)}`}</small>
+        <small>{boleto ? `Tu boleto ${boleto}` : `${pesos(rifa.precioBoleto, rifa.moneda)} · ${sorteaEl(rifa)}`}</small>
       </span>
       <Icono nombre="adelante" tam={20} />
     </Link>
@@ -372,7 +372,7 @@ export function TarjetaRifaHilo({ rifa }: { rifa: Rifa }) {
         <FotoMini rifa={rifa} tam={56} />
         <span className="cw-m-fila__texto">
           <b>{rifa.nombre}</b>
-          <small>{rifa.estado === 'en_venta' ? `${pesos(rifa.precioBoleto)} · Sortea ${fecha(rifa.fechaSorteo)}` : `Ventas cerradas · Sorteo ${fecha(rifa.fechaSorteo)}`}</small>
+          <small>{rifa.estado === 'en_venta' ? `${pesos(rifa.precioBoleto, rifa.moneda)} · Sortea ${fecha(rifa.fechaSorteo)}` : `Ventas cerradas · Sorteo ${fecha(rifa.fechaSorteo)}`}</small>
         </span>
       </div>
       <Link className="cl-btn cl-btn--compacto cl-btn--bloque" href={`/rifas/${rifa.id}`}>
@@ -462,7 +462,7 @@ export function ElegirRifa({ abierto, alCerrar, alElegir }: { abierto: boolean; 
             <span className="cw-pop__texto">
               <b>{r.nombre}</b>
               <small>
-                {pesos(r.precioBoleto)} · {sorteaEl(r)}
+                {pesos(r.precioBoleto, r.moneda)} · {sorteaEl(r)}
               </small>
             </span>
           </button>

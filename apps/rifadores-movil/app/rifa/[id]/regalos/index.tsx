@@ -72,7 +72,7 @@ export default function Regalos() {
         <Vacio
           icono="regalo"
           titulo={cerradas ? "Esta rifa no tuvo regalos" : "Regala algo a quienes te compran"}
-          texto={de.impedimento?.mensaje ?? "Un bono, un producto o un detalle. Tú decides cuánto y cuándo; el sistema elige al azar."}
+          texto={de.impedimento?.mensaje ?? "Dinero, un bono o un producto. Tú decides cuánto y cuándo; el sistema elige al azar."}
           accion={de.puedeCrear ? <Boton bloque variante="compra" texto="Crear un regalo" onPress={crear} /> : undefined}
         />
       </Pantalla>

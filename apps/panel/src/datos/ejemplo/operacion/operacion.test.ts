@@ -249,7 +249,7 @@ describe("A4 · Revisión de rifas", () => {
     expect(verificada?.chequeo.map((c) => c.codigo)).not.toContain("derechos");
     expect(verificada?.poliza).toBeUndefined();
     const p = await repo.parametros();
-    expect([p.premio_minimo_pb?.texto, p.premio_minimo_verificada_pb?.texto]).toEqual(["40 %", "30 %"]);
+    expect([p.premio_minimo_pb?.texto, p.verificada_premio_minimo_pb?.texto]).toEqual(["40 %", "30 %"]);
     expect((await repo.colaRevision(t.andrea, { nivel: "verificada" })).elementos.map((f) => f.id)).toEqual(["RF-00172"]);
   });
 

@@ -52,7 +52,7 @@ interface Ajustes {
 
 export function textoCompartirRifa(e: Pick<ElementoDescubrir, 'rifa'>): string {
   const r = e.rifa;
-  return `Mira esta rifa en Clover: ${r.nombre}. Boleto: ${pesos(r.precioBoleto)}. Sorteo: ${fecha(r.fechaSorteo)}, ${nombreLoteria(r.loteria)}.`;
+  return `Mira esta rifa en Clover: ${r.nombre}. Boleto: ${pesos(r.precioBoleto, r.moneda)}. Sorteo: ${fecha(r.fechaSorteo)}, ${nombreLoteria(r.loteria)}.`;
 }
 
 /** Franja legal que nunca se oculta sobre el video: «Verificada por Clover · +18 · Juega con responsabilidad». */
@@ -621,15 +621,15 @@ export function Descubrir() {
                   {extra && <LineaRifa rifa={actual.rifa} />}
                   {esCombo(actual.rifa) && <PremiosEnPanel rifa={actual.rifa} />}
                   <p className="cw-des__precio">
-                    <b className={minimo > 1 ? 'cw-des__ancho' : undefined}>{pesos(actual.rifa.precioBoleto)}</b>
-                    {minimo > 1 && <b className="cw-des__tableta">{pesos(montoCompra)}</b>} {minimo > 1 ? <span className="cw-des__ancho">por boleto</span> : 'por boleto'}
+                    <b className={minimo > 1 ? 'cw-des__ancho' : undefined}>{pesos(actual.rifa.precioBoleto, actual.rifa.moneda)}</b>
+                    {minimo > 1 && <b className="cw-des__tableta">{pesos(montoCompra, actual?.rifa.moneda)}</b>} {minimo > 1 ? <span className="cw-des__ancho">por boleto</span> : 'por boleto'}
                   </p>
                   {minimo > 1 && <FilaMinimo rifa={actual.rifa} />}
                   {!extra && (
                     <dl className="cw-des__datos">
                       <div>
                         <dt>Valor del premio</dt>
-                        <dd>{pesos(actual.rifa.valorPremio)}</dd>
+                        <dd>{pesos(actual.rifa.valorPremio, actual.rifa.moneda)}</dd>
                       </div>
                       <div>
                         <dt>Sortea el</dt>
@@ -666,7 +666,7 @@ export function Descubrir() {
                         {minimo > 1 ? (
                           <>
                             <span className="cw-des__ancho">
-                              Elegir {minimo} · {pesos(montoCompra)}
+                              Elegir {minimo} · {pesos(montoCompra, actual?.rifa.moneda)}
                             </span>
                             <span className="cw-des__angosto">Elegir {minimo} números</span>
                           </>
@@ -677,7 +677,7 @@ export function Descubrir() {
                         )}
                         <Icono nombre="adelante" tamano={20} className="cw-solo-escritorio" />
                         <span className="cw-des__monto" aria-hidden="true">
-                          {pesos(montoCompra)}
+                          {pesos(montoCompra, actual?.rifa.moneda)}
                         </span>
                       </Link>
                     )}

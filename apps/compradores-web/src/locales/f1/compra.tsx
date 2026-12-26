@@ -198,14 +198,14 @@ export function ResumenCompra({ rifa, rifador, numeros }: { rifa: Rifa; rifador:
           </div>
           <div>
             <dt>Precio por boleto</dt>
-            <dd>{pesos(rifa.precioBoleto)}</dd>
+            <dd>{pesos(rifa.precioBoleto, rifa.moneda)}</dd>
           </div>
         </dl>
         <div className="cw-com-resumen__pie">
           <NumerosCompra numeros={numeros} />
           <p>
             <span>Total</span>
-            <b>{pesos(rifa.precioBoleto * numeros.length)}</b>
+            <b>{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</b>
           </p>
         </div>
       </div>

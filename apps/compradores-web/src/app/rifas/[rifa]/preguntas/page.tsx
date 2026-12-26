@@ -193,7 +193,7 @@ function Lateral({ rifa, rifador }: { rifa: Rifa; rifador: Rifador }) {
         <dl>
           <div>
             <dt>Boleto</dt>
-            <dd>{pesos(rifa.precioBoleto)}</dd>
+            <dd>{pesos(rifa.precioBoleto, rifa.moneda)}</dd>
           </div>
           <div>
             <dt>{enVenta ? 'Sortea el' : 'Sorteo'}</dt>

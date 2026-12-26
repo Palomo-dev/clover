@@ -38,12 +38,14 @@ const DIFERENCIAS: Record<string, { web?: string[]; movil?: string[] }> = {
   Calendario: { movil: ["ayudaHora", "horas", "mesInicial"] },
   MarcoCamara: { movil: ["alAbrirAjustes", "alto"] },
   Redactar: { movil: ["alDetener"] },
+  // En la web el tamaño va por estilos; en el celular el dibujo se exporta como imagen.
+  Qr: { movil: ["dibujo", "tamano"] },
 };
 
 /** Componentes que solo existen en una plataforma. */
 const COMPONENTES_WEB = [
   "AreaPanel", "Acciones", "BarraLote", "BarraSitio", "BotonComoBoton", "BotonComoEnlace", "CabeceraPanel", "Cifra", "ColaPanel", "Datos", "Detalle",
-  "Documentos", "FilaCola", "MenuLateral", "MenuSitio", "MesaPanel", "Paginacion", "PestanasPanel", "Pliegue", "Qr", "SeccionDetalle", "SoloLectura", "SugerenciaAsistente", "Tabla",
+  "Documentos", "FilaCola", "MenuLateral", "MenuSitio", "MesaPanel", "Paginacion", "PestanasPanel", "Pliegue", "SeccionDetalle", "SoloLectura", "SugerenciaAsistente", "Tabla",
 ];
 const COMPONENTES_MOVIL = ["BloqueCombo", "CajaIcono", "CeldaNumero", "Giro", "ProveedorClover", "ProveedorTema", "QrMarcador"];
 

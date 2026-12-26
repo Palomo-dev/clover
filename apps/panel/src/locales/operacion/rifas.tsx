@@ -24,10 +24,11 @@ const lista = (xs: string[]) => mayuscula(xs.join(", ").replace(/, ([^,]*)$/, " 
 /** Nombres de las reglas; los plazos y porcentajes salen de `repo.parametros()`. */
 export function nombresRegla(par: Parametros, nivel: NivelRifa = "autorizada"): Record<CodigoRegla, string> {
   const t = (clave: string, def: string) => par[clave]?.texto ?? def;
+  const alMes = par[nivel === "verificada" ? "verificada_max_rifas_mes" : "max_rifas_mes"]?.valor;
   return {
     tamano: "Tamaño de rifa habilitado por la autoridad",
     premio_minimo: `Premio de al menos el ${pisoDe(par, nivel)} del total emitido`,
-    maximo_rifas_mes: "Máximo 2 rifas al mes por rifador",
+    maximo_rifas_mes: `Máximo ${typeof alMes === "number" ? alMes : 2} rifas al mes por rifador`,
     sorteo_30_dias: `Sorteo a ${t("dias_minimos_sorteo", "30 días desde la solicitud")}`,
     poliza: "Entrega respaldada por el valor del premio",
     factura_rifador: "Premio nuevo con factura a nombre del rifador",

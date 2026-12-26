@@ -16,7 +16,7 @@ const misGustos = () => router.push("/gustos");
 
 function FilaRifa({ rifa, etiqueta, linea }: { rifa: Rifa; etiqueta?: string; linea: boolean }) {
   const tema = useTema();
-  const detalle = pegarPesos(`${pesos(rifa.precioBoleto)} · Sortea el ${fecha(rifa.fechaSorteo)}`);
+  const detalle = pegarPesos(`${pesos(rifa.precioBoleto, rifa.moneda)} · Sortea el ${fecha(rifa.fechaSorteo)}`);
   return (
     <Pressable
       onPress={() => router.push(`/rifa/${rifa.id}`)}

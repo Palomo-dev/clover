@@ -176,6 +176,7 @@ function Formulario({ regalo }: { regalo: Regalo }) {
                 <Campo etiqueta={`Número de ${nombreMedioRegalo(medio)}`} keyboardType="number-pad" autoComplete="tel" error={errores.numero} value={d.numero ?? ""} onChangeText={(numero) => cambiar({ numero })} />
               )}
               <Campo etiqueta="A nombre de" ayuda="Tiene que ser tuya." error={errores.titular} value={d.titular ?? ""} onChangeText={(titular) => cambiar({ titular })} autoComplete="name" sufijo={<Icono nombre="candado" tamano={20} color={tema.textoTerciario} />} />
+              {medio === "cuenta" ? <Campo etiqueta="Documento del titular" ayuda="El banco lo pide para pasarte la plata." error={errores.documento} value={d.documento ?? ""} onChangeText={(documento) => cambiar({ documento })} autoComplete="off" /> : null}
             </>
           )}
           <NotaIcono menta>Con esto basta. No des claves, códigos ni el número de tu tarjeta.</NotaIcono>

@@ -268,7 +268,7 @@ function Detalle({ datos }: { datos: Datos }) {
                 ['Titular', comprador ? `${comprador.nombre} ${comprador.apellido}` : boleto.titular],
                 comprador && ['Documento', `C.C. *${comprador.documentoTerminaEn}`],
                 ['Comprado el', fecha(boleto.compradoEn)],
-                ['Pagaste', pesos(boleto.valor)],
+                ['Pagaste', pesos(boleto.valor, boleto.moneda)],
               ]}
             />
           </Tarjeta>
@@ -283,9 +283,9 @@ function Detalle({ datos }: { datos: Datos }) {
                     {rifador.nombre} {rifador.verificado && <InsigniaVerificado tamano={16} />}
                   </span>,
                 ],
-                ['Premio', pesos(rifa.valorPremio)],
+                ['Premio', pesos(rifa.valorPremio, rifa.moneda)],
                 ['Boletos', miles(rifa.cantidadBoletos)],
-                ['Precio del boleto', pesos(rifa.precioBoleto)],
+                ['Precio del boleto', pesos(rifa.precioBoleto, rifa.moneda)],
                 ['Autorización', (nivelDe(rifa) === 'cinco' && rifa.garantias.autorizacion) || 'Todavía no tiene'],
               ]}
             />

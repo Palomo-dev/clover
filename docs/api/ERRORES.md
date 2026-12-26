@@ -116,7 +116,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `COMBO_LLENO` | Llegaste a los {maximo} premios, el máximo. | rifas | en, pt |
 | `COMENTARIO_LARGO` | El comentario puede tener hasta 200 caracteres. | dinero_entrega |  |
 | `COMPRA_ANULADA` | Los boletos de esta compra se anularon: ya no tiene comprobante de compra. | documentos |  |
-| `COMPRA_MINIMA` | En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago)}).  | boletos | en, pt |
+| `COMPRA_MINIMA` | En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago, rifa.moneda)}).  | boletos | en, pt |
 | `COMPRA_MINIMA_INVALIDA` |  | rifas |  |
 | `COMPRA_MINIMA_SIN_VENTA` | La compra mínima se baja mientras la rifa está en venta. | rifas |  |
 | `COMPRA_MINIMA_SOLO_BAJA` | Con la rifa en venta, el mínimo solo puede bajar. | rifas |  |

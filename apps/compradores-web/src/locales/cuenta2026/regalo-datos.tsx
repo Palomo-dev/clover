@@ -50,6 +50,7 @@ export function resumenDatos(r: Regalo, d: DatosRegalo): [string, string][] {
     medio === 'llave' ? ['Llave', d.llave ?? ''] : ['Número', medio === 'cuenta' ? (d.numero ?? '') : celularLegible(d.numero ?? '')],
     ...(medio === 'cuenta' && d.tipoCuenta ? ([['Tipo de cuenta', d.tipoCuenta === 'ahorros' ? 'Ahorros' : 'Corriente']] as [string, string][]) : []),
     ['A nombre de', d.titular ?? ''],
+    ...(medio === 'cuenta' ? ([['Documento', d.documento ?? '']] as [string, string][]) : []),
     ['Valor', pesos(r.valor)],
   ];
 }
@@ -178,6 +179,11 @@ function Formulario({ regalo }: { regalo: Regalo }) {
         <Campo etiqueta="A nombre de" ayuda="Tiene que ser tuya." {...error('titular')}>
           <Entrada valor={d.titular ?? ''} alCambiar={(titular) => cambiar({ titular })} iconoFinal="candado" autoComplete="name" />
         </Campo>
+        {medio === 'cuenta' && (
+          <Campo etiqueta="Documento del titular" ayuda="El banco lo pide para pasarte la plata." {...error('documento')}>
+            <Entrada valor={d.documento ?? ''} alCambiar={(documento) => cambiar({ documento })} autoComplete="off" />
+          </Campo>
+        )}
       </>
     );
   }

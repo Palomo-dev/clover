@@ -164,7 +164,7 @@ export default function C12Ganaste() {
         <Datos
           pares={[
             { rotulo: combo ? "Premios" : "Premio", valor: rifa.nombre },
-            { rotulo: "Valor", valor: pesos(rifa.valorPremio) },
+            { rotulo: "Valor", valor: pesos(rifa.valorPremio, rifa.moneda) },
             { rotulo: "Rifador", valor: rifador.nombre },
             { rotulo: "Se sorteó", valor: fecha(rifa.fechaSorteo) },
           ]}

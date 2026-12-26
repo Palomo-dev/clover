@@ -17,7 +17,7 @@ export const PARAMETROS_EJEMPLO: Parametros = {
   reserva_minutos: { clave: "reserva_minutos", valor: 10, texto: "10 minutos", ...ley("Coljuegos 2025 §3.3.2, p. 30; §6.1, p. 44") },
   derechos_explotacion_pb: { clave: "derechos_explotacion_pb", valor: 1400, texto: "14 %", ...ley("Ley 643 de 2001") },
   premio_minimo_pb: { clave: "premio_minimo_pb", valor: 4000, texto: "40 %", ...ley("Decreto de rifas") }, // Solo las autorizadas.
-  premio_minimo_verificada_pb: { clave: "premio_minimo_verificada_pb", valor: 3000, fuente: "supuesto", texto: "30 %" }, // Verificada por Clover: regla propia.
+  verificada_premio_minimo_pb: { clave: "verificada_premio_minimo_pb", valor: 3000, fuente: "supuesto", texto: "30 %" }, // Verificada por Clover: regla propia.
   gastos_administracion_pb: { clave: "gastos_administracion_pb", valor: 100, texto: "1 % de los derechos", ...ley("Coljuegos 2025, RQ-094, RQ-127") },
   timbre_pb: { clave: "timbre_pb", valor: 100, texto: "1 % de los derechos", ...ley("Coljuegos 2025, RQ-094, RQ-127") },
   timbre_umbral_uvt: { clave: "timbre_umbral_uvt", valor: 6000, texto: "6.000 UVT", ...ley("Coljuegos 2025, RQ-127") },

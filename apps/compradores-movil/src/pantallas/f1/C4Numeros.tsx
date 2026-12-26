@@ -80,7 +80,7 @@ export default function C4Numeros() {
         {tapada ? null : (
           <Cabecera
             titulo={unCombo ? "Elige tu número" : "Elige tus números"}
-            subtitulo={rifa ? `${esCombo(rifa) ? `Combo de ${cuantosPremios(rifa)} premios` : rifa.nombre} · ${pesos(rifa.precioBoleto)}` : undefined}
+            subtitulo={rifa ? `${esCombo(rifa) ? `Combo de ${cuantosPremios(rifa)} premios` : rifa.nombre} · ${pesos(rifa.precioBoleto, rifa.moneda)}` : undefined}
             onAtras={() => (verTodos ? setVerTodos(false) : volverAtras())}
             acciones={rifa && minimo > 1 ? <BotonPorQueMinimo rifa={rifa} /> : <BotonComoFunciona />}
           />
@@ -610,8 +610,8 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
               deshabilitado={n === 0 || sinConexion}
               cargando={reservando}
               onPress={() => void reservar(seleccion)}
-              dato={n > 0 ? pesos(rifa.precioBoleto * n) : undefined}
-              etiqueta={n > 0 ? `Reservar ${cantidad(n, "número")} por ${pesos(rifa.precioBoleto * n)} de ${rifa.nombre}` : "Reservar. Elige al menos un número"}
+              dato={n > 0 ? pesos(rifa.precioBoleto * n, rifa.moneda) : undefined}
+              etiqueta={n > 0 ? `Reservar ${cantidad(n, "número")} por ${pesos(rifa.precioBoleto * n, rifa.moneda)} de ${rifa.nombre}` : "Reservar. Elige al menos un número"}
             >
               {n > 0 ? `Reservar ${n}` : "Reservar"}
             </Boton>

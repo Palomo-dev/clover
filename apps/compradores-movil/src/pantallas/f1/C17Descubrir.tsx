@@ -726,7 +726,7 @@ function PaginaVideo({
 
         {/* Lo que nunca se oculta: «Elegir números» (corto sin información), la franja legal y el avance. */}
         {abiertas ? (
-          <CompraVideo texto={laCompra.texto} precio={infoMostrada ? pesos(laCompra.precio) : undefined} etiqueta={infoMostrada ? laCompra.etiqueta : undefined} onPress={() => router.push(`/numeros/${rifa.id}`)} testID="c17-elegir" />
+          <CompraVideo texto={laCompra.texto} precio={infoMostrada ? laCompra.precio : undefined} etiqueta={infoMostrada ? laCompra.etiqueta : undefined} onPress={() => router.push(`/numeros/${rifa.id}`)} testID="c17-elegir" />
         ) : null}
         <View style={{ gap: espacio[2] }}>
           <View testID="c17-franja-legal">

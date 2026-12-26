@@ -15,6 +15,7 @@ export function Pasarela({
   abierto,
   medio,
   total,
+  moneda,
   concepto,
   alResultado,
   alCancelar,
@@ -22,13 +23,15 @@ export function Pasarela({
   abierto: boolean;
   medio: MedioPago;
   total: number;
+  /** Solo si no son pesos colombianos. */
+  moneda?: string;
   concepto: string;
   alResultado: (r: ResultadoPasarela) => void;
   alCancelar: () => void;
 }) {
   const [confirmar, setConfirmar] = useState(false);
   const id = useId();
-  const monto = pesos(total);
+  const monto = pesos(total, moneda);
   const app = medio === 'nequi' || medio === 'daviplata';
   const cuotas = [1, 2, 3];
 

@@ -29,7 +29,7 @@ export function tituloRegalo(tipo: TipoRegalo, cantidad: number, valor: number, 
     if (!que) return cantidad === 1 ? 'Un producto' : `${cantidad} productos`;
     return cantidad === 1 ? capitalizar(que) : `${cantidad} × ${que}`;
   }
-  if (tipo === 'dinero') return valor ? `${cantidad} ${formatearPesos(valor)}` : 'Dinero';
+  if (tipo === 'dinero') return !valor ? 'Dinero' : cantidad === 1 ? formatearPesos(valor) : `${cantidad} regalos de ${formatearPesos(valor)}`;
   return `${cantidad} ${cantidad === 1 ? 'bono' : 'bonos'} de compra${valor ? ` de ${formatearPesos(valor)}` : ''}`;
 }
 
@@ -147,6 +147,6 @@ export function pasosDe(r: DetalleRegalo): { hechos: number; pasos: { titulo: st
 export function textoCanal(r: DetalleRegalo): string {
   const alias = enLista(vigentes(r).map((g) => g.alias));
   const uno = r.cantidad === 1;
-  const que = r.tipo === 'producto' ? `su regalo: ${r.descripcion ?? r.nombre}` : `su bono de ${formatearPesos(r.valor)}`;
+  const que = r.tipo === 'producto' ? `su regalo: ${r.descripcion ?? r.nombre}` : `su ${r.tipo === 'dinero' ? 'regalo' : 'bono'} de ${formatearPesos(r.valor)}`;
   return `${alias} ya ${uno ? 'recibió' : 'recibieron'} ${que}. Gracias por hacer parte de esta rifa.`;
 }

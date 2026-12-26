@@ -441,8 +441,8 @@ describe("camino feliz · A11 Configuración", () => {
     const pisos = valor(await repo.configuracion(crios)).ajustes.filter((a) => a.clave.startsWith("premio_minimo"));
     expect(pisos.map((a) => [a.clave, a.valor])).toEqual([["premio_minimo", 40], ["premio_minimo_verificada", 30]]);
     const verificada = { objeto: { tipo: "ajuste", clave: "premio_minimo_verificada" }, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") } as const;
-    expect(error(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 25 }))).toBe("estado_invalido");
-    expect(valor(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 35 })).estado).toBe("pendiente");
+    expect(error(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 101 }))).toBe("estado_invalido");
+    expect(valor(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 25 })).estado).toBe("pendiente");
     expect(valor(await repo.rechazarCambioConfiguracion(await sesion("dcardenas"), c.id, motivo("comite_producto"))).estado).toBe("rechazado");
   });
 

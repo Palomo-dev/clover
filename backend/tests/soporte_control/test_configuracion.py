@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.core import reloj
 from app.modulos.acceso import permisos
+from app.modulos.catalogo import niveles
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
 from app.modulos.soporte_control import configuracion
 from app.modulos.soporte_control.modelos import SopCambioConfig, SopCaso
@@ -363,3 +364,22 @@ def test_pagina_de_resultados_de_la_loteria(cliente, db) -> None:  # type: ignor
     assert _enlaces() == (None, None, None)
     assert cliente.post(f"/admin/aprobaciones/{ap['id']}/aprobacion", json={}, headers=hb).status_code == 200
     assert _enlaces() == (url, url, url)
+
+
+def test_el_premio_minimo_de_las_verificadas_se_cambia_desde_el_panel(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    (_, ha), (_, hb) = _dos_superadmins(db)
+
+    def publicado() -> int:
+        db.expire_all()
+        filas = cliente.get("/parametros").json()["parametros"]
+        return next(p["valor"] for p in filas if p["clave"] == "verificada_premio_minimo_pb")
+
+    assert publicado() == 3000
+    r = _pedir(cliente, ha, seccion="parametro", objeto="verificada_premio_minimo_pb", cambio={"valor": 3500})
+    assert r.status_code == 201, r.text
+    assert publicado() == 3000
+    r = cliente.post(f"/admin/aprobaciones/{r.json()['id']}/aprobacion", json={}, headers=hb)
+    assert r.status_code == 200, r.text
+    # Lo leen las apps y también la regla con la que se revisa cada rifa.
+    assert publicado() == 3500
+    assert niveles.parametros_vigentes(db, "verificada").premio_minimo_pb == 3500

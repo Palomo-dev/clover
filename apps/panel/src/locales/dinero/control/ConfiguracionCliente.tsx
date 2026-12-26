@@ -7,6 +7,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BarraLote } from "@clover/ui-web";
+import { Icono } from "@/locales/Icono";
 
 /** Interruptor que navega al cambiar (categorías: cambio sin guardar; loterías: abre el diálogo de proponer). */
 export function InterruptorUrl({
@@ -63,6 +64,8 @@ export interface FilaAjuste {
   /** Valor de hoy como se escribe: «2,9», «20.000.000». */
   escrito: string;
   sufijo: string;
+  /** Se elige entre dos: «1» encendido, «0» apagado. */
+  siNo?: boolean;
   /** Dirección del diálogo, sin el valor nuevo. Sin ella, esta persona no lo puede cambiar. */
   href?: string;
 }
@@ -109,7 +112,21 @@ export function TarjetaPorcentajes({ filas, cabeza, pie }: { filas: FilaAjuste[]
                   <td className="pn-fuerte">{f.hoy}</td>
                   {editable && (
                     <td>
-                      {f.href ? (
+                      {f.href && f.siNo ? (
+                        <span className={`cl-entrada${cambiados.includes(f) ? " is-cambiado" : ""}`}>
+                          <select
+                            id={`ajuste-${f.clave}`}
+                            value={valor}
+                            aria-label={`Nuevo valor de ${f.nombre}`}
+                            aria-describedby={`nota-${f.clave}`}
+                            onChange={(e) => setValores((x) => ({ ...x, [f.clave]: e.target.value }))}
+                          >
+                            <option value="1">Encendido</option>
+                            <option value="0">Apagado</option>
+                          </select>
+                          <Icono nombre="abajo" tam={16} />
+                        </span>
+                      ) : f.href ? (
                         <span className={`cl-entrada${cambiados.includes(f) ? " is-cambiado" : ""}`}>
                           <input
                             id={`ajuste-${f.clave}`}

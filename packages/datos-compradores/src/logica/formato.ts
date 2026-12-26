@@ -12,9 +12,12 @@ export function miles(n: number): string {
   return signo + entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/** «$ 80.000». Siempre completo, nunca abreviado. */
-export function pesos(valor: Pesos): string {
-  return `$ ${miles(valor)}`;
+/**
+ * «$ 80.000». Siempre completo, nunca abreviado. Con la moneda de otro país dice cuál es: «MXN 1.500». El signo «$»
+ * solo quiere decir pesos colombianos. Los montos van en unidades enteras, sin centavos, en todas las monedas.
+ */
+export function pesos(valor: Pesos, moneda?: string): string {
+  return moneda && moneda !== 'COP' ? `${moneda} ${miles(valor)}` : `$ ${miles(valor)}`;
 }
 
 /** Cifras de un entero: 0 → 1, 999 → 3, 99999 → 5. */

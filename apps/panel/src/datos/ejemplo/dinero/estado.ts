@@ -823,6 +823,7 @@ function configuracion(): ConfiguracionInterna {
       { clave: "dias_sorteo", nombre: "Días entre la creación y el sorteo", ayuda: "El sorteo queda a más de estos días.", unidad: "dias", valor: 30 },
       { clave: "plazo_entrega", nombre: "Plazo para entregar el premio", ayuda: "Desde que se confirma el sorteo.", unidad: "dias", valor: 30 },
       { clave: "umbral_desembolso", nombre: "Desembolso con doble aprobación", ayuda: "Por encima de este valor, dos personas aprueban.", unidad: "pesos", valor: 20_000_000 },
+      { clave: "regalo_dinero", nombre: "Regalo en dinero", ayuda: "Lo pasa el rifador, directo a quien gana. Clover no recibe esa plata.", unidad: "si_no", valor: 1 },
     ],
     tamanos: TAMANOS_EJEMPLO.map((t) => ({ ...t })),
     categorias: [

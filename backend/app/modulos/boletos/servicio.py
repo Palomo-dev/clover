@@ -283,7 +283,7 @@ def _resumen_rifa(db: Session, rifa: Rifa, datos: _DatosDeRifa | None = None) ->
     p = datos.perfil
     partes = []
     if rifa.precio_boleto:
-        partes.append(formato_pesos(rifa.precio_boleto))
+        partes.append(formato_pesos(rifa.precio_boleto, rifa.moneda))
     if rifa.cantidad_boletos:
         partes.append(_plural(rifa.cantidad_boletos, "boleto", "boletos"))
     if fecha_sorteo:
@@ -297,7 +297,7 @@ def _resumen_rifa(db: Session, rifa: Rifa, datos: _DatosDeRifa | None = None) ->
         "rifador_verificado": bool(p and p.verificado),
         "estado": rifa.estado,
         "precio_boleto": rifa.precio_boleto,
-        "precio_texto": formato_pesos(rifa.precio_boleto) if rifa.precio_boleto else None,
+        "precio_texto": formato_pesos(rifa.precio_boleto, rifa.moneda) if rifa.precio_boleto else None,
         "cantidad_boletos": rifa.cantidad_boletos,
         "valor_premio": rifa.valor_premio,
         "tipo_sorteo": rifa.tipo_sorteo,
@@ -1022,7 +1022,7 @@ def exigir_compra_minima(db: Session, rifa: Rifa, elegidos: int) -> None:
     pago = rifa.compra_minima * (rifa.precio_boleto or 0)
     raise ErrorClover(
         "COMPRA_MINIMA",
-        f"En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago)}). "
+        f"En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago, rifa.moneda)}). "
         f"Llevas {elegidos}: elige {rifa.compra_minima - elegidos} más.",
         422,
         detalles={
@@ -1175,7 +1175,7 @@ def reservar(
         "precio_unitario": precio,
         "total": reserva.monto_total,
         "moneda": rifa.moneda,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "expira_en": _bog(reserva.expira_en),
         "segundos_restantes": _segundos_hasta(reserva.expira_en),
         "token_reserva": token,
@@ -1283,13 +1283,13 @@ def _resumen_compra(db: Session, reserva: Reserva, rifa: Rifa, usuario: Usuario 
         "loteria": resumen["loteria"],
         "numeros": [_f(n, rifa) for n in sorted(reserva.numeros)],
         "precio_unitario": reserva.precio_unitario,
-        "precio_texto": formato_pesos(reserva.precio_unitario),
+        "precio_texto": formato_pesos(reserva.precio_unitario, rifa.moneda),
         "cantidad": len(reserva.numeros),
         "total": reserva.monto_total,
         "moneda": rifa.moneda,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "titular_texto": titular,
-        "boton": f"Pagar {formato_pesos(reserva.monto_total)}",
+        "boton": f"Pagar {formato_pesos(reserva.monto_total, rifa.moneda)}",
     }
 
 
@@ -1323,7 +1323,7 @@ def _detalle(db: Session, reserva: Reserva, usuario: Usuario | None) -> dict[str
         "cantidad": len(reserva.numeros),
         "total": reserva.monto_total,
         "moneda": rifa.moneda,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "expira_en": _bog(reserva.expira_en),
         "segundos_restantes": restantes,
         "temporizador_texto": _mm_ss(restantes),
@@ -1601,7 +1601,7 @@ def _talon(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
                 "rotulo": "CÓMO SALE" if azar.es_gna(rifa) else "LOTERÍA",
                 "valor": nombre.removeprefix("Lotería de ") if nombre else "—",
             },
-            {"rotulo": "VALOR", "valor": formato_pesos(boleto.precio_pagado)},
+            {"rotulo": "VALOR", "valor": formato_pesos(boleto.precio_pagado, rifa.moneda)},
             {"rotulo": "TITULAR", "valor": boleto.titular_nombre_publico},
         ],
         "linea_responsable": LINEA_RESPONSABLE,
@@ -1646,7 +1646,8 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         pie = ""
         if pago is not None:
             medio = MEDIOS_PAGO.get(pago.medio, (pago.medio.upper(), ""))[0]
-            pie = f"Pagaste {formato_pesos(pago.monto)} con {medio} el {_fecha(pago.resuelto_en or pago.creado_en)}."
+            cuando = _fecha(pago.resuelto_en or pago.creado_en)
+            pie = f"Pagaste {formato_pesos(pago.monto, rifa.moneda)} con {medio} el {cuando}."
         if ensayo:
             pie = f"{pie} No se hizo ningún cobro.".strip()
         titulo = "Compra confirmada"
@@ -1699,7 +1700,7 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
     hubo_cobro = pago is not None and pago.estado in (EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO)
     cobro_texto = (
         f"La pasarela aprobó tu pago cuando la reserva ya había terminado. "
-        f"Te devolvemos {formato_pesos(pago.monto)} completos."
+        f"Te devolvemos {formato_pesos(pago.monto, rifa.moneda)} completos."
         if hubo_cobro and pago is not None
         else "No se hizo ningún cobro."
     )
@@ -2103,7 +2104,7 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
         "datos_compra": [
             {"rotulo": "Titular", "valor": _titular_texto(usuario)},
             {"rotulo": "Comprado el", "valor": _fecha(boleto.emitido_en) or ""},
-            {"rotulo": "Pagaste", "valor": formato_pesos(boleto.precio_pagado)},
+            {"rotulo": "Pagaste", "valor": formato_pesos(boleto.precio_pagado, rifa.moneda)},
         ],
         "titular_texto": _titular_texto(usuario),
         "como_se_elige": como,
@@ -2113,10 +2114,10 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
             {"rotulo": "Rifador", "valor": rifador},
             {
                 "rotulo": f"Los {len(premios.de_rifa(db, rifa.id))} premios" if rifa.es_combo else "Premio",
-                "valor": formato_pesos(rifa.valor_premio or 0),
+                "valor": formato_pesos(rifa.valor_premio or 0, rifa.moneda),
             },
             {"rotulo": "Boletos", "valor": _miles(emitidos)},
-            {"rotulo": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto or 0)},
+            {"rotulo": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto or 0, rifa.moneda)},
             {"rotulo": "Garantías", "valor": garantias.SELLO_VERIFICADA}
             if garantias.es_verificada(rifa)
             else {"rotulo": "Autorización", "valor": rifa.numero_autorizacion or "—"},

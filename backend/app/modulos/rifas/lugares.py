@@ -4,6 +4,9 @@
 cambiar hasta publicar; después queda fijo. El lugar frena la COMPRA; ver la rifa se puede desde cualquier parte, y el
 premio se reclama desde cualquier parte.
 
+Cada rifa es de un país y va en la moneda de ese país (`rifas.pais`, `rifas.moneda`): el precio, el pago y el premio.
+Desde otro país se puede ver, en su moneda, pero no comprar. Los montos van en unidades enteras, sin centavos.
+
 Contrato público:
     fijar(db, rifa, tipo, codigos, fuente=None)       valida y guarda (no hace commit)
     bloque(db, rifa) / bloques(db, rifas)             el lugar con nombres y texto, para las pantallas
@@ -17,10 +20,11 @@ import uuid
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import case, delete, exists, literal, or_, select
+from sqlalchemy import and_, case, delete, exists, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errores import Conflicto, ErrorClover
+from app.modulos.internacional.modelos import Pais
 from app.modulos.jugadores import municipios
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.jugadores.modelos import Municipio
@@ -83,6 +87,7 @@ def fijar(
         return False
     rifa.tipo_lugar = tipo
     rifa.pais = PAIS
+    rifa.moneda = db.scalar(select(Pais.moneda).where(Pais.codigo == PAIS)) or rifa.moneda
     db.execute(delete(RifaLugar).where(RifaLugar.rifa_id == rifa.id))
     db.add_all([RifaLugar(rifa_id=rifa.id, codigo=c) for c in limpios])
     db.flush()
@@ -156,7 +161,7 @@ def bloque(db: Session, rifa: Rifa) -> dict[str, Any]:
 
 
 def puede_comprar(lugar_venta: dict[str, Any], persona: LugarPersona) -> bool | None:
-    if persona.fuera_del_pais:
+    if persona.fuera_del_pais or lugar_venta.get("pais", PAIS) != PAIS:
         return False
     tipo, codigos = lugar_venta["tipo"], lugar_venta["codigos"]
     if tipo == TipoLugar.PAIS:
@@ -178,13 +183,14 @@ def en_frase(texto: str) -> str:
 
 def exigir(db: Session, rifa: Rifa, persona: LugarPersona) -> None:
     """Frena la compra desde un lugar donde la rifa no se vende."""
-    if rifa.tipo_lugar == TipoLugar.PAIS and not persona.fuera_del_pais:
+    if rifa.pais == PAIS and rifa.tipo_lugar == TipoLugar.PAIS and not persona.fuera_del_pais:
         return
     venta = bloque(db, rifa)
     puede = puede_comprar(venta, persona)
     if puede:
         return
-    donde = "en Colombia" if rifa.tipo_lugar == TipoLugar.PAIS else f"en {en_frase(venta['texto'])}"
+    pais = db.scalar(select(Pais.nombre).where(Pais.codigo == rifa.pais)) or "otro país"
+    donde = f"en {pais}" if rifa.tipo_lugar == TipoLugar.PAIS else f"en {en_frase(venta['texto'])}"
     detalles = {"lugar": venta, "tu_lugar": persona.salida()}
     if puede is None:
         raise ErrorClover(
@@ -195,7 +201,9 @@ def exigir(db: Session, rifa: Rifa, persona: LugarPersona) -> None:
             detalles=detalles,
         )
     m = persona.municipio
-    if m is not None:
+    if rifa.pais != PAIS:
+        tu_lugar = ""
+    elif m is not None:
         nombre, departamento = municipios.nombre_propio(m.nombre), municipios.nombre_propio(m.departamento)
         estas = nombre if nombre == departamento else f"{nombre} ({departamento})"
         segun = "Según tu registro, vives" if persona.origen == "registro" else "Según tu ubicación, estás"
@@ -212,7 +220,7 @@ def exigir(db: Session, rifa: Rifa, persona: LugarPersona) -> None:
 
 def filtro(persona: LugarPersona) -> Any:
     """Condición SQL sobre `Rifa`: las de todo el país y las que cubren el lugar de la persona."""
-    en_todo_el_pais = Rifa.tipo_lugar == TipoLugar.PAIS
+    en_todo_el_pais = and_(Rifa.pais == PAIS, Rifa.tipo_lugar == TipoLugar.PAIS)
     codigos = persona.codigos
     if not codigos:
         return en_todo_el_pais

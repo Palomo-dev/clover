@@ -52,7 +52,7 @@ export function GanasteElCombo({ rifa, boletoId, numero, reclamo, resultado }: {
                   <b>{p.nombre}</b>
                   {hasta && <small className="cw-solo-escritorio">Lo recibes máximo el {hasta}</small>}
                   {dias && <small className="cw-solo-escritorio">{`${dias} desde que verificas tu identidad`}</small>}
-                  <span className="cw-premios__valor">{pesos(p.valor)}</span>
+                  <span className="cw-premios__valor">{pesos(p.valor, p.moneda)}</span>
                   {(hasta ?? dias) && (
                     <Etiqueta tono="pendiente" icono="reloj" className="cw-solo-celular">
                       {hasta ? `Máximo ${hasta}` : dias}

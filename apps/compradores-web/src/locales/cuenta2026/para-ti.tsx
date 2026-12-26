@@ -22,7 +22,7 @@ function FilaRifa({ rifa, etiqueta }: { rifa: Rifa; etiqueta?: string }) {
       <span className="cw-fila26__texto">
         <b>{rifa.nombre}</b>
         <small>
-          {pesos(rifa.precioBoleto)} · {fecha(rifa.fechaSorteo)}
+          {pesos(rifa.precioBoleto, rifa.moneda)} · {fecha(rifa.fechaSorteo)}
         </small>
       </span>
       {etiqueta ? <span className="cl-etiqueta cl-etiqueta--exito">{etiqueta}</span> : <Icono nombre="adelante" tamano={20} />}

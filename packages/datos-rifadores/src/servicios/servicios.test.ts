@@ -46,16 +46,24 @@ describe('regalos', () => {
     expect(d).toMatchObject({ filas: [{ etiqueta: 'Medio', valor: 'Nequi' }, { etiqueta: 'Número', valor: '3001234567' }], copiar: '3001234567' });
   });
 
+  it('con cuenta de banco salen el nombre y el documento, que el banco pide', () => {
+    const datos = { titular: 'Laura Restrepo', documento: '52000000', medio: 'cuenta', banco: 'Banco Uno', tipo_cuenta: 'ahorros', numero: '000123' };
+    const d = datosEntregaDesdeApi({ alias: 'laura.r', que: '1 regalo de $ 100.000', datos, nota: 'n' });
+    expect(d.filas.map((f) => f.valor)).toEqual(['Cuenta bancaria', '000123', 'Banco Uno', 'Ahorros', 'Laura Restrepo', '52000000']);
+    expect(d.copiar).toBe('000123');
+  });
+
   it('sin fecha se elige de una vez, y el no del servidor llega con su texto', async () => {
     const a = api({ [`POST /rifador/rifas/${RIFA}/regalos`]: falla(409, 'REGALO_ATRASADO', 'Entrega primero el que está atrasado.') });
     await expect(a.repo.crearRegalo(RIFA, nuevo)).rejects.toMatchObject({ codigoApi: 'REGALO_ATRASADO', message: 'Entrega primero el que está atrasado.' });
     expect(a.pedidas[0]?.json).toEqual({ tipo: 'bono', descripcion: 'Tienda', valor: 100_000, cantidad: 2, ahora_mismo: true, acepta: true, clave_cliente: 'c1' });
   });
 
-  it('en el ejemplo se programa, se cambia de fecha y se cancela; el dinero está apagado', async () => {
+  it('en el ejemplo se programa, se cambia de fecha y se cancela; también en dinero', async () => {
     const repo = ejemplo();
     const antes = await repo.obtenerRegalos(RIFA);
-    expect(antes.tipos.find((t) => t.tipo === 'dinero')?.disponible).toBe(false);
+    expect(antes.tipos.find((t) => t.tipo === 'dinero')?.disponible).toBe(true);
+    expect((await repo.crearRegalo(RIFA, { ...nuevo, tipo: 'dinero', descripcion: '', clave: 'c0', elegirEn: '2026-12-09T18:00:00-05:00' })).que).toBe(`2 regalos de ${formatearPesos(100_000)}`);
     const r = await repo.crearRegalo(RIFA, { ...nuevo, elegirEn: '2026-12-10T18:00:00-05:00' });
     expect(r).toMatchObject({ estado: 'programado', puede: { cancelar: true } });
     expect(await repo.cambiarFechaRegalo(r.codigo, '2026-12-11T18:00:00-05:00')).toMatchObject({ elegirEn: '2026-12-11T18:00:00-05:00' });

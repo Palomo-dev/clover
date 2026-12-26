@@ -250,7 +250,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
                 <FotoMini rifa={r} />
                 <span className="cw-m-fila__texto">
                   <b>{r.nombre}</b>
-                  <small>{r.estado === 'en_venta' ? `${pesos(r.precioBoleto)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`}</small>
+                  <small>{r.estado === 'en_venta' ? `${pesos(r.precioBoleto, r.moneda)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`}</small>
                   {grupo.compartidasPor?.[id] && <small>La compartió {grupo.compartidasPor[id]}</small>}
                 </span>
               </Link>

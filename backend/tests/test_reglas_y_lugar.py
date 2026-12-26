@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.core import reloj
+from app.core.dinero import formato_pesos
 from app.modulos.boletos import servicio as boletos
 from app.modulos.boletos.modelos import Boleto, NumeroRifa
 from app.modulos.catalogo import festivos
@@ -478,6 +479,31 @@ def test_desde_otro_pais_no_se_compra(cliente, db):
     r = _reservar(cliente, rifa, [1], token, ubicacion=MADRID)
     assert r.status_code == 403, r.text
     assert _error(r)["mensaje"].startswith("Esta rifa solo se vende en Colombia.")
+
+
+def test_una_rifa_de_otro_pais_se_ve_en_su_moneda_y_no_se_compra_desde_aqui(cliente, db):
+    rifador, _ = crear_rifador(db)
+    de_aqui, de_mexico = crear_rifa(db, rifador), crear_rifa(db, rifador, precio=250)
+    de_mexico.pais, de_mexico.moneda = "MX", "MXN"
+    db.commit()
+    _, token = crear_usuario(db)
+
+    def lista(**params):
+        return {i["codigo"]: i for i in cliente.get("/rifas", params=params, headers=cabeceras(token)).json()["items"]}
+
+    assert set(lista()) == set(lista(todas=True)) == {de_aqui.codigo}
+    assert lista()[de_aqui.codigo]["moneda"] == "COP"
+    fila = lista(pais="mx")[de_mexico.codigo]
+    assert fila["moneda"] == "MXN" and fila["precio"] == 250 and fila["puede_comprar_aqui"] is False
+    ficha = cliente.get(f"/rifas/{de_mexico.codigo}", headers=cabeceras(token)).json()
+    assert ficha["moneda"] == "MXN" and ficha["puede_comprar_aqui"] is False
+    r = _reservar(cliente, de_mexico, [1], token)
+    assert r.status_code == 403, r.text
+    assert _error(r)["mensaje"] == "Esta rifa solo se vende en México. Puedes verla, pero no comprarla."
+
+
+def test_la_moneda_se_escribe_segun_el_pais():
+    assert formato_pesos(80_000) == "$ 80.000" and formato_pesos(1_500, "MXN") == "MXN 1.500"
 
 
 def test_la_lista_muestra_lo_que_se_puede_comprar_y_marca_el_resto(cliente, db):

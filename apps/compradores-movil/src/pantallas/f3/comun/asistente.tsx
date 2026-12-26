@@ -89,10 +89,10 @@ export function ResumenCompra({
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: tema.borde, paddingTop: espacio[3] }}
         accessible
-        accessibilityLabel={`Total: ${pesos(rifa.precioBoleto)}`}
+        accessibilityLabel={`Total: ${pesos(rifa.precioBoleto, rifa.moneda)}`}
       >
         <Texto nivel="cuerpoFuerte">Total</Texto>
-        <Texto nivel="h2">{pesos(rifa.precioBoleto)}</Texto>
+        <Texto nivel="h2">{pesos(rifa.precioBoleto, rifa.moneda)}</Texto>
       </View>
       <View style={{ gap: 2 }}>
         <Texto nivel="pie">{`${fechaHora(rifa.fechaSorteo)} · ${nombreLoteria(rifa.loteria)}`}</Texto>
@@ -128,11 +128,12 @@ export function FranjaPasarela({ texto }: { texto: string }) {
   );
 }
 
-export const textoAprobado = (total: number, cuando: Date) => `Pago aprobado · ${pesos(total)} · ${fecha(cuando)} · ${hora(cuando)} · Ref. 000000`;
+export const textoAprobado = (total: number, cuando: Date, moneda?: string) => `Pago aprobado · ${pesos(total, moneda)} · ${fecha(cuando)} · ${hora(cuando)} · Ref. 000000`;
 
 /** La pasarela dentro del hilo: el medio elegido, sus campos y el botón con el total. */
 export function PasarelaChat({
   total,
+  moneda,
   medio,
   pagando,
   rechazado,
@@ -140,6 +141,7 @@ export function PasarelaChat({
   onPagar,
 }: {
   total: number;
+  moneda?: string;
   medio: MedioPago;
   pagando: boolean;
   rechazado: boolean;
@@ -163,7 +165,7 @@ export function PasarelaChat({
         </Aviso>
       ) : null}
       <View pointerEvents={pagando ? "none" : "auto"}>
-        <FormularioPasarela medio={medio} total={pesos(total)} pagando={pagando} onPagar={onPagar} textoBoton={rechazado ? "Intentar otra vez" : "Confirmar y pagar"} />
+        <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={onPagar} textoBoton={rechazado ? "Intentar otra vez" : "Confirmar y pagar"} />
       </View>
       {rechazado ? (
         <Boton bloque variante="secundario" onPress={onCambiarMedio}>
@@ -191,7 +193,7 @@ export function BoletoAprobado({ rifa, numero, titular, codigo, rifador, alCopia
       rifador={rifador}
       nivel={nivelDe(rifa)}
       sorteo={fecha(rifa.fechaSorteo)}
-      valor={pesos(rifa.precioBoleto)}
+      valor={pesos(rifa.precioBoleto, rifa.moneda)}
       titular={titular}
       loteria={nombreLoteria(rifa.loteria).replace(/^Lotería de(l)? /, "")}
       codigo={codigo}

@@ -866,6 +866,8 @@ def documentos() -> dict[str, Callable[[], bytes]]:
                     ("Pago de derechos", "clover-derechos-rf-00231.pdf", 1),
                 ]
             ],
+            tarifa="14 %",
+            premio_minimo="40 %",
         ),
         nombre("derechos", TRACER.codigo, ext="pdf"): lambda: autoridad.comprobante_derechos(
             TRACER,

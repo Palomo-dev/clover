@@ -29,8 +29,8 @@ export function PropuestaVarios({ rifa, numeros, activo, reservando, onReservar,
           ))}
         </View>
         <View accessible style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
-          <Texto nivel="pie" tono="2">{`${numeros.length} boletos de ${pesos(rifa.precioBoleto)}`}</Texto>
-          <Texto nivel="h2">{pesos(rifa.precioBoleto * numeros.length)}</Texto>
+          <Texto nivel="pie" tono="2">{`${numeros.length} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}`}</Texto>
+          <Texto nivel="h2">{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</Texto>
         </View>
         {activo ? (
           <Boton bloque grande variante="compra" cargando={reservando} onPress={onReservar}>

@@ -1038,7 +1038,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     if (carro && minimo > 1 && coincideClave(texto, 'carro electrico') && /\b(quiero|reserv\w*|compr\w*)\b/i.test(texto)) {
       const pedidos = Number(/\b(\d{1,2})\b(?=\s+(?:boletos?|n[uú]meros?))/i.exec(texto)?.[1] ?? 1);
       const cuantos = Math.max(pedidos, Math.min(minimo, carro.cantidadBoletos - carro.vendidos));
-      const intro = pedidos < cuantos ? `Esa rifa se compra desde ${minimo} boletos. Son ${pesos(cuantos * carro.precioBoleto)} en total. ` : '';
+      const intro = pedidos < cuantos ? `Esa rifa se compra desde ${minimo} boletos. Son ${pesos(cuantos * carro.precioBoleto, carro.moneda)} en total. ` : '';
       return {
         texto: `${intro}Estos ${cuantos} están libres:`,
         confirmacion: { pregunta: `¿Reservo los ${cuantos}?`, accion: 'reservar', rifaId: carro.id, numeros: elegirDisponibles(carro, cuantos) },

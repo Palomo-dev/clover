@@ -52,7 +52,7 @@ export type TonoRegalo = 'pino' | 'negro' | 'menta' | 'trebol' | 'ambar';
 
 /** El bloque grande de cada estado: ícono, etiqueta, nombre del regalo, título y qué pasa. */
 /** El signo y la cifra nunca quedan en líneas distintas. */
-export const pegarPesos = (t: string) => t.replace(/\$ (?=\d)/g, '$\u00a0');
+export const pegarPesos = (t: string) => t.replace(/(\$|\b[A-Z]{3}) (?=\d)/g, '$1\u00a0');
 
 export function BloqueRegalo({
   tono,

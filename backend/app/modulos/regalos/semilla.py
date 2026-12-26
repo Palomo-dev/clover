@@ -1,6 +1,6 @@
 """Ejemplo de desarrollo: un regalo de cada caso, con el mismo recorrido que hace la API. Idempotente y aditiva.
 
-RG-00142-1  cumplido por dos personas          RG-00142-3  programado para dentro de dos días
+RG-00142-1  cumplido por dos personas          RG-00142-3  en dinero, para dentro de dos días
 RG-00142-2  una persona en cada paso:          RG-00142-4  cancelado por el rifador
             sin datos (Laura), por entregar,   RG-00184-1  no dejó sus datos: pasó a un suplente
             por confirmar, recibido, prueba    RG-00185-1  atrasado: Celulares del Eje queda frenado
@@ -127,8 +127,9 @@ def ensayo(db: Session) -> list[str]:
     _programar(
         db,
         moto,
+        tipo="dinero",
         nombre="Regalo de enero",
-        descripcion="Motos del Valle",
+        descripcion=None,
         valor=150_000,
         cantidad=3,
         elegir_en=reloj.ahora() + timedelta(days=2),

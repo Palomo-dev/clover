@@ -1,15 +1,11 @@
 /**
  * R1 · Las cuatro reglas de una rifa, el ejemplo con números y «Ten a mano». El cupo del mes y los días mínimos salen
- * de `repo.obtenerReglas()`. El premio mínimo es 30 %: el 40 % del repositorio es solo de las rifas con autorización
- * de operador, y las que se crean hoy no la tienen.
+ * de `repo.obtenerReglas()`, y también el premio mínimo: se cambian en el panel, no aquí.
  */
 import { aplicarPorcentaje, formatearCantidad, formatearPesos, formatearPorcentaje, type ReglasRifa } from "@clover/datos-rifadores";
 import { View } from "react-native";
 import { Bloque, CifraMonumental, Fila, Grupo, Seccion, Separador, Texto } from "@/locales";
 import { claro, espacio } from "@/tema";
-
-/** Porcentaje mínimo del premio en una rifa sin autorización de operador («Verificada por Clover»). */
-export const PREMIO_MINIMO_VERIFICADA = 30;
 
 export interface Regla {
   titulo: string;
@@ -18,7 +14,7 @@ export interface Regla {
 
 export function armarReglas(r: ReglasRifa): Regla[] {
   return [
-    { titulo: `Tu premio vale al menos el ${formatearPorcentaje(PREMIO_MINIMO_VERIFICADA)} del total`, porque: "Si vendes todo, quien gana recibe un premio que lo vale." },
+    { titulo: `Tu premio vale al menos el ${formatearPorcentaje(r.porcentajes.premioMinimo.valor)} del total`, porque: "Si vendes todo, quien gana recibe un premio que lo vale." },
     { titulo: "Premios nuevos y con factura", porque: "A tu nombre. Nada de dinero, bienes usados, armas, alcohol ni tabaco." },
     { titulo: `Hasta ${r.rifasPorMes} rifas por mes`, porque: "Cuentan por el mes en que envías cada rifa a revisión." },
     { titulo: `El sorteo, a más de ${r.diasMinimosSorteo} días`, porque: "Da tiempo para revisar y vender sin afanes." },
@@ -28,9 +24,9 @@ export function armarReglas(r: ReglasRifa): Regla[] {
 /** La rifa de una moto. */
 export const EJEMPLO = { boletos: 1000, precio: 80_000 } as const;
 
-export function calcularEjemplo() {
+export function calcularEjemplo(r: ReglasRifa) {
   const total = EJEMPLO.boletos * EJEMPLO.precio;
-  return { total, premioMinimo: aplicarPorcentaje(total, PREMIO_MINIMO_VERIFICADA) };
+  return { total, premioMinimo: aplicarPorcentaje(total, r.porcentajes.premioMinimo.valor) };
 }
 
 export function ListaReglas({ reglas }: { reglas: ReglasRifa }) {
@@ -55,8 +51,8 @@ export function ListaReglas({ reglas }: { reglas: ReglasRifa }) {
   );
 }
 
-export function EjemploMoto() {
-  const e = calcularEjemplo();
+export function EjemploMoto({ reglas }: { reglas: ReglasRifa }) {
+  const e = calcularEjemplo(reglas);
   return (
     <Bloque tono="menta" style={{ padding: espacio[5] }}>
       <CifraMonumental
@@ -66,7 +62,7 @@ export function EjemploMoto() {
       />
       <Separador />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] }}>
-        <Texto nivel="cuerpoFuerte">Premio mínimo, {formatearPorcentaje(PREMIO_MINIMO_VERIFICADA)}</Texto>
+        <Texto nivel="cuerpoFuerte">Premio mínimo, {formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}</Texto>
         <Texto nivel="h3" accessibilityRole="text">
           {formatearPesos(e.premioMinimo)}
         </Texto>

@@ -46,8 +46,8 @@ export function PropuestaVarios({
           ))}
         </ul>
         <p>
-          {numeros.length} boletos de {pesos(rifa.precioBoleto)}
-          <b>{pesos(rifa.precioBoleto * numeros.length)}</b>
+          {numeros.length} boletos de {pesos(rifa.precioBoleto, rifa.moneda)}
+          <b>{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</b>
         </p>
         {!respondida && (
           <button type="button" className="cl-btn cl-btn--compra cl-btn--bloque" disabled={ocupado} onClick={alReservar}>

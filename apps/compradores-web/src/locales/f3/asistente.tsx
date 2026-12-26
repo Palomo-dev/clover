@@ -728,7 +728,7 @@ function TarjetaIa({ rifaId, alComprar }: { rifaId: string; alComprar: (nombre: 
       <b>{rifa.nombre}</b>
       <small>{sorteaEl(rifa)}</small>
       <p className="cw-ia-rifa__precio">
-        <strong>{pesos(rifa.precioBoleto)}</strong>
+        <strong>{pesos(rifa.precioBoleto, rifa.moneda)}</strong>
         <Sello rifa={rifa} />
       </p>
       <div className="cw-ia-pares">
@@ -835,7 +835,7 @@ function Propuesta({
           </strong>
           <span>
             Total
-            <b>{pesos(rifa.precioBoleto * numeros.length)}</b>
+            <b>{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</b>
           </span>
         </div>
         <p>
@@ -905,7 +905,7 @@ function PasoPasarela({
   const numero = reserva.numeros.join(', ');
   if (compra.estado === 'aprobado' && pagadoEn) {
     const ref = reserva.id.replace(/\D/g, '').padStart(6, '0');
-    return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total)} · ${fechaHora(pagadoEn)} · Ref. ${ref}`} />;
+    return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total, reserva.moneda)} · ${fechaHora(pagadoEn)} · Ref. ${ref}`} />;
   }
   if (compra.estado === 'vencida') {
     return (
@@ -923,7 +923,7 @@ function PasoPasarela({
           <p>{enCelular ? `Estamos esperando la confirmación de ${MEDIOS_PAGO[medio]}.` : 'Estamos confirmando tu pago.'}</p>
           <div className="cw-ia-aprueba" role="status">
             <b>{enCelular ? `Aprueba el pago en ${MEDIOS_PAGO[medio]}` : 'Procesando pago…'}</b>
-            {pesos(reserva.total)} · No cierres esta pantalla
+            {pesos(reserva.total, reserva.moneda)} · No cierres esta pantalla
           </div>
           {!enLinea && (
             <p className="cw-m-letra">
@@ -938,6 +938,7 @@ function PasoPasarela({
           rifa={f.datos.rifa}
           numero={numero}
           total={reserva.total}
+          {...(reserva.moneda ? { moneda: reserva.moneda } : {})}
           procesando={procesando}
           sinConexion={!enLinea}
           alConfirmar={alPagar}
@@ -992,7 +993,7 @@ function BoletoPagado({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto
         rifa={rifa.nombre}
         rifador={rifador.nombre}
         sorteo={fecha(rifa.fechaSorteo)}
-        valor={pesos(boleto.valor)}
+        valor={pesos(boleto.valor, boleto.moneda)}
         titular={boleto.titular}
         loteria={rifa.loteria}
         nivel={nivelDe(rifa)}
@@ -1038,7 +1039,7 @@ function PanelCompra({ compra, segundos, pagadoEn }: { compra: Compra; segundos:
           </div>
           <div>
             <dt>Total</dt>
-            <dd>{pesos(rifa.precioBoleto * compra.numeros.length)}</dd>
+            <dd>{pesos(rifa.precioBoleto * compra.numeros.length, rifa.moneda)}</dd>
           </div>
           <div>
             <dt>Sorteo</dt>

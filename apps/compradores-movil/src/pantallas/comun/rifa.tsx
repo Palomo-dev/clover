@@ -73,7 +73,7 @@ export function TarjetaDeRifa({ rifa, rifador, formato = "vertical", destacada, 
     <TarjetaRifa
       testID={testID}
       titulo={rifa.nombre}
-      precio={pesos(rifa.precioBoleto)}
+      precio={pesos(rifa.precioBoleto, rifa.moneda)}
       fechaSorteo={fecha(rifa.fechaSorteo)}
       faltan={textoFaltan(rifa)}
       loteria={formato === "vertical" ? nombreLoteria(rifa.loteria) : undefined}

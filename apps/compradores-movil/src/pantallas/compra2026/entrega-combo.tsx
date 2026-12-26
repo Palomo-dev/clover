@@ -160,7 +160,7 @@ export function EntregaCombo({ datos, cambiar }: { datos: DatosEntrega & { recla
             <View style={{ flex: 1 }}>
               <Texto nivel="h3">{p.nombre}</Texto>
               <Texto nivel="pie" tono="2">
-                {serie ? `${serie.rotulo} ${serie.valor}` : pesos(p.valor)}
+                {serie ? `${serie.rotulo} ${serie.valor}` : pesos(p.valor, rifa.moneda)}
               </Texto>
             </View>
           </View>

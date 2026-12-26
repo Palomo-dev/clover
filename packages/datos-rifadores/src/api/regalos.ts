@@ -171,12 +171,16 @@ const CAMPOS: [string, string][] = [
   ['tipo_cuenta', 'Tipo de cuenta'],
 ];
 
-/** `titular` (el nombre) no se muestra: el rifador trabaja con el alias. */
+/**
+ * El rifador trabaja con el alias: el nombre y el documento del titular no se muestran. La excepción es la cuenta de
+ * banco, porque el banco los pide para hacer la transferencia.
+ */
 export function datosEntregaDesdeApi(d: { alias: string; que: string; datos: Record<string, unknown>; nota: string }): DatosEntregaRegalo {
   const texto = (k: string) => (typeof d.datos[k] === 'string' && d.datos[k] ? (d.datos[k] as string) : undefined);
-  const filas = CAMPOS.flatMap(([k, etiqueta]) => {
+  const campos: [string, string][] = d.datos['medio'] === 'cuenta' ? [...CAMPOS, ['titular', 'A nombre de'], ['documento', 'Documento']] : CAMPOS;
+  const filas = campos.flatMap(([k, etiqueta]) => {
     const v = texto(k);
-    return v ? [{ etiqueta, valor: k === 'medio' ? (MEDIO[v] ?? v) : v }] : [];
+    return v ? [{ etiqueta, valor: k === 'medio' ? (MEDIO[v] ?? v) : k === 'tipo_cuenta' ? (v === 'corriente' ? 'Corriente' : 'Ahorros') : v }] : [];
   });
   const direccion = texto('direccion');
   return { alias: d.alias, que: d.que, filas, ...si('copiar', texto('correo') ?? (direccion ? [direccion, texto('ciudad')].filter(Boolean).join(', ') : undefined) ?? texto('numero') ?? texto('llave')), nota: d.nota };
