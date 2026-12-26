@@ -4,6 +4,7 @@
     python -m app.modulos.piloto.cli retirar persona@correo.com
     python -m app.modulos.piloto.cli listar [--retirados]
     python -m app.modulos.piloto.cli crear-admin --correo tu@correo.com --nombres Ana --apellidos Pérez
+    python -m app.modulos.piloto.cli contrasena --correo tu@correo.com --usuario-panel ana   # la pide sin mostrarla
     python -m app.modulos.piloto.cli verificar          # ¿la configuración sirve para internet?
     python -m app.modulos.piloto.cli probar-correo tu@correo.com   # envía UN correo de prueba (gasta cupo)
 
@@ -57,7 +58,7 @@ def listar(retirados: bool) -> None:
 
 
 def crear_admin(correo: str, nombres: str, apellidos: str) -> None:
-    """Primera persona del equipo: rol administrador. Entra al panel con código al correo (piloto en ensayo)."""
+    """Primera persona del equipo: rol administrador. Para entrar al panel le falta la contraseña: `contrasena`."""
     from app.modulos.acceso.modelos import Rol, Usuario, UsuarioRol
     from app.modulos.auditoria import servicio as auditoria
     from app.modulos.piloto import servicio
@@ -139,6 +140,9 @@ def main() -> None:
     c.add_argument("--correo", required=True)
     c.add_argument("--nombres", required=True)
     c.add_argument("--apellidos", required=True)
+    k = sub.add_parser("contrasena")
+    k.add_argument("--correo", required=True)
+    k.add_argument("--usuario-panel")
     sub.add_parser("verificar")
     sub.add_parser("probar-correo").add_argument("correo")
     args = p.parse_args()
@@ -153,6 +157,11 @@ def main() -> None:
         listar(args.retirados)
     elif args.orden == "crear-admin":
         crear_admin(args.correo, args.nombres, args.apellidos)
+    elif args.orden == "contrasena":
+        from scripts import contrasena_panel
+
+        extra = ["--usuario-panel", args.usuario_panel] if args.usuario_panel else []
+        contrasena_panel.main(["--correo", args.correo, *extra])
     elif args.orden == "verificar":
         sys.exit(verificar())
     elif args.orden == "probar-correo":

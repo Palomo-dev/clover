@@ -332,7 +332,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: clover-ejecucion
-      AssumeRolePolicyDocument: &confia
+      AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
           - Effect: Allow
@@ -355,7 +355,14 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: clover-tarea-api
-      AssumeRolePolicyDocument: *confia
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
       Policies:
         - PolicyName: archivos-y-correo
           PolicyDocument:
@@ -377,12 +384,29 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
                   - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/clover"
+              # Solo sirve en una tarea suelta abierta a proposito con --enable-execute-command (LEEME, La primera
+              # persona del panel). El servicio de la API no la tiene encendida.
+              - Sid: ConsolaDeUnaTareaSuelta
+                Effect: Allow
+                Action:
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
   # Las webs no necesitan ningun permiso de AWS.
   RolTareaWeb:
     Type: AWS::IAM::Role
     Properties:
       RoleName: clover-tarea-web
-      AssumeRolePolicyDocument: *confia
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
 
   # ---- Donde corren las tareas -----------------------------------------------------------------------------------
   Cluster:
@@ -396,6 +420,16 @@ Resources:
       Name: clover.interno
       Vpc: !Ref Red
       Description: Nombres internos - la API es api.clover.interno
+  # Las webs de rifadores y del panel hablan con la API por dentro, sin salir a internet.
+  NombreApi:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: api
+      NamespaceId: !Ref NombresInternos
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords: [{ Type: A, TTL: 10 }]
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
 
 Outputs:
   RedId: { Value: !Ref Red, Export: { Name: clover-red } }
@@ -421,4 +455,4 @@ Outputs:
   RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
   RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }
   RolTareaWebArn: { Value: !GetAtt RolTareaWeb.Arn, Export: { Name: clover-rol-tarea-web } }
-  NombresInternosId: { Value: !Ref NombresInternos, Export: { Name: clover-nombres-internos } }
+  NombreApiArn: { Value: !GetAtt NombreApi.Arn, Export: { Name: clover-nombre-api } }

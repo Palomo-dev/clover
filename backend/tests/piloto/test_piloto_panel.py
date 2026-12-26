@@ -2,7 +2,8 @@
 
 from sqlalchemy import select
 
-from app.modulos.acceso.modelos import Rol
+from app.modulos.acceso import panel
+from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.piloto import cli, textos
 from app.modulos.piloto import servicio as piloto
@@ -67,6 +68,18 @@ def test_comando_crear_admin_lo_deja_en_el_equipo(db) -> None:  # type: ignore[n
     cli.crear_admin("dueno@clover.test", "Dueño", "Clover")  # idempotente
     db.expire_all()
     assert piloto.es_equipo(db, "dueno@clover.test") and piloto.es_invitado(db, "dueno@clover.test")
+
+
+def test_comando_contrasena_deja_entrar_al_panel_y_no_la_muestra(db, monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
+    clave = "una-clave-de-prueba-larga"
+    monkeypatch.setattr("getpass.getpass", lambda *_: clave)
+    cli.crear_admin("dueno@clover.test", "Dueño", "Clover")
+    monkeypatch.setattr("sys.argv", ["cli", "contrasena", "--correo", "dueno@clover.test", "--usuario-panel", "Dueno"])
+    cli.main()
+    db.expire_all()
+    u = db.scalar(select(Usuario).where(Usuario.correo == "dueno@clover.test"))
+    assert u.usuario_panel == "dueno" and panel.verificar_contrasena(u.contrasena_huella, clave)
+    assert clave not in capsys.readouterr().out
 
 
 def test_texto_de_autorizacion_marcado_pendiente_de_abogado(cliente) -> None:  # type: ignore[no-untyped-def]

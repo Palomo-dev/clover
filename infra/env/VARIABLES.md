@@ -1,5 +1,8 @@
 # Variables de entorno por servicio
 
+> En AWS no se llenan a mano: las pone `infra/aws/plantillas/40-tarea-api.yaml` y `50-servicios.yaml`, y los secretos los
+> genera `20-base.yaml`. Lo de abajo explica para qué sirve cada una; los valores son los de Railway y Vercel.
+
 **Secreta** = va solo en el gestor de variables del proveedor (Railway o Vercel → *Variables*, marcada como
 sensible), nunca en el repositorio, en un chat ni en una captura. Las demás no son secretas pero igual se
 configuran allá. Plantillas sin valores: `infra/env/*.env.example`.
@@ -28,6 +31,10 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
 | `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
 | `CLOVER_ALMACEN` | no | `s3` | Archivos fuera del disco del contenedor |
+| `CLOVER_BD_SERVIDOR`, `_PUERTO`, `_NOMBRE`, `_USUARIO`, `_CLAVE`, `_SSL` | la clave, **sí** | solo en AWS | La base por partes, en vez de `CLOVER_DATABASE_URL` |
+| `CLOVER_SES_CONJUNTO` | no | `clover` en AWS | Conjunto de configuración de SES: por ahí llegan rebotes y quejas |
+| `CLOVER_KEEPALIVE_SEGUNDOS`, `CLOVER_APAGADO_SEGUNDOS` | no | `130` y `20` en AWS | Más que la espera del balanceador (120), y tiempo para terminar lo que se está atendiendo |
+| `CLOVER_ASISTENTE_PROVEEDOR` | no | `simulado`; `claude` con `ANTHROPIC_API_KEY` (**secreta**) | Asistente real. En producción, con `simulado` la API no arranca |
 | `CLOVER_S3_ENDPOINT` | no | `https://<cuenta>.r2.cloudflarestorage.com` (R2) · `https://s3.<región>.amazonaws.com` (AWS) · `https://<proyecto>.supabase.co/storage/v1/s3` | Servicio S3 |
 | `CLOVER_S3_REGION` | no | `auto` (R2) o la región | Firma V4 |
 | `CLOVER_S3_BUCKET` | no | `clover-piloto` | Balde **privado** (sin acceso público) |
@@ -90,7 +97,7 @@ apagado); si hace falta entrar desde afuera para una copia, se prende un rato y 
 | `CLOVER_ENTORNO` | no | `ensayo` | |
 
 Recomendado: proteger el panel con *Vercel Authentication* o *Password Protection* además del ingreso propio
-(mientras sea ensayo, al panel se entra con código al correo, sin contraseña).
+(al panel se entra con usuario, contraseña y código al correo; la contraseña se fija con `cli contrasena`).
 
 ## Apps móviles (EAS)
 

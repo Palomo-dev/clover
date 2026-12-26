@@ -105,6 +105,10 @@ class SelladorOpenTimestamps:
     def reiniciar(self) -> None:
         self.enviados.clear()
 
+    def comprobar(self) -> None:
+        """Al arrancar en producción: que la biblioteca esté y cargue. No toca la red."""
+        _biblioteca()
+
     def _calendario(self, lib: Any, url: str) -> Any:
         return self._fabrica(url) if self._fabrica else lib.RemoteCalendar(url, user_agent=AGENTE)
 

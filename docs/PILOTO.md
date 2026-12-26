@@ -1,5 +1,9 @@
 # Piloto cerrado de Clover
 
+> **26/12/2026: la salida es por AWS.** Los pasos, el costo y las comprobaciones están en
+> [infra/aws/LEEME.md](../infra/aws/LEEME.md), que manda sobre lo que aquí diga de Railway, Vercel y R2 (§2, 3 y 5 a 8).
+> Lo demás (qué es el piloto, invitados, riesgos, abogado) sigue vigente.
+
 Para el usuario y para quien despliegue. Estado: **preparado, no desplegado**. Nada está creado en Railway, Vercel,
 Resend, Cloudflare, Apple ni Google. Detalle técnico en `infra/` (empieza por `infra/ENTREGA.md`).
 
@@ -173,13 +177,15 @@ sesiones y deja de enviarle correos.
 
 ## 11. Paso a AWS
 
+Ya está escrito: `infra/aws/` (plantillas, imagen de las webs, despliegue y guía). Esta tabla queda como resumen.
+
 | Pieza del piloto | En AWS |
 | --- | --- |
 | Contenedor de la API (Railway) | ECS en Fargate (o App Runner) detrás de un Application Load Balancer; imagen en ECR. La misma `backend/Dockerfile` |
 | PostgreSQL (Railway) | RDS for PostgreSQL 16, Multi-AZ, copias automáticas con recuperación a un punto en el tiempo |
 | Balde R2 | S3 (mismo código: cambiar `CLOVER_S3_ENDPOINT`, región y `CLOVER_S3_ESTILO_RUTA=false`), cifrado con KMS |
 | Correo | Amazon SES, con el rol de la tarea (ya programado: `correo_ses.py`) |
-| Webs (Vercel) | Amplify Hosting, o contenedores `next start` en ECS detrás de CloudFront |
+| Webs (Vercel) | Contenedores en ECS detrás de CloudFront (`infra/aws/web/Dockerfile`) |
 | Variables secretas | Secrets Manager (o Parameter Store) inyectadas en la tarea de ECS |
 | Proxy y límite por IP | CloudFront/ALB + AWS WAF (límite compartido por IP); `CLOVER_PROXIES_CONFIABLES` = red de la VPC |
 | Registros | CloudWatch Logs (ya salen en JSON y sin datos personales) |

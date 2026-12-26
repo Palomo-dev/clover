@@ -12,6 +12,7 @@
 import inspect
 import re
 import socket
+import sys
 from datetime import timedelta
 from typing import Any
 
@@ -88,8 +89,9 @@ def test_en_produccion_el_simulado_no_arranca_y_claude_no_cae_al_simulado(monkey
         config_asistente.ajustes.cache_clear()
         activo = proveedores.proveedor_activo()
         assert isinstance(activo, proveedores.ProveedorClaude)
+        monkeypatch.setitem(sys.modules, "anthropic", None)  # como si el paquete no estuviera instalado
         with pytest.raises(Exception) as e:
-            activo._cliente_sdk()  # el paquete `anthropic` no está en requirements.txt: import perezoso
+            activo._cliente_sdk()
         assert getattr(e.value, "codigo", "") == "ASISTENTE_NO_DISPONIBLE"
     finally:
         config_asistente.ajustes.cache_clear()

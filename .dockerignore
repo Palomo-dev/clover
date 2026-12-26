@@ -1,0 +1,26 @@
+# Para la imagen de las webs (se construye desde la raíz). La de la API usa backend/.dockerignore.
+**/node_modules
+**/.next*
+**/.git
+**/.env*
+**/*.tsbuildinfo
+**/*.log
+**/*.test.ts
+**/*.test.tsx
+**/.capturas
+**/capturas
+**/rediseno
+**/herramientas
+.claude
+backend
+docs
+docs-ui
+infra
+apps/galeria
+# De las apps móviles solo hace falta el package.json: npm lo compara con el package-lock.
+apps/compradores-movil/*
+!apps/compradores-movil/package.json
+apps/rifadores-movil/*
+!apps/rifadores-movil/package.json
+packages/ui-movil/*
+!packages/ui-movil/package.json

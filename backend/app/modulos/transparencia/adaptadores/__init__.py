@@ -99,9 +99,14 @@ def exigir_generador() -> None:
 
 
 def comprobar_produccion() -> None:
-    """Al arrancar: en producción no se publica un sello de mentira."""
-    if _es_produccion() and not getattr(sellador(), "es_real", False):
+    """Al arrancar: en producción no se publica un sello de mentira, ni se arranca sin poder sellar."""
+    if not _es_produccion():
+        return
+    s = sellador()
+    if not getattr(s, "es_real", False):
         raise RuntimeError("En producción el sello de los boletos no puede ser simulado: CLOVER_TRN_SELLADOR.")
+    if hasattr(s, "comprobar"):
+        s.comprobar()  # sin la biblioteca, mejor no arrancar que vender boletos sin sello
 
 
 def usar(**dobles: Any) -> None:

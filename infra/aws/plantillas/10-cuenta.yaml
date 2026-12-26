@@ -80,7 +80,7 @@ Resources:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-    Properties: &repo
+    Properties:
       RepositoryName: clover/api
       ImageTagMutability: IMMUTABLE
       ImageScanningConfiguration: { ScanOnPush: true }
@@ -92,17 +92,38 @@ Resources:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-    Properties: { <<: *repo, RepositoryName: clover/compradores-web }
+    Properties:
+      RepositoryName: clover/compradores-web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
   RepoRifadores:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-    Properties: { <<: *repo, RepositoryName: clover/rifadores-web }
+    Properties:
+      RepositoryName: clover/rifadores-web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
   RepoPanel:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-    Properties: { <<: *repo, RepositoryName: clover/panel }
+    Properties:
+      RepositoryName: clover/panel
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
 
   # ---- Despliegue desde GitHub ----------------------------------------------------------------------------------
   ProveedorGitHub:
@@ -283,14 +304,6 @@ Resources:
                 Effect: Allow
                 Action: [cloudwatch:DeleteAlarms, cloudwatch:PutMetricAlarm]
                 Resource: !Sub "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:TargetTracking-service/clover/*"
-              - Sid: NombreInterno
-                Effect: Allow
-                Action:
-                  - servicediscovery:CreateService
-                  - servicediscovery:DeleteService
-                  - servicediscovery:TagResource
-                  - servicediscovery:UpdateService
-                Resource: "*"
               - Sid: SoloLectura
                 Effect: Allow
                 Action:

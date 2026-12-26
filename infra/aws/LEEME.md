@@ -1,0 +1,210 @@
+# Clover en AWS · guía de salida
+
+Estado: **preparado y ensayado en contenedores en el computador; nada está creado en AWS.** Lo que solo se puede
+comprobar allá está marcado con ⚠.
+
+## Cómo queda
+
+```
+Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─► compradores · rifadores · panel · API
+                                                                                    API ─► PostgreSQL · S3 · correo (SES)
+```
+
+- Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-1`.
+- La base y el balanceador no tienen dirección en internet. Los secretos los crea AWS: nadie los ve ni los copia.
+- La imagen de cada web lleva el dominio adentro: cambiar de dominio exige volver a desplegar.
+
+| Pila | Archivo | Qué crea | Quién la aplica |
+| --- | --- | --- | --- |
+| `clover-cuenta` | `10-cuenta.yaml` | Avisos, presupuesto, registro de imágenes, permisos de GitHub | Una persona, una vez |
+| `clover-base` | `20-base.yaml` | Red, PostgreSQL, archivos, secretos, permisos de las tareas | Una persona, una vez |
+| `clover-correo` | `25-correo.yaml` | Dominio de envío, rebotes y quejas | Una persona, una vez |
+| `clover-entrada` | `30-entrada.yaml` | CloudFront, cortafuegos, balanceador, nombres | Una persona, una vez |
+| `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API | GitHub, en cada despliegue |
+| `clover-servicios` | `50-servicios.yaml` | Los cuatro servicios, escalado y alarmas | GitHub, en cada despliegue |
+
+## Costo aproximado al mes, con poca gente
+
+| Pieza | USD |
+| --- | --- |
+| API y tres webs (Fargate ARM) | 36 |
+| Cuatro direcciones de salida | 15 |
+| Balanceador | 18 |
+| PostgreSQL `db.t4g.micro`, 20 GB y copias | 14 |
+| Cortafuegos | 9 |
+| Secretos, nombres, imágenes, archivos y registros | 6 |
+| **Total, sin impuestos** | **≈ 98** |
+
+Es una estimación con precios de lista de `us-east-1`; confírmala en la calculadora de AWS antes de crear nada. Sube
+con el tráfico. El correo cuesta 0,10 USD por cada mil. Base en dos zonas: unos 14 USD más. El presupuesto de
+`clover-cuenta` avisa al 50, 80 y 100 % de 130 USD; **avisa, no apaga**.
+
+## Paso a paso
+
+Los comandos se corren en PowerShell desde la raíz del repositorio. Cambia lo que está en MAYÚSCULAS.
+
+### 1. La cuenta (tú)
+
+1. Activa el segundo factor en el usuario raíz y no le crees llaves de acceso.
+2. En *IAM Identity Center* crea tu usuario con permiso de administración y segundo factor.
+3. En tu computador: `aws configure sso --profile clover` y después `aws sso login --profile clover`.
+
+```powershell
+$env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-1"; aws sts get-caller-identity
+```
+
+### 2. El dominio y el certificado (tú)
+
+1. Compra el dominio. Si el DNS queda en Route 53, crea la zona y guarda su Id: los registros se crean solos. Si
+   queda en Cloudflare, los registros se copian a mano y van con la nube **gris** (solo DNS).
+2. En *Certificate Manager*, **región us-east-1**, pide un certificado público para `DOMINIO` y `*.DOMINIO`, con
+   validación por DNS. Crea el registro que muestra y espera a que diga *Issued*. Guarda su ARN.
+
+### 3. Cuenta y base
+
+El sujeto de GitHub lleva los números del dueño y del repositorio, porque se creó después del 15/07/2026:
+
+```powershell
+aws cloudformation deploy --stack-name clover-cuenta --template-file infra/aws/plantillas/10-cuenta.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides CorreoAlertas=TU_CORREO "SujetoGitHub=repo:Palomo-dev@174207357/clover@1479797002:environment:produccion"
+```
+
+Confirma el enlace que llega al correo: sin eso no llegan las alarmas.
+
+La plantilla de la base necesita la lista de direcciones de CloudFront. Compara este valor con el que trae por defecto
+y, si es distinto, pásalo como `ListaCloudFront`:
+
+```powershell
+aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing --query "PrefixLists[0].PrefixListId" --output text
+```
+
+```powershell
+aws cloudformation deploy --stack-name clover-base --template-file infra/aws/plantillas/20-base.yaml --capabilities CAPABILITY_NAMED_IAM
+```
+
+### 4. Correo
+
+```powershell
+aws cloudformation deploy --stack-name clover-correo --template-file infra/aws/plantillas/25-correo.yaml --parameter-overrides Dominio=DOMINIO ZonaRoute53=ID_DE_LA_ZONA
+```
+
+Sin Route 53, quita `ZonaRoute53` y copia los seis registros que salen en *Outputs*. Después, en SES → *Account
+dashboard*, pide *Production access*: explica que son códigos de ingreso y avisos que la persona pidió, no publicidad,
+y cómo se tratan los rebotes. Mientras no lo aprueben, SES solo envía a correos verificados allí.
+
+### 5. Entrada
+
+```powershell
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Dominio=DOMINIO CertificadoArn=ARN_DEL_CERTIFICADO ZonaRoute53=ID_DE_LA_ZONA
+```
+
+Tarda unos 15 minutos. Sin Route 53, apunta `DOMINIO`, `www`, `rifadores`, `panel` y `api` a *DireccionCloudFront*.
+Hasta el primer despliegue responden 503: es normal.
+
+### 6. GitHub
+
+1. *Settings → Environments → New*: `produccion`. En *Deployment branches* deja solo `main`, y ponte como
+   *Required reviewer*: ningún despliegue sale sin tu clic.
+2. En ese entorno, como **variables** (ninguna es secreta): `DOMINIO`, `ECR_REGISTRO`, `AWS_ROL_DESPLIEGUE` y
+   `AWS_ROL_CLOUDFORMATION`. Las tres últimas salen en los *Outputs* de `clover-cuenta`.
+3. Copia `infra/aws/github/desplegar.yml` a `.github/workflows/desplegar.yml` en `main`.
+4. *Actions → Desplegar → Run workflow*. Construye, migra la base y enciende los servicios.
+
+Cuando la API ya responda, conecta los rebotes (ella confirma la suscripción sola):
+
+```powershell
+aws cloudformation deploy --stack-name clover-correo --template-file infra/aws/plantillas/25-correo.yaml --parameter-overrides ConectarAvisos=si
+```
+
+### 7. La primera persona del panel
+
+Al panel se entra con usuario, contraseña y un código al correo. La primera cuenta se crea desde una consola que se
+abre solo para eso. En la consola de AWS abre **CloudShell** (ya trae lo necesario) y pega:
+
+```bash
+exporta() { aws cloudformation list-exports --query "Exports[?Name=='$1'].Value" --output text; }
+RED="awsvpcConfiguration={subnets=[$(exporta clover-subredes-publicas)],securityGroups=[$(exporta clover-grupo-api)],assignPublicIp=ENABLED}"
+TAREA=$(aws ecs run-task --cluster clover --launch-type FARGATE --task-definition clover-api --enable-execute-command --network-configuration "$RED" --query 'tasks[0].taskArn' --output text)
+aws ecs wait tasks-running --cluster clover --tasks "$TAREA"
+aws ecs execute-command --cluster clover --task "$TAREA" --container api --interactive --command "/bin/sh"
+```
+
+Adentro (la contraseña se pide sin mostrarla, no va en el comando):
+
+```bash
+cd /app
+python -m app.modulos.piloto.arranque cli probar-correo TU_CORREO
+python -m app.modulos.piloto.arranque cli crear-admin --correo TU_CORREO --nombres NOMBRE --apellidos APELLIDO
+python -m app.modulos.piloto.arranque cli contrasena --correo TU_CORREO --usuario-panel USUARIO
+exit
+```
+
+Y al salir, cierra esa tarea: `aws ecs stop-task --cluster clover --task "$TAREA"`. Repítelo con una segunda persona:
+los pasos de dinero piden dos.
+
+## Comprobar después del primer despliegue ⚠
+
+- [ ] Las cuatro direcciones abren y `https://www.DOMINIO` pasa a `https://DOMINIO`.
+- [ ] `https://api.DOMINIO/ensayo/buzon` y `https://api.DOMINIO/docs` responden 404.
+- [ ] Llega el código al correo, a Gmail y a Outlook, y no cae en no deseados.
+- [ ] Subir una foto, un PDF y un video desde el celular, y volver a verlos.
+- [ ] El chat recibe un mensaje sin recargar y sigue vivo a los 3 minutos.
+- [ ] **La IP de cada persona.** Es lo único del límite que no se pudo ensayar: depende de la dirección con la que
+      CloudFront entra a la red. Con PowerShell 7:
+
+```powershell
+1..35 | ForEach-Object { (Invoke-WebRequest -Uri https://api.DOMINIO/acceso/codigos -Method Post -ContentType 'application/json' -Body "{`"canal`":`"correo`",`"destino`":`"limite$_@ejemplo.com`"}" -Headers @{ 'X-Forwarded-For' = "203.0.113.$_" } -SkipHttpErrorCheck).StatusCode }
+```
+
+  Las últimas deben dar `429`. En ese mismo minuto pide un código desde un celular **con datos móviles**: debe
+  funcionar. Si no hay 429, se está creyendo la cabecera falsa; si el celular también queda bloqueado, todas las
+  personas comparten cupo. En los dos casos se corrige `CLOVER_PROXIES_CONFIABLES` en `40-tarea-api.yaml`.
+
+- [ ] Restaurar una copia de la base (abajo) antes de invitar gente.
+
+## El día a día
+
+- **Desplegar:** *Run workflow*. Si la versión nueva no arranca sana, ECS deja la anterior.
+- **Volver atrás:** *Run workflow* con `volver_a` = el commit anterior. No deshace migraciones: si la nueva borró o
+  cambió una columna que el código viejo usa, hay que corregir hacia adelante.
+- **Cambiar un ajuste** (tamaño, invitados…): el parámetro se cambia una vez en la pila y los despliegues lo conservan:
+
+```powershell
+aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml --parameter-overrides Memoria=2048
+```
+
+  Después corre *Desplegar* para que los servicios tomen la tarea nueva.
+- **Registros:** CloudWatch → `/clover/api` y `/clover/web`. **Alarmas:** llegan al correo del paso 3.
+- **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 30 conexiones). El límite
+  por persona se cuenta en cada copia; el del cortafuegos es común.
+
+## Recuperar la base
+
+Se puede volver a cualquier segundo de los últimos 14 días. Nunca se pisa la base actual: se crea otra al lado.
+
+```powershell
+aws rds restore-db-instance-to-point-in-time --source-db-instance-identifier clover --target-db-instance-identifier clover-recuperada --restore-time 2026-12-31T15:00:00Z --db-subnet-group-name GRUPO_DE_SUBREDES --vpc-security-group-ids GRUPO_DE_LA_BASE --db-parameter-group-name AJUSTES --no-publicly-accessible
+```
+
+Los tres nombres se ven en RDS → `clover` → *Connectivity* y *Configuration*. Si solo era un ensayo, compruébala y
+bórrala. Si es de verdad: apaga los servicios, renombra `clover` a `clover-danada` y `clover-recuperada` a `clover` (así
+conserva la dirección que usa la API) y vuelve a encender. Los archivos borrados se recuperan 30 días por versiones en S3.
+
+## Pausar o cerrar
+
+- **Pausar:** borra solo la pila `clover-servicios`. La base, los archivos y el correo quedan; se vuelve con *Desplegar*.
+  El balanceador, la base y el cortafuegos se siguen cobrando.
+- **Cerrar:** es definitivo; hablarlo antes. La base y el balanceador tienen protección contra borrado, y los archivos y
+  una copia final de la base se conservan.
+
+## Antes de cobrar dinero real
+
+Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `Entorno=produccion` no basta:
+
+- **Sin esto la API no arranca:** `Sellador=opentimestamps` y el asistente real (`UsaAsistente=si` en `clover-base` y en
+  `clover-tarea-api`, con su llave pegada en Secrets Manager → `clover/asistente`).
+- **Sin esto arranca, pero esas partes responden «no configurado»:** pasarela que acepte rifas, por escrito (Wompi las
+  excluye); verificación de identidad; banco para los premios; número aleatorio real si hay sorteos sin lotería. Cada
+  una hay que programarla cuando se escoja el proveedor.
+- Textos legales y autorización de datos revisados por abogado; respuesta sobre si los datos pueden estar fuera de
+  Colombia (AWS no tiene región en el país).
+- Base en dos zonas (`BaseEnDosZonas=si`) y una segunda persona con todos los permisos.
