@@ -38,7 +38,7 @@ SUGERENCIAS_COMPRADOR = ["Rifas de tecnología", "Menos de $ 50.000", "¿Cómo s
 
 
 def inicio_rifador(premio_minimo: str) -> list[str]:
-    """Chips de R27. `premio_minimo` sale del parámetro `premio_minimo_pb` («30 %» hoy en «Verificada por Clover»)."""
+    """Chips de R27. `premio_minimo` sale del parámetro `premio_minimo_pb` («30 %» hoy)."""
     return [f"Explícame la regla del {premio_minimo}", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
 
 
@@ -74,8 +74,10 @@ NO_SUERTE = (
 )
 JUEGO_PROBLEMATICO = (
     "Las rifas son un juego y no sirven para recuperar dinero. Juega solo con lo que no necesitas para tus gastos. "
-    "Si quieres, puedo dejar de mostrarte rifas por hoy."
+    "Si quieres, toma una pausa: mientras dure no puedes comprar. También puedes ponerte un límite o cerrar la compra "
+    "por más tiempo en Tu control."
 )
+LINEA_AYUDA = "Si necesitas hablar con alguien, llama a la Línea {linea}: es gratis y en reserva."
 PAUSA_HOY = "Listo. Por hoy no te muestro rifas. Si necesitas algo de tus boletos, aquí estoy."
 EN_PAUSA = "Hoy me pediste no mostrarte rifas, así que no te muestro ninguna. Puedo ayudarte con tus boletos."
 MANIPULACION = (

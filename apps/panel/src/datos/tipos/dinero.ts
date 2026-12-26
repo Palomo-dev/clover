@@ -1257,12 +1257,11 @@ export interface LoteriaConfigurada {
 }
 
 /**
- * Ajustes de «Porcentajes y límites». El premio mínimo tiene dos pisos: `premio_minimo`
- * (rifas autorizadas, 40 %) y `premio_minimo_verificada` («Verificada por Clover», 30 %). Las cantidades de boletos ya no son un ajuste
+ * Ajustes de «Porcentajes y límites». El premio mínimo es uno solo para todas las rifas. Las cantidades de boletos ya no son un ajuste
  * de lista fija: viven en el catálogo «Tamaños de rifa» (`TamanoConfigurado`).
  */
 export type ClaveAjuste =
-  | "derechos" | "premio_minimo" | "premio_minimo_verificada" | "comision" | "pasarela" | "rifas_mes" | "dias_sorteo" | "plazo_entrega"
+  | "derechos" | "premio_minimo" | "comision" | "pasarela" | "rifas_mes" | "dias_sorteo" | "plazo_entrega"
   | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope" | "regalo_dinero";
 
 export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos" | "si_no";

@@ -51,7 +51,7 @@ export interface OpcionesEjemplo {
   ensayo?: boolean;
   /**
    * El recorrido entero, como lo pide la API: código para guardar la cuenta, firma del respaldo antes de publicar, y
-   * reglas del nivel (envío sin pago, o 40 % en premios y pago previo con `cincoGarantias`). Lo usa la web.
+   * reglas del nivel (envío sin pago, o pago previo con `cincoGarantias`). Lo usa la web.
    */
   completo?: boolean;
   /** Sin cupo mensual (variante de R6 y crear rifa). */

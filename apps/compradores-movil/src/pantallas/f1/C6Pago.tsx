@@ -3,13 +3,14 @@
  * y la pasarela simulada en una hoja propia (la app nunca ve datos de tarjeta). Aprobado → C7; rechazado o
  * reserva vencida → C8. Con la pasarela abierta, cerrar o atrás de Android preguntan «¿Cancelar el pago?».
  */
-import { cantidad, ErrorDatos, esCombo, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
+import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
 import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { FormularioPasarela, ROTULO_PASARELA } from "@/adaptadores/pasarela";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { useControl } from "@/estado/control";
 import {
   Aviso,
   Boton,
@@ -38,6 +39,7 @@ import { espacio, margen } from "@/tema";
 import { autorizacionDe } from "../comun/rifa";
 import { ReservaVence, ResumenPago, ResumenPagoCombo, TarjetaUbicacion } from "../compra2026/pago";
 import { PantallaUbicacion, ubicacionConLimite, useConfirmarLugar, type PasoUbicacion } from "../compra2026/ubicacion";
+import { PagoTope } from "../control/enCompra";
 import { compra } from "./comun/compra";
 import { SimboloGirando, useReloj } from "./comun/piezas";
 
@@ -78,6 +80,8 @@ export default function C6Pago() {
   const [borrador, setBorrador] = useState<MedioPago | null>(null);
   const [pagando, setPagando] = useState(false);
   const [enProceso, setEnProceso] = useState(false);
+  const { recargar: recargarControl } = useControl();
+  const [freno, setFreno] = useState<FrenoDeCompra | null>(null);
   const [errorPasarela, setErrorPasarela] = useState<string | null>(null);
   const permiso = usePermiso("ubicacion");
   const lugar = useConfirmarLugar();
@@ -137,17 +141,21 @@ export default function C6Pago() {
   /* Se acaba el tiempo (salvo con el pago en proceso: la reserva queda sostenida mientras la pasarela responde). */
   useEffect(() => {
     if (segundos === null) return;
-    if (segundos === 0 && !enProceso && !pagando && pasoUbicacion?.tipo !== "fuera") irAFallo("vencida");
+    if (segundos === 0 && !enProceso && !pagando && !freno && pasoUbicacion?.tipo !== "fuera") irAFallo("vencida");
     if (segundos > 0 && reservaPorVencer(segundos) && !anunciado.current) {
       anunciado.current = true;
       AccessibilityInfo.announceForAccessibility("Queda menos de un minuto. Termina el pago ahora. Si el tiempo se acaba, tus números se liberan.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segundos, enProceso, pagando, pasoUbicacion]);
+  }, [segundos, enProceso, pagando, pasoUbicacion, freno]);
 
   /* Atrás de Android: con la pasarela abierta pregunta si cancela el pago; sin ella, si sale de la compra. */
   useAtrasAndroid(() => {
     if (pagando) return true;
+    if (freno) {
+      router.navigate(`/rifa/${carga.estado === "listo" ? carga.datos.rifa.id : ""}`);
+      return true;
+    }
     if (pasoUbicacion) {
       if (pasoUbicacion.tipo === "fuera") router.navigate(`/rifa/${carga.estado === "listo" ? carga.datos.rifa.id : ""}`);
       else setPasoUbicacion(null);
@@ -215,6 +223,7 @@ export default function C6Pago() {
         compra.registrarPago(reservaId, medio, new Date().toISOString(), resultado.referencia);
         saliendo.current = true;
         setPasarela(false);
+        void recargarControl();
         router.replace(`/compra/${reservaId}/boleto`);
       } else {
         irAFallo(resultado.estado === "rechazado" ? "pago" : "vencida");
@@ -224,7 +233,14 @@ export default function C6Pago() {
       setPasarela(false);
       setEnProceso(false);
       const lugares = lugaresDeError(e);
-      if (lugares) await soltarPorLugar(lugares);
+      const porControl = frenoDe(e);
+      if (porControl) {
+        /* No se cobró: los números quedan libres y se dice por qué. */
+        setFreno(porControl);
+        compra.setEnCurso(null);
+        await repo.liberarReserva(reservaId).catch(() => undefined);
+        void recargarControl();
+      } else if (lugares) await soltarPorLugar(lugares);
       else if (pideUbicacion(e)) setPasoUbicacion({ tipo: permiso.estado === "negado" || permiso.estado === "bloqueado" ? "no" : "confirma" });
       else if (e instanceof ErrorDatos && e.codigo === "reserva_vencida") irAFallo("vencida");
       else if (e instanceof ErrorDatos && (e.codigo === "registro_incompleto" || e.codigo === "registro_por_actualizar")) irARegistro();
@@ -257,6 +273,7 @@ export default function C6Pago() {
     setHojaMedios(true);
   };
 
+  if (freno && datos) return <PagoTope freno={freno} total={datos.reserva.total} rifaId={datos.rifa.id} />;
   if (pasoUbicacion && datos)
     return (
       <PantallaUbicacion

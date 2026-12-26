@@ -4,7 +4,7 @@
  * agrega sus frases a `en.ts` y `pt.ts`, y listo. Lo que no esté en el catálogo sale en español.
  * Con datos de ejemplo en web, `?idioma=en` y `?pais=MX` al abrir la muestran así.
  */
-import { idiomaDelDispositivo, nombreIdioma, nombrePais, type CodigoIdioma } from "@clover/datos-compradores";
+import { idiomaDelDispositivo, nombreIdioma, nombrePais, TEXTOS_CONTROL, type CodigoIdioma } from "@clover/datos-compradores";
 import { ProveedorTraduccion } from "@clover/ui-movil";
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { NativeModules, Platform } from "react-native";
@@ -85,7 +85,7 @@ export function traductorDe(idioma: CodigoIdioma): Traducir {
   if (idioma === "es") return igual;
   const ya = traductores.get(idioma);
   if (ya) return ya;
-  const nuevo = crearTraductor(idioma, { ...COMUNES[idioma], ...(idioma === "en" ? EN : PT) });
+  const nuevo = crearTraductor(idioma, { ...TEXTOS_CONTROL[idioma], ...COMUNES[idioma], ...(idioma === "en" ? EN : PT) });
   traductores.set(idioma, nuevo);
   return nuevo;
 }

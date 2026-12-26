@@ -78,7 +78,7 @@ const SEMILLAS: SemillaRevision[] = [
     id: "RF-00170", riesgo: "alto", recibido: T("2026-12-01", "11:05"), responsable: "agomez",
     sugerencia: {
       accion: "Devolver al rifador",
-      motivo: "El premio declarado ($ 3.450.000) es el 38,3 % del total emitido; el mínimo es $ 3.600.000. Y la factura está a nombre de Distribuciones SP S.A.S., no de Sergio Patiño.",
+      motivo: "El premio declarado ($ 3.450.000) es el 28,8 % del total emitido; el mínimo es $ 3.600.000. Y la factura está a nombre de Distribuciones SP S.A.S., no de Sergio Patiño.",
       confianza: 88,
     },
     descripcion: "Portátil HP Pavilion 15 2 en 1, 16 GB de memoria, 512 GB de almacenamiento. Nuevo, en caja sellada.",
@@ -92,9 +92,9 @@ const SEMILLAS: SemillaRevision[] = [
       archivo: { nombre: "poliza-21-45-101998877.pdf", peso: "312 KB" }, numero: "21-45-101998877",
       valorAsegurado: 3_450_000, vigenciaDesde: "2026-12-01", vigenciaHasta: "2027-02-13",
     },
-    pagos: [{ concepto: "Derechos de explotación 14 %", movimiento: "MV-103877", cuando: T("2026-12-01", "10:58"), valor: 1_260_000, estado: "conciliado" }],
+    pagos: [{ concepto: "Derechos de explotación 14 %", movimiento: "MV-103877", cuando: T("2026-12-01", "10:58"), valor: 1_680_000, estado: "conciliado" }],
     rifador: { tipoPersona: "persona natural", verificado: "2026-11-12" },
-    redaccion: "Hola, Sergio. Para aprobar tu rifa faltan dos cambios: 1) el premio debe valer al menos el 40 % de lo que emites; con un portátil de $ 3.450.000, baja el boleto a $ 86.000 o menos. 2) Sube una factura a tu nombre. Si el portátil lo compró tu empresa, crea la rifa desde la cuenta de la empresa.",
+    redaccion: "Hola, Sergio. Para aprobar tu rifa faltan dos cambios: 1) el premio debe valer al menos el 30 % de lo que emites; con un portátil de $ 3.450.000, baja el boleto a $ 115.000 o menos. 2) Sube una factura a tu nombre. Si el portátil lo compró tu empresa, crea la rifa desde la cuenta de la empresa.",
   },
   {
     id: "RF-00173", riesgo: "alto", recibido: T("2026-12-03", "09:40"), otrasDelMes: ["RF-00165", "RF-00166"], categoria: "Hogar",
@@ -242,7 +242,7 @@ export const BITACORA_REVISION: Semilla[] = [
   ev(T("2026-12-04", "08:40"), P("agomez"), "Se asignó la rifa", { pantalla: "A4", rifa: "RF-00170" }),
   ev(T("2026-12-01", "11:06"), ASISTENTE, "Marcó riesgo alto (confianza 88 %)", { pantalla: "A4", rifa: "RF-00170" }),
   ev(T("2026-12-01", "11:05"), U("US-402517"), "Envió la rifa a revisión", { pantalla: "A4", rifa: "RF-00170" }),
-  ev(T("2026-12-01", "10:58"), "Pasarela", "Pago de derechos MV-103877 por $ 1.260.000", { pantalla: "A4", rifa: "RF-00170" }),
+  ev(T("2026-12-01", "10:58"), "Pasarela", "Pago de derechos MV-103877 por $ 1.680.000", { pantalla: "A4", rifa: "RF-00170" }),
   ev(T("2026-12-01", "10:41"), U("US-402517"), "Creó la rifa", { pantalla: "A4", rifa: "RF-00170" }),
   ev(T("2026-12-04", "09:30"), P("vortiz"), "Pidió reabrir la rifa (aprobación 1 de 2)", { pantalla: "A4", rifa: "RF-00160" }),
   ev(T("2026-12-03", "17:05"), U("US-101207"), "Presentó una apelación", { pantalla: "A4", rifa: "RF-00160" }),
@@ -299,8 +299,7 @@ const pb = (p: Parametros, clave: string, def: number) => {
 export function chequeo(r: Revision, rifa: Rifa, p: Parametros = PARAMETROS_EJEMPLO): ChequeoRegla[] {
   const total = rifa.boletos * rifa.precio;
   const nivel = r.nivel ?? "autorizada";
-  const piso = PISO_PREMIO[nivel];
-  const minimo = Math.ceil(total * pb(p, piso.parametro, piso.pb));
+  const minimo = Math.ceil(total * pb(p, PISO_PREMIO.parametro, PISO_PREMIO.pb));
   const pct = porcentajeDe(rifa.premio, total);
   const creada = rifa.creada ?? r.recibido;
   // A-16: los días mínimos se cuentan desde la solicitud (el envío a revisión), no desde la creación.

@@ -88,13 +88,6 @@ function comparar(local: ResultadoSimulador, api: C.SimulacionSalida) {
   expect(local.totalEmitido).toBe(api.regla_40.total_emitido);
   expect(local.cumplePremioMinimo).toBe(api.regla_40.cumple);
   expect(avisoPremioMinimo(local, api.regla_40.valor_premio, (p) => formatearPesos(p).replace('\u00a0', ' '))).toBe(api.regla_40.mensaje);
-  // Si no cumple el 40 %, la API no calcula escenarios («Las cuentas aparecen cuando la rifa cumpla
-  // la regla del 40 %.»); el paquete sí los calcula. Es una diferencia de forma, no de cifras.
-  if (!api.regla_40.cumple) {
-    expect(api.escenarios).toEqual([]);
-    expect(api.cuentas_ocultas).toBeTruthy();
-    return;
-  }
   const pares: [ResultadoSimulador['siVendeTodo'], C.EscenarioSalida | undefined][] = [
     [local.siVendeTodo, api.escenarios.find((e) => e.nombre === 'todo')],
     [local.siVende60, api.escenarios.find((e) => e.nombre === 'parcial')],
@@ -116,7 +109,7 @@ const CASOS: { archivo: string; entrada: C.SimulacionEntrada }[] = [
   { archivo: 'sim-moto', entrada: { cantidad: 1000, precio: 80_000, valor_premio: 32_000_000 } },
   { archivo: 'sim-moto-propia', entrada: { cantidad: 1000, precio: 80_000, valor_premio: 32_000_000, poliza: 'propia' } },
   { archivo: 'sim-100000', entrada: { cantidad: 100_000, precio: 2_000, valor_premio: 90_000_000 } },
-  { archivo: 'sim-incumple', entrada: { cantidad: 1000, precio: 90_000, valor_premio: 32_000_000 } },
+  { archivo: 'sim-incumple', entrada: { cantidad: 1000, precio: 120_000, valor_premio: 32_000_000 } },
 ];
 
 const reglasApi = reglasDesdeParametros(leer<C.ParametrosSalida>('parametros'), REGLAS);
@@ -152,8 +145,7 @@ describe.skipIf(!VIVA)(`simulador contra la API en vivo (${VIVA ?? 'sin CLOVER_A
 
 describe('parámetros y catálogo de tamaños desde la API', () => {
   it('porcentajes y reglas iguales a los del ejemplo', () => {
-    // «Verificada por Clover» ya va en 30 % en el ejemplo; la API grabada todavía publica 40 %.
-    expect(reglasApi.porcentajes).toEqual({ ...REGLAS.porcentajes, premioMinimo: { valor: 40, origen: 'ley' } });
+    expect(reglasApi.porcentajes).toEqual(REGLAS.porcentajes);
     expect(REGLAS.porcentajes.premioMinimo.valor).toBe(30);
     expect(reglasApi.diasMinimosSorteo).toBe(30);
     expect(reglasApi.rifasPorMes).toBe(2);

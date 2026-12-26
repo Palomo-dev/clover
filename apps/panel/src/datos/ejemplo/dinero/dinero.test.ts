@@ -436,13 +436,12 @@ describe("camino feliz · A11 Configuración", () => {
     const c = valor(await repo.proponerCambioConfiguracion(crios, { objeto: { tipo: "ajuste", clave: "comision" }, nuevo: 8.5, vigenteDesde: "2027-02-01", motivo: motivo("comite_producto") }));
     expect(c.efecto).toEqual({ vendido: 25_000_000, netoActual: 22_275_000, netoNuevo: 22_150_000 });
     expect(error(await repo.proponerCambioConfiguracion(crios, { objeto: { tipo: "loteria", loteria: "boyaca", campo: "habilitada" }, nuevo: false, vigenteDesde: "2027-01-01", motivo: motivo("otro") }))).toBe("sin_permiso");
-    expect(error(await repo.proponerCambioConfiguracion(await sesion("dcardenas"), { objeto: { tipo: "ajuste", clave: "premio_minimo" }, nuevo: 35, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") }))).toBe("estado_invalido");
-    // Dos pisos: 40 % las autorizadas y 30 % las verificadas por Clover.
+    // Un solo premio mínimo para todas las rifas.
     const pisos = valor(await repo.configuracion(crios)).ajustes.filter((a) => a.clave.startsWith("premio_minimo"));
-    expect(pisos.map((a) => [a.clave, a.valor])).toEqual([["premio_minimo", 40], ["premio_minimo_verificada", 30]]);
-    const verificada = { objeto: { tipo: "ajuste", clave: "premio_minimo_verificada" }, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") } as const;
-    expect(error(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 101 }))).toBe("estado_invalido");
-    expect(valor(await repo.proponerCambioConfiguracion(crios, { ...verificada, nuevo: 25 })).estado).toBe("pendiente");
+    expect(pisos.map((a) => [a.clave, a.valor])).toEqual([["premio_minimo", 30]]);
+    const minimo = { objeto: { tipo: "ajuste", clave: "premio_minimo" }, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") } as const;
+    expect(error(await repo.proponerCambioConfiguracion(crios, { ...minimo, nuevo: 101 }))).toBe("estado_invalido");
+    expect(valor(await repo.proponerCambioConfiguracion(crios, { ...minimo, nuevo: 25 })).estado).toBe("pendiente");
     expect(valor(await repo.rechazarCambioConfiguracion(await sesion("dcardenas"), c.id, motivo("comite_producto"))).estado).toBe("rechazado");
   });
 

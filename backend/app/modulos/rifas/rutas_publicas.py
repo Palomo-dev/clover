@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field
 from sqlalchemy.orm import Session
 
+from app.core import proveedores
 from app.core.db import obtener_db
+from app.core.errores import ErrorClover
 from app.core.idiomas import ESPANOL, nombre
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import idioma_pedido, usuario_opcional
@@ -55,11 +57,21 @@ class TarjetaRifa(base.TarjetaRifa):
     premios: list[PremioBreve] = Field(default_factory=list, description="Solo en un combo")
 
 
+class OcultoSalida(base.BaseModel):
+    motivo: Literal["pausa", "autoexclusion"]
+    hasta: str | None = Field(description="Vacío: sin fecha")
+    titulo: str
+    texto: str
+
+
 class CatalogoSalida(Pagina[TarjetaRifa]):
     """Página uniforme de tarjetas, más el texto de la fila de resultados."""
 
     texto: str = Field(description="«3 rifas en venta»")
     tu_lugar: base.LugarPersonaSalida = Field(description="El lugar con que se armó la lista")
+    oculto: OcultoSalida | None = Field(
+        default=None, description="La persona está en pausa o con autoexclusión: la lista sale vacía a propósito"
+    )
     fuera_de_tu_lugar: int = Field(description="Rifas con estos filtros que no se venden ahí (se ven con todas=true)")
 
 
@@ -101,6 +113,11 @@ class FichaSalida(base.FichaSalida):
         default=None, description="Si se vende donde está la persona. null: no sabemos dónde está"
     )
     tu_lugar: base.LugarPersonaSalida
+    oculto: OcultoSalida | None = Field(
+        default=None,
+        description="En pausa (o con autoexclusión y un boleto de esta rifa) se puede leer, pero no comprar. Con "
+        "autoexclusión y sin boleto: 403 RIFAS_OCULTAS",
+    )
 
 
 # ---- Rutas --------------------------------------------------------------------------------------------
@@ -200,7 +217,15 @@ def ficha(
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
     persona = lugar_persona.de_consulta(db, usuario, municipio, departamento)
-    return _en_idioma(catalogo_publico.ficha(db, codigo, persona), idioma)
+    oculto = proveedores.obtener("juego_responsable").bloqueo(db, usuario) if usuario else None
+    if (
+        oculto
+        and usuario
+        and oculto["motivo"] == "autoexclusion"
+        and not catalogo_publico.tiene_boleto(db, codigo, usuario)
+    ):
+        raise ErrorClover("RIFAS_OCULTAS", oculto["texto"], 403, detalles=oculto)
+    return {**_en_idioma(catalogo_publico.ficha(db, codigo, persona), idioma), "oculto": oculto}
 
 
 @router.get(

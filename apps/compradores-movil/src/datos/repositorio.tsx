@@ -5,7 +5,7 @@
  */
 import { type RepositorioCompradores } from "@clover/datos-compradores";
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
-import { crearRepositorioEjemplo } from "@clover/datos-compradores/ejemplo";
+import { crearRepositorioEjemplo, ESCENAS_CONTROL, type EscenaControl } from "@clover/datos-compradores/ejemplo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { configuracion } from "../config";
@@ -17,6 +17,13 @@ function urlApi(url: string): string {
   return Platform.OS === "android" ? url.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, "//10.0.2.2") : url;
 }
 
+/** En web y con datos de ejemplo, `?control=pausa` abre «Tu control» en ese estado para mirarlo. */
+function escenaControl(): EscenaControl | undefined {
+  if (Platform.OS !== "web") return undefined;
+  const pedida = new URLSearchParams((globalThis as { location?: { search: string } }).location?.search ?? "").get("control");
+  return ESCENAS_CONTROL.find((e) => e === pedida);
+}
+
 export function crearRepositorio(): RepositorioCompradores {
   if (configuracion.datos === "api") {
     /* En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado`. */
@@ -26,7 +33,7 @@ export function crearRepositorio(): RepositorioCompradores {
       alPerderSesion: avisarSesionPerdida,
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida });
+  return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl() });
 }
 
 const Contexto = createContext<RepositorioCompradores | null>(null);

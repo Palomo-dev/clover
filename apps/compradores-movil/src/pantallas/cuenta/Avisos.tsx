@@ -8,7 +8,7 @@ import { useApp } from "@/estado/app";
 import { Boton, BotonIcono, CajaIcono, Chip, FilaChips, Grupo, Seccion, Texto, TituloGrande, useTema } from "@/locales";
 import { color, espacio } from "@/tema";
 import { DIBUJO, ponerSinLeer, useSinLeer } from "./avisos-comun";
-import { Centrado, ConSesion, Esperando, MarcoCuenta, NoCargo } from "./piezas";
+import { Aparte, Centrado, ConSesion, Esperando, MarcoCuenta, NoCargo } from "./piezas";
 import { rutaDeAviso } from "./rutas";
 import { pegarPesos } from "./textos";
 
@@ -51,7 +51,8 @@ function FilaAviso({ a, cuando, linea, onPress }: { a: AvisoBandeja; cuando: str
 function Contenido() {
   const repo = useRepositorio();
   const { avisar } = useApp();
-  const [soloNoLeidos, setSolo] = useState(false);
+  const [filtro, setFiltro] = useState<"todos" | "sin_leer" | "control">("todos");
+  const soloNoLeidos = filtro === "sin_leer";
   const [mas, setMas] = useState(false);
   const [marcando, setMarcando] = useState(false);
   const sinLeer = useSinLeer();
@@ -97,7 +98,7 @@ function Contenido() {
   };
 
   const ahora = new Date();
-  const lista = datos?.avisos ?? [];
+  const lista = (datos?.avisos ?? []).filter((a) => filtro !== "control" || a.tipo.startsWith("control"));
   return (
     <MarcoCuenta
       testID="avisos"
@@ -108,11 +109,14 @@ function Contenido() {
       <View style={{ gap: espacio[3] }}>
         <TituloGrande>Avisos</TituloGrande>
         <FilaChips>
-          <Chip activo={!soloNoLeidos} onPress={() => setSolo(false)}>
+          <Chip activo={filtro === "todos"} onPress={() => setFiltro("todos")}>
             Todos
           </Chip>
-          <Chip activo={soloNoLeidos} onPress={() => setSolo(true)}>
+          <Chip activo={filtro === "sin_leer"} onPress={() => setFiltro("sin_leer")}>
             Sin leer
+          </Chip>
+          <Chip activo={filtro === "control"} onPress={() => setFiltro("control")}>
+            Tu control
           </Chip>
         </FilaChips>
       </View>
@@ -120,8 +124,8 @@ function Contenido() {
         <Esperando etiqueta="Cargando tus avisos" altos={[96, 96, 96, 96]} />
       ) : c.estado === "error" ? (
         <NoCargo titulo="No pudimos cargar tus avisos" onReintentar={c.reintentar} />
-      ) : lista.length === 0 ? (
-        <Centrado icono="notificaciones" titulo="Estás al día" texto={soloNoLeidos ? "Ya leíste todos tus avisos." : "Aquí te contamos de tus boletos, tus regalos y tus mensajes."} />
+      ) : lista.length === 0 && !(filtro === "control" && datos?.siguiente) ? (
+        <Centrado icono="notificaciones" titulo="Estás al día" texto={filtro === "control" ? "Aquí te avisamos cuando te acerques a tu límite o cambie algo que pediste." : soloNoLeidos ? "Ya leíste todos tus avisos." : "Aquí te contamos de tus boletos, tus regalos y tus mensajes."} />
       ) : (
         <>
           {GRUPOS.map((g) => {
@@ -136,6 +140,7 @@ function Contenido() {
               </Seccion>
             ) : null;
           })}
+          {filtro === "control" ? <Aparte>Estos avisos llegan siempre a la app y al correo. No llevan rifas ni promociones.</Aparte> : null}
           <View style={{ gap: 10 }}>
             {datos?.siguiente ? (
               <Boton bloque variante="secundario" cargando={mas} onPress={() => void verMas()}>

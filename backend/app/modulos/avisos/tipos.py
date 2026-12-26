@@ -44,6 +44,10 @@ TIPOS: dict[str, Tipo] = {
     "regalo_plazo": Tipo(C, "reloj", preferencia="premios", boton="Ver mi regalo"),  # si se vence, pierde algo
     "regalo": Tipo(C, "regalo", preferencia="premios", correo="no"),
     "pais_abierto": Tipo(C, "campana", correo="no"),  # lo pidió con «Avísame cuando abran»
+    # Tu control: los pidió la persona, por eso no se apagan. Nunca llevan rifas.
+    "control": Tipo(C, "reloj", boton="Ver tu control"),
+    "confirmar_identidad": Tipo(C, "cuenta", boton="Confirmar mis datos"),
+    "control_app": Tipo(C, "reloj", correo="no", celular=False),
     # ---- quien rifa
     "venta": Tipo(R, "boleto", correo="no"),
     "pregunta": Tipo(R, "chat", preferencia="preguntas", correo="no"),

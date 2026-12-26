@@ -447,11 +447,8 @@ export type CodigoRegla =
  */
 export type NivelRifa = "autorizada" | "verificada";
 
-/** Piso del premio frente al total emitido, por nivel: parámetro y texto de respaldo. */
-export const PISO_PREMIO: Record<NivelRifa, { parametro: string; pb: number; texto: string }> = {
-  autorizada: { parametro: "premio_minimo_pb", pb: 4000, texto: "40 %" },
-  verificada: { parametro: "verificada_premio_minimo_pb", pb: 3000, texto: "30 %" },
-};
+/** Premio mínimo frente al total emitido, el mismo para todas las rifas: parámetro y texto de respaldo. */
+export const PISO_PREMIO = { parametro: "premio_minimo_pb", pb: 3000, texto: "30 %" };
 
 export interface FiltroRifas extends FiltroCola {
   pestana?: PestanaRifas;
@@ -477,7 +474,7 @@ export interface FilaRevision {
   rifadorId: IdUsuario;
   rifador: string;
   riesgo: Riesgo;
-  /** Valor del premio y su porcentaje del total emitido (38,3 → «38,3 % del total»). */
+  /** Valor del premio y su porcentaje del total emitido (28,8 → «28,8 % del total»). */
   premio: Pesos;
   porcentajePremio: number;
   nivel?: NivelRifa;
@@ -514,7 +511,7 @@ export interface ResumenRifas {
 export interface ChequeoRegla {
   codigo: CodigoRegla;
   tipo: "regla" | "riesgo";
-  /** «$ 3.450.000 de $ 9.000.000 = 38,3 % · mínimo $ 3.600.000». */
+  /** «$ 3.450.000 de $ 12.000.000 = 28,8 % · mínimo $ 3.600.000». */
   dato: string;
   cumple: boolean;
 }
@@ -609,9 +606,9 @@ export interface DetalleRevision extends FilaRevision {
   acciones: AccionOfrecida<AccionRevision>[];
 }
 
-/** El código del piso no cambia con el nivel (lo usa la API); el porcentaje sí. */
+/** El código `premio_menor_40` es el de la API; el porcentaje sale del parámetro. */
 export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
-  { codigo: "premio_menor_40", texto: `El premio vale menos del ${PISO_PREMIO.autorizada.texto} del total emitido` },
+  { codigo: "premio_menor_40", texto: `El premio vale menos del ${PISO_PREMIO.texto} del total emitido` },
   { codigo: "factura_no_rifador", texto: "La factura no está a nombre del rifador" },
   { codigo: "falta_factura", texto: "Falta la factura o no se lee" },
   { codigo: "serial_no_coincide", texto: "El serial no coincide con la factura o las fotos" },
@@ -623,8 +620,8 @@ export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
 ];
 
-/** Los motivos que aplican al nivel: una Verificada por Clover no lleva póliza ni derechos, y su piso es otro. */
-export function motivosDevolverRifa(nivel: NivelRifa = "autorizada", piso = PISO_PREMIO[nivel].texto): OpcionMotivo[] {
+/** Los motivos que aplican al nivel: una Verificada por Clover no lleva póliza ni derechos. */
+export function motivosDevolverRifa(nivel: NivelRifa = "autorizada", piso = PISO_PREMIO.texto): OpcionMotivo[] {
   return MOTIVOS_DEVOLVER_RIFA.filter((m) => nivel === "autorizada" || !["poliza_no_cubre", "poliza_vence", "faltan_derechos"].includes(m.codigo)).map((m) =>
     m.codigo === "premio_menor_40" ? { ...m, texto: `El premio vale menos del ${piso} del total emitido` } : m,
   );

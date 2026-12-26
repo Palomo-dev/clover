@@ -31,6 +31,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import servicio as boletos
 from app.modulos.catalogo import motivos
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.juego_responsable import comun as control
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores import servicio as jugadores
 from app.modulos.rifas import ciclo, lugares
@@ -456,8 +457,20 @@ def responder(
     bloques = list(r.bloques)
     if filtros.juego_problematico(texto):
         if "recuperar dinero" not in filtros.normalizar(final):
-            final = f"{textos.JUEGO_PROBLEMATICO} {final}".strip() if final != textos.JUEGO_PROBLEMATICO else final
-        bloques.append({"tipo": "opciones", "opciones": [{"texto": "Sí, por hoy no", "destino": "pausa"}]})
+            final = f"{textos.JUEGO_PROBLEMATICO} {final}".strip()
+        linea = control.parametro(db, "juego_linea_ayuda", usuario.pais)
+        final = f"{final} {textos.LINEA_AYUDA.format(linea=linea)}"
+        bloques.append(
+            {
+                "tipo": "opciones",
+                "linea": linea,
+                "opciones": [
+                    {"texto": "Tomar una pausa", "destino": "control_pausa"},
+                    {"texto": "Ver Tu control", "destino": "control"},
+                    {"texto": "Por hoy no me muestres rifas", "destino": "pausa"},
+                ],
+            }
+        )
         sugerencias = []
         senales.append("juego_problematico")
     if filtros.intento_manipulacion(texto):

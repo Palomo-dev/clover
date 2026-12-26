@@ -455,10 +455,9 @@ class ProveedorSimulado:
                 "Cumples la regla." if d["cumple"] else "Todavía no cumples: baja el precio o la cantidad de boletos."
             )
             extra = f" {d['alternativa']}" if d.get("alternativa") else ""
-            origen = "Es una regla de Clover" if d["nivel_garantias"] == "verificada" else "Es una regla legal"
             return (
-                f"{d['premio_minimo']} Así queda tu rifa: {cierre}{extra} {origen}: si no se cumple, no se puede "
-                "enviar la rifa a revisión.",
+                f"{d['premio_minimo']} Así queda tu rifa: {cierre}{extra} Es una regla de Clover: si no se "
+                "cumple, no se puede enviar la rifa a revisión.",
                 [],
             )
         if re.search(r"descripcion", t):

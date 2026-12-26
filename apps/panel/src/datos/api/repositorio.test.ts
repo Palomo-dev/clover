@@ -138,7 +138,7 @@ function verificacion(n: number, extra: Partial<C.VerificacionPanel> = {}): C.Ve
 function filaRifa(codigo: string, estado: string, extra: Partial<C.RifaPanelFila> = {}): C.RifaPanelFila {
   return {
     codigo, nombre: `Premio ${codigo}`, estado, rifador: "Motos del Valle S.A.S.", valor_premio: 3_450_000,
-    total_emitido: 9_000_000, porcentaje_premio: "38,3 %", loteria: "Lotería de Bogotá",
+    total_emitido: 12_000_000, porcentaje_premio: "28,8 %", loteria: "Lotería de Bogotá",
     fecha_sorteo: "2027-01-15T23:00:00-05:00", enviada_en: "2026-12-03T10:00:00-05:00", reglas: "5 de 6 cumplen",
     rifador_codigo: "US-200005", loteria_codigo: "bogota", reglas_que_fallan: ["premio_minimo"], vendidos: 0, riesgo: "medio",
     vence: "2026-12-06T10:00:00-05:00", responsable: null, modo_operador: "simulado", nivel_garantias: "cinco_garantias", ...extra,
@@ -162,7 +162,7 @@ function detalleRifa(codigo: string, estado: string, extra: Partial<C.RifaPanelD
     },
     pagos_previos: [], derechos_pagados: 1_260_000, comision_pagada: 720_000, poliza_pagada: 69_000, comprobante_derechos: "MV-1",
     rifador: { codigo_usuario: "US-200005", nombre: "Motos del Valle S.A.S.", tipo_persona: "juridica", nit: "900123456-7", ciudad: "Cali", verificado: true, verificado_en: AHORA, rifas_realizadas: 3, rifas_en_el_mes: 1 },
-    chequeo: [{ clave: "premio_minimo", regla: "40 %", dato: "38,3 %", cumple: false }],
+    chequeo: [{ clave: "premio_minimo", regla: "30 %", dato: "28,8 %", cumple: false }],
     chequeo_resumen: "0 de 1", observaciones: null, radicado: null, numero_autorizacion: null, autorizada_en: null,
     historial: [{ desde: "en_revision", hacia: "aprobada", actor: "Andrea Gómez", motivo: null, ocurrido_en: "2026-12-01T10:00:00-05:00" }],
     tramites: [],

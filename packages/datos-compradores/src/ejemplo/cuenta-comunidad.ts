@@ -206,6 +206,7 @@ const avisosIniciales = (): AvisoBandeja[] => {
   });
   return [
     a('av-1', 'regalo_enviado', 'regalo', '¿Ya te llegó tu bono de $ 100.000?', 'Motos del Valle S.A.S. subió la prueba del envío.', '2026-11-30T09:24:00-05:00', '/perfil/regalos/RG-00142-02'),
+    a('av-c1', 'control', 'reloj', 'Vas en el 80 % de tu límite de la semana', 'Te quedan $ 40.000 hasta el domingo.', '2026-11-30T08:40:00-05:00', '/perfil/control'),
     a('av-2', 'solicitud_mensaje', 'chat', 'dani.rz quiere escribirte', 'Van por la misma rifa: Moto Yamaha MT-03 2027.', '2026-11-30T08:12:00-05:00', '/mensajes?ver=solicitudes'),
     a('av-3', 'grupo_solicitud', 'persona', 'nico.p quiere entrar a Moteros de Medellín', 'Tú decides si entra.', '2026-11-29T20:35:00-05:00', '/mensajes/g-moteros-medellin'),
     a('av-4', 'regalo_programado', 'regalo', 'Viene un regalo de Motos del Valle', '2 bonos de $ 100.000 el 25/12/2026 a las 18:00. Ya participas.', '2026-11-28T10:00:00-05:00', '/perfil/regalos/RG-00142-04', true),

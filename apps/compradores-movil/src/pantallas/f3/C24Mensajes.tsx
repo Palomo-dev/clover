@@ -6,7 +6,8 @@ import { useState, type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { codigoError, useCarga } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, BotonIcono, CajaIcono, Chip, ErrorCarga, Esqueleto, Estado, FilaChips, Icono, Pantalla, Tarjeta, Texto, TituloGrande, useHuecoInferior, useTema } from "@/locales";
+import { useExcluida } from "@/estado/control";
+import { Aviso, Boton, BotonIcono, CajaIcono, Chip, ErrorCarga, Esqueleto, Estado, Fila, FilaChips, Grupo, Icono, Pantalla, Seccion, Tarjeta, Texto, TituloGrande, useHuecoInferior, useTema } from "@/locales";
 import { abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { color, espacio, margen, radio } from "@/tema";
 import { iniciales } from "./comun/datos";
@@ -50,12 +51,16 @@ export default function C24Mensajes() {
   const hueco = useHuecoInferior();
   const [busqueda, setBusqueda] = useState("");
   const [acciones, setAcciones] = useState<Conversacion | null>(null);
+  /* Con la autoexclusión activa los grupos y canales quedan aparte y en silencio; nada invita a ver rifas. */
+  const excluida = useExcluida();
 
   const todas = (carga.datos ?? []).filter((c) => !estaArchivada(c));
   const asistente = todas.find((c) => c.tipo === "asistente");
+  const deVenta = (c: Conversacion) => c.tipo === "grupo" || c.tipo === "canal";
   const resto = todas.filter((c) => c.tipo !== "asistente");
+  const silenciados = excluida ? resto.filter(deVenta) : [];
   const q = busqueda.trim().toLowerCase();
-  const visibles = resto
+  const visibles = (excluida ? resto.filter((c) => !deVenta(c)) : resto)
     .filter((c) => filtro === "todos" || c.tipo === filtro)
     .filter((c) => !q || c.nombre.toLowerCase().includes(q) || c.vistaPrevia.toLowerCase().includes(q));
 
@@ -90,15 +95,17 @@ export default function C24Mensajes() {
 
   const encabezadoLista = (
     <View style={{ gap: espacio[4], paddingHorizontal: margen, paddingTop: espacio[3], paddingBottom: espacio[2] }}>
-      <TituloGrande derecha={<BotonIcono variante="tinta" icono="mas" etiqueta="Nuevo mensaje" onPress={() => setNuevo(true)} />}>Mensajes</TituloGrande>
+      <TituloGrande derecha={excluida ? undefined : <BotonIcono variante="tinta" icono="mas" etiqueta="Nuevo mensaje" onPress={() => setNuevo(true)} />}>Mensajes</TituloGrande>
       <Buscador valor={busqueda} alCambiar={setBusqueda} etiqueta="Busca por nombre o mensaje" ayuda="Busca por nombre o mensaje" />
-      <FilaChips corrida>
-        {FILTROS.map((f) => (
-          <Chip key={f.valor} activo={filtro === f.valor} onPress={() => setFiltro(f.valor)}>
-            {f.texto}
-          </Chip>
-        ))}
-      </FilaChips>
+      {excluida ? null : (
+        <FilaChips corrida>
+          {FILTROS.map((f) => (
+            <Chip key={f.valor} activo={filtro === f.valor} onPress={() => setFiltro(f.valor)}>
+              {f.texto}
+            </Chip>
+          ))}
+        </FilaChips>
+      )}
       {codigoError(carga.error) === "sin_conexion" ? <Aviso>Sin conexión. Esto es lo último que cargó.</Aviso> : null}
       {q ? null : <FilaAsistente c={asistente} silenciada={estaSilenciada(asistente)} onLargo={() => asistente && setAcciones(asistente)} />}
       {mostrarTarjeta && !q ? (
@@ -139,8 +146,8 @@ export default function C24Mensajes() {
       <Estado
         icono="mensajes"
         titulo="Todavía no tienes conversaciones"
-        texto="Aquí verás tus chats con rifadores y compradores, tus grupos y los canales de tus rifas."
-        accion={{ texto: "Crear un grupo", variante: "secundario", onPress: () => router.push("/grupo/nuevo") }}
+        texto={excluida ? "Aquí siguen tus chats sobre boletos y premios, y soporte." : "Aquí verás tus chats con rifadores y compradores, tus grupos y los canales de tus rifas."}
+        accion={excluida ? undefined : { texto: "Crear un grupo", variante: "secundario", onPress: () => router.push("/grupo/nuevo") }}
       />
     );
 
@@ -151,6 +158,26 @@ export default function C24Mensajes() {
         keyExtractor={(c) => (c === "solicitudes" ? c : c.id)}
         ListHeaderComponent={encabezadoLista}
         ListEmptyComponent={vacio}
+        ListFooterComponent={
+          silenciados.length > 0 && !q ? (
+            <View style={{ paddingHorizontal: margen, paddingTop: espacio[6] }}>
+              <Seccion titulo="Silenciados">
+                <Grupo>
+                  {silenciados.map((c, i) => (
+                    <Fila
+                      key={c.id}
+                      icono={c.tipo === "grupo" ? "usuarios" : "canal"}
+                      titulo={c.nombre}
+                      detalle={c.tipo === "grupo" ? "Puedes leerlo. No llegan avisos" : "No se muestra mientras dure la autoexclusión"}
+                      onPress={c.tipo === "grupo" ? () => router.push(rutaConversacion(c)) : undefined}
+                      linea={i < silenciados.length - 1}
+                    />
+                  ))}
+                </Grupo>
+              </Seccion>
+            </View>
+          ) : undefined
+        }
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}
         contentContainerStyle={{ paddingBottom: hueco + espacio[6] }}

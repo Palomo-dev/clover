@@ -9,6 +9,7 @@ import { guardarPreferencia, leerPreferencia } from "../datos/preferencias";
 import { alPerderSesion } from "../datos/sesion-perdida";
 import { ProveedorIdioma } from "../idiomas";
 import { AvisoEmergente } from "../locales/marco";
+import { ProveedorControl } from "./control";
 
 interface EstadoApp {
   sesion: Comprador | null;
@@ -109,8 +110,10 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
   return (
     <Contexto.Provider value={valor}>
       <ProveedorIdioma sesionId={sesion?.id}>
-        {children}
-        <AvisoEmergente texto={aviso ?? ""} visible={aviso !== null} />
+        <ProveedorControl sesionId={sesion?.id}>
+          {children}
+          <AvisoEmergente texto={aviso ?? ""} visible={aviso !== null} />
+        </ProveedorControl>
       </ProveedorIdioma>
     </Contexto.Provider>
   );

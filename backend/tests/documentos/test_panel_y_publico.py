@@ -54,7 +54,7 @@ def test_solicitud_y_derechos(cliente, db, textos):
     leer(textos)
     baja(cliente, f"{base}/solicitud-autorizacion.pdf", esc.eq.andrea.h)
     t = leer(textos)
-    assert "Factura de compra" in t and "Reglamento" in t and "mínimo 40 %" in t and "$ 11.200.000" in t
+    assert "Factura de compra" in t and "Reglamento" in t and "mínimo 30 %" in t and "$ 11.200.000" in t
     baja(cliente, f"{base}/derechos.pdf", esc.eq.camila.h)
     t = leer(textos)
     assert "$ 11.200.000" in t and "Pendiente de giro" in t and "Ajuste al cierre" not in t

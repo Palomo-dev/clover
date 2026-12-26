@@ -204,7 +204,7 @@ describe('parámetros (`GET /parametros`)', () => {
             parametro('medios_pago', ['pse', 'tarjeta', 'nequi', 'daviplata']),
             parametro('entrega_franjas', ['09:00-12:00', '12:00-15:00']),
             parametro('derechos_explotacion_pb', 1400),
-            parametro('premio_minimo_pb', 4000),
+            parametro('premio_minimo_pb', 3000),
             parametro('identidad_ganador_retencion_meses', 6),
           ],
           tamanos_rifa: [],
@@ -223,8 +223,8 @@ describe('parámetros (`GET /parametros`)', () => {
       textos: { reserva: '10 minutos', plazoReclamo: '30 días', cierreVentas: '3 horas antes del sorteo', actualizacionJugador: '12 meses' },
     });
     expect(p.mediosPago[0]).toEqual({ codigo: 'pse', nombre: 'PSE' });
-    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 4000, retencionIdentidadMeses: 6 });
-    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '40 %', retencionIdentidad: '6 meses' });
+    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 3000, retencionIdentidadMeses: 6 });
+    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '30 %', retencionIdentidad: '6 meses' });
     expect(p.ventasSuspendidas).toBeUndefined();
     await repo.parametros();
     expect(llamadas).toHaveLength(1);

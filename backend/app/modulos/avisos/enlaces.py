@@ -31,6 +31,8 @@ RUTAS: dict[str, str] = {
     "mi_perfil": "/perfil",
     "cuenta": "/perfil/cuenta",
     "reclamo": "/perfil/cuenta/reclamos/{reclamo}",
+    "control": "/perfil/control",
+    "documento": "/perfil/registro",
     # Quien rifa
     "mi_rifa": "/rifas/{rifa}",
     "mi_rifa_revision": "/rifas/{rifa}/revision",

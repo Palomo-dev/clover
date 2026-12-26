@@ -42,6 +42,7 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "regalos.elegir_regalos",
         "regalos.vigilar_regalos",
         "asistente.vencer_acciones",
+        "juego_responsable.terminar_pausas",
     ),
     "avisos": ("avisos.avisos_programados", "avisos.avisos_repartir", "avisos.avisos_celular"),
     # Salen por red y pueden tardar: aparte, para no frenar el celular.
@@ -59,6 +60,9 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "dinero_entrega.sincronizar_desembolsos",
         "dinero_entrega.programar_pagos_solos",
         "dinero_entrega.sacar_pagos_solos",
+        "juego_responsable.preguntar_cambios",
+        "juego_responsable.cumplir_plazos",
+        "juego_responsable.buscar_cobros_tarde",
     ),
     # Le preguntan a un modelo.
     "respuestas": (

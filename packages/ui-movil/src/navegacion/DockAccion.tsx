@@ -43,6 +43,8 @@ export interface DockAccionProps {
   alQuitarFicha?: (clave: string) => void;
   /** Una frase corta a la derecha de las fichas («Guardamos tus números 10 minutos»). Ni precios ni texto legal: van en `total` y en `legal`. */
   nota?: string;
+  /** Algo que hay que ver antes de tocar el botón. Va sobre el total. */
+  encima?: ReactNode;
   /** LineaResponsable u otro texto legal: queda fuera del vidrio, sobre fondo sólido. */
   legal?: ReactNode;
   /** Pegado abajo, de borde a borde, con el contenido pasando por debajo. Sin esto va en el flujo de la pantalla. */
@@ -66,6 +68,7 @@ export function DockAccion({
   fichas = [],
   alQuitarFicha,
   nota,
+  encima,
   legal,
   fijo = false,
   modo: modoProp,
@@ -118,6 +121,7 @@ export function DockAccion({
                 ) : null}
               </View>
             ) : null}
+            {encima}
             <View style={[estilos.accion, enFila ? estilos.accionFila : null]}>
               {total ? (
                 <View accessible accessibilityLiveRegion="polite" style={enFila ? estilos.total : null}>

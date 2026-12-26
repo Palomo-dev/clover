@@ -71,7 +71,8 @@ import * as MT from './mapeo-transparencia';
 import * as MR from './mapeo-respaldo';
 import * as MS from './mapeo-social';
 import { crearSocial } from './social';
-import { crearCuentaComunidad } from './cuenta-comunidad';
+import { crearControl } from './control';
+import { crearCuentaComunidad, type ContextoCuentaComunidad } from './cuenta-comunidad';
 import type { CodigoIdioma } from '../internacional';
 import type { ArchivoBoleto, RecordatorioSorteo, SorteoRifa, VerificacionSello } from '../transparencia';
 
@@ -264,6 +265,28 @@ const CODIGOS_API: Record<string, CodigoError> = {
   DETALLE_LARGO: 'datos_invalidos',
   IDIOMA_NO_DISPONIBLE: 'no_disponible',
   PAIS_NO_DISPONIBLE: 'no_disponible',
+  // Tu control
+  LIMITE_DE_GASTO: 'limite_de_gasto',
+  FALTA_LIMITE_EN_MONEDA: 'falta_limite',
+  CUENTA_EN_PAUSA: 'cuenta_en_pausa',
+  CUENTA_AUTOEXCLUIDA: 'cuenta_autoexcluida',
+  RIFAS_OCULTAS: 'rifas_ocultas',
+  VERIFICACION_PEDIDA: 'verificacion_pedida',
+  VALOR_INVALIDO: 'datos_invalidos',
+  LIMITES_NO_CUADRAN: 'datos_invalidos',
+  SIN_CAMBIOS: 'datos_invalidos',
+  LIMITE_OBLIGATORIO: 'paso_no_disponible',
+  LIMITE_NO_ENCONTRADO: 'no_encontrado',
+  SIN_CAMBIO_EN_ESPERA: 'paso_no_disponible',
+  TODAVIA_EN_ESPERA: 'paso_no_disponible',
+  PAUSA_INVALIDA: 'datos_invalidos',
+  PAUSA_MAXIMA: 'paso_no_disponible',
+  AUTOEXCLUSION_NO_SE_ACORTA: 'paso_no_disponible',
+  AUTOEXCLUSION_NO_ENCONTRADA: 'no_encontrado',
+  AUTOEXCLUSION_VIGENTE: 'paso_no_disponible',
+  AUTOEXCLUSION_DE_OTRA_CUENTA: 'paso_no_disponible',
+  REGRESO_YA_PEDIDO: 'paso_no_disponible',
+  REGRESO_NO_PEDIDO: 'paso_no_disponible',
 };
 
 /** Campo del registro al que apunta cada error de `PUT /cuenta/jugador` que no trae `detalles.campo`. */
@@ -1112,7 +1135,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     referenciaDe,
   });
 
-  const cuentaComunidad = crearCuentaComunidad({
+  const contextoCuenta: ContextoCuentaComunidad = {
     base,
     llamar,
     haySesion: () => leerToken() !== null,
@@ -1120,7 +1143,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     bajar,
     referenciaDe,
     usarIdioma: (i) => (idioma = i),
-  });
+  };
+  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta) };
 
   // ---- Documentos -----------------------------------------------------------------------------
 

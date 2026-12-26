@@ -66595,6 +66595,405 @@
         }
       }
     },
+    "/cuenta/control/constancia.pdf": {
+      "get": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "Constancia de tu autoexclusión",
+        "operationId": "constancia_cuenta_control_constancia_pdf_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/autoexclusiones/{codigo}/constancia.pdf": {
+      "get": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "La constancia, para mandársela a la persona que la pidió",
+        "operationId": "constancia_panel_admin_juego_autoexclusiones__codigo__constancia_pdf_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/informe.{formato}": {
+      "get": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "Informe de juego responsable: totales por mes, sin datos de nadie",
+        "operationId": "informe_juego_admin_juego_informe__formato__get",
+        "parameters": [
+          {
+            "name": "formato",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pdf",
+                "xlsx",
+                "csv"
+              ],
+              "type": "string",
+              "title": "Formato"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Desde"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Hasta"
+            }
+          },
+          {
+            "name": "pais",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "Uno por informe: cada país en su moneda",
+              "default": "CO",
+              "title": "Pais"
+            },
+            "description": "Uno por informe: cada país en su moneda"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/verificador/{codigo}/sello": {
       "get": {
         "tags": [
@@ -82802,6 +83201,3494 @@
           }
         }
       }
+    },
+    "/cuenta/control": {
+      "get": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Tu control: gasto, límites, pausa y autoexclusión",
+        "operationId": "ver_control_cuenta_control_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/actividad": {
+      "get": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "En qué has gastado, mes por mes",
+        "operationId": "actividad_cuenta_control_actividad_get",
+        "parameters": [
+          {
+            "name": "mes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^20\\d\\d-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mes"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActividadSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/limites/{periodo}": {
+      "put": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Poner o cambiar un límite: bajar rige ya, subir espera",
+        "operationId": "poner_limite_cuenta_control_limites__periodo__put",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "dia",
+                "semana",
+                "mes"
+              ],
+              "type": "string",
+              "title": "Periodo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValorLimite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitePuesto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Pedir quitar un límite: espera",
+        "operationId": "quitar_limite_cuenta_control_limites__periodo__delete",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "dia",
+                "semana",
+                "mes"
+              ],
+              "type": "string",
+              "title": "Periodo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/limites/{periodo}/cambio/confirmacion": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Sí, todavía quiero ese cambio",
+        "operationId": "confirmar_cambio_cuenta_control_limites__periodo__cambio_confirmacion_post",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "dia",
+                "semana",
+                "mes"
+              ],
+              "type": "string",
+              "title": "Periodo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/limites/{periodo}/cambio": {
+      "delete": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Dejar el límite como está",
+        "operationId": "cancelar_cambio_cuenta_control_limites__periodo__cambio_delete",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "dia",
+                "semana",
+                "mes"
+              ],
+              "type": "string",
+              "title": "Periodo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/pregunta/vista": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "«Ahora no»: no preguntar más este mes",
+        "operationId": "pregunta_vista_cuenta_control_pregunta_vista_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/pausa": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Tomar o alargar una pausa. No se acorta",
+        "operationId": "pausar_cuenta_control_pausa_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PausaNueva"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/autoexclusion/codigo": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Mandar el código para activar la autoexclusión",
+        "operationId": "codigo_autoexclusion_cuenta_control_autoexclusion_codigo_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlazoElegido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoDeControl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/autoexclusion": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Activar o alargar la autoexclusión",
+        "description": "Si algo nuestro falla (503 AUTOEXCLUSION_FALLO), la cuenta queda al menos en pausa por 24 horas.",
+        "operationId": "autoexcluirse_cuenta_control_autoexclusion_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoexclusionNueva"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/regreso/codigo": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Mandar el código para pedir volver",
+        "operationId": "codigo_regreso_cuenta_control_regreso_codigo_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoDeControl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/regreso": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Pedir volver: empieza la espera",
+        "operationId": "pedir_regreso_cuenta_control_regreso_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Seguir sin comprar",
+        "operationId": "seguir_sin_comprar_cuenta_control_regreso_delete",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/control/regreso/confirmacion": {
+      "post": {
+        "tags": [
+          "Tu control"
+        ],
+        "summary": "Sí, quiero volver, con límite",
+        "operationId": "confirmar_regreso_cuenta_control_regreso_confirmacion_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/resumen": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Totales del mes y lo que espera a una persona",
+        "operationId": "resumen_admin_juego_resumen_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Resumen Admin Juego Resumen Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/autoexclusiones": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Autoexclusiones activas, sin nombres ni cédulas",
+        "operationId": "autoexclusiones_admin_juego_autoexclusiones_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Código de usuario o de constancia, o cédula completa",
+              "title": "Q"
+            },
+            "description": "Código de usuario o de constancia, o cédula completa"
+          },
+          {
+            "name": "segmento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "activas",
+                "regresos",
+                "terminadas"
+              ],
+              "type": "string",
+              "default": "activas",
+              "title": "Segmento"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Autoexclusiones Admin Juego Autoexclusiones Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/autoexclusiones/{codigo}": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Una autoexclusión: qué hizo el sistema y su historia",
+        "operationId": "autoexclusion_admin_juego_autoexclusiones__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Autoexclusion Admin Juego Autoexclusiones  Codigo  Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/autoexclusiones/{codigo}/datos": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Ver los datos de la persona, con motivo",
+        "operationId": "ver_datos_admin_juego_autoexclusiones__codigo__datos_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MotivoParaVer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Ver Datos Admin Juego Autoexclusiones  Codigo  Datos Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/pedidos": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Pedidos de autoexclusión por correo o teléfono",
+        "operationId": "pedidos_admin_juego_pedidos_get",
+        "parameters": [
+          {
+            "name": "abiertos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Abiertos"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Pedidos Admin Juego Pedidos Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Anotar un pedido: la cuenta queda en pausa mientras tanto",
+        "operationId": "anotar_pedido_admin_juego_pedidos_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Anotar Pedido Admin Juego Pedidos Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/pedidos/{pedido_id}/codigo": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Mandarle el código a la persona para comprobar que es ella",
+        "operationId": "codigo_pedido_admin_juego_pedidos__pedido_id__codigo_post",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pedido Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlazoElegido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Codigo Pedido Admin Juego Pedidos  Pedido Id  Codigo Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/pedidos/{pedido_id}/aplicacion": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Aplicar la autoexclusión que pidió la persona",
+        "operationId": "aplicar_pedido_admin_juego_pedidos__pedido_id__aplicacion_post",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pedido Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoAplicar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aplicar Pedido Admin Juego Pedidos  Pedido Id  Aplicacion Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/pedidos/{pedido_id}/descarte": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Cerrar un pedido que no era de la persona",
+        "operationId": "descartar_pedido_admin_juego_pedidos__pedido_id__descarte_post",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pedido Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotaDeControl"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Descartar Pedido Admin Juego Pedidos  Pedido Id  Descarte Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/devoluciones": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Cobros que llegaron después de una autoexclusión",
+        "operationId": "devoluciones_admin_juego_devoluciones_get",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Devoluciones Admin Juego Devoluciones Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/intentos": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Otras cuentas que coinciden con una autoexclusión",
+        "operationId": "intentos_admin_juego_intentos_get",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Intentos Admin Juego Intentos Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/intentos/{intento_id}": {
+      "get": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Las dos cuentas, una al lado de la otra",
+        "operationId": "intento_admin_juego_intentos__intento_id__get",
+        "parameters": [
+          {
+            "name": "intento_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Intento Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Intento Admin Juego Intentos  Intento Id  Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/intentos/{intento_id}/verificacion": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Pedirle a la cuenta nueva que confirme quién es",
+        "operationId": "pedir_verificacion_admin_juego_intentos__intento_id__verificacion_post",
+        "parameters": [
+          {
+            "name": "intento_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Intento Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Pedir Verificacion Admin Juego Intentos  Intento Id  Verificacion Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/juego/intentos/{intento_id}/decision": {
+      "post": {
+        "tags": [
+          "Panel · Juego responsable"
+        ],
+        "summary": "Decidir si es otra persona o la misma",
+        "operationId": "decidir_intento_admin_juego_intentos__intento_id__decision_post",
+        "parameters": [
+          {
+            "name": "intento_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Intento Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIntento"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Decidir Intento Admin Juego Intentos  Intento Id  Decision Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -83480,6 +87367,49 @@
         "type": "object",
         "title": "ActaEntrada"
       },
+      "ActividadSalida": {
+        "properties": {
+          "mes": {
+            "type": "string",
+            "title": "Mes"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "gastado": {
+            "type": "integer",
+            "title": "Gastado"
+          },
+          "meses": {
+            "items": {
+              "$ref": "#/components/schemas/MesGastado"
+            },
+            "type": "array",
+            "title": "Meses"
+          },
+          "compras": {
+            "items": {
+              "$ref": "#/components/schemas/CompraSalida"
+            },
+            "type": "array",
+            "title": "Compras"
+          },
+          "siempre": {
+            "$ref": "#/components/schemas/SiempreSalida"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mes",
+          "moneda",
+          "gastado",
+          "meses",
+          "compras",
+          "siempre"
+        ],
+        "title": "ActividadSalida"
+      },
       "ActorEvento": {
         "properties": {
           "id": {
@@ -84083,6 +88013,147 @@
         "type": "object",
         "title": "Asignacion"
       },
+      "AutoexclusionNueva": {
+        "properties": {
+          "plazo": {
+            "type": "string",
+            "enum": [
+              "6_meses",
+              "1_ano",
+              "sin_fecha"
+            ],
+            "title": "Plazo"
+          },
+          "codigo": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 4,
+            "title": "Codigo",
+            "description": "El que llegó al correo"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web",
+              "asistente"
+            ],
+            "title": "Origen",
+            "default": "app"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plazo",
+          "codigo"
+        ],
+        "title": "AutoexclusionNueva"
+      },
+      "AutoexclusionSalida": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "examples": [
+              "CLV-AE-00031"
+            ]
+          },
+          "plazo": {
+            "type": "string",
+            "enum": [
+              "6_meses",
+              "1_ano",
+              "sin_fecha"
+            ],
+            "title": "Plazo"
+          },
+          "plazo_texto": {
+            "type": "string",
+            "title": "Plazo Texto"
+          },
+          "desde": {
+            "type": "string",
+            "title": "Desde"
+          },
+          "hasta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasta",
+            "description": "Vacío: sin fecha"
+          },
+          "hasta_texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasta Texto"
+          },
+          "dias_restantes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Restantes"
+          },
+          "cumplida": {
+            "type": "boolean",
+            "title": "Cumplida",
+            "description": "Se cumplió el plazo. Sigue activa hasta que la persona pida volver"
+          },
+          "puede_pedir_volver": {
+            "type": "boolean",
+            "title": "Puede Pedir Volver"
+          },
+          "volver_desde": {
+            "type": "string",
+            "title": "Volver Desde"
+          },
+          "regreso": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegresoSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constancia": {
+            "type": "string",
+            "title": "Constancia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "plazo",
+          "plazo_texto",
+          "desde",
+          "hasta",
+          "hasta_texto",
+          "dias_restantes",
+          "cumplida",
+          "puede_pedir_volver",
+          "volver_desde",
+          "regreso",
+          "constancia"
+        ],
+        "title": "AutoexclusionSalida"
+      },
       "Autor": {
         "properties": {
           "tipo": {
@@ -84507,6 +88578,38 @@
         ],
         "title": "BoletoGanadorPanel"
       },
+      "BotonesSalida": {
+        "properties": {
+          "dia": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Dia"
+          },
+          "semana": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Semana"
+          },
+          "mes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Mes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dia",
+          "semana",
+          "mes"
+        ],
+        "title": "BotonesSalida"
+      },
       "BusquedaNumero": {
         "properties": {
           "numero": {
@@ -84709,6 +88812,51 @@
           "rol"
         ],
         "title": "CambioRol"
+      },
+      "CambioSalida": {
+        "properties": {
+          "quitar": {
+            "type": "boolean",
+            "title": "Quitar"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          },
+          "pedido_en": {
+            "type": "string",
+            "title": "Pedido En"
+          },
+          "confirmar_desde": {
+            "type": "string",
+            "title": "Confirmar Desde"
+          },
+          "confirmar_hasta": {
+            "type": "string",
+            "title": "Confirmar Hasta"
+          },
+          "se_puede_confirmar": {
+            "type": "boolean",
+            "title": "Se Puede Confirmar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quitar",
+          "valor",
+          "pedido_en",
+          "confirmar_desde",
+          "confirmar_hasta",
+          "se_puede_confirmar"
+        ],
+        "title": "CambioSalida"
       },
       "CambiosCuenta": {
         "properties": {
@@ -85362,6 +89510,17 @@
             "$ref": "#/components/schemas/LugarPersonaSalida",
             "description": "El lugar con que se armó la lista"
           },
+          "oculto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OcultoSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La persona está en pausa o con autoexclusión: la lista sale vacía a propósito"
+          },
           "fuera_de_tu_lugar": {
             "type": "integer",
             "title": "Fuera De Tu Lugar",
@@ -85632,6 +89791,47 @@
         ],
         "title": "CodigoCuentaEnviado"
       },
+      "CodigoDeControl": {
+        "properties": {
+          "canal": {
+            "type": "string",
+            "title": "Canal"
+          },
+          "destino": {
+            "type": "string",
+            "title": "Destino",
+            "description": "Tapado: la***@ejemplo.com"
+          },
+          "otros_canales": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Otros Canales"
+          },
+          "cifras": {
+            "type": "integer",
+            "title": "Cifras"
+          },
+          "vence_en": {
+            "title": "Vence En"
+          },
+          "reenviar_en_segundos": {
+            "type": "integer",
+            "title": "Reenviar En Segundos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "canal",
+          "destino",
+          "otros_canales",
+          "cifras",
+          "vence_en",
+          "reenviar_en_segundos"
+        ],
+        "title": "CodigoDeControl"
+      },
       "CodigoEnviado": {
         "properties": {
           "canal": {
@@ -85890,6 +90090,52 @@
         ],
         "title": "CompraMinimaSalida",
         "description": "La compra mínima y sus topes, con el texto listo para mostrar."
+      },
+      "CompraSalida": {
+        "properties": {
+          "rifa_codigo": {
+            "type": "string",
+            "title": "Rifa Codigo"
+          },
+          "rifa": {
+            "type": "string",
+            "title": "Rifa"
+          },
+          "comprada_en": {
+            "type": "string",
+            "title": "Comprada En"
+          },
+          "numeros": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Numeros"
+          },
+          "boleto_id": {
+            "type": "string",
+            "title": "Boleto Id"
+          },
+          "valor": {
+            "type": "integer",
+            "title": "Valor"
+          },
+          "devuelto": {
+            "type": "integer",
+            "title": "Devuelto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rifa_codigo",
+          "rifa",
+          "comprada_en",
+          "numeros",
+          "boleto_id",
+          "valor",
+          "devuelto"
+        ],
+        "title": "CompraSalida"
       },
       "CompradorDelChat": {
         "properties": {
@@ -87002,6 +91248,116 @@
           "franja"
         ],
         "title": "Contrapropuesta"
+      },
+      "ControlSalida": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "libre",
+              "pausa",
+              "autoexclusion"
+            ],
+            "title": "Estado"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda",
+            "description": "La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella"
+          },
+          "gastado": {
+            "$ref": "#/components/schemas/GastadoSalida"
+          },
+          "ultimo_mes": {
+            "type": "integer",
+            "title": "Ultimo Mes",
+            "description": "Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta"
+          },
+          "en_reserva": {
+            "type": "integer",
+            "title": "En Reserva"
+          },
+          "mes": {
+            "$ref": "#/components/schemas/MesSalida"
+          },
+          "limites": {
+            "items": {
+              "$ref": "#/components/schemas/LimiteSalida"
+            },
+            "type": "array",
+            "title": "Limites",
+            "description": "Vacío: no tiene. Toda cuenta empieza sin límites"
+          },
+          "falta_en_esta_moneda": {
+            "type": "boolean",
+            "title": "Falta En Esta Moneda",
+            "description": "Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta"
+          },
+          "pausa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PausaSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoexclusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoexclusionSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opciones": {
+            "$ref": "#/components/schemas/OpcionesSalida"
+          },
+          "preguntar_limite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreguntaSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Gasta más de cierta cifra y no tiene límite"
+          },
+          "linea_ayuda": {
+            "type": "string",
+            "title": "Linea Ayuda",
+            "examples": [
+              "106"
+            ]
+          },
+          "por_sortear": {
+            "type": "integer",
+            "title": "Por Sortear",
+            "description": "Boletos que siguen en juego"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "moneda",
+          "gastado",
+          "ultimo_mes",
+          "en_reserva",
+          "mes",
+          "limites",
+          "falta_en_esta_moneda",
+          "pausa",
+          "autoexclusion",
+          "opciones",
+          "preguntar_limite",
+          "linea_ayuda",
+          "por_sortear"
+        ],
+        "title": "ControlSalida"
       },
       "ConversacionSalida": {
         "properties": {
@@ -90394,6 +94750,30 @@
         "title": "DecisionFoto",
         "description": "Rechazar pide un motivo de `GET /admin/motivos?lista=rechazar_foto`."
       },
+      "DecisionIntento": {
+        "properties": {
+          "nota": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 20,
+            "title": "Nota"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "otra_persona",
+              "misma_persona"
+            ],
+            "title": "Decision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nota",
+          "decision"
+        ],
+        "title": "DecisionIntento"
+      },
       "DecisionRespuesta": {
         "properties": {
           "mensaje": {
@@ -92725,6 +97105,17 @@
           },
           "tu_lugar": {
             "$ref": "#/components/schemas/LugarPersonaSalida"
+          },
+          "oculto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OcultoSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "En pausa (o con autoexclusión y un boleto de esta rifa) se puede leer, pero no comprar. Con autoexclusión y sin boleto: 403 RIFAS_OCULTAS"
           }
         },
         "type": "object",
@@ -93463,6 +97854,29 @@
         ],
         "title": "GarantiasSalida",
         "description": "C3 · Garantías: siempre las cinco, cada una con su estado real."
+      },
+      "GastadoSalida": {
+        "properties": {
+          "dia": {
+            "type": "integer",
+            "title": "Dia"
+          },
+          "semana": {
+            "type": "integer",
+            "title": "Semana"
+          },
+          "mes": {
+            "type": "integer",
+            "title": "Mes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dia",
+          "semana",
+          "mes"
+        ],
+        "title": "GastadoSalida"
       },
       "GastoFila": {
         "properties": {
@@ -94609,6 +99023,232 @@
         ],
         "title": "LecturaSalida"
       },
+      "LimitePuesto": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "libre",
+              "pausa",
+              "autoexclusion"
+            ],
+            "title": "Estado"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda",
+            "description": "La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella"
+          },
+          "gastado": {
+            "$ref": "#/components/schemas/GastadoSalida"
+          },
+          "ultimo_mes": {
+            "type": "integer",
+            "title": "Ultimo Mes",
+            "description": "Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta"
+          },
+          "en_reserva": {
+            "type": "integer",
+            "title": "En Reserva"
+          },
+          "mes": {
+            "$ref": "#/components/schemas/MesSalida"
+          },
+          "limites": {
+            "items": {
+              "$ref": "#/components/schemas/LimiteSalida"
+            },
+            "type": "array",
+            "title": "Limites",
+            "description": "Vacío: no tiene. Toda cuenta empieza sin límites"
+          },
+          "falta_en_esta_moneda": {
+            "type": "boolean",
+            "title": "Falta En Esta Moneda",
+            "description": "Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta"
+          },
+          "pausa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PausaSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoexclusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoexclusionSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opciones": {
+            "$ref": "#/components/schemas/OpcionesSalida"
+          },
+          "preguntar_limite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreguntaSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Gasta más de cierta cifra y no tiene límite"
+          },
+          "linea_ayuda": {
+            "type": "string",
+            "title": "Linea Ayuda",
+            "examples": [
+              "106"
+            ]
+          },
+          "por_sortear": {
+            "type": "integer",
+            "title": "Por Sortear",
+            "description": "Boletos que siguen en juego"
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "puesto",
+              "bajado",
+              "en_espera"
+            ],
+            "title": "Resultado"
+          },
+          "tambien_bajaron": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "dia",
+                "semana",
+                "mes"
+              ]
+            },
+            "type": "array",
+            "title": "Tambien Bajaron",
+            "description": "Los más cortos que quedaban por encima y bajaron con él"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "moneda",
+          "gastado",
+          "ultimo_mes",
+          "en_reserva",
+          "mes",
+          "limites",
+          "falta_en_esta_moneda",
+          "pausa",
+          "autoexclusion",
+          "opciones",
+          "preguntar_limite",
+          "linea_ayuda",
+          "por_sortear",
+          "resultado",
+          "tambien_bajaron"
+        ],
+        "title": "LimitePuesto"
+      },
+      "LimiteSalida": {
+        "properties": {
+          "periodo": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "semana",
+              "mes"
+            ],
+            "title": "Periodo"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "valor": {
+            "type": "integer",
+            "title": "Valor"
+          },
+          "lleva": {
+            "type": "integer",
+            "title": "Lleva",
+            "description": "Pagado más lo que está en reserva"
+          },
+          "en_reserva": {
+            "type": "integer",
+            "title": "En Reserva"
+          },
+          "queda": {
+            "type": "integer",
+            "title": "Queda"
+          },
+          "porcentaje": {
+            "type": "integer",
+            "title": "Porcentaje"
+          },
+          "renueva_en": {
+            "type": "string",
+            "title": "Renueva En"
+          },
+          "renueva_texto": {
+            "type": "string",
+            "title": "Renueva Texto",
+            "examples": [
+              "Se renueva el lunes 28 de diciembre"
+            ]
+          },
+          "desde": {
+            "type": "string",
+            "title": "Desde"
+          },
+          "obligatorio_hasta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obligatorio Hasta",
+            "description": "Hasta entonces se puede bajar, pero no subir ni quitar"
+          },
+          "cambio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CambioSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subirlo o quitarlo, en espera"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodo",
+          "moneda",
+          "valor",
+          "lleva",
+          "en_reserva",
+          "queda",
+          "porcentaje",
+          "renueva_en",
+          "renueva_texto",
+          "desde",
+          "obligatorio_hasta",
+          "cambio"
+        ],
+        "title": "LimiteSalida"
+      },
       "LiquidacionSalida": {
         "properties": {
           "rifa_codigo": {
@@ -95411,6 +100051,45 @@
         ],
         "title": "MensajeSalida"
       },
+      "MesGastado": {
+        "properties": {
+          "mes": {
+            "type": "string",
+            "title": "Mes",
+            "examples": [
+              "2026-12"
+            ]
+          },
+          "gastado": {
+            "type": "integer",
+            "title": "Gastado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mes",
+          "gastado"
+        ],
+        "title": "MesGastado"
+      },
+      "MesSalida": {
+        "properties": {
+          "boletos": {
+            "type": "integer",
+            "title": "Boletos"
+          },
+          "rifas": {
+            "type": "integer",
+            "title": "Rifas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "boletos",
+          "rifas"
+        ],
+        "title": "MesSalida"
+      },
       "MisBoletos": {
         "properties": {
           "items": {
@@ -95558,6 +100237,27 @@
           "motivo"
         ],
         "title": "MotivoLibre"
+      },
+      "MotivoParaVer": {
+        "properties": {
+          "motivo_codigo": {
+            "type": "string",
+            "maxLength": 48,
+            "title": "Motivo Codigo"
+          },
+          "motivo_detalle": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Motivo Detalle",
+            "description": "Qué va a hacer con los datos: mínimo 20 caracteres"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo_codigo",
+          "motivo_detalle"
+        ],
+        "title": "MotivoParaVer"
       },
       "MotivoRechazoRespuesta": {
         "properties": {
@@ -95773,6 +100473,21 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Nota"
+      },
+      "NotaDeControl": {
+        "properties": {
+          "nota": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 20,
+            "title": "Nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nota"
+        ],
+        "title": "NotaDeControl"
       },
       "NuevaCapturaPedida": {
         "properties": {
@@ -96498,6 +101213,175 @@
           "compra_minima_detalle"
         ],
         "title": "NumerosSalida"
+      },
+      "OcultoSalida": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "pausa",
+              "autoexclusion"
+            ],
+            "title": "Motivo"
+          },
+          "hasta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasta",
+            "description": "Vacío: sin fecha"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo",
+          "hasta",
+          "titulo",
+          "texto"
+        ],
+        "title": "OcultoSalida"
+      },
+      "OpcionPausa": {
+        "properties": {
+          "horas": {
+            "type": "integer",
+            "title": "Horas"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "hasta": {
+            "type": "string",
+            "title": "Hasta"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horas",
+          "nombre",
+          "hasta",
+          "texto"
+        ],
+        "title": "OpcionPausa"
+      },
+      "OpcionPlazo": {
+        "properties": {
+          "plazo": {
+            "type": "string",
+            "enum": [
+              "6_meses",
+              "1_ano",
+              "sin_fecha"
+            ],
+            "title": "Plazo"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "hasta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasta"
+          },
+          "minimo_hasta": {
+            "type": "string",
+            "title": "Minimo Hasta"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plazo",
+          "nombre",
+          "hasta",
+          "minimo_hasta",
+          "texto"
+        ],
+        "title": "OpcionPlazo"
+      },
+      "OpcionesSalida": {
+        "properties": {
+          "botones": {
+            "$ref": "#/components/schemas/BotonesSalida"
+          },
+          "botones_volver": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Botones Volver"
+          },
+          "pausas": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionPausa"
+            },
+            "type": "array",
+            "title": "Pausas"
+          },
+          "autoexclusion": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionPlazo"
+            },
+            "type": "array",
+            "title": "Autoexclusion"
+          },
+          "espera_subir_dias": {
+            "type": "integer",
+            "title": "Espera Subir Dias"
+          },
+          "confirmar_dias": {
+            "type": "integer",
+            "title": "Confirmar Dias"
+          },
+          "espera_volver_dias": {
+            "type": "integer",
+            "title": "Espera Volver Dias"
+          },
+          "limite_volver_meses": {
+            "type": "integer",
+            "title": "Limite Volver Meses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "botones",
+          "botones_volver",
+          "pausas",
+          "autoexclusion",
+          "espera_subir_dias",
+          "confirmar_dias",
+          "espera_volver_dias",
+          "limite_volver_meses"
+        ],
+        "title": "OpcionesSalida"
       },
       "OrdenPremiosEntrada": {
         "properties": {
@@ -98110,6 +102994,60 @@
         ],
         "title": "Pausa"
       },
+      "PausaNueva": {
+        "properties": {
+          "horas": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Horas",
+            "description": "Una de `opciones.pausas`. Si ya está en pausa, se suman",
+            "examples": [
+              168
+            ]
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web",
+              "asistente"
+            ],
+            "title": "Origen",
+            "default": "app"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horas"
+        ],
+        "title": "PausaNueva"
+      },
+      "PausaSalida": {
+        "properties": {
+          "desde": {
+            "type": "string",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "title": "Hasta"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "examples": [
+              "miércoles 30 de diciembre a las 18:20"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta",
+          "texto"
+        ],
+        "title": "PausaSalida"
+      },
       "Pedido": {
         "properties": {
           "motivo": {
@@ -98147,6 +103085,45 @@
           "direccion"
         ],
         "title": "Pedido"
+      },
+      "PedidoAplicar": {
+        "properties": {
+          "plazo": {
+            "type": "string",
+            "enum": [
+              "6_meses",
+              "1_ano",
+              "sin_fecha"
+            ],
+            "title": "Plazo"
+          },
+          "codigo": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 4,
+            "title": "Codigo",
+            "description": "El que la persona le dicta a quien la atiende"
+          },
+          "explicacion": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 20,
+            "title": "Explicacion"
+          },
+          "es_la_persona": {
+            "type": "boolean",
+            "title": "Es La Persona",
+            "description": "«Comprobé que lo pidió la propia persona»"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plazo",
+          "codigo",
+          "explicacion",
+          "es_la_persona"
+        ],
+        "title": "PedidoAplicar"
       },
       "PedidoAprobacion": {
         "properties": {
@@ -98406,6 +103383,46 @@
         ],
         "title": "PedidoNuevaCaptura",
         "description": "A6 · Pedir que una fuente se capture de nuevo. La captura marcada no cuenta para confirmar."
+      },
+      "PedidoNuevo": {
+        "properties": {
+          "usuario": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Usuario",
+            "description": "Código del usuario (US-100214), correo, celular o cédula"
+          },
+          "canal": {
+            "type": "string",
+            "enum": [
+              "correo",
+              "telefono",
+              "chat",
+              "otro"
+            ],
+            "title": "Canal"
+          },
+          "mensaje": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Mensaje",
+            "description": "Lo que dijo la persona, con sus palabras"
+          },
+          "desde_la_cuenta": {
+            "type": "boolean",
+            "title": "Desde La Cuenta",
+            "description": "Escribió o llamó desde el correo o el celular de la cuenta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "usuario",
+          "canal",
+          "mensaje",
+          "desde_la_cuenta"
+        ],
+        "title": "PedidoNuevo"
       },
       "PedidoSugerencias": {
         "properties": {
@@ -99162,6 +104179,24 @@
         ],
         "title": "Plazo"
       },
+      "PlazoElegido": {
+        "properties": {
+          "plazo": {
+            "type": "string",
+            "enum": [
+              "6_meses",
+              "1_ano",
+              "sin_fecha"
+            ],
+            "title": "Plazo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plazo"
+        ],
+        "title": "PlazoElegido"
+      },
       "PolizaDeAseguradora": {
         "properties": {
           "aseguradora": {
@@ -99689,6 +104724,19 @@
         "type": "object",
         "title": "PreferenciasEntrada",
         "description": "Lo que no llega no cambia."
+      },
+      "PreguntaSalida": {
+        "properties": {
+          "gastado": {
+            "type": "integer",
+            "title": "Gastado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gastado"
+        ],
+        "title": "PreguntaSalida"
       },
       "PremioBreve": {
         "properties": {
@@ -101517,6 +106565,86 @@
           "aceptable"
         ],
         "title": "ReglaPremio"
+      },
+      "Regreso": {
+        "properties": {
+          "periodo": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "semana",
+              "mes"
+            ],
+            "title": "Periodo",
+            "default": "mes"
+          },
+          "limite": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Limite",
+            "description": "Con qué límite vuelve: es obligatorio los primeros meses"
+          },
+          "codigo": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 4,
+            "title": "Codigo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limite",
+          "codigo"
+        ],
+        "title": "Regreso"
+      },
+      "RegresoSalida": {
+        "properties": {
+          "pedido_en": {
+            "type": "string",
+            "title": "Pedido En"
+          },
+          "confirmar_desde": {
+            "type": "string",
+            "title": "Confirmar Desde"
+          },
+          "confirmar_hasta": {
+            "type": "string",
+            "title": "Confirmar Hasta"
+          },
+          "se_puede_confirmar": {
+            "type": "boolean",
+            "title": "Se Puede Confirmar"
+          },
+          "periodo": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "semana",
+              "mes"
+            ],
+            "title": "Periodo"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pedido_en",
+          "confirmar_desde",
+          "confirmar_hasta",
+          "se_puede_confirmar",
+          "periodo",
+          "limite",
+          "moneda"
+        ],
+        "title": "RegresoSalida"
       },
       "Reloj": {
         "properties": {
@@ -105248,6 +110376,34 @@
         ],
         "title": "SesionPanel"
       },
+      "SiempreSalida": {
+        "properties": {
+          "gastado": {
+            "type": "integer",
+            "title": "Gastado"
+          },
+          "devuelto": {
+            "type": "integer",
+            "title": "Devuelto"
+          },
+          "premios": {
+            "type": "integer",
+            "title": "Premios"
+          },
+          "boletos": {
+            "type": "integer",
+            "title": "Boletos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gastado",
+          "devuelto",
+          "premios",
+          "boletos"
+        ],
+        "title": "SiempreSalida"
+      },
       "SimulacionEntrada": {
         "properties": {
           "cantidad": {
@@ -108572,6 +113728,24 @@
           "aviso"
         ],
         "title": "ValidacionRegistro"
+      },
+      "ValorLimite": {
+        "properties": {
+          "valor": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Valor",
+            "description": "Pesos enteros",
+            "examples": [
+              500000
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "valor"
+        ],
+        "title": "ValorLimite"
       },
       "Valoracion": {
         "properties": {

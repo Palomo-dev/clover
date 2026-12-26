@@ -15,6 +15,7 @@ import { Aviso, Avatar, Boton, Cabecera, CajaIcono, Chip, Enlace, ErrorCarga, Es
 import { espacio, margen } from "@/tema";
 import { TarjetaDeRifa } from "../comun/rifa";
 import { AvisoCiudad, AvisoViaje, BotonCiudad } from "../compra2026/lugar";
+import { useSinRifas } from "../control/enCompra";
 import { Campana } from "../cuenta/avisos-comun";
 import { OpcionUnica } from "./comun/piezas";
 import { Bloque, Buscador } from "@clover/ui-movil";
@@ -87,6 +88,8 @@ function aplicar(rifas: Rifa[], f: Filtros, ahora: Date): Rifa[] {
 const cuentaFiltros = (f: Filtros) => [f.precio, f.fecha, f.cantidad, f.loteria, f.lugar].filter((v) => v !== null).length + (f.sinMinimo ? 1 : 0);
 
 export default function C1Rifas() {
+  const sinRifas = useSinRifas();
+  if (sinRifas) return sinRifas;
   return (
     <Traducida>
       <Catalogo />

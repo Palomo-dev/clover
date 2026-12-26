@@ -100,8 +100,8 @@ RIFADORES = [
     ),
     (
         "El premio",
-        "Vale como mínimo el 30 % del total de boletos. Si la rifa tiene autorización de operador, el mínimo es el 40 %. Es "
-        "nuevo, está a tu nombre y no se vende ni se entrega antes del sorteo.",
+        "Vale como mínimo el 30 % del total de boletos. Es nuevo, está a tu nombre y no se vende ni se entrega antes del "
+        "sorteo.",
     ),
     (
         "Lo que pagas",

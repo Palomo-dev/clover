@@ -160,6 +160,26 @@ describe("C6 · Resumen y pago", () => {
   });
 });
 
+describe("C6 · si «Tu control» no deja pagar", () => {
+  it("dice que no se cobró, suelta los números y no manda a «la reserva venció»", async () => {
+    const repo = crearRepoPrueba();
+    const reserva = await repo.reservar(MOTO, await repo.alAzar(MOTO, 1));
+    conParametros({ reserva: reserva.id });
+    jest.spyOn(repo, "pagar").mockRejectedValue(
+      new ErrorDatos("limite_de_gasto", "Elegiste 1 boleto: $ 80.000. Esta semana te quedan $ 40.000 de tu límite.", { detalles: { titulo: "Esta compra pasa tu límite", periodo: "semana", limite: 200_000, lleva: 160_000, queda: 40_000, alcanzan: 0, precio: 80_000, moneda: "COP", renueva_en: "2026-12-28T05:00:00Z" } }),
+    );
+    const soltar = jest.spyOn(repo, "liberarReserva");
+    await pintar(<C6Pago />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
+    const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
+    await fireEvent.press(botones[botones.length - 1]!);
+    expect(await screen.findByText(/No se cobró nada\./)).toBeTruthy();
+    expect(soltar).toHaveBeenCalledWith(reserva.id);
+    expect(rutas.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Volver a la rifa" })).toBeTruthy();
+  });
+});
+
 describe("C7 · Boleto", () => {
   it("muestra el boleto con su número y código, y «Ver mis boletos» va a Boletos", async () => {
     const repo = crearRepoPrueba();

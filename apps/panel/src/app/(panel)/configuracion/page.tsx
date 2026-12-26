@@ -42,7 +42,7 @@ const PESTANAS = [
   ...(fuenteDeDatos() === "api" ? [{ codigo: "paises", texto: "Países" }] : []),
 ];
 /** Los que Finanzas y Cumplimiento pueden proponer. */
-const PORCENTAJES = ["derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela"];
+const PORCENTAJES = ["derechos", "premio_minimo", "comision", "pasarela"];
 const DOBLE = "pide-doble";
 
 /** «el nuevo costo de la pasarela»; los demás, «el cambio de «Rifas al mes por rifador»». */

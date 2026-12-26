@@ -233,8 +233,8 @@ export default function Avanzados() {
         <Estado nombre="Pérdida · si vende el 60 %">
           <Simulador titulo="Si vende el 60 %" precio={80_000} boletos={1_000} escenarios={[60]} costos={costosR8} />
         </Estado>
-        <Estado nombre="Premio por debajo del 40 %">
-          <Simulador titulo="Premio bajo" precio={80_000} boletos={1_000} costos={[]} premio={20_000_000} minimoPremio={0.4} />
+        <Estado nombre="Premio por debajo del 30 %">
+          <Simulador titulo="Premio bajo" precio={80_000} boletos={1_000} costos={[]} premio={20_000_000} minimoPremio={0.3} />
         </Estado>
       </Seccion>
 

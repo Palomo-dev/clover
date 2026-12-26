@@ -26,6 +26,8 @@ export interface DockAccionProps extends Omit<HTMLAttributes<HTMLDivElement>, "c
   alQuitarFicha?: (clave: string) => void;
   /** A la derecha de las fichas: «Guardamos tus números 10 minutos». */
   nota?: string;
+  /** Algo que hay que ver antes de tocar el botón. Va sobre el total. */
+  encima?: ReactNode;
   /** Línea legal, fuera del vidrio y sobre fondo sólido: <LineaResponsable />. */
   legal?: ReactNode;
   /** Pegado abajo de la ventana, con el área segura del teléfono. Deja aire al final de la página. */
@@ -45,6 +47,7 @@ export function DockAccion({
   fichas = [],
   alQuitarFicha,
   nota,
+  encima,
   legal,
   fijo,
   modo = "claro",
@@ -94,6 +97,7 @@ export function DockAccion({
             {nota && <p className="cl-dock__nota">{nota}</p>}
           </div>
         )}
+        {encima}
         <div className="cl-dock__accion">
           {total && (
             <p className="cl-dock__total" aria-live="polite">

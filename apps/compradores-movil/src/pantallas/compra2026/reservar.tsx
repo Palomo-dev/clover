@@ -2,14 +2,16 @@
  * Reservar números, igual desde la cuadrícula, al azar, los últimos o un combo: sesión, números que se fueron y rifas
  * que solo se venden en un lugar. La pantalla dice qué hacer con los avisos y dibuja `pantalla` si no es nula.
  */
-import { cantidad, conY, DURACION_RESERVA_MS, enumerar, ErrorDatos, lugaresDeError, pideUbicacion, type Rifa, type Ubicacion } from "@clover/datos-compradores";
+import { cantidad, conY, DURACION_RESERVA_MS, enumerar, ErrorDatos, frenoDe, lugaresDeError, pideUbicacion, type FrenoDeCompra, type Rifa, type Ubicacion } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { useControl } from "@/estado/control";
 import { Dialogo } from "@/locales";
 import { usePermiso } from "@/permisos/permisos";
+import { HojaFreno } from "../control/enCompra";
 import { compra } from "../f1/comun/compra";
 import { PantallaUbicacion, soloPorRegistro, ubicacionConLimite, useConfirmarLugar, type PasoUbicacion } from "./ubicacion";
 
@@ -44,7 +46,9 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
   const app = useApp();
   const permiso = usePermiso("ubicacion");
   const { mirando, confirmar } = useConfirmarLugar();
+  const { recargar: recargarControl } = useControl();
   const [reservando, setReservando] = useState(false);
+  const [freno, setFreno] = useState<{ freno: FrenoDeCompra; numeros: string[] } | null>(null);
   const [sitio, setSitio] = useState<{ paso: PasoUbicacion; numeros: string[] } | null>(null);
 
   const reservar = async (numeros: string[], donde?: Ubicacion) => {
@@ -56,6 +60,7 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
       const r = await (ubicacion ? repo.reservar(rifa.id, numeros, { ubicacion }) : repo.reservar(rifa.id, numeros));
       compra.setEnCurso({ rifaId: rifa.id, numeros: r.numeros, vence: r.vence, reservaId: r.id });
       compra.guardarSeleccion(rifa.id, []);
+      void recargarControl();
       alReservar();
       if (app.sesion) {
         router.push(`/compra/${r.id}`);
@@ -65,7 +70,12 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
       }
     } catch (e) {
       const lugares = lugaresDeError(e);
-      if (e instanceof ErrorDatos && e.codigo === "sin_sesion") {
+      const porControl = frenoDe(e);
+      if (porControl) {
+        /* Su límite, su pausa o su autoexclusión: se dice qué sí puede hacer. */
+        setFreno({ freno: porControl, numeros });
+        void recargarControl();
+      } else if (e instanceof ErrorDatos && e.codigo === "sin_sesion") {
         /* El repositorio no reserva sin sesión: los números esperan apartados aquí hasta que la persona ingrese (C5). */
         compra.setEnCurso({ rifaId: rifa.id, numeros, vence: new Date(Date.now() + DURACION_RESERVA_MS).toISOString(), reservaId: null });
         app.setDespuesDeIngresar(null);
@@ -105,7 +115,22 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
     </Encima>
   ) : null;
 
-  return { reservando, reservar, pantalla };
+  /* Va dentro de la pantalla, encima de los números. */
+  const hoja: ReactNode = (
+    <HojaFreno
+      freno={freno?.freno ?? null}
+      rifa={rifa}
+      llevando={reservando}
+      onLlevar={(n) => {
+        const numeros = freno?.numeros.slice(0, n) ?? [];
+        setFreno(null);
+        void reservar(numeros);
+      }}
+      onCerrar={() => setFreno(null)}
+    />
+  );
+
+  return { reservando, reservar, pantalla, hoja };
 }
 
 /**

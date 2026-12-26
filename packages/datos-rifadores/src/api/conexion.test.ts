@@ -75,9 +75,9 @@ describe('reglas y cuentas por nivel', () => {
     expect(v.compraMinima).toEqual({ topeBoletos: 100, topePesos: 100_000 });
     expect(v.combo).toEqual({ minimo: 2, maximo: 5 });
   });
-  it('cinco garantías: 40 % y pago previo', () => {
+  it('cinco garantías: el mismo 30 % y pago previo', () => {
     const c = reglasDesdeParametros(parametros, REGLAS, 'cinco_garantias');
-    expect([c.porcentajes.premioMinimo.valor, c.porcentajes.derechos.valor, c.porcentajes.sinPagoPrevio]).toEqual([40, 14, undefined]);
+    expect([c.porcentajes.premioMinimo.valor, c.porcentajes.derechos.valor, c.porcentajes.sinPagoPrevio]).toEqual([30, 14, undefined]);
   });
   it('el simulador da lo mismo que la API en una rifa verificada', () => {
     const s = leer<C.SimulacionSalida>('sim-verificada');

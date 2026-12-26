@@ -57,7 +57,6 @@ def params_de_nivel(params: "catalogo.Parametros", nivel: str) -> "catalogo.Para
         derechos_explotacion_pb=0,
         poliza_prima_pb=0,
         poliza_meses_despues_sorteo=0,
-        premio_minimo_pb=params.verificada_premio_minimo_pb,
         max_rifas_mes=params.verificada_max_rifas_mes,
         dias_minimos_sorteo=params.verificada_dias_minimos_sorteo,
         comision_se_ajusta_a_lo_vendido=True,
@@ -72,7 +71,6 @@ def parametros_vigentes(db: Session, nivel: str | None = None) -> "catalogo.Para
 
 # Clave del parámetro que manda en «verificada» en lugar del parámetro general (para mostrar su fuente).
 CLAVES_VERIFICADA = {
-    "premio_minimo_pb": "verificada_premio_minimo_pb",
     "max_rifas_mes": "verificada_max_rifas_mes",
     "dias_minimos_sorteo": "verificada_dias_minimos_sorteo",
 }

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 481 · Rutas: 572
+ * Esquemas: 511 · Rutas: 600
  */
 
 export interface AbrirConversacion {
@@ -126,6 +126,15 @@ export interface ActaEntrada {
   firma_recibe_en?: string | null;
   declaracion_rifador_aceptada?: boolean;
   cedula_vista_en_persona?: boolean;
+}
+
+export interface ActividadSalida {
+  mes: string;
+  moneda: string;
+  gastado: number;
+  meses: MesGastado[];
+  compras: CompraSalida[];
+  siempre: SiempreSalida;
 }
 
 export interface ActorEvento {
@@ -477,6 +486,30 @@ export interface Asignacion {
   responsable?: string | null;
 }
 
+export interface AutoexclusionNueva {
+  plazo: "6_meses" | "1_ano" | "sin_fecha";
+  /** El que llegó al correo */
+  codigo: string;
+  origen?: "app" | "web" | "asistente";
+}
+
+export interface AutoexclusionSalida {
+  codigo: string;
+  plazo: "6_meses" | "1_ano" | "sin_fecha";
+  plazo_texto: string;
+  desde: string;
+  /** Vacío: sin fecha */
+  hasta: string | null;
+  hasta_texto: string | null;
+  dias_restantes: number | null;
+  /** Se cumplió el plazo. Sigue activa hasta que la persona pida volver */
+  cumplida: boolean;
+  puede_pedir_volver: boolean;
+  volver_desde: string;
+  regreso: RegresoSalida | null;
+  constancia: string;
+}
+
 export interface Autor {
   tipo: "inteligencia_artificial" | "persona" | "equipo";
   nombre: string;
@@ -560,6 +593,12 @@ export interface BoletoGanadorPanel {
   valor?: number | null;
 }
 
+export interface BotonesSalida {
+  dia: number[];
+  semana: number[];
+  mes: number[];
+}
+
 /** C4 · buscador: «0427 · Disponible» o «0427 ya se vendió. Cercanos disponibles:». */
 export interface BusquedaNumero {
   numero: number;
@@ -603,6 +642,15 @@ export interface CambioLimite {
 
 export interface CambioRol {
   rol: "administrador" | "miembro";
+}
+
+export interface CambioSalida {
+  quitar: boolean;
+  valor: number | null;
+  pedido_en: string;
+  confirmar_desde: string;
+  confirmar_hasta: string;
+  se_puede_confirmar: boolean;
 }
 
 /** PATCH: solo cambia lo que llega. `alias` o `ciudad` en null los borran. */
@@ -710,6 +758,8 @@ export interface CatalogoSalida {
   texto: string;
   /** El lugar con que se armó la lista */
   tu_lugar: LugarPersonaSalida;
+  /** La persona está en pausa o con autoexclusión: la lista sale vacía a propósito */
+  oculto?: OcultoSalida | null;
   /** Rifas con estos filtros que no se venden ahí (se ven con todas=true) */
   fuera_de_tu_lugar: number;
 }
@@ -775,6 +825,16 @@ export interface CodigoCuentaEnviado {
   reenviar_en_segundos: number;
   /** «terminada en 4321» */
   cuenta: string;
+}
+
+export interface CodigoDeControl {
+  canal: string;
+  /** Tapado: la***@ejemplo.com */
+  destino: string;
+  otros_canales: string[];
+  cifras: number;
+  vence_en: unknown;
+  reenviar_en_segundos: number;
 }
 
 export interface CodigoEnviado {
@@ -864,6 +924,16 @@ export interface CompraMinimaSalida {
   mensaje: string | null;
   tope_pesos: number;
   tope_boletos: number;
+}
+
+export interface CompraSalida {
+  rifa_codigo: string;
+  rifa: string;
+  comprada_en: string;
+  numeros: string[];
+  boleto_id: string;
+  valor: number;
+  devuelto: number;
 }
 
 export interface ComprasPersona {
@@ -1041,6 +1111,29 @@ export interface Contrapropuesta {
   comentario?: string | null;
   /** Solo la ve el rifador, para esta entrega */
   direccion?: string | null;
+}
+
+export interface ControlSalida {
+  estado: "libre" | "pausa" | "autoexclusion";
+  /** La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella */
+  moneda: string;
+  gastado: GastadoSalida;
+  /** Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta */
+  ultimo_mes: number;
+  en_reserva: number;
+  mes: MesSalida;
+  /** Vacío: no tiene. Toda cuenta empieza sin límites */
+  limites: LimiteSalida[];
+  /** Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta */
+  falta_en_esta_moneda: boolean;
+  pausa: PausaSalida | null;
+  autoexclusion: AutoexclusionSalida | null;
+  opciones: OpcionesSalida;
+  /** Gasta más de cierta cifra y no tiene límite */
+  preguntar_limite: PreguntaSalida | null;
+  linea_ayuda: string;
+  /** Boletos que siguen en juego */
+  por_sortear: number;
 }
 
 export interface ConversacionSalida {
@@ -1651,6 +1744,11 @@ export interface DecisionFoto {
   motivo_detalle?: string | null;
 }
 
+export interface DecisionIntento {
+  nota: string;
+  decision: "otra_persona" | "misma_persona";
+}
+
 export interface DecisionRespuesta {
   mensaje: string;
   verificacion: VerificacionPanel;
@@ -2098,6 +2196,8 @@ export interface FichaSalida {
   /** Si se vende donde está la persona. null: no sabemos dónde está */
   puede_comprar_aqui?: boolean | null;
   tu_lugar: LugarPersonaSalida;
+  /** En pausa (o con autoexclusión y un boleto de esta rifa) se puede leer, pero no comprar. Con autoexclusión y sin boleto: 403 RIFAS_OCULTAS */
+  oculto?: OcultoSalida | null;
 }
 
 export interface FilaDato {
@@ -2226,6 +2326,12 @@ export interface GarantiasSalida {
   subtitulo: string;
   texto: string;
   filas: GarantiaFila[];
+}
+
+export interface GastadoSalida {
+  dia: number;
+  semana: number;
+  mes: number;
 }
 
 export interface GastoFila {
@@ -2441,6 +2547,50 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LimitePuesto {
+  estado: "libre" | "pausa" | "autoexclusion";
+  /** La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella */
+  moneda: string;
+  gastado: GastadoSalida;
+  /** Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta */
+  ultimo_mes: number;
+  en_reserva: number;
+  mes: MesSalida;
+  /** Vacío: no tiene. Toda cuenta empieza sin límites */
+  limites: LimiteSalida[];
+  /** Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta */
+  falta_en_esta_moneda: boolean;
+  pausa: PausaSalida | null;
+  autoexclusion: AutoexclusionSalida | null;
+  opciones: OpcionesSalida;
+  /** Gasta más de cierta cifra y no tiene límite */
+  preguntar_limite: PreguntaSalida | null;
+  linea_ayuda: string;
+  /** Boletos que siguen en juego */
+  por_sortear: number;
+  resultado: "puesto" | "bajado" | "en_espera";
+  /** Los más cortos que quedaban por encima y bajaron con él */
+  tambien_bajaron: ("dia" | "semana" | "mes")[];
+}
+
+export interface LimiteSalida {
+  periodo: "dia" | "semana" | "mes";
+  moneda: string;
+  valor: number;
+  /** Pagado más lo que está en reserva */
+  lleva: number;
+  en_reserva: number;
+  queda: number;
+  porcentaje: number;
+  renueva_en: string;
+  renueva_texto: string;
+  desde: string;
+  /** Hasta entonces se puede bajar, pero no subir ni quitar */
+  obligatorio_hasta: string | null;
+  /** Subirlo o quitarlo, en espera */
+  cambio: CambioSalida | null;
+}
+
 export interface LiquidacionSalida {
   rifa_codigo: string;
   rifa_nombre: string | null;
@@ -2600,6 +2750,16 @@ export interface MensajeSalida {
   valoracion: string | null;
 }
 
+export interface MesGastado {
+  mes: string;
+  gastado: number;
+}
+
+export interface MesSalida {
+  boletos: number;
+  rifas: number;
+}
+
 /** Paginación uniforme (un item por rifa, ya ordenados por sección) más el resumen de C9. */
 export interface MisBoletos {
   items: GrupoBoletos[];
@@ -2633,6 +2793,12 @@ export interface MotivoAprobacion {
 export interface MotivoLibre {
   /** Por qué, con al menos 10 caracteres */
   motivo: string;
+}
+
+export interface MotivoParaVer {
+  motivo_codigo: string;
+  /** Qué va a hacer con los datos: mínimo 20 caracteres */
+  motivo_detalle: string;
 }
 
 export interface MotivoRechazoRespuesta {
@@ -2680,6 +2846,10 @@ export interface NoLlego {
 
 export interface Nota {
   nota?: string | null;
+}
+
+export interface NotaDeControl {
+  nota: string;
 }
 
 export interface NuevaCapturaPedida {
@@ -2824,6 +2994,40 @@ export interface NumerosSalida {
   /** Boletos por compra como mínimo. 1: sin mínimo */
   compra_minima?: number;
   compra_minima_detalle: CompraMinimaSalida;
+}
+
+export interface OcultoSalida {
+  motivo: "pausa" | "autoexclusion";
+  /** Vacío: sin fecha */
+  hasta: string | null;
+  titulo: string;
+  texto: string;
+}
+
+export interface OpcionesSalida {
+  botones: BotonesSalida;
+  botones_volver: number[];
+  pausas: OpcionPausa[];
+  autoexclusion: OpcionPlazo[];
+  espera_subir_dias: number;
+  confirmar_dias: number;
+  espera_volver_dias: number;
+  limite_volver_meses: number;
+}
+
+export interface OpcionPausa {
+  horas: number;
+  nombre: string;
+  hasta: string;
+  texto: string;
+}
+
+export interface OpcionPlazo {
+  plazo: "6_meses" | "1_ano" | "sin_fecha";
+  nombre: string;
+  hasta: string | null;
+  minimo_hasta: string;
+  texto: string;
 }
 
 /** El orden de los premios. El primero es la portada. */
@@ -3168,11 +3372,32 @@ export interface Pausa {
   motivo: string;
 }
 
+export interface PausaNueva {
+  /** Una de `opciones.pausas`. Si ya está en pausa, se suman */
+  horas: number;
+  origen?: "app" | "web" | "asistente";
+}
+
+export interface PausaSalida {
+  desde: string;
+  hasta: string;
+  texto: string;
+}
+
 export interface Pedido {
   motivo: "no_entregado" | "otra_cosa" | "danado";
   detalle?: string | null;
   /** Solo la ve el equipo que entrega */
   direccion: string;
+}
+
+export interface PedidoAplicar {
+  plazo: "6_meses" | "1_ano" | "sin_fecha";
+  /** El que la persona le dicta a quien la atiende */
+  codigo: string;
+  explicacion: string;
+  /** «Comprobé que lo pidió la propia persona» */
+  es_la_persona: boolean;
 }
 
 export interface PedidoAprobacion {
@@ -3215,6 +3440,16 @@ export interface PedidoDevolucion {
 export interface PedidoNuevaCaptura {
   fuente: 1 | 2;
   nota: string;
+}
+
+export interface PedidoNuevo {
+  /** Código del usuario (US-100214), correo, celular o cédula */
+  usuario: string;
+  canal: "correo" | "telefono" | "chat" | "otro";
+  /** Lo que dijo la persona, con sus palabras */
+  mensaje: string;
+  /** Escribió o llamó desde el correo o el celular de la cuenta */
+  desde_la_cuenta: boolean;
 }
 
 export interface PedidoSugerencias {
@@ -3356,6 +3591,10 @@ export interface Plazo {
   que_dijo: string;
 }
 
+export interface PlazoElegido {
+  plazo: "6_meses" | "1_ano" | "sin_fecha";
+}
+
 export interface PolizaDeAseguradora {
   aseguradora: string;
   numero: string;
@@ -3448,6 +3687,10 @@ export interface PreferenciasEntrada {
   revisiones?: boolean | null;
   sorteo_entrega?: boolean | null;
   resumen_ventas?: boolean | null;
+}
+
+export interface PreguntaSalida {
+  gastado: number;
 }
 
 /** Un premio en una lista: ficha, tarjeta, boleto, pago y resultado. */
@@ -3774,6 +4017,23 @@ export interface ReglaPremio {
   aceptada: boolean;
   /** Se puede pedir que se acepte aunque no cumpla */
   aceptable: boolean;
+}
+
+export interface Regreso {
+  periodo?: "dia" | "semana" | "mes";
+  /** Con qué límite vuelve: es obligatorio los primeros meses */
+  limite: number;
+  codigo: string;
+}
+
+export interface RegresoSalida {
+  pedido_en: string;
+  confirmar_desde: string;
+  confirmar_hasta: string;
+  se_puede_confirmar: boolean;
+  periodo: "dia" | "semana" | "mes";
+  limite: number;
+  moneda: string;
 }
 
 export interface Reloj {
@@ -4399,6 +4659,13 @@ export interface SesionPanel {
   usuario: UsuarioPublico;
 }
 
+export interface SiempreSalida {
+  gastado: number;
+  devuelto: number;
+  premios: number;
+  boletos: number;
+}
+
 /** R8 · Simulador público. */
 export interface SimulacionEntrada {
   cantidad: number;
@@ -4933,6 +5200,11 @@ export interface Valoracion {
   util: boolean;
 }
 
+export interface ValorLimite {
+  /** Pesos enteros */
+  valor: number;
+}
+
 /** Una compra. Sin documento ni contacto del comprador. */
 export interface VentaReciente {
   /** Alias del comprador, o «Comprador» si no tiene */
@@ -5179,6 +5451,7 @@ export interface Esquemas {
   AceptarTexto: AceptarTexto;
   ActaDeClover: ActaDeClover;
   ActaEntrada: ActaEntrada;
+  ActividadSalida: ActividadSalida;
   ActorEvento: ActorEvento;
   AgendaVideollamada: AgendaVideollamada;
   AjusteReloj: AjusteReloj;
@@ -5219,6 +5492,8 @@ export interface Esquemas {
   Area: Area;
   ArregloSalida: ArregloSalida;
   Asignacion: Asignacion;
+  AutoexclusionNueva: AutoexclusionNueva;
+  AutoexclusionSalida: AutoexclusionSalida;
   Autor: Autor;
   AvisoInicio: AvisoInicio;
   AvisoSalida: AvisoSalida;
@@ -5229,11 +5504,13 @@ export interface Esquemas {
   BloqueoCuenta: BloqueoCuenta;
   BoletoCompacto: BoletoCompacto;
   BoletoGanadorPanel: BoletoGanadorPanel;
+  BotonesSalida: BotonesSalida;
   BusquedaNumero: BusquedaNumero;
   Cambio: Cambio;
   CambioConfiguracion: CambioConfiguracion;
   CambioLimite: CambioLimite;
   CambioRol: CambioRol;
+  CambioSalida: CambioSalida;
   CambiosCuenta: CambiosCuenta;
   CambiosGrupo: CambiosGrupo;
   CampoLeidoSalida: CampoLeidoSalida;
@@ -5250,6 +5527,7 @@ export interface Esquemas {
   Cita: Cita;
   Cobro: Cobro;
   CodigoCuentaEnviado: CodigoCuentaEnviado;
+  CodigoDeControl: CodigoDeControl;
   CodigoEnviado: CodigoEnviado;
   Color: Color;
   CompartirRifa: CompartirRifa;
@@ -5259,6 +5537,7 @@ export interface Esquemas {
   CompradorPanel: CompradorPanel;
   CompraMinimaEntrada: CompraMinimaEntrada;
   CompraMinimaSalida: CompraMinimaSalida;
+  CompraSalida: CompraSalida;
   ComprasPersona: ComprasPersona;
   ComprobacionEntrada: ComprobacionEntrada;
   ComprobacionHecha: ComprobacionHecha;
@@ -5281,6 +5560,7 @@ export interface Esquemas {
   ContextoEntrada: ContextoEntrada;
   ContracargoSimulado: ContracargoSimulado;
   Contrapropuesta: Contrapropuesta;
+  ControlSalida: ControlSalida;
   ConversacionSalida: ConversacionSalida;
   Correccion: Correccion;
   CorreccionResumen: CorreccionResumen;
@@ -5337,6 +5617,7 @@ export interface Esquemas {
   DecisionCuentaRespuesta: DecisionCuentaRespuesta;
   DecisionEntrada: DecisionEntrada;
   DecisionFoto: DecisionFoto;
+  DecisionIntento: DecisionIntento;
   DecisionRespuesta: DecisionRespuesta;
   Declaracion: Declaracion;
   DepartamentoSalida: DepartamentoSalida;
@@ -5391,6 +5672,7 @@ export interface Esquemas {
   GanadorRifador: GanadorRifador;
   GarantiaFila: GarantiaFila;
   GarantiasSalida: GarantiasSalida;
+  GastadoSalida: GastadoSalida;
   GastoFila: GastoFila;
   GastosEntrada: GastosEntrada;
   GastosPublicos: GastosPublicos;
@@ -5414,6 +5696,8 @@ export interface Esquemas {
   Lectura: Lectura;
   LecturaCorte: LecturaCorte;
   LecturaSalida: LecturaSalida;
+  LimitePuesto: LimitePuesto;
+  LimiteSalida: LimiteSalida;
   LiquidacionSalida: LiquidacionSalida;
   ListaDocumentos: ListaDocumentos;
   Llamada: Llamada;
@@ -5432,17 +5716,21 @@ export interface Esquemas {
   MensajeHilo: MensajeHilo;
   MensajePanel: MensajePanel;
   MensajeSalida: MensajeSalida;
+  MesGastado: MesGastado;
+  MesSalida: MesSalida;
   MisBoletos: MisBoletos;
   MisTextosLegales: MisTextosLegales;
   ModoPremioEntrada: ModoPremioEntrada;
   MotivoAprobacion: MotivoAprobacion;
   MotivoLibre: MotivoLibre;
+  MotivoParaVer: MotivoParaVer;
   MotivoRechazoRespuesta: MotivoRechazoRespuesta;
   MotivoSalida: MotivoSalida;
   MotivoVentas: MotivoVentas;
   MunicipioSalida: MunicipioSalida;
   NoLlego: NoLlego;
   Nota: Nota;
+  NotaDeControl: NotaDeControl;
   NuevaCapturaPedida: NuevaCapturaPedida;
   NuevaConversacion: NuevaConversacion;
   NuevaNovedad: NuevaNovedad;
@@ -5457,6 +5745,10 @@ export interface Esquemas {
   NumerosEntrada: NumerosEntrada;
   NumerosRifa: NumerosRifa;
   NumerosSalida: NumerosSalida;
+  OcultoSalida: OcultoSalida;
+  OpcionesSalida: OpcionesSalida;
+  OpcionPausa: OpcionPausa;
+  OpcionPlazo: OpcionPlazo;
   OrdenPremiosEntrada: OrdenPremiosEntrada;
   Origen: Origen;
   OrigenCampo: OrigenCampo;
@@ -5495,13 +5787,17 @@ export interface Esquemas {
   PasoSegunda: PasoSegunda;
   PasoVivienda: PasoVivienda;
   Pausa: Pausa;
+  PausaNueva: PausaNueva;
+  PausaSalida: PausaSalida;
   Pedido: Pedido;
+  PedidoAplicar: PedidoAplicar;
   PedidoAprobacion: PedidoAprobacion;
   PedidoConfirmacion: PedidoConfirmacion;
   PedidoConMotivo: PedidoConMotivo;
   PedidoCorreccion: PedidoCorreccion;
   PedidoDevolucion: PedidoDevolucion;
   PedidoNuevaCaptura: PedidoNuevaCaptura;
+  PedidoNuevo: PedidoNuevo;
   PedidoSugerencias: PedidoSugerencias;
   Pendientes: Pendientes;
   PendienteSalida: PendienteSalida;
@@ -5513,12 +5809,14 @@ export interface Esquemas {
   PersonasAsignables: PersonasAsignables;
   PlanPremios: PlanPremios;
   Plazo: Plazo;
+  PlazoElegido: PlazoElegido;
   PolizaDeAseguradora: PolizaDeAseguradora;
   PolizaEntrada: PolizaEntrada;
   PolizaSalida: PolizaSalida;
   PorcentajeUsado: PorcentajeUsado;
   Preferencias: Preferencias;
   PreferenciasEntrada: PreferenciasEntrada;
+  PreguntaSalida: PreguntaSalida;
   PremioBreve: PremioBreve;
   PremioEntrada: PremioEntrada;
   PremioPlan: PremioPlan;
@@ -5547,6 +5845,8 @@ export interface Esquemas {
   Regla40Salida: Regla40Salida;
   ReglaChequeo: ReglaChequeo;
   ReglaPremio: ReglaPremio;
+  Regreso: Regreso;
+  RegresoSalida: RegresoSalida;
   Reloj: Reloj;
   Reporte: Reporte;
   ReporteAutomatica: ReporteAutomatica;
@@ -5597,6 +5897,7 @@ export interface Esquemas {
   SeparacionFunciones: SeparacionFunciones;
   SesionAbierta: SesionAbierta;
   SesionPanel: SesionPanel;
+  SiempreSalida: SiempreSalida;
   SimulacionEntrada: SimulacionEntrada;
   SimulacionSalida: SimulacionSalida;
   SolicitudCaptura: SolicitudCaptura;
@@ -5635,6 +5936,7 @@ export interface Esquemas {
   UsuarioPublico: UsuarioPublico;
   ValidacionRegistro: ValidacionRegistro;
   Valoracion: Valoracion;
+  ValorLimite: ValorLimite;
   VentaReciente: VentaReciente;
   VentasDia: VentasDia;
   VentasHoy: VentasHoy;
@@ -5661,6 +5963,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /archivos/{referencia}",
   "DELETE /asistente/conversaciones/{conversacion_id}",
   "DELETE /bloqueos/{codigo}",
+  "DELETE /cuenta/control/limites/{periodo}",
+  "DELETE /cuenta/control/limites/{periodo}/cambio",
+  "DELETE /cuenta/control/regreso",
   "DELETE /cuenta/gustos",
   "DELETE /grupos/{ident}/enlace",
   "DELETE /grupos/{ident}/miembros/{miembro}",
@@ -5727,6 +6032,15 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/finanzas/pagos-solos",
   "GET /admin/finanzas/resumen",
   "GET /admin/fotos",
+  "GET /admin/juego/autoexclusiones",
+  "GET /admin/juego/autoexclusiones/{codigo}",
+  "GET /admin/juego/autoexclusiones/{codigo}/constancia.pdf",
+  "GET /admin/juego/devoluciones",
+  "GET /admin/juego/informe.{formato}",
+  "GET /admin/juego/intentos",
+  "GET /admin/juego/intentos/{intento_id}",
+  "GET /admin/juego/pedidos",
+  "GET /admin/juego/resumen",
   "GET /admin/motivos",
   "GET /admin/operador/modo",
   "GET /admin/operador/tramites",
@@ -5815,6 +6129,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /cuenta/autorizaciones.pdf",
   "GET /cuenta/bloqueos",
   "GET /cuenta/consentimientos",
+  "GET /cuenta/control",
+  "GET /cuenta/control/actividad",
+  "GET /cuenta/control/constancia.pdf",
   "GET /cuenta/guardados",
   "GET /cuenta/gustos",
   "GET /cuenta/jugador",
@@ -6047,6 +6364,13 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/finanzas/pagos-solos/apagado",
   "POST /admin/fotos/{codigo}/decision",
   "POST /admin/fraude/evaluaciones",
+  "POST /admin/juego/autoexclusiones/{codigo}/datos",
+  "POST /admin/juego/intentos/{intento_id}/decision",
+  "POST /admin/juego/intentos/{intento_id}/verificacion",
+  "POST /admin/juego/pedidos",
+  "POST /admin/juego/pedidos/{pedido_id}/aplicacion",
+  "POST /admin/juego/pedidos/{pedido_id}/codigo",
+  "POST /admin/juego/pedidos/{pedido_id}/descarte",
   "POST /admin/piloto/consentimientos/consulta",
   "POST /admin/piloto/invitados",
   "POST /admin/piloto/invitados/retiro",
@@ -6151,6 +6475,14 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /conversaciones/{ident}/lectura",
   "POST /conversaciones/{ident}/mensajes",
   "POST /cuenta/consentimientos/retiro",
+  "POST /cuenta/control/autoexclusion",
+  "POST /cuenta/control/autoexclusion/codigo",
+  "POST /cuenta/control/limites/{periodo}/cambio/confirmacion",
+  "POST /cuenta/control/pausa",
+  "POST /cuenta/control/pregunta/vista",
+  "POST /cuenta/control/regreso",
+  "POST /cuenta/control/regreso/codigo",
+  "POST /cuenta/control/regreso/confirmacion",
   "POST /cuenta/jugador/confirmacion",
   "POST /cuenta/jugador/lecturas",
   "POST /cuenta/reclamos",
@@ -6252,6 +6584,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /admin/videollamadas/{videollamada_id}/agenda",
   "PUT /admin/videos/{codigo}/premios",
   "PUT /bloqueos/{codigo}",
+  "PUT /cuenta/control/limites/{periodo}",
   "PUT /cuenta/gustos/categorias/{categoria}",
   "PUT /cuenta/jugador",
   "PUT /cuenta/privacidad",

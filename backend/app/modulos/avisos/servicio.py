@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.errores import NoEncontrado
 from app.core.paginacion import Pagina, Paginacion
 from app.modulos.acceso.modelos import Usuario
@@ -61,11 +61,12 @@ def avisar(
     grupo: str | None = None,
     app: str | None = None,
     correo: Correo | None = None,
+    de_grupo: bool = False,
 ) -> Aviso | None:
     """El aviso nuevo, o None si ya se había avisado, si la cuenta no existe o si algo falló."""
     punto = db.begin_nested()
     try:
-        aviso = _avisar(db, usuario_id, tipo, titulo, detalle, clave, enlace, grupo, app, correo)
+        aviso = _avisar(db, usuario_id, tipo, titulo, detalle, clave, enlace, grupo, app, correo, de_grupo)
         db.flush()
         punto.commit()
         return aviso
@@ -86,9 +87,12 @@ def _avisar(
     grupo: str | None,
     app: str | None,
     correo: Correo | None,
+    de_grupo: bool = False,
 ) -> Aviso | None:
     usuario = db.get(Usuario, usuario_id)
     if usuario is None or not usuario.activo:
+        return None
+    if proveedores.obtener("juego_responsable").silencia(db, usuario, tipo, de_grupo):
         return None
     if grupo and tipo == "mensaje" and _juntar(db, usuario_id, grupo, limpiar(titulo)[:160]):
         return None

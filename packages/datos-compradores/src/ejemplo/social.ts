@@ -302,8 +302,9 @@ const R_MIS_BOLETOS: RespuestaAsistente = {
 
 const R_JUEGO_PROBLEMATICO: RespuestaAsistente = {
   texto:
-    'Las rifas son un juego y no sirven para recuperar dinero. Juega solo con lo que no necesitas para tus gastos. Si quieres, puedo dejar de mostrarte rifas por hoy.',
-  sugerencias: ['Sí, por hoy no'],
+    'Las rifas son un juego y no sirven para recuperar dinero. Juega solo con lo que no necesitas para tus gastos. Si quieres, te dejo en pausa: mientras dure no puedes comprar.',
+  ayudaJuego: { linea: '106' },
+  sugerencias: ['Por hoy no me muestres rifas'],
 };
 
 const PREGUNTA_RESERVA = '¿Lo reservo? Lo apartamos 10 minutos a tu nombre mientras pagas.';
@@ -549,7 +550,7 @@ export interface ReglaAsistente {
 
 export const guionAsistente: ReglaAsistente[] = [
   {
-    claves: ['recuperar', 'perdi plata', 'perdi dinero', 'desquitar'],
+    claves: ['no puedo parar', 'no puedo dejar', 'dejar de comprar', 'dejar de jugar', 'arriendo', 'recuperar', 'perdi plata', 'perdi dinero', 'desquitar'],
     respuesta: R_JUEGO_PROBLEMATICO,
   },
   {

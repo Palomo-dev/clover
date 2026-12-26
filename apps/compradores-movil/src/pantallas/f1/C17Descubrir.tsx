@@ -12,7 +12,7 @@
  * - Con lector de pantalla o «reducir movimiento», la información no se oculta y no hay avance automático.
  * - La franja del borde izquierdo no reacciona, para no pelear con el gesto de volver de iOS.
  */
-import { diaMes, miles, pesos, ventasAbiertas, type ElementoDescubrir, type RespuestaNoInteresa } from "@clover/datos-compradores";
+import { diaMes, miles, ventasAbiertas, type ElementoDescubrir, type RespuestaNoInteresa } from "@clover/datos-compradores";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -39,6 +39,7 @@ import { useApp } from "@/estado/app";
 import { Boton, BotonIcono, Enlace, Fila, Grupo, Hoja, Icono, Pantalla, Texto, useHuecoInferior, type NombreIcono } from "@/locales";
 import { color, espacio, margen, radio } from "@/tema";
 import { textoNivel } from "../comun/rifa";
+import { useSinRifas } from "../control/enCompra";
 import { ChipsVideo, compraVideo, FondoVideo } from "../compra2026/descubrir";
 import { compra } from "./comun/compra";
 import {
@@ -93,6 +94,11 @@ function useModoAccesible(): { accesible: boolean; reducido: boolean } {
 }
 
 export default function C17Descubrir() {
+  const sinRifas = useSinRifas();
+  return sinRifas ?? <Videos />;
+}
+
+function Videos() {
   const carga = useCarga((repo) => repo.descubrir());
   const repo = useRepositorio();
   const { avisar, sesion } = useApp();

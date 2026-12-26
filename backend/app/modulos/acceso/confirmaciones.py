@@ -1,4 +1,4 @@
-"""Códigos para autorizar algo delicado dentro de una sesión ya abierta (hoy: la cuenta bancaria del rifador).
+"""Códigos para autorizar algo delicado con la sesión ya abierta: la cuenta bancaria del rifador o la autoexclusión.
 
     enviar(db, usuario, proposito, ligado_a, asunto, texto, canal=None) -> dict   # {canal, destino tapado, …}
     verificar(db, usuario, proposito, ligado_a, codigo) -> CodigoAcceso           # lo gasta; sin commit
@@ -43,9 +43,11 @@ def _dias_contacto_nuevo(db: Session) -> int:
     return int(catalogo.parametro(db, "contacto_nuevo_dias", 7))
 
 
-def contactos(db: Session, usuario: Usuario) -> tuple[dict[str, str], datetime | None]:
+def contactos(
+    db: Session, usuario: Usuario, contacto_nuevo_sirve: bool = False
+) -> tuple[dict[str, str], datetime | None]:
     """(contactos que pueden recibir el código, desde cuándo servirá el que hoy es muy nuevo)."""
-    espera = timedelta(days=_dias_contacto_nuevo(db))
+    espera = timedelta(days=0 if contacto_nuevo_sirve else _dias_contacto_nuevo(db))
     listos: dict[str, str] = {}
     desde: list[datetime] = []
     datos = (
@@ -64,8 +66,10 @@ def contactos(db: Session, usuario: Usuario) -> tuple[dict[str, str], datetime |
     return listos, min(desde, default=None)
 
 
-def _elegir(db: Session, usuario: Usuario, canal: str | None) -> tuple[str, str, list[str]]:
-    listos, desde = contactos(db, usuario)
+def _elegir(
+    db: Session, usuario: Usuario, canal: str | None, contacto_nuevo_sirve: bool = False
+) -> tuple[str, str, list[str]]:
+    listos, desde = contactos(db, usuario, contacto_nuevo_sirve)
     if not listos and desde is not None:
         dia = desde.astimezone(reloj.ZONA_NEGOCIO)
         raise Conflicto(
@@ -113,10 +117,14 @@ def enviar(
     asunto: str,
     texto: Callable[[str, int], str],
     canal: str | None = None,
+    contacto_nuevo_sirve: bool = False,
 ) -> dict[str, Any]:
-    """Manda el código y deja sin efecto el anterior. `texto(codigo, minutos)`. Sin commit."""
+    """Manda el código y deja sin efecto el anterior. `texto(codigo, minutos)`. Sin commit.
+
+    `contacto_nuevo_sirve`: para algo que protege a la persona y no mueve plata, como la autoexclusión, también vale el
+    correo que confirmó hace poco."""
     s, ahora = obtener_settings(), reloj.ahora()
-    elegido, destino, otros = _elegir(db, usuario, canal)
+    elegido, destino, otros = _elegir(db, usuario, canal, contacto_nuevo_sirve)
     ultimo = _ultimo(db, usuario, proposito)
     if ultimo is not None:
         bloqueado_hasta = ultimo.creado_en + timedelta(minutes=s.otp_bloqueo_minutos)

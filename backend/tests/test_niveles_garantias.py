@@ -393,8 +393,8 @@ def test_cuentas_de_los_dos_niveles(cliente, db) -> None:  # type: ignore[no-unt
     assert c["escenarios"][0]["desembolso"] == 77_680_000 and c["escenarios"][0]["comision_descontada"] == 0
 
 
-def test_premio_minimo_30_en_verificada_y_40_con_autorizacion(cliente, db) -> None:  # type: ignore[no-untyped-def]
-    """Decisión del 24/12/2026. Con autorización no baja: art. 2.7.3.12 del Decreto 1068 de 2015."""
+def test_el_premio_minimo_es_uno_solo_para_todas_las_rifas(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    """Decisión del usuario, 26/12/2026: 30 %, sin importar el nivel."""
 
     def cumple(nivel: str, premio: int) -> dict[str, Any]:
         cuerpo = {"cantidad": 1000, "precio": 80_000, "valor_premio": premio, "nivel_garantias": nivel}
@@ -402,12 +402,13 @@ def test_premio_minimo_30_en_verificada_y_40_con_autorizacion(cliente, db) -> No
 
     params = catalogo.parametros(db)
     v, c = (niveles.params_de_nivel(params, n) for n in ("verificada", "cinco_garantias"))
-    assert (v.premio_minimo_pb, c.premio_minimo_pb) == (3000, 4000)
-    justo = reglas.regla_40(v, 1000, 80_000, 24_000_000)
-    assert justo.cumple and justo.premio_minimo == 24_000_000
-    assert not reglas.regla_40(v, 1000, 80_000, 23_999_999).cumple
-    assert not reglas.regla_40(c, 1000, 80_000, 24_000_000).cumple
-    assert "30 %" in str(cumple("verificada", 24_000_000)) and "40 %" in str(cumple("cinco_garantias", 32_000_000))
+    assert (v.premio_minimo_pb, c.premio_minimo_pb) == (3000, 3000)
+    for p in (v, c):
+        justo = reglas.regla_40(p, 1000, 80_000, 24_000_000)
+        assert justo.cumple and justo.premio_minimo == 24_000_000
+        assert not reglas.regla_40(p, 1000, 80_000, 23_999_999).cumple
+    for nivel in ("verificada", "cinco_garantias"):
+        assert "30 %" in str(cumple(nivel, 24_000_000)) and "40 %" not in str(cumple(nivel, 24_000_000))
 
 
 @pytest.mark.nivel("verificada")

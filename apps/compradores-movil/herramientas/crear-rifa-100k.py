@@ -84,7 +84,7 @@ def principal(base: str) -> None:
         "video": "video-premio.mp4",
     })
     sim = api.llamar("POST", "/simulaciones", cuerpo={"cantidad": 100_000, "precio": 2_000, "valor_premio": valor, "poliza": "aliada"})
-    print("regla del 40 %:", (sim.get("regla_40") or {}).get("mensaje"))
+    print("premio mínimo:", (sim.get("regla_40") or {}).get("mensaje"))
     api.llamar("PUT", f"/rifador/rifas/{codigo}/numeros", rifador, {"cantidad": 100_000, "precio": 2_000})
     fecha = api.llamar("GET", "/loterias/boyaca/fechas")[0]["fecha"]
     api.llamar("PUT", f"/rifador/rifas/{codigo}/sorteo", rifador, {"loteria": "boyaca", "fecha": fecha})

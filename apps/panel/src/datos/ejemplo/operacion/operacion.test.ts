@@ -229,7 +229,7 @@ describe("A4 · Revisión de rifas", () => {
     const { repo, t } = await preparar();
     const d = await repo.detalleRevision(t.andrea, "RF-00170");
     expect(d?.chequeo.filter((c) => c.cumple)).toHaveLength(4);
-    expect(d?.chequeo[0]?.dato).toBe("$ 3.450.000 de $ 9.000.000 = 38,3 % · mínimo $ 3.600.000");
+    expect(d?.chequeo[0]?.dato).toBe("$ 3.450.000 de $ 12.000.000 = 28,8 % · mínimo $ 3.600.000");
     expect(d?.acciones.find((a) => a.accion === "aprobar")?.bloqueo?.texto).toBe(
       "No puedes aprobar: 2 reglas no se cumplen. Devuélvela para que Sergio las corrija o recházala.",
     );
@@ -237,11 +237,11 @@ describe("A4 · Revisión de rifas", () => {
     expect(await repo.aprobarRifa(t.andrea, "RF-00170")).toMatchObject({ ok: false, error: "estado_invalido" });
   });
 
-  it("el piso del premio depende del nivel: 40 % con 5 garantías, 30 % Verificada por Clover", async () => {
+  it("el premio mínimo es el mismo, 30 %, con 5 garantías y Verificada por Clover", async () => {
     const { repo, t } = await preparar();
     const autorizada = await repo.detalleRevision(t.andrea, "RF-00177");
     expect(autorizada?.nivel).toBeUndefined();
-    expect(autorizada?.chequeo[0]?.dato).toBe("$ 1.899.000 de $ 3.500.000 = 54,3 % · mínimo $ 1.400.000");
+    expect(autorizada?.chequeo[0]?.dato).toBe("$ 1.899.000 de $ 3.500.000 = 54,3 % · mínimo $ 1.050.000");
     const verificada = await repo.detalleRevision(t.andrea, "RF-00172");
     expect(verificada?.nivel).toBe("verificada");
     expect(verificada?.chequeo[0]?.dato).toBe("$ 2.399.000 de $ 4.000.000 = 60,0 % · mínimo $ 1.200.000");
@@ -249,7 +249,7 @@ describe("A4 · Revisión de rifas", () => {
     expect(verificada?.chequeo.map((c) => c.codigo)).not.toContain("derechos");
     expect(verificada?.poliza).toBeUndefined();
     const p = await repo.parametros();
-    expect([p.premio_minimo_pb?.texto, p.verificada_premio_minimo_pb?.texto]).toEqual(["40 %", "30 %"]);
+    expect(p.premio_minimo_pb?.texto).toBe("30 %");
     expect((await repo.colaRevision(t.andrea, { nivel: "verificada" })).elementos.map((f) => f.id)).toEqual(["RF-00172"]);
   });
 

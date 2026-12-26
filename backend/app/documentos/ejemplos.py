@@ -738,6 +738,16 @@ def documentos() -> dict[str, Callable[[], bytes]]:
             firma=("Equipo de ayuda", "Clover S.A.S."),
         ),
         nombre("respaldo", "RC-00142", ext="pdf"): lambda: personas.respaldo(MOTO, date(2026, 11, 20)),
+        nombre("constancia", "CLV-AE-00031", ext="pdf"): lambda: personas.constancia_autoexclusion(
+            "CLV-AE-00031",
+            "Laura Restrepo",
+            "4821",
+            "6 meses",
+            T(2026, 12, 23, 18, 24),
+            T(2027, 6, 23, 18, 24),
+            "La propia persona, con un código",
+            "Línea 106, salud mental: gratis y a toda hora.",
+        ),
         nombre("reglamento", mr, ext="pdf"): lambda: rifadores.reglamento(MOTO, date(2026, 11, 20)),
         nombre("reglamento", COMBO.codigo, ext="pdf"): lambda: rifadores.reglamento(COMBO, date(2026, 12, 22)),
         nombre("afiche-qr", mr, ext="pdf"): lambda: rifadores.afiche(MOTO),
@@ -867,7 +877,7 @@ def documentos() -> dict[str, Callable[[], bytes]]:
                 ]
             ],
             tarifa="14 %",
-            premio_minimo="40 %",
+            premio_minimo="30 %",
         ),
         nombre("derechos", TRACER.codigo, ext="pdf"): lambda: autoridad.comprobante_derechos(
             TRACER,

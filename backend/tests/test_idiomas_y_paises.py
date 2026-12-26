@@ -277,7 +277,7 @@ def test_si_cambia_un_texto_legal_sube_la_version():
         },
         "2026-12-26": {
             "terminos": "878b792cc8ae56ca",
-            "terminos-rifadores": "3fa32af23c9c35f0",
+            "terminos-rifadores": "feefda4f7ba5dbd8",
             "politica-datos": "67568315df25ad98",
         },
     }
@@ -424,7 +424,7 @@ def test_avisame_cuando_abran_se_guarda_una_vez_se_quita_y_se_cuenta(cliente, db
         x["codigo"]: x["interesados"]
         for x in cliente.get("/admin/configuracion/paises", headers=cabeceras(admin)).json()
     }
-    assert cuantos() == {"CO": 0, "BR": 2, "MX": 1, "EC": 0, "PE": 0}
+    assert cuantos() == {"CO": 0, "BR": 2, "MX": 1, "EC": 0, "PE": 0, "US": 0}
     assert all("interesados" not in x for x in cliente.get("/paises").json())
     cuenta_eliminada(db, {"usuario_id": str(personas[1][0].id)})
     db.commit()

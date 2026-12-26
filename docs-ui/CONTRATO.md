@@ -62,8 +62,8 @@ CargaArchivo { titulo: string; ayuda?: string; estado?: "vacio"|"cargando"|"list
 ```ts
 Cabecera      { variante?: "logo"|"titulo"|"grande"; titulo?: string; subtitulo?: string; rotulo?: string; alVolver?(); iconoVolver?: "atras"|"cerrar";
                 inicio?: ReactNode; acciones?: ReactNode; linea?: boolean; transparente?: boolean }   // Nota (web A): subtitulo, rotulo, iconoVolver, inicio, linea y transparente salen del diseño
-BarraPestanas { conjunto: "compradores"|"rifadores"; activa: clave; alCambiar(clave); insignias?: Partial<Record<clave, number>> }
-              // compradores: descubrir, rifas, boletos, mensajes, perfil · rifadores: inicio, mis-rifas, crear, mensajes, perfil
+BarraPestanas { conjunto: "compradores"|"compradores-excluidos"|"rifadores"; activa: clave; alCambiar(clave); insignias?: Partial<Record<clave, number>> }
+              // compradores: descubrir, rifas, boletos, mensajes, perfil · compradores-excluidos: boletos, mensajes, control, perfil · rifadores: inicio, mis-rifas, crear, mensajes, perfil
 Pestanas      { pestanas: {clave; etiqueta; cuenta?: number}[]; activa; alCambiar(clave) }   // role=tablist
 Segmentado    { opciones: {clave; etiqueta}[]; activa; alCambiar(clave); etiqueta: string }
 Chips / Chip  { seleccionado?: boolean; icono?: NombreIcono; alPresionar? } (Chips = contenedor desplazable)

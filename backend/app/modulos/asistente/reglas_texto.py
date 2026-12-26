@@ -25,7 +25,7 @@ def juego_responsable(db: Session) -> str:
 
 
 def premio_minimo(db: Session) -> str:
-    """«40 %» desde el premio mínimo del nivel con que se envían las rifas nuevas."""
+    """«30 %» desde el premio mínimo, el mismo para todas las rifas."""
     return formato_pb(niveles.parametros_vigentes(db).premio_minimo_pb)
 
 

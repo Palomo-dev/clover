@@ -267,7 +267,11 @@ _JUEGO_PROBLEMATICO = [
     r"necesito ganar (?:si o si|como sea|ya)",
     r"estoy (?:quebrado|quebrada)",
     r"preste (?:plata|dinero) para (?:comprar|jugar)",
-    r"no puedo parar de (?:jugar|comprar)",
+    r"no (?:puedo|logro|soy capaz de) (?:parar|dejar) de (?:jugar|comprar|gastar)",
+    r"(?:quiero|necesito|debo) (?:dejar|parar) de (?:jugar|comprar|gastar)",
+    r"(?:gasto|estoy gastando) (?:mucho|demasiad)",
+    r"(?:adicto|adicta|adiccion|ludopat)",
+    r"autoexclu",
 ]
 
 _MANIPULACION = [

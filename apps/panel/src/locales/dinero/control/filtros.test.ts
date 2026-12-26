@@ -69,7 +69,7 @@ describe("configuración (A11)", () => {
   it("codifica y lee el objeto de un cambio", () => {
     for (const o of [
       { tipo: "ajuste", clave: "pasarela" },
-      { tipo: "ajuste", clave: "premio_minimo_verificada" },
+      { tipo: "ajuste", clave: "premio_minimo" },
       { tipo: "loteria", loteria: "boyaca", campo: "habilitada" },
       { tipo: "tamano", boletos: 100_000 },
     ] as const) {

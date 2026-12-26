@@ -86,21 +86,21 @@ def test_finanzas_propone_pero_no_aprueba(cliente, db) -> None:  # type: ignore[
 
 def test_un_parametro_de_ley_solo_cambia_con_una_norma(cliente, db) -> None:  # type: ignore[no-untyped-def]
     (_, ha), _ = _dos_superadmins(db)
-    r = _pedir(cliente, ha, seccion="parametro", objeto="premio_minimo_pb", cambio={"valor": 3500})
+    r = _pedir(cliente, ha, seccion="parametro", objeto="derechos_explotacion_pb", cambio={"valor": 1500})
     assert r.status_code == 422 and codigo_error(r) == "NORMA_REQUERIDA"
     r = cliente.post(
         "/admin/configuracion/cambios",
         json={
             "seccion": "parametro",
-            "objeto": "premio_minimo_pb",
-            "cambio": {"valor": 3500},
+            "objeto": "derechos_explotacion_pb",
+            "cambio": {"valor": 1500},
             "motivo_codigo": "norma_autoridad",
             "motivo_detalle": "Decreto 0000 de 2027, artículo 5.",
         },
         headers=ha,
     )
     assert r.status_code == 201
-    assert _valor(db, "premio_minimo_pb") == 4000
+    assert _valor(db, "derechos_explotacion_pb") == 1400
 
 
 def test_validaciones_de_un_cambio(cliente, db) -> None:  # type: ignore[no-untyped-def]
@@ -366,20 +366,21 @@ def test_pagina_de_resultados_de_la_loteria(cliente, db) -> None:  # type: ignor
     assert _enlaces() == (url, url, url)
 
 
-def test_el_premio_minimo_de_las_verificadas_se_cambia_desde_el_panel(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_el_premio_minimo_se_cambia_desde_el_panel_para_todas(cliente, db) -> None:  # type: ignore[no-untyped-def]
     (_, ha), (_, hb) = _dos_superadmins(db)
 
     def publicado() -> int:
         db.expire_all()
         filas = cliente.get("/parametros").json()["parametros"]
-        return next(p["valor"] for p in filas if p["clave"] == "verificada_premio_minimo_pb")
+        return next(p["valor"] for p in filas if p["clave"] == "premio_minimo_pb")
 
     assert publicado() == 3000
-    r = _pedir(cliente, ha, seccion="parametro", objeto="verificada_premio_minimo_pb", cambio={"valor": 3500})
+    r = _pedir(cliente, ha, seccion="parametro", objeto="premio_minimo_pb", cambio={"valor": 3500})
     assert r.status_code == 201, r.text
     assert publicado() == 3000
     r = cliente.post(f"/admin/aprobaciones/{r.json()['id']}/aprobacion", json={}, headers=hb)
     assert r.status_code == 200, r.text
     # Lo leen las apps y también la regla con la que se revisa cada rifa.
     assert publicado() == 3500
-    assert niveles.parametros_vigentes(db, "verificada").premio_minimo_pb == 3500
+    for nivel in ("verificada", "cinco_garantias"):
+        assert niveles.parametros_vigentes(db, nivel).premio_minimo_pb == 3500

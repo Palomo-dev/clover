@@ -87,7 +87,7 @@ export function parametrosNorma(): ParametrosCompra {
     mediosPago: mediosPagoNorma(),
     franjasEntrega: ['Entre 09:00 y 12:00', 'Entre 12:00 y 15:00', 'Entre 15:00 y 18:00'],
     derechosExplotacionPb: 1400,
-    premioMinimoPb: 4000,
+    premioMinimoPb: 3000,
     retencionIdentidadMeses: 6,
   });
 }

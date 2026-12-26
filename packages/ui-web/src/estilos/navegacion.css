@@ -78,7 +78,7 @@
 .cl-cabecera-grande .cl-rotulo{display:block;margin-bottom:var(--cl-espacio-1)}
 
 /* Barra de pestañas: flota en vidrio, separada de los bordes ---------------- */
-.cl-tabbar{flex:none;align-self:center;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:calc(100% - 2*var(--cl-tabbar-margen));max-width:480px;height:var(--cl-tabbar-alto);padding:6px;
+.cl-tabbar{flex:none;align-self:center;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:calc(100% - 2*var(--cl-tabbar-margen));max-width:480px;height:var(--cl-tabbar-alto);padding:6px;
   margin:0 auto calc(var(--cl-tabbar-margen) + env(safe-area-inset-bottom))}
 .cl-tabbar--fija{position:fixed;z-index:20;left:0;right:0;bottom:0}
 .cl-tabbar a,.cl-tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:0;border:0;border-radius:var(--cl-radio-pildora);background:none;

@@ -566,7 +566,7 @@ export function reglasDesdeParametros(respuesta: ParametroApi[] | C.ParametrosSa
   return reglasDelNivel(reglas, lista, nivel);
 }
 
-/** Las reglas de `verificada` reemplazan a las generales: sin derechos ni póliza, sin pago previo y con su propio mínimo. */
+/** Las reglas de `verificada` reemplazan a las generales: sin derechos ni póliza, y sin pago previo. El premio mínimo es el mismo. */
 function reglasDelNivel(r: ReglasRifa, lista: ParametroApi[], nivel: NivelGarantias | undefined): ReglasRifa {
   if (!nivel) return r;
   if (nivel !== 'verificada') return { ...r, nivelGarantias: nivel };
@@ -581,7 +581,6 @@ function reglasDelNivel(r: ReglasRifa, lista: ParametroApi[], nivel: NivelGarant
       sinPagoPrevio: true,
       derechos: { valor: 0, origen: 'supuesto' },
       poliza: { valor: 0, origen: 'supuesto' },
-      premioMinimo: porcentaje(lista, 'verificada_premio_minimo_pb', r.porcentajes.premioMinimo),
     },
     rifasPorMes: numero(lista, 'verificada_max_rifas_mes', r.rifasPorMes),
     diasMinimosSorteo: numero(lista, 'verificada_dias_minimos_sorteo', r.diasMinimosSorteo),

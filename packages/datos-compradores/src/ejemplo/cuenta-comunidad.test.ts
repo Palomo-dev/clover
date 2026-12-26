@@ -142,8 +142,8 @@ describe('gustos · ejemplo', () => {
 describe('avisos, idioma y país · ejemplo', () => {
   it('leer uno y leer todos', async () => {
     const repo = nuevo();
-    expect(await repo.avisosNoLeidos()).toBe(3);
-    expect(await repo.leerAviso('av-1')).toBe(2);
+    expect(await repo.avisosNoLeidos()).toBe(4);
+    expect(await repo.leerAviso('av-1')).toBe(3);
     expect(await repo.leerTodosLosAvisos()).toBe(0);
     expect((await repo.avisos({ soloNoLeidos: true })).avisos).toEqual([]);
   });

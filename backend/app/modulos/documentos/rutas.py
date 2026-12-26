@@ -24,13 +24,14 @@ from app.modulos.acceso.dependencias import (
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.dinero_entrega.finanzas import Filtros
 from app.modulos.dinero_entrega.rutas import filtros_finanzas
-from app.modulos.documentos import de_finanzas, de_garantias, de_panel, de_rifador, servicio
+from app.modulos.documentos import de_control, de_finanzas, de_garantias, de_panel, de_rifador, servicio
 from app.modulos.documentos.servicio import TIPOS, Listo
 
 router = APIRouter(tags=["Documentos"])
 pruebas_router = APIRouter(tags=["Documentos"])  # solo si `transparencia` está activo
 respaldo_router = APIRouter(tags=["Documentos"])  # solo si `respaldo` está activo
 regalos_router = APIRouter(tags=["Documentos"])  # solo si `regalos` está activo
+control_router = APIRouter(tags=["Documentos"])  # solo si `juego_responsable` está activo
 
 ver_autorizaciones = requiere_permiso("autorizaciones.ver", lectura=True)
 ver_finanzas = requiere_permiso("finanzas.ver", lectura=True)
@@ -39,6 +40,8 @@ ver_aprobaciones = requiere_permiso("tablero.ver", "configuracion.ver", lectura=
 ver_sorteos = requiere_permiso("sorteos.ver", lectura=True)
 ver_entregas = requiere_permiso("entregas.ver", lectura=True)
 ver_respaldos = requiere_permiso("respaldos.ver", lectura=True)
+ver_juego = requiere_permiso("juego.ver", lectura=True)
+gestionar_juego = requiere_permiso("juego.gestionar")
 
 
 class DocumentoSalida(BaseModel):
@@ -511,6 +514,47 @@ def prueba_sello(
     from app.modulos.documentos import pruebas
 
     return _archivo(pruebas.prueba_sello(db, usuario, boleto_id))
+
+
+# ---- Tu control ------------------------------------------------------------------------------------------------------
+
+
+@control_router.get("/cuenta/control/constancia.pdf", summary="Constancia de tu autoexclusión", **_baja("pdf"))
+def constancia(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Response:
+    return _archivo(de_control.constancia(db, usuario))
+
+
+@control_router.get(
+    "/admin/juego/autoexclusiones/{codigo}/constancia.pdf",
+    summary="La constancia, para mandársela a la persona que la pidió",
+    **_baja("pdf"),
+)
+def constancia_panel(
+    codigo: str, actor: Usuario = Depends(gestionar_juego), db: Session = Depends(obtener_db)
+) -> Response:
+    respuesta = _archivo(de_control.de_codigo(db, codigo))
+    de_panel.anotar(db, actor, "autoexclusion", codigo.upper(), "constancia_autoexclusion", "pdf")
+    return respuesta
+
+
+@control_router.get(
+    "/admin/juego/informe.{formato}",
+    summary="Informe de juego responsable: totales por mes, sin datos de nadie",
+    **_baja("pdf", "xlsx", "csv"),
+)
+def informe_juego(
+    formato: Literal["pdf", "xlsx", "csv"],
+    desde: date,
+    hasta: date,
+    pais: Annotated[
+        str, Query(min_length=2, max_length=2, description="Uno por informe: cada país en su moneda")
+    ] = "CO",
+    lector: Usuario = Depends(ver_juego),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    respuesta = _archivo(de_control.informe(db, formato, desde, hasta, pais, de_panel.quien_exporta(lector)))
+    de_panel.anotar(db, lector, "juego", "todos", "informe_juego", formato)
+    return respuesta
 
 
 # ---- Garantía de entrega y regalos -----------------------------------------------------------------------------------

@@ -29,7 +29,7 @@ def test_parametros_traen_su_fuente(cliente):
     por_clave = {p["clave"]: p for p in r.json()["parametros"]}
     assert por_clave["derechos_explotacion_pb"]["fuente"] == "ley"
     assert por_clave["derechos_explotacion_pb"]["texto"] == "14 %"
-    assert por_clave["premio_minimo_pb"]["fuente"] == "ley"
+    assert por_clave["premio_minimo_pb"]["valor"] == 3000
     assert por_clave["comision_plataforma_pb"]["fuente"] == "supuesto"
     assert por_clave["pasarela_pb"]["texto"] == "2,9 %"
     assert all(p["fuente"] in ("ley", "supuesto") for p in r.json()["parametros"])
@@ -73,18 +73,18 @@ def test_cuentas_del_ejemplo_de_la_moto(db):
     assert cierre.desembolso == 71_672_000
 
 
-def test_regla_del_40(db):
+def test_regla_del_premio_minimo(db):
     params = catalogo.parametros(db)
-    ok = reglas.regla_40(params, 1000, 80_000, 32_000_000)
-    assert ok.cumple and ok.premio_minimo == 32_000_000 and ok.precio_maximo == 80_000
-    malo = reglas.regla_40(params, 1000, 90_000, 32_000_000)
+    ok = reglas.regla_40(params, 1000, 80_000, 24_000_000)
+    assert ok.cumple and ok.premio_minimo == 24_000_000 and ok.precio_maximo == 80_000
+    malo = reglas.regla_40(params, 1000, 120_000, 32_000_000)
     assert not malo.cumple and malo.premio_minimo == 36_000_000
     assert malo.mensaje() == (
         "Con este precio, el premio debe valer al menos $ 36.000.000. El tuyo vale $ 32.000.000. "
         "Baja el precio o la cantidad de boletos."
     )
-    assert len(reglas.simular(params, 1000, 90_000, 32_000_000)["escenarios"]) == 2  # las cuentas salen igual
-    assert reglas.regla_40(params, 10_000, 80_000, 32_000_000).premio_minimo == 320_000_000
+    assert len(reglas.simular(params, 1000, 120_000, 32_000_000)["escenarios"]) == 2  # las cuentas salen igual
+    assert reglas.regla_40(params, 10_000, 80_000, 32_000_000).premio_minimo == 240_000_000
 
 
 def test_cifras_ganadoras_por_tamano(db):

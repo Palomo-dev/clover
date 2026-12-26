@@ -179,7 +179,7 @@ export function simular(entrada: EntradaSimulador): ResultadoSimulador {
 }
 
 /**
- * Mensaje del aviso del 40 % (R8, variante de error). `null` si cumple.
+ * Mensaje del aviso del premio mínimo (R8, variante de error). `null` si cumple.
  * Texto de `diseno/rifa/COMUN.md`.
  */
 export function avisoPremioMinimo(r: ResultadoSimulador, valorPremio: Pesos, formatear: (p: Pesos) => string): string | null {

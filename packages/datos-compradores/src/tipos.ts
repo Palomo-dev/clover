@@ -1025,7 +1025,7 @@ export interface ReclamoCuenta {
 /** Botón de texto bajo una respuesta del asistente: lleva a otra pantalla, nunca compra solo. */
 export interface AccionAsistente {
   texto: string;
-  destino: 'rifa' | 'comprobantes' | 'boletos' | 'boleto' | 'premio' | 'completar_cuenta';
+  destino: 'rifa' | 'comprobantes' | 'boletos' | 'boleto' | 'premio' | 'completar_cuenta' | 'control';
   id?: Id;
 }
 
@@ -1040,6 +1040,8 @@ export interface RespuestaAsistente {
   garantiasDe?: Id;
   /** Preguntaron por una rifa que no se vende donde está la persona: se ofrece ver las de su ciudad. */
   porLugar?: { rifaId: Id; ciudad?: string };
+  /** Contó que el juego se le salió de las manos: pausa, línea de ayuda y autoexclusión. */
+  ayudaJuego?: { linea: string };
   /** Texto que va después de las tarjetas o los boletos. */
   textoFinal?: string;
   acciones?: AccionAsistente[];
@@ -1229,13 +1231,13 @@ export interface ParametrosCompra {
   ventasSuspendidas?: VentasSuspendidas;
   /** Derechos de explotación en puntos básicos sobre el total emitido (1400 = 14 %), si la fuente lo dice. */
   derechosExplotacionPb?: number;
-  /** Valor mínimo del premio en puntos básicos sobre el total emitido (4000 = 40 %), si la fuente lo dice. */
+  /** Valor mínimo del premio en puntos básicos sobre el total emitido (3000 = 30 %), si la fuente lo dice. */
   premioMinimoPb?: number;
   /** Meses que se guardan las fotos de identidad del ganador después de la entrega, si la fuente lo dice. */
   retencionIdentidadMeses?: number;
   /**
    * Textos listos para mostrar: «10 minutos», «12 meses», «un día hábil antes del sorteo»; los porcentajes
-   * («14 %», «40 %») y la retención («6 meses») solo cuando se conocen.
+   * («14 %», «30 %») y la retención («6 meses») solo cuando se conocen.
    */
   textos: {
     reserva: string;

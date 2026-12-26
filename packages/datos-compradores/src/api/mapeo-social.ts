@@ -576,6 +576,7 @@ const DESTINOS: Record<string, AccionAsistente['destino']> = {
   premio: 'premio',
   completar_cuenta: 'completar_cuenta',
   registro_jugador: 'completar_cuenta',
+  control: 'control',
 };
 
 /** Números al azar que pide un resumen de compra («Al azar»: «3 números»). */
@@ -633,9 +634,11 @@ export function respuestaAsistenteDe(m: unknown): RespuestaAsistenteApi {
         break; // «Ver rifas de {ciudad}» lo pinta la app con `porLugar`; «Ver la rifa» es una acción normal.
       }
       case 'opciones':
-        for (const x of lista(b.opciones)) {
-          const t = texto(abierto(x).texto);
-          if (t) sugerencias.push(t);
+        for (const x of lista(b.opciones).map(abierto)) {
+          const t = texto(x.texto);
+          // «Tomar una pausa» y «Ver Tu control» son botones; lo demás se responde escribiendo.
+          if (x.destino === 'control_pausa') respuesta.ayudaJuego = { linea: texto(b.linea) ?? '106' };
+          else if (x.destino !== 'control' && t) sugerencias.push(t);
         }
         break;
       default: {

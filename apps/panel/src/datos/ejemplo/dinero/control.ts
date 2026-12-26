@@ -40,7 +40,7 @@ const ORDEN_VENTAS: IdRifa[] = [
   "RF-00153", "RF-00152", "RF-00150", "RF-00149", "RF-00146",
 ];
 const DIAS: DiaSemana[] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const AJUSTES_PORCENTAJE = new Set<ClaveAjuste>(["derechos", "premio_minimo", "premio_minimo_verificada", "comision", "pasarela"]);
+const AJUSTES_PORCENTAJE = new Set<ClaveAjuste>(["derechos", "premio_minimo", "comision", "pasarela"]);
 
 /** Como los escribe el servidor (`ESTADO_TEXTO` de soporte_control/fiscalizacion.py). */
 const ESTADO_TEXTO: Partial<Record<EstadoRifa, string>> = {
@@ -284,7 +284,6 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
       if (typeof v !== "number" || !Number.isFinite(v)) return "Escribe un número.";
       if (a.unidad === "si_no") return v === 0 || v === 1 ? null : "Elige encendido o apagado.";
       if (a.unidad === "porcentaje" && (v < 0 || v > 100 || Math.round(v * 10) !== v * 10)) return "Escribe un porcentaje entre 0 y 100 con una coma decimal como máximo.";
-      if (a.clave === "premio_minimo" && v < 40 && motivoCodigo !== "norma_autoridad") return "El premio mínimo de las rifas autorizadas no puede bajar del 40 % sin una norma que lo permita.";
       if (a.unidad !== "porcentaje" && (v <= 0 || !Number.isInteger(v))) return "Escribe un número entero mayor que cero.";
       return null;
     }

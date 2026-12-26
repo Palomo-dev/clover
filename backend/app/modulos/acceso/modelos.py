@@ -57,6 +57,7 @@ class Proposito(StrEnum):
 
     INGRESO = "ingreso"
     CUENTA_BANCARIA = "cuenta_bancaria"
+    AUTOEXCLUSION = "autoexclusion"
 
 
 class PlataformaPush(StrEnum):

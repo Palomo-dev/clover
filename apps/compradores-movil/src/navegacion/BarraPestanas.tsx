@@ -3,8 +3,9 @@
  * las pantallas dejan su hueco con `useMargenInferior()` (lo hacen solas `Desplazable` y `PieFijo`).
  */
 import { BarraPestanas as Barra, type ClavePestana } from "@clover/ui-movil";
-import { useSegments } from "expo-router";
+import { router, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useControl, useExcluida } from "../estado/control";
 import { Traducida } from "../idiomas";
 import { rutaConBarra } from "./visibilidad";
 
@@ -20,17 +21,23 @@ const clave = (nombre: string): ClavePestana => nombre.replace(/[()]/g, "") as C
 export function BarraPestanas({ state, emitter, navigateToTab, avisos = {} }: PropsBarraNavegador & { avisos?: Partial<Record<ClavePestana, number>> }) {
   const { bottom } = useSafeAreaInsets();
   const segmentos = useSegments() as string[];
-  if (!rutaConBarra(segmentos)) return null;
+  const excluida = useExcluida();
+  const { control } = useControl();
+  if (!rutaConBarra(segmentos, excluida)) return null;
+  const enControl = segmentos.includes("control");
   return (
     <Traducida>
     <Barra
-      conjunto="compradores"
-      activa={clave(state.routes[state.index]?.name ?? "")}
+      conjunto={excluida ? "compradores-excluidos" : "compradores"}
+      activa={enControl ? "control" : clave(state.routes[state.index]?.name ?? "")}
       /* Vidrio oscuro solo sobre el video de Descubrir. */
-      negativo={segmentos[segmentos.length - 1] === "descubrir"}
+      negativo={segmentos[segmentos.length - 1] === "descubrir" && (control?.estado ?? "libre") === "libre"}
       insignias={avisos}
       margenInferior={bottom}
       alCambiar={(c) => {
+        /* «Tu control» vive dentro de Perfil: no es una pestaña del navegador. */
+        if (c === "control") return router.navigate("/perfil/control");
+        if (c === "perfil" && enControl) return router.navigate("/perfil");
         const ruta = state.routes.find((r) => clave(r.name) === c);
         if (!ruta) return;
         const evento = emitter.emit({ type: "tabPress", target: ruta.key, canPreventDefault: true });

@@ -6,7 +6,7 @@ import { cx } from "../utilidades/cx";
 import { formatearEntero } from "../utilidades/formato";
 import { Icono } from "../base/Icono";
 
-export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "perfil";
+export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "control" | "perfil";
 export type ClaveRifadores = "inicio" | "mis-rifas" | "crear" | "mensajes" | "perfil";
 export type ClavePestana = ClaveCompradores | ClaveRifadores;
 
@@ -24,6 +24,14 @@ export const pestanasCompradores: readonly PestanaDef[] = [
   { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
 ];
 
+/** Con la autoexclusión activa no hay rifas que mostrar. */
+export const pestanasExcluidas: readonly PestanaDef[] = [
+  { clave: "boletos", etiqueta: "Boletos", icono: "boleto" },
+  { clave: "mensajes", etiqueta: "Mensajes", icono: "mensajes" },
+  { clave: "control", etiqueta: "Tu control", icono: "reloj" },
+  { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
+];
+
 export const pestanasRifadores: readonly PestanaDef[] = [
   { clave: "inicio", etiqueta: "Inicio", icono: "inicio" },
   { clave: "mis-rifas", etiqueta: "Mis rifas", icono: "tablero" },
@@ -33,7 +41,7 @@ export const pestanasRifadores: readonly PestanaDef[] = [
 ];
 
 export interface BarraPestanasProps extends Omit<HTMLAttributes<HTMLElement>, "onChange"> {
-  conjunto: "compradores" | "rifadores";
+  conjunto: "compradores" | "compradores-excluidos" | "rifadores";
   /** Clave de la pestaña activa (aria-current="page"). */
   activa: ClavePestana;
   /** Sin enlaces, cada pestaña es un botón que llama aquí. */
@@ -51,7 +59,7 @@ export interface BarraPestanasProps extends Omit<HTMLAttributes<HTMLElement>, "o
 }
 
 /**
- * Barra de cinco pestañas (cl-tabbar): píldora de vidrio que flota separada 12 de los bordes.
+ * Barra de pestañas (cl-tabbar): píldora de vidrio que flota separada 12 de los bordes.
  * La activa va en una cápsula Menta con ícono y texto Pino; «Crear» es un círculo negro.
  */
 export function BarraPestanas({
@@ -67,7 +75,7 @@ export function BarraPestanas({
   "aria-label": etiqueta = "Principal",
   ...resto
 }: BarraPestanasProps) {
-  const lista = conjunto === "compradores" ? pestanasCompradores : pestanasRifadores;
+  const lista = conjunto === "compradores" ? pestanasCompradores : conjunto === "compradores-excluidos" ? pestanasExcluidas : pestanasRifadores;
   const Enlace = comoEnlace ?? "a";
   return (
     <nav

@@ -19,6 +19,7 @@ from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core import proveedores
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import servicio as catalogo
@@ -130,6 +131,16 @@ def feed(
     if pestana not in ("para_ti", "siguiendo"):
         raise ErrorClover("FILTRO_INVALIDO", "Elige «para_ti» o «siguiendo».", 422)
     cur = comun.cursor_de(corte, f"feed_{pestana}")
+    oculto = proveedores.obtener("juego_responsable").bloqueo(db, visor) if visor else None
+    if oculto:
+        return comun.pagina(
+            [],
+            False,
+            None,
+            vacio={"titulo": "Aquí no hay rifas por ahora", "texto": oculto["texto"], "accion": "ver_control"},
+            regla="Mientras tanto no te mostramos nada en venta.",
+            oculto=oculto,
+        )
     if pestana == "siguiendo":
         if visor is None:
             raise ErrorClover("NO_AUTENTICADO", "Ingresa para ver a quién sigues.", 401)
@@ -291,6 +302,8 @@ def video_para_contenido(db: Session, codigo: str, visor: Usuario | None) -> Vid
 
 def detalle(db: Session, codigo: str, visor: Usuario | None, persona: LugarPersona) -> dict[str, Any]:
     video = video_visible(db, codigo, visor)
+    if visor is not None and (oculto := proveedores.obtener("juego_responsable").bloqueo(db, visor)):
+        raise ErrorClover("RIFAS_OCULTAS", oculto["texto"], 403, detalles=oculto)
     return _salidas(db, [video], visor, persona)[0]
 
 

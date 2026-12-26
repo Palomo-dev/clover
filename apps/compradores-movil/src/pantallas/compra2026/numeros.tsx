@@ -14,6 +14,7 @@ import { compra } from "../f1/comun/compra";
 import { vibrarLeve } from "../f1/comun/piezas";
 import { teLlevas } from "./combo";
 import { IconoLugar } from "./iconos";
+import { CompraCerca } from "../control/enCompra";
 import { DialogoConflicto, useReservar, type ConflictoReserva } from "./reservar";
 
 export type ModoNumeros = "azar" | "mano";
@@ -173,12 +174,13 @@ export function AlAzarConMinimo({ rifa, minimo, libres, cantidadInicial, onModo 
         </View>
         <LineaResponsable />
       </Desplazable>
-      <Dock total={pesos(rifa.precioBoleto * cuantos, rifa.moneda)} detalle={detalleTotal(cuantos, rifa)}>
+      <Dock encima={<CompraCerca total={rifa.precioBoleto * cuantos} moneda={rifa.moneda} />} total={pesos(rifa.precioBoleto * cuantos, rifa.moneda)} detalle={detalleTotal(cuantos, rifa)}>
         <Boton variante="compra" iconoFinal="adelante" deshabilitado={!listo} cargando={reserva.reservando} onPress={() => void reserva.reservar(visibles)} etiqueta={nombreReservar(cuantos, rifa)}>
           {`Reservar ${cuantos}`}
         </Boton>
       </Dock>
       {aviso.nodo}
+      {reserva.hoja}
       <DialogoConflicto
         conflicto={conflicto}
         minimo={minimo}
@@ -304,12 +306,13 @@ export function UltimosNumeros({ rifa, libres }: { rifa: Rifa; libres: number })
         )}
         <LineaResponsable />
       </Desplazable>
-      <Dock total={pesos(rifa.precioBoleto * Math.max(1, n))} detalle={n === 0 ? "cada boleto" : detalleTotal(n, rifa)}>
+      <Dock encima={<CompraCerca total={rifa.precioBoleto * n} moneda={rifa.moneda} />} total={pesos(rifa.precioBoleto * Math.max(1, n), rifa.moneda)} detalle={n === 0 ? "cada boleto" : detalleTotal(n, rifa)}>
         <Boton variante="compra" iconoFinal={n > 0 ? "adelante" : undefined} deshabilitado={n === 0} cargando={reserva.reservando} onPress={() => void reserva.reservar(elegidos)} etiqueta={n > 0 ? nombreReservar(n, rifa) : "Elige un boleto"}>
           {n > 0 ? `Reservar ${n}` : "Elige un boleto"}
         </Boton>
       </Dock>
       {aviso.nodo}
+      {reserva.hoja}
       <DialogoConflicto
         conflicto={conflicto}
         minimo={1}
@@ -484,12 +487,13 @@ export function NumeroDeCombo({ rifa, libres, inicial, onVerTodos }: { rifa: Rif
         </View>
         <LineaResponsable />
       </Desplazable>
-      <Dock total={pesos(rifa.precioBoleto, rifa.moneda)} detalle="1 número">
+      <Dock encima={<CompraCerca total={elegido ? rifa.precioBoleto : 0} moneda={rifa.moneda} />} total={pesos(rifa.precioBoleto, rifa.moneda)} detalle="1 número">
         <Boton deshabilitado={!elegido} cargando={reserva.reservando} onPress={() => elegido && void reserva.reservar([elegido])} etiqueta={elegido ? `Continuar con el ${elegido} por ${pesos(rifa.precioBoleto, rifa.moneda)}` : "Continuar. Elige un número"}>
           Continuar
         </Boton>
       </Dock>
       {aviso.nodo}
+      {reserva.hoja}
       <DialogoConflicto conflicto={conflicto} minimo={1} onReservar={() => setConflicto(null)} onCompletar={() => setConflicto(null)} onCerrar={() => setConflicto(null)} />
     </>
   );

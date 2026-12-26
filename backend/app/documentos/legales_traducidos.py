@@ -118,9 +118,8 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "The prize",
-                    "It's worth at least 30% of the total value of the tickets. If the raffle has an operator's "
-                    "authorization, the minimum is 40%. It's new, it's in your name, and it isn't sold or handed over "
-                    "before the draw.",
+                    "It's worth at least 30% of the total value of the tickets. It's new, it's in your name, and it "
+                    "isn't sold or handed over before the draw.",
                 ),
                 (
                     "What you pay",
@@ -334,8 +333,8 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "O prêmio",
-                    "Vale no mínimo 30% do total de bilhetes. Se a rifa tiver autorização de operador, o mínimo é 40%. É "
-                    "novo, está no seu nome e não é vendido nem entregue antes do sorteio.",
+                    "Vale no mínimo 30% do total de bilhetes. É novo, está no seu nome e não é vendido nem entregue "
+                    "antes do sorteio.",
                 ),
                 (
                     "O que você paga",

@@ -25,8 +25,7 @@ interface DefAjuste {
 /** Los porcentajes y límites que se manejan en A11, con su parámetro del servidor. Los mínimos de la revisión automática viven en su pantalla. */
 export const AJUSTES: DefAjuste[] = [
   { clave: "derechos", api: "derechos_explotacion_pb", nombre: "Derechos de explotación", ayuda: "Del total de boletos emitidos. Los paga el rifador por adelantado.", unidad: "porcentaje" },
-  { clave: "premio_minimo", api: "premio_minimo_pb", nombre: "Premio mínimo, autorizadas", ayuda: "Valor del premio frente al total emitido. Lo fija la norma.", unidad: "porcentaje" },
-  { clave: "premio_minimo_verificada", api: "verificada_premio_minimo_pb", nombre: "Premio mínimo, verificadas por Clover", ayuda: "Valor del premio frente al total emitido. Es una regla de Clover.", unidad: "porcentaje" },
+  { clave: "premio_minimo", api: "premio_minimo_pb", nombre: "Premio mínimo", ayuda: "Valor del premio frente al total emitido. Rige para todas las rifas.", unidad: "porcentaje" },
   { clave: "comision", api: "comision_plataforma_pb", nombre: "Comisión de Clover", ayuda: "De lo vendido. Se descuenta del desembolso.", unidad: "porcentaje" },
   { clave: "pasarela", api: "pasarela_pb", nombre: "Costo de la pasarela", ayuda: "De lo vendido, por transacción. Se descuenta del desembolso.", unidad: "porcentaje" },
   { clave: "rifas_mes", api: "max_rifas_mes", nombre: "Rifas al mes por rifador, autorizadas", ayuda: "Cuenta las creadas en el mes.", unidad: "rifas" },

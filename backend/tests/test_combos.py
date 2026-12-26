@@ -170,13 +170,13 @@ def test_un_combo_de_principio_a_fin_en_verificada(cliente, db, h, andrea) -> No
     assert set(estados) == {"aprobado"}
 
 
-def test_un_combo_en_cinco_garantias_mide_el_40_sobre_la_suma(cliente, db, h) -> None:
-    codigo, ids = armar(cliente, h, [NEVERA, TELEVISOR, CELULAR], precio=25_500)  # el 40 % son 10,2 M justos
+def test_un_combo_mide_el_minimo_sobre_la_suma(cliente, db, h) -> None:
+    codigo, ids = armar(cliente, h, [NEVERA, TELEVISOR, CELULAR], precio=34_000)  # el 30 % son 10,2 M justos
     url = f"/rifador/rifas/{codigo}"
     assert plan(cliente, h, codigo)["arreglos"] == [] and "REGLA_40_INCUMPLIDA" not in faltantes(cliente, h, codigo)
-    r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 1000, "precio": 25_550})
+    r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 1000, "precio": 34_050})
     e = error(r, 422, "REGLA_40_INCUMPLIDA")
-    assert e["detalles"]["valor_premio"] == 10_200_000 and e["detalles"]["precio_maximo"] == 25_500
+    assert e["detalles"]["valor_premio"] == 10_200_000 and e["detalles"]["precio_maximo"] == 34_000
     # Quitar un premio baja la suma: la rifa dice cómo arreglarlo y no se puede enviar.
     bien(cliente.delete(f"{url}/premios/{ids[1]}", headers=h))
     p = plan(cliente, h, codigo)

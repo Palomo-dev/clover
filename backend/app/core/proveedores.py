@@ -599,6 +599,76 @@ class AutoridadSustituto:
         return 0
 
 
+# ---- juego_responsable · dueño: juego_responsable (límites de gasto, pausas y autoexclusión) -------------------
+
+
+class JuegoResponsable(Protocol):
+    def tomar_turno(self, db: Session, usuario_id: uuid.UUID) -> None:
+        """Candado de la persona hasta el commit. Va ANTES de bloquear rifas o reservas."""
+
+    def exigir_puede_comprar(self, db: Session, usuario: Any, monto: int = 0) -> None:
+        """403 CUENTA_EN_PAUSA, CUENTA_AUTOEXCLUIDA o VERIFICACION_PEDIDA. Con `monto` cuenta el intento frenado."""
+
+    def exigir_limite(
+        self,
+        db: Session,
+        usuario: Any,
+        precio: int,
+        cantidad: int,
+        moneda: str = "COP",
+        minimo: int = 1,
+        reserva_id: uuid.UUID | None = None,
+    ) -> None:
+        """409 LIMITE_DE_GASTO con cuántos boletos alcanzan. `reserva_id`: la que se paga, para no sumarla dos veces."""
+
+    def cobro_tarde(self, db: Session, usuario: Any) -> bool:
+        """La pasarela confirmó un cobro y la persona se autoexcluyó entre tanto: no se entrega, se devuelve."""
+
+    def bloqueo(self, db: Session, usuario: Any) -> dict[str, Any] | None:
+        """{motivo: pausa|autoexclusion, hasta, titulo, texto}: no se le muestran rifas en venta. None: nada."""
+
+    def silencia(self, db: Session, usuario: Any, tipo: str, de_grupo: bool = False) -> bool:
+        """True si ese tipo de aviso no se le manda ahora (promociones y grupos)."""
+
+    def documento_en_otra_cuenta(self, db: Session, usuario: Any, tipo: str, numero: str) -> None:
+        """Quiso registrar una cédula que ya tiene cuenta. Se anota aparte; aquí no cambia nada."""
+
+    def al_guardar_documento(self, db: Session, usuario: Any) -> None:
+        """La persona guardó su cédula. Sin commit."""
+
+    def celular_compartido(self, db: Session, antes: uuid.UUID, ahora: uuid.UUID) -> None:
+        """Un mismo celular pasó de una cuenta a otra. Sin commit."""
+
+
+class JuegoResponsableSustituto:
+    def tomar_turno(self, db: Session, usuario_id: uuid.UUID) -> None:
+        return None
+
+    def exigir_puede_comprar(self, db: Session, usuario: Any, monto: int = 0) -> None:
+        return None
+
+    def exigir_limite(self, db: Session, usuario: Any, precio: int, cantidad: int, *_: Any, **__: Any) -> None:
+        return None
+
+    def cobro_tarde(self, db: Session, usuario: Any) -> bool:
+        return False
+
+    def bloqueo(self, db: Session, usuario: Any) -> dict[str, Any] | None:
+        return None
+
+    def silencia(self, db: Session, usuario: Any, tipo: str, de_grupo: bool = False) -> bool:
+        return False
+
+    def documento_en_otra_cuenta(self, db: Session, usuario: Any, tipo: str, numero: str) -> None:
+        return None
+
+    def al_guardar_documento(self, db: Session, usuario: Any) -> None:
+        return None
+
+    def celular_compartido(self, db: Session, antes: uuid.UUID, ahora: uuid.UUID) -> None:
+        return None
+
+
 # ---- frenos · cada módulo registra por qué un rifador no puede crear, enviar ni publicar otra rifa ------------
 
 Freno = Callable[[Session, uuid.UUID], dict[str, str] | None]  # {codigo, mensaje} o None
@@ -621,6 +691,7 @@ _SUSTITUTOS: dict[str, Any] = {
     "revision_automatica": RevisionAutomaticaSustituto(),
     "finanzas": FinanzasSustituto(),
     "autoridad": AutoridadSustituto(),
+    "juego_responsable": JuegoResponsableSustituto(),
 }
 _registrados: dict[str, Any] = {}
 _objetivos: dict[str, ObjetivoReporte] = {}

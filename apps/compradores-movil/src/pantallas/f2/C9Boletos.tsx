@@ -31,6 +31,8 @@ import {
   useTema,
 } from "@/locales";
 import { color, espacio, esquina } from "@/tema";
+import { useControl, useExcluida } from "@/estado/control";
+import { AvisoSinLimite, BannerExcluido } from "../control/enCompra";
 import { RegaloAviso } from "../cuenta/regalo-entradas";
 import { dibujoCategoria } from "../comun/rifa";
 import { FichaNumero } from "./comun/componentes";
@@ -125,6 +127,8 @@ export default function C9Boletos() {
     }
   }, [cargar]);
 
+  const { control } = useControl();
+  const preguntarLimite = control?.estado === "libre" && control.preguntarLimite !== undefined;
   const secciones = useMemo(() => (datos ? agrupar(datos.lista, datos.reclamos) : null), [datos]);
   const vacio = estado === "listo" && datos?.lista.length === 0;
 
@@ -141,6 +145,7 @@ export default function C9Boletos() {
         >
           Boletos
         </TituloGrande>
+        <BannerExcluido />
 
         {estado === "error" ? (
           <Estado
@@ -178,7 +183,7 @@ export default function C9Boletos() {
         )}
         <LineaResponsable />
       </Desplazable>
-      <RegaloAviso />
+      {preguntarLimite ? <AvisoSinLimite /> : <RegaloAviso />}
     </Pantalla>
   );
 }
@@ -300,18 +305,21 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
 }
 
 function EstadoVacio() {
+  const excluida = useExcluida();
   return (
     <View style={{ gap: espacio[5], paddingTop: espacio[5] }}>
       <CajaIcono icono="boleto" grande tono="verde" />
-      <TituloGrande detalle="Cuando compres uno, aparece aquí con su número, la fecha del sorteo y el resultado.">Aún no tienes boletos</TituloGrande>
-      <View style={{ gap: 10 }}>
-        <Boton bloque onPress={() => router.push("/descubrir")}>
-          Descubrir rifas
-        </Boton>
-        <Boton bloque variante="secundario" onPress={() => router.push("/rifas")}>
-          Ver el catálogo
-        </Boton>
-      </View>
+      <TituloGrande detalle={excluida ? "Los que tengas en juego aparecen aquí, con su resultado." : "Cuando compres uno, aparece aquí con su número, la fecha del sorteo y el resultado."}>Aún no tienes boletos</TituloGrande>
+      {excluida ? null : (
+        <View style={{ gap: 10 }}>
+          <Boton bloque onPress={() => router.push("/descubrir")}>
+            Descubrir rifas
+          </Boton>
+          <Boton bloque variante="secundario" onPress={() => router.push("/rifas")}>
+            Ver el catálogo
+          </Boton>
+        </View>
+      )}
     </View>
   );
 }

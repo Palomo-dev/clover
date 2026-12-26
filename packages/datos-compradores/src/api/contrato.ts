@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 481 esquemas · 632 operaciones (603 «listo») · 0 rutas pendientes
+ * 511 esquemas · 663 operaciones (634 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -131,6 +131,15 @@ export interface ActaEntrada {
   cedula_vista_en_persona?: boolean;
 }
 
+export interface ActividadSalida {
+  mes: string;
+  moneda: string;
+  gastado: number;
+  meses: MesGastado[];
+  compras: CompraSalida[];
+  siempre: SiempreSalida;
+}
+
 export interface ActorEvento {
   id: string;
   codigo: string | null;
@@ -254,6 +263,30 @@ export interface Asignacion {
   responsable?: string | null;
 }
 
+export interface AutoexclusionNueva {
+  plazo: '6_meses' | '1_ano' | 'sin_fecha';
+  /** El que llegó al correo. */
+  codigo: string;
+  origen?: 'app' | 'web' | 'asistente';
+}
+
+export interface AutoexclusionSalida {
+  codigo: string;
+  plazo: '6_meses' | '1_ano' | 'sin_fecha';
+  plazo_texto: string;
+  desde: string;
+  /** Vacío: sin fecha. */
+  hasta: string | null;
+  hasta_texto: string | null;
+  dias_restantes: number | null;
+  /** Se cumplió el plazo. Sigue activa hasta que la persona pida volver. */
+  cumplida: boolean;
+  puede_pedir_volver: boolean;
+  volver_desde: string;
+  regreso: RegresoSalida | null;
+  constancia: string;
+}
+
 export interface Autor {
   tipo: 'inteligencia_artificial' | 'persona' | 'equipo';
   nombre: string;
@@ -341,6 +374,12 @@ export interface BoletoGanadorPanel {
   valor?: number | null;
 }
 
+export interface BotonesSalida {
+  dia: number[];
+  semana: number[];
+  mes: number[];
+}
+
 /** C4 · buscador: «0427 · Disponible» o «0427 ya se vendió. Cercanos disponibles:». */
 export interface BusquedaNumero {
   numero: number;
@@ -384,6 +423,15 @@ export interface CambioLimite {
 
 export interface CambioRol {
   rol: 'administrador' | 'miembro';
+}
+
+export interface CambioSalida {
+  quitar: boolean;
+  valor: number | null;
+  pedido_en: string;
+  confirmar_desde: string;
+  confirmar_hasta: string;
+  se_puede_confirmar: boolean;
 }
 
 /** PATCH: solo cambia lo que llega. `alias` o `ciudad` en null los borran. */
@@ -497,6 +545,8 @@ export interface CatalogoSalida {
   texto: string;
   /** El lugar con que se armó la lista. */
   tu_lugar: LugarPersonaSalida;
+  /** La persona está en pausa o con autoexclusión: la lista sale vacía a propósito. */
+  oculto?: OcultoSalida | null;
   /** Rifas con estos filtros que no se venden ahí (se ven con todas=true) */
   fuera_de_tu_lugar: number;
 }
@@ -569,6 +619,16 @@ export interface CodigoCuentaEnviado {
   cuenta: string;
 }
 
+export interface CodigoDeControl {
+  canal: string;
+  /** Tapado: la***@ejemplo.com. */
+  destino: string;
+  otros_canales: string[];
+  cifras: number;
+  vence_en: unknown;
+  reenviar_en_segundos: number;
+}
+
 export interface CodigoEnviado {
   canal: string;
   destino: string;
@@ -629,6 +689,16 @@ export interface CompraMinimaSalida {
   mensaje: string | null;
   tope_pesos: number;
   tope_boletos: number;
+}
+
+export interface CompraSalida {
+  rifa_codigo: string;
+  rifa: string;
+  comprada_en: string;
+  numeros: string[];
+  boleto_id: string;
+  valor: number;
+  devuelto: number;
 }
 
 /** Nunca lleva nombre, teléfono, documento ni correo: el rifador solo conoce el alias. */
@@ -843,6 +913,29 @@ export interface Contrapropuesta {
   comentario?: string | null;
   /** Solo la ve el rifador, para esta entrega. */
   direccion?: string | null;
+}
+
+export interface ControlSalida {
+  estado: 'libre' | 'pausa' | 'autoexclusion';
+  /** La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella. */
+  moneda: string;
+  gastado: GastadoSalida;
+  /** Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta. */
+  ultimo_mes: number;
+  en_reserva: number;
+  mes: MesSalida;
+  /** Vacío: no tiene. Toda cuenta empieza sin límites. */
+  limites: LimiteSalida[];
+  /** Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta. */
+  falta_en_esta_moneda: boolean;
+  pausa: PausaSalida | null;
+  autoexclusion: AutoexclusionSalida | null;
+  opciones: OpcionesSalida;
+  /** Gasta más de cierta cifra y no tiene límite. */
+  preguntar_limite: PreguntaSalida | null;
+  linea_ayuda: string;
+  /** Boletos que siguen en juego. */
+  por_sortear: number;
 }
 
 export interface ConversacionSalida {
@@ -1475,6 +1568,11 @@ export interface DecisionFoto {
   motivo_detalle?: string | null;
 }
 
+export interface DecisionIntento {
+  nota: string;
+  decision: 'otra_persona' | 'misma_persona';
+}
+
 export interface DecisionRespuesta {
   mensaje: string;
   verificacion: VerificacionPanel;
@@ -1944,6 +2042,8 @@ export interface FichaSalida {
   /** Si se vende donde está la persona. null: no sabemos dónde está. */
   puede_comprar_aqui?: boolean | null;
   tu_lugar: LugarPersonaSalida;
+  /** En pausa (o con autoexclusión y un boleto de esta rifa) se puede leer, pero no comprar. Con autoexclusión y sin boleto: 403 RIFAS_OCULTAS. */
+  oculto?: OcultoSalida | null;
 }
 
 export interface FilaDato {
@@ -2079,6 +2179,12 @@ export interface GarantiasSalida {
   subtitulo: string;
   texto: string;
   filas: GarantiaFila[];
+}
+
+export interface GastadoSalida {
+  dia: number;
+  semana: number;
+  mes: number;
 }
 
 export interface GastoFila {
@@ -2303,6 +2409,50 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LimitePuesto {
+  estado: 'libre' | 'pausa' | 'autoexclusion';
+  /** La del país de la cuenta. Los límites, el gasto y los valores rápidos van en ella. */
+  moneda: string;
+  gastado: GastadoSalida;
+  /** Lo de los últimos 30 días, para elegir un límite sabiendo cuánto gasta. */
+  ultimo_mes: number;
+  en_reserva: number;
+  mes: MesSalida;
+  /** Vacío: no tiene. Toda cuenta empieza sin límites. */
+  limites: LimiteSalida[];
+  /** Cambió de país y su límite está en otra moneda: para comprar debe poner uno en esta. */
+  falta_en_esta_moneda: boolean;
+  pausa: PausaSalida | null;
+  autoexclusion: AutoexclusionSalida | null;
+  opciones: OpcionesSalida;
+  /** Gasta más de cierta cifra y no tiene límite. */
+  preguntar_limite: PreguntaSalida | null;
+  linea_ayuda: string;
+  /** Boletos que siguen en juego. */
+  por_sortear: number;
+  resultado: 'puesto' | 'bajado' | 'en_espera';
+  /** Los más cortos que quedaban por encima y bajaron con él. */
+  tambien_bajaron: ('dia' | 'semana' | 'mes')[];
+}
+
+export interface LimiteSalida {
+  periodo: 'dia' | 'semana' | 'mes';
+  moneda: string;
+  valor: number;
+  /** Pagado más lo que está en reserva. */
+  lleva: number;
+  en_reserva: number;
+  queda: number;
+  porcentaje: number;
+  renueva_en: string;
+  renueva_texto: string;
+  desde: string;
+  /** Hasta entonces se puede bajar, pero no subir ni quitar. */
+  obligatorio_hasta: string | null;
+  /** Subirlo o quitarlo, en espera. */
+  cambio: CambioSalida | null;
+}
+
 export interface LiquidacionSalida {
   rifa_codigo: string;
   rifa_nombre: string | null;
@@ -2465,6 +2615,16 @@ export interface MensajeSalida {
   valoracion: string | null;
 }
 
+export interface MesGastado {
+  mes: string;
+  gastado: number;
+}
+
+export interface MesSalida {
+  boletos: number;
+  rifas: number;
+}
+
 /** Paginación uniforme (un item por rifa, ya ordenados por sección) más el resumen de C9. */
 export interface MisBoletos {
   items: GrupoBoletos[];
@@ -2498,6 +2658,12 @@ export interface MotivoAprobacion {
 export interface MotivoLibre {
   /** Por qué, con al menos 10 caracteres. */
   motivo: string;
+}
+
+export interface MotivoParaVer {
+  motivo_codigo: string;
+  /** Qué va a hacer con los datos: mínimo 20 caracteres. */
+  motivo_detalle: string;
 }
 
 export interface MotivoRechazoRespuesta {
@@ -2545,6 +2711,10 @@ export interface NoLlego {
 
 export interface Nota {
   nota?: string | null;
+}
+
+export interface NotaDeControl {
+  nota: string;
 }
 
 export interface NuevaCapturaPedida {
@@ -2690,6 +2860,40 @@ export interface NumerosSalida {
   /** Boletos por compra como mínimo. 1: sin mínimo. */
   compra_minima?: number;
   compra_minima_detalle: CompraMinimaSalida;
+}
+
+export interface OcultoSalida {
+  motivo: 'pausa' | 'autoexclusion';
+  /** Vacío: sin fecha. */
+  hasta: string | null;
+  titulo: string;
+  texto: string;
+}
+
+export interface OpcionPausa {
+  horas: number;
+  nombre: string;
+  hasta: string;
+  texto: string;
+}
+
+export interface OpcionPlazo {
+  plazo: '6_meses' | '1_ano' | 'sin_fecha';
+  nombre: string;
+  hasta: string | null;
+  minimo_hasta: string;
+  texto: string;
+}
+
+export interface OpcionesSalida {
+  botones: BotonesSalida;
+  botones_volver: number[];
+  pausas: OpcionPausa[];
+  autoexclusion: OpcionPlazo[];
+  espera_subir_dias: number;
+  confirmar_dias: number;
+  espera_volver_dias: number;
+  limite_volver_meses: number;
 }
 
 /** El orden de los premios. El primero es la portada. */
@@ -3028,11 +3232,32 @@ export interface Pausa {
   motivo: string;
 }
 
+export interface PausaNueva {
+  /** Una de `opciones.pausas`. Si ya está en pausa, se suman. */
+  horas: number;
+  origen?: 'app' | 'web' | 'asistente';
+}
+
+export interface PausaSalida {
+  desde: string;
+  hasta: string;
+  texto: string;
+}
+
 export interface Pedido {
   motivo: 'no_entregado' | 'otra_cosa' | 'danado';
   detalle?: string | null;
   /** Solo la ve el equipo que entrega. */
   direccion: string;
+}
+
+export interface PedidoAplicar {
+  plazo: '6_meses' | '1_ano' | 'sin_fecha';
+  /** El que la persona le dicta a quien la atiende. */
+  codigo: string;
+  explicacion: string;
+  /** «Comprobé que lo pidió la propia persona» */
+  es_la_persona: boolean;
 }
 
 export interface PedidoAprobacion {
@@ -3075,6 +3300,16 @@ export interface PedidoDevolucion {
 export interface PedidoNuevaCaptura {
   fuente: 1 | 2;
   nota: string;
+}
+
+export interface PedidoNuevo {
+  /** Código del usuario (US-100214), correo, celular o cédula. */
+  usuario: string;
+  canal: 'correo' | 'telefono' | 'chat' | 'otro';
+  /** Lo que dijo la persona, con sus palabras. */
+  mensaje: string;
+  /** Escribió o llamó desde el correo o el celular de la cuenta. */
+  desde_la_cuenta: boolean;
 }
 
 export interface PedidoSugerencias {
@@ -3224,6 +3459,10 @@ export interface Plazo {
   que_dijo: string;
 }
 
+export interface PlazoElegido {
+  plazo: '6_meses' | '1_ano' | 'sin_fecha';
+}
+
 export interface PolizaDeAseguradora {
   aseguradora: string;
   numero: string;
@@ -3320,6 +3559,10 @@ export interface PreferenciasEntrada {
   revisiones?: boolean | null;
   sorteo_entrega?: boolean | null;
   resumen_ventas?: boolean | null;
+}
+
+export interface PreguntaSalida {
+  gastado: number;
 }
 
 /** Un premio en una lista: ficha, tarjeta, boleto, pago y resultado. */
@@ -3650,6 +3893,23 @@ export interface ReglaPremio {
   aceptada: boolean;
   /** Se puede pedir que se acepte aunque no cumpla. */
   aceptable: boolean;
+}
+
+export interface Regreso {
+  periodo?: 'dia' | 'semana' | 'mes';
+  /** Con qué límite vuelve: es obligatorio los primeros meses. */
+  limite: number;
+  codigo: string;
+}
+
+export interface RegresoSalida {
+  pedido_en: string;
+  confirmar_desde: string;
+  confirmar_hasta: string;
+  se_puede_confirmar: boolean;
+  periodo: 'dia' | 'semana' | 'mes';
+  limite: number;
+  moneda: string;
 }
 
 export interface Reloj {
@@ -4306,6 +4566,13 @@ export interface SesionPanel {
   usuario: UsuarioPublico;
 }
 
+export interface SiempreSalida {
+  gastado: number;
+  devuelto: number;
+  premios: number;
+  boletos: number;
+}
+
 /** R8 · Simulador público. */
 export interface SimulacionEntrada {
   cantidad: number;
@@ -4856,6 +5123,11 @@ export interface ValidacionRegistro {
   campos: CampoPorCorregir[];
   /** Frase fija para mostrar siempre: no dice si ya hay una cuenta. */
   aviso: string;
+}
+
+export interface ValorLimite {
+  /** Pesos enteros. */
+  valor: number;
 }
 
 export interface Valoracion {
@@ -11829,6 +12101,47 @@ export interface Operaciones {
     cuerpo: never;
     salida: null;
   };
+  /** Constancia de tu autoexclusión · C2 · listo */
+  'GET /cuenta/control/constancia.pdf': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** La constancia, para mandársela a la persona que la pidió · C2 · listo */
+  'GET /admin/juego/autoexclusiones/{codigo}/constancia.pdf': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Informe de juego responsable: totales por mes, sin datos de nadie · C2 · listo */
+  'GET /admin/juego/informe.{formato}': {
+    ruta: {
+      formato: 'pdf' | 'xlsx' | 'csv';
+    };
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde: string;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta: string;
+      /** Uno por informe: cada país en su moneda. */
+      pais?: string;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
   /** Verificar un boleto por código o QR, con su sello público (TC2a, TC2b) · TC2 · listo */
   'GET /verificador/{codigo}/sello': {
     ruta: {
@@ -13425,6 +13738,342 @@ export interface Operaciones {
     cuerpo: CuerpoMuestra;
     salida: Record<string, unknown>;
   };
+  /** Tu control: gasto, límites, pausa y autoexclusión · Tu control · listo */
+  'GET /cuenta/control': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** En qué has gastado, mes por mes · Tu control · listo */
+  'GET /cuenta/control/actividad': {
+    ruta: never;
+    consulta: {
+      mes?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ActividadSalida;
+  };
+  /** Poner o cambiar un límite: bajar rige ya, subir espera · Tu control · listo */
+  'PUT /cuenta/control/limites/{periodo}': {
+    ruta: {
+      periodo: 'dia' | 'semana' | 'mes';
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ValorLimite;
+    salida: LimitePuesto;
+  };
+  /** Pedir quitar un límite: espera · Tu control · listo */
+  'DELETE /cuenta/control/limites/{periodo}': {
+    ruta: {
+      periodo: 'dia' | 'semana' | 'mes';
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** Sí, todavía quiero ese cambio · Tu control · listo */
+  'POST /cuenta/control/limites/{periodo}/cambio/confirmacion': {
+    ruta: {
+      periodo: 'dia' | 'semana' | 'mes';
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** Dejar el límite como está · Tu control · listo */
+  'DELETE /cuenta/control/limites/{periodo}/cambio': {
+    ruta: {
+      periodo: 'dia' | 'semana' | 'mes';
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** «Ahora no»: no preguntar más este mes · Tu control · listo */
+  'POST /cuenta/control/pregunta/vista': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** Tomar o alargar una pausa. No se acorta · Tu control · listo */
+  'POST /cuenta/control/pausa': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PausaNueva;
+    salida: ControlSalida;
+  };
+  /** Mandar el código para activar la autoexclusión · Tu control · listo */
+  'POST /cuenta/control/autoexclusion/codigo': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PlazoElegido;
+    salida: CodigoDeControl;
+  };
+  /** Activar o alargar la autoexclusión · Tu control · listo */
+  'POST /cuenta/control/autoexclusion': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: AutoexclusionNueva;
+    salida: ControlSalida;
+  };
+  /** Mandar el código para pedir volver · Tu control · listo */
+  'POST /cuenta/control/regreso/codigo': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: CodigoDeControl;
+  };
+  /** Pedir volver: empieza la espera · Tu control · listo */
+  'POST /cuenta/control/regreso': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: Regreso;
+    salida: ControlSalida;
+  };
+  /** Seguir sin comprar · Tu control · listo */
+  'DELETE /cuenta/control/regreso': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** Sí, quiero volver, con límite · Tu control · listo */
+  'POST /cuenta/control/regreso/confirmacion': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ControlSalida;
+  };
+  /** Totales del mes y lo que espera a una persona · Juego responsable (panel) · listo */
+  'GET /admin/juego/resumen': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Autoexclusiones activas, sin nombres ni cédulas · Juego responsable (panel) · listo */
+  'GET /admin/juego/autoexclusiones': {
+    ruta: never;
+    consulta: {
+      /** Código de usuario o de constancia, o cédula completa. */
+      q?: string | null;
+      segmento?: 'activas' | 'regresos' | 'terminadas';
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Una autoexclusión: qué hizo el sistema y su historia · Juego responsable (panel) · listo */
+  'GET /admin/juego/autoexclusiones/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Ver los datos de la persona, con motivo · Juego responsable (panel) · listo */
+  'POST /admin/juego/autoexclusiones/{codigo}/datos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoParaVer;
+    salida: Record<string, unknown>;
+  };
+  /** Pedidos de autoexclusión por correo o teléfono · Juego responsable (panel) · listo */
+  'GET /admin/juego/pedidos': {
+    ruta: never;
+    consulta: {
+      abiertos?: boolean;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Anotar un pedido: la cuenta queda en pausa mientras tanto · Juego responsable (panel) · listo */
+  'POST /admin/juego/pedidos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PedidoNuevo;
+    salida: Record<string, unknown>;
+  };
+  /** Mandarle el código a la persona para comprobar que es ella · Juego responsable (panel) · listo */
+  'POST /admin/juego/pedidos/{pedido_id}/codigo': {
+    ruta: {
+      /** UUID. */
+      pedido_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PlazoElegido;
+    salida: Record<string, unknown>;
+  };
+  /** Aplicar la autoexclusión que pidió la persona · Juego responsable (panel) · listo */
+  'POST /admin/juego/pedidos/{pedido_id}/aplicacion': {
+    ruta: {
+      /** UUID. */
+      pedido_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PedidoAplicar;
+    salida: Record<string, unknown>;
+  };
+  /** Cerrar un pedido que no era de la persona · Juego responsable (panel) · listo */
+  'POST /admin/juego/pedidos/{pedido_id}/descarte': {
+    ruta: {
+      /** UUID. */
+      pedido_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: NotaDeControl;
+    salida: Record<string, unknown>;
+  };
+  /** Cobros que llegaron después de una autoexclusión · Juego responsable (panel) · listo */
+  'GET /admin/juego/devoluciones': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Otras cuentas que coinciden con una autoexclusión · Juego responsable (panel) · listo */
+  'GET /admin/juego/intentos': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Las dos cuentas, una al lado de la otra · Juego responsable (panel) · listo */
+  'GET /admin/juego/intentos/{intento_id}': {
+    ruta: {
+      /** UUID. */
+      intento_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedirle a la cuenta nueva que confirme quién es · Juego responsable (panel) · listo */
+  'POST /admin/juego/intentos/{intento_id}/verificacion': {
+    ruta: {
+      /** UUID. */
+      intento_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Decidir si es otra persona o la misma · Juego responsable (panel) · listo */
+  'POST /admin/juego/intentos/{intento_id}/decision': {
+    ruta: {
+      /** UUID. */
+      intento_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: DecisionIntento;
+    salida: Record<string, unknown>;
+  };
 }
 
 export type ClaveOperacion = keyof Operaciones;
@@ -13948,6 +14597,9 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /respaldos/{codigo}/documento.pdf': { metodo: 'GET', ruta: '/respaldos/{codigo}/documento.pdf', operacion: 'respaldo_respaldos__codigo__documento_pdf_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/respaldos/reporte.{formato}': { metodo: 'GET', ruta: '/admin/respaldos/reporte.{formato}', operacion: 'reporte_respaldos_admin_respaldos_reporte__formato__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /regalos/{codigo}/documento.pdf': { metodo: 'GET', ruta: '/regalos/{codigo}/documento.pdf', operacion: 'prueba_regalo_regalos__codigo__documento_pdf_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/control/constancia.pdf': { metodo: 'GET', ruta: '/cuenta/control/constancia.pdf', operacion: 'constancia_cuenta_control_constancia_pdf_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/autoexclusiones/{codigo}/constancia.pdf': { metodo: 'GET', ruta: '/admin/juego/autoexclusiones/{codigo}/constancia.pdf', operacion: 'constancia_panel_admin_juego_autoexclusiones__codigo__constancia_pdf_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/informe.{formato}': { metodo: 'GET', ruta: '/admin/juego/informe.{formato}', operacion: 'informe_juego_admin_juego_informe__formato__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /verificador/{codigo}/sello': { metodo: 'GET', ruta: '/verificador/{codigo}/sello', operacion: 'verificar_codigo_verificador__codigo__sello_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /verificador/pdf': { metodo: 'POST', ruta: '/verificador/pdf', operacion: 'verificar_pdf_verificador_pdf_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /verificador/reportes': { metodo: 'POST', ruta: '/verificador/reportes', operacion: 'reportar_verificador_reportes_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
@@ -14074,6 +14726,34 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /admin/revision-automatica/casos/{codigo}': { metodo: 'GET', ruta: '/admin/revision-automatica/casos/{codigo}', operacion: 'caso_admin_revision_automatica_casos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/revision-automatica/muestra': { metodo: 'GET', ruta: '/admin/revision-automatica/muestra', operacion: 'muestra_admin_revision_automatica_muestra_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/revision-automatica/muestra/{codigo}/respuesta': { metodo: 'POST', ruta: '/admin/revision-automatica/muestra/{codigo}/respuesta', operacion: 'responder_admin_revision_automatica_muestra__codigo__respuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /cuenta/control': { metodo: 'GET', ruta: '/cuenta/control', operacion: 'ver_control_cuenta_control_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/control/actividad': { metodo: 'GET', ruta: '/cuenta/control/actividad', operacion: 'actividad_cuenta_control_actividad_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /cuenta/control/limites/{periodo}': { metodo: 'PUT', ruta: '/cuenta/control/limites/{periodo}', operacion: 'poner_limite_cuenta_control_limites__periodo__put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /cuenta/control/limites/{periodo}': { metodo: 'DELETE', ruta: '/cuenta/control/limites/{periodo}', operacion: 'quitar_limite_cuenta_control_limites__periodo__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/control/limites/{periodo}/cambio/confirmacion': { metodo: 'POST', ruta: '/cuenta/control/limites/{periodo}/cambio/confirmacion', operacion: 'confirmar_cambio_cuenta_control_limites__periodo__cambio_confirmacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /cuenta/control/limites/{periodo}/cambio': { metodo: 'DELETE', ruta: '/cuenta/control/limites/{periodo}/cambio', operacion: 'cancelar_cambio_cuenta_control_limites__periodo__cambio_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/control/pregunta/vista': { metodo: 'POST', ruta: '/cuenta/control/pregunta/vista', operacion: 'pregunta_vista_cuenta_control_pregunta_vista_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/control/pausa': { metodo: 'POST', ruta: '/cuenta/control/pausa', operacion: 'pausar_cuenta_control_pausa_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /cuenta/control/autoexclusion/codigo': { metodo: 'POST', ruta: '/cuenta/control/autoexclusion/codigo', operacion: 'codigo_autoexclusion_cuenta_control_autoexclusion_codigo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /cuenta/control/autoexclusion': { metodo: 'POST', ruta: '/cuenta/control/autoexclusion', operacion: 'autoexcluirse_cuenta_control_autoexclusion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /cuenta/control/regreso/codigo': { metodo: 'POST', ruta: '/cuenta/control/regreso/codigo', operacion: 'codigo_regreso_cuenta_control_regreso_codigo_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/control/regreso': { metodo: 'POST', ruta: '/cuenta/control/regreso', operacion: 'pedir_regreso_cuenta_control_regreso_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /cuenta/control/regreso': { metodo: 'DELETE', ruta: '/cuenta/control/regreso', operacion: 'seguir_sin_comprar_cuenta_control_regreso_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/control/regreso/confirmacion': { metodo: 'POST', ruta: '/cuenta/control/regreso/confirmacion', operacion: 'confirmar_regreso_cuenta_control_regreso_confirmacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/resumen': { metodo: 'GET', ruta: '/admin/juego/resumen', operacion: 'resumen_admin_juego_resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/autoexclusiones': { metodo: 'GET', ruta: '/admin/juego/autoexclusiones', operacion: 'autoexclusiones_admin_juego_autoexclusiones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/autoexclusiones/{codigo}': { metodo: 'GET', ruta: '/admin/juego/autoexclusiones/{codigo}', operacion: 'autoexclusion_admin_juego_autoexclusiones__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/juego/autoexclusiones/{codigo}/datos': { metodo: 'POST', ruta: '/admin/juego/autoexclusiones/{codigo}/datos', operacion: 'ver_datos_admin_juego_autoexclusiones__codigo__datos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/juego/pedidos': { metodo: 'GET', ruta: '/admin/juego/pedidos', operacion: 'pedidos_admin_juego_pedidos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/juego/pedidos': { metodo: 'POST', ruta: '/admin/juego/pedidos', operacion: 'anotar_pedido_admin_juego_pedidos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/juego/pedidos/{pedido_id}/codigo': { metodo: 'POST', ruta: '/admin/juego/pedidos/{pedido_id}/codigo', operacion: 'codigo_pedido_admin_juego_pedidos__pedido_id__codigo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/juego/pedidos/{pedido_id}/aplicacion': { metodo: 'POST', ruta: '/admin/juego/pedidos/{pedido_id}/aplicacion', operacion: 'aplicar_pedido_admin_juego_pedidos__pedido_id__aplicacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/juego/pedidos/{pedido_id}/descarte': { metodo: 'POST', ruta: '/admin/juego/pedidos/{pedido_id}/descarte', operacion: 'descartar_pedido_admin_juego_pedidos__pedido_id__descarte_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/juego/devoluciones': { metodo: 'GET', ruta: '/admin/juego/devoluciones', operacion: 'devoluciones_admin_juego_devoluciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/intentos': { metodo: 'GET', ruta: '/admin/juego/intentos', operacion: 'intentos_admin_juego_intentos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/juego/intentos/{intento_id}': { metodo: 'GET', ruta: '/admin/juego/intentos/{intento_id}', operacion: 'intento_admin_juego_intentos__intento_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/juego/intentos/{intento_id}/verificacion': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/verificacion', operacion: 'pedir_verificacion_admin_juego_intentos__intento_id__verificacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/juego/intentos/{intento_id}/decision': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/decision', operacion: 'decidir_intento_admin_juego_intentos__intento_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
 };
 
 /** Rutas que ESTADO.md anuncia como pendientes y que todavía no están en el contrato. */

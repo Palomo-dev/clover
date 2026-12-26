@@ -311,6 +311,7 @@ def registrar_dispositivo(db: Session, usuario: Usuario, token: str, plataforma:
         d = DispositivoPush(usuario_id=usuario.id, token=token, plataforma=plataforma, creado_en=ahora)
         db.add(d)
     else:
+        proveedores.obtener("juego_responsable").celular_compartido(db, d.usuario_id, usuario.id)
         d.usuario_id = usuario.id
         d.plataforma = plataforma
     d.ultimo_uso = ahora

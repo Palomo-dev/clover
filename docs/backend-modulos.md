@@ -18,6 +18,7 @@ archivo que no es suyo**: lo pide en su `INTEGRAR.md`.
 | 9 | `avisos` | Centro de avisos, correo, notificación al celular y SMS simulado; rebotes de SES (`CLOVER_SES_TEMA_AVISOS`) | `avisos`, `avisos_` | 8019 | — | — |
 | 11 | `revision_automatica` | Semáforo de identidad, papeles, videos, fotos y rifas; muestra diaria e interruptor (panel) | `rev_` | 8021 | — | `clover_test_revision_automatica` |
 | 10 | `regalos` | Regalos del rifador a quienes le compraron: elección al azar, entrega y prueba | `reg_` | 8020 | — | — |
+| 23 | `juego_responsable` | Límites de gasto, pausa, autoexclusión y su sección del panel | `jue_` | 8023 | — | — |
 | 12 | `respaldo` | Respaldo de entrega Clover: compromiso, casos, compra entre dos personas y fondo | `res_` | 8022 | — | — |
 
 Las diez bases ya existen. La API del **8000** y las bases `clover`, `clover_test` y `clover_recorrido` son de
@@ -174,6 +175,7 @@ commit. `datos` es JSON simple (ids y códigos en texto), sin datos sensibles.
 | `dinero.desembolso_transferido` | dinero_entrega | `rifa_codigo, desembolso, valor` |
 | `dinero.rifa_liquidada` | núcleo (`sorteos`, al liquidar) | `rifa_codigo, ventas, comision, neto` |
 | `dinero.pago_programado` · `dinero.pago_a_una_persona` · `dinero.pagos_solos_apagados` | dinero_entrega | el pago quedó con fecha · volvió a una persona (`motivo`: `cambio_antes_de_salir`, `no_salio`, `frenado`, `apagado`) · alguien apagó el interruptor |
+| `juego.*` | juego_responsable | límites, pausas, autoexclusión, regreso, cobros que llegan tarde y cuentas repetidas; `avisos/control.py` los vuelve mensajes |
 | `respaldo.*` | respaldo | del compromiso: `pendiente, firmado, activo, por_vencer, cerrado, anulado`; del caso: `pedido, en_uso, rifador_llamado, cotizado, equivalente_propuesto, respuesta_ganador, compra_primera_aprobacion, compra_aprobada, compra_rechazada, entrega_agendada, recibido, entregado, entregado_por_clover, caso_cancelado, cobro_registrado`; tope, póliza y fondo: `tope_pedido, tope_aprobado, tope_negado, poliza_recibida, poliza_aceptada, poliza_rechazada, fondo_aportado` |
 | `regalo.*` | regalos | de la ronda: `programado, fecha_cambiada, solicitado, cerrado, ganador_elegido, entregando, cumplido, cancelado`; de cada persona: `recordar_datos, datos_cambiados, entrega_por_entregar, entrega_enviado, entrega_cumplido, entrega_atrasado, entrega_en_revision, entrega_vencido, recordar_entrega, a_una_persona, plazo_de_entrega_cerca, recordar_confirmar, informacion_agregada, respuesta_del_rifador, mensaje_de_clover, mensaje_al_rifador, ultimo_plazo, freno_puesto, freno_levantado, sancion_aplicada` |
 | `dinero.devolucion_pagada` | dinero_entrega | `devolucion, valor` |
@@ -264,6 +266,7 @@ El dueño la registra en `al_iniciar` con `proveedores.registrar(nombre, impl)`.
 | `bloqueos_cuenta` | soporte_control | `cuenta_bloqueada(db, usuario_id) -> bool` (bloqueo vigente de A9). El núcleo lo consulta al pedir código, al abrir sesión, en cada sesión abierta y al pagar una reserva: `403 CUENTA_BLOQUEADA_POR_REVISION` | nadie bloqueado |
 | `fiscalizacion` | soporte_control | `documento_de_rifa(db, lector, referencia) -> {consulta, rifa_codigo} \| None`: si ese archivo es la factura o la póliza del premio de una rifa que la autoridad puede ver. Lo usa `archivos` | `None` (la autoridad no abre archivos) |
 | `revision_automatica` | revision_automatica | `identidad(db, verificacion, perfil, respuesta) -> bool` (¿pasa sola?), `de(db, area, objeto_id) -> dict \| None` (color y razones para la cola), `exigir_para_aprobar(db, area, objeto_id, actor, explicacion)` (`REVISION_FRENADA`, `MISMA_PERSONA`). Nunca rechaza | `False`; `None`; nada: todo lo ve una persona |
+| `juego_responsable` | juego_responsable | `exigir_puede_comprar(db, usuario, monto)`, `exigir_limite(db, usuario, precio, cantidad, moneda, minimo, reserva_id)`, `cobro_tarde(db, usuario)`, `bloqueo(db, usuario)`, `silencia(db, usuario, tipo, de_grupo)` | nadie está frenado |
 | `respaldos` | respaldo | `bloque(db, rifa)` (lo que se muestra), `exigir_para_publicar(db, rifa)`, `activar(db, rifa, actor)`, `tope_ampliado(db, rifa)`, `usado(db, rifa_id)`, `compra_en_curso(db, entrega_id)` | nada que mostrar ni exigir |
 | `asuntos_abiertos` | soporte_control | `de_rifa(db, rifa_id, rifador_id)`: reclamos y alertas abiertos de una rifa o de su rifador: con uno solo, el pago no sale solo. `reclamos_resueltos(db, rifador_id) -> {resueltos, total}` (perfil público) | sin módulo de control, el pago lo ve una persona; `None` |
 | `regalos` | regalos | `resumen(db, rifador_id)` (perfil público), `archivo_en_uso(db, referencia)`, `ve_foto(db, usuario, referencia)` (la foto de un regalo, para quien tiene boleto) | `None`; `False`; `False` |

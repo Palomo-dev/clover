@@ -140,7 +140,7 @@ Solo aditivos: las rutas de arriba. Para las apps:
   `POST /reservas/{id}/pagos`, igual que en la compra normal (sin permiso, se omite y queda la marca). Bloque nuevo
   posible en el chat: `completar_registro` (destino `registro_jugador`) cuando falta o vence el registro del jugador.
 - Rifadores (R23, R27, R28): ver tabla de rutas. Los chips de R27 ahora dicen el porcentaje del parámetro
-  («Explícame la regla del 40 %» mientras `premio_minimo_pb` sea 4000).
+  («Explícame la regla del 30 %» mientras `premio_minimo_pb` sea 3000).
 - Panel (A16, A4, A13): ver tabla de rutas.
 
 ## Cómo probarlo a mano

@@ -14,8 +14,8 @@ import { HORA_CIERRE_VENTAS } from "@/reglas/dias-habiles";
 
 export const textoMotivo = (lista: { codigo: string; texto: string }[], codigo: string) => lista.find((m) => m.codigo === codigo)?.texto ?? codigo;
 export const nivelDe = (d: { nivel?: NivelRifa }): NivelRifa => d.nivel ?? "autorizada";
-/** «40 %» para las autorizadas y «30 %» para las Verificadas por Clover, de `repo.parametros()`. */
-export const pisoDe = (par: Parametros, nivel: NivelRifa) => par[PISO_PREMIO[nivel].parametro]?.texto ?? PISO_PREMIO[nivel].texto;
+/** «30 %», el premio mínimo de todas las rifas, de `repo.parametros()`. */
+export const pisoDe = (par: Parametros) => par[PISO_PREMIO.parametro]?.texto ?? PISO_PREMIO.texto;
 
 const dia = (f: string) => fecha(`${f}T12:00:00-05:00`);
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -27,7 +27,7 @@ export function nombresRegla(par: Parametros, nivel: NivelRifa = "autorizada"): 
   const alMes = par[nivel === "verificada" ? "verificada_max_rifas_mes" : "max_rifas_mes"]?.valor;
   return {
     tamano: "Tamaño de rifa habilitado por la autoridad",
-    premio_minimo: `Premio de al menos el ${pisoDe(par, nivel)} del total emitido`,
+    premio_minimo: `Premio de al menos el ${pisoDe(par)} del total emitido`,
     maximo_rifas_mes: `Máximo ${typeof alMes === "number" ? alMes : 2} rifas al mes por rifador`,
     sorteo_30_dias: `Sorteo a ${t("dias_minimos_sorteo", "30 días desde la solicitud")}`,
     poliza: "Entrega respaldada por el valor del premio",
@@ -63,8 +63,7 @@ export const queFalta = (motivos: string[] = []) => (motivos.length > 1 ? `${mot
 
 /** La cifra que decide: cuánto vale el premio frente a lo que se emite. */
 export function CifraPremio({ d, parametros }: { d: DetalleRevision; parametros: Parametros }) {
-  const nivel = nivelDe(d);
-  const { pb, parametro } = PISO_PREMIO[nivel];
+  const { pb, parametro } = PISO_PREMIO;
   const valor = parametros[parametro]?.valor;
   const limite = (typeof valor === "number" ? valor : pb) / 100;
   const faltan = Math.ceil((d.rifa.total * limite) / 100) - d.rifa.premio;
@@ -76,10 +75,10 @@ export function CifraPremio({ d, parametros }: { d: DetalleRevision; parametros:
         valor={porcentaje(d.rifa.porcentaje, 1)}
         detalle={
           cumple ? (
-            `El mínimo es ${pisoDe(parametros, nivel)}`
+            `El mínimo es ${pisoDe(parametros)}`
           ) : (
             <>
-              El mínimo es {pisoDe(parametros, nivel)}.
+              El mínimo es {pisoDe(parametros)}.
               <br />
               Faltan {pesos(faltan)}.
             </>
@@ -349,7 +348,7 @@ export function SeccionDevolucion({ d, parametros }: { d: DetalleRevision; param
         <div>
           <p>{x.mensaje}</p>
           <p className="pn-pequeno pn-tenue pn-firma">
-            {[...x.motivos.map((m) => textoMotivo(motivosDevolverRifa(nivel, pisoDe(parametros, nivel)), m)), `${NOMBRE_PERSONA[x.quien]} · ${fechaHora(x.cuando)}`].join(" · ")}
+            {[...x.motivos.map((m) => textoMotivo(motivosDevolverRifa(nivel, pisoDe(parametros)), m)), `${NOMBRE_PERSONA[x.quien]} · ${fechaHora(x.cuando)}`].join(" · ")}
           </p>
         </div>
       </div>

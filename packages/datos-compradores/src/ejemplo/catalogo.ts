@@ -277,7 +277,7 @@ export const rifas: Rifa[] = [
   },
   {
     // 100.000 boletos (00000 a 99999): cuentan la última cifra de la serie y el premio mayor.
-    // Premio de $ 95.000.000: 47,5 % de lo emitido (100.000 × $ 2.000 = $ 200.000.000), sobre el 40 % mínimo.
+    // Premio de $ 95.000.000: 47,5 % de lo emitido (100.000 × $ 2.000 = $ 200.000.000), sobre el 30 % mínimo.
     id: 'carro-electrico-2027',
     nombre: 'Carro eléctrico compacto 2027',
     premioCorto: 'el carro',

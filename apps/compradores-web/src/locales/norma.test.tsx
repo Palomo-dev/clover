@@ -261,7 +261,7 @@ describe('A-01 a A-03 · Plazos tomados de los parámetros', () => {
     const derechos = fichaGarantia('derechos', rifa, rifador, p);
     expect(derechos.descripcion).toContain('el 15 % del total de boletos');
     expect(derechos.filas.find((f) => f.rotulo === 'Base')?.valor).toMatch(/^15 % de \$/);
-    expect(fichaGarantia('premio', rifa, rifador, parametrosNorma()).descripcion).toContain('el mínimo exigido es el 40 %');
+    expect(fichaGarantia('premio', rifa, rifador, parametrosNorma()).descripcion).toContain('el mínimo exigido es el 30 %');
     const sin = fichaGarantia('derechos', rifa, rifador, null);
     expect(sin.descripcion).not.toMatch(/\d+ %/);
     expect(sin.filas.some((f) => f.rotulo === 'Base')).toBe(false);

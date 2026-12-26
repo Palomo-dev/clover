@@ -6,7 +6,7 @@
 import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
-export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad";
+export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad" | "pausa";
 
 const LLAVE = "clover.preferencias";
 type Preferencias = Partial<Record<ClavePreferencia, string>>;

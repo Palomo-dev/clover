@@ -82,6 +82,7 @@ import { documentoQueVence,
 } from '../logica/registro';
 import { municipioPorCodigo, municipios as municipiosEjemplo } from './municipios';
 import { crearTransparenciaEjemplo, type OpcionesTransparenciaEjemplo } from './transparencia';
+import { crearControlEjemplo, type EscenaControl } from './control';
 import { crearCuentaComunidadEjemplo } from './cuenta-comunidad';
 import {
   formatoCelular,
@@ -193,6 +194,8 @@ export interface OpcionesEjemplo {
    * sorteo con número aleatorio, y el guion del sorteo en vivo. Ver `OpcionesTransparenciaEjemplo`.
    */
   transparencia?: OpcionesTransparenciaEjemplo;
+  /** «Tu control» en un estado concreto, para mirar cada pantalla. Sin esto, libre y sin límites. */
+  control?: EscenaControl;
 }
 
 const MENSAJE_SESION_REEMPLAZADA =
@@ -1100,6 +1103,30 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     grupos: () => catalogoEjemplo.grupos.map((g) => ({ codigo: g.codigo, nombre: g.nombre })),
   });
 
+  const soltar = (r: ReservaInterna) => {
+    r.estado = 'liberada';
+    const rifa = buscarRifa(r.rifaId);
+    rifa.reservados = Math.max(0, rifa.reservados - r.numeros.length);
+    avisar(rifa.id);
+  };
+  const misReservas = () => {
+    vencerReservas();
+    return [...e.reservas.values()].filter((r) => r.estado === 'activa' && r.conDueno);
+  };
+  /** Límites, pausa y autoexclusión. */
+  const { exigirPuedeComprar, exigirLimite, bloqueado, exigirVerRifa, ...control } = crearControlEjemplo({
+    ahora,
+    pausa,
+    exigirSesion,
+    haySesion: () => e.sesion,
+    boletos: () => e.boletos,
+    rifa: (id) => e.rifas.find((r) => r.id === id),
+    enReserva: (menos) => misReservas().filter((r) => r.id !== menos).reduce((s, r) => s + r.total, 0),
+    soltarReservas: () => misReservas().forEach(soltar),
+    correo: () => e.comprador.correo,
+    ...(opciones.control ? { escena: opciones.control } : {}),
+  });
+
   /** Chat nuevo: nace con el primer mensaje. A quien no sigue a Laura le llega como solicitud. */
   function abrirChat(id: Id): Conversacion {
     const persona = personaDe(id);
@@ -1125,6 +1152,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     modo: 'ejemplo',
     ...transparencia,
     ...cuentaComunidad,
+    ...control,
 
     // Sesión y cuenta ---------------------------------------------------------
 
@@ -1361,6 +1389,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async descubrir() {
       await pausa();
+      if (bloqueado()) return [];
       const peso = (rifa: Rifa) =>
         (e.comprador.siguiendo.includes(rifa.rifadorId) ? 2 : 0) + (e.comprador.intereses.includes(rifa.categoria) ? 1 : 0);
       const elementos: ElementoDescubrir[] = [];
@@ -1394,6 +1423,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async rifas(filtro: FiltroRifas = {}) {
       await pausa();
+      if (bloqueado()) return [];
       let lista = e.rifas.filter((r) => r.estado === 'en_venta');
       // Grupo por código o por nombre, como `grupo=` en la API («tecnologia» o «Tecnología»).
       const grupo = filtro.grupo ?? (filtro.categoria && filtro.categoria !== 'Todas' ? filtro.categoria : undefined);
@@ -1489,6 +1519,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async rifa(id) {
       await pausa();
+      exigirVerRifa(id);
       const rifa = desde(buscarRifa(id), lugarDeLaPersona());
       return clonar({ rifa, rifador: buscarRifador(rifa.rifadorId) });
     },
@@ -1627,6 +1658,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
       const rifa = buscarRifa(rifaId);
       const pedidos = [...new Set(numeros.map((n) => numeroBoleto(n, rifa.cifras)))].sort();
+      exigirPuedeComprar();
       exigirVentasActivas(rifa, pedidos);
       if (rifa.estado !== 'en_venta' || !ventasAbiertas(rifa.cierreVentas, ahora())) {
         throw new ErrorDatos('no_disponible', 'Las ventas de esta rifa están cerradas.', { numeros: pedidos });
@@ -1663,6 +1695,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
             : `Estos números ya no están disponibles: ${listaConY(ocupados)}.`;
         throw new ErrorDatos('no_disponible', mensaje, { numeros: ocupados });
       }
+      exigirLimite(rifa.precioBoleto, pedidos.length, minimo);
       const creada = ahora();
       const reserva: ReservaInterna = {
         id: siguienteId('reserva'),
@@ -1735,7 +1768,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           { pantalla: 'registro_jugador' },
         );
       }
-      exigirVentasActivas(buscarRifa(r.rifaId), r.numeros);
+      exigirPuedeComprar();
+      const enVenta = buscarRifa(r.rifaId);
+      exigirVentasActivas(enVenta, r.numeros);
+      exigirLimite(enVenta.precioBoleto, r.numeros.length, 1, r.id);
       // Como en la API: pagar una reserva hecha sin sesión la deja a nombre de quien paga.
       r.conDueno = true;
       exigirLugar(buscarRifa(r.rifaId), opcionesPago.ubicacion ?? r.ubicacion);

@@ -21,6 +21,12 @@ describe("BarraPestanas", () => {
     expect(screen.getByText("3", { selector: ".cl-tabbar__aviso" })).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("con la autoexclusión activa quedan cuatro y ninguna lleva a rifas", () => {
+    render(<BarraPestanas conjunto="compradores-excluidos" activa="control" />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Boletos", "Mensajes", "Tu control", "Perfil"]);
+    expect(screen.getByRole("button", { name: "Tu control" })).toHaveAttribute("aria-current", "page");
+  });
+
   it("rifadores: el botón Crear lleva su caja", async () => {
     const alCambiar = vi.fn();
     render(<BarraPestanas conjunto="rifadores" activa="inicio" alCambiar={alCambiar} />);

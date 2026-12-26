@@ -44,6 +44,7 @@ PAISES_BASE: list[dict[str, Any]] = [
     {**_p("CO", "Colombia", "COP", "$", 0, "America/Bogota", "+57"), "autoridad": "Coljuegos", "activo": True},
     {**_p("BR", "Brasil", "BRL", "R$", 2, "America/Sao_Paulo", "+55"), "idioma_legal": "pt"},
     _p("EC", "Ecuador", "USD", "US$", 2, "America/Guayaquil", "+593"),
+    {**_p("US", "Estados Unidos", "USD", "US$", 2, "America/New_York", "+1"), "idioma_legal": "en"},
     _p("MX", "México", "MXN", "$", 2, "America/Mexico_City", "+52"),
     _p("PE", "Perú", "PEN", "S/", 2, "America/Lima", "+51"),
 ]

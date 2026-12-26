@@ -10,8 +10,9 @@ import { useTraduccion } from "../base/traduccion";
 import { estiloFoco, estiloPulsado, type EstadoPulsable } from "../base/interaccion";
 import { Vidrio } from "../base/Vidrio";
 
-export type ConjuntoPestanas = "compradores" | "rifadores";
-export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "perfil";
+/** `compradores-excluidos`: con la autoexclusión activa no hay rifas que mostrar. */
+export type ConjuntoPestanas = "compradores" | "compradores-excluidos" | "rifadores";
+export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "control" | "perfil";
 export type ClaveRifadores = "inicio" | "mis-rifas" | "crear" | "mensajes" | "perfil";
 export type ClavePestana = ClaveCompradores | ClaveRifadores;
 
@@ -27,6 +28,12 @@ export const PESTANAS: Record<ConjuntoPestanas, DefPestana[]> = {
     { clave: "rifas", etiqueta: "Rifas", icono: "rifas" },
     { clave: "boletos", etiqueta: "Boletos", icono: "boleto" },
     { clave: "mensajes", etiqueta: "Mensajes", icono: "mensajes" },
+    { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
+  ],
+  "compradores-excluidos": [
+    { clave: "boletos", etiqueta: "Boletos", icono: "boleto" },
+    { clave: "mensajes", etiqueta: "Mensajes", icono: "mensajes" },
+    { clave: "control", etiqueta: "Tu control", icono: "reloj" },
     { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
   ],
   rifadores: [

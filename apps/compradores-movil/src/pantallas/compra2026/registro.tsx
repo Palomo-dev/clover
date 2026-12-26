@@ -36,14 +36,14 @@ import { Aviso, BarraPasos, Boton, Cabecera, CajaIcono, Campo, Datos, Desplazabl
 import { volverAtras } from "@/navegacion/volver";
 import { abrirAjustesTelefono, PermisoPrevio, usePermiso } from "@/permisos/permisos";
 import { color, espacio, margen, radio } from "@/tema";
-import { Centrado, Fallo, FilaRadio, MarcoCuenta } from "../cuenta/piezas";
+import { Aparte, Centrado, Fallo, FilaRadio, MarcoCuenta } from "../cuenta/piezas";
 import { compra } from "../f1/comun/compra";
 import { SimboloGirando, TemporizadorReserva, useReloj } from "../f1/comun/piezas";
 import { errorArchivo, type ArchivoElegido } from "../f2/comun/HojaArchivo";
 import { conBarras, datosDe, formularioDe, porRevisarDe, visibleDe, type CampoFecha, type Formulario } from "./registro-datos";
 import { ubicacionConLimite } from "./ubicacion";
 
-type Vista = "elegir" | "respaldo" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
+type Vista = "en-uso" | "elegir" | "respaldo" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
 type Errores = Record<string, string>;
 
 /** Lo que va lleno, solo en memoria: si se vence la reserva o se cierra la sesión, no hay que empezar de cero. */
@@ -53,7 +53,6 @@ export const olvidarRegistroAMedias = () => {
 };
 
 const ORDEN = ["tipoIdentificacion", "numeroIdentificacion", "vencimientoDocumento", "fechaExpedicion", "lugarExpedicion", "nombres", "apellidos", "fechaNacimiento", "lugarNacimiento", "genero", "municipio", "direccion", "correo", "celular"];
-const EN_USO = "Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta.";
 
 const deLaCuenta = (c: Comprador): BorradorJugador => ({
   tipoIdentificacion: "CC",
@@ -281,7 +280,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
     } catch (e) {
       const campos = e instanceof ErrorDatos ? (e.detalle as { campos?: Errores } | undefined)?.campos : undefined;
       if (e instanceof ErrorDatos && e.codigo === "menor_de_edad") irAMenor();
-      else if (e instanceof ErrorDatos && e.codigo === "documento_en_uso") mostrarErrores({ numeroIdentificacion: EN_USO });
+      else if (e instanceof ErrorDatos && e.codigo === "documento_en_uso") setVista("en-uso");
       else if (campos && Object.keys(campos).length > 0) mostrarErrores(Object.fromEntries(Object.entries(campos).map(([c, t]) => [visibleDe(c), t])));
       else setFallo(e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message ? e.message : "No pudimos guardar tus datos. Revisa tu conexión e intenta otra vez.");
     } finally {
@@ -308,6 +307,43 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
         <Centrado icono="info" titulo="Aún no puedes comprar" texto="Para comprar en Clover debes ser mayor de edad. Cuando cumplas 18, aquí te esperamos." acciones={[{ texto: "Ir a Descubrir", onPress: () => router.navigate("/descubrir") }]} />
       </MarcoCuenta>
     );
+
+  if (vista === "en-uso") {
+    const documento = datos.tipoIdentificacion === "CC" ? "Esta cédula" : "Este documento";
+    /* La reserva queda libre: es de esta cuenta y con ella no se puede pagar. */
+    const soltar = () => {
+      olvidarRegistroAMedias();
+      if (!reserva) return;
+      compra.setEnCurso(null);
+      void repo.liberarReserva(reserva.id).catch(() => undefined);
+    };
+    return (
+      <MarcoCuenta titulo="Tus datos" centrada onAtras={() => setVista("revisar")} testID="registro-en-uso">
+        <Centrado
+          icono="cedula"
+          titulo={`${documento} ya tiene cuenta`}
+          texto="Entra con ella para ver tus boletos y premios. Si no recuerdas el correo, te ayudamos."
+          acciones={[
+            {
+              texto: "Entrar a mi cuenta",
+              onPress: () => {
+                soltar();
+                void repo
+                  .cerrarSesion()
+                  .catch(() => undefined)
+                  .then(() => {
+                    setSesion(null);
+                    router.replace("/ingreso");
+                  });
+              },
+            },
+            { texto: "No recuerdo el correo", onPress: () => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "cuenta", texto: "No recuerdo el correo de mi otra cuenta." } }) },
+          ]}
+        />
+        <Aparte>Por reserva no decimos nada más aquí. El detalle llega al correo de esa cuenta.</Aparte>
+      </MarcoCuenta>
+    );
+  }
 
   if (vista === "leyendo")
     return (

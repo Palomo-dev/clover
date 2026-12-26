@@ -228,13 +228,13 @@ def test_premio_pide_tres_fotos_salvo_en_autoguardado(cliente, db):
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "CATEGORIA_NO_PERMITIDA"
 
 
-def test_regla_del_40(cliente, db):
+def test_regla_del_premio_minimo(cliente, db):
     _, token = crear_rifador(db)
     h = cabeceras(token)
     codigo = cliente.post("/rifador/rifas", headers=h).json()["codigo"]
     url = f"/rifador/rifas/{codigo}"
     assert cliente.put(f"{url}/premio", headers=h, json=_premio()).status_code == 200
-    r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 1000, "precio": 90_000})
+    r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 1000, "precio": 120_000})
     assert r.status_code == 422
     error = r.json()["error"]
     assert error["codigo"] == "REGLA_40_INCUMPLIDA"
@@ -242,15 +242,15 @@ def test_regla_del_40(cliente, db):
         "Con este precio, el premio debe valer al menos $ 36.000.000. El tuyo vale $ 32.000.000. "
         "Baja el precio o la cantidad de boletos."
     )
-    assert error["detalles"]["premio_minimo"] == 36_000_000 and error["detalles"]["precio_maximo"] == 80_000
+    assert error["detalles"]["premio_minimo"] == 36_000_000 and error["detalles"]["precio_maximo"] == 106_666
 
     r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 1000, "precio": 80_000})
     assert r.status_code == 200
     numeros = r.json()["numeros"]
-    assert numeros["regla_40"]["estado"] == "Cumple. Tu premio está justo en el mínimo."
+    assert numeros["regla_40"]["estado"] == "Cumple la regla del 30 %."
     assert numeros["numeracion"] == "N.º 0000 a N.º 0999"
     assert numeros["ayuda_precio"] == (
-        "En pesos, sin centavos. Con 1.000 boletos, el precio máximo para tu premio es $ 80.000."
+        "En pesos, sin centavos. Con 1.000 boletos, el precio máximo para tu premio es $ 106.666."
     )
     r = cliente.put(f"{url}/numeros", headers=h, json={"cantidad": 500, "precio": 80_000})
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "TAMANO_NO_PERMITIDO"
@@ -573,11 +573,11 @@ def test_simulador_con_las_cifras_del_ejemplo(cliente):
     assert conceptos["pasarela"]["porcentaje_texto"] == "2,9 % de lo vendido"
     assert s["nota"] == "Porcentajes de ejemplo. Los valores finales los confirma Clover."
 
-    s = cliente.post("/simulaciones", json={"cantidad": 1000, "precio": 90_000, "valor_premio": 32_000_000}).json()
+    s = cliente.post("/simulaciones", json={"cantidad": 1000, "precio": 120_000, "valor_premio": 32_000_000}).json()
     assert s["regla_40"]["cumple"] is False and s["cumple"] is False and s["cuentas_ocultas"] is None
-    assert [e["ventas"] for e in s["escenarios"]] == [90_000_000, 54_000_000]
+    assert [e["ventas"] for e in s["escenarios"]] == [120_000_000, 72_000_000]
     assert s["aviso_no_cumple"].startswith(
-        "Así no la puedes enviar: el premio debe valer al menos el 40 % de lo emitido, $ 36.000.000."
+        "Así no la puedes enviar: el premio debe valer al menos el 30 % de lo emitido, $ 36.000.000."
     )
 
     s = cliente.post(

@@ -46,7 +46,7 @@ export interface Porcentajes {
   poliza: Porcentaje;
   /** Pasarela de pagos sobre lo vendido. */
   pasarela: Porcentaje;
-  /** Valor mínimo del premio sobre el total emitido (ley: 40 %). */
+  /** Valor mínimo del premio sobre el total emitido. */
   premioMinimo: Porcentaje;
   /**
    * Coljuegos 2025 (A-21): gastos de administración sobre los derechos (1 %). Solo cuando `GET /parametros`

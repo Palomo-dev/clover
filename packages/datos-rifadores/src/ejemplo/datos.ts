@@ -40,7 +40,7 @@ export const REGLAS: ReglasRifa = {
     comision: { valor: 8, origen: 'supuesto' },
     poliza: { valor: 2, origen: 'supuesto' },
     pasarela: { valor: 2.9, origen: 'supuesto' },
-    // «Verificada por Clover»: 30 %, regla de Clover. Con autorización de operador el mínimo es 40 % (lo da la API).
+    // Uno solo para todas las rifas; se cambia desde el panel.
     premioMinimo: { valor: 30, origen: 'supuesto' },
   },
   tamanos: [
@@ -74,7 +74,7 @@ export const TOPES_COMPRA_MINIMA = { topeBoletos: 100, topePesos: 100_000 };
 
 /** Las reglas que da la API para cada nivel de garantías. */
 export function reglasDelNivel(nivel: NivelGarantias): ReglasRifa {
-  const { premioMinimo, derechos, poliza } = REGLAS.porcentajes;
+  const { derechos, poliza } = REGLAS.porcentajes;
   return {
     ...REGLAS,
     nivelGarantias: nivel,
@@ -82,7 +82,7 @@ export function reglasDelNivel(nivel: NivelGarantias): ReglasRifa {
       ...REGLAS.porcentajes,
       ...(nivel === 'verificada'
         ? { sinPagoPrevio: true as const, derechos: { ...derechos, valor: 0 }, poliza: { ...poliza, valor: 0 } }
-        : { premioMinimo: { ...premioMinimo, valor: 40, origen: 'ley' as const } }),
+        : {}),
     },
     compraMinima: TOPES_COMPRA_MINIMA,
     combo: { minimo: 2, maximo: 5 },

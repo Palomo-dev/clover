@@ -242,7 +242,7 @@ export type Actor =
   | { tipo: "usuario"; id: IdUsuario }
   | { tipo: "asistente" }
   | { tipo: "sistema" }
-  /** Una regla automática del sistema («Regla: premio ≥ 40 %»). */
+  /** Una regla automática del sistema («Regla: premio ≥ 30 %»). */
   | { tipo: "regla"; nombre: string }
   /** Alguien de fuera: «Proveedor de identidad», «Pasarela», «Operador aliado», «La autoridad». */
   | { tipo: "externo"; nombre: string };

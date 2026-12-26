@@ -13,6 +13,7 @@ export * from './regalos';
 export * from './gustos';
 export * from './avisos';
 export * from './internacional';
+export * from './control';
 export * from './logica/formato';
 export * from './logica/validaciones';
 export * from './logica/reserva';
@@ -23,6 +24,8 @@ export * from './logica/hash';
 export * from './logica/transparencia';
 export * from './logica/compra-y-entrega';
 export * from './logica/qr';
+export * from './logica/control';
+export * from './textos/control';
 
 /**
  * Elige la implementación: `modo: 'api'` con `baseUrl` usa el backend y nunca mezcla datos de

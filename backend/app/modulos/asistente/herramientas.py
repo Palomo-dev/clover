@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import case, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.dinero import formato_pb, formato_pesos
 from app.core.errores import ErrorClover
 from app.core.paginacion import Paginacion
@@ -318,6 +318,9 @@ class HerramientasComprador:
     def buscar_rifas(self, a: dict[str, Any]) -> dict[str, Any]:
         if pausa_vigente(self.db, self.usuario.id):
             return {"pausado": True, "texto": textos.EN_PAUSA}
+        control = proveedores.obtener("juego_responsable").bloqueo(self.db, self.usuario)
+        if control:
+            return {"pausado": True, "texto": control["texto"]}
         res = catalogo_publico.listar(
             self.db,
             q=a["texto"],
@@ -647,8 +650,12 @@ class HerramientasComprador:
             return {"error": f"Se pueden elegir hasta {params.max_numeros_por_compra} números por compra."}
         try:
             boletos.exigir_compra_minima(self.db, rifa, len(numeros) + al_azar)
+            proveedores.obtener("juego_responsable").exigir_limite(
+                self.db, self.usuario, rifa.precio_boleto or 0, len(numeros) + al_azar, rifa.moneda, rifa.compra_minima
+            )
         except ErrorClover as e:
-            return {"error": e.mensaje, "codigo": e.codigo}
+            alcanza = f"{e.detalles['titulo']}. " if e.codigo == "LIMITE_DE_GASTO" else ""
+            return {"error": f"{alcanza}{e.mensaje}", "codigo": e.codigo}
         ocupados = [
             {"numero": b["texto"], "cercanos": b["cercanos_texto"]}
             for b in boletos.ocupados_de(self.db, codigo, numeros, self.usuario)

@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app.core import eventos, proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, SinPermiso
 from app.core.seguridad import codigo_numerico, comparar, huella, huella_con_secreto, token_opaco
@@ -503,6 +503,7 @@ def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any], idioma
         )
     )
     if otro is not None:
+        proveedores.obtener("juego_responsable").documento_en_otra_cuenta(db, usuario, datos["tipo_documento"], numero)
         raise ErrorClover(
             "DOCUMENTO_YA_REGISTRADO",
             "Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta.",
@@ -527,6 +528,7 @@ def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any], idioma
     usuario.terminos_aceptados_en = usuario.terminos_aceptados_en or ahora
     usuario.datos_autorizados_en = usuario.datos_autorizados_en or ahora
     textos.aceptar(db, usuario, textos.DE_COMPRADORES, idioma)
+    proveedores.obtener("juego_responsable").al_guardar_documento(db, usuario)
     auditoria.registrar(db, "usuario.datos_completados", "usuario", usuario.id, usuario, {})
     db.commit()
     db.refresh(usuario)

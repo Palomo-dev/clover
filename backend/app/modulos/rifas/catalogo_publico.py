@@ -13,7 +13,7 @@ import uuid
 from datetime import date, time, timedelta
 from typing import Any
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
@@ -24,7 +24,7 @@ from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.boletos import servicio as boletos_servicio
-from app.modulos.boletos.modelos import EstadoNumero, NumeroRifa
+from app.modulos.boletos.modelos import Boleto, EstadoNumero, NumeroRifa
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria
 from app.modulos.jugadores import lugar as lugar_persona
@@ -161,11 +161,14 @@ def listar(
     se sabe dónde está, es igual a `sorteo_cercano`. `sin_compra_minima`: solo las que se compran desde 1 boleto.
     `pais`: las rifas de otro país, cada una en su moneda; se ven, pero no se compran desde aquí."""
     pag = pag or Paginacion(1, 20)
+    oculto = proveedores.obtener("juego_responsable").bloqueo(db, usuario) if usuario else None
     pais = (pais or lugares.PAIS).upper()
     todas = todas or pais != lugares.PAIS
     consulta = (
         select(Rifa).join(PerfilRifador, PerfilRifador.usuario_id == Rifa.rifador_id).where(Rifa.estado == E.EN_VENTA)
     ).where(Rifa.pais == pais)
+    if oculto:  # en pausa o con autoexclusión no se le muestra nada en venta
+        consulta = consulta.where(false())
     if categoria:
         consulta = consulta.where(premios.en_categorias([nombre_en_espanol(categoria.strip())]))
     valores = [v.strip() for v in (categorias or []) if v.strip()]
@@ -304,7 +307,20 @@ def listar(
         "texto": f"{total} {srv._plural(total, 'rifa', 'rifas')} en venta",
         "tu_lugar": persona.salida(),
         "fuera_de_tu_lugar": todas_total - aqui_total,
+        "oculto": oculto,
     }
+
+
+def tiene_boleto(db: Session, codigo: str, usuario: Usuario) -> bool:
+    return (
+        db.scalar(
+            select(Boleto.id)
+            .join(Rifa, Rifa.id == Boleto.rifa_id)
+            .where(Rifa.codigo == codigo, Boleto.titular_id == usuario.id)
+            .limit(1)
+        )
+        is not None
+    )
 
 
 # ---- C2 · Ficha -------------------------------------------------------------------------------------

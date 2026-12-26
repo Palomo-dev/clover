@@ -135,7 +135,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
       etiqueta: "Regla que no cumple",
       opciones: [
         { valor: "", texto: "Cualquiera" },
-        ...Object.entries({ ...nombres, premio_minimo: "Premio por debajo del mínimo de su nivel" })
+        ...Object.entries({ ...nombres, premio_minimo: "Premio por debajo del mínimo" })
           .filter(([k]) => k !== "tamano")
           .map(([k, v]) => ({ valor: k, texto: v })),
       ],
@@ -374,7 +374,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             texto={`Recibe lo que debe corregir y puede enviarla de nuevo. Mientras tanto no sale a la venta.${
               d.derechosPagados ? ` Los derechos pagados (${pesos(d.derechosPagados)}) siguen guardados para esta rifa.` : ""
             }`}
-            motivos={motivosDevolverRifa(nivel, pisoDe(parametros, nivel))}
+            motivos={motivosDevolverRifa(nivel, pisoDe(parametros))}
             delChequeo={d.motivosDelChequeo}
             {...(d.redaccionSugerida ? { redaccion: d.redaccionSugerida } : {})}
           />
@@ -431,7 +431,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
                 accion={devolverPremio}
                 ocultos={{ id: d.id, premio: elPremio.id }}
                 textoBoton="Devolver"
-                motivo={{ opciones: motivosDevolverRifa(nivel, pisoDe(parametros, nivel)), etiquetaDetalle: "Mensaje para el rifador (obligatorio)", ayuda: "Lo recibe por correo y en la app." }}
+                motivo={{ opciones: motivosDevolverRifa(nivel, pisoDe(parametros)), etiquetaDetalle: "Mensaje para el rifador (obligatorio)", ayuda: "Lo recibe por correo y en la app." }}
               />
               {laRegla && (
                 <DialogoServidor

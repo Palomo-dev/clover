@@ -31,11 +31,11 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
     },
     {
         "clave": "premio_minimo_pb",
-        "valor": 4000,
+        "valor": 3000,
         "unidad": "pb",
-        "fuente": LEY,
-        "referencia": DECRETO,
-        "descripcion": "El premio debe valer al menos el 40 % del total emitido.",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión del usuario, 26/12/2026: un solo mínimo para todas las rifas",
+        "descripcion": "El premio debe valer al menos este porcentaje del total emitido.",
     },
     {
         "clave": "max_rifas_mes",
@@ -372,7 +372,7 @@ TAMANOS_RIFA_BASE: list[dict[str, Any]] = [
 
 # Niveles de garantías (decisión del usuario del 23/12/2026; docs-ui/DIRECCION-2026.md §8 bis). En «Verificada por
 # Clover» no hay operador que exija estas reglas: las mantiene Clover para proteger al comprador y se cambian por
-# separado. El premio mínimo arranca en 30 % (24/12/2026); con autorización es 40 %, por el art. 2.7.3.12.
+# separado. El premio mínimo no: es uno solo para todas (`premio_minimo_pb`).
 _NIVELES = "Decisión del usuario, 23/12/2026 (DIRECCION-2026 §8 bis)"
 PARAMETROS_BASE.extend(
     [
@@ -384,14 +384,6 @@ PARAMETROS_BASE.extend(
             "referencia": _NIVELES,
             "descripcion": "Nivel con que se envían las rifas nuevas: «verificada» (la revisa y aprueba el equipo de "
             "Clover) o «cinco_garantias» (con operador). No cambia las rifas ya enviadas.",
-        },
-        {
-            "clave": "verificada_premio_minimo_pb",
-            "valor": 3000,
-            "unidad": "pb",
-            "fuente": SUPUESTO,
-            "referencia": "Decisión del usuario, 24/12/2026: 30 % para arrancar; se piensa volver a 40 %",
-            "descripcion": "Rifas verificadas por Clover: el premio vale al menos este porcentaje del total emitido.",
         },
         {
             "clave": "verificada_max_rifas_mes",

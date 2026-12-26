@@ -11,6 +11,7 @@ import {
   fecha,
   hora,
   miles,
+  frenoDe,
   minimoDe,
   nivelDe,
   nombreLoteria,
@@ -58,6 +59,7 @@ import {
   useHuecoInferior,
   useTema,
 } from "@/locales";
+import { useControl } from "@/estado/control";
 import { SinTraducir, Traducida, useIdioma } from "@/idiomas";
 import { volverAtras } from "@/navegacion/volver";
 import { color, espacio, margen, mono } from "@/tema";
@@ -69,6 +71,7 @@ import { IconoLugar } from "../compra2026/iconos";
 import { DockFuera, FilaLugar, LineaLugar } from "../compra2026/lugar";
 import { FilaMinimo } from "../compra2026/minimo";
 import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
+import { DockPausa, RifaOculta } from "../control/enCompra";
 import { DockOtroPais, useVendeEnSuPais } from "../cuenta/region";
 import { garantiasDe } from "./comun/garantias";
 import { compartirRifa, disponiblesDe, duracion } from "./comun/piezas";
@@ -95,6 +98,7 @@ export default function C2Ficha() {
 function Ficha() {
   const { t } = useIdioma();
   const vendeEnSuPais = useVendeEnSuPais();
+  const { control } = useControl();
   const { id } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
   const { avisar } = useApp();
@@ -139,6 +143,7 @@ function Ficha() {
   const sinVivo = carga.estado === "error" && ultimo !== null;
   const noExiste = carga.estado === "error" && carga.error instanceof ErrorDatos && carga.error.codigo === "no_encontrado";
 
+  if (carga.estado === "error" && frenoDe(carga.error)) return <RifaOculta error={carga.error} />;
   if (!datos) {
     return (
       <Pantalla sinZonaInferior testID="c2">
@@ -414,7 +419,11 @@ function Ficha() {
       </View>
       </View>
 
-      {abiertas && !vendeEnSuPais ? (
+      {abiertas && control?.pausa ? (
+        <DockPausa hasta={control.pausa.hasta} />
+      ) : abiertas && control?.estado === "autoexclusion" ? (
+        <DockPausa excluida />
+      ) : abiertas && !vendeEnSuPais ? (
         <DockOtroPais />
       ) : fuera && rifa.lugar && ciudad ? (
         <DockFuera lugar={rifa.lugar} ciudad={ciudad} />

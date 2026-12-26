@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**604 de 604 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**635 de 635 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -486,6 +486,9 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C2 | `GET` | `/respaldos/{codigo}/documento.pdf` | Respaldo de entrega Clover, por su código (C2) | listo |
 | A8 | `GET` | `/admin/respaldos/reporte.{formato}` | Todos los respaldos emitidos y lo que Clover ha pagado (A8) | listo |
 | C2 | `GET` | `/regalos/{codigo}/documento.pdf` | Cómo se eligió un regalo (C2) | listo |
+| C2 | `GET` | `/cuenta/control/constancia.pdf` | Constancia de tu autoexclusión | listo |
+| C2 | `GET` | `/admin/juego/autoexclusiones/{codigo}/constancia.pdf` | La constancia, para mandársela a la persona que la pidió | listo |
+| C2 | `GET` | `/admin/juego/informe.{formato}` | Informe de juego responsable: totales por mes, sin datos de nadie | listo |
 | TC1 | `GET` | `/boletos/{boleto_id}/sello` | Sello público de mi boleto | listo |
 | TC1 | `GET` | `/boletos/{boleto_id}/comprobante.pdf` | PDF de mi boleto con datos de verificación | listo |
 | TC1 | `GET` | `/boletos/{boleto_id}/sello/prueba.ots` | Prueba .ots de mi boleto | listo |
@@ -612,6 +615,34 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | A2 | `GET` | `/admin/revision-automatica/casos/{codigo}` | Un caso con sus razones | listo |
 | A2 | `GET` | `/admin/revision-automatica/muestra` | La muestra | listo |
 | A2 | `POST` | `/admin/revision-automatica/muestra/{codigo}/respuesta` | Responder la muestra | listo |
+| Tu control | `GET` | `/cuenta/control` | Tu control: gasto, límites, pausa y autoexclusión | listo |
+| Tu control | `GET` | `/cuenta/control/actividad` | En qué has gastado, mes por mes | listo |
+| Tu control | `PUT` | `/cuenta/control/limites/{periodo}` | Poner o cambiar un límite: bajar rige ya, subir espera | listo |
+| Tu control | `DELETE` | `/cuenta/control/limites/{periodo}` | Pedir quitar un límite: espera | listo |
+| Tu control | `POST` | `/cuenta/control/limites/{periodo}/cambio/confirmacion` | Sí, todavía quiero ese cambio | listo |
+| Tu control | `DELETE` | `/cuenta/control/limites/{periodo}/cambio` | Dejar el límite como está | listo |
+| Tu control | `POST` | `/cuenta/control/pregunta/vista` | «Ahora no»: no preguntar más este mes | listo |
+| Tu control | `POST` | `/cuenta/control/pausa` | Tomar o alargar una pausa. No se acorta | listo |
+| Tu control | `POST` | `/cuenta/control/autoexclusion/codigo` | Mandar el código para activar la autoexclusión | listo |
+| Tu control | `POST` | `/cuenta/control/autoexclusion` | Activar o alargar la autoexclusión | listo |
+| Tu control | `POST` | `/cuenta/control/regreso/codigo` | Mandar el código para pedir volver | listo |
+| Tu control | `POST` | `/cuenta/control/regreso` | Pedir volver: empieza la espera | listo |
+| Tu control | `DELETE` | `/cuenta/control/regreso` | Seguir sin comprar | listo |
+| Tu control | `POST` | `/cuenta/control/regreso/confirmacion` | Sí, quiero volver, con límite | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/resumen` | Totales del mes y lo que espera a una persona | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/autoexclusiones` | Autoexclusiones activas, sin nombres ni cédulas | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/autoexclusiones/{codigo}` | Una autoexclusión: qué hizo el sistema y su historia | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/autoexclusiones/{codigo}/datos` | Ver los datos de la persona, con motivo | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/pedidos` | Pedidos de autoexclusión por correo o teléfono | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/pedidos` | Anotar un pedido: la cuenta queda en pausa mientras tanto | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/pedidos/{pedido_id}/codigo` | Mandarle el código a la persona para comprobar que es ella | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/pedidos/{pedido_id}/aplicacion` | Aplicar la autoexclusión que pidió la persona | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/pedidos/{pedido_id}/descarte` | Cerrar un pedido que no era de la persona | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/devoluciones` | Cobros que llegaron después de una autoexclusión | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/intentos` | Otras cuentas que coinciden con una autoexclusión | listo |
+| Juego responsable (panel) | `GET` | `/admin/juego/intentos/{intento_id}` | Las dos cuentas, una al lado de la otra | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/intentos/{intento_id}/verificacion` | Pedirle a la cuenta nueva que confirme quién es | listo |
+| Juego responsable (panel) | `POST` | `/admin/juego/intentos/{intento_id}/decision` | Decidir si es otra persona o la misma | listo |
 
 Además, implementados fuera del plan:
 

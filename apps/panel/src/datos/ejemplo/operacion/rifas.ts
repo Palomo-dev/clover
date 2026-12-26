@@ -63,7 +63,7 @@ export const RIFAS_G1: Rifa[] = [
   r("RF-00314", "Parlante Bose SoundLink Max", ...ANDINOS, 100, 25_000, 1_100_000, "manizales", MAN("2026-12-02"), "sorteada", 87, T("2026-10-14", "09:30"), RES),
 
   // A4 · por revisar (las 8 del diseño y 6 de relleno).
-  r("RF-00170", "Portátil HP Pavilion 15", "US-402517", "Sergio Patiño", 100, 90_000, 3_450_000, "manizales", MAN("2027-01-13"), "en_revision", 0, T("2026-12-01", "10:41")),
+  r("RF-00170", "Portátil HP Pavilion 15", "US-402517", "Sergio Patiño", 100, 120_000, 3_450_000, "manizales", MAN("2027-01-13"), "en_revision", 0, T("2026-12-01", "10:41")),
   r("RF-00173", "Silla gamer Secretlab Titan", ...GAMER, 100, 50_000, 3_299_000, "bogota", BOG("2027-01-07"), "en_revision", 0, T("2026-12-03", "09:30")),
   r("RF-00169", "Cafetera Nespresso Vertuo", "US-101212", "Café y Casa S.A.S.", 100, 15_000, 749_000, "bogota", BOG("2026-12-31"), "en_revision", 0, T("2026-12-03", "17:10")),
   r("RF-00175", "Bicicleta Trek Marlin 5", ...CICLO_BOY, 100, 45_000, 2_150_000, "boyaca", BOY("2027-01-16"), "en_revision", 0, T("2026-12-01", "16:10")),

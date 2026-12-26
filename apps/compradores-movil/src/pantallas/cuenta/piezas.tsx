@@ -18,6 +18,8 @@ export interface PropsMarcoCuenta {
   respaldo?: Href;
   onAtras?: () => void;
   iconoAtras?: "atras" | "cerrar";
+  /** Es la raíz de una pestaña: no hay a dónde volver. */
+  sinAtras?: boolean;
   acciones?: ReactNode;
   /** Botones fijos abajo. */
   pie?: ReactNode;
@@ -31,10 +33,10 @@ export interface PropsMarcoCuenta {
 }
 
 /** Cabecera con volver, contenido y, si hace falta, el pie de vidrio. */
-export function MarcoCuenta({ titulo, subtitulo, respaldo = "/perfil", onAtras, iconoAtras, acciones, pie, centrada, refrescar, capas, children, testID }: PropsMarcoCuenta) {
+export function MarcoCuenta({ titulo, subtitulo, respaldo = "/perfil", onAtras, iconoAtras, sinAtras, acciones, pie, centrada, refrescar, capas, children, testID }: PropsMarcoCuenta) {
   return (
     <Pantalla sinZonaInferior={Boolean(pie)} testID={testID}>
-      <Cabecera titulo={titulo} subtitulo={subtitulo} onAtras={onAtras ?? (() => volverAtras(respaldo))} iconoAtras={iconoAtras} acciones={acciones} />
+      <Cabecera titulo={titulo} subtitulo={subtitulo} onAtras={sinAtras ? undefined : (onAtras ?? (() => volverAtras(respaldo)))} iconoAtras={iconoAtras} acciones={acciones} />
       <Desplazable
         contentContainerStyle={[{ gap: espacio[5] }, centrada ? { flexGrow: 1, justifyContent: "center" } : null]}
         refreshControl={refrescar ? <RefreshControl refreshing={refrescar.actualizando} onRefresh={refrescar.onRefresh} /> : undefined}

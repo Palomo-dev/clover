@@ -36,7 +36,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
@@ -371,17 +371,19 @@ def _validar_comprador(rifa: Rifa, usuario: Usuario) -> None:
         raise ErrorClover("RIFADOR_NO_COMPRA", "No puedes comprar boletos de tu propia rifa.", 403)
 
 
-def validar_compra(db: Session, rifa: Rifa, usuario: Usuario) -> None:
+def validar_compra(db: Session, rifa: Rifa, usuario: Usuario, monto: int = 0) -> None:
     """Contrato público: los controles que `reservar` aplica a quien compra con sesión, en el mismo orden. No escribe.
 
     Rifa en venta y antes del cierre (A-01), cuentas del panel y el rifador de la rifa no compran, y una cuenta
-    suspendida (A15) o bloqueada (A9) tampoco. El registro del jugador (A-05) y la ubicación (A-08) los exige
+    suspendida (A15) o bloqueada (A9) tampoco, ni quien está en pausa o con autoexclusión (`monto`: lo que iba a
+    gastar, para contar el intento). El registro del jugador (A-05) y la ubicación (A-08) los exige
     `jugadores.servicio` al pagar y en las rutas. Pedido 6 del asistente (integración, 01/12/2026).
     """
     ventas.exigir_abiertas(db)
     _validar_venta(rifa)
     _validar_comprador(rifa, usuario)
     acceso.exigir_sin_suspension(db, usuario)  # A15: suspendido no compra (expulsado ni siquiera tiene sesión)
+    proveedores.obtener("juego_responsable").exigir_puede_comprar(db, usuario, monto)  # pausa y autoexclusión
 
 
 # ---- C4 · Números -------------------------------------------------------------------------------
@@ -1047,7 +1049,7 @@ def reservar(
     params = catalogo.parametros(db)
     rifa = ciclo.obtener(db, codigo)
     if usuario is not None:
-        validar_compra(db, rifa, usuario)
+        validar_compra(db, rifa, usuario, (rifa.precio_boleto or 0) * (len(pedidos or []) + int(al_azar or 0)))
     else:
         ventas.exigir_abiertas(db)
         _validar_venta(rifa)
@@ -1084,6 +1086,10 @@ def reservar(
     _vencer_reservas(db, rifa)
 
     try:
+        control = proveedores.obtener("juego_responsable")
+        if usuario is not None:
+            # Una compra a la vez por persona: dos celulares no pasan juntos el límite de gasto.
+            control.tomar_turno(db, usuario.id)
         # Candado compartido sobre la rifa: un cierre de ventas simultáneo espera a que esta reserva
         # termine (y entonces la ve y la cierra), y aquí se lee el estado vigente.
         rifa = db.scalar(
@@ -1092,6 +1098,9 @@ def reservar(
         assert rifa is not None
         _validar_venta(rifa)
         exigir_compra_minima(db, rifa, total)
+        if usuario is not None:
+            control.exigir_puede_comprar(db, usuario)  # otra vez, ya con el turno
+            control.exigir_limite(db, usuario, rifa.precio_boleto or 0, total, rifa.moneda, _minima_vigente(db, rifa))
 
         if len(pedidos) > 1:
             # En orden: dos compras con números en común esperan una a la otra, nunca las dos a la vez.
@@ -1234,6 +1243,28 @@ def _cerrar_reserva(db: Session, reserva: Reserva, hacia: EstadoReserva, motivo:
     db.flush()
 
 
+def soltar_reservas_de(db: Session, usuario_id: uuid.UUID, tambien_pagando: bool) -> int:
+    """Cancela las reservas activas de una persona y devuelve cuántos números quedaron libres. Las que esperan a la
+    pasarela solo con `tambien_pagando`: si ese cobro llega, se devuelve. Sin commit."""
+    filas = db.scalars(
+        select(Reserva)
+        .where(Reserva.usuario_id == usuario_id, Reserva.estado == EstadoReserva.ACTIVA)
+        .order_by(Reserva.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    libres = 0
+    for reserva in list(filas):
+        pagando = db.scalar(
+            select(Pago.id).where(Pago.reserva_id == reserva.id, Pago.estado == EstadoPago.PENDIENTE).limit(1)
+        )
+        if pagando is not None and not tambien_pagando:
+            continue
+        _cerrar_reserva(db, reserva, EstadoReserva.CANCELADA, "cancelada_por_el_comprador", None)
+        libres += len(reserva.numeros)
+    return libres
+
+
 def _numeros_con_estado(db: Session, reserva: Reserva) -> list[dict[str, Any]]:
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
@@ -1364,6 +1395,8 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     """C5 → C6: la reserva hecha sin sesión pasa a la cuenta que acaba de ingresar."""
     if not token:
         raise ErrorClover("TOKEN_RESERVA_REQUERIDO", "Falta el código de la reserva (cabecera X-Token-Reserva).", 400)
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, usuario.id)
     reserva = db.scalar(select(Reserva).where(Reserva.id == reserva_id).with_for_update())
     if (
         reserva is None
@@ -1378,6 +1411,10 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     acceso.exigir_sin_suspension(db, usuario)  # la reserva hecha sin sesión tampoco pasa a una cuenta suspendida
     if not _vigente(reserva):
         raise Conflicto("RESERVA_VENCIDA", "Tu reserva venció. Vuelve a elegir tus números.")
+    control.exigir_puede_comprar(db, usuario, reserva.monto_total)
+    control.exigir_limite(
+        db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, _minima_vigente(db, rifa), reserva.id
+    )
     reserva.usuario_id = usuario.id
     reserva.token_huella = None  # el token sirve una sola vez: desde aquí manda la sesión
     auditoria.registrar(db, "reserva.asociada", "reserva", reserva.id, usuario, {"rifa": rifa.codigo})
@@ -1408,10 +1445,13 @@ def pagar_reserva(
             f"Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}.",
             422,
         )
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, usuario.id)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, None, bloquear=True)
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
     _validar_comprador(rifa, usuario)
+    control.exigir_puede_comprar(db, usuario, reserva.monto_total)
     # Bloqueo de A9 y sanción de A15 (suspensión o expulsión): la sesión ya cierra lo grave; esto cubre otros caminos
     # y la suspensión, que no cierra la sesión pero sí impide comprar.
     acceso.exigir_sin_suspension(db, usuario)
@@ -1440,6 +1480,8 @@ def pagar_reserva(
             detalles={"referencia": en_curso.referencia, "url_pasarela": pagos.url_pasarela(en_curso)},
         )
     ventas.exigir_abiertas(db)  # después de lo anterior: un pago que ya empezó termina
+    # El límite pudo cambiar, o la persona pudo comprar en otro celular, mientras elegía el medio de pago.
+    control.exigir_limite(db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, 1, reserva.id)
     pago = pagos.crear_pago(
         db,
         tipo=TipoPago.COMPRA_BOLETOS,
@@ -1489,6 +1531,12 @@ def _codigos_verificacion(db: Session, rifa: Rifa, numeros_compra: list[int]) ->
 
 def al_aprobar(db: Session, pago: Pago) -> str:
     """Pago aprobado: reserva → pagada, números → vendidos y un boleto nominativo por número."""
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, pago.pagador_id)
+    quien = db.get(Usuario, pago.pagador_id)
+    if quien is not None and control.cobro_tarde(db, quien):
+        # El motivo lo lee Finanzas: no dice que es por una autoexclusión.
+        raise pagos.PagoNoAplicable("La cuenta ya no podía comprar cuando llegó el cobro.")
     reserva = db.scalar(select(Reserva).where(Reserva.id == pago.reserva_id).with_for_update())
     if reserva is None:
         raise pagos.PagoNoAplicable("El pago no tiene una reserva asociada.")

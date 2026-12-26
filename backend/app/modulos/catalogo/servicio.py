@@ -75,7 +75,6 @@ class Parametros:
     verificacion_videollamada_dias_habiles: int = 3
     verificacion_hora_limite: str = "18:00"
     # Nivel «Verificada por Clover» (ver catalogo/niveles.py): reglas propias y comisión descontada al liquidar.
-    verificada_premio_minimo_pb: int = 3000
     verificada_max_rifas_mes: int = 2
     verificada_dias_minimos_sorteo: int = 30
     comision_al_liquidar: bool = False  # no es un parámetro editable: lo pone `niveles.params_de_nivel`

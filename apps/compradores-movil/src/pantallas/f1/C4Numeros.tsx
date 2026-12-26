@@ -34,6 +34,7 @@ import { color, esquina, espacio, margen, sombra } from "@/tema";
 import { HojaMinimo } from "../compra2026/minimo";
 import { AlAzarConMinimo, ComoElegir, NumeroDeCombo, UltimosNumeros, type ModoNumeros } from "../compra2026/numeros";
 import { DialogoConflicto, TaparCabecera, useReservar, type ConflictoReserva } from "../compra2026/reservar";
+import { CompraCerca } from "../control/enCompra";
 import { compra } from "./comun/compra";
 import { disponiblesDe, listaConY, vibrarLeve } from "./comun/piezas";
 
@@ -430,7 +431,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
 
   /* --- Reservar --- */
 
-  const { reservar, reservando, pantalla } = useReservar(rifa, {
+  const { reservar, reservando, pantalla, hoja } = useReservar(rifa, {
     alReservar: () => setSeleccion([]),
     alConflicto: (c) => {
       setSeleccion(c.quedan);
@@ -582,6 +583,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
       <Dock
         fichas={conPuestos ? undefined : [...seleccion].sort().map((x) => ({ clave: x, texto: x }))}
         alQuitarFicha={(x) => setSeleccion((s) => s.filter((y) => y !== x))}
+        encima={<CompraCerca total={rifa.precioBoleto * n} moneda={rifa.moneda} />}
         nota={
           sinConexion
             ? "Necesitas conexión para reservar."
@@ -632,6 +634,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         }}
         onCerrar={() => setConflicto(null)}
       />
+      {hoja}
     </KeyboardAvoidingView>
   );
 }

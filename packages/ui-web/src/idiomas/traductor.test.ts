@@ -44,4 +44,13 @@ describe("localizar", () => {
     // Ni un NIT es una cantidad.
     expect(localizar("NIT 900.000.000-0", "en")).toBe("NIT 900.000.000-0");
   });
+  it("dice las fechas escritas con palabras como en cada idioma y deja quietos los números sueltos", () => {
+    expect(localizar("miércoles 30 de diciembre de 2026", "en")).toBe("Wednesday, December 30, 2026");
+    expect(localizar("miércoles 30 de diciembre", "pt")).toBe("quarta-feira, 30 de dezembro");
+    expect(localizar("22 de enero", "en")).toBe("January 22");
+    expect(localizar("lunes 28", "en")).toBe("Monday 28");
+    expect(localizar("lunes 28", "pt")).toBe("segunda-feira 28");
+    expect(localizar("28 boletos", "en")).toBe("28 boletos");
+    expect(localizar("Yamaha MT-03 2027", "en")).toBe("Yamaha MT-03 2027");
+  });
 });

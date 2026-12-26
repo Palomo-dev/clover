@@ -160,8 +160,8 @@ describe('combos', () => {
   });
 
   it('cuando los premios no alcanzan dice cómo arreglarlo', async () => {
-    const b = await completo(true).guardarBorrador({ ...borrador, precio: 60_000 });
-    expect(b.combo?.arreglos.map((a) => [a.clave, a.valor])).toEqual([['bajar_precio', 55_000], ['agregar_premio', 20_000_000], ['menos_boletos', 1000]]);
+    const b = await completo(true).guardarBorrador({ ...borrador, precio: 80_000 });
+    expect(b.combo?.arreglos.map((a) => [a.clave, a.valor])).toEqual([['bajar_precio', 73_300], ['agregar_premio', 20_000_000], ['menos_boletos', 1000]]);
   });
 
   it('no cabe un sexto premio, y con varios no vuelve a ser de uno', async () => {

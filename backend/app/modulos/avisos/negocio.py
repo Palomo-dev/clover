@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import eventos, proveedores, reloj
 from app.core.dinero import formato_pesos
 from app.modulos.acceso.modelos import Rol, Usuario
-from app.modulos.avisos import difusiones, paises, regalos, servicio
+from app.modulos.avisos import control, difusiones, paises, regalos, servicio
 from app.modulos.avisos.difusiones import fecha, numero, premio
 from app.modulos.avisos.enlaces import enlace
 from app.modulos.avisos.modelos import AppAviso, Aviso
@@ -411,6 +411,7 @@ def mensaje_recibido(db: Session, d: Datos) -> None:
             premio(rifa) if rifa is not None else "",
             clave=f"mensaje:{d['mensaje_id']}",
             grupo=f"mensaje:{conv_id}",
+            de_grupo=es_grupo,
             app=AppAviso.RIFADORES if rifa_el else app,
             enlace=enlace("mi_conversacion" if rifa_el else "conversacion", conversacion=conv_id),
         )
@@ -706,6 +707,7 @@ SUSCRIPCIONES: dict[str, eventos.Suscriptor] = {
     "transparencia.lote_sellado": lote_sellado,
     **regalos.SUSCRIPCIONES,
     **paises.SUSCRIPCIONES,
+    **control.SUSCRIPCIONES,
 }
 
 

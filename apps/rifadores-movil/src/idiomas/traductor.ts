@@ -24,12 +24,24 @@ const PALABRAS = {
 
 const hora12 = (h: string, m: string) => `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? "AM" : "PM"}`;
 
+/** «miércoles 30 de diciembre de 2026» y sus partes, como se dicen en ese idioma. */
+const FECHA_EN_PALABRAS = new RegExp(`(?:\\b(${DIAS.join("|")}) )?\\b(\\d{1,2})(?: de (${MESES.join("|")})(?: de (\\d{4}))?)?(?![\\d.,:/])`, "g");
+function conFecha(texto: string, idioma: "en" | "pt"): string {
+  return texto.replace(FECHA_EN_PALABRAS, (todo: string, dia?: string, n?: string, mes?: string, anio?: string) => {
+    if (!dia && !mes) return todo;
+    const d = dia ? (PALABRAS[idioma].get(dia) ?? dia) : "";
+    const m = mes ? (PALABRAS[idioma].get(mes) ?? mes) : "";
+    if (idioma === "pt") return [d, `${n}${m ? ` de ${m}` : ""}${anio ? ` de ${anio}` : ""}`].filter(Boolean).join(d && m ? ", " : " ");
+    return m ? `${d ? `${d}, ` : ""}${m} ${n}${anio ? `, ${anio}` : ""}` : `${d} ${n}`;
+  });
+}
+
 /** «$ 3.040.000», «15/01/2027», «23:00», «64 %» y «1.000» como se escriben en ese idioma. La plata sigue en pesos. */
 export function localizar(texto: string, idioma: CodigoIdioma, moneda = "COP"): string {
   if (idioma === "es") return texto;
   const palabra = PALABRAS[idioma].get(texto);
   if (palabra) return palabra;
-  let s = texto.replace(/\$[ \u00A0]?(?=\d)/g, `${moneda}\u00A0`).replace(/(\d)[ \u00A0]%/g, "$1%");
+  let s = conFecha(texto, idioma).replace(/\$[ \u00A0]?(?=\d)/g, `${moneda}\u00A0`).replace(/(\d)[ \u00A0]%/g, "$1%");
   if (idioma === "en") {
     const mes = (m: string) => (EN_MESES[Number(m) - 1] ?? m).slice(0, 3);
     s = s
@@ -82,7 +94,7 @@ export function crearTraductor(idioma: CodigoIdioma, catalogo: Catalogo): Traduc
       if (!m || m.slice(1).some((x) => x.includes(" · ") || x.startsWith("· "))) continue;
       return p.valor.replace(/\{(\w+)\}/g, (_, h: string) => {
         const v = m[p.huecos.indexOf(h) + 1] ?? "";
-        return exactas.get(v) ?? localizar(v, idioma);
+        return exactas.get(v) ?? una(v) ?? localizar(v, idioma);
       });
     }
     return null;

@@ -3,7 +3,7 @@
  * sistema manda sobre los interruptores), reclamos, documentos legales, cerrar sesión y eliminar
  * la cuenta (bloqueado con boletos activos; con confirmación escrita cuando sí se puede).
  */
-import { type EstadoRegistro, type PreferenciasNotificacion, cantidad, fecha, nombreIdioma, nombrePais, premioRecibido } from "@clover/datos-compradores";
+import { type EstadoRegistro, type PreferenciasNotificacion, cantidad, diaSinAno, fecha, nombreIdioma, nombrePais, PERIODO, pesos, premioRecibido, rangoPausas } from "@clover/datos-compradores";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -13,12 +13,14 @@ import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useLugar } from "@/estado/ciudad";
+import { useControl } from "@/estado/control";
 import { useIdiomaApp, usePaisApp } from "@/idiomas";
 import { Aviso, Boton, Cabecera, Campo, Desplazable, Dialogo, Enlace, Esqueleto, Estado, Fila, Grupo, Interruptor, type NombreIcono, LineaResponsable, Pantalla, Seccion, Texto, useTema } from "@/locales";
 import { abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { espacio, margen } from "@/tema";
 import { HojaLugar } from "../compra2026/lugar";
 import { useAlVolver } from "../cuenta/gustos-comun";
+import { pegarPesos } from "../cuenta/textos";
 import { type CualContacto, HojaContacto } from "./HojaContacto";
 
 const INTERRUPTORES: { clave: keyof PreferenciasNotificacion; icono: NombreIcono; texto: string; fijo?: string }[] = [
@@ -40,6 +42,7 @@ export default function C16Cuenta() {
   const tema = useTema();
   const repo = useRepositorio();
   const conCelular = useIngresoCelular();
+  const { control } = useControl();
   const { avisar, setSesion } = useApp();
   const abrirDocumento = useDocumento();
   const carga = useCarga(async (r) => {
@@ -222,6 +225,14 @@ export default function C16Cuenta() {
           <Grupo>
             <Fila icono="ubicacion" titulo={nombreIdioma(idioma)} detalle={pais === "CO" ? "Colombia · pesos colombianos" : nombrePais(pais)} onPress={() => router.push("/idioma-pais")} />
             <Fila icono="ubicacion" titulo={ciudad ? `${ciudad.nombre}, ${ciudad.departamento}` : "Elige tu ciudad"} detalle="Donde ves rifas" onPress={() => setLugar(true)} linea={false} />
+          </Grupo>
+        </Seccion>
+
+        <Seccion titulo="Tu control">
+          <Grupo>
+            <Fila icono="reloj" titulo="Límites de gasto" detalle={control?.limites.length ? pegarPesos(control.limites.map((l) => `${pesos(l.valor, l.moneda)} por ${PERIODO[l.periodo].nombre}`).join(" · ")) : "Por día, semana o mes"} onPress={() => router.push("/perfil/control")} />
+            <Fila icono="pausa" titulo={control?.estado === "pausa" ? "Estás en pausa" : "Tomar una pausa"} detalle={control?.pausa ? `Hasta el ${diaSinAno(control.pausa.hasta)}` : control ? rangoPausas(control.opciones) : "De 24 horas a 30 días"} onPress={() => router.push(control && control.estado !== "libre" ? "/perfil/control" : "/perfil/control/pausa")} />
+            <Fila icono="bloquear" titulo="Autoexclusión" detalle={control?.estado === "autoexclusion" ? "Activa" : "6 meses o más"} onPress={() => router.push(control?.estado === "autoexclusion" ? "/perfil/control" : "/perfil/control/autoexclusion")} linea={false} />
           </Grupo>
         </Seccion>
 

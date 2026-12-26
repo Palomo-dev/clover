@@ -72,7 +72,7 @@ export function validarValorPremio(valor: Pesos): MensajeError {
   return Number.isInteger(valor) && valor > 0 ? null : 'Escribe el valor del premio en pesos.';
 }
 
-/** Regla del 40 %: el mensaje de `COMUN.md`. */
+/** Regla del premio mínimo: el mensaje de `COMUN.md`. */
 export function validarPremioMinimo(boletos: CantidadBoletos, precio: Pesos, valorPremio: Pesos, reglas: ReglasRifa): MensajeError {
   const r = simular({ boletos, precio, valorPremio, porcentajes: reglas.porcentajes });
   if (r.cumplePremioMinimo) return null;

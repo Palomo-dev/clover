@@ -56,6 +56,11 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ARMADO_FUERA_DE_HORA` | El sorteo se arma entre las {comun.fecha_hora(desde)} y las {comun.fecha_hora(hasta)}. | transparencia |  |
 | `ASIENTO_DESCUADRADO` | El asiento contable no cuadra. | pagos |  |
 | `ASISTENTE_NO_DISPONIBLE` | El asistente no está disponible ahora. Intenta de nuevo más tarde. | asistente |  |
+| `AUTOEXCLUSION_DE_OTRA_CUENTA` | La activaste en tu otra cuenta. Entra con ella para volver. | juego_responsable |  |
+| `AUTOEXCLUSION_FALLO` | No pudimos activarla. Mientras lo arreglamos, tu cuenta queda en pausa por 24 horas. Intenta otra vez. | juego_responsable |  |
+| `AUTOEXCLUSION_NO_ENCONTRADA` | No tienes una autoexclusión. | documentos, juego_responsable |  |
+| `AUTOEXCLUSION_NO_SE_ACORTA` | La que tienes va {hasta}. Solo se puede alargar. | juego_responsable |  |
+| `AUTOEXCLUSION_VIGENTE` | Puedes pedir volver desde el {comun.dia_largo(ex.minimo_hasta)}. Nadie la puede acortar. | juego_responsable |  |
 | `AUTOMATICA_NO_PERMITIDA` | Solo hay respuestas automáticas en chats con un rifador, en su nombre. | social_mensajes |  |
 | `AUTORIZACION_DATOS_REQUERIDA` | Autoriza el tratamiento de datos para seguir. | rifadores | en, pt |
 | `AUTORIZACION_REQUERIDA` | Necesitamos tu autorización para crear la cuenta. | acceso | en, pt |
@@ -154,6 +159,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CREDENCIALES_INVALIDAS` |  | acceso |  |
 | `CUENTAS_NO_CUADRAN` | Las cuentas de este documento no cuadran. Escríbenos y lo revisamos. | documentos |  |
 | `CUENTAS_REQUERIDAS` | Elige qué cuentas bloqueas. | soporte_control |  |
+| `CUENTA_AUTOEXCLUIDA` | Tienes la autoexclusión activa: ya no puedes comprar. | juego_responsable |  |
 | `CUENTA_BANCARIA_NO_ENCONTRADA` | No encontramos esa cuenta bancaria. | rifadores |  |
 | `CUENTA_BANCARIA_REEMPLAZADA` | El rifador ya cambió esta cuenta. Revisa la nueva. | rifadores |  |
 | `CUENTA_BANCARIA_YA_REVISADA` | Esta cuenta ya está confirmada. | rifadores |  |
@@ -274,13 +280,15 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALLA_REQUERIDA` | Marca al menos un tipo de falla. | asistente |  |
 | `FALTAN_FUENTES` | Falta capturar la fuente {' y la '.join(faltan)}. Hacen falta las dos para confirmar. | sorteos |  |
 | `FALTA_ACTA` | El rifador todavía no registra el acta de entrega. Pídesela antes de cancelar. | respaldo |  |
+| `FALTA_COMPROBAR` | Confirma que lo pidió la propia persona. | juego_responsable |  |
 | `FALTA_DECLARACION` | Sube primero tu declaración jurada firmada. | dinero_entrega |  |
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
+| `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
 | `FALTA_SERIAL` | Escribe el número de serie del premio. | rifas |  |
 | `FALTA_VALOR_AVALUO` | Escribe el valor que dice el avalúo, en pesos. | rifas |  |
-| `FALTA_VERIFICAR` | Primero verifica tu identidad: desde ahí corre el plazo del rifador. | respaldo |  |
-| `FECHAS_INVALIDAS` | La fecha final va después de la inicial. | regalos |  |
+| `FALTA_VERIFICAR` | Primero pídele que confirme quién es. | juego_responsable, respaldo |  |
+| `FECHAS_INVALIDAS` | La fecha final va después de la inicial. | documentos, regalos |  |
 | `FECHA_FUERA_DE_PLAZO` | La fecha debe ser antes del {comun.fecha_txt(limite + timedelta(days=1))}. | dinero_entrega |  |
 | `FECHA_FUTURA` | La fecha de radicación no puede ser posterior a hoy. | rifas |  |
 | `FECHA_INVALIDA` | Escribe la fecha como AAAA-MM-DD. | dinero_entrega, respaldo, soporte_control, transparencia |  |
@@ -323,17 +331,23 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `INGRESO_CON_CONTRASENA` | Al panel se entra con usuario, contraseña y código. Usa la pantalla de ingreso del panel. | acceso |  |
 | `INGRESO_SOLO_CORREO` | Por ahora el ingreso es solo con correo. | acceso, rifadores | en, pt |
 | `INMUEBLE_CON_LIMITACIONES` | Un inmueble con hipoteca, embargo u otra limitación no se puede rifar. | rifas | en, pt |
+| `INTENTO_CERRADO` | Este caso ya no espera una decisión. | juego_responsable |  |
 | `INTENTO_INEXISTENTE` | Vuelve a escribir tu usuario y tu contraseña. | acceso |  |
+| `INTENTO_NO_ENCONTRADO` | No encontramos ese caso. | juego_responsable |  |
 | `INTERES_NO_PERMITIDO` | Elige tus intereses de la lista de categorías. | acceso | en, pt |
 | `INVITACION_NO_ENCONTRADA` | No tienes una invitación a este grupo. | social_mensajes |  |
 | `INVITADO_NO_ENCONTRADO` | Ese correo no está en la lista de invitados. | piloto |  |
 | `LECTOR_NO_CONFIGURADO` | Todavía no podemos leer tu documento automáticamente. Escribe tus datos a mano. | jugadores | en, pt |
 | `LECTURA_NO_ENCONTRADA` | Esa lectura ya no está. Vuelve a tomar las fotos. | jugadores | en, pt |
+| `LIMITES_NO_CUADRAN` | Es más que tu límite {del_} {nombre}: {_plata(otro.valor, moneda)}. | juego_responsable |  |
 | `LIMITE_ASISTENTE` | Llegaste al límite del asistente de este mes. Vuelve a estar disponible el {rifas.fecha_txt(fin)}. | asistente |  |
+| `LIMITE_DE_GASTO` |  | juego_responsable |  |
 | `LIMITE_GRUPOS` | Ya creaste {maximo} grupos, el máximo. Para crear otro, cierra uno. | social_mensajes |  |
 | `LIMITE_INVALIDO` | Escribe un límite entre $ 0 y $ 10.000.000. | asistente |  |
 | `LIMITE_MENSAJES_DIA` | Llegaste al máximo de {maximo} mensajes de hoy con el asistente. Vuelve mañana. | asistente |  |
+| `LIMITE_NO_ENCONTRADO` | No tienes un límite por {comun.NOMBRE_PERIODO[Periodo(periodo)]}. | juego_responsable |  |
 | `LIMITE_NUMEROS` | Puedes elegir hasta {maximo} números por compra. | boletos | en, pt |
+| `LIMITE_OBLIGATORIO` | Este límite es obligatorio hasta el {comun.fecha(limite.obligatorio_hasta)}. Bajarlo sí se puede. | juego_responsable |  |
 | `LIQUIDACION_EXISTENTE` | Esta rifa ya tiene su liquidación. No se calcula dos veces. | sorteos |  |
 | `LIQUIDACION_NO_ENCONTRADA` | Esta rifa todavía no tiene liquidación. Se calcula después del sorteo. | sorteos |  |
 | `LISTA_MOTIVOS_DESCONOCIDA` | No existe la lista de motivos «{lista}». | catalogo |  |
@@ -438,7 +452,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAGO_PREVIO_YA_HECHO` | Esta rifa ya está pagada. No tienes que pagar de nuevo. | rifas | en, pt |
 | `PAGO_SIN_MANEJADOR` | No hay quien aplique pagos de tipo {pago.tipo}. | pagos |  |
 | `PAIS_NO_DISPONIBLE` | Por ahora Clover no está disponible en ese país. | internacional | en, pt |
-| `PAIS_NO_ENCONTRADO` | No encontramos ese país. | internacional, soporte_control |  |
+| `PAIS_NO_ENCONTRADO` | No encontramos ese país. | documentos, internacional, soporte_control |  |
 | `PAIS_SIN_REGLAS` |  | soporte_control |  |
 | `PAIS_YA_ACTIVO` | Clover ya está en ese país. | internacional |  |
 | `PAPEL_CAMBIO` | El papel cambió después de este pedido. Recházalo y revisa el nuevo. | rifas |  |
@@ -451,11 +465,17 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
 | `PASARELA_NO_CONFIGURADA` | No pudimos leer el corte: no hay pasarela real configurada. | dinero_entrega, pagos |  |
 | `PASO_INCOMPLETO` |  | rifas |  |
+| `PAUSA_INVALIDA` | Elige una de las pausas. | juego_responsable |  |
+| `PAUSA_MAXIMA` | Una pausa llega hasta {maximo} días. Si necesitas más tiempo, mira la autoexclusión. | juego_responsable |  |
 | `PAZ_Y_SALVO_INVALIDO` | Di si es de administración, del predial o de los dos. | rifas |  |
 | `PDF_MUY_LARGO` | Son {miles(len(filas))} registros y en PDF caben {miles(MAXIMO_PDF)}. Expórtalo en Excel o acota las fechas. | documentos |  |
+| `PEDIDO_CERRADO` | Ese pedido ya se cerró. | juego_responsable |  |
+| `PEDIDO_NO_ENCONTRADO` | No encontramos ese pedido. | juego_responsable |  |
 | `PEDIDO_NO_PERMITIDO` | La segunda aprobación de un desembolso se abre al dar la primera en Finanzas. | dinero_entrega, respaldo |  |
+| `PEDIDO_YA_ABIERTO` | Ya hay un pedido abierto de esa persona. | juego_responsable |  |
 | `PERFIL_NO_DISPONIBLE` | No encontramos a esta persona. | social_mensajes |  |
 | `PERIODO_INVALIDO` | El periodo va como AAAA-MM. | asistente |  |
+| `PERIODO_MUY_LARGO` | Elige máximo {MESES_MAXIMO} meses. | documentos |  |
 | `PERMISO_DESCONOCIDO` | Ese permiso no existe en la matriz. | soporte_control |  |
 | `PERMISO_PROTEGIDO` | Ese permiso no se le quita al superadministrador: nadie podría volver a aprobar la configuración. | soporte_control |  |
 | `PERSONA_NO_ENCONTRADA` | No encontramos a esa persona en el equipo. | acceso, soporte_control |  |
@@ -533,6 +553,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `REGLA_INVALIDA` | La regla pide más cifras de las que trae el resultado. | catalogo |  |
 | `REGLA_NO_SE_ACEPTA` | «{fila['regla']}» no se puede pasar por alto. Devuelve el premio. | rifas |  |
 | `REGLA_YA_CUMPLE` | Esa regla no está pendiente en este premio. | rifas |  |
+| `REGRESO_NO_PEDIDO` | Primero pide volver y espera los días. La autoexclusión sigue activa. | juego_responsable |  |
+| `REGRESO_YA_PEDIDO` | Ya pediste volver. | juego_responsable |  |
 | `RELOJ_HACIA_ATRAS` | El reloj de ensayo solo se adelanta (o vuelve a cero). | catalogo |  |
 | `REPORTE_INVALIDO` | Elige un reporte de la lista. | soporte_control |  |
 | `REPORTE_NO_ENCONTRADO` | No encontramos ese reporte. | social_mensajes |  |
@@ -571,6 +593,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RIFADOR_NO_COMPRA` | Escribe como comprador, no desde la cuenta del rifador. | asistente, boletos |  |
 | `RIFADOR_NO_INICIA` | Solo puedes escribirle a quien compró en tus rifas. Si te escribe, le puedes responder. | social_mensajes |  |
 | `RIFADOR_YA_REGISTRADO` | Ya tienes una cuenta de rifador. Sigue desde Inicio. | rifadores | en, pt |
+| `RIFAS_OCULTAS` |  | rifas, social_contenido |  |
 | `RIFA_DE_OTRO` | Esa rifa no es de la persona con la que quieres hablar. | social_mensajes |  |
 | `RIFA_ES_COMBO` | En un combo, la categoría, el valor y las fotos se guardan en cada premio. | rifas |  |
 | `RIFA_INCOMPLETA` | Faltan boletos, precio o fecha del sorteo para armar este documento. | documentos, rifas |  |
@@ -614,7 +637,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SE_REPROGRAMA_EN_TRANSPARENCIA` | Esta rifa se sortea con número aleatorio: la nueva fecha se registra en el sorteo, con dos personas. | dinero_entrega |  |
 | `SIN_APROBACION_PENDIENTE` | Esta sanción no espera una segunda aprobación. | social_mensajes |  |
 | `SIN_AUTORIZACIONES` | Todavía no has aceptado los términos ni la política de datos. | documentos |  |
-| `SIN_CAMBIOS` | El valor nuevo es igual al vigente. | aprobaciones, revision_automatica, social_contenido, soporte_control, sorteos |  |
+| `SIN_CAMBIOS` | El valor nuevo es igual al vigente. | aprobaciones, juego_responsable, revision_automatica, social_contenido, soporte_control, sorteos |  |
+| `SIN_CAMBIO_EN_ESPERA` | Ya no hay un cambio en espera. Tu límite queda como estaba. | juego_responsable |  |
 | `SIN_CONVERSACION` | Este reporte no es sobre una conversación. | social_mensajes |  |
 | `SIN_CORTE` | Todavía no hay corte de la pasarela. Léelo primero. | dinero_entrega |  |
 | `SIN_CUENTA_BANCARIA` | Aún no registras tu cuenta bancaria. | rifadores | en, pt |
@@ -689,6 +713,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TIPO_SORTEO_INVALIDO` | El tipo de sorteo es «loteria» o «gna». | transparencia |  |
 | `TITULAR_NO_COINCIDE` | {titulo} {cuerpo} | rifadores |  |
 | `TITULO_MUY_LARGO` | El título puede tener hasta 80 caracteres. | social_mensajes |  |
+| `TODAVIA_EN_ESPERA` | Puedes confirmarlo desde el {comun.fecha(cambio.confirmar_desde)}. | juego_responsable |  |
 | `TOKEN_RESERVA_REQUERIDO` | Falta el código de la reserva (cabecera X-Token-Reserva). | boletos |  |
 | `TOPE_DIARIO_CORREOS` | Hoy ya no podemos enviar más códigos. Inténtalo mañana o escríbenos. | piloto |  |
 | `TOPE_INVALIDO` | El tope mayor debe cubrir los premios y pasar del tope general. | respaldo |  |
@@ -709,9 +734,9 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `UNICO_PAIS_ABIERTO` | Es el único país abierto y no se puede cerrar. Para parar las compras, suspende las ventas. | soporte_control |  |
 | `UN_SOLO_MOTIVO` | Para rechazar elige un solo motivo de la lista. | rifas |  |
 | `USA_SUSPENDER_VENTAS` | Las ventas se suspenden y se reanudan desde «Suspender ventas», no desde aquí. | aprobaciones |  |
-| `USUARIO_NO_ENCONTRADO` | No encontramos ese usuario. | asistente, social_mensajes, soporte_control |  |
+| `USUARIO_NO_ENCONTRADO` | No encontramos ese usuario. | asistente, juego_responsable, social_mensajes, soporte_control |  |
 | `VALOR_ASEGURADO_INVALIDO` | El valor asegurado debe ser mayor que $ 0. | rifas |  |
-| `VALOR_INVALIDO` | Escribe el valor de la cotización. | aprobaciones, respaldo, soporte_control |  |
+| `VALOR_INVALIDO` | Escribe cuánto quieres gastar como máximo. | aprobaciones, juego_responsable, respaldo, soporte_control |  |
 | `VALOR_NO_COINCIDE` | El giro es por {formato_pesos(falta)}. Revisa el valor del soporte. | dinero_entrega |  |
 | `VALOR_PREMIO_INVALIDO` | El valor del premio debe ser mayor que $ 0. | rifas | en, pt |
 | `VALOR_REQUERIDO` | Escribe el valor nuevo del parámetro. | aprobaciones, soporte_control |  |
@@ -727,6 +752,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VERIFICACION_NO_ENCONTRADA` | No encontramos esa verificación. | rifadores |  |
 | `VERIFICACION_NO_PENDIENTE` | La verificación de este ganador no está en revisión manual. | dinero_entrega |  |
 | `VERIFICACION_NO_VIGENTE` | Tu verificación o la revisión del premio no está vigente. Escríbenos. | rifas |  |
+| `VERIFICACION_PEDIDA` | Necesitamos confirmar tu identidad antes de tu próxima compra. Toma la foto de tu documento en tu cuenta. | juego_responsable |  |
 | `VERIFICACION_SIN_NUEVO_INTENTO` | No puedes enviar otra verificación con estos datos. Si crees que es un error, escríbenos. | rifadores | en, pt |
 | `VERIFICACION_YA_APROBADA` | Tu identidad ya está verificada. No tienes que repetirla. | rifadores | en, pt |
 | `VERSION_DESACTUALIZADA` | El texto de la autorización cambió. Vuelve a leerlo y acéptalo para seguir. | piloto |  |

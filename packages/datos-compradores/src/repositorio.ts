@@ -72,6 +72,7 @@ import type {
 } from './tipos';
 import type { MetodosAvisos } from './avisos';
 import type { MetodosGustos } from './gustos';
+import type { MetodosControl } from './control';
 import type { MetodosInternacional } from './internacional';
 import type { MetodosRegalos } from './regalos';
 
@@ -132,6 +133,17 @@ export type CodigoError =
   | 'codigo_usado'
   /** 422 de un formulario corto (los datos de un regalo, un motivo): el mensaje va bajo el campo de `detalle.campo`. */
   | 'datos_invalidos'
+  /** 409 LIMITE_DE_GASTO: la compra pasa un límite que puso la persona. Ver `frenoDe`. */
+  | 'limite_de_gasto'
+  /** 409 FALTA_LIMITE_EN_MONEDA: cambió de país y su límite está en otra moneda. */
+  | 'falta_limite'
+  /** 403 CUENTA_EN_PAUSA y CUENTA_AUTOEXCLUIDA: así lo decidió la persona. `detalle.detalles.hasta`. */
+  | 'cuenta_en_pausa'
+  | 'cuenta_autoexcluida'
+  /** 403 RIFAS_OCULTAS: con autoexclusión no se le muestran rifas en las que no tiene boletos. */
+  | 'rifas_ocultas'
+  /** 403 VERIFICACION_PEDIDA: Clover pidió confirmar la identidad antes de comprar. */
+  | 'verificacion_pedida'
   | 'desconocido';
 
 export class ErrorDatos extends Error {
@@ -304,7 +316,7 @@ export interface FiltroPreguntas {
   filtro?: 'recientes' | 'respondidas' | 'sin_responder';
 }
 
-export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional {
+export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl {
   /** Qué implementación es, para mostrar la banda de ensayo o avisos. */
   readonly modo: 'ejemplo' | 'api';
 

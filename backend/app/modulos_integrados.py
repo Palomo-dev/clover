@@ -17,4 +17,5 @@ INTEGRADOS: list[str] = [
     "respaldo",
     "regalos",
     "revision_automatica",
+    "juego_responsable",
 ]

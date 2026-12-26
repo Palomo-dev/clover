@@ -9,16 +9,19 @@
 import {
   AVISO_TARJETA,
   ErrorDatos,
+  frenoDe,
   MEDIOS_PAGO,
   hora,
   lugaresDeError,
   numeroBoleto,
   pareceTarjeta,
+  pesos,
   pideUbicacion,
   segundosRestantes,
   type AccionAsistente,
   type BoletoConRifa,
   type Boleto,
+  type FrenoDeCompra,
   type MedioPago,
   type Mensaje,
   type Reserva,
@@ -32,9 +35,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Share, View } from "react-native";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { useControl } from "@/estado/control";
 import { Aviso, Boton, BotonIcono, Cabecera, Campo, Esqueleto, Fila, Grupo, Hoja, LineaResponsable, Pantalla, Texto, useAtrasAndroid } from "@/locales";
 import { BotonesPorLugar, PropuestaVarios } from "@/pantallas/compra2026/asistente-extra";
 import { ubicacionConLimite } from "@/pantallas/compra2026/ubicacion";
+import { AyudaDelAsistente } from "@/pantallas/control/asistente";
+import { pegarPesos } from "@/pantallas/cuenta/textos";
 import { TemporizadorReserva } from "@/pantallas/f1/comun/piezas";
 import { FichaNumero } from "@/pantallas/f2/comun/componentes";
 import { espacio, margen } from "@/tema";
@@ -58,7 +64,7 @@ type Item =
   | { tipo: "vencida"; id: string; compraId: string }
   | { tipo: "cuenta"; id: string }
   /** Lo que contestó el servidor al reservar o pagar: mínimo, lugar, ventas en pausa, registro… */
-  | { tipo: "razon"; id: string; texto: string; ir?: { texto: string; ruta: string } }
+  | { tipo: "razon"; id: string; texto: string; ir?: { texto: string; ruta: string }; otra?: { texto: string; compra: Compra } }
   | { tipo: "pensando"; id: string }
   | { tipo: "error"; id: string; pregunta?: string; reserva?: { compra: Compra; eco: string } };
 
@@ -96,6 +102,7 @@ function itemsDeHistorial(mensajes: Mensaje[]): Item[] {
 export default function C30Asistente() {
   const repo = useRepositorio();
   const app = useApp();
+  const { recargar: recargarControl } = useControl();
   const [estado, setEstado] = useState<"cargando" | "listo">("cargando");
   const [items, setItems] = useState<Item[]>([]);
   const [fichas, setFichas] = useState<Record<string, { rifa: Rifa; rifador: Rifador }>>({});
@@ -242,7 +249,15 @@ export default function C30Asistente() {
 
   /* ---------- Reservar y pagar (siempre por un toque de Laura) ---------- */
 
-  const decir = (razon: string, ir?: { texto: string; ruta: string }) => setItems((l) => [...l, { tipo: "razon", id: nuevoId("razon"), texto: razon, ir }]);
+  const decir = (razon: string, ir?: { texto: string; ruta: string }, otra?: { texto: string; compra: Compra }) => setItems((l) => [...l, { tipo: "razon", id: nuevoId("razon"), texto: razon, ir, otra }]);
+
+  /** Su límite o su pausa no dejan: se dice cuánto sí alcanza y dónde verlo. */
+  const porControl = (f: FrenoDeCompra, c: Compra) => {
+    void recargarControl();
+    if (f.tipo !== "limite") return decir(f.mensaje, { texto: f.tipo === "falta_limite" ? "Poner un límite" : "Ver tu control", ruta: f.tipo === "falta_limite" ? "/perfil/control/limite" : "/perfil/control" });
+    const otra = f.alcanzan > 0 && f.alcanzan < c.numeros.length ? { texto: `Reservar ${f.alcanzan} · ${pesos(f.alcanzan * f.precio, f.moneda)}`, compra: { ...c, id: nuevoId("compra"), numeros: c.numeros.slice(0, f.alcanzan), fase: "propuesta" as const } } : undefined;
+    decir(otra ? `${f.mensaje} Te alcanza para ${f.alcanzan}.` : f.mensaje, { texto: "Ver mi límite", ruta: "/perfil/control" }, otra);
+  };
 
   const reservar = async (c: Compra, eco: string) => {
     setItems((l) => [...l, { tipo: "yo", id: nuevoId("yo"), texto: eco, fecha: ahoraIso() }]);
@@ -257,7 +272,9 @@ export default function C30Asistente() {
     } catch (e) {
       setCompra(null);
       const codigo = codigoError(e);
-      if (codigo === "sin_sesion") setItems((l) => [...l, { tipo: "cuenta", id: nuevoId("cuenta") }]);
+      const freno = frenoDe(e);
+      if (freno) porControl(freno, c);
+      else if (codigo === "sin_sesion") setItems((l) => [...l, { tipo: "cuenta", id: nuevoId("cuenta") }]);
       else if (codigo === "no_disponible") void preguntar(`¿Está libre el ${c.numeros[0]}?`);
       else if (pideUbicacion(e)) decir((e as ErrorDatos).message, { texto: "Seguir en la rifa", ruta: `/numeros/${c.rifaId}` });
       else if (e instanceof ErrorDatos && codigo !== "sin_conexion" && e.message) decir(e.message);
@@ -283,7 +300,12 @@ export default function C30Asistente() {
         marcarVencida(c);
       }
     } catch (e) {
-      if (lugaresDeError(e)) {
+      const freno = frenoDe(e);
+      if (freno) {
+        setCompra(null);
+        await repo.liberarReserva(reserva.id).catch(() => undefined);
+        porControl(freno, c);
+      } else if (lugaresDeError(e)) {
         /* No se vende donde está: se sueltan los números y no se cobra. */
         setCompra(null);
         await repo.liberarReserva(reserva.id).catch(() => undefined);
@@ -313,6 +335,7 @@ export default function C30Asistente() {
     else if (a.destino === "boletos") router.push("/boletos");
     else if (a.destino === "boleto" && a.id) router.push(`/boleto/${a.id}`);
     else if (a.destino === "premio" && a.id) router.push(`/premio/${a.id}`);
+    else if (a.destino === "control") router.push("/perfil/control");
     else if (a.destino === "completar_cuenta") completarCuenta();
   };
 
@@ -390,10 +413,22 @@ export default function C30Asistente() {
           </Respuesta>
         );
       case "razon": {
-        const { ir } = item;
+        const { ir, otra } = item;
         return (
           <Respuesta>
-            <Texto>{item.texto}</Texto>
+            <Texto>{pegarPesos(item.texto)}</Texto>
+            {otra ? (
+              <Boton
+                bloque
+                variante="compra"
+                onPress={() => {
+                  setItems((l) => l.map((i) => (i.id === item.id ? { ...item, otra: undefined } : i)));
+                  void reservar(otra.compra, otra.texto);
+                }}
+              >
+                {otra.texto}
+              </Boton>
+            ) : null}
             {ir ? (
               <Boton compacto variante="secundario" style={{ alignSelf: "flex-start" }} onPress={() => router.push(ir.ruta as Href)}>
                 {ir.texto}
@@ -749,6 +784,7 @@ function RespuestaVista({
             ))}
           </View>
         ) : null}
+        {r.ayudaJuego ? <AyudaDelAsistente linea={r.ayudaJuego.linea} vieja={item.historial} /> : null}
         {r.textoFinal ? <Texto>{r.textoFinal}</Texto> : null}
         {r.acciones && r.acciones.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>

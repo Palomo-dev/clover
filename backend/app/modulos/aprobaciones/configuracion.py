@@ -22,6 +22,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import niveles, ventas
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Parametro
+from app.modulos.juego_responsable import comun as juego
 
 ACCION = "configuracion.cambiar_parametro"
 PUNTOS_BASICOS_MAXIMO = 10_000  # 100 %
@@ -92,6 +93,14 @@ def _horas_del_sorteo(param: Parametro, valor: str) -> str | None:
 
 def validar_valor(param: Parametro, valor: Any) -> Any:
     """Devuelve el valor normalizado o lanza 422 VALOR_INVALIDO."""
+    valor = _por_tipo(param, valor)
+    problema = juego.problema_de_valor(param.clave, valor)
+    if problema:
+        raise _error_tipo(param, problema)
+    return valor
+
+
+def _por_tipo(param: Parametro, valor: Any) -> Any:
     if param.clave == ventas.CLAVE:
         raise Conflicto(
             "USA_SUSPENDER_VENTAS", "Las ventas se suspenden y se reanudan desde «Suspender ventas», no desde aquí."

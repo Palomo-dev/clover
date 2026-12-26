@@ -67,6 +67,7 @@ PLAZAS: dict[str, Plaza] = {
     "respaldo": Plaza("res_", 8022),
     "regalos": Plaza("reg_", 8020),
     "revision_automatica": Plaza("rev_", 8021),
+    "juego_responsable": Plaza("jue_", 8023),
 }
 
 

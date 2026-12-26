@@ -310,7 +310,7 @@ export function SeccionAvisos() {
             <Aviso tono="exito" titulo="Pago aprobado.">
               Tu boleto N.º 0427 ya está a tu nombre.
             </Aviso>
-            <Aviso tono="alerta" titulo="El premio vale menos del 40 %.">
+            <Aviso tono="alerta" titulo="El premio vale menos del 30 %.">
               Con 1.000 boletos a $ 80.000 el premio debe valer al menos $ 32.000.000.
             </Aviso>
             <Aviso tono="tinta">Te quedan 1 de 2 rifas este mes.</Aviso>

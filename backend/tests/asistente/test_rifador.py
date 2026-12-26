@@ -18,19 +18,19 @@ def _borrador(db, **k):
 def test_regla_del_40_con_los_datos_de_la_rifa(cliente, db) -> None:
     _, token, rifa = _borrador(db)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo, "paso": "evidencias"})
-    m = preguntar(cliente, token, conv, "Explícame la regla del 40 %. ¿Y si subo el precio a $ 90.000?").json()
+    m = preguntar(cliente, token, conv, "Explícame la regla del 30 %. ¿Y si subo el precio a $ 90.000?").json()
     [calc] = bloques(m, "calculo")
     filas = {f["etiqueta"]: f["valor"] for f in calc["filas"]}
     assert filas == {
         "Boletos": "1.000",
         "Precio del boleto": "$ 80.000",
         "Total emitido": "$ 80.000.000",
-        "Premio mínimo (40 %)": "$ 32.000.000",
+        "Premio mínimo (30 %)": "$ 24.000.000",
         "Tu premio": "$ 32.000.000",
     }
     assert calc["cumple"] is True
-    assert "al menos $ 36.000.000" in m["texto"]
-    assert "Es una regla legal" in m["texto"]
+    assert "al menos $ 27.000.000" in m["texto"]
+    assert "Es una regla de Clover" in m["texto"]
 
 
 @pytest.mark.parametrize(
@@ -48,7 +48,7 @@ def test_regla_del_40_con_los_datos_de_la_rifa(cliente, db) -> None:
     ("nivel", "porcentaje"),
     [
         pytest.param("verificada", "30 %", marks=pytest.mark.nivel("verificada")),
-        pytest.param("cinco_garantias", "40 %", marks=pytest.mark.nivel("cinco_garantias")),
+        pytest.param("cinco_garantias", "30 %", marks=pytest.mark.nivel("cinco_garantias")),
     ],
 )
 def test_cuanto_debe_valer_el_premio_sin_decir_cual_rifa(cliente, db, pregunta, nivel, porcentaje) -> None:
@@ -235,7 +235,7 @@ def test_presentacion_del_rifador(cliente, db) -> None:
     _, token = crear_rifador(db)
     p = cliente.get("/asistente/presentacion?app=rifadores", headers=cabeceras(token)).json()
     assert p["texto"].startswith("Hola. Soy el Asistente de Clover, una inteligencia artificial.")
-    assert p["inicio"] == ["Explícame la regla del 40 %", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
+    assert p["inicio"] == ["Explícame la regla del 30 %", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
     assert p["linea_fija"].endswith("No cambia nada sin tu confirmación.")
     v = cliente.get("/asistente/presentacion?app=rifadores&video=true", headers=cabeceras(token)).json()
     assert v["inicio"] == ["Guion para un video", "Subtítulos para mi video", "Revisa mi video"]

@@ -205,7 +205,7 @@ function MesaRevision() {
                     opciones={[
                       { valor: "serial", etiqueta: "Falta el serial en la factura" },
                       { valor: "factura", etiqueta: "La factura no está a nombre del rifador" },
-                      { valor: "premio", etiqueta: "El premio no llega al 40 % del total" },
+                      { valor: "premio", etiqueta: "El premio no llega al 30 % del total" },
                     ]}
                   />
                 </Campo>
@@ -218,12 +218,12 @@ function MesaRevision() {
           }
         >
           <SeccionDetalle>
-            <Cifra etiqueta="Premio frente al total de boletos" valor="40 %" detalle="Mínimo 40 %: $ 32.000.000 de $ 80.000.000" medida={{ valor: 40, limite: 40 }} />
+            <Cifra etiqueta="Premio frente al total de boletos" valor="40 %" detalle="Mínimo 30 %: $ 24.000.000 de $ 80.000.000" medida={{ valor: 40, limite: 30 }} />
           </SeccionDetalle>
           <SeccionDetalle titulo="Reglas">
             <ListaReglas
               reglas={[
-                { clave: "premio", texto: "El premio vale al menos el 40 %", detalle: "Comparado con el total de boletos", estado: "cumple" },
+                { clave: "premio", texto: "El premio vale al menos el 30 %", detalle: "Comparado con el total de boletos", estado: "cumple" },
                 { clave: "serial", texto: "La factura muestra el serial del motor", detalle: "No aparece en la página 1 ni en la 2", estado: "no-cumple" },
                 { clave: "derechos", texto: "Derechos pagados", detalle: "Se pagan al autorizar la rifa", estado: "falta" },
               ]}

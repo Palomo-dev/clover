@@ -60,6 +60,12 @@ export function rutaDeWeb(direccion: string): string | null {
       if (b === "gustos") return "/gustos";
       if (b === "idioma-pais" || b === "idioma") return "/idioma-pais";
       if (b === "privacidad" || b === "editar" || b === "intereses") return `/perfil/${b}`;
+      if (b === "control") {
+        if (!c) return "/perfil/control";
+        if (c === "limite") return ["dia", "semana", "mes"].includes(d ?? "") ? `/perfil/control/limite/${d}` : "/perfil/control/limite";
+        return ["actividad", "pausa", "autoexclusion", "volver", "ayuda", "ayuda-otra"].includes(c) ? `/perfil/control/${c}` : "/perfil/control";
+      }
+      if (b === "registro") return "/registro";
       if (b === "cuenta" && c === "reclamos") return d ? `/reclamo/${parte(d)}` : "/reclamo";
       if (b === "cuenta" && c === "reclamo") return "/reclamo/nuevo";
       return "/perfil/cuenta";

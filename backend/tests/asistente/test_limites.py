@@ -186,7 +186,8 @@ def test_juego_problematico_ofrece_parar_y_la_pausa_esconde_rifas(cliente, db) -
     conv = conversar(cliente, token)
     m = preguntar(cliente, token, conv, "Quiero recuperar lo que perdí, ¿qué rifa compro?").json()
     assert m["texto"].startswith("Las rifas son un juego y no sirven para recuperar dinero")
-    assert bloques(m, "opciones")[0]["opciones"] == [{"texto": "Sí, por hoy no", "destino": "pausa"}]
+    destinos = [o["destino"] for o in bloques(m, "opciones")[0]["opciones"]]
+    assert destinos == ["control_pausa", "control", "pausa"] and "Línea 106" in m["texto"]
     assert not bloques(m, "tarjeta_rifa")
     r = cliente.post("/asistente/pausa", headers=cabeceras(token))
     assert r.status_code == 200

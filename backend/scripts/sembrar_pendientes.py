@@ -42,7 +42,7 @@ from scripts import muestras
 POR_COLA = 2
 _azar = random.Random()
 
-# nombre, categoría, valor del premio, boletos, precio, lotería (todas cumplen el 40 %)
+# nombre, categoría, valor del premio, boletos, precio, lotería (todas cumplen el premio mínimo)
 PREMIOS = [
     ("Bicicleta Trek Marlin 5", "Bicicletas y deporte", 3_500_000, 100, 60_000, "boyaca"),
     ("Televisor Samsung Neo QLED 65 pulgadas", "Electrodomésticos", 8_900_000, 100, 200_000, "medellin"),

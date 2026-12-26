@@ -6,6 +6,35 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 26/12/2026 · Un solo premio mínimo (RM, RW, CM, CW, P)
+
+Migración `0043`. **No es aditivo:** el parámetro `verificada_premio_minimo_pb` ya no existe.
+
+- `premio_minimo_pb` rige para **todas** las rifas y vale 3000 (30 %). Su `fuente` pasa de `ley` a `supuesto`: se cambia desde el panel, con dos
+  personas y sin pedir una norma.
+- Las rifas ya enviadas conservan el mínimo con el que se enviaron.
+- El texto legal de rifadores ya no habla de dos mínimos.
+
+## 26/12/2026 · Límites de gasto, pausa y autoexclusión (CM, CW, P)
+
+Migraciones `0042` y `juego_responsable_0001`. Aditivo. En una base que ya existe: `python -m scripts.migrar`.
+
+- `GET /cuenta/control` · todo «Tu control»: estado (`libre`, `pausa`, `autoexclusion`), gasto, límites, opciones y línea de ayuda. Toda cuenta
+  empieza **sin límites**. Cada acción responde lo mismo, ya actualizado.
+- `PUT|DELETE /cuenta/control/limites/{dia|semana|mes}` y `POST|DELETE …/cambio(/confirmacion)`. Bajar rige de una vez; subir o quitar espera
+  7 días y se confirma. `POST /cuenta/control/pausa`, `…/autoexclusion/codigo`, `…/autoexclusion`, `…/regreso(/codigo|/confirmacion)`.
+- `GET /cuenta/control/actividad?mes=2026-12` · en qué ha gastado. `GET /cuenta/control/constancia.pdf`.
+- **Moneda por país:** `moneda` es la del país de la cuenta. Límites, gasto y valores rápidos van en ella, con montos propios de cada país: no son
+  pesos convertidos. La línea de ayuda también cambia. Muestren siempre `moneda` y `linea_ayuda`; no escriban «$» ni «106» a mano.
+- Al comprar: 409 `LIMITE_DE_GASTO` (`detalles.titulo`, `alcanzan`, `queda`, `renueva_texto`), 409 `FALTA_LIMITE_EN_MONEDA` (cambió de país y su
+  límite está en otra moneda), 403 `CUENTA_EN_PAUSA`, `CUENTA_AUTOEXCLUIDA` y `VERIFICACION_PEDIDA`.
+- `GET /rifas` trae `oculto` (`motivo`, `hasta`, `titulo`, `texto`) cuando la persona está en pausa o autoexcluida: la lista llega vacía. Una rifa en
+  la que tiene boletos se puede leer; las demás responden 403 `RIFAS_OCULTAS`.
+- Asistente: en un mensaje de juego problemático las opciones traen los destinos `control_pausa` y `control`, además de `pausa`.
+- Panel: `/admin/juego/*` (permisos `juego.ver` y `juego.gestionar`: Cumplimiento y Superadministrador). El informe es de un país
+  (`?pais=MX`) y solo lleva totales.
+- `GET /paises` incluye Estados Unidos, sin abrir.
+
 ## 26/12/2026 · Plazo de entrega, IMEI, bancos y compra mínima en venta (RM, RW)
 
 Sin migración. Aditivo, salvo lo marcado con ⚠.

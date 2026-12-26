@@ -421,6 +421,58 @@ def respaldo(r: Rifa, emitido: date, estado: str = "Activo") -> bytes:
     return doc.bytes()
 
 
+def constancia_autoexclusion(
+    codigo: str,
+    persona: str,
+    documento: str | None,
+    plazo: str,
+    inicio: datetime,
+    hasta: datetime | None,
+    la_pidio: str,
+    ayuda: str,
+    terminada: datetime | None = None,
+) -> bytes:
+    """Para la persona. No lleva enlace para comprobarla: nadie más debe poder saber que existe."""
+    cuando = fecha(hasta) if hasta else "que la persona pida volver"
+    doc = Documento(
+        "Constancia de autoexclusión",
+        codigo,
+        estilo="destacado",
+        protagonista=codigo,
+        estado="Terminada" if terminada else "Activa",
+        subtitulo=(
+            f"Estuvo activa hasta el {fecha(terminada)}."
+            if terminada
+            else f"No puede comprar boletos en Clover hasta {'el ' if hasta else ''}{cuando}."
+        ),
+    )
+    doc.poner(
+        Filas(
+            [
+                ("Persona", plano(persona)),
+                ("Documento", f"Terminado en {documento}" if documento else "Sin registrar todavía"),
+                ("Plazo", f"{plazo}, desde el {fecha_hora(inicio)}"),
+                ("La pidió", la_pidio),
+                ("Alcance", "Todas las rifas, en la app y en la web"),
+            ],
+            9.6,
+            0.3,
+        ),
+        aire=22,
+    )
+    doc.seccion("Condiciones")
+    doc.poner(
+        Texto(
+            "No se puede acortar, ni por la persona ni por Clover. Los boletos comprados antes siguen en juego y los "
+            "premios se entregan. Si una compra entra durante este plazo, se devuelve completa. Al cumplirse el plazo "
+            "sigue activa hasta que la persona pida volver."
+        ),
+        aire=18,
+    )
+    doc.poner(Aviso(ayuda, "Si necesitas hablar con alguien"), aire=20)
+    return doc.bytes()
+
+
 def acta_resultado(
     r: Rifa,
     *,

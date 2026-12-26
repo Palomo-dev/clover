@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
@@ -374,7 +374,11 @@ def guardar(db: Session, usuario: Usuario, cuerpo: dict[str, Any]) -> dict[str, 
         db.flush()
     except IntegrityError as e:
         db.rollback()
+        proveedores.obtener("juego_responsable").documento_en_otra_cuenta(
+            db, usuario, datos["tipo_documento"], datos["numero_documento"]
+        )
         raise Conflicto("DOCUMENTO_EN_USO", "Ese documento ya está registrado en otra cuenta.") from e
+    proveedores.obtener("juego_responsable").al_guardar_documento(db, usuario)
     auditoria.registrar(
         db,
         "jugador.datos_confirmados",

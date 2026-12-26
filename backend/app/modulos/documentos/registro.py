@@ -16,6 +16,8 @@ if "respaldo" in modulos.nombres_activos():
     ROUTERS.append(rutas.respaldo_router)
 if "regalos" in modulos.nombres_activos():
     ROUTERS.append(rutas.regalos_router)
+if "juego_responsable" in modulos.nombres_activos():
+    ROUTERS.append(rutas.control_router)
 
 
 def _plan_contrato() -> list[tuple[str, str, str, str]]:

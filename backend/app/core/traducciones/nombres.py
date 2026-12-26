@@ -49,6 +49,7 @@ NOMBRES: dict[str, tuple[str, str]] = {
     "México": ("Mexico", "México"),
     "Brasil": ("Brazil", "Brasil"),
     "Ecuador": ("Ecuador", "Equador"),
+    "Estados Unidos": ("United States", "Estados Unidos"),
     "Perú": ("Peru", "Peru"),
     # Textos legales
     "Por revisar por abogado": ("Pending review by a lawyer", "Pendente de revisão por advogado"),

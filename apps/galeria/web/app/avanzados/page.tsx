@@ -114,7 +114,7 @@ function DemoCalendarioLibre() {
 
 function DemoSimulador({ precioInicial }: { precioInicial: number }) {
   const [v, setV] = useState({ precio: precioInicial, boletos: 1_000 });
-  return <Simulador {...v} alCambiar={setV} costos={costos} escenarios={[100, 60]} premio={32_000_000} minimoPremio={0.4} />;
+  return <Simulador {...v} alCambiar={setV} costos={costos} escenarios={[100, 60]} premio={32_000_000} minimoPremio={0.3} />;
 }
 
 function DemoPasarela({ inicial, cargando = false }: { inicial?: ClaveMedio; cargando?: boolean }) {
@@ -264,8 +264,8 @@ export default function PaginaAvanzados() {
             <DemoSimulador precioInicial={35_000} />
           </div>
           <div className="g-item g-movil">
-            <span className="g-nota">Solo lectura · premio bajo el 40 %</span>
-            <Simulador precio={80_000} boletos={1_000} costos={[...costos.slice(0, 3), { etiqueta: "Premio", valor: 30_000_000 }]} premio={30_000_000} minimoPremio={0.4} titulo="Así te queda" />
+            <span className="g-nota">Solo lectura · premio bajo el 30 %</span>
+            <Simulador precio={80_000} boletos={1_000} costos={[...costos.slice(0, 3), { etiqueta: "Premio", valor: 20_000_000 }]} premio={20_000_000} minimoPremio={0.3} titulo="Así te queda" />
           </div>
         </div>
       </section>
