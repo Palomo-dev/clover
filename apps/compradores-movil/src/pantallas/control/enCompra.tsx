@@ -3,7 +3,7 @@ import { diaConSemana, diaLargo, diaSinAno, fechaCorta, frenoDe, PERIODO, pesos,
 import { Redirect, router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { useRepositorio } from "@/datos/repositorio";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useControl } from "@/estado/control";
 import { Traducida } from "@/idiomas";
@@ -157,12 +157,14 @@ export function HojaFreno({ freno, rifa, onLlevar, onCerrar, llevando }: { freno
 function GuardarRifa({ rifa }: { rifa: Rifa }) {
   const repo = useRepositorio();
   const { avisar } = useApp();
-  const [guardada, setGuardada] = useState(false);
+  const suyas = useCarga((r) => r.rifasGuardadas().catch((): string[] => []), []);
+  const [elegida, setGuardada] = useState<boolean | null>(null);
+  const guardada = elegida ?? suyas.datos?.includes(rifa.id) ?? false;
   const alternar = () =>
     repo
       .guardarRifa(rifa.id, !guardada)
       .then(() => setGuardada(!guardada))
-      .catch((e: unknown) => avisar(mensajeError(e, "No pudimos guardarla. Intenta de nuevo.")));
+      .catch((e: unknown) => avisar(mensajeError(e, "No pudimos guardarla. Intenta de nuevo."), "falla"));
   return (
     <Fila
       icono="guardar"

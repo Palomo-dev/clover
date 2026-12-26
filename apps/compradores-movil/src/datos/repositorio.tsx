@@ -3,12 +3,13 @@
  * `EXPO_PUBLIC_DATOS=ejemplo` (por defecto) usa los datos de ejemplo en memoria de `@clover/datos-compradores`;
  * `EXPO_PUBLIC_DATOS=api` usa la implementación de API del mismo paquete cuando exista (ver `BRECHAS-api.md`).
  */
-import { type RepositorioCompradores } from "@clover/datos-compradores";
+import { conInvitado, type RepositorioCompradores } from "@clover/datos-compradores";
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
 import { crearRepositorioEjemplo, ESCENAS_CONTROL, type EscenaControl } from "@clover/datos-compradores/ejemplo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { configuracion } from "../config";
+import { almacenInvitado } from "./invitado";
 import { avisarSesionPerdida } from "./sesion-perdida";
 import { almacenToken } from "./token";
 
@@ -24,7 +25,10 @@ function escenaControl(): EscenaControl | undefined {
   return ESCENAS_CONTROL.find((e) => e === pedida);
 }
 
-export function crearRepositorio(): RepositorioCompradores {
+/** Con cuenta o sin ella, las pantallas llaman lo mismo: sin sesión, seguir, guardar e intereses quedan en el teléfono. */
+export const crearRepositorio = (): RepositorioCompradores => conInvitado(crearSegunEntorno(), almacenInvitado);
+
+function crearSegunEntorno(): RepositorioCompradores {
   if (configuracion.datos === "api") {
     /* En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado`. */
     return crearRepositorioApi({

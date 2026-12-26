@@ -46,7 +46,7 @@ export default function C3Comprobante() {
     try {
       await Share.share({ title: g.titulo, message: `${g.titulo} · ${datos.rifa.nombre}. ${enlace}`, url: enlace });
     } catch {
-      avisar("No pudimos abrir el comprobante.");
+      avisar("No pudimos abrir el comprobante.", "falla");
     }
   };
 

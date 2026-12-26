@@ -98,7 +98,7 @@ export function QuierenEntrar({ grupoId, onCambio }: { grupoId: string; onCambio
       avisar(aceptar ? `${p.nombre} ya está en el grupo.` : `${p.nombre} no entra al grupo.`);
       if (aceptar) onCambio();
     } catch (e) {
-      avisar(mensajeError(e, "No pudimos guardar tu respuesta. Intenta de nuevo."));
+      avisar(mensajeError(e, "No pudimos guardar tu respuesta. Intenta de nuevo."), "falla");
     } finally {
       setOcupado(null);
     }

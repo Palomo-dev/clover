@@ -181,6 +181,8 @@ export interface Rifador {
   rifasRealizadas: number;
   premiosEntregados: number;
   seguidores: number;
+  /** Quien mira ya lo sigue. Viene en el perfil del rifador. */
+  loSigo?: boolean;
 }
 
 export interface RifaPasada {

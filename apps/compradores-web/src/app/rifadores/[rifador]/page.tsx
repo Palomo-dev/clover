@@ -92,17 +92,17 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
 
   const priv = useConsulta(async (r) => (comprador ? r.privacidad() : null), [comprador?.id]);
   // Lo que dicen los datos, hasta que la persona cambie algo aquí.
-  const siguiendo = siguiendoElegido ?? Boolean(comprador?.siguiendo.includes(rifador.id));
+  const siguiendo = siguiendoElegido ?? rifador.loSigo ?? Boolean(comprador?.siguiendo.includes(rifador.id));
   const bloqueado = bloqueadoElegido ?? Boolean(priv.datos?.bloqueados.some((b) => b.id === rifador.id));
 
   const seguir = async (si: boolean) => {
-    if (!comprador) return router.push(volver);
     setOcupado(true);
     try {
       await repo.seguir(rifador.id, si);
       setSiguiendo(si);
       setSeguidores((n) => n + (si ? 1 : -1));
-      if (si) avisar(`Ahora sigues a ${rifador.nombre}`);
+      // Sin cuenta, el aviso que sale es el de dónde quedó.
+      if (si && comprador) avisar(`Ahora sigues a ${rifador.nombre}`);
       void refrescar();
     } catch {
       avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'error');
@@ -289,13 +289,16 @@ function Secciones({ activas, pasadas, videos, entregas, totalRifas }: { activas
   const repo = useRepositorio();
   const [seccion, setSeccion] = useSeccion();
   const [todas, setTodas] = useState(false);
-  const [guardadas, setGuardadas] = useState<string[]>([]);
+  const { comprador } = useSesion();
+  const suyas = useConsulta((r) => r.rifasGuardadas().catch((): string[] => []), [comprador?.id]);
+  const [cambios, setCambios] = useState<Record<string, boolean>>({});
+  const guardada = (id: string) => cambios[id] ?? suyas.datos?.includes(id) ?? false;
   const sinEntregas = entregas.length === 0;
   const portada = (v: Video) => activas.find((r) => r.id === v.rifaId);
 
   const guardar = async (id: string) => {
-    const nueva = !guardadas.includes(id);
-    const poner = (si: boolean) => setGuardadas((l) => (si ? [...l, id] : l.filter((x) => x !== id)));
+    const nueva = !guardada(id);
+    const poner = (si: boolean) => setCambios((c) => ({ ...c, [id]: si }));
     poner(nueva);
     try {
       await repo.guardarRifa(id, nueva);
@@ -315,7 +318,7 @@ function Secciones({ activas, pasadas, videos, entregas, totalRifas }: { activas
                 <ul className="cw-rejilla">
                   {activas.map((r, i) => (
                     <li key={r.id} className={i === 0 ? 'cw-p-destacada' : undefined}>
-                      <TarjetaDeRifa rifa={r} destacada={i === 0} guardada={guardadas.includes(r.id)} alGuardar={() => void guardar(r.id)} />
+                      <TarjetaDeRifa rifa={r} destacada={i === 0} guardada={guardada(r.id)} alGuardar={() => void guardar(r.id)} />
                     </li>
                   ))}
                 </ul>

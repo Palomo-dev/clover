@@ -150,7 +150,7 @@ function Contenido({ regalo, poner }: { regalo: TipoRegalo; poner: (r: TipoRegal
       poner(await repo.avisarmeRegalo(regalo.id, si));
       mostrar(si ? `Te avisamos el ${diaSemana(regalo.eligeEn)}, cuando elijan.` : "Listo. Ya no te avisamos de este regalo.");
     } catch (e) {
-      mostrar(mensajeError(e, "No pudimos guardar el aviso. Intenta otra vez."));
+      mostrar(mensajeError(e, "No pudimos guardar el aviso. Intenta otra vez."), "falla");
     } finally {
       setAvisando(false);
     }

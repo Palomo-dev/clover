@@ -7,6 +7,7 @@ import { CATEGORIAS, cantidad, miles, porCercania, type Categoria, type FiltroRi
 import { router, useLocalSearchParams, useScrollToTop } from "expo-router";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useInvitado } from "@/datos/invitado";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useLugar } from "@/estado/ciudad";
@@ -17,6 +18,7 @@ import { TarjetaDeRifa } from "../comun/rifa";
 import { AvisoCiudad, AvisoViaje, BotonCiudad } from "../compra2026/lugar";
 import { useSinRifas } from "../control/enCompra";
 import { Campana } from "../cuenta/avisos-comun";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { OpcionUnica } from "./comun/piezas";
 import { Bloque, Buscador } from "@clover/ui-movil";
 
@@ -110,9 +112,14 @@ function Catalogo() {
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
   const [borrador, setBorrador] = useState<Filtros>(SIN_FILTROS);
   const [hoja, setHoja] = useState<"filtros" | "ordenar" | null>(null);
-  const [guardadas, setGuardadas] = useState<string[]>([]);
+  const invitado = useInvitado();
+  const intereses = sesion?.intereses ?? invitado.intereses;
+  /* Lo que cambió aquí; lo demás viene de la cuenta o, sin ella, de este teléfono. */
+  const suyas = useCarga((r) => r.rifasGuardadas().catch((): string[] => []), [sesion?.id]);
+  const guardadas = suyas.datos ?? [];
   const lista = useRef<FlatList<Elemento>>(null);
   useScrollToTop(lista);
+  useAlVolver(() => void suyas.refrescar());
 
   /* «Ver rifas parecidas» (C2) abre el catálogo filtrado por categoría. */
   const [parametroVisto, setParametroVisto] = useState<string | undefined>(undefined);
@@ -137,7 +144,7 @@ function Catalogo() {
       const rifadores = await Promise.all(ids.map((id) => r.rifador(id)));
       return { rifas, rifadores };
     },
-    [ordenRepo, enCombos, filtros.sinMinimo, municipio],
+    [ordenRepo, enCombos, filtros.sinMinimo, municipio, intereses.join()],
   );
 
   /* Si actualizar falla con la lista ya cargada, se conserva lo último y se avisa. */
@@ -163,19 +170,19 @@ function Catalogo() {
   /* La cantidad de boletos no es una lista fija: se ofrecen los tamaños que hay en el catálogo. */
   const tamanos = useMemo(() => [...new Set((datos?.rifas ?? []).map((r) => r.cantidadBoletos))].sort((a, b) => a - b), [datos]);
 
-  const intereses = sesion?.intereses ?? [];
   const categorias: (Categoria | "Todas" | "Combos")[] = ["Todas", "Combos", ...intereses, ...CATEGORIAS.filter((c) => !intereses.includes(c))];
   const nFiltros = cuentaFiltros(filtros);
   const hueco = useHuecoInferior();
 
   const guardar = async (rifa: Rifa) => {
     const nueva = !guardadas.includes(rifa.id);
-    setGuardadas((g) => (nueva ? [...g, rifa.id] : g.filter((x) => x !== rifa.id)));
+    const poner = (si: boolean) => suyas.actualizar((g) => (si ? [...g, rifa.id] : g.filter((x) => x !== rifa.id)));
+    poner(nueva);
     try {
       await repo.guardarRifa(rifa.id, nueva);
     } catch {
-      setGuardadas((g) => (nueva ? g.filter((x) => x !== rifa.id) : [...g, rifa.id]));
-      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.");
+      poner(!nueva);
+      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.", "falla");
     }
   };
 

@@ -79,7 +79,7 @@ function Contenido() {
       if (soloNoLeidos) await c.recargar();
       else c.actualizar((d) => ({ ...d, avisos: d.avisos.map((x) => ({ ...x, leido: true })) }));
     } catch {
-      avisar("No pudimos marcarlos. Intenta otra vez.");
+      avisar("No pudimos marcarlos. Intenta otra vez.", "falla");
     } finally {
       setMarcando(false);
     }
@@ -91,7 +91,7 @@ function Contenido() {
       const otra = await repo.avisos({ soloNoLeidos, pagina: datos.siguiente });
       c.actualizar((d) => ({ ...otra, avisos: [...d.avisos, ...otra.avisos.filter((x) => !d.avisos.some((y) => y.id === x.id))] }));
     } catch {
-      avisar("No pudimos traer los demás. Intenta otra vez.");
+      avisar("No pudimos traer los demás. Intenta otra vez.", "falla");
     } finally {
       setMas(false);
     }

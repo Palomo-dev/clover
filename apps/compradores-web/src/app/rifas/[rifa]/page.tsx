@@ -8,7 +8,7 @@
  * si no hay); si la conexión falla se queda el último dato. Sin red, el aviso «Reconectando…».
  */
 import Link from 'next/link';
-import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
@@ -181,12 +181,11 @@ export default function PaginaFicha() {
   const { rifa: id } = useParams<{ rifa: string }>();
   const ruta = usePathname();
   const repo = useRepositorio();
-  const router = useRouter();
   const { comprador, cargando: cargandoSesion, refrescar } = useSesion();
   const ahora = useAhora(60000);
   const consulta = useConsulta((r) => r.rifa(id), [id]);
   const [siguiendo, setSiguiendo] = useState<boolean | null>(null);
-  const [guardada, setGuardada] = useState(false);
+  const [guardadaElegida, setGuardada] = useState<boolean | null>(null);
   const [reglamento, setReglamento] = useState(false);
   const { conteos, enVivo } = useConteosEnVivo(repo, id, consulta.estado === 'listo');
   const sinConexion = useSinRed();
@@ -222,7 +221,17 @@ export default function PaginaFicha() {
     [id, comprador?.id],
     { activa: conBoleto },
   );
-  const sigue = siguiendo ?? Boolean(rifador && comprador?.siguiendo.includes(rifador.id));
+  // A quién sigue y qué guardó: de la cuenta o, sin ella, de este navegador.
+  const suyo = useConsulta(
+    async (r) => {
+      const [perfil, guardadas] = await Promise.all([r.rifador(rifadorId ?? '').catch(() => null), r.rifasGuardadas().catch((): string[] => [])]);
+      return { sigue: perfil?.loSigo ?? false, guardada: guardadas.includes(id) };
+    },
+    [id, rifadorId, comprador?.id],
+    { activa: rifadorId !== undefined },
+  );
+  const sigue = siguiendo ?? suyo.datos?.sigue ?? false;
+  const guardada = guardadaElegida ?? suyo.datos?.guardada ?? false;
 
   const { compartir, dialogo } = useCompartir({
     titulo: 'Compartir esta rifa',
@@ -234,7 +243,6 @@ export default function PaginaFicha() {
 
   const seguir = async () => {
     if (!rifador) return;
-    if (!comprador) return router.push(ingresar);
     setSiguiendo(!sigue);
     try {
       await repo.seguir(rifador.id, !sigue);
@@ -244,7 +252,6 @@ export default function PaginaFicha() {
     }
   };
   const guardar = async () => {
-    if (!comprador) return router.push(ingresar);
     setGuardada(!guardada);
     try {
       await repo.guardarRifa(id, !guardada);

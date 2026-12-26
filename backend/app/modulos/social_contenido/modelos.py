@@ -205,6 +205,17 @@ class Guardado(Base):
     guardado_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
+class RifaGuardada(Base):
+    """Las rifas que guardó cada persona, tengan video o no. Guardar un video guarda su rifa."""
+
+    __tablename__ = "soc_rifas_guardadas"
+    __table_args__ = (Index("ix_soc_rifas_guardadas_rifa", "rifa_id"),)
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id", ondelete="CASCADE"), primary_key=True)
+    guardada_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
 class Compartido(Base):
     __tablename__ = "soc_compartidos"
 

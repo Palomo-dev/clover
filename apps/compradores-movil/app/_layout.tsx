@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
+import { CuentaParaSeguir } from "@/estado/CuentaParaSeguir";
 import { SesionReemplazada } from "@/estado/SesionReemplazada";
 import { configurarNotificaciones } from "@/permisos/permisos";
 import { AlTocarNotificacion } from "@/permisos/notificaciones";
@@ -32,6 +33,7 @@ export default function Raiz() {
                 <Stack.Screen name="verificar/escaner" options={{ presentation: "fullScreenModal" }} />
               </Stack>
               <AlTocarNotificacion />
+              <CuentaParaSeguir />
               <SesionReemplazada />
             </View>
           </ProveedorClover>

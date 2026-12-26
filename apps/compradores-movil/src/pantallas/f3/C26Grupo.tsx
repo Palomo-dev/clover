@@ -121,7 +121,7 @@ export default function C26Grupo() {
         opciones={
           opcionesDe
             ? [
-                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.texto).then((ok) => app.avisar(ok ? "Copiamos el mensaje." : "No pudimos copiar el mensaje.")) },
+                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.texto).then((ok) => app.avisar(ok ? "Copiamos el mensaje." : "No pudimos copiar el mensaje.", "falla")) },
                 ...(opcionesDe.autor === "otro" ? [{ texto: "Reportar mensaje", icono: "reportar" as const, onPress: () => reportarMensaje(opcionesDe) }] : []),
               ]
             : []
@@ -160,7 +160,7 @@ export default function C26Grupo() {
               onPress={() =>
                 void copiarTexto(enlaceGrupo).then((ok) => {
                   setHojaEnlace(false);
-                  app.avisar(ok ? "Copiamos el enlace." : "No pudimos copiar el enlace.");
+                  app.avisar(ok ? "Copiamos el enlace." : "No pudimos copiar el enlace.", "falla");
                 })
               }
             >

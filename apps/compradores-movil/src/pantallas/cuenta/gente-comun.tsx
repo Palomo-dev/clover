@@ -41,7 +41,7 @@ export function useSeguimiento() {
       if (si) avisar(p.meSigue ? `Ahora ${p.nombre} y tú son amigos.` : `Sigues a ${nombreCorto(p.nombre)}.`);
     } catch (e) {
       poner(!si);
-      avisar(mensajeError(e, "No pudimos guardar el cambio. Intenta de nuevo."));
+      avisar(mensajeError(e, "No pudimos guardar el cambio. Intenta de nuevo."), "falla");
     }
   };
   return { sigue, seguir };
@@ -61,7 +61,7 @@ export function useEntrarAGrupo() {
       setEstados((x) => ({ ...x, [g.id]: estado }));
       return estado;
     } catch (e) {
-      avisar(mensajeError(e, siNo));
+      avisar(mensajeError(e, siNo), "falla");
       return null;
     } finally {
       setOcupado(null);

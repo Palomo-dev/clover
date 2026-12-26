@@ -37,8 +37,8 @@ const CODIGO_TIPO: Record<(typeof TIPOS)[number], string> = {
   Pasaporte: "PA",
 };
 const LARGO_CODIGO = 6;
-const VIGENCIA_CODIGO_MS = 5 * 60 * 1000;
-const ESPERA_REENVIO_S = 45;
+/** Solo si el servidor no dice los plazos del código. */
+const PLAZOS = { venceMs: 10 * 60 * 1000, esperaMs: 60 * 1000 };
 const INTENTOS = 3;
 
 export default function C5Ingreso() {
@@ -62,6 +62,7 @@ export default function C5Ingreso() {
   const [errorCodigo, setErrorCodigo] = useState<string | null>(null);
   const [intentos, setIntentos] = useState(INTENTOS);
   const [enviadoEn, setEnviadoEn] = useState<number>(0);
+  const [plazos, setPlazos] = useState(PLAZOS);
 
   /* Paso 3 */
   const [nombres, setNombres] = useState("");
@@ -102,6 +103,13 @@ export default function C5Ingreso() {
   });
 
   /* --- Paso 1 --- */
+  /** Pide el código y toma del servidor cuánto sirve y desde cuándo se puede pedir otro. */
+  const pedirCodigo = async () => {
+    const { expiraEn, reenviarDesde } = await repo.enviarCodigo(contacto);
+    const t = Date.now();
+    setPlazos({ venceMs: expiraEn ? Date.parse(expiraEn) - t : PLAZOS.venceMs, esperaMs: reenviarDesde ? Date.parse(reenviarDesde) - t : PLAZOS.esperaMs });
+    setEnviadoEn(t);
+  };
   const enviarCodigo = async () => {
     const error =
       modo === "celular"
@@ -116,8 +124,7 @@ export default function C5Ingreso() {
     setEnviando(true);
     setErrorConexion(false);
     try {
-      await repo.enviarCodigo(contacto);
-      setEnviadoEn(Date.now());
+      await pedirCodigo();
       setCodigo("");
       setErrorCodigo(null);
       setIntentos(INTENTOS);
@@ -130,15 +137,14 @@ export default function C5Ingreso() {
   };
 
   /* --- Paso 2 --- */
-  const restanteReenvio = Math.max(0, ESPERA_REENVIO_S - Math.floor((ahora.getTime() - enviadoEn) / 1000));
-  const codigoVencido = paso === 2 && enviadoEn > 0 && ahora.getTime() - enviadoEn > VIGENCIA_CODIGO_MS;
+  const restanteReenvio = Math.max(0, Math.ceil((plazos.esperaMs - Math.max(0, ahora.getTime() - enviadoEn)) / 1000));
+  const codigoVencido = paso === 2 && enviadoEn > 0 && ahora.getTime() - enviadoEn > plazos.venceMs;
   const sinIntentos = intentos <= 0;
 
   const reenviar = async () => {
     setErrorConexion(false);
     try {
-      await repo.enviarCodigo(contacto);
-      setEnviadoEn(Date.now());
+      await pedirCodigo();
       setCodigo("");
       setErrorCodigo(null);
       setIntentos(INTENTOS);
@@ -237,7 +243,7 @@ export default function C5Ingreso() {
         compra.setEnCurso(null);
         /* La selección espera en C4: ahí se dice qué números se fueron o dónde se vende la rifa. */
         compra.guardarSeleccion(pendiente.rifaId, pendiente.numeros);
-        app.avisar(e instanceof ErrorDatos ? e.message : "No pudimos reservar tus números. Elige otros.");
+        app.avisar(e instanceof ErrorDatos ? e.message : "No pudimos reservar tus números. Elige otros.", "falla");
         router.replace(`/numeros/${pendiente.rifaId}`);
       }
       return;
@@ -317,7 +323,7 @@ export default function C5Ingreso() {
             </>
           ) : paso === 2 ? (
             <>
-              <TituloGrande detalle={`${modo === "celular" ? `Lo enviamos por SMS al ${contactoVisible}` : `Lo enviamos al correo ${contactoVisible}`}. Sirve por 5 minutos.`}>Escribe el código</TituloGrande>
+              <TituloGrande detalle={`${modo === "celular" ? `Lo enviamos por SMS al ${contactoVisible}` : `Lo enviamos al correo ${contactoVisible}`}. Sirve por ${Math.max(1, Math.round(plazos.venceMs / 60000))} minutos.`}>Escribe el código</TituloGrande>
               <CampoBase etiqueta="Código de 6 cifras" error={errorCodigo ?? (codigoVencido ? "Este código venció. Pide uno nuevo." : undefined)}>
                 <CodigoVerificacion
                   etiqueta="Código de 6 cifras"

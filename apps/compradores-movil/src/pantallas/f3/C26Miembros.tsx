@@ -55,7 +55,7 @@ export default function C26Miembros() {
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: m.id } });
     } catch {
-      app.avisar("No pudimos abrir la conversación. Intenta de nuevo.");
+      app.avisar("No pudimos abrir la conversación. Intenta de nuevo.", "falla");
     }
   };
 
@@ -65,7 +65,7 @@ export default function C26Miembros() {
       app.avisar(`Quitaste a ${m.alias} del grupo.`);
       await carga.recargar();
     } catch {
-      app.avisar("No pudimos hacerlo. Intenta de nuevo.");
+      app.avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -162,7 +162,7 @@ export default function C26Miembros() {
               void repo
                 .bloquear(m.id)
                 .then(() => app.avisar(`Bloqueaste a ${m.alias}.`))
-                .catch(() => app.avisar("No pudimos hacerlo. Intenta de nuevo."));
+                .catch(() => app.avisar("No pudimos hacerlo. Intenta de nuevo.", "falla"));
           },
         }}
         cancelar={{ texto: "Cancelar", onPress: () => setBloquear(null) }}

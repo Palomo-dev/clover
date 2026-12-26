@@ -28,6 +28,7 @@ export function routerSimulado() {
     },
     useSegments: () => [],
     usePathname: () => "/",
+    useCanGoBack: () => true,
     useLocalSearchParams: () => parametros.actuales,
     useFocusEffect: (cb: () => void) => R.useEffect(cb, [cb]),
     Stack: { Screen: () => null },

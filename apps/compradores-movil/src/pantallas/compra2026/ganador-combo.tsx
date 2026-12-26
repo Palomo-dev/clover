@@ -95,7 +95,7 @@ function Premios({ rifa, reclamo, resultado }: { rifa: Rifa; reclamo: Reclamo | 
       <NotaIcono icono="poliza" menta>{`Si falta alguno, ${rifa.garantias.respaldo ? "Clover" : "la aseguradora"} responde por él.`}</NotaIcono>
       {oficial ? (
         <View style={{ alignItems: "flex-start" }}>
-          <Enlace onPress={() => (/^https?:\/\//.test(oficial) ? void Linking.openURL(oficial).catch(() => avisar("No pudimos abrir el enlace.")) : avisar("Ese enlace todavía no está disponible."))}>Ver el resultado oficial</Enlace>
+          <Enlace onPress={() => (/^https?:\/\//.test(oficial) ? void Linking.openURL(oficial).catch(() => avisar("No pudimos abrir el enlace.", "falla")) : avisar("Ese enlace todavía no está disponible."))}>Ver el resultado oficial</Enlace>
         </View>
       ) : null}
     </View>

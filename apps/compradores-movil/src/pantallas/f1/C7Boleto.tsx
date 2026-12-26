@@ -117,7 +117,7 @@ export default function C7Boleto() {
       await MediaLibrary.Asset.create(uri);
       app.avisar("Guardamos tu boleto.");
     } catch {
-      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.");
+      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.", "falla");
     }
   };
 
@@ -133,7 +133,7 @@ export default function C7Boleto() {
       if (!(await Sharing.isAvailableAsync())) throw new Error("Compartir no disponible");
       await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Guardar boleto", UTI: "public.png" });
     } catch {
-      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.");
+      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.", "falla");
     }
   };
 

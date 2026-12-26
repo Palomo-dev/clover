@@ -82,6 +82,7 @@ interface DatosFicha {
   rifa: Rifa;
   rifador: Rifador;
   siguiendo: boolean;
+  guardada: boolean;
   boleto: Boleto | null;
   video: Video | null;
   preguntas: Pregunta[];
@@ -107,11 +108,17 @@ function Ficha() {
       const { rifa, rifador } = await r.rifa(id);
       const sesion = await r.sesion();
       const boletos = sesion && rifa.estado !== "en_venta" ? await r.boletos().catch(() => []) : [];
-      const [videos, preguntas] = await Promise.all([r.videosDeRifador(rifador.id).catch(() => []), r.preguntas(id).catch(() => [])]);
+      const [videos, preguntas, perfil, guardadas] = await Promise.all([
+        r.videosDeRifador(rifador.id).catch(() => []),
+        r.preguntas(id).catch(() => []),
+        r.rifador(rifador.id).catch(() => null),
+        r.rifasGuardadas().catch((): string[] => []),
+      ]);
       return {
         rifa,
         rifador,
-        siguiendo: sesion?.siguiendo.includes(rifador.id) ?? false,
+        siguiendo: perfil?.loSigo ?? false,
+        guardada: guardadas.includes(rifa.id),
         boleto: boletos.find((b) => b.rifa.id === rifa.id)?.boleto ?? null,
         video: videos.find((v) => v.rifaId === rifa.id) ?? null,
         preguntas,
@@ -131,7 +138,6 @@ function Ficha() {
     return () => clearInterval(t);
   }, [recargar]);
 
-  const [guardada, setGuardada] = useState(false);
   const [ahora] = useState(() => Date.now());
   const [scrollY, setScrollY] = useState(0);
   const [videoAbierto, setVideoAbierto] = useState(false);
@@ -174,18 +180,19 @@ function Ficha() {
     );
   }
 
-  const { rifa, rifador, siguiendo, boleto, video, preguntas } = datos;
+  const { rifa, rifador, siguiendo, guardada, boleto, video, preguntas } = datos;
   const abiertas = rifa.estado === "en_venta" && ventasAbiertas(rifa.cierreVentas, new Date());
   const enCabecera = scrollY > ALTO_GALERIA - 72;
 
   const alternarGuardar = async () => {
     const nueva = !guardada;
-    setGuardada(nueva);
+    const poner = (si: boolean) => carga.actualizar((d) => ({ ...d, guardada: si }));
+    poner(nueva);
     try {
       await repo.guardarRifa(rifa.id, nueva);
     } catch {
-      setGuardada(!nueva);
-      avisar(t("No pudimos guardar el cambio. Inténtalo de nuevo."));
+      poner(!nueva);
+      avisar(t("No pudimos guardar el cambio. Inténtalo de nuevo."), "falla");
     }
   };
 
@@ -196,7 +203,7 @@ function Ficha() {
       await repo.seguir(rifador.id, nuevo);
     } catch {
       carga.actualizar((d) => ({ ...d, siguiendo: !nuevo }));
-      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.");
+      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.", "falla");
     }
   };
 

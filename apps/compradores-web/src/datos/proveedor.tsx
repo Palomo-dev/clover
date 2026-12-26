@@ -16,12 +16,14 @@
  * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 en ensayo (muestra las ayudas para simular; no cambia ningún código)
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Comprador, RepositorioCompradores } from '@clover/datos-compradores';
+import { conInvitado, type Comprador, type RepositorioCompradores } from '@clover/datos-compradores';
 import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
+import { AvisoInvitado } from '@/locales/aviso-invitado';
 import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
 import { URL_API } from './entorno';
 import { useHidratado } from './hidratado';
+import { almacenInvitado } from './invitado';
 import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPerdidaActual } from './sesion-perdida';
 
 export { useHidratado } from './hidratado';
@@ -88,9 +90,12 @@ function crearSegunEntorno(): RepositorioCompradores {
   return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });
 }
 
-/** Repositorio único de la pestaña, envuelto para notar `sesion_reemplazada` en cualquier llamada. */
+/** Nota `sesion_reemplazada` en cualquier llamada y, sin cuenta, deja en este navegador lo que la persona sigue, guarda y le gusta. */
+const envolver = (repo: RepositorioCompradores) => conAvisoDeSesion(conInvitado(repo, almacenInvitado));
+
+/** Repositorio único de la pestaña. */
 export function obtenerRepositorio(): RepositorioCompradores {
-  if (!repositorio) repositorio = conAvisoDeSesion(crearSegunEntorno());
+  if (!repositorio) repositorio = envolver(crearSegunEntorno());
   return repositorio;
 }
 
@@ -99,7 +104,7 @@ export function obtenerRepositorio(): RepositorioCompradores {
  * Al crear un repositorio de ejemplo para la prueba, pásale `alPerderSesion: avisarSesionPerdida`.
  */
 export function ponerRepositorio(repo: RepositorioCompradores | null): void {
-  repositorio = repo ? conAvisoDeSesion(repo) : null;
+  repositorio = repo ? envolver(repo) : null;
 }
 
 export const ensayo = process.env.NEXT_PUBLIC_CLOVER_ENSAYO === '1';
@@ -178,6 +183,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     <Contexto.Provider value={valor}>
       {children}
       <AvisoSesionPerdida />
+      <AvisoInvitado sinCuenta={!cargando && !comprador} />
     </Contexto.Provider>
   );
 }

@@ -8,7 +8,7 @@
  */
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icono } from "../locales/Icono";
 import { Texto } from "../locales/Texto";
@@ -42,12 +42,15 @@ function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar">) {
 
 const PASO_MS = 250;
 
-function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, etiqueta }: PropsVideoRifa & { fuente: string }) {
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
   const llamadas = useUltimas({ onProgreso, onTerminar });
   const jugador = useVideoPlayer(fuente, (j) => {
     j.loop = false;
     j.muted = Boolean(silenciado);
     j.timeUpdateEventInterval = PASO_MS / 1000;
+  });
+  useEventListener(jugador, "statusChange", ({ status }) => {
+    if (status === "error") onFalla();
   });
   useEventListener(jugador, "timeUpdate", ({ currentTime }) => {
     if (jugador.duration > 0) llamadas.current.onProgreso?.(Math.min(1, currentTime / jugador.duration));
@@ -78,7 +81,7 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
     jugador.currentTime = 0;
     llamadas.current.onProgreso?.(0);
   }, [jugador, activo, llamadas]);
-  return <VideoView player={jugador} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} accessibilityLabel={etiqueta} />;
+  return <VideoView player={jugador} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} contentFit="cover" nativeControls={false} accessibilityLabel={etiqueta} />;
 }
 
 /** Marcador sin video: el tiempo corre con un temporizador de la duración del video. */
@@ -119,6 +122,8 @@ function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, o
 
 /** Video a pantalla completa (o el marcador con temporizador si no hay muestra local). */
 export function VideoRifa(props: PropsVideoRifa) {
-  if (props.fuente) return <Reproductor {...props} fuente={props.fuente} />;
+  /* Un video dañado o que no carga no detiene Descubrir: queda el marcador, corre su tiempo y pasa al siguiente. */
+  const [falla, setFalla] = useState<string | null>(null);
+  if (props.fuente && props.fuente !== falla) return <Reproductor {...props} fuente={props.fuente} onFalla={() => setFalla(props.fuente ?? null)} />;
   return <Marcador {...props} />;
 }

@@ -5,11 +5,17 @@
 import { type Comprador } from "@clover/datos-compradores";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRepositorio } from "../datos/repositorio";
+import { useInvitado } from "../datos/invitado";
 import { guardarPreferencia, leerPreferencia } from "../datos/preferencias";
 import { alPerderSesion } from "../datos/sesion-perdida";
 import { ProveedorIdioma } from "../idiomas";
 import { AvisoEmergente } from "../locales/marco";
 import { ProveedorControl } from "./control";
+
+export interface PedidoDeCuenta {
+  para: string;
+  hacer: () => void;
+}
 
 interface EstadoApp {
   sesion: Comprador | null;
@@ -27,8 +33,12 @@ interface EstadoApp {
   /** El Permiso previo de notificaciones ya se mostró (C7 tras la primera compra o C24). */
   notificacionesPreguntadas: boolean;
   marcarNotificacionesPreguntadas: () => void;
-  /** Aviso emergente de 3 s (cl-toast). */
-  avisar: (texto: string) => void;
+  /** Aviso emergente de unos segundos. Con «falla», el ícono dice que algo no salió. */
+  avisar: (texto: string, tipo?: "falla") => void;
+  /** Hace algo que pide cuenta. Sin ella dice para qué es (`para`, una frase) y lo retoma al ingresar. */
+  conCuenta: (para: string, hacer: () => void) => void;
+  pedidoDeCuenta: PedidoDeCuenta | null;
+  cerrarPedidoDeCuenta: () => void;
   /** Se abrió Clover en otro dispositivo y esta sesión se cerró: lo cuenta `SesionReemplazada`. */
   sesionReemplazada: boolean;
   olvidarReemplazo: () => void;
@@ -45,7 +55,9 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
   const [primerIngreso, setPrimerIngreso] = useState(() => primerIngresoInicial && leerPreferencia("primer-ingreso") === null);
   const [despuesDeIngresar, setDespuesDeIngresar] = useState<string | null>(null);
   const [notificacionesPreguntadas, setNotificacionesPreguntadas] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; tipo?: "falla" } | null>(null);
+  const [pedidoDeCuenta, setPedidoDeCuenta] = useState<PedidoDeCuenta | null>(null);
+  const invitado = useInvitado();
   const [sesionReemplazada, setSesionReemplazada] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,9 +77,9 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
     };
   }, [repo, intentoSesion]);
 
-  const avisar = useCallback((texto: string) => {
+  const avisar = useCallback((texto: string, tipo?: "falla") => {
     if (temporizador.current) clearTimeout(temporizador.current);
-    setAviso(texto);
+    setAviso({ texto, ...(tipo ? { tipo } : {}) });
     temporizador.current = setTimeout(() => setAviso(null), 5000);
   }, []);
 
@@ -80,6 +92,17 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
       }),
     [avisar],
   );
+
+  /* La primera vez que sigue o guarda sin cuenta: se le dice dónde quedó. Un momento después, para no perderse con el otro aviso. */
+  const guardoSinCuenta = !cargandoSesion && !sesion && invitado.guardadas.length + invitado.siguiendo.length > 0;
+  useEffect(() => {
+    if (!guardoSinCuenta || leerPreferencia("aviso-invitado") !== null) return;
+    const t = setTimeout(() => {
+      guardarPreferencia("aviso-invitado", "visto");
+      avisar("Quedó en este celular. Cuando crees tu cuenta, pasa a ella.");
+    }, 400);
+    return () => clearTimeout(t);
+  }, [guardoSinCuenta, avisar]);
 
   const valor = useMemo<EstadoApp>(
     () => ({
@@ -101,10 +124,14 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
       notificacionesPreguntadas,
       marcarNotificacionesPreguntadas: () => setNotificacionesPreguntadas(true),
       avisar,
+      /* Sin internet no se sabe si hay cuenta: se intenta y la pantalla dice qué pasó. */
+      conCuenta: (para, hacer) => (sesion || cargandoSesion || errorSesion ? hacer() : setPedidoDeCuenta({ para, hacer })),
+      pedidoDeCuenta,
+      cerrarPedidoDeCuenta: () => setPedidoDeCuenta(null),
       sesionReemplazada,
       olvidarReemplazo: () => setSesionReemplazada(false),
     }),
-    [sesion, cargandoSesion, errorSesion, primerIngreso, despuesDeIngresar, notificacionesPreguntadas, avisar, sesionReemplazada],
+    [sesion, cargandoSesion, errorSesion, primerIngreso, despuesDeIngresar, notificacionesPreguntadas, avisar, pedidoDeCuenta, sesionReemplazada],
   );
 
   return (
@@ -112,7 +139,7 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
       <ProveedorIdioma sesionId={sesion?.id}>
         <ProveedorControl sesionId={sesion?.id}>
           {children}
-          <AvisoEmergente texto={aviso ?? ""} visible={aviso !== null} />
+          <AvisoEmergente texto={aviso?.texto ?? ""} falla={aviso?.tipo === "falla"} visible={aviso !== null} />
         </ProveedorControl>
       </ProveedorIdioma>
     </Contexto.Provider>

@@ -25,7 +25,7 @@ function Prueba({ prueba }: { prueba: PruebaRegalo }) {
     try {
       await entregar(await repo.descargarPruebaRegalo(prueba.id, que));
     } catch (e) {
-      mostrar(mensajeError(e, "No pudimos descargarla. Intenta otra vez."));
+      mostrar(mensajeError(e, "No pudimos descargarla. Intenta otra vez."), "falla");
     } finally {
       setOcupado(null);
     }

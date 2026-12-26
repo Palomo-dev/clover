@@ -97,7 +97,7 @@ function Contenido() {
       await repo.guardarRifa(id, !guardada);
     } catch {
       poner(guardada);
-      aviso.mostrar("No pudimos guardarla. Intenta otra vez.");
+      aviso.mostrar("No pudimos guardarla. Intenta otra vez.", "falla");
     }
   };
 

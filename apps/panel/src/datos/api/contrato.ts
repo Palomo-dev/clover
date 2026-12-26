@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 511 · Rutas: 600
+ * Esquemas: 511 · Rutas: 602
  */
 
 export interface AbrirConversacion {
@@ -5981,6 +5981,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /rifador/rifas/{codigo}/canal/novedades/{mensaje_id}",
   "DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}",
   "DELETE /rifador/rifas/{codigo}/premios/{premio_id}",
+  "DELETE /rifas/{codigo}/guardada",
   "DELETE /rifas/{codigo}/recordatorio",
   "DELETE /seguimientos/{codigo}",
   "DELETE /usuarios/yo",
@@ -6146,6 +6147,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /cuenta/reclamos/tipos",
   "GET /cuenta/reclamos/{numero}",
   "GET /cuenta/reclamos/{numero}/respuesta.pdf",
+  "GET /cuenta/rifas-guardadas",
   "GET /cuenta/sanciones",
   "GET /descubrir",
   "GET /descubrir/intereses",
@@ -6613,6 +6615,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /rifador/rifas/{codigo}/respuestas-automaticas",
   "PUT /rifador/rifas/{codigo}/sorteo",
   "PUT /rifador/rifas/{codigo}/tipo-sorteo",
+  "PUT /rifas/{codigo}/guardada",
   "PUT /rifas/{codigo}/recordatorio",
   "PUT /seguimientos/{codigo}",
   "PUT /usuarios/yo/avisos-de-paises/{codigo}",

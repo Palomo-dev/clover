@@ -143,7 +143,7 @@ export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onRe
                 marcarSalida(id);
                 if (pestana !== "chat") router.replace(`/grupo/${id}`);
               },
-              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos sacarte del grupo. Intenta de nuevo."),
+              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos sacarte del grupo. Intenta de nuevo.", "falla"),
             );
           },
         }}
@@ -228,7 +228,7 @@ function HojaInvitar({ visible, onCerrar, grupo }: { visible: boolean; onCerrar:
             setElegidos([]);
             void repo.invitarAGrupo(grupo.id, elegidos).then(
               () => app.avisar("Enviamos las invitaciones."),
-              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos invitar. Intenta de nuevo."),
+              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos invitar. Intenta de nuevo.", "falla"),
             );
           }}
         >

@@ -219,6 +219,7 @@ export function losOtros(c: TuControl, p: PeriodoLimite): string {
 export const plazosParaAlargar = (c: TuControl): OpcionesControl['plazos'] => {
   const x = c.autoexclusion;
   if (!x) return c.opciones.plazos;
-  if (!x.hasta) return [];
-  return c.opciones.plazos.filter((p) => !p.hasta || Date.parse(p.hasta) > Date.parse(x.hasta!) + 86_400_000);
+  const hasta = x.hasta;
+  if (!hasta) return [];
+  return c.opciones.plazos.filter((p) => !p.hasta || Date.parse(p.hasta) > Date.parse(hasta) + 86_400_000);
 };

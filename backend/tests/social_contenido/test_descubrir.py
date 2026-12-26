@@ -173,6 +173,31 @@ def test_guardar_compartir_y_mis_guardados(cliente, db) -> None:
     assert cliente.put(f"/videos/{v.codigo}/guardado").status_code == 401
 
 
+def test_guardar_una_rifa_con_o_sin_video(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    sin_video = rifa_en_venta(db, rifador, con_numeros=False)
+    con_video = rifa_en_venta(db, rifador, con_numeros=False)
+    v = video_directo(db, con_video)
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    mias = lambda: cliente.get("/cuenta/rifas-guardadas", headers=h).json()["items"]  # noqa: E731
+    videos = lambda: [i["codigo"] for i in cliente.get("/cuenta/guardados", headers=h).json()["items"]]  # noqa: E731
+    for _ in range(2):
+        assert cliente.put(f"/rifas/{sin_video.codigo}/guardada", headers=h).json()["guardada"] is True
+    assert mias() == [sin_video.codigo]
+    # Guardar la rifa guarda su video y al revés: es la misma marca en el catálogo y en Descubrir.
+    cliente.put(f"/rifas/{con_video.codigo}/guardada", headers=h)
+    assert videos() == [v.codigo] and cliente.get(f"/videos/{v.codigo}", headers=h).json()["guardado"] is True
+    cliente.delete(f"/videos/{v.codigo}/guardado", headers=h)
+    assert mias() == [sin_video.codigo]
+    cliente.put(f"/videos/{v.codigo}/guardado", headers=h)
+    assert set(mias()) == {sin_video.codigo, con_video.codigo}
+    assert cliente.delete(f"/rifas/{con_video.codigo}/guardada", headers=h).json()["guardada"] is False
+    assert videos() == [] and mias() == [sin_video.codigo]
+    assert cliente.put(f"/rifas/{sin_video.codigo}/guardada").status_code == 401
+    assert cliente.put("/rifas/RF-99999/guardada", headers=h).status_code == 404
+
+
 def test_contenido_del_video_con_rango(cliente, db) -> None:
     from tests.social_contenido.ayudas import MP4, enviar_video, escenario, moderador
 

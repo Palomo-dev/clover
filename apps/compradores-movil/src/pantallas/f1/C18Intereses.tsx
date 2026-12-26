@@ -2,11 +2,12 @@
  * C18 · Intereses. Primer ingreso (sin atrás, con «Omitir», termina en C17) y versión editable
  * desde Perfil (atrás, «Guardar» solo con cambios y «¿Salir sin guardar?»).
  */
-import { CATEGORIAS, type Categoria } from "@clover/datos-compradores";
+import { CATEGORIAS, leerInvitado, type Categoria } from "@clover/datos-compradores";
 import { TarjetaInteres } from "@clover/ui-movil";
 import { router, useNavigation, usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
+import { almacenInvitado } from "@/datos/invitado";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, Boton, Cabecera, Desplazable, Dialogo, Dock, Enlace, ErrorCarga, Esqueleto, Pantalla, Texto, useAtrasAndroid } from "@/locales";
@@ -18,7 +19,7 @@ import { volverAtras } from "@/navegacion/volver";
 export default function C18Intereses({ editable }: { editable?: boolean }) {
   const repo = useRepositorio();
   const { terminarPrimerIngreso, avisar, setSesion, sesion } = useApp();
-  const guardadas = useCarga(async (r) => (editable ? ((await r.sesion())?.intereses ?? []) : []), [editable]);
+  const guardadas = useCarga(async (r) => (editable ? ((await r.sesion())?.intereses ?? leerInvitado(almacenInvitado.leer()).intereses) : []), [editable]);
   const [editadas, setElegidas] = useState<Categoria[] | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(false);

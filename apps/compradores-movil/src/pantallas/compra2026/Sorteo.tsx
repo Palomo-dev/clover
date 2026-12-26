@@ -77,7 +77,7 @@ export default function Sorteo() {
 
   const abrirRed = (enlace: string) => {
     if (!/^https:\/\//.test(enlace)) return avisar("Ese enlace todavía no está disponible.");
-    void Linking.openURL(enlace).catch(() => avisar("No pudimos abrir el enlace."));
+    void Linking.openURL(enlace).catch(() => avisar("No pudimos abrir el enlace.", "falla"));
   };
 
   return (

@@ -181,7 +181,7 @@ function Contenido() {
       if (listo) aviso.mostrar(listo);
       return true;
     } catch (e) {
-      aviso.mostrar(mensajeError(e, "No pudimos guardar el cambio. Intenta otra vez."));
+      aviso.mostrar(mensajeError(e, "No pudimos guardar el cambio. Intenta otra vez."), "falla");
       return false;
     } finally {
       setOcupado(false);

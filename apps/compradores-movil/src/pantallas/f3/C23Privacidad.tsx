@@ -105,7 +105,7 @@ export default function C23Privacidad() {
       carga.actualizar((p) => ({ ...p, bloqueados: p.bloqueados.filter((x) => x.id !== b.id) }));
       avisar(`Desbloqueaste a ${b.alias.replace(/\.$/, "")}.`);
     } catch {
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 

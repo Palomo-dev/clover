@@ -21,7 +21,7 @@ export function useEscribirA() {
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: id } });
     } catch {
-      avisar("No pudimos abrir la conversación. Intenta otra vez.");
+      avisar("No pudimos abrir la conversación. Intenta otra vez.", "falla");
     }
   };
 }

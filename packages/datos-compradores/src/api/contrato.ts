@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 511 esquemas · 663 operaciones (634 «listo») · 0 rutas pendientes
+ * 511 esquemas · 666 operaciones (634 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -9546,6 +9546,40 @@ export interface Operaciones {
     cuerpo: never;
     salida: Record<string, unknown>;
   };
+  /** Los códigos de las rifas que guardé · fuera_del_plan */
+  'GET /cuenta/rifas-guardadas': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Guardar la rifa, tenga video o no (idempotente) · fuera_del_plan */
+  'PUT /rifas/{codigo}/guardada': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar la rifa de guardadas (idempotente) · fuera_del_plan */
+  'DELETE /rifas/{codigo}/guardada': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
   /** Perfil del rifador (C19): R19 + seguidores, insignia y estado · C19 · listo */
   'GET /rifadores/{codigo}/perfil': {
     ruta: {
@@ -14400,6 +14434,9 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'DELETE /videos/{codigo}/no-me-interesa': { metodo: 'DELETE', ruta: '/videos/{codigo}/no-me-interesa', operacion: 'deshacer_no_me_interesa_videos__codigo__no_me_interesa_delete', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /videos/{codigo}/por-que': { metodo: 'GET', ruta: '/videos/{codigo}/por-que', operacion: 'por_que_videos__codigo__por_que_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /cuenta/guardados': { metodo: 'GET', ruta: '/cuenta/guardados', operacion: 'guardados_cuenta_guardados_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /cuenta/rifas-guardadas': { metodo: 'GET', ruta: '/cuenta/rifas-guardadas', operacion: 'rifas_guardadas_cuenta_rifas_guardadas_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifas/{codigo}/guardada': { metodo: 'PUT', ruta: '/rifas/{codigo}/guardada', operacion: 'guardar_rifa_rifas__codigo__guardada_put', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'DELETE /rifas/{codigo}/guardada': { metodo: 'DELETE', ruta: '/rifas/{codigo}/guardada', operacion: 'quitar_rifa_guardada_rifas__codigo__guardada_delete', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifadores/{codigo}/perfil': { metodo: 'GET', ruta: '/rifadores/{codigo}/perfil', operacion: 'perfil_rifador_rifadores__codigo__perfil_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifadores/{codigo}/rifas': { metodo: 'GET', ruta: '/rifadores/{codigo}/rifas', operacion: 'rifas_rifador_rifadores__codigo__rifas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifadores/{codigo}/videos': { metodo: 'GET', ruta: '/rifadores/{codigo}/videos', operacion: 'videos_rifador_rifadores__codigo__videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

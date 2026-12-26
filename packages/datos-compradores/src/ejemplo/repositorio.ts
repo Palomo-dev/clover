@@ -1400,8 +1400,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           video,
           rifa,
           rifador: buscarRifador(rifa.rifadorId),
-          siguiendo: e.comprador.siguiendo.includes(rifa.rifadorId),
-          guardada: e.guardadas.has(rifa.id),
+          siguiendo: e.sesion && e.comprador.siguiendo.includes(rifa.rifadorId),
+          guardada: e.sesion && e.guardadas.has(rifa.id),
         });
       }
       return clonar(elementos.sort((a, b) => peso(b.rifa) - peso(a.rifa)));
@@ -1409,14 +1409,22 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async guardarIntereses(categorias: Categoria[]) {
       await pausa();
+      exigirSesion();
       e.comprador.intereses = [...new Set(categorias)];
     },
 
     async guardarRifa(rifaId, guardada) {
       await pausa();
+      exigirSesion();
       buscarRifa(rifaId);
       if (guardada) e.guardadas.add(rifaId);
       else e.guardadas.delete(rifaId);
+    },
+
+    async rifasGuardadas() {
+      await pausa();
+      exigirSesion();
+      return [...e.guardadas];
     },
 
     // Catálogo y ficha ------------------------------------------------------------
@@ -2090,7 +2098,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async rifador(id) {
       await pausa();
-      return clonar(buscarRifador(id));
+      const loSigo = e.sesion && e.comprador.siguiendo.includes(id);
+      return { ...clonar(buscarRifador(id)), ...(loSigo ? { loSigo } : {}) };
     },
 
     async rifasDeRifador(id) {

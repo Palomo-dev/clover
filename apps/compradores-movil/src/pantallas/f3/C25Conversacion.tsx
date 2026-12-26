@@ -162,7 +162,7 @@ export default function C25Conversacion() {
         volver();
       }
     } catch (e) {
-      avisar(mensajeError(e, "No pudimos guardar tu respuesta. Intenta de nuevo."));
+      avisar(mensajeError(e, "No pudimos guardar tu respuesta. Intenta de nuevo."), "falla");
     } finally {
       setRespondiendo(false);
     }
@@ -178,7 +178,7 @@ export default function C25Conversacion() {
       avisar(valor ? frase(`Bloqueaste a ${c.nombre}`) : frase(`Desbloqueaste a ${c.nombre}`));
       if (valor && reportarTambien) router.push({ pathname: "/reportar", params: { tipo: "conversacion", id: c.id } });
     } catch {
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -308,7 +308,7 @@ export default function C25Conversacion() {
                 {
                   texto: "Copiar",
                   icono: "copiar",
-                  onPress: () => void copiarTexto(opcionesDe.texto.replace(/\[|\]/g, "")).then((ok) => avisar(ok ? "Copiamos el mensaje." : "No pudimos copiar el mensaje.")),
+                  onPress: () => void copiarTexto(opcionesDe.texto.replace(/\[|\]/g, "")).then((ok) => avisar(ok ? "Copiamos el mensaje." : "No pudimos copiar el mensaje.", "falla")),
                 },
                 ...(opcionesDe.autor === "otro" ? [{ texto: "Reportar mensaje", icono: "reportar" as const, onPress: () => reportarMensaje(opcionesDe) }] : []),
               ]

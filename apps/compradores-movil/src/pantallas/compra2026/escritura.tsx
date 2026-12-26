@@ -28,7 +28,7 @@ export function EscrituraVivienda({ datos }: { datos: DatosEntrega & { reclamo: 
     try {
       await entregar({ nombre: "firma-en-la-notaria.ics", tipo: "text/calendar", contenido: new Blob([citaIcs(cita, `Firma de la escritura: ${nombre}`, `${boleto.id}-${premioId ?? "premio"}`)], { type: "text/calendar", lastModified: Date.now() }) });
     } catch {
-      avisar("No pudimos crear la cita. Anótala en tu calendario.");
+      avisar("No pudimos crear la cita. Anótala en tu calendario.", "falla");
     } finally {
       setGuardando(false);
     }

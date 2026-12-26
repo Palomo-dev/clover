@@ -37,6 +37,7 @@ export type MetodosSociales = Pick<
   | 'seguir'
   | 'preguntas'
   | 'preguntar'
+  | 'rifasGuardadas'
   | 'perfilComprador'
   | 'privacidad'
   | 'guardarPrivacidad'
@@ -112,7 +113,6 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     return p;
   };
   /** Video por el que se guarda cada rifa: la API guarda videos, no rifas. */
-  const videoDeRifa = new Map<Id, Id>();
   const codigoCanal = new Map<Id, Id>();
   let asistenteId: string | null = null;
 
@@ -205,22 +205,17 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     // El gusto, «Por qué veo esto» y «No me interesa» están en `./cuenta-comunidad`.
 
     async descubrir() {
-      const lista = (await conCursor((consulta) => llamar('GET /descubrir', { consulta }), 3)).map((x) => S.elementoDescubrirDe(x, base));
-      for (const e of lista) if (!videoDeRifa.has(e.rifa.id) || e.guardada) videoDeRifa.set(e.rifa.id, e.video.id);
-      return lista;
+      return (await conCursor((consulta) => llamar('GET /descubrir', { consulta }), 3)).map((x) => S.elementoDescubrirDe(x, base));
     },
 
     async guardarRifa(rifaId, guardada) {
       exigirSesion();
-      let video = videoDeRifa.get(rifaId);
-      if (!video) {
-        const { rifador_id: rifadorId } = await llamar('GET /rifas/{codigo}', { ruta: { codigo: rifaId } });
-        const videos = rifadorId ? S.items(await llamar('GET /rifadores/{codigo}/videos', { ruta: { codigo: rifadorId }, consulta: { todas: true } })) : [];
-        video = videos.map((v) => S.videoDe(v, base)).find((v) => v.rifaId === rifaId)?.id;
-      }
-      if (!video) throw new ErrorDatos('no_disponible', 'Esta rifa todavía no tiene un video para guardar.');
-      videoDeRifa.set(rifaId, video);
-      await llamar(guardada ? 'PUT /videos/{codigo}/guardado' : 'DELETE /videos/{codigo}/guardado', { ruta: { codigo: video } });
+      await llamar(guardada ? 'PUT /rifas/{codigo}/guardada' : 'DELETE /rifas/{codigo}/guardada', { ruta: { codigo: rifaId } });
+    },
+
+    async rifasGuardadas() {
+      exigirSesion();
+      return S.items(await llamar('GET /cuenta/rifas-guardadas')).map(String);
     },
 
     // Rifadores (C19) y preguntas (C20) --------------------------------------------------------------
@@ -235,9 +230,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     },
 
     async videosDeRifador(id) {
-      const videos = (await conCursor((consulta) => llamar('GET /rifadores/{codigo}/videos', { ruta: { codigo: id }, consulta }))).map((v) => S.videoDe(v, base));
-      for (const v of videos) if (!videoDeRifa.has(v.rifaId)) videoDeRifa.set(v.rifaId, v.id);
-      return videos;
+      return (await conCursor((consulta) => llamar('GET /rifadores/{codigo}/videos', { ruta: { codigo: id }, consulta }))).map((v) => S.videoDe(v, base));
     },
 
     entregasDeRifador: async (id) =>

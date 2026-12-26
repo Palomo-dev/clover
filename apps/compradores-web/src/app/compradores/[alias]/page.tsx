@@ -72,8 +72,11 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
   const siguiendo = siguiendoElegido ?? perfil.loSigo ?? Boolean(comprador?.siguiendo.includes(perfil.id));
   const bloqueado = bloqueadoElegido ?? Boolean(priv.datos?.bloqueados.some((b) => b.id === perfil.id));
 
+  /** Bloquear, reportar o invitar piden cuenta; al ingresar vuelve aquí. */
+  const cuenta = (hacer: () => void) =>
+    comprador ? hacer() : router.push(`/ingresar?volver=${encodeURIComponent(`/compradores/${encodeURIComponent(perfil.alias)}`)}`);
+
   const seguir = async (si: boolean) => {
-    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent(`/compradores/${encodeURIComponent(perfil.alias)}`)}`);
     setSiguiendo(si);
     try {
       await repo.seguir(perfil.id, si);
@@ -132,7 +135,7 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
                 {siguiendo ? (perfil.meSigue ? 'Amigos' : 'Siguiendo') : perfil.meSigue ? 'Seguir también' : 'Seguir'}
               </button>
               <span className="cw-p-cabeza__par">
-                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => (comprador ? setInvitar(true) : void seguir(true))}>
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => cuenta(() => setInvitar(true))}>
                   <Icono nombre="usuarios" tam={20} />
                   Invitar
                 </button>
@@ -142,7 +145,7 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
                 opciones={[
                   { texto: 'Compartir perfil', icono: 'compartir', alElegir: () => void compartir(`/compradores/${encodeURIComponent(perfil.alias)}`, perfil.alias) },
                   { texto: 'Reportar perfil', icono: 'reportar', alElegir: () => reportar('perfil', perfil.id) },
-                  { texto: 'Bloquear', icono: 'bloquear', alElegir: () => setPreguntaBloquear(true) },
+                  { texto: 'Bloquear', icono: 'bloquear', alElegir: () => cuenta(() => setPreguntaBloquear(true)) },
                 ]}
                 />
               </span>

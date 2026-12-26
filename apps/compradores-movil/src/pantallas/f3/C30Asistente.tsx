@@ -449,7 +449,7 @@ export default function C30Asistente() {
             onEnviar={enviar}
             onAccion={accion}
             onLargo={() => setOpcionesDe(item)}
-            onCopiar={() => void copiarTexto(item.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta."))}
+            onCopiar={() => void copiarTexto(item.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.", "falla"))}
             onReportar={() => setReportarDe(item.id)}
             onReservar={(c) => void reservar(c, c.numeros.length > 1 ? `Sí, reservar los ${c.numeros.length}` : "Sí, reservar")}
             sesion={app.sesion}
@@ -637,7 +637,7 @@ export default function C30Asistente() {
         opciones={
           opcionesDe
             ? [
-                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.")) },
+                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.", "falla")) },
                 { texto: "Reportar esta respuesta", icono: "reportar", onPress: () => setReportarDe(opcionesDe.id) },
               ]
             : []

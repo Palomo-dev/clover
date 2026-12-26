@@ -244,14 +244,14 @@ export function Dialogo({ visible, titulo, texto, children, confirmar, cancelar,
 /* ---------- Aviso emergente ---------- */
 
 /** Aviso negro que flota encima del dock o de la barra. Se anuncia al lector de pantalla. */
-export function AvisoEmergente({ texto, icono, visible, accion, arriba }: { texto: string; icono?: NombreIcono; visible: boolean; /** «Deshacer». */ accion?: { texto: string; onPress: () => void }; /** Bajo la cabecera: en el video, abajo taparía la compra y la franja legal. */ arriba?: boolean }) {
+export function AvisoEmergente({ texto, icono, falla, visible, accion, arriba }: { texto: string; icono?: NombreIcono; /** Algo no salió: sin el visto bueno. */ falla?: boolean; visible: boolean; /** «Deshacer». */ accion?: { texto: string; onPress: () => void }; /** Bajo la cabecera: en el video, abajo taparía la compra y la franja legal. */ arriba?: boolean }) {
   const hueco = useHuecoInferior();
   const { bottom, top } = useSafeAreaInsets();
   if (!visible) return null;
   return (
     <View pointerEvents={accion ? "box-none" : "none"} style={{ position: "absolute", left: margen, right: margen, ...(arriba ? { top: top + medida.areaTactil + espacio[4] } : { bottom: Math.max(hueco, bottom) + espacio[3] }) }}>
       <Notificacion
-        icono={icono}
+        icono={falla ? "alerta" : icono}
         /* Sobre un video oscuro, el borde la separa del fondo. */
         style={arriba ? { borderWidth: 1, borderColor: negativo.borde } : undefined}
         accion={

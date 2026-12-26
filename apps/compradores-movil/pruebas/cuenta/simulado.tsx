@@ -14,6 +14,7 @@ export const fabrica = () => ({
   useRouter: () => router,
   useSegments: () => [],
   usePathname: () => "/",
+  useCanGoBack: () => true,
   useLocalSearchParams: () => parametros.actuales,
   useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
   useNavigation: () => ({ addListener: () => () => undefined, dispatch: jest.fn() }),

@@ -647,12 +647,14 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 Además, implementados fuera del plan:
 
 - `DELETE /rifador/rifas/{codigo}/premios/{premio_id}`
+- `DELETE /rifas/{codigo}/guardada`
 - `DELETE /usuarios/yo/avisos-de-paises/{codigo}`
 - `DELETE /videos/{codigo}/no-me-interesa`
 - `GET /admin/asignaciones/personas`
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
+- `GET /cuenta/rifas-guardadas`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/cuentas-bancarias/{cuenta_id}/decision`
@@ -674,6 +676,7 @@ Además, implementados fuera del plan:
 - `PUT /rifador/rifas/{codigo}/modo-premio`
 - `PUT /rifador/rifas/{codigo}/premios/orden`
 - `PUT /rifador/rifas/{codigo}/premios/{premio_id}`
+- `PUT /rifas/{codigo}/guardada`
 - `PUT /usuarios/yo/avisos-de-paises/{codigo}`
 
 ## Convenciones del contrato

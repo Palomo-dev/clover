@@ -280,7 +280,7 @@ function Videos() {
       await repo.seguir(e.rifador.id, nuevo);
     } catch {
       poner(!nuevo);
-      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.");
+      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.", "falla");
     }
   };
 
@@ -293,7 +293,7 @@ function Videos() {
       await repo.guardarRifa(e.rifa.id, nuevo);
     } catch {
       poner(!nuevo);
-      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.");
+      avisar("No pudimos guardar el cambio. Inténtalo de nuevo.", "falla");
     }
   };
 
@@ -311,7 +311,7 @@ function Videos() {
         if (marca) await repo.deshacerNoInteresa(marca);
         setDescartadas((d) => d.filter((x) => x !== id));
       } catch {
-        avisoGusto.mostrar("No pudimos deshacerlo. Cámbialo en Lo que te gusta.");
+        avisoGusto.mostrar("No pudimos deshacerlo. Cámbialo en Lo que te gusta.", "falla");
       }
     };
     avisoGusto.mostrar(r.mensaje, marca ? { texto: "Deshacer", onPress: () => void deshacer() } : undefined);

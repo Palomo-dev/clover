@@ -1,6 +1,6 @@
 /** C19 · Perfil del rifador. Quién es, qué ha rifado y qué ha entregado. */
 import { fecha, miles, type EntregaRifador, type Rifa, type RifaPasada, type Rifador, type Video } from "@clover/datos-compradores";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useCanGoBack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, RefreshControl, Share, View } from "react-native";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
@@ -27,13 +27,13 @@ interface DatosC19 {
 export default function C19Rifador() {
   const { id = "motos-del-valle" } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
-  const { avisar } = useApp();
+  const { avisar, conCuenta } = useApp();
+  const hayAtras = useCanGoBack();
   const carga = useCarga<DatosC19>(async (r) => {
-    const [rifador, rifas, videos, sesion, privacidad, entregas] = await Promise.all([
+    const [rifador, rifas, videos, privacidad, entregas] = await Promise.all([
       r.rifador(id),
       r.rifasDeRifador(id),
       r.videosDeRifador(id),
-      r.sesion(),
       r.privacidad().catch(() => null),
       r.entregasDeRifador(id).catch(() => []),
     ]);
@@ -43,7 +43,7 @@ export default function C19Rifador() {
       pasadas: rifas.pasadas,
       entregas,
       videos,
-      siguiendo: sesion?.siguiendo.includes(id) ?? false,
+      siguiendo: rifador.loSigo ?? false,
       bloqueado: privacidad?.bloqueados.some((b) => b.id === id) ?? false,
     };
   }, [id]);
@@ -55,7 +55,7 @@ export default function C19Rifador() {
   const [desbloquear, setDesbloquear] = useState(false);
   const [acta, setActa] = useState<EntregaRifador | null>(null);
 
-  const volver = router.canGoBack() ? () => router.back() : undefined;
+  const volver = hayAtras ? () => router.back() : undefined;
   const d = carga.datos;
   const nombre = d?.rifador.nombre ?? "";
 
@@ -70,7 +70,7 @@ export default function C19Rifador() {
       if (valor) avisar(`Ahora sigues a ${nombre}`);
     } catch {
       carga.actualizar((x) => cambio(x, !valor));
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -81,7 +81,7 @@ export default function C19Rifador() {
       carga.actualizar((x) => ({ ...x, bloqueado: valor }));
       avisar(valor ? frase(`Bloqueaste a ${nombre}`) : frase(`Desbloqueaste a ${nombre}`));
     } catch {
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -91,7 +91,7 @@ export default function C19Rifador() {
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: id } });
     } catch {
-      avisar("No pudimos abrir la conversación. Intenta de nuevo.");
+      avisar("No pudimos abrir la conversación. Intenta de nuevo.", "falla");
     }
   };
 
@@ -151,7 +151,7 @@ export default function C19Rifador() {
                   { valor: rifador.enCloverDesde.slice(-4), texto: "En Clover desde" },
                 ]}
               />
-              <Texto>{rifador.descripcion}</Texto>
+              {rifador.descripcion ? <Texto>{rifador.descripcion}</Texto> : null}
               <View style={{ flexDirection: "row", gap: espacio[2] }}>
                 {d.siguiendo ? (
                   <Boton variante="secundario" icono="siguiendo" style={{ flex: 1 }} onPress={() => setDejarDeSeguir(true)}>
@@ -162,7 +162,7 @@ export default function C19Rifador() {
                     Seguir
                   </Boton>
                 )}
-                <Boton variante={d.siguiendo ? "principal" : "secundario"} icono="mensajes" style={{ flex: 1 }} onPress={() => void escribirle()}>
+                <Boton variante={d.siguiendo ? "principal" : "secundario"} icono="mensajes" style={{ flex: 1 }} onPress={() => conCuenta(`Es para escribirle a ${nombre} y ver su respuesta.`, () => void escribirle())}>
                   Escribirle
                 </Boton>
               </View>
@@ -274,7 +274,7 @@ export default function C19Rifador() {
           { texto: "Reportar perfil", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "perfil", id } }) },
           d.bloqueado
             ? { texto: "Desbloquear", icono: "bloquear", onPress: () => setDesbloquear(true) }
-            : { texto: "Bloquear", detalle: "No podrá escribirte. Tus boletos siguen vigentes.", icono: "bloquear", onPress: () => setBloquear(true) },
+            : { texto: "Bloquear", detalle: "No podrá escribirte. Tus boletos siguen vigentes.", icono: "bloquear", onPress: () => conCuenta(`Es para bloquear a ${nombre}.`, () => setBloquear(true)) },
         ]}
       />
       <Hoja

@@ -48,7 +48,7 @@ export default function C28Canal() {
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: rifadorId } });
     } catch {
-      avisar("No pudimos abrir la conversación. Intenta de nuevo.");
+      avisar("No pudimos abrir la conversación. Intenta de nuevo.", "falla");
     }
   };
 

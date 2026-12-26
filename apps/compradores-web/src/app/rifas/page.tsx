@@ -34,6 +34,7 @@ import {
   TarjetaDeRifa,
 } from '@/locales/kit';
 import { useConsulta, useDemo } from '@/datos/consulta';
+import { useInvitado } from '@/datos/invitado';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { chipsDeGrupos, useSinRed } from '@/locales/f1/comun';
 import { useLugar, type Ciudad } from '@/locales/compra2026/ciudad';
@@ -289,7 +290,10 @@ function Catalogo() {
   const filtros = leerFiltros(params);
   const busqueda = params.get('q')?.trim() ?? '';
   const orden = (ORDENES.find((o) => o.id === params.get('orden'))?.id ?? 'para-ti') as Orden;
-  const [guardadas, setGuardadas] = useState<string[]>([]);
+  const { intereses: sinCuenta } = useInvitado();
+  const suyas = useConsulta((r) => r.rifasGuardadas().catch((): string[] => []), [comprador?.id]);
+  const [cambios, setCambios] = useState<Record<string, boolean>>({});
+  const guardada = (id: string) => cambios[id] ?? suyas.datos?.includes(id) ?? false;
   const [hoja, setHoja] = useState<'filtros' | 'orden' | null>(null);
   const cerrarHoja = useCallback(() => setHoja(null), [setHoja]);
   const [fallo, setFallo] = useState(false);
@@ -336,9 +340,9 @@ function Catalogo() {
   const activos = puestos.length + (filtros.grupo ? 1 : 0);
 
   const grupos = catalogo.estado === 'listo' ? catalogo.datos.grupos : null;
-  const intereses = comprador?.intereses;
+  const intereses = comprador?.intereses ?? sinCuenta;
   const categorias = useMemo(() => {
-    const [todas, ...resto] = chipsDeGrupos(grupos ?? [], intereses ?? []);
+    const [todas, ...resto] = chipsDeGrupos(grupos ?? [], intereses);
     return [...(todas ? [todas] : []), { id: COMBOS, texto: 'Combos' }, ...resto];
   }, [grupos, intereses]);
   // La categoría activa: por código, o por nombre si llegó por `?categoria=`.
@@ -353,13 +357,13 @@ function Catalogo() {
   const asistente = comprador ? '/mensajes/asistente' : `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
 
   const guardar = async (id: string) => {
-    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent('/rifas')}`);
-    const nueva = !guardadas.includes(id);
-    setGuardadas((g) => (nueva ? [...g, id] : g.filter((x) => x !== id)));
+    const nueva = !guardada(id);
+    const poner = (si: boolean) => setCambios((c) => ({ ...c, [id]: si }));
+    poner(nueva);
     try {
       await repo.guardarRifa(id, nueva);
     } catch {
-      setGuardadas((g) => (nueva ? g.filter((x) => x !== id) : [...g, id]));
+      poner(!nueva);
       setFallo(true);
     }
   };
@@ -459,7 +463,7 @@ function Catalogo() {
           : `${cantidad(lista.length, 'rifa')} ${paraTi ? `para ti${enCiudad}` : activos === 0 && !busqueda && ciudad ? enCiudad.trim() : 'en venta'}`;
   const tarjeta = (r: Rifa, destacada = false) => (
     <li key={r.id} className={destacada ? 'cw-c1__destacada' : undefined}>
-      <TarjetaDeRifa rifa={r} destacada={destacada} guardada={guardadas.includes(r.id)} alGuardar={() => guardar(r.id)} />
+      <TarjetaDeRifa rifa={r} destacada={destacada} guardada={guardada(r.id)} alGuardar={() => guardar(r.id)} />
     </li>
   );
 

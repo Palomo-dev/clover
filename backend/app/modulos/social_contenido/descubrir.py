@@ -30,8 +30,10 @@ from app.modulos.social_contenido import comun, gustos, orden, tarjetas
 from app.modulos.social_contenido.modelos import (
     Compartido,
     Descarte,
+    EstadoVideo,
     Guardado,
     ListaDescubrir,
+    RifaGuardada,
     Seguimiento,
     TipoSenal,
     Video,
@@ -69,7 +71,7 @@ def _salidas(
     resumenes = tarjetas.rifas(db, list(rifas.values()))
     rifadores = tarjetas.rifadores(db, {v.rifador_id for v in videos})
     sigo: set[uuid.UUID] = set()
-    guardados: set[uuid.UUID] = set()
+    guardadas: set[uuid.UUID] = set()
     if visor is not None:
         sigo = set(
             db.scalars(
@@ -78,10 +80,10 @@ def _salidas(
                 )
             )
         )
-        guardados = set(
+        guardadas = set(
             db.scalars(
-                select(Guardado.video_id).where(
-                    Guardado.usuario_id == visor.id, Guardado.video_id.in_([v.id for v in videos])
+                select(RifaGuardada.rifa_id).where(
+                    RifaGuardada.usuario_id == visor.id, RifaGuardada.rifa_id.in_({v.rifa_id for v in videos})
                 )
             )
         )
@@ -104,7 +106,7 @@ def _salidas(
             },
             "rifa": rifa,
             "rifador": rifador,
-            "guardado": v.id in guardados,
+            "guardado": v.rifa_id in guardadas,
             "compartir": texto_compartir(rifa),
             "accesible": f"Video de la rifa {rifa['nombre_premio']}, de {rifador.get('nombre', '')}",
         }
@@ -337,23 +339,71 @@ def _contar(db: Session, modelo: Any, video_id: uuid.UUID) -> int:
     return db.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
 
 
+def _guardar(db: Session, usuario: Usuario, rifa_id: uuid.UUID, video_id: uuid.UUID | None) -> None:
+    """La rifa y, si tiene, su video: de ahí salen los guardados que ve el rifador en sus métricas."""
+    ahora = comun.ahora()
+    fila = {"usuario_id": usuario.id, "rifa_id": rifa_id, "guardada_en": ahora}
+    db.execute(insert(RifaGuardada).values(**fila).on_conflict_do_nothing())
+    if video_id is not None:
+        db.execute(
+            insert(Guardado)
+            .values(usuario_id=usuario.id, video_id=video_id, guardado_en=ahora)
+            .on_conflict_do_nothing()
+        )
+    # La señal va por rifa: guardar su video y guardarla a ella es lo mismo.
+    gustos.al_hacer(db, usuario.id, TipoSenal.GUARDADO, rifa_id, rifa_id)
+    db.commit()
+
+
+def _quitar(db: Session, usuario: Usuario, rifa_id: uuid.UUID) -> None:
+    de_la_rifa = list(db.scalars(select(Video.id).where(Video.rifa_id == rifa_id)))
+    db.execute(delete(RifaGuardada).where(RifaGuardada.usuario_id == usuario.id, RifaGuardada.rifa_id == rifa_id))
+    db.execute(delete(Guardado).where(Guardado.usuario_id == usuario.id, Guardado.video_id.in_(de_la_rifa)))
+    # Las señales de antes iban con el video.
+    for objeto in (rifa_id, *de_la_rifa):
+        gustos.quitar(db, usuario.id, TipoSenal.GUARDADO, objeto)
+    db.commit()
+
+
+def guardar_rifa(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
+    rifa = tarjetas.rifa_publica(db, codigo)
+    video_id = db.scalar(
+        select(Video.id)
+        .where(Video.rifa_id == rifa.id, Video.estado == EstadoVideo.PUBLICADO)
+        .order_by(Video.publicado_en.desc())
+        .limit(1)
+    )
+    _guardar(db, usuario, rifa.id, video_id)
+    return {"codigo": rifa.codigo, "guardada": True}
+
+
+def quitar_rifa(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
+    rifa = tarjetas.rifa_publica(db, codigo)
+    _quitar(db, usuario, rifa.id)
+    return {"codigo": rifa.codigo, "guardada": False}
+
+
+def rifas_guardadas(db: Session, usuario: Usuario) -> dict[str, Any]:
+    """Los códigos, de la más reciente a la más antigua: con eso la app marca las que ya guardó."""
+    codigos = db.scalars(
+        select(Rifa.codigo)
+        .join(RifaGuardada, RifaGuardada.rifa_id == Rifa.id)
+        .where(RifaGuardada.usuario_id == usuario.id)
+        .order_by(RifaGuardada.guardada_en.desc(), Rifa.codigo)
+        .limit(500)
+    )
+    return {"items": list(codigos)}
+
+
 def guardar(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
     video = video_visible(db, codigo, usuario)
-    db.execute(
-        insert(Guardado)
-        .values(usuario_id=usuario.id, video_id=video.id, guardado_en=comun.ahora())
-        .on_conflict_do_nothing()
-    )
-    gustos.al_hacer(db, usuario.id, TipoSenal.GUARDADO, video.id, video.rifa_id)
-    db.commit()
+    _guardar(db, usuario, video.rifa_id, video.id)
     return {"codigo": video.codigo, "guardado": True, "texto": "Guardada"}
 
 
 def quitar_guardado(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
     video = video_por_codigo(db, codigo)
-    db.query(Guardado).filter(Guardado.usuario_id == usuario.id, Guardado.video_id == video.id).delete()
-    gustos.quitar(db, usuario.id, TipoSenal.GUARDADO, video.id)
-    db.commit()
+    _quitar(db, usuario, video.rifa_id)
     return {"codigo": video.codigo, "guardado": False, "texto": "Guardar"}
 
 

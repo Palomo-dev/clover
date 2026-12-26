@@ -1,6 +1,6 @@
 /** C22 · Perfil de otro comprador. Solo lo que esa persona decidió mostrar; escribirle, seguirla o bloquearla. */
 import { type PerfilComprador, type Privacidad } from "@clover/datos-compradores";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useCanGoBack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
@@ -21,7 +21,8 @@ interface DatosC22 {
 export default function C22OtroComprador() {
   const { id: idDeRuta = "andres-m" } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
-  const { avisar } = useApp();
+  const { avisar, conCuenta } = useApp();
+  const hayAtras = useCanGoBack();
   const carga = useCarga<DatosC22>(async (r) => {
     const [perfil, privacidad] = await Promise.all([r.perfilComprador(idDeRuta), r.privacidad().catch(() => null)]);
     return { perfil, privacidad };
@@ -33,7 +34,7 @@ export default function C22OtroComprador() {
   const [dejar, setDejar] = useState(false);
   const [invitar, setInvitar] = useState(false);
 
-  const volver = router.canGoBack() ? () => router.back() : undefined;
+  const volver = hayAtras ? () => router.back() : undefined;
 
   if (carga.estado === "cargando") {
     return (
@@ -77,7 +78,7 @@ export default function C22OtroComprador() {
       if (conv) router.push(`/chat/${conv.id}`);
       else router.push({ pathname: "/chat/[id]", params: { id: "nuevo", con: id } });
     } catch {
-      avisar("No pudimos abrir la conversación. Intenta de nuevo.");
+      avisar("No pudimos abrir la conversación. Intenta de nuevo.", "falla");
     }
   };
 
@@ -93,7 +94,7 @@ export default function C22OtroComprador() {
       avisar(valor ? `Bloqueaste a ${alias}.` : `Desbloqueaste a ${alias}.`);
       if (valor && reportarTambien) router.push({ pathname: "/reportar", params: { tipo: "perfil", id } });
     } catch {
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -105,7 +106,7 @@ export default function C22OtroComprador() {
       if (valor) avisar(perfil.meSigue ? `Ahora ${alias} y tú son amigos.` : `Ahora sigues a ${alias}`);
     } catch {
       poner(!valor);
-      avisar("No pudimos hacerlo. Intenta de nuevo.");
+      avisar("No pudimos hacerlo. Intenta de nuevo.", "falla");
     }
   };
 
@@ -129,7 +130,7 @@ export default function C22OtroComprador() {
             <View style={{ gap: espacio[3] }}>
               <View style={{ flexDirection: "row", gap: espacio[2] }}>
                 {sigue && perfil.aceptaMensajes ? (
-                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} icono="mensajes" onPress={() => void escribirle()}>
+                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} icono="mensajes" onPress={() => conCuenta(`Es para escribirle a ${alias} y ver su respuesta.`, () => void escribirle())}>
                     Escribirle
                   </Boton>
                 ) : null}
@@ -143,11 +144,11 @@ export default function C22OtroComprador() {
                   </Boton>
                 )}
                 {!sigue && perfil.aceptaMensajes ? (
-                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} variante="secundario" onPress={() => void escribirle()}>
+                  <Boton style={{ flex: 1, paddingHorizontal: espacio[3] }} variante="secundario" onPress={() => conCuenta(`Es para escribirle a ${alias} y ver su respuesta.`, () => void escribirle())}>
                     Escribirle
                   </Boton>
                 ) : null}
-                {perfil.aceptaMensajes ? <View style={{ alignSelf: "center" }}><BotonIcono variante="relleno" icono="usuarios" etiqueta={`Invitar a ${alias} a un grupo`} onPress={() => setInvitar(true)} /></View> : null}
+                {perfil.aceptaMensajes ? <View style={{ alignSelf: "center" }}><BotonIcono variante="relleno" icono="usuarios" etiqueta={`Invitar a ${alias} a un grupo`} onPress={() => conCuenta(`Es para invitar a ${alias} a un grupo.`, () => setInvitar(true))} /></View> : null}
               </View>
               {perfil.aceptaMensajes && perfil.notaMensajes ? (
                 <Texto nivel="rotulo" tono="2">
@@ -172,7 +173,7 @@ export default function C22OtroComprador() {
         titulo={alias}
         opciones={[
           { texto: "Reportar perfil", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "perfil", id } }) },
-          bloqueado ? { texto: "Desbloquear", icono: "bloquear", onPress: () => setDesbloquear(true) } : { texto: "Bloquear", detalle: "No podrá escribirte ni ver tu perfil", icono: "bloquear", onPress: () => setBloquear(true) },
+          bloqueado ? { texto: "Desbloquear", icono: "bloquear", onPress: () => setDesbloquear(true) } : { texto: "Bloquear", detalle: "No podrá escribirte ni ver tu perfil", icono: "bloquear", onPress: () => conCuenta(`Es para bloquear a ${alias}.`, () => setBloquear(true)) },
         ]}
       />
       <Dialogo

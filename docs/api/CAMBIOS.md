@@ -6,6 +6,16 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 26/12/2026 · Guardar una rifa aunque no tenga video (CM, CW)
+
+Aditivo. Migración `0044`: `soc_rifas_guardadas`, que empieza con lo que ya se había guardado desde los videos.
+
+- `PUT|DELETE /rifas/{codigo}/guardada` · guarda o quita una rifa. Repetirlo no es un error.
+- `GET /cuenta/rifas-guardadas` · `{"items": ["RF-00142", …]}`, para pintar el botón en el catálogo y en la ficha.
+- En Descubrir, `guardado` ahora es de la rifa: guardada desde el catálogo, también sale guardada en su video.
+- **Sin cuenta:** estas rutas siguen pidiendo sesión. Las apps dejan en el equipo lo que la persona sigue, guarda y le gusta, y lo
+  mandan al ingresar (`conInvitado`, en `packages/datos-compradores/src/logica/invitado.ts`).
+
 ## 26/12/2026 · Qué valores acepta cada regla de Tu control (P)
 
 Aditivo. `GET /admin/configuracion`: cada `parametros[]` suma `rango: {cuantos, desde, hasta} | null`. Solo lo traen las reglas `juego_*` con números;

@@ -58,7 +58,7 @@ export default function C16ReclamoDetalle() {
       c.actualizar((d) => ({ ...d, reclamo: nuevo }));
       return true;
     } catch (e) {
-      avisar(e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message ? e.message : falla);
+      avisar(e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message ? e.message : falla, "falla");
       return false;
     } finally {
       setOcupado(false);

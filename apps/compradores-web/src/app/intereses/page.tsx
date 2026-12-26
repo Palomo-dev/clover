@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Categoria } from '@clover/datos-compradores';
 import { Icono, Marco, Pagina } from '@/locales';
+import { useInvitado } from '@/datos/invitado';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { memoria } from '@/locales/f1/memoria';
 import { elegidos, RejillaIntereses } from '@/locales/f3/intereses';
@@ -17,9 +18,10 @@ export default function PaginaInteresesPrimerIngreso() {
   const router = useRouter();
   const params = useSearchParams();
   const { comprador, refrescar } = useSesion();
+  const invitado = useInvitado();
   const [elegido, setElegido] = useState<Categoria[] | null>(null);
   const [estado, setEstado] = useState<'quieto' | 'guardando' | 'error'>('quieto');
-  const valor = elegido ?? comprador?.intereses ?? [];
+  const valor = elegido ?? comprador?.intereses ?? invitado.intereses;
 
   const seguir = (aviso?: string) => {
     memoria.marcarInteresesVistos();

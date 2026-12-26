@@ -118,18 +118,16 @@ export function Descubrir() {
     setInteraccion((n) => n + 1);
   }, []);
 
-  /** Sin sesión no se sigue a nadie. */
-  const sinCuenta = !cargandoSesion && !comprador;
   const lista = useMemo(() => {
     if (consulta.estado !== 'listo') return null;
     return consulta.datos
       .filter((e) => !ajustes.quitados.includes(e.video.id))
       .map((e) => ({
         ...e,
-        siguiendo: sinCuenta ? false : (ajustes.siguiendo[e.rifador.id] ?? e.siguiendo),
+        siguiendo: ajustes.siguiendo[e.rifador.id] ?? e.siguiendo,
         guardada: ajustes.guardada[e.rifa.id] ?? e.guardada,
       }));
-  }, [consulta.estado, consulta.datos, ajustes, sinCuenta]);
+  }, [consulta.estado, consulta.datos, ajustes]);
 
   const visibles = useMemo(() => {
     const base = lista ?? [];
@@ -310,7 +308,6 @@ export function Descubrir() {
 
   const seguir = async () => {
     if (!actual) return;
-    if (!comprador) return pedirIngreso();
     const nuevo = !actual.siguiendo;
     ponerSiguiendo(actual.rifador.id, nuevo);
     try {
@@ -322,7 +319,6 @@ export function Descubrir() {
 
   const guardar = async () => {
     if (!actual) return;
-    if (!comprador) return pedirIngreso();
     const nuevo = !actual.guardada;
     const rifaId = actual.rifa.id;
     ponerGuardada(rifaId, nuevo);

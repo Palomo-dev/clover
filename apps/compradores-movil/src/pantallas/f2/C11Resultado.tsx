@@ -197,7 +197,7 @@ export default function C11Resultado() {
         Ver el acta del sorteo
       </Boton>
       {resultado.resultadosUrl ? (
-        <Enlace centrado onPress={() => void Linking.openURL(resultado.resultadosUrl ?? "").catch(() => avisar("No pudimos abrir el enlace."))}>
+        <Enlace centrado onPress={() => void Linking.openURL(resultado.resultadosUrl ?? "").catch(() => avisar("No pudimos abrir el enlace.", "falla"))}>
           Ver en la lotería
         </Enlace>
       ) : null}

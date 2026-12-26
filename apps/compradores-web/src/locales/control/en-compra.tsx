@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PERIODO, diaConSemana, diaLargo, diaSinAno, fechaCorta, frenoDe, pesos, seRenueva, trasLaCompra, type FrenoDeCompra, type Rifa } from '@clover/datos-compradores';
 import { useIdioma } from '@clover/ui-web';
+import { useConsulta } from '@/datos/consulta';
 import { useControl } from '@/datos/control';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono, Marco, Pagina } from '@/locales';
@@ -130,7 +131,9 @@ export function DialogoFreno({ freno: f, rifa, alLlevar, alCerrar, llevando }: {
 function GuardarRifa({ rifa }: { rifa: Rifa }) {
   const repo = useRepositorio();
   const { t } = useIdioma();
-  const [guardada, setGuardada] = useState(false);
+  const suyas = useConsulta((r) => r.rifasGuardadas().catch((): string[] => []), []);
+  const [elegida, setGuardada] = useState<boolean | null>(null);
+  const guardada = elegida ?? suyas.datos?.includes(rifa.id) ?? false;
   const [fallo, setFallo] = useState<string | null>(null);
   const alternar = () => {
     setFallo(null);

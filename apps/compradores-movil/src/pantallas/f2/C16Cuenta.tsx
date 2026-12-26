@@ -125,7 +125,7 @@ export default function C16Cuenta() {
       setMotivoBloqueo(`Tienes ${partes.join(" y ")}. Tus boletos están a tu nombre y necesitamos tu cuenta para avisarte y entregarte lo que ganes.`);
       setDialogo("bloqueada");
     } catch {
-      avisar("No pudimos revisar tus boletos. Intenta de nuevo.");
+      avisar("No pudimos revisar tus boletos. Intenta de nuevo.", "falla");
     }
   }
 

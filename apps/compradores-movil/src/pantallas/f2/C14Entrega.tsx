@@ -196,7 +196,7 @@ export default function C14Entrega() {
       avisar("Guardamos el cambio.");
     } catch {
       setMostrar(!v);
-      avisar("No pudimos guardar el cambio. Intenta de nuevo.");
+      avisar("No pudimos guardar el cambio. Intenta de nuevo.", "falla");
     }
   }
 

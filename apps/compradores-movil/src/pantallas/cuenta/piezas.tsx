@@ -306,16 +306,16 @@ const DURA_MS = 5000;
 
 /** Aviso negro propio de la pantalla: queda encima de su pie (o `arriba`, bajo la cabecera) y puede llevar «Deshacer». */
 export function useAvisoPropio({ arriba }: { arriba?: boolean } = {}) {
-  const [aviso, setAviso] = useState<{ texto: string; accion?: { texto: string; onPress: () => void } } | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; falla: boolean; accion?: { texto: string; onPress: () => void } } | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cerrar = useCallback(() => {
     if (reloj.current) clearTimeout(reloj.current);
     setAviso(null);
   }, []);
   useEffect(() => () => void (reloj.current && clearTimeout(reloj.current)), []);
-  const mostrar = useCallback((texto: string, accion?: { texto: string; onPress: () => void }) => {
+  const mostrar = useCallback((texto: string, extra?: "falla" | { texto: string; onPress: () => void }) => {
     if (reloj.current) clearTimeout(reloj.current);
-    setAviso({ texto, accion });
+    setAviso({ texto, falla: extra === "falla", ...(extra && extra !== "falla" ? { accion: extra } : {}) });
     reloj.current = setTimeout(() => setAviso(null), DURA_MS);
   }, []);
   const nodo = (
@@ -323,6 +323,7 @@ export function useAvisoPropio({ arriba }: { arriba?: boolean } = {}) {
       arriba={arriba}
       visible={aviso !== null}
       texto={aviso?.texto ?? ""}
+      falla={aviso?.falla}
       accion={
         aviso?.accion
           ? {

@@ -24,7 +24,7 @@ export function useGuardarRegion() {
     repo.guardarRegion(cambios).catch((e: unknown) => {
       // Un país sin abrir no se guarda en la cuenta: queda en este teléfono y ya se le explicó.
       if (e instanceof ErrorDatos && e.codigo === "no_disponible") return;
-      avisar(t("Quedó solo en este teléfono. No pudimos guardarlo en tu cuenta."));
+      avisar(t("Quedó solo en este teléfono. No pudimos guardarlo en tu cuenta."), "falla");
     });
   };
 }
@@ -116,7 +116,7 @@ export function useAvisarPais(pais: string) {
         avisar(t("Ingresa para guardar el aviso."));
         return router.push("/ingreso");
       }
-      avisar(t(e instanceof ErrorDatos && e.codigo === "no_implementado" ? "Todavía no podemos guardar este aviso. Vuelve a mirar más adelante." : mensajeError(e, "No pudimos guardarlo. Intenta otra vez.")));
+      avisar(t(e instanceof ErrorDatos && e.codigo === "no_implementado" ? "Todavía no podemos guardar este aviso. Vuelve a mirar más adelante." : mensajeError(e, "No pudimos guardarlo. Intenta otra vez.")), "falla");
     } finally {
       setOcupado(false);
     }
@@ -129,7 +129,7 @@ export function useAvisarPais(pais: string) {
       actualizar((l) => l.filter((x) => x !== pais));
       avisar(t("Listo, ya no te avisamos."));
     } catch (e) {
-      avisar(t(mensajeError(e, "No pudimos quitarlo. Intenta otra vez.")));
+      avisar(t(mensajeError(e, "No pudimos quitarlo. Intenta otra vez.")), "falla");
     } finally {
       setOcupado(false);
     }

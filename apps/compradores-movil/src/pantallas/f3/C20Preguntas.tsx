@@ -1,6 +1,6 @@
 /** C20 · Preguntas de la rifa. Preguntas públicas sobre el premio, con las respuestas del rifador marcadas. */
 import { cantidad, fecha, pareceEnlace, pareceTelefono, type FiltroPreguntas, type Pregunta, type Rifa, type Rifador } from "@clover/datos-compradores";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useCanGoBack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, View, type FlatListProps } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -23,7 +23,8 @@ const ERROR_CONTACTO = "Quita el teléfono, correo o enlace para publicar. Aquí
 export default function C20Preguntas() {
   const { id = "moto-yamaha-mt03" } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
-  const { avisar, sesion } = useApp();
+  const { avisar, sesion, conCuenta } = useApp();
+  const hayAtras = useCanGoBack();
   const [filtro, setFiltro] = useState<Filtro>("recientes");
   const rifa = useCarga<{ rifa: Rifa; rifador: Rifador }>((r) => r.rifa(id), [id]);
   const lista = useCarga<Pregunta[]>((r) => r.preguntas(id, { filtro }), [id, filtro]);
@@ -33,10 +34,10 @@ export default function C20Preguntas() {
   const [publicando, setPublicando] = useState(false);
   const [errorPublicar, setErrorPublicar] = useState(false);
 
-  const volver = router.canGoBack() ? () => router.back() : undefined;
+  const volver = hayAtras ? () => router.back() : undefined;
   const conContacto = pareceTelefono(texto) || pareceEnlace(texto) || /\S+@\S+\.\S+/.test(texto);
   const valido = texto.trim().length >= 10 && texto.length <= 280 && !conContacto;
-  const alias = sesion?.alias ?? "laura.r";
+  const alias = sesion?.alias ?? "";
 
   const publicar = async () => {
     setPublicando(true);
@@ -129,7 +130,7 @@ export default function C20Preguntas() {
         </PieFijo>
       ) : (
         <Dock>
-          <Boton bloque icono="preguntar" deshabilitado={!r} onPress={() => setHoja(true)}>
+          <Boton bloque icono="preguntar" deshabilitado={!r} onPress={() => conCuenta("Es para publicar tu pregunta con tu alias y avisarte cuando respondan.", () => setHoja(true))}>
             Hacer una pregunta
           </Boton>
         </Dock>

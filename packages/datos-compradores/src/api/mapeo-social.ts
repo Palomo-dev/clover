@@ -246,6 +246,7 @@ export function rifadorDePerfil(r: unknown): Rifador {
     rifasRealizadas: entero(o.rifas_realizadas) ?? 0,
     premiosEntregados: entero(o.premios_entregados) ?? 0,
     seguidores: entero(o.seguidores) ?? 0,
+    ...(o.lo_sigo === true ? { loSigo: true } : {}),
   };
 }
 

@@ -366,6 +366,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   descubrir(): Promise<ElementoDescubrir[]>;
   guardarIntereses(categorias: Categoria[]): Promise<void>;
   guardarRifa(rifaId: Id, guardada: boolean): Promise<void>;
+  /** Las rifas que guardó la persona, para marcarlas en el catálogo y en la ficha. */
+  rifasGuardadas(): Promise<Id[]>;
 
   // Catálogo y ficha (C1, C2, C3)
   /** Lista única de categorías y sus grupos (los chips de C1 son los grupos). */

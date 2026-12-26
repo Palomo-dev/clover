@@ -250,6 +250,23 @@ def guardados(
     return descubrir.mis_guardados(db, usuario, persona, corte, todas)
 
 
+@router.get("/cuenta/rifas-guardadas", summary="Los códigos de las rifas que guardé")
+def rifas_guardadas(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
+    return descubrir.rifas_guardadas(db, usuario)
+
+
+@router.put("/rifas/{codigo}/guardada", summary="Guardar la rifa, tenga video o no (idempotente)")
+def guardar_rifa(codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
+    return descubrir.guardar_rifa(db, usuario, codigo)
+
+
+@router.delete("/rifas/{codigo}/guardada", summary="Quitar la rifa de guardadas (idempotente)")
+def quitar_rifa_guardada(
+    codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Objeto:
+    return descubrir.quitar_rifa(db, usuario, codigo)
+
+
 # ---- C19 · Perfil del rifador -------------------------------------------------------------------------------
 
 

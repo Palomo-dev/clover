@@ -1,12 +1,12 @@
 /**
  * Lo que la app recuerda en este teléfono y no es secreto: idioma, país, países de los que pidió aviso y regalos que ya
- * se le mostraron, y la ciudad desde la que mira rifas. Un archivo chico en los documentos de la app; en web,
+ * se le mostraron, y la ciudad desde la que mira rifas; sin cuenta, también a quién sigue, qué guarda y qué le gusta. Un archivo chico en los documentos de la app; en web,
  * `localStorage`. El token de sesión no va aquí.
  */
 import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
-export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad" | "pausa";
+export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad" | "pausa" | "invitado" | "aviso-invitado";
 
 const LLAVE = "clover.preferencias";
 type Preferencias = Partial<Record<ClavePreferencia, string>>;
