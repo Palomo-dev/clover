@@ -108,7 +108,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
   const router = useRouter();
   const ejemplo = repo.origen === 'ejemplo';
   const previa = ejemplo && variante ? (PREVIAS[variante] ?? BONO) : VACIO;
-  const [f, setF] = useState<Formulario>(previa);
+  const [f, setF] = useState<Formulario>(previa === VACIO && de.tipos.some((t) => t.tipo === 'dinero' && t.disponible) ? { ...VACIO, tipo: 'dinero' } : previa);
   const [foto, setFoto] = useState<{ ref: string; nombre: string } | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [falloFoto, setFalloFoto] = useState('');
