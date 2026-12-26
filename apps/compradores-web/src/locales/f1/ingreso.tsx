@@ -14,6 +14,7 @@ import {
   type TipoDocumento,
 } from '@clover/datos-compradores';
 import { Campo, Casilla, Entrada, Icono } from '@clover/ui-web';
+import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Aviso } from './comun';
 import { PasosMovil } from './compra';
@@ -174,9 +175,11 @@ export function FormularioIngreso({
   const uid = useId();
   const [pasoInterno, setPaso] = useState<PasoIngreso>(pasoInicial);
   const paso = pasoControlado ?? pasoInterno;
-  const [medio, setMedio] = useState<'celular' | 'correo'>('celular');
+  const conCelular = useIngresoCelular();
+  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(null);
   const [celular, setCelular] = useState(pasoInicial === 'contacto' ? '' : '300 000 0000');
   const [correo, setCorreo] = useState('');
+  const medio = !conCelular ? 'correo' : (elegido ?? (correo ? 'correo' : 'celular'));
   const [errorContacto, setErrorContacto] = useState<string | undefined>();
   const [enviando, setEnviando] = useState(false);
   const [errorRed, setErrorRed] = useState<string | null>(null);
@@ -357,22 +360,24 @@ export function FormularioIngreso({
           {enCompra
             ? titulo('contacto', '¿A dónde te enviamos el código?', 'Sirve para ingresar o crear tu cuenta. No necesitas contraseña.')
             : titulo('contacto', 'Ingresa o crea tu cuenta', 'Te enviamos un código. No necesitas contraseña.')}
-          <div className="cw-ingreso__medio" role="tablist" aria-label="Cómo te enviamos el código">
-            {(['celular', 'correo'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={medio === m}
-                onClick={() => {
-                  setMedio(m);
-                  setErrorContacto(undefined);
-                }}
-              >
-                {m === 'celular' ? 'Celular' : 'Correo'}
-              </button>
-            ))}
-          </div>
+          {conCelular ? (
+            <div className="cw-ingreso__medio" role="tablist" aria-label="Cómo te enviamos el código">
+              {(['celular', 'correo'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={medio === m}
+                  onClick={() => {
+                    setMedio(m);
+                    setErrorContacto(undefined);
+                  }}
+                >
+                  {m === 'celular' ? 'Celular' : 'Correo'}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <Campo
             className="cw-ingreso__campo"
             idControl={`${uid}-contacto`}

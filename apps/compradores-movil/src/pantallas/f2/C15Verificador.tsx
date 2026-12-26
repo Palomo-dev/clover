@@ -88,7 +88,7 @@ export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendido
       case "Resultado": {
         const r = rifa?.resultado;
         if (!e.hecho || !r) return "Se publica aquí después del sorteo";
-        return `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""} · ganó el ${r.numeroGanador}`;
+        return `${loteria ? "Premio mayor" : "Número al azar"} ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""} · ganó el ${r.numeroGanador}`;
       }
       case "Entrega del premio":
         return e.hecho ? "Entregado a la persona ganadora" : rifa?.resultado ? "En coordinación" : "Pendiente";
@@ -324,7 +324,7 @@ function BoletoValido({ v, rifa, consultado, codigo }: Extract<Resultado, { tipo
             { rotulo: "Titular", valor: boleto.titular },
             { rotulo: "Rifa", valor: sorteada ? "Sorteada" : ETIQUETA_BOLETO[boleto.estado].texto },
             { rotulo: "Sorteo", valor: fecha(v.rifa.fechaSorteo) },
-            { rotulo: "Lotería", valor: v.rifa.loteria },
+            v.rifa.loteria ? { rotulo: "Lotería", valor: v.rifa.loteria } : { rotulo: "Se elige con", valor: "Número aleatorio" },
           ]}
         />
       </FilaDeRifa>

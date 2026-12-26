@@ -205,6 +205,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       }
       return esperar({ puedeSeguir: campos.length === 0, campos, aviso: 'Si ya tienes cuenta, el código te lleva a ella.' });
     },
+    ingresoCelular: () => Promise.resolve(true),
     registrar: (datos: DatosRegistro) => esperar({ codigoEnviadoA: datos.contacto, segundosParaReenviar: 45 }),
     // En el ejemplo, cualquier código de 6 dígitos sirve salvo 000000 (para ver el error).
     verificarCodigo: (codigo: string) => esperar({ valido: /^\d{6}$/.test(codigo) && codigo !== '000000' }),

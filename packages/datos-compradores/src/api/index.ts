@@ -472,25 +472,56 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** Idioma que pidió la persona (`usarIdioma`). Sin él, el servidor usa el de la petición. */
   let idioma: CodigoIdioma | null = null;
 
+  /**
+   * Las lecturas iguales que coinciden en el tiempo salen en una sola petición (una pantalla la arman varias partes).
+   * No es una memoria: al llegar la respuesta se olvida. Un cambio corta el reparto al salir y al volver, para que
+   * nadie reciba lo de antes del cambio.
+   */
+  type Salida = Promise<{ respuesta: Response; texto: string }>;
+  const enCamino = new Map<string, Salida>();
+  function unaSola(clave: string, salir: () => Salida): Salida {
+    const ya = enCamino.get(clave);
+    if (ya) return ya;
+    const nueva = salir();
+    enCamino.set(clave, nueva);
+    const olvidar = () => {
+      if (enCamino.get(clave) === nueva) enCamino.delete(clave);
+    };
+    nueva.then(olvidar, olvidar);
+    return nueva;
+  }
+  async function cambiar(salir: () => Salida): Salida {
+    enCamino.clear();
+    try {
+      return await salir();
+    } finally {
+      enCamino.clear();
+    }
+  }
+
   async function enviar(metodo: string, ruta: string, init: Envio = {}) {
     const encabezados: Record<string, string> = { Accept: 'application/json', ...(idioma ? { 'Accept-Language': idioma } : {}), ...init.encabezados };
     if (init.cuerpo !== undefined && !init.formulario) encabezados['Content-Type'] = 'application/json';
     const token = leerToken();
     if (token) encabezados.Authorization = `Bearer ${token}`;
     const envio = init.formulario ?? (init.cuerpo !== undefined ? JSON.stringify(init.cuerpo) : undefined);
+    const url = urlDe(ruta, init.consulta);
 
-    let respuesta: Response;
-    try {
-      respuesta = await hacerFetch(urlDe(ruta, init.consulta), {
-        method: metodo,
-        headers: encabezados,
-        ...(envio !== undefined ? { body: envio } : {}),
-      });
-    } catch (causa) {
-      throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
-    }
+    const salir = async (): Promise<{ respuesta: Response; texto: string }> => {
+      let respuesta: Response;
+      try {
+        respuesta = await hacerFetch(url, { method: metodo, headers: encabezados, ...(envio !== undefined ? { body: envio } : {}) });
+      } catch (causa) {
+        throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
+      }
+      return { respuesta, texto: respuesta.status === 304 ? '' : await respuesta.text() };
+    };
 
-    const texto = respuesta.status === 304 ? '' : await respuesta.text();
+    const { respuesta, texto } = await (metodo.toUpperCase() !== 'GET'
+      ? cambiar(salir)
+      : init.encabezados || envio !== undefined
+        ? salir()
+        : unaSola(`${token ?? ''}|${idioma ?? ''}|${url}`, salir));
     let cuerpo: unknown = null;
     if (texto) {
       try {
@@ -1377,6 +1408,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         if (e instanceof ErrorDatos && (e.codigo === 'sin_sesion' || e.codigo === 'sesion_reemplazada')) return null;
         throw e;
       }
+    },
+
+    async ingresoCelular() {
+      return (await entorno()).ingreso_celular === true;
     },
 
     async enviarCodigo(contacto) {

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { BackHandler, Platform, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import type { DatosRegistro, TipoPersona } from "@clover/datos-rifadores";
 import { mensajeServidor } from "@/datos/errores";
+import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
 import { BarraPasos, Boton, Campo, Casilla, Enlace, Fila, Grupo, Pantalla, Segmentado, Texto, TituloGrande } from "@/locales";
 import { contenidoParaSubir } from "@/datos/subir";
@@ -112,6 +113,7 @@ function pasoInicial(variante?: string): PasoRegistro {
 export default function Registro() {
   const { variante } = useLocalSearchParams<{ variante?: string }>();
   const repo = useRepositorio();
+  const conCelular = useIngresoCelular();
   const camara = usePermiso("camara");
   const [paso, setPaso] = useState<PasoRegistro>(() => pasoInicial(variante));
   const [f, setF] = useState<FormularioRegistro>(() => inicial(variante));
@@ -321,18 +323,20 @@ export default function Registro() {
         <>
           <TituloGrande detalle="Te enviamos un código para confirmar que eres tú.">{"Crea tu cuenta\nde rifador"}</TituloGrande>
           <View style={{ gap: 22 }} {...marcar("contacto")}>
-            <Segmentado
-              etiqueta="¿Cómo quieres entrar?"
-              opciones={[
-                { valor: "correo", texto: "Correo" },
-                { valor: "celular", texto: "Celular" },
-              ]}
-              valor={f.medio}
-              onCambiar={(m) => {
-                setExistente(false);
-                cambiar({ medio: m });
-              }}
-            />
+            {conCelular ? (
+              <Segmentado
+                etiqueta="¿Cómo quieres entrar?"
+                opciones={[
+                  { valor: "correo", texto: "Correo" },
+                  { valor: "celular", texto: "Celular" },
+                ]}
+                valor={f.medio}
+                onCambiar={(m) => {
+                  setExistente(false);
+                  cambiar({ medio: m });
+                }}
+              />
+            ) : null}
             {f.medio === "correo" ? (
               <Campo
                 key="correo"

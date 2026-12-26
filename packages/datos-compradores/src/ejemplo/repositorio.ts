@@ -1134,6 +1134,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return e.sesion ? clonar(e.comprador) : null;
     },
 
+    async ingresoCelular() {
+      return true;
+    },
+
     async enviarCodigo(contacto) {
       await pausa();
       const error = validarContacto(contacto);

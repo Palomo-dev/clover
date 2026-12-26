@@ -8,12 +8,13 @@
 
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoNumero, NumeroRifa
+from app.modulos.boletos.numeros import inicializar_numeros
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import ciclo, reglas
@@ -91,6 +92,12 @@ def ensayo(db: Session) -> list[str]:
     db.flush()
     _con_sus_papeles(db, rifa, perfil.nombre_titular)
     numeros = [427, *[n for n in range(31000, 31000 + VENDIDOS * 7, 7) if n != 427][: VENDIDOS - 1]]
+    inicializar_numeros(db, rifa)
+    db.execute(
+        update(NumeroRifa)
+        .where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.numero.in_(numeros))
+        .values(estado=EstadoNumero.VENDIDO)
+    )
     for n in numeros:
         db.add(
             Boleto(

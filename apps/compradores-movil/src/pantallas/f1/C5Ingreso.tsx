@@ -18,6 +18,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, View, type TextInput } from "react-native";
 import { configuracion } from "@/config";
+import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, BarraPasos, Boton, Cabecera, Campo, Casilla, Desplazable, Dock, Enlace, LineaResponsable, Pantalla, Segmentado, Texto, TituloGrande, useAtrasAndroid } from "@/locales";
@@ -45,9 +46,11 @@ export default function C5Ingreso() {
   const app = useApp();
   const ahora = useReloj();
   const [paso, setPaso] = useState<1 | 2 | 3>(1);
-  const [modo, setModo] = useState<Modo>("celular");
+  const conCelular = useIngresoCelular();
+  const [elegido, setModo] = useState<Modo | null>(null);
   const [celular, setCelular] = useState("");
   const [correo, setCorreo] = useState("");
+  const modo: Modo = !conCelular ? "correo" : (elegido ?? (correo ? "correo" : "celular"));
   const [errorContacto, setErrorContacto] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorConexion, setErrorConexion] = useState(false);
@@ -263,18 +266,20 @@ export default function C5Ingreso() {
           {paso === 1 ? (
             <>
               <TituloGrande detalle="Sirve para ingresar o crear tu cuenta. No necesitas contraseña.">¿A dónde te enviamos el código?</TituloGrande>
-              <Segmentado
-                etiqueta="Cómo quieres recibir el código"
-                opciones={[
-                  { valor: "celular", texto: "Celular" },
-                  { valor: "correo", texto: "Correo" },
-                ]}
-                valor={modo}
-                onCambio={(m) => {
-                  setModo(m);
-                  setErrorContacto(null);
-                }}
-              />
+              {conCelular ? (
+                <Segmentado
+                  etiqueta="Cómo quieres recibir el código"
+                  opciones={[
+                    { valor: "celular", texto: "Celular" },
+                    { valor: "correo", texto: "Correo" },
+                  ]}
+                  valor={modo}
+                  onCambio={(m) => {
+                    setModo(m);
+                    setErrorContacto(null);
+                  }}
+                />
+              ) : null}
               {modo === "celular" ? (
                 <Campo
                   etiqueta="Número de celular"

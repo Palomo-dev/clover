@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { mensajeServidor } from "@/datos/errores";
+import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
 import { Boton, Campo, Enlace, Pantalla, Segmentado, TituloGrande } from "@/locales";
 import { espacio } from "@/tema";
@@ -16,8 +17,10 @@ import { formatearCelular, validarCelularAlta, validarCorreoAlta } from "@/flujo
 export default function Ingresar() {
   const { medio: m } = useLocalSearchParams<{ medio?: string }>();
   const repo = useRepositorio();
+  const conCelular = useIngresoCelular();
   const previo = leerAlta().ingreso;
-  const [medio, setMedio] = useState<"correo" | "celular">(m === "celular" ? "celular" : (previo?.medio ?? "correo"));
+  const [elegido, setMedio] = useState<"correo" | "celular">(m === "celular" ? "celular" : (previo?.medio ?? "correo"));
+  const medio = conCelular ? elegido : "correo";
   const [correo, setCorreo] = useState(previo?.medio === "correo" ? previo.contacto : "");
   const [celular, setCelular] = useState(previo?.medio === "celular" ? formatearCelular(previo.contacto.replace("+57", "")) : "");
   const [error, setError] = useState<string | null>(null);
@@ -60,18 +63,20 @@ export default function Ingresar() {
       }
     >
       <TituloGrande detalle="Te enviamos un código. No necesitas contraseña.">Ingresa a tu cuenta</TituloGrande>
-      <Segmentado
-        etiqueta="A dónde te enviamos el código"
-        opciones={[
-          { valor: "correo", texto: "Correo" },
-          { valor: "celular", texto: "Celular" },
-        ]}
-        valor={medio}
-        onCambiar={(v) => {
-          setMedio(v);
-          setError(null);
-        }}
-      />
+      {conCelular ? (
+        <Segmentado
+          etiqueta="A dónde te enviamos el código"
+          opciones={[
+            { valor: "correo", texto: "Correo" },
+            { valor: "celular", texto: "Celular" },
+          ]}
+          valor={medio}
+          onCambiar={(v) => {
+            setMedio(v);
+            setError(null);
+          }}
+        />
+      ) : null}
       {medio === "correo" ? (
         <Campo
           key="correo"

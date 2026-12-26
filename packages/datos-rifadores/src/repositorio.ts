@@ -171,6 +171,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   subirArchivo(proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string): Promise<ArchivoSubido>;
   /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
   revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
+  /** Si se puede entrar con celular. Mientras no haya quien mande los SMS, solo se entra con correo. */
+  ingresoCelular(): Promise<boolean>;
   registrar(datos: DatosRegistro): Promise<{ codigoEnviadoA: string; segundosParaReenviar: number }>;
   /** Si no vale, `codigoApi` y `mensaje` dicen por qué (no coincide, venció, no hay ninguno) e `intentosRestantes` cuántos quedan. */
   verificarCodigo(codigo: string): Promise<{ valido: boolean; codigoApi?: string; mensaje?: string; intentosRestantes?: number }>;

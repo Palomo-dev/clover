@@ -165,6 +165,13 @@ export const CHIPS: Record<Juego, readonly (readonly [string, string])[]> = {
   ],
 };
 
+/** Con la rifa ya enviada no hay nada que llenar: sirve lo que ayuda a venderla. */
+const CHIPS_PUBLICADA: readonly (readonly [string, string])[] = [
+  ['compartir', 'Un texto para compartir'],
+  ['guion', 'Un guion de 30 segundos'],
+  ['garantias', 'Sus garantías'],
+];
+
 /** Lo que pregunta cada atajo. */
 const preguntaDe = (chip: string, e: Escena): string =>
   ({
@@ -173,6 +180,8 @@ const preguntaDe = (chip: string, e: Escena): string =>
     otra: 'Escribe otra versión de la descripción',
     falta: '¿Qué me falta para enviarla a revisión?',
     minimo: '¿Me conviene poner un mínimo?',
+    compartir: 'Escribe un texto para compartir mi rifa',
+    garantias: '¿Qué garantías tiene mi rifa?',
     guion: 'Hazme un guion de 30 segundos',
     'otro-guion': 'Escribe otro guion',
     subtitulos: 'Ponle subtítulos a mi video',
@@ -814,6 +823,12 @@ export function InicioAsistente({ e, c, nivel = 1 }: { e: Escena; c: Conversacio
           ['falta', 'check', '¿Qué necesito para crear una rifa?'],
           ['regla', 'info', `¿Cómo funciona la regla del ${formatearPorcentaje(e.porcentajeMinimo)}?`],
         ]
+      : !e.creando
+        ? [
+            ['compartir', 'compartir', 'Escribe un texto para compartirla'],
+            ['guion', 'video', 'Haz el guion de un video'],
+            ['garantias', 'documento', '¿Qué garantías tiene?'],
+          ]
       : [
           ['falta', 'check', '¿Qué me falta para enviarla?'],
           ['descripcion', 'editar', 'Ayúdame con la descripción'],
@@ -824,7 +839,7 @@ export function InicioAsistente({ e, c, nivel = 1 }: { e: Escena; c: Conversacio
     <div className="rw-ia-inicio">
       <AvatarIA lado={64} />
       <Titulo>{video ? '¿Te ayudo con el video?' : '¿En qué te ayudo con tu rifa?'}</Titulo>
-      <p>{video ? 'Escribo un guion corto y los subtítulos, y lo reviso antes de que lo envíes.' : 'Reviso qué te falta, leo tu factura y te ayudo a escribir. Tú decides qué se cambia.'}</p>
+      <p>{video ? 'Escribo un guion corto y los subtítulos, y lo reviso antes de que lo envíes.' : e.creando || e.general ? 'Reviso qué te falta, leo tu factura y te ayudo a escribir. Tú decides qué se cambia.' : 'Escribo textos y guiones con los datos de tu rifa. Tú decides qué se publica.'}</p>
       <ul className="rw-m-lista">
         {filas.map(([id, icono, texto]) => (
           <li key={id}>
@@ -849,7 +864,7 @@ export function ChipsAsistente({ e, c }: { e: Escena; c: Conversacion }) {
   const ultima = [...c.items].reverse().find((x) => x.k === 'mensaje')?.mensaje.bloques[0]?.tipo;
   return (
     <div className="rw-ia-chips" role="group" aria-label="Preguntas de inicio">
-      {CHIPS[c.juego]
+      {(c.juego === 'crear' && !e.creando ? CHIPS_PUBLICADA : CHIPS[c.juego])
         .filter(([id]) => c.juego === 'crear' || id !== ultima)
         .map(([id, texto]) => (
           <Chip key={id} alPresionar={() => c.chip(id)}>

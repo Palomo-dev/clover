@@ -9,6 +9,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useDocumento } from "@/datos/documentos";
+import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useLugar } from "@/estado/ciudad";
@@ -38,6 +39,7 @@ type DialogoCuenta = "nada" | "sesion" | "bloqueada" | "eliminar";
 export default function C16Cuenta() {
   const tema = useTema();
   const repo = useRepositorio();
+  const conCelular = useIngresoCelular();
   const { avisar, setSesion } = useApp();
   const abrirDocumento = useDocumento();
   const carga = useCarga(async (r) => {
@@ -169,7 +171,7 @@ export default function C16Cuenta() {
         <Seccion titulo="Tus datos">
           <Grupo>
             <Fila icono="perfil" titulo={`${comprador.nombre} ${comprador.apellido}`} detalle={`C.C. terminada en ${comprador.documentoTerminaEn}`} />
-            <Fila icono="celular" titulo="Celular" detalle={comprador.celular || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar celular" onPress={() => setContacto("celular")}>{comprador.celular ? "Cambiar" : "Agregar"}</Enlace>} />
+            {conCelular ? <Fila icono="celular" titulo="Celular" detalle={comprador.celular || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar celular" onPress={() => setContacto("celular")}>{comprador.celular ? "Cambiar" : "Agregar"}</Enlace>} /> : null}
             <Fila icono="correo" titulo="Correo" detalle={comprador.correo || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar correo" onPress={() => setContacto("correo")}>{comprador.correo ? "Cambiar" : "Agregar"}</Enlace>} />
             <Fila icono="documento" titulo="Datos de registro" detalle={detalleRegistro(carga.datos.registro)} onPress={() => router.push("/registro")} linea={false} />
           </Grupo>

@@ -310,6 +310,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
 
   // Sesión y cuenta
   sesion(): Promise<Comprador | null>;
+  /** Si se puede entrar con celular. Mientras no haya quien mande los SMS, solo se entra con correo. */
+  ingresoCelular(): Promise<boolean>;
   /**
    * `expiraEn`: hasta cuándo sirve el código; `reenviarDesde`: desde cuándo se puede pedir otro (los dice la API;
    * la app no escribe esos plazos a mano).

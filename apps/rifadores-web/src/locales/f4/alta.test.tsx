@@ -57,6 +57,17 @@ describe('R1 · Bienvenida', () => {
   });
 });
 
+describe('Solo con correo', () => {
+  it('no ofrece el celular mientras el servidor no mande SMS', async () => {
+    nav.params = new URLSearchParams('paso=ingresar');
+    const pregunta = vi.fn(async () => false);
+    montar(<Registro paso="ingresar" />, { ...crearRepositorioEjemplo(), origen: 'api', ingresoCelular: pregunta });
+    expect(await screen.findByLabelText('Correo')).toBeTruthy();
+    await waitFor(() => expect(pregunta).toHaveBeenCalled());
+    expect(screen.queryByRole('tab', { name: 'Celular' })).toBeNull();
+  });
+});
+
 describe('R2 · Registro', () => {
   it('el formulario lleno pasa por sus tres partes, envía todo y sigue al código', async () => {
     const { repo } = montar(<Registro paso={null} />);

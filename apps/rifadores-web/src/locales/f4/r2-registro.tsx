@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorRepositorio, textoArchivosPermitidos, validarArchivo, validarCedula, validarCelular, validarCodigo, validarCorreo, validarNit, type DatosRegistro, type Rifador, type TipoPersona } from '@clover/datos-rifadores';
 import { Boton, Campo as CampoForma, Casilla, CodigoVerificacion, ElementoLista, Entrada, Icono, Lista, Segmentado } from '@clover/ui-web';
+import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { EstadoErrorCarga } from '@/locales/kit';
 import { DialogoDatosPersonales, DialogoTerminos, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
@@ -184,17 +185,20 @@ const ID: Record<Campo, string> = {
 
 /** Correo o celular, sin borrar el que no se está usando. Lo comparten el registro e «Ingresar». */
 function Contacto({ f, cambiar, error, ayudas, deshabilitado }: { f: Pick<Formulario, 'medio' | 'correo' | 'celular'>; cambiar: (campo: 'medio' | 'correo' | 'celular', valor: string) => void; error?: string | undefined; ayudas?: boolean; deshabilitado?: boolean }) {
+  const conCelular = useIngresoCelular();
   return (
     <>
-      <Segmentado
-        etiqueta="Cómo te enviamos el código"
-        opciones={[
-          { clave: 'correo', etiqueta: 'Correo' },
-          { clave: 'celular', etiqueta: 'Celular' },
-        ]}
-        activa={f.medio}
-        alCambiar={(m) => (deshabilitado ? undefined : cambiar('medio', m))}
-      />
+      {conCelular ? (
+        <Segmentado
+          etiqueta="Cómo te enviamos el código"
+          opciones={[
+            { clave: 'correo', etiqueta: 'Correo' },
+            { clave: 'celular', etiqueta: 'Celular' },
+          ]}
+          activa={f.medio}
+          alCambiar={(m) => (deshabilitado ? undefined : cambiar('medio', m))}
+        />
+      ) : null}
       {f.medio === 'correo' ? (
         <CampoForma key="correo" etiqueta="Correo" idControl={ID.correo} {...(error ? { error } : ayudas ? { ayuda: 'Ahí te avisamos de tus ventas y revisiones.' } : {})}>
           <Entrada tipo="correo" valor={f.correo} alCambiar={(v) => cambiar('correo', v)} placeholder="nombre@empresa.com" autoComplete="email" deshabilitado={!!deshabilitado} />

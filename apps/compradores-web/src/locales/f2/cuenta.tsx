@@ -19,6 +19,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { ErrorDatos, tipoContacto, type Comprador, type PreferenciasNotificacion } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Campo, CodigoVerificacion, Entrada } from '@clover/ui-web';
+import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono } from '@/locales';
 import { Dialogo, Encabezado } from '@/locales/kit';
@@ -68,6 +69,7 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
   const cerrarEdicion = useCallback(() => setEditar(null), []);
   const quedarse = useCallback(() => setCerrando(false), []);
   const reclamos = cuenta.reclamos.length;
+  const conCelular = useIngresoCelular();
 
   useEffect(() => {
     // El enlace de antes abría un diálogo; ahora es una página.
@@ -105,7 +107,7 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
                 final={<span className="cw-ajuste__cambiar">Cambiar</span>}
               />
               {dato('alias', 'etiqueta', 'Alias', c.alias)}
-              {dato('celular', 'celular', 'Celular', c.celular)}
+              {conCelular ? dato('celular', 'celular', 'Celular', c.celular) : null}
               {dato('correo', 'correo', 'Correo', c.correo)}
               {dato('ciudad', 'ubicacion', 'Ciudad', c.ciudad)}
               <FilaRegistro />

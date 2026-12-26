@@ -239,3 +239,16 @@ def test_presentacion_del_rifador(cliente, db) -> None:
     assert p["linea_fija"].endswith("No cambia nada sin tu confirmación.")
     v = cliente.get("/asistente/presentacion?app=rifadores&video=true", headers=cabeceras(token)).json()
     assert v["inicio"] == ["Guion para un video", "Subtítulos para mi video", "Revisa mi video"]
+
+
+def test_texto_para_compartir_y_garantias_de_una_rifa_en_venta(cliente, db) -> None:
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "Escribe un texto para compartir mi rifa").json()
+    assert m["texto"] == "Este texto usa los datos de hoy:"
+    [s] = bloques(m, "sugerencia")
+    assert s["texto"].startswith("Quedan 1.000 boletos de 1.000.")
+    m = preguntar(cliente, token, conv, "¿Qué garantías tiene mi rifa?").json()
+    assert "garantía" in m["texto"].lower() or m["bloques"]
+    assert "¿Sobre cuál rifa?" not in m["texto"]

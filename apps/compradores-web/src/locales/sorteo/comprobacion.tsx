@@ -180,9 +180,9 @@ export function BoletoReal({
           d?.documentoTerminaEn && ['Documento', `*${d.documentoTerminaEn}`],
           estadoNumero ? ['Número', TEXTO_ESTADO_NUMERO[estadoNumero]] : d && !v && ['Boleto', d.estado],
           v && ['Rifa', TEXTO_RIFA[v.rifa.estado]],
-          v?.rifa.resultado && ['Premio mayor', v.rifa.resultado.premioMayor],
+          v?.rifa.resultado && [v.rifa.loteria ? 'Premio mayor' : 'Número al azar', v.rifa.resultado.premioMayor],
           ['Sorteo', fecha(fechaSorteo)],
-          loteria ? ['Lotería', loteria] : d && ['Sorteo por', d.tipoSorteo],
+          loteria ? ['Lotería', loteria] : ['Se elige con', d?.tipoSorteo ?? 'Número aleatorio'],
           // La comprobación por código no siempre trae el valor: sin él no se muestra la fila (nunca «$ 0»).
           d && d.valor > 0 && ['Valor', pesos(d.valor)],
         ]}

@@ -60,6 +60,13 @@ function ideasDe(e: Escena, video: boolean): Idea[] {
       { icono: "mensajes", texto: "Escribir los subtítulos", chip: "Escribir los subtítulos", clave: "subtitulos", pregunta: "Ponle subtítulos a mi video" },
       { icono: "check", texto: "Revisar antes de enviar", chip: "Revisar antes de enviar", clave: "revision", pregunta: "Revisa mi video antes de enviarlo" },
     ];
+  // Con la rifa ya enviada no hay nada que llenar: sirve lo que ayuda a venderla.
+  if (e.rifa && !e.borrador)
+    return [
+      { icono: "compartir", texto: "Escribe un texto para compartirla", chip: "Un texto para compartir", clave: "compartir", pregunta: "Escribe un texto para compartir mi rifa" },
+      { icono: "video", texto: "Haz el guion de un video", chip: "Un guion de 30 segundos", clave: "guion", pregunta: "Hazme un guion de 30 segundos" },
+      { icono: "documento", texto: "¿Qué garantías tiene?", chip: "Sus garantías", clave: "garantias", pregunta: "¿Qué garantías tiene mi rifa?" },
+    ];
   // El porcentaje de las reglas es el de una rifa nueva; una que ya se vende puede tener otro.
   const pct = e.borrador || !e.rifa ? formatearPorcentaje(e.porcentajeMinimo) : null;
   const regla = pct ? `¿Cómo funciona la regla del ${pct}?` : "¿Cómo funciona la regla del premio mínimo?";

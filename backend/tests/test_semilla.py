@@ -7,6 +7,8 @@ from sqlalchemy import func, select
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto
+from app.modulos.boletos.numeros import ventas
+from app.modulos.boletos.servicio import conteos_de_rifas
 from app.modulos.pagos.modelos import MovimientoContable
 from app.modulos.respaldo.semilla import ensayo as ejemplos_del_respaldo
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa
@@ -34,6 +36,15 @@ def test_la_moto_es_verificada_y_queda_una_rifa_con_cinco_garantias(db):
             pasos = set(db.scalars(select(HistorialEstadoRifa.hacia).where(HistorialEstadoRifa.rifa_id == r.id)))
             assert not pasos & {EstadoRifa.RADICADA, EstadoRifa.AUTORIZADA}, r.codigo
             assert not re.search(r"legal|autorizad|oficial|coljuegos", r.descripcion or "", re.I), r.codigo
+
+
+def test_los_vendidos_de_cada_rifa_son_sus_boletos(db):
+    rifas = db.scalars(select(Rifa)).all()
+    contados = conteos_de_rifas(db, list(rifas))
+    con_boletos = ventas(db, [r.id for r in rifas])
+    assert {r.codigo: contados[r.id].vendidos for r in rifas} == {
+        r.codigo: con_boletos.get(r.id, (0, 0))[0] for r in rifas
+    }
 
 
 def test_las_cuentas_de_la_semilla_cuadran_en_cero(db):

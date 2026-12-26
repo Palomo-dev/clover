@@ -21,6 +21,17 @@ Sin migración. Aditivo, salvo lo marcado con ⚠.
 - Los términos (español, inglés y portugués) dicen lo mismo y suben a la versión `2026-12-26`. Siguen siendo borrador.
 - El acta en PDF trae el documento del rifador cuando es quien entrega, aunque su nombre esté escrito sin tildes o en minúsculas.
 
+### Prueba final (CW, CM, RW, RM)
+
+Sin rutas ni campos nuevos.
+
+- `GET /entorno` → `ingreso_celular`: las cuatro apps ya lo respetan. Con el correo real vale `false` y solo se ofrece el correo; antes la
+  opción de celular seguía a la vista y no llegaba ningún código. Mientras no haya respuesta también se ofrece solo el correo.
+- Los paquetes de datos juntan en una sola petición las lecturas iguales que coinciden en el tiempo. No guardan nada: al llegar la respuesta se
+  olvida, y un cambio (POST, PUT, PATCH, DELETE) corta el reparto.
+- Asistente del rifador: «Escribe un texto para compartir mi rifa» responde con las cifras del día. Las apps lo ofrecen en rifas ya enviadas,
+  donde antes preguntaban qué falta para enviarla.
+
 ### Lo que salió al recorrer la app de rifadores (CW, CM, RW, RM, P)
 
 Sin rutas ni campos nuevos.

@@ -451,8 +451,8 @@ export default function PaginaFicha() {
                   )}
                   {cerrada && (
                     <div>
-                      <dt>{t('Lotería')}</dt>
-                      <dd>{t(rifa.loteria)}</dd>
+                      <dt>{t(rifa.loteria ? 'Lotería' : 'Se elige con')}</dt>
+                      <dd>{t(rifa.loteria || 'Número aleatorio')}</dd>
                     </div>
                   )}
                   <div>
@@ -467,8 +467,8 @@ export default function PaginaFicha() {
                   )}
                   {!cerrada && (
                     <div>
-                      <dt>{t('Lotería')}</dt>
-                      <dd>{t(rifa.loteria)}</dd>
+                      <dt>{t(rifa.loteria ? 'Lotería' : 'Se elige con')}</dt>
+                      <dd>{t(rifa.loteria || 'Número aleatorio')}</dd>
                     </div>
                   )}
                 </dl>

@@ -313,7 +313,7 @@ function FilaRifa({ grupo, resaltada, pedido }: { grupo: Grupo; resaltada: boole
           </Link>
         </h3>
         <p>
-          {[detalle, rifa.loteria].filter(Boolean).join(' · ')}
+          {[detalle, rifa.loteria || 'Número aleatorio'].filter(Boolean).join(' · ')}
           {grupo.seccion === 'proximos' && <span className="cw-solo-escritorio"> · {boleto.estado === 'en_venta' ? vendidos : `ventas cerradas, ${vendidos}`}</span>}
         </p>
       </div>
@@ -355,7 +355,7 @@ function Proximo({ grupo }: { grupo: Grupo }) {
       <p className="cw-proximo__rotulo">Tu próximo sorteo</p>
       <p className="cw-proximo__cuenta">{!cuenta ? ' ' : 'texto' in cuenta ? cuenta.texto : cuenta.tipo === 'dias' ? faltan(new Date(), rifa.fechaSorteo) : cuenta.cifra}</p>
       <p className="cw-proximo__fecha">
-        {fechaHora(rifa.fechaSorteo)} · {rifa.loteria}
+        {fechaHora(rifa.fechaSorteo)} · {rifa.loteria || 'Número aleatorio'}
       </p>
       <div className="cw-proximo__rifa">
         <div className="cw-foto">

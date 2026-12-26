@@ -116,6 +116,7 @@ export const OPERACIONES_API = [
   'registrar',
   'verificarCodigo',
   'reenviarCodigo',
+  'ingresoCelular',
   'enviarIdentidad',
   'obtenerVerificacion',
   'guardarCuentaBancaria',
@@ -255,11 +256,44 @@ export class ErrorApi extends ErrorRepositorio {
 type Pedir = <T>(ruta: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
 type PedirCrudo = (ruta: string, init?: RequestInit & { json?: unknown }) => Promise<Response>;
 
+/**
+ * Las lecturas iguales que coinciden en el tiempo salen en una sola petición: una pantalla la arman varias partes y
+ * cada una pide lo suyo. No es una memoria: al llegar la respuesta se olvida. Un cambio (POST, PUT, PATCH, DELETE)
+ * corta el reparto al salir y al volver, para que nadie reciba lo de antes del cambio.
+ */
 export function crearCliente(opciones: OpcionesApi): Pedir {
   const crudo = crearClienteCrudo(opciones);
+  const enCamino = new Map<string, Promise<string | undefined>>();
   return async function pedir<T>(ruta: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-    const r = await crudo(ruta, init);
-    return (r.status === 204 ? undefined : await r.json()) as T;
+    const esLectura = (init?.method ?? 'GET').toUpperCase() === 'GET' && init?.json === undefined;
+    if (!esLectura) {
+      enCamino.clear();
+      try {
+        const r = await crudo(ruta, init);
+        return (r.status === 204 ? undefined : await r.json()) as T;
+      } finally {
+        enCamino.clear();
+      }
+    }
+    // Con opciones propias (cancelar, cabeceras) la petición es solo de quien la hizo.
+    if (init && Object.keys(init).some((k) => k !== 'method' && init[k as keyof typeof init] !== undefined)) {
+      const r = await crudo(ruta, init);
+      return (r.status === 204 ? undefined : await r.json()) as T;
+    }
+    const clave = `${opciones.token?.() ?? ''}|${opciones.idioma?.() ?? ''}|${ruta}`;
+    let texto = enCamino.get(clave);
+    if (!texto) {
+      const nueva = crudo(ruta, init).then((r) => (r.status === 204 ? undefined : r.text()));
+      texto = nueva;
+      enCamino.set(clave, nueva);
+      const olvidar = () => {
+        if (enCamino.get(clave) === nueva) enCamino.delete(clave);
+      };
+      nueva.then(olvidar, olvidar);
+    }
+    // Cada quien recibe su propia copia.
+    const t = await texto;
+    return (t === undefined ? undefined : JSON.parse(t)) as T;
   };
 }
 
@@ -1386,6 +1420,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       }
       return { valido: true };
     },
+    ingresoCelular: async () => (await entorno()).ingreso_celular === true,
     reenviarCodigo: async () => {
       if (!pendiente) throw new ErrorRepositorio('invalido', 'Primero escribe tu correo o tu celular.');
       const r = await pedir<C.CodigoEnviado>('/acceso/codigos', { method: 'POST', json: { canal: pendiente.canal, destino: pendiente.destino } });

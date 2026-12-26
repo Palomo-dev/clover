@@ -431,6 +431,11 @@ class ProveedorSimulado:
                 f"texto claro: «{r['datos']['texto']}»",
                 [],
             )
+        if rifa and re.search(r"\btexto\b.*\bcompartir\b", t):
+            r = self._llamar(p, "texto_claro", codigo=rifa)
+            if "error" in r:
+                return r["error"], []
+            return "Este texto usa los datos de hoy:", []
         if _PREMIO_MINIMO.search(t):
             alt = re.search(r"(?:subo|subir|sube|a)\s*(?:el precio a)?\s*\$\s*([\d.]+)", filtros.normalizar(p.texto))
             precio_alt = int(alt.group(1).replace(".", "")) if alt else None

@@ -248,6 +248,8 @@ export const PT: Catalogo = {
   Anterior: 'Anterior',
   Siguiente: 'Próxima',
   'Así sale el ganador': 'Como sai o ganhador',
+  'Se elige con': 'Sorteado com',
+  'Número aleatorio': 'Número aleatório',
   'Así salió el ganador': 'Como saiu o ganhador',
   'Cuentan las {n} últimas cifras del premio mayor de la {l}.': 'Valem os {n} últimos dígitos do prêmio principal da {l}.',
   'Cuentan la última cifra de la serie y las 4 del premio mayor de la {l}.': 'Valem o último dígito da série e os 4 do prêmio principal da {l}.',

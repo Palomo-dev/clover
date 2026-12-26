@@ -193,7 +193,7 @@ export function ResumenCompra({ rifa, rifador, numeros }: { rifa: Rifa; rifador:
             <dd>{fechaHora(rifa.fechaSorteo)}</dd>
           </div>
           <div>
-            <dt>Lotería</dt>
+            <dt>{rifa.loteria ? 'Lotería' : 'Se elige con'}</dt>
             <dd>{nombreLoteria(rifa.loteria)}</dd>
           </div>
           <div>
