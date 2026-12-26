@@ -22,13 +22,17 @@ import {
   type BloqueNumeros,
   type Numero,
   type RangoNumeros,
+  frenoDe,
+  type FrenoDeCompra,
 } from '@clover/datos-compradores';
 import { BotonIcono, Icono } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Marco, Migas } from '@/locales';
 import { BarraAccion, Cargando, Dialogo, Encabezado, Esqueleto, EstadoCentrado } from '@/locales/kit';
 import { useConsulta, useDemo } from '@/datos/consulta';
+import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { CompraCerca, DialogoFreno, SinComprar } from '@/locales/control/en-compra';
 import { Aviso, SelloYFrase, conConteos, disponibles, hrefGrupo, useConteosEnVivo, useMedia } from '@/locales/f1/comun';
 import { CabezaResumen } from '@/locales/f1/compra';
 import { memoria } from '@/locales/f1/memoria';
@@ -144,6 +148,10 @@ export default function PaginaNumeros() {
   const { conteos } = useConteosEnVivo(repo, id, ficha !== null, () => setVueltaLectura((v) => v + 1));
   const parametros = useParametros();
   // Ventas en pausa (A-14): la de la rifa, la de los conteos o la global; o la que dijo la API al reservar.
+  // Su límite, su pausa o su autoexclusión no dejaron reservar.
+  const { control, recargar: recargarControl } = useControl();
+  const [freno, setFreno] = useState<FrenoDeCompra | null>(null);
+  const detenida = control !== null && control.estado !== 'libre';
   const [pausaAlReservar, setPausaAlReservar] = useState<ReturnType<typeof pausaDeError>>(null);
   const pausa = pausaDeVentas(ficha?.rifa, conteos, parametros) ?? pausaAlReservar;
   const guardamos = `Al reservar, guardamos tus números${parametros ? ` ${parametros.textos.reserva}` : ''} mientras pagas.`;
@@ -511,8 +519,16 @@ export default function PaginaNumeros() {
       const reserva = await repo.reservar(id, numeros, ubicacion ? { ubicacion } : undefined);
       memoria.guardarCompra(reserva.id, { rifaId: id, numeros: reserva.numeros, origen: memoria.origen(id) ?? origen });
       memoria.guardarSeleccion(id, []);
+      void recargarControl();
       router.push(comprador ? `/compra/${reserva.id}/pago` : `/compra/${reserva.id}/ingreso`);
     } catch (e) {
+      const porControl = frenoDe(e);
+      if (porControl) {
+        setFreno(porControl);
+        setReservando(false);
+        void recargarControl();
+        return;
+      }
       const enPausa = pausaDeError(e);
       if (enPausa) {
         setPausaAlReservar(enPausa);
@@ -556,7 +572,7 @@ export default function PaginaNumeros() {
   const total = (rifa?.precioBoleto ?? 0) * elegidos.length;
   const cargandoTodo = !rifa || !celdasVistas;
   const ventaCerrada = rifa ? rifa.estado !== 'en_venta' : false;
-  const puedeReservar = elegidos.length >= minimo && !sinConexion && !reservando && !ventaCerrada && !cargandoSesion && !pausa;
+  const puedeReservar = elegidos.length >= minimo && !sinConexion && !reservando && !ventaCerrada && !cargandoSesion && !pausa && !detenida;
   const del = (r: RangoNumeros) => `${numeroBoleto(r.desde, rifa?.cifras)} al ${numeroBoleto(r.hasta, rifa?.cifras)}`;
   // Estados de la norma que se ven en el bloque: la leyenda los suma (No vendido al cierre, Ganador).
   const extraLeyenda = useMemo(() => {
@@ -935,6 +951,8 @@ export default function PaginaNumeros() {
                 <>
                   <div className="cw-num__resumen cw-num__resumen--combo">
                     <ResumenDeCombo rifa={rifa} numeros={elegidos}>
+                      <CompraCerca total={total} {...(rifa?.moneda ? { moneda: rifa.moneda } : {})} />
+                      <SinComprar />
                       {botonReservar('cl-btn--bloque cl-btn--grande')}
                     </ResumenDeCombo>
                   </div>
@@ -1000,6 +1018,8 @@ export default function PaginaNumeros() {
                       <span>{rotuloTotal}</span>
                       <b>{pesos(total, rifa?.moneda)}</b>
                     </p>
+                    <CompraCerca total={total} {...(rifa?.moneda ? { moneda: rifa.moneda } : {})} />
+                    <SinComprar />
                     {botonReservar('cl-btn--bloque cl-btn--grande')}
                     {minimo > 1 && modo === 'mano' && n < minimo && !pausa && (
                       <button type="button" className="cl-btn cl-btn--bloque cl-btn--grande" onClick={() => void completar(elegidos)}>
@@ -1046,6 +1066,8 @@ export default function PaginaNumeros() {
           }
         >
           {!sinCuadricula && fichas}
+          <CompraCerca total={total} {...(rifa?.moneda ? { moneda: rifa.moneda } : {})} />
+          <SinComprar />
         </BarraAccion>
       )}
       <span className="cl-oculto" aria-live="polite">
@@ -1087,6 +1109,24 @@ export default function PaginaNumeros() {
       </Dialogo>
 
       {rifa && <DialogoMinimo rifa={rifa} abierto={porQue} alCerrar={() => setPorQue(false)} />}
+      {rifa && freno && (
+        <DialogoFreno
+          freno={freno}
+          rifa={rifa}
+          alCerrar={() => setFreno(null)}
+          llevando={reservando}
+          {...(freno.tipo === 'limite' && freno.alcanzan >= minimo
+            ? {
+                alLlevar: (cuantos: number) => {
+                  const estos = elegidos.slice(0, cuantos);
+                  setFreno(null);
+                  setElegidos(estos);
+                  void reservar(estos);
+                },
+              }
+            : {})}
+        />
+      )}
 
       <Dialogo
         abierto={tomados !== null}

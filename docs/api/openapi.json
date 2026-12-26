@@ -102405,6 +102405,14 @@
             "title": "Idioma Legal",
             "description": "El idioma en que valen los textos legales y el reglamento"
           },
+          "linea_ayuda": {
+            "type": "string",
+            "title": "Linea Ayuda",
+            "description": "Línea pública de salud mental de ese país",
+            "examples": [
+              "106"
+            ]
+          },
           "autoridad": {
             "anyOf": [
               {
@@ -102434,6 +102442,7 @@
           "zona_horaria",
           "indicativo",
           "idioma_legal",
+          "linea_ayuda",
           "autoridad",
           "interesados"
         ],
@@ -102490,6 +102499,14 @@
             "type": "string",
             "title": "Idioma Legal",
             "description": "El idioma en que valen los textos legales y el reglamento"
+          },
+          "linea_ayuda": {
+            "type": "string",
+            "title": "Linea Ayuda",
+            "description": "Línea pública de salud mental de ese país",
+            "examples": [
+              "106"
+            ]
           }
         },
         "type": "object",
@@ -102502,7 +102519,8 @@
           "moneda_decimales",
           "zona_horaria",
           "indicativo",
-          "idioma_legal"
+          "idioma_legal",
+          "linea_ayuda"
         ],
         "title": "PaisSalida"
       },

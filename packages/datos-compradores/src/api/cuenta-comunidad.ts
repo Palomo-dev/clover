@@ -297,6 +297,7 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
         moneda: { codigo: p.moneda, nombre: NOMBRE_MONEDA[p.moneda] ?? p.moneda, simbolo: p.moneda_simbolo },
         hora: p.zona_horaria,
         indicativo: p.indicativo,
+        lineaAyuda: p.linea_ayuda,
       }))
       .sort((a, b) => Number(b.disponible) - Number(a.disponible));
 

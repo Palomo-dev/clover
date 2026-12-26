@@ -88,7 +88,7 @@ function Formulario({ datos, alEnviado }: { datos: DatosDeCuenta; alEnviado: (r:
   const [boleto, setBoleto] = useState(boletos.some((b) => b.boleto.id === boletoInicial) ? (boletoInicial ?? '') : '');
   // Desde un regalo que ya revisa Clover, el reclamo empieza diciendo cuál es.
   const regalo = params.get('regalo');
-  const [texto, setTexto] = useState(regalo ? `Regalo ${regalo}: ` : '');
+  const [texto, setTexto] = useState(regalo ? `Regalo ${regalo}: ` : (params.get('texto') ?? '').slice(0, 500));
   const [archivos, setArchivos] = useState<File[]>([]);
   const [errores, setErrores] = useState<{ tipo?: boolean; texto?: boolean; archivo?: string; envio?: boolean }>({});
   const [enviando, setEnviando] = useState(false);

@@ -9,7 +9,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { ProveedorIdioma, type CodigoIdioma } from '@clover/ui-web';
-import { idiomaDelDispositivo, nombreIdioma, nombrePais } from '@clover/datos-compradores';
+import { TEXTOS_CONTROL, idiomaDelDispositivo, nombreIdioma, nombrePais } from '@clover/datos-compradores';
 import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
 import { EN } from './en';
 import { PT } from './pt';
@@ -17,7 +17,7 @@ import { PT } from './pt';
 const LLAVE_IDIOMA = 'clover-idioma';
 const LLAVE_PAIS = 'clover-pais';
 const LLAVE_AVISAR = 'clover-paises-avisar';
-const CATALOGOS = { en: EN, pt: PT };
+const CATALOGOS = { en: { ...TEXTOS_CONTROL.en, ...EN }, pt: { ...TEXTOS_CONTROL.pt, ...PT } };
 const ETIQUETA: Record<CodigoIdioma, string> = { es: 'es-CO', en: 'en', pt: 'pt-BR' };
 const oyentes = new Set<() => void>();
 const memoria = new Map<string, string>();
@@ -106,7 +106,7 @@ export function useTextoRegion(): string {
 
 /** Pantallas que ya están en los tres idiomas. Las demás lo dicen arriba. */
 export function traducida(ruta: string): boolean {
-  return ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/bienvenida';
+  return ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/bienvenida' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
 }
 
 const SIGUE: Record<'en' | 'pt', string> = {

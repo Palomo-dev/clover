@@ -22,6 +22,8 @@ import '@/estilos/perfiles.css';
 import '@/estilos/asistente.css';
 import '@/estilos/tanda2-compra.css';
 import '@/estilos/tanda2-cuenta.css';
+import '@/estilos/control.css';
+import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorIdiomaApp } from '@/idiomas';
 
@@ -43,7 +45,9 @@ export default function RaizLayout({ children }: { children: ReactNode }) {
         <ProveedorDatos>
           {/* Las pantallas leen ?demo= con useSearchParams: el límite de Suspense va aquí. */}
           <Suspense>
-            <ProveedorIdiomaApp>{children}</ProveedorIdiomaApp>
+            <ProveedorIdiomaApp>
+              <ProveedorControl>{children}</ProveedorControl>
+            </ProveedorIdiomaApp>
           </Suspense>
         </ProveedorDatos>
       </body>

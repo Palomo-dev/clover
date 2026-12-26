@@ -31,11 +31,16 @@ import {
   type RespuestaAsistente,
   type Rifa,
   type Rifador,
+  frenoDe,
+  type FrenoDeCompra,
 } from '@clover/datos-compradores';
+import { pegarPesos } from '@/locales/cuenta2026/regalo-piezas';
 import { Boleto as BoletoPieza, Chip, FRASE_SIN_AUTORIZACION, Numero } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { useConsulta } from '@/datos/consulta';
+import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { AyudaDelAsistente } from '@/locales/control/asistente';
 import { Esqueleto, Icono, Responsable } from '@/locales';
 import { FotoRifa } from '@/locales/kit';
 import { AvatarAsistente, compartir, copiar, Modal, Sello, sorteaEl } from './comunes';
@@ -79,6 +84,7 @@ type Item =
   | { k: 'fallo'; id: string; pregunta: string; fecha: string }
   | { k: 'plegada'; id: string; texto: string; dato?: string; fecha: string }
   | { k: 'reservado'; id: string; fecha: string }
+  | { k: 'freno'; id: string; fecha: string; texto: string; ir: { texto: string; ruta: string }; otra?: { texto: string; rifaId: string; numeros: string[] } }
   | { k: 'pasarela'; id: string; fecha: string };
 
 type EstadoCompra = 'confirmar' | 'reservando' | 'pago' | 'procesando' | 'rechazado' | 'aprobado' | 'vencida';
@@ -114,6 +120,9 @@ export function Asistente() {
   const reportar = useReportar();
   const { cerrarPanel } = useMensajes();
   const { comprador } = useSesion();
+  const { recargar: recargarControl } = useControl();
+  // Lo de otro día: la pausa se toma desde «Tu control», no desde un mensaje viejo.
+  const [viejos, setViejos] = useState<ReadonlySet<string>>(new Set());
   const historial = useConsulta((r) => r.mensajes('asistente'), []);
   const misBoletos = useConsulta((r) => r.boletos().catch(() => [] as BoletoConRifa[]), []);
   const [items, setItems] = useState<Item[] | null>(null);
@@ -134,6 +143,7 @@ export function Asistente() {
   if (historial.estado === 'listo' && items === null) {
     const inicial = historial.datos.map(desdeRepositorio).filter((i) => !esPresentacion(i));
     setItems(inicial);
+    setViejos(new Set(inicial.map((i) => i.id)));
     // Las confirmaciones viejas ya se respondieron.
     setRespondidas(inicial.filter((i) => i.k === 'ia' && i.r.confirmacion).map((i) => i.id));
   }
@@ -188,6 +198,23 @@ export function Asistente() {
 
   /* --- Compra guiada ------------------------------------------------------- */
 
+  /** Su límite o su pausa no dejan: se dice cuánto sí alcanza y dónde verlo. */
+  const porControl = (f: FrenoDeCompra, rifaId: string, numeros: string[]) => {
+    void recargarControl();
+    const base = { k: 'freno' as const, id: nuevoId(), fecha: ahoraIso() };
+    if (f.tipo !== 'limite') {
+      const falta = f.tipo === 'falta_limite';
+      return agregar({ ...base, texto: f.mensaje, ir: { texto: falta ? 'Poner un límite' : 'Ver tu control', ruta: falta ? '/perfil/control?abrir=limite' : '/perfil/control' } });
+    }
+    const cabe = f.alcanzan > 0 && f.alcanzan < numeros.length;
+    agregar({
+      ...base,
+      texto: cabe ? `${f.mensaje} Te alcanza para ${f.alcanzan}.` : f.mensaje,
+      ir: { texto: 'Ver mi límite', ruta: '/perfil/control' },
+      ...(cabe ? { otra: { texto: `Reservar ${f.alcanzan} · ${pesos(f.alcanzan * f.precio, f.moneda)}`, rifaId, numeros: numeros.slice(0, f.alcanzan) } } : {}),
+    });
+  };
+
   const reservar = async (itemId: string, rifaId: string, numeros: string[]) => {
     setRespondidas((r) => [...r, itemId]);
     agregar({ k: 'yo', id: nuevoId(), texto: numeros.length > 1 ? `Sí, reservar los ${numeros.length}` : 'Sí, reservar', fecha: ahoraIso() });
@@ -214,6 +241,8 @@ export function Asistente() {
       agregar({ k: 'reservado', id: nuevoId(), fecha: ahoraIso() }, { k: 'pasarela', id: nuevoId(), fecha: ahoraIso() });
     } catch (e) {
       setCompra(null);
+      const freno = frenoDe(e);
+      if (freno) return porControl(freno, rifaId, numeros);
       const enPausa = pausaDeError(e);
       if (enPausa) {
         agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, false) } });
@@ -264,6 +293,13 @@ export function Asistente() {
         setRechazo(true);
       } else vencer();
     } catch (e) {
+      const freno = frenoDe(e);
+      if (freno) {
+        // No se cobró: los números quedan libres.
+        setCompra(null);
+        await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
+        return porControl(freno, compra.rifaId, compra.numeros);
+      }
       const enPausa = pausaDeError(e);
       if (enPausa) {
         setCompra({ ...compra, estado: 'rechazado' });
@@ -408,6 +444,22 @@ export function Asistente() {
                       {compra?.reserva && reservaViva && <TemporizadorReserva segundos={segundos} />}
                     </Respuesta>
                   );
+                case 'freno':
+                  return (
+                    <Respuesta key={i.id}>
+                      <p>{pegarPesos(i.texto)}</p>
+                      <div className="cw-ia-botones">
+                        {i.otra && !respondidas.includes(i.id) && (
+                          <button type="button" className="cl-btn cl-btn--compra" onClick={() => i.otra && void reservar(i.id, i.otra.rifaId, i.otra.numeros)}>
+                            {pegarPesos(i.otra.texto)}
+                          </button>
+                        )}
+                        <Link className="cl-btn cl-btn--secundario" href={i.ir.ruta}>
+                          {i.ir.texto}
+                        </Link>
+                      </div>
+                    </Respuesta>
+                  );
                 case 'pasarela':
                   return (
                     <PasoPasarela
@@ -433,6 +485,7 @@ export function Asistente() {
                       reserva={compra?.reserva}
                       comprador={comprador}
                       respondida={respondidas.includes(i.id)}
+                      vieja={viejos.has(i.id)}
                       alPreguntar={(t) => void preguntar(t)}
                       alReservar={(rifaId, numeros) => void reservar(i.id, rifaId, numeros)}
                       alCambiarNumero={(rifaId) => router.push(`/rifas/${rifaId}/numeros`)}
@@ -603,6 +656,8 @@ function destino(a: AccionAsistente): string {
       return `/boletos/${a.id ?? ''}`;
     case 'premio':
       return `/boletos/${a.id ?? ''}/premio`;
+    case 'control':
+      return '/perfil/control';
     case 'completar_cuenta':
       return `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
   }
@@ -617,6 +672,7 @@ function RespuestaIa({
   reserva,
   comprador,
   respondida,
+  vieja,
   alPreguntar,
   alReservar,
   alCambiarNumero,
@@ -630,6 +686,7 @@ function RespuestaIa({
   reserva?: Reserva;
   comprador?: Comprador | null;
   respondida?: boolean;
+  vieja?: boolean;
   alPreguntar?: (t: string) => void;
   alReservar?: (rifaId: string, numeros: string[]) => void;
   alCambiarNumero?: (rifaId: string) => void;
@@ -694,6 +751,7 @@ function RespuestaIa({
           ))}
         </div>
       )}
+      {r.ayudaJuego && <AyudaDelAsistente linea={r.ayudaJuego.linea} {...(vieja ? { vieja } : {})} />}
       {r.porLugar && <BotonesPorLugar {...(r.porLugar.ciudad ? { ciudad: r.porLugar.ciudad } : {})} />}
       {extra}
       <AccionesIa id={id} texto={texto} />

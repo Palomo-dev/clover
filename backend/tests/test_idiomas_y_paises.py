@@ -216,6 +216,7 @@ def test_paises_e_idiomas(cliente):
         "es",
     )
     assert p["BR"]["nombre"] == "Brazil"
+    assert (co["linea_ayuda"], p["BR"]["linea_ayuda"], p["MX"]["linea_ayuda"]) == ("106", "188", "800 911 2000")
     assert [i["codigo"] for i in cliente.get("/idiomas").json()] == ["es", "en", "pt"]
     e = cliente.get("/entorno").json()
     assert (e["pais"], e["moneda"], e["idiomas"]) == ("CO", "COP", ["es", "en", "pt"])

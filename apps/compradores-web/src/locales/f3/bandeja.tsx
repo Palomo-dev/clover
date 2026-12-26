@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import { fechaBandeja, type Conversacion, type TipoConversacion } from '@clover/datos-compradores';
 import { Buscador, Chip } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
+import { useExcluida } from '@/datos/control';
 import { useRepositorio } from '@/datos/proveedor';
 import { Esqueleto, Icono } from '@/locales';
 import { Av, AvatarAsistente, avisar, FotoMini, MenuMas, type OpcionMenu } from './comunes';
@@ -190,7 +191,12 @@ export function Bandeja({
 
   const soloSolicitudes = params.get('ver') === 'solicitudes';
   const asistente = conversaciones.find((c) => c.tipo === 'asistente');
-  const filas = useMemo(() => filtrar(conversaciones, filtro, busqueda).filter((c) => !archivadas.includes(c.id)), [conversaciones, filtro, busqueda, archivadas]);
+  // Con la autoexclusión activa los grupos y canales quedan aparte y en silencio; nada invita a ver rifas.
+  const excluida = useExcluida();
+  const pasan = useMemo(() => filtrar(conversaciones, excluida ? 'todos' : filtro, busqueda).filter((c) => !archivadas.includes(c.id)), [conversaciones, excluida, filtro, busqueda, archivadas]);
+  const deVenta = (c: Conversacion) => c.tipo === 'grupo' || c.tipo === 'canal';
+  const filas = excluida ? pasan.filter((c) => !deVenta(c)) : pasan;
+  const silenciados = excluida ? pasan.filter(deVenta) : [];
 
   // ↑/↓ recorren las filas; Enter abre (es un enlace).
   const flechas = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -250,18 +256,22 @@ export function Bandeja({
     <aside ref={raiz} className="cw-m-bandeja" aria-label="Bandeja de mensajes">
       <div className="cw-m-bandeja__titulo">
         <h1>Mensajes</h1>
-        <button type="button" className="cl-btn-icono cl-btn-icono--tinta" aria-label="Nuevo mensaje o grupo" onClick={abrirNuevo}>
-          <Icono nombre="mas" tam={20} />
-        </button>
+        {!excluida && (
+          <button type="button" className="cl-btn-icono cl-btn-icono--tinta" aria-label="Nuevo mensaje o grupo" onClick={abrirNuevo}>
+            <Icono nombre="mas" tam={20} />
+          </button>
+        )}
       </div>
       <Buscador className="cw-m-buscador" valor={busqueda} alCambiar={alBuscar} etiqueta="Nombre o mensaje" />
-      <div className="cw-m-filtros" role="group" aria-label="Filtrar conversaciones">
-        {FILTROS.map((f) => (
-          <Chip key={f.id} seleccionado={filtro === f.id} alPresionar={() => alFiltrar(f.id)}>
-            {f.texto}
-          </Chip>
-        ))}
-      </div>
+      {!excluida && (
+        <div className="cw-m-filtros" role="group" aria-label="Filtrar conversaciones">
+          {FILTROS.map((f) => (
+            <Chip key={f.id} seleccionado={filtro === f.id} alPresionar={() => alFiltrar(f.id)}>
+              {f.texto}
+            </Chip>
+          ))}
+        </div>
+      )}
       <div className="cw-m-lista" onKeyDown={flechas}>
         <FranjaSinRed />
         {soloSolicitudes ? (
@@ -277,8 +287,8 @@ export function Bandeja({
             </span>
           </Link>
         )}
-        {filtro === 'todos' && !busqueda.trim() && <FilaSolicitudes solicitudes={solicitudes} elegida={elegida} />}
-        {filtro === 'todos' && !busqueda.trim() && <TarjetaNotificaciones forzar={params.get('notificaciones') === '1'} />}
+        {!excluida && filtro === 'todos' && !busqueda.trim() && <FilaSolicitudes solicitudes={solicitudes} elegida={elegida} />}
+        {!excluida && filtro === 'todos' && !busqueda.trim() && <TarjetaNotificaciones forzar={params.get('notificaciones') === '1'} />}
         {estado === 'cargando' && (
           <div aria-busy="true">
             <span className="cl-oculto" role="status">
@@ -329,8 +339,33 @@ export function Bandeja({
               <MenuMas etiqueta={`Opciones de ${c.nombre}`} className="cw-m-fila-mas" clase="cl-btn-icono cw-m-chico" opciones={opciones(c)} />
             </div>
           ))}
-        {estado === 'listo' && filas.length === 0 && busqueda.trim() && <p className="cw-m-lista__nota">No encontramos conversaciones con «{busqueda.trim()}».</p>}
-        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && filtro !== 'todos' && (
+        {silenciados.length > 0 && (
+          <section className="cw-m-callados" aria-labelledby="m-callados">
+            <h2 id="m-callados">Silenciados</h2>
+            {silenciados.map((c) => {
+              const dentro = (
+                <>
+                  <Av nombre={c.nombre} tam={46} icono={c.tipo === 'grupo' ? 'usuarios' : 'canal'} />
+                  <span className="cw-m-fila__texto">
+                    <b>{c.nombre}</b>
+                    <small>{c.tipo === 'grupo' ? 'Puedes leerlo. No llegan avisos' : 'No se muestra mientras dure la autoexclusión'}</small>
+                  </span>
+                </>
+              );
+              return c.tipo === 'grupo' ? (
+                <Link key={c.id} className="cw-m-fila" href={`/mensajes/${c.id}`} aria-current={elegida === c.id ? 'true' : undefined} data-fila>
+                  {dentro}
+                </Link>
+              ) : (
+                <div key={c.id} className="cw-m-fila is-callada">
+                  {dentro}
+                </div>
+              );
+            })}
+          </section>
+        )}
+        {estado === 'listo' && pasan.length === 0 && busqueda.trim() && <p className="cw-m-lista__nota">No encontramos conversaciones con «{busqueda.trim()}».</p>}
+        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && !excluida && filtro !== 'todos' && (
           <p className="cw-m-lista__nota">
             {VACIO_FILTRO[filtro]}{' '}
             {filtro === 'grupo' && (
@@ -340,8 +375,8 @@ export function Bandeja({
             )}
           </p>
         )}
-        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && filtro === 'todos' && (
-          <p className="cw-m-lista__nota cw-solo-celular">Aquí verás tus chats, tus grupos y los canales de las rifas en las que compres.</p>
+        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && (excluida || filtro === 'todos') && (
+          <p className="cw-m-lista__nota cw-solo-celular">{excluida ? 'Aquí siguen tus chats sobre boletos y premios, y soporte.' : 'Aquí verás tus chats, tus grupos y los canales de las rifas en las que compres.'}</p>
         )}
           </>
         )}

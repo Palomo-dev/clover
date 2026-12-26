@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { cantidad, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
+import { ConRifas } from '@/locales/control/en-compra';
 import { Aviso, Buscador, Logo, useIdioma } from '@clover/ui-web';
 import { Icono, Marco } from '@/locales';
 import {
@@ -269,6 +270,14 @@ function CargandoLista() {
 }
 
 export default function PaginaRifas() {
+  return (
+    <ConRifas seccion="rifas">
+      <Catalogo />
+    </ConRifas>
+  );
+}
+
+function Catalogo() {
   const { t } = useIdioma();
   const repo = useRepositorio();
   const router = useRouter();

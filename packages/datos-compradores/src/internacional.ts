@@ -28,6 +28,8 @@ export interface Pais {
   moneda?: { codigo: string; nombre: string; simbolo: string };
   hora?: string;
   indicativo?: string;
+  /** Línea pública de salud mental: «106». */
+  lineaAyuda?: string;
 }
 
 export interface Region {

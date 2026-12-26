@@ -13,7 +13,7 @@ import { Etiqueta } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { Cargando, Esqueleto, Icono, Marco, Pagina } from '@/locales';
 import { EstadoErrorCarga } from '@/locales/kit';
-import { ENTRADAS_AJUSTES, IconoEntrada } from '../cuenta2026/entradas';
+import { IconoEntrada, useEntradasAjustes } from '../cuenta2026/entradas';
 import { Cuadro } from './comunes';
 import { useRequiereSesion } from './piezas';
 
@@ -38,6 +38,7 @@ export function MarcoCuenta({
   sinSubmenu?: boolean;
   children: ReactNode;
 }) {
+  const entradas = useEntradasAjustes();
   const menu = useRef<HTMLElement>(null);
   // En celular el submenú se desplaza de lado: la entrada activa queda a la vista.
   useEffect(() => {
@@ -53,7 +54,7 @@ export function MarcoCuenta({
         <Pagina>
           <div className="cw-ajustes">
             <nav ref={menu} className="cw-ajustes__menu" aria-label="Ajustes de perfil">
-              {ENTRADAS_AJUSTES.map((e) => (
+              {entradas.map((e) => (
                 <Link key={e.id} href={e.href} aria-current={e.id === activa ? 'page' : undefined}>
                   <IconoEntrada nombre={e.icono} />
                   {e.texto}

@@ -85,7 +85,8 @@ function FilaAviso({ aviso, alAbrir }: { aviso: AvisoBandeja; alAbrir: (a: Aviso
 /** La lista con sus estados. `maximo`: cuántos en la campana; sin él, todos y de a páginas. */
 export function ListaAvisos({ maximo, alCambiar, alSalir }: { maximo?: number; alCambiar?: (sinLeer: number) => void; alSalir?: () => void }) {
   const repo = useRepositorio();
-  const [solo, setSolo] = useState(false);
+  const [filtro, setFiltro] = useState<'todos' | 'sin_leer' | 'control'>('todos');
+  const solo = filtro === 'sin_leer';
   const [mas, setMas] = useState<{ avisos: AvisoBandeja[]; siguiente?: number } | null>(null);
   const [leidos, setLeidos] = useState<ReadonlySet<string>>(new Set());
   const [ocupado, setOcupado] = useState(false);
@@ -123,7 +124,7 @@ export function ListaAvisos({ maximo, alCambiar, alSalir }: { maximo?: number; a
     );
 
   const todos = [...c.datos.avisos, ...(mas?.avisos ?? [])].map((a) => (leidos.has(a.id) ? { ...a, leido: true } : a));
-  const lista = maximo ? todos.slice(0, maximo) : todos;
+  const lista = maximo ? todos.slice(0, maximo) : todos.filter((a) => filtro !== 'control' || a.tipo.startsWith('control'));
   const siguiente = mas ? mas.siguiente : c.datos.siguiente;
   const sinLeer = todos.filter((a) => !a.leido);
 
@@ -165,18 +166,25 @@ export function ListaAvisos({ maximo, alCambiar, alSalir }: { maximo?: number; a
     <div className="cw-bandeja">
       {!maximo && (
         <div className="cl-chips cw-bandeja__filtros" role="group" aria-label="Filtrar avisos">
-          {[false, true].map((v) => (
+          {(
+            [
+              ['todos', 'Todos'],
+              ['sin_leer', 'Sin leer'],
+              ['control', 'Tu control'],
+            ] as const
+          ).map(([v, texto]) => (
             <button
-              key={String(v)}
+              key={v}
               type="button"
               className="cl-chip"
-              aria-pressed={solo === v}
+              aria-pressed={filtro === v}
               onClick={() => {
-                setMas(null);
-                setSolo(v);
+                // «Tu control» se busca en lo mismo que ya se trajo; «Sin leer» se vuelve a pedir.
+                if ((v === 'sin_leer') !== solo) setMas(null);
+                setFiltro(v);
               }}
             >
-              {v ? 'Sin leer' : 'Todos'}
+              {texto}
             </button>
           ))}
         </div>
@@ -187,7 +195,7 @@ export function ListaAvisos({ maximo, alCambiar, alSalir }: { maximo?: number; a
             <Icono nombre="check" />
           </span>
           <b>Estás al día</b>
-          <p>{solo ? 'Ya leíste todos tus avisos.' : 'Aquí te contamos de tus boletos, tus regalos y tus mensajes.'}</p>
+          <p>{filtro === 'control' ? 'Aquí te avisamos cuando te acerques a tu límite o cambie algo que pediste.' : solo ? 'Ya leíste todos tus avisos.' : 'Aquí te contamos de tus boletos, tus regalos y tus mensajes.'}</p>
         </div>
       ) : (
         GRUPOS.map(([id, texto]) => {
@@ -205,6 +213,7 @@ export function ListaAvisos({ maximo, alCambiar, alSalir }: { maximo?: number; a
           );
         })
       )}
+      {filtro === 'control' && <p className="cw-apoyo cw-bandeja__nota">Estos avisos llegan siempre a la app y al correo. No llevan rifas ni promociones.</p>}
       {fallo && (
         <p className="cw-bandeja__fallo" role="alert">
           {fallo}

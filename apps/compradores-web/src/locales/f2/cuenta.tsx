@@ -16,7 +16,9 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { ErrorDatos, tipoContacto, type Comprador, type PreferenciasNotificacion } from '@clover/datos-compradores';
+import { ErrorDatos, tipoContacto, type Comprador, type PreferenciasNotificacion, PERIODO, diaSinAno, pesos, rangoPausas } from '@clover/datos-compradores';
+import { useControl } from '@/datos/control';
+import { pegarPesos } from '@/locales/cuenta2026/regalo-piezas';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Campo, CodigoVerificacion, Entrada } from '@clover/ui-web';
 import { useIngresoCelular } from '@/datos/ingreso-celular';
@@ -61,6 +63,7 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
   const params = useSearchParams();
   const { mostrar, aviso } = useAviso();
   const { cuenta } = datos;
+  const { control } = useControl();
   const [editar, setEditar] = useState<null | CampoCuenta>(null);
   // La persona como quedó después del último cambio (la API devuelve la cuenta actualizada).
   const [c, setPersona] = useState<Comprador>(cuenta.comprador);
@@ -117,6 +120,29 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
         </div>
 
         <div>
+          <SeccionCuenta titulo="Tu control">
+            <div className="cw-ajustes-lista">
+              <FilaAjuste
+                icono="reloj"
+                titulo="Límites de gasto"
+                detalle={control?.limites.length ? pegarPesos(control.limites.map((l) => `${pesos(l.valor, l.moneda)} por ${PERIODO[l.periodo].nombre}`).join(' · ')) : 'Por día, semana o mes'}
+                href="/perfil/control"
+              />
+              <FilaAjuste
+                icono="pausa"
+                titulo={control?.estado === 'pausa' ? 'Estás en pausa' : 'Tomar una pausa'}
+                detalle={control?.pausa ? `Hasta el ${diaSinAno(control.pausa.hasta)}` : control ? rangoPausas(control.opciones) : 'De 24 horas a 30 días'}
+                href={control && control.estado !== 'libre' ? '/perfil/control' : '/perfil/control?abrir=pausa'}
+              />
+              <FilaAjuste
+                icono="bloquear"
+                titulo="Autoexclusión"
+                detalle={control?.estado === 'autoexclusion' ? 'Activa' : '6 meses o más'}
+                href={control?.estado === 'autoexclusion' ? '/perfil/control' : '/perfil/control/autoexclusion'}
+              />
+            </div>
+          </SeccionCuenta>
+
           <SeccionCuenta titulo="Ayuda" id="ayuda">
             <div className="cw-ajustes-lista">
               <FilaAjuste icono="asistente" titulo="Preguntarle al Asistente" detalle="Inteligencia artificial, a cualquier hora" href="/mensajes/asistente" />

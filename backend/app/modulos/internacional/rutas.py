@@ -38,6 +38,7 @@ class PaisSalida(BaseModel):
     zona_horaria: str
     indicativo: str = Field(examples=["+57"])
     idioma_legal: str = Field(description="El idioma en que valen los textos legales y el reglamento")
+    linea_ayuda: str = Field(description="Línea pública de salud mental de ese país", examples=["106"])
 
 
 class PaisPanel(PaisSalida):
@@ -132,9 +133,15 @@ def _aceptacion(a: AceptacionLegal) -> AceptacionSalida:
     )
 
 
-def _pais(p: Pais, idioma: str) -> dict[str, Any]:
-    campos = [c for c in PaisSalida.model_fields if c != "nombre"]
-    return {"nombre": nombre(p.nombre, idioma), **{c: getattr(p, c) for c in campos}}
+def _pais(db: Session, p: Pais, idioma: str) -> dict[str, Any]:
+    from app.modulos.juego_responsable.comun import parametro
+
+    campos = [c for c in PaisSalida.model_fields if c not in ("nombre", "linea_ayuda")]
+    return {
+        "nombre": nombre(p.nombre, idioma),
+        "linea_ayuda": str(parametro(db, "juego_linea_ayuda", p.codigo)),
+        **{c: getattr(p, c) for c in campos},
+    }
 
 
 @router.get("/idiomas", response_model=list[IdiomaSalida], tags=["Plataforma"], summary="Idiomas de Clover")
@@ -149,7 +156,7 @@ def idiomas() -> list[IdiomaSalida]:
     summary="Países con su moneda y su hora, y si están activos",
 )
 def paises(idioma: str = Depends(idioma_pedido), db: Session = Depends(obtener_db)) -> list[PaisSalida]:
-    return [PaisSalida(**_pais(p, idioma)) for p in servicio.paises(db)]
+    return [PaisSalida(**_pais(db, p, idioma)) for p in servicio.paises(db)]
 
 
 @router.get(
@@ -165,7 +172,7 @@ def paises_panel(
 ) -> list[PaisPanel]:
     cuantos = servicio.interesados(db)
     return [
-        PaisPanel(**_pais(p, idioma), autoridad=p.autoridad, interesados=cuantos.get(p.codigo, 0))
+        PaisPanel(**_pais(db, p, idioma), autoridad=p.autoridad, interesados=cuantos.get(p.codigo, 0))
         for p in servicio.paises(db)
     ]
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { useDemo } from '@/datos/consulta';
+import { useExcluida } from '@/datos/control';
 import { Icono } from '@/locales';
 import { filtrar } from './bandeja';
 import { useMensajes } from './chat';
@@ -27,6 +28,7 @@ export function VacioCentro({ icono, titulo, texto, acciones, error }: { icono: 
 
 function Contenido() {
   const demo = useDemo();
+  const excluida = useExcluida();
   const { conversaciones, estado, filtro, busqueda, abrirNuevo, refrescarBandeja } = useMensajes();
   if (estado === 'cargando') return <EsqueletoHilo />;
   if (estado === 'error') {
@@ -57,6 +59,20 @@ function Contenido() {
         acciones={
           <Link className="cl-btn" href="/rifas">
             Ver rifas
+          </Link>
+        }
+      />
+    );
+  }
+  if (excluida) {
+    return (
+      <VacioCentro
+        icono="mensajes"
+        titulo="Elige una conversación"
+        texto="Aquí siguen tus chats sobre boletos y premios, y soporte."
+        acciones={
+          <Link className="cl-btn cl-btn--secundario" href="/mensajes/asistente">
+            Preguntarle al Asistente
           </Link>
         }
       />

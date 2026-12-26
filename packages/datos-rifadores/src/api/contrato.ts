@@ -3138,6 +3138,8 @@ export interface PaisPanel {
   indicativo: string;
   /** El idioma en que valen los textos legales y el reglamento */
   idioma_legal: string;
+  /** Línea pública de salud mental de ese país */
+  linea_ayuda: string;
   /** Quien vigila las rifas en ese país. null: sin definir */
   autoridad: string | null;
   /** Cuántas personas pidieron «Avísame cuando abran» */
@@ -3158,6 +3160,8 @@ export interface PaisSalida {
   indicativo: string;
   /** El idioma en que valen los textos legales y el reglamento */
   idioma_legal: string;
+  /** Línea pública de salud mental de ese país */
+  linea_ayuda: string;
 }
 
 /** Un documento del premio. */

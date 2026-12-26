@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Campo, Entrada } from '@clover/ui-web';
 import { ErrorDatos, miles, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
+import { useExcluida } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, Marco, Pagina } from '@/locales';
 import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
@@ -134,6 +135,8 @@ function oculto(p: Privacidad): { nota: string } {
 }
 
 function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: DatosMiPerfil; alEditar: () => void }) {
+  // Con la autoexclusión activa nada invita a ver rifas.
+  const excluida = useExcluida();
   const { alias, ciudad, intereses } = comprador;
   const visibles = datos.privacidad.mostrarPremios;
   const premios = datos.boletos.filter((b) => b.boleto.estado === 'ganador');
@@ -205,7 +208,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
               ))}
             </BloquePerfil>
           )}
-          <BloquePerfil
+          {!excluida && <BloquePerfil
             titulo="Te interesan"
             accion={
               <Link className="cl-enlace" href="/perfil/intereses">
@@ -214,10 +217,10 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
             }
           >
             {intereses.length > 0 ? <PildorasIntereses intereses={intereses} /> : <p className="cw-p-vacio">Elige qué te gusta y te mostramos primero esas rifas.</p>}
-          </BloquePerfil>
+          </BloquePerfil>}
         </div>
         <div>
-          <BloquePerfil titulo="Tus grupos" accion={<Link className="cl-enlace" href="/mensajes/nuevo-grupo">Crear</Link>}>
+          <BloquePerfil titulo="Tus grupos" accion={!excluida && <Link className="cl-enlace" href="/mensajes/nuevo-grupo">Crear</Link>}>
             {datos.grupos.length === 0 && <p className="cw-p-vacio">Crea uno para elegir rifas con tu gente.</p>}
             {datos.grupos.map((g) => (
               <FilaPerfil
@@ -243,13 +246,13 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
               </ul>
             ) : (
               <p className="cw-p-vacio">
-                Sigue a rifadores para ver sus rifas primero. <Link href="/rifas">Ver rifas</Link>
+                {excluida ? 'Aquí ves a quiénes sigues.' : <>Sigue a rifadores para ver sus rifas primero. <Link href="/rifas">Ver rifas</Link></>}
               </p>
             )}
           </BloquePerfil>
           <BloquePerfil>
             <FilaPerfil icono="usuarios" titulo="Tus amigos" apoyo="Se siguen los dos y se escriben directo" href="/perfil?ver=amigos" />
-            <FilaPerfil icono="buscar" titulo="Tu gente en Clover" apoyo="Personas de tus mismas rifas y grupos" href="/comunidad" />
+            {!excluida && <FilaPerfil icono="buscar" titulo="Tu gente en Clover" apoyo="Personas de tus mismas rifas y grupos" href="/comunidad" />}
             <FilaPerfil icono="ojo" titulo="Privacidad" apoyo="Tú eliges qué se ve y quién te escribe" href="/perfil/privacidad" />
             <FilaPerfil icono="ajustes" titulo="Cuenta y soporte" href="/perfil/cuenta" />
           </BloquePerfil>

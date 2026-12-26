@@ -10,12 +10,14 @@
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa } from '@clover/datos-compradores';
+import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { Marco, Migas } from '@/locales';
 import { BarraAccion, Cargando, Dialogo, Esqueleto, EstadoCentrado } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
+import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { RifaOculta, SinComprar } from '@/locales/control/en-compra';
 import { useParametros } from '@/datos/parametros';
 import { AvisoVentasEnPausa, pausaDeVentas } from '@/locales/ventas-pausa';
 import { SelloYFrase, conConteos, disponibles, hrefGrupo, useAhora, useConteosEnVivo, useMedia, useSinRed } from '@/locales/f1/comun';
@@ -192,6 +194,9 @@ export default function PaginaFicha() {
   const { ciudad } = useLugar();
   // Hoy Clover solo vende en Colombia: desde otro país se mira, pero no se compra.
   const otroPais = usePaisApp() !== 'CO';
+  // En pausa o con la autoexclusión activa la puede leer, no comprar.
+  const { control } = useControl();
+  const detenida = control !== null && control.estado !== 'libre';
   const celular = useMedia('(max-width:767px)');
 
   const ficha = consulta.estado === 'listo' ? consulta.datos.rifa : null;
@@ -247,6 +252,9 @@ export default function PaginaFicha() {
       setGuardada(guardada);
     }
   };
+
+  // Con la autoexclusión activa solo se ven las rifas de las que ya tiene boletos: decide el servidor.
+  if (consulta.estado === 'error' && frenoDe(consulta.error)?.tipo === 'autoexclusion') return <RifaOculta error={consulta.error} />;
 
   const noDisponible =
     (consulta.estado === 'error' && consulta.error instanceof ErrorDatos && consulta.error.codigo === 'no_encontrado') || rifa?.estado === 'cancelada';
@@ -308,6 +316,10 @@ export default function PaginaFicha() {
         <button className={`cl-btn ${clase}`} type="button" disabled>
           {t(`Desde ${ciudad.nombre} no la puedes comprar`)}
         </button>
+      ) : detenida ? (
+        <button className={`cl-btn ${clase}`} type="button" disabled>
+          {t(control.estado === 'pausa' ? 'Estás en pausa' : 'Autoexclusión activa')}
+        </button>
       ) : pausa ? (
         <button className={`cl-btn ${clase}`} type="button" disabled aria-describedby="c2-pausa">
           {t('Elegir números')}
@@ -346,6 +358,10 @@ export default function PaginaFicha() {
           </p>
         </BarraAccion>
       )
+    ) : detenida ? (
+      <BarraAccion etiqueta={t('Comprar')} accion={null}>
+        <SinComprar />
+      </BarraAccion>
     ) : (
       <BarraAccion
         etiqueta={t('Comprar')}
@@ -405,6 +421,11 @@ export default function PaginaFicha() {
                     </BloqueCompra>
                   )}
                   {rifa.lugar && !cerrada && !otroPais && <BandaLugar lugar={rifa.lugar} ciudad={ciudad} />}
+                  {detenida && !cerrada && (
+                    <div className="cw-tarjeta cw-solo-escritorio">
+                      <SinComprar />
+                    </div>
+                  )}
                   {pausa && <AvisoVentasEnPausa pausa={pausa} id="c2-pausa" />}
                   <SelloYFrase rifa={rifa} extra={cerrada ? undefined : t(`${miles(rifa.cantidadBoletos)} boletos`)} />
                   {!comprador && !cargandoSesion && (

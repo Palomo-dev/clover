@@ -14,7 +14,7 @@ import { Avatar, InsigniaVerificado, Notificacion, SelloGarantias, useIdioma } f
 import { Dialogo, Icono } from '@/locales';
 import { FilaMenu, FotoRifa, MenuEmergente } from '@/locales/kit';
 import { useHidratado } from '@/datos/hidratado';
-import { ENTRADAS_AJUSTES, IconoEntrada, type EntradaAjustes } from '../cuenta2026/entradas';
+import { IconoEntrada, useEntradasAjustes, type EntradaAjustes } from '../cuenta2026/entradas';
 
 export type { EntradaAjustes };
 
@@ -414,6 +414,7 @@ export function SubnavAjustes({
   alSalir?: (href: string) => boolean;
 }) {
   const { t } = useIdioma();
+  const entradas = useEntradasAjustes();
   const menu = useRef<HTMLElement>(null);
   // En celular el submenú se desplaza de lado: la entrada activa queda a la vista.
   useEffect(() => {
@@ -423,7 +424,7 @@ export function SubnavAjustes({
   }, [activa]);
   return (
     <nav ref={menu} className="cw-ajustes__menu" aria-label={t('Ajustes de perfil')}>
-      {ENTRADAS_AJUSTES.map((e) => (
+      {entradas.map((e) => (
         <Link
           key={e.id}
           href={e.href}

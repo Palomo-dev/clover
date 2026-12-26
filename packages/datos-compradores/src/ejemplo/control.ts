@@ -142,7 +142,7 @@ export function crearControlEjemplo(d: Dependencias): MetodosControl & {
     ...d
       .boletos()
       .filter((b) => !extras.some((x) => x.rifaId === b.rifaId && x.numero === b.numero))
-      .map((b) => ({ id: b.id, rifaId: b.rifaId, rifa: d.rifa(b.rifaId)?.nombre ?? '', numero: b.numero, en: b.compradoEn, valor: b.valor })),
+      .map((b) => ({ id: b.id, rifaId: b.rifaId, rifa: d.rifa(b.rifaId)?.nombre ?? '', numero: b.numero, en: b.compradoEn, valor: Math.round((b.valor * pais.aviso) / PAISES.co.aviso) })),
   ];
   const pagado = (desde: Date, hasta?: Date) =>
     compras()

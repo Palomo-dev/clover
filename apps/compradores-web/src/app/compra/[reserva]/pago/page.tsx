@@ -22,7 +22,11 @@ import {
   type MedioPagoNorma,
   type Municipio,
   type ParametrosCompra,
+  frenoDe,
+  type FrenoDeCompra,
 } from '@clover/datos-compradores';
+import { useControl } from '@/datos/control';
+import { PagoTope } from '@/locales/control/en-compra';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Icono } from '@clover/ui-web';
 import { AvisoFlotante, BarraAccion, Dialogo } from '@/locales/kit';
@@ -113,6 +117,9 @@ export default function PaginaPago() {
   // Ventas en pausa (A-14): la de la rifa o la global; o la que respondió la API al pagar.
   const [pausaAlPagar, setPausaAlPagar] = useState<ReturnType<typeof pausaDeError>>(null);
   const pausa = (compra.estado === 'listo' ? pausaDeVentas(compra.rifa, null, parametros) : null) ?? pausaAlPagar;
+  // Su límite o su pausa no dejan pagar: no se cobra y los números quedan libres.
+  const { recargar: recargarControl } = useControl();
+  const [freno, setFreno] = useState<FrenoDeCompra | null>(null);
   const [medioUsuario, setMedio] = useState<MedioPago | null>(null);
   const [hoja, setHoja] = useState(false);
   const [pasarela, setPasarela] = useState(params.get('pasarela') === '1');
@@ -158,8 +165,8 @@ export default function PaginaPago() {
   const reserva = compra.estado === 'listo' ? compra.reserva : null;
   const irAVencida = useCallback(() => {
     // Si ya se soltaron los números por el lugar, no hay reserva que vencer.
-    if (!procesando && pasoUbicacion?.tipo !== 'fuera') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
-  }, [router, compra.idReserva, procesando, pasoUbicacion]);
+    if (!procesando && !freno && pasoUbicacion?.tipo !== 'fuera') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
+  }, [router, compra.idReserva, procesando, pasoUbicacion, freno]);
   const seg = useSegundos(reserva?.vence, irAVencida);
 
   const combo = compra.estado === 'listo' && esCombo(compra.rifa);
@@ -195,17 +202,22 @@ export default function PaginaPago() {
           router.replace(`/compra/${r.id}/pago${q ? `?${q}` : ''}`);
         })
         .catch((e: unknown) => {
+          const porControl = frenoDe(e);
+          if (porControl) {
+            void recargarControl();
+            return setFreno(porControl);
+          }
           const lugares = lugaresDeError(e);
           if (lugares) return setPasoUbicacion({ tipo: 'fuera', lugares });
           if (pideUbicacion(e)) return setPasoUbicacion({ tipo: 'confirma' });
           router.replace(`/rifas/${compra.rifa.id}/numeros?numeros=${compra.numeros.join(',')}`);
         });
     }
-  }, [cargandoSesion, comprador, compra, repo, router, params]);
+  }, [cargandoSesion, comprador, compra, repo, router, params, recargarControl]);
 
   useEffect(() => {
-    if (compra.estado === 'error' && compra.codigo === 'reserva_vencida') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
-  }, [compra, router]);
+    if (!freno && compra.estado === 'error' && compra.codigo === 'reserva_vencida') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
+  }, [compra, router, freno]);
 
   useEffect(() => {
     if (registro.estado !== 'listo' || !registro.datos || compra.estado !== 'listo' || !compra.reserva) return;
@@ -238,6 +250,7 @@ export default function PaginaPago() {
       const { ubicacion } = await ubicacionParaCompra();
       const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) };
       const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);
+      void recargarControl();
       if (pago.estado === 'aprobado') {
         memoria.guardarPago(reserva.id, {
           boletos: pago.boletos.map((b) => b.id),
@@ -257,6 +270,15 @@ export default function PaginaPago() {
       setProcesando(false);
       if (e instanceof ErrorDatos && (e.codigo === 'registro_incompleto' || e.codigo === 'registro_por_actualizar')) {
         return router.replace(`/compra/${reserva.id}/registro`);
+      }
+      const porControl = frenoDe(e);
+      if (porControl) {
+        setFreno(porControl);
+        void repo
+          .liberarReserva(reserva.id)
+          .catch(() => undefined)
+          .then(recargarControl);
+        return;
       }
       const enPausa = pausaDeError(e);
       if (enPausa) return setPausaAlPagar(enPausa);
@@ -340,6 +362,8 @@ export default function PaginaPago() {
       {pidiendo ? 'Mirando dónde estás…' : medio ? `Pagar ${pesos(total, moneda)}` : 'Elige cómo pagar'}
     </button>
   );
+
+  if (freno && compra.estado === 'listo') return <PagoTope freno={freno} total={total} rifaId={compra.rifa.id} />;
 
   if (procesando) {
     const enApp = medio === 'nequi' || medio === 'daviplata' ? MEDIOS_PAGO[medio] : null;

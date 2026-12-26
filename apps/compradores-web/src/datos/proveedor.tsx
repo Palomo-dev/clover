@@ -17,7 +17,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Comprador, RepositorioCompradores } from '@clover/datos-compradores';
-import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
+import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
 import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
 import { URL_API } from './entorno';
@@ -61,6 +61,13 @@ function sesionGuardada(): boolean {
 /** La sesión se perdió (sesión única o vencida): se anota para el aviso. */
 const alPerderSesion = (motivo: 'reemplazada' | 'vencida') => avisarSesionPerdida(motivo);
 
+/** Con datos de ejemplo, `?control=` al abrir la página muestra «Tu control» en ese momento (ver `ESCENAS_CONTROL`). */
+function escenaControl(): EscenaControl | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const pedida = new URLSearchParams(window.location.search).get('control');
+  return ESCENAS_CONTROL.find((e) => e === pedida);
+}
+
 /** Repositorio según el entorno (el de ejemplo vive en memoria). */
 function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
@@ -78,7 +85,7 @@ function crearSegunEntorno(): RepositorioCompradores {
       alPerderSesion,
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion });
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });
 }
 
 /** Repositorio único de la pestaña, envuelto para notar `sesion_reemplazada` en cualquier llamada. */

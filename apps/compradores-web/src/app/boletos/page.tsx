@@ -12,6 +12,8 @@ import { faltan, fecha, fechaHora, miles, type BoletoConRifa, type Reclamo } fro
 import { Etiqueta } from '@clover/ui-web';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { Icono, Marco, Pagina } from '@/locales';
+import { useControl } from '@/datos/control';
+import { AvisoSinLimite, BannerExcluido } from '@/locales/control/en-compra';
 import { RegaloAviso } from '@/locales/cuenta2026/regalo-entradas';
 import { Cargando, Columnas, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, FotoRifa, Tarjeta } from '@/locales/kit';
 import { useSinRed } from '@/locales/f1/comun';
@@ -67,6 +69,8 @@ const MAXIMO = 6;
 
 export default function PaginaBoletos() {
   const conSesion = useRequiereSesion();
+  const { control } = useControl();
+  const excluida = control?.estado === 'autoexclusion';
   const demo = useDemo();
   const sinRed = useSinRed();
   const pedido = useSearchParams().get('boleto');
@@ -104,13 +108,14 @@ export default function PaginaBoletos() {
     return (
       <Marco activa="boletos" pie>
         <Pagina className="cw-llena">
+          <BannerExcluido />
           <EstadoCentrado
             tono="exito"
             icono="boleto"
             titulo="Aún no tienes boletos"
-            texto="Cuando compres uno, aparece aquí con su número, la fecha del sorteo y el resultado."
+            texto={excluida ? 'Los que tengas en juego aparecen aquí, con su resultado.' : 'Cuando compres uno, aparece aquí con su número, la fecha del sorteo y el resultado.'}
             acciones={
-              <>
+              excluida ? null : <>
                 <Link className="cl-btn" href="/descubrir">
                   Descubrir rifas
                 </Link>
@@ -142,7 +147,8 @@ export default function PaginaBoletos() {
 
   return (
     <Marco activa="boletos" pie>
-      <RegaloAviso />
+      {/* Una sola pregunta a la vez. */}
+      {control?.estado === 'libre' && control.preguntarLimite ? <AvisoSinLimite /> : <RegaloAviso />}
       <Pagina className="cw-boletos">
         <Encabezado
           titulo="Boletos"
@@ -154,6 +160,7 @@ export default function PaginaBoletos() {
             </Link>
           }
         />
+        <BannerExcluido />
         <div className="cw-boletos__filtros">
           <div className="cl-chips" role="group" aria-label="Filtrar boletos">
             {FILTROS.map(([id, texto]) => (

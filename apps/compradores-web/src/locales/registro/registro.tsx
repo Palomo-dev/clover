@@ -38,7 +38,7 @@ import {
 } from '@clover/datos-compradores';
 import { Casilla, Icono } from '@clover/ui-web';
 import { EstadoCentrado } from '@/locales/kit';
-import { useRepositorio } from '@/datos/proveedor';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { useParametros } from '@/datos/parametros';
 import { Aviso } from '@/locales/f1/comun';
 import { VisorCamara } from '@/locales/f2/camara';
@@ -77,6 +77,7 @@ export type VistaRegistro =
   | 'parcial'
   | 'manual'
   | 'menor'
+  | 'en-uso'
   | 'recordatorio'
   | 'resumen';
 
@@ -337,6 +338,41 @@ export interface PropsRegistro {
   alMenor?: () => void;
 }
 
+/** Su documento ya tiene otra cuenta: entra con esa. Aquí no se dice nada más de ella. */
+function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva es de esta cuenta y con ella no se puede pagar: queda libre. */ alSoltar?: () => void }) {
+  const { comprador, salir } = useSesion();
+  return (
+    <div role="alert">
+      <EstadoCentrado
+        tono="vacio"
+        nivel={1}
+        icono="cedula"
+        titulo={cedula ? 'Esta cédula ya tiene cuenta' : 'Este documento ya tiene cuenta'}
+        texto="Entra con ella para ver tus boletos y premios. Si no recuerdas el correo, te ayudamos."
+        acciones={
+          <>
+            <Link
+              className="cl-btn"
+              href="/ingresar"
+              onClick={() => {
+                alSoltar?.();
+                if (comprador) void salir().catch(() => undefined);
+              }}
+            >
+              Entrar a mi cuenta
+            </Link>
+            <Link className="cl-btn cl-btn--secundario" href={`/perfil/cuenta/reclamo?tipo=cuenta&texto=${encodeURIComponent('No recuerdo el correo de mi otra cuenta.')}`}>
+              No recuerdo el correo
+            </Link>
+          </>
+        }
+      >
+        <p className="cw-apoyo">Por reserva no decimos nada más aquí. El detalle llega al correo de esa cuenta.</p>
+      </EstadoCentrado>
+    </div>
+  );
+}
+
 export function RegistroJugador({
   contexto,
   comprador,
@@ -509,9 +545,9 @@ export function RegistroJugador({
       else if (err instanceof ErrorDatos && err.codigo === 'documento_vencido') {
         setErrores({ vencimientoDocumento: err.message || 'Tu documento está vencido.' });
         enfocarPrimero(['vencimientoDocumento']);
-      } else if (err instanceof ErrorDatos && (err.codigo === 'documento_en_uso' || /documento/i.test(err.message))) {
-        // El documento ya tiene otra cuenta (mismo texto que C5).
-        setErrores({ numeroIdentificacion: 'Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta.' });
+      } else if (err instanceof ErrorDatos && err.codigo === 'documento_en_uso') irA('en-uso');
+      else if (err instanceof ErrorDatos && /documento/i.test(err.message)) {
+        setErrores({ numeroIdentificacion: err.message });
         enfocarPrimero(['numeroIdentificacion']);
       } else setErrorGuardar(true);
     } finally {
@@ -1125,6 +1161,9 @@ export function RegistroJugador({
       );
       break;
     }
+
+    case 'en-uso':
+      return <DocumentoEnUso cedula={datos.tipoIdentificacion === 'CC'} alSoltar={alMenor} />;
 
     case 'menor':
       return (

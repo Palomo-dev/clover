@@ -13,6 +13,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { BarraPestanas as BarraPestanasSistema, BarraSitio, Buscador, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
 import { useHidratado, useSesion } from '@/datos/proveedor';
 import { useConsulta } from '@/datos/consulta';
+import { useControl, useExcluida } from '@/datos/control';
 import { Firma, Icono, Responsable } from './basicos';
 import { FilaMenu, MenuEmergente } from './kit/menu';
 import { BotonCiudad } from './compra2026/lugar';
@@ -20,7 +21,7 @@ import { IconoLugar } from './compra2026/iconos';
 import { CampanaAvisos, EnlaceAvisos } from './cuenta2026/avisos';
 import { useTextoRegion } from '@/idiomas';
 
-export type Pestana = 'descubrir' | 'rifas' | 'boletos' | 'mensajes' | 'perfil' | 'verificar' | null;
+export type Pestana = 'descubrir' | 'rifas' | 'boletos' | 'mensajes' | 'control' | 'perfil' | 'verificar' | null;
 
 interface PropsNavegacion {
   activa: Pestana;
@@ -48,7 +49,15 @@ function rutaSeccion(href: string, conSesion: boolean): string {
   return `/ingresar?volver=${encodeURIComponent(href)}`;
 }
 
-function secciones(conSesion: boolean, noLeidos: number, t: Traducir): SeccionSitio[] {
+/** Con la autoexclusión activa no hay rifas ni Descubrir: quedan los boletos, los mensajes, «Tu control» y el perfil. */
+function secciones(conSesion: boolean, excluida: boolean, noLeidos: number, t: Traducir): SeccionSitio[] {
+  if (excluida)
+    return [
+      { clave: 'boletos', etiqueta: t('Boletos'), icono: 'boleto', href: '/boletos' },
+      { clave: 'mensajes', etiqueta: t('Mensajes'), icono: 'mensajes', href: '/mensajes', insignia: noLeidos },
+      { clave: 'control', etiqueta: t('Tu control'), icono: 'reloj', href: '/perfil/control' },
+      { clave: 'perfil', etiqueta: t('Perfil'), icono: 'perfil', href: '/perfil' },
+    ];
   return [
     { clave: 'descubrir', etiqueta: t('Descubrir'), icono: 'descubrir', href: '/descubrir' },
     { clave: 'rifas', etiqueta: t('Rifas'), icono: 'rifas', href: '/rifas' },
@@ -57,6 +66,9 @@ function secciones(conSesion: boolean, noLeidos: number, t: Traducir): SeccionSi
     { clave: 'perfil', etiqueta: t('Perfil'), icono: 'perfil', href: rutaSeccion('/perfil', conSesion) },
   ];
 }
+
+/** A dónde lleva la firma. */
+const inicioDe = (excluida: boolean) => (excluida ? { href: '/boletos', etiqueta: 'Clover, ir a Boletos' } : { href: '/descubrir', etiqueta: 'Clover, ir a Descubrir' });
 
 const asistente = (conSesion: boolean) => rutaSeccion('/mensajes/asistente', conSesion);
 
@@ -110,20 +122,21 @@ export function useMenuContraido(angosto = false): [boolean, (contraido: boolean
 export function MenuLado({ activa, noLeidos = 0, oscuro = false, angosto = false }: PropsNavegacion & { angosto?: boolean }) {
   const { comprador } = useSesion();
   const conSesion = Boolean(comprador);
+  const excluida = useExcluida();
   const [contraido, contraer] = useMenuContraido(angosto);
   const { t } = useIdioma();
   const region = useTextoRegion();
   return (
     <MenuSitio
       className="cw-lado"
-      secciones={secciones(conSesion, noLeidos, t)}
+      secciones={secciones(conSesion, excluida, noLeidos, t)}
       secundarias={[
         { clave: 'verificar', etiqueta: t('Verificar un boleto'), icono: 'verificado', href: '/verificar' },
         { clave: 'asistente', etiqueta: t('Preguntarle al Asistente'), icono: 'info', href: asistente(conSesion) },
         { clave: 'idioma', etiqueta: region, icono: 'ubicacion', dibujo: <IconoLugar nombre="mundo" />, href: '/perfil/idioma' },
       ]}
       activa={activa}
-      inicio={{ href: '/descubrir', etiqueta: 'Clover, ir a Descubrir' }}
+      inicio={inicioDe(excluida)}
       oscuro={oscuro}
       contraido={contraido}
       alContraer={contraer}
@@ -135,18 +148,20 @@ export function MenuLado({ activa, noLeidos = 0, oscuro = false, angosto = false
 /** Barra de vidrio que flota abajo, de 768 a 1023 px. */
 export function BarraTableta({ activa, noLeidos = 0, oscuro = false }: PropsNavegacion) {
   const { comprador } = useSesion();
+  const excluida = useExcluida();
   const { t } = useIdioma();
-  return <BarraSitio className="cw-barra-tableta" secciones={secciones(Boolean(comprador), noLeidos, t)} activa={activa} oscuro={oscuro} comoEnlace={Link} />;
+  return <BarraSitio className="cw-barra-tableta" secciones={secciones(Boolean(comprador), excluida, noLeidos, t)} activa={activa} oscuro={oscuro} comoEnlace={Link} />;
 }
 
 /** Barra de cinco pestañas, en celular y para todos: nunca hay un ancho sin navegación completa. */
 export function BarraPestanas({ activa, noLeidos = 0, oscuro = false }: PropsNavegacion) {
   const { comprador } = useSesion();
-  const enlaces = Object.fromEntries(secciones(Boolean(comprador), 0, (x) => x).map((s) => [s.clave, s.href]));
+  const excluida = useExcluida();
+  const enlaces = Object.fromEntries(secciones(Boolean(comprador), excluida, 0, (x) => x).map((s) => [s.clave, s.href]));
   return (
     <BarraPestanasSistema
       className="cw-barra-celular"
-      conjunto="compradores"
+      conjunto={excluida ? 'compradores-excluidos' : 'compradores'}
       // Fuera de las cinco (ingresar, verificar) ninguna queda marcada.
       activa={(activa ?? 'ninguna') as 'rifas'}
       enlaces={enlaces}
@@ -211,14 +226,19 @@ export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
   const { t } = useIdioma();
   const region = useTextoRegion();
   const bajo = useBajo();
+  const { control } = useControl();
+  const excluida = control?.estado === 'autoexclusion';
+  // En pausa y con la autoexclusión activa no hay rifas que buscar.
+  const conRifas = !control || control.estado === 'libre';
+  const inicio = inicioDe(excluida);
   return (
     <header className={`cw-sup cw-solo-escritorio${oscuro ? ' cl-negativo' : ''}${bajo ? ` is-bajo cl-vidrio cl-vidrio--pildora ${oscuro ? 'cl-vidrio--oscuro' : 'cl-vidrio--claro'}` : ''}`}>
-      <Link className="cw-sup__firma" href="/descubrir" aria-label="Clover, ir a Descubrir">
+      <Link className="cw-sup__firma" href={inicio.href} aria-label={inicio.etiqueta}>
         <Firma negativo={oscuro} />
       </Link>
-      <BuscadorSitio />
+      {conRifas && <BuscadorSitio />}
       <span className="cw-sup__aire" />
-      <BotonCiudad />
+      {conRifas && <BotonCiudad />}
       {!comprador && (
         <MenuEmergente
           className="cw-sup__mas"
@@ -249,7 +269,8 @@ export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
         >
           <FilaMenu icono="perfil" href="/perfil">{t('Mi perfil')}</FilaMenu>
           <FilaMenu icono="regalo" href="/perfil/regalos">{t('Tus regalos')}</FilaMenu>
-          <FilaMenu icono="guardar" href="/perfil/intereses">{t('Lo que te gusta')}</FilaMenu>
+          <FilaMenu icono="reloj" href="/perfil/control">{t('Tu control')}</FilaMenu>
+          {!excluida && <FilaMenu icono="guardar" href="/perfil/intereses">{t('Lo que te gusta')}</FilaMenu>}
           <FilaMenu icono="ojo" href="/perfil/privacidad">{t('Privacidad')}</FilaMenu>
           <FilaMenu icono="ubicacion" href="/perfil/idioma" apoyo={region}>{t('Idioma y país')}</FilaMenu>
           <FilaMenu icono="ajustes" href="/perfil/cuenta">{t('Cuenta y soporte')}</FilaMenu>
@@ -257,7 +278,7 @@ export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
             icono="salir"
             alElegir={async () => {
               await salir();
-              router.push('/descubrir');
+              router.push(excluida ? '/ingresar' : '/descubrir');
             }}
           >
             {t('Cerrar sesión')}
@@ -288,6 +309,7 @@ export function CabeceraCelular({
 }) {
   const { comprador } = useSesion();
   const router = useRouter();
+  const inicio = inicioDe(useExcluida());
   const { t } = useIdioma();
   if (titulo || atras) {
     return (
@@ -305,7 +327,7 @@ export function CabeceraCelular({
   }
   return (
     <header className={`cl-cabecera cl-cabecera--marca cw-cabecera cw-solo-celular${oscuro ? ' cl-negativo' : ''}`}>
-      <Link className="cw-cabecera__firma" href="/descubrir" aria-label="Clover, ir a Descubrir">
+      <Link className="cw-cabecera__firma" href={inicio.href} aria-label={inicio.etiqueta}>
         <Firma negativo={oscuro} />
       </Link>
       <div className="cl-cabecera__acciones">

@@ -217,20 +217,21 @@ const avisosIniciales = (): AvisoBandeja[] => {
 
 // ---- Países ----------------------------------------------------------------------------------------
 
-const pais = (codigo: string, nombre: string, moneda: string, simbolo: string, hora: string, indicativo: string, disponible = false): Pais => ({
+const pais = (codigo: string, nombre: string, moneda: string, simbolo: string, hora: string, indicativo: string, lineaAyuda: string, disponible = false): Pais => ({
   codigo,
   nombre,
   disponible,
   moneda: { codigo: moneda, nombre: NOMBRE_MONEDA[moneda] ?? moneda, simbolo },
   hora,
   indicativo,
+  lineaAyuda,
 });
 const PAISES: Pais[] = [
-  pais('CO', 'Colombia', 'COP', '$', 'America/Bogota', '+57', true),
-  pais('MX', 'México', 'MXN', '$', 'America/Mexico_City', '+52'),
-  pais('PE', 'Perú', 'PEN', 'S/', 'America/Lima', '+51'),
-  pais('BR', 'Brasil', 'BRL', 'R$', 'America/Sao_Paulo', '+55'),
-  pais('EC', 'Ecuador', 'USD', 'US$', 'America/Guayaquil', '+593'),
+  pais('CO', 'Colombia', 'COP', '$', 'America/Bogota', '+57', '106', true),
+  pais('MX', 'México', 'MXN', '$', 'America/Mexico_City', '+52', '800 911 2000'),
+  pais('PE', 'Perú', 'PEN', 'S/', 'America/Lima', '+51', '113, opción 5'),
+  pais('BR', 'Brasil', 'BRL', 'R$', 'America/Sao_Paulo', '+55', '188'),
+  pais('EC', 'Ecuador', 'USD', 'US$', 'America/Guayaquil', '+593', '171, opción 6'),
 ];
 
 export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): MetodosCuentaComunidad & {
