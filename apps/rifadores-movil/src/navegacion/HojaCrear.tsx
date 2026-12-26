@@ -1,21 +1,33 @@
 /**
  * Hoja «¿Qué quieres crear?» de la pestaña Crear.
  * Una rifa → R7 (o «Tienes una rifa a medias» si hay borrador; aviso de cupo si no queda). Un video → R20.
+ * Un regalo → la rifa en venta de la que sale (tablero RegaloRifa).
  */
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { BorradorRifa, ResumenInicio } from "@clover/datos-rifadores";
-import { formatearFecha } from "@clover/datos-rifadores";
+import { formatearCantidad, formatearFecha, type BorradorRifa, type RegalosDeRifa, type ResumenInicio, type Rifa } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { avanceDeBorrador } from "@/flujos/f5/pasos";
-import { Boton, CajaIcono, Dialogo, FotoPremio, Hoja, Icono, Texto, type NombreIcono } from "@/locales";
+import { Traducida, useTraducirEtiqueta } from "@/idiomas";
+import { Boton, CajaIcono, Dialogo, Esqueleto, Fila, FotoPremio, Hoja, Icono, Lista, MiniaturaPremio, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio, esquina } from "@/tema";
 
-type Vista = "elegir" | "borrador" | "sinCupo";
+type Vista = "elegir" | "borrador" | "sinCupo" | "regalo";
+
+/** Las rifas en venta que ya tienen compradores: solo ahí se puede regalar. */
+type RifaConRegalos = { rifa: Rifa; de: RegalosDeRifa };
 
 export function HojaCrear() {
+  return (
+    <Traducida>
+      <Contenido />
+    </Traducida>
+  );
+}
+
+function Contenido() {
   const { hojaCrearAbierta, cerrarHojaCrear } = useApp();
   const repo = useRepositorio();
   const [borrador, setBorrador] = useState<BorradorRifa | null>(null);
@@ -23,6 +35,7 @@ export function HojaCrear() {
   const [error, setError] = useState(false);
   const [vista, setVista] = useState<Vista>("elegir");
   const [borrar, setBorrar] = useState(false);
+  const [paraRegalo, setParaRegalo] = useState<RifaConRegalos[] | "cargando" | "error">("cargando");
 
   const cargar = useCallback(() => {
     let vivo = true;
@@ -60,6 +73,19 @@ export function HojaCrear() {
     ir("/crear-rifa/premio");
   };
 
+  const elegirRegalo = async () => {
+    setParaRegalo("cargando");
+    setVista("regalo");
+    try {
+      const enVenta = (await repo.listarRifas()).filter((r) => r.estado === "En venta");
+      const con = await Promise.all(enVenta.map(async (rifa) => ({ rifa, de: await repo.obtenerRegalos(rifa.id) })));
+      setParaRegalo(con.filter((x) => x.de.participan > 0));
+    } catch {
+      setParaRegalo("error");
+    }
+  };
+
+  const regalo = <Opcion icono="regalo" titulo="Un regalo" detalle="Para quienes ya compraron en una de tus rifas." onPress={() => void elegirRegalo()} />;
   const video = <Opcion icono="video" titulo="Un video" detalle="Muestra tu premio en Descubrir." onPress={() => ir("/videos/subir")} />;
 
   return (
@@ -67,7 +93,7 @@ export function HojaCrear() {
       <Hoja
         visible={hojaCrearAbierta && !borrar}
         onCerrar={cerrar}
-        titulo={vista === "borrador" ? "Tienes una rifa a medias" : vista === "sinCupo" && cupo ? `Ya creaste ${cupo.maximo} rifas en ${cupo.mes}` : "¿Qué quieres crear?"}
+        titulo={vista === "borrador" ? "Tienes una rifa a medias" : vista === "regalo" ? "¿En cuál rifa?" : vista === "sinCupo" && cupo ? `Ya creaste ${cupo.maximo} rifas en ${cupo.mes}` : "¿Qué quieres crear?"}
       >
         {vista === "elegir" ? (
           <View style={{ gap: 10 }}>
@@ -85,8 +111,11 @@ export function HojaCrear() {
             ) : (
               <Opcion icono="premio" titulo="Una rifa" detalle="Clover revisa el premio y la aprueba antes de publicarla." onPress={elegirRifa} />
             )}
+            {regalo}
             {video}
           </View>
+        ) : vista === "regalo" ? (
+          <ElegirRifa de={paraRegalo} onReintentar={() => void elegirRegalo()} onElegir={(id) => ir(`/rifa/${id}/regalos`)} />
         ) : vista === "borrador" && borrador ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], paddingBottom: espacio[2] }}>
@@ -128,12 +157,50 @@ export function HojaCrear() {
   );
 }
 
+/** RegaloRifa: de cuál rifa sale el regalo. */
+function ElegirRifa({ de, onReintentar, onElegir }: { de: RifaConRegalos[] | "cargando" | "error"; onReintentar: () => void; onElegir: (id: string) => void }) {
+  if (de === "cargando")
+    return (
+      <View accessibilityLabel="Buscando tus rifas" accessibilityRole="progressbar" style={{ gap: espacio[3] }}>
+        <Esqueleto alto={52} />
+        <Esqueleto alto={52} />
+      </View>
+    );
+  if (de === "error")
+    return (
+      <View style={{ gap: espacio[4] }}>
+        <Texto tono="secundario">No pudimos cargar tus rifas. Revisa tu conexión.</Texto>
+        <Boton bloque texto="Reintentar" onPress={onReintentar} />
+      </View>
+    );
+  if (!de.length) return <Texto tono="secundario">Primero necesitas una rifa en venta con compradores. Cuando alguien compre, podrás hacerle un regalo.</Texto>;
+  return (
+    <View style={{ gap: espacio[2] }}>
+      <Texto nivel="pie" tono="secundario">
+        Solo salen las que están en venta y ya tienen compradores.
+      </Texto>
+      <Lista suelta>
+        {de.map(({ rifa, de: d }) => (
+          <Fila
+            key={rifa.id}
+            izquierda={<MiniaturaPremio categoria={rifa.premio.categoria} lado={52} />}
+            titulo={rifa.titulo}
+            detalle={`${formatearCantidad(d.participan)} ${d.participan === 1 ? "comprador" : "compradores"} · ${d.usadas} de ${d.maximo} rondas`}
+            onPress={() => onElegir(rifa.id)}
+          />
+        ))}
+      </Lista>
+    </View>
+  );
+}
+
 function Opcion({ icono, titulo, detalle, onPress }: { icono: NombreIcono; titulo: string; detalle: string; onPress: () => void }) {
+  const t = useTraducirEtiqueta();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${titulo}, ${detalle}`}
+      accessibilityLabel={`${t(titulo)}, ${t(detalle)}`}
       style={({ pressed }) => [
         { flexDirection: "row", alignItems: "center", gap: espacio[4], padding: espacio[4], backgroundColor: pressed ? claro.superficieHundida : claro.pagina },
         esquina.tarjeta,

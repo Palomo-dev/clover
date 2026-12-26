@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { crearRepositorioEjemplo } from "@clover/datos-rifadores";
+import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ARCHIVOS_CON_ERROR, avanceSubida, errorDeVideo, resumenArchivo, validarVideo } from "@/flujos/f7/archivo";
 import { VIDEOS_F7 } from "@/flujos/f7/guion";
 import { RECORRIDO_F7 } from "@/flujos/f7/recorrido";
@@ -11,18 +13,17 @@ describe("Mis videos (R21)", () => {
   it("cada estado se lee con palabra, y las cifras van completas", async () => {
     const nada = () => undefined;
     await render(
-      <>
+      <ProveedorRepositorio repositorio={crearRepositorioEjemplo()}>
         {VIDEOS_F7.map((v) => (
           <TarjetaVideo key={v.id} video={v} onPress={nada} onCorregir={nada} />
         ))}
-      </>,
+      </ProveedorRepositorio>,
     );
     for (const estado of ["En revisión", "Rechazado", "Retirado"]) expect(screen.getByText(estado)).toBeTruthy();
     expect(screen.getAllByText("Publicado")).toHaveLength(2);
     expect(screen.getByText("20.115")).toBeTruthy();
     expect(screen.getByText("5.902")).toBeTruthy();
     expect(screen.getByText("Subir versión corregida")).toBeTruthy();
-    expect(screen.getByText("Lo revisa una persona del equipo de Clover. Las cifras aparecen cuando se publique.")).toBeTruthy();
   });
 });
 

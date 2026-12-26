@@ -5,12 +5,10 @@
 import { InsigniaVerificado, LineaResponsable, SelloGarantias } from "@clover/ui-movil";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada } from "@clover/datos-rifadores";
+import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada, type Video } from "@clover/datos-rifadores";
 import { Avatar, Boton, Grupo, Icono, MiniaturaPremio, Progreso, Seccion, Texto, useTema } from "@/locales";
 import { espacio, margen } from "@/tema";
-import { useRepositorio } from "@/datos/repositorio";
-import { VIDEOS_F7 } from "@/flujos/f7/guion";
-import { FilaMetricas, Miniatura } from "@/flujos/f7/video";
+import { FilaMetricas, MiniaturaVideo } from "@/flujos/f7/video";
 
 /** Nombre para el Avatar sin artículos: «Motos del Valle S.A.S.» → «MV». */
 export const paraAvatar = (nombre: string) => nombre.replace(/\s(del|de|la|las|los|el|y)\s/gi, " ");
@@ -60,6 +58,7 @@ export function VistaPreviaPerfil({
   foto,
   rifas = [],
   pasadas = [],
+  videos: propios = [],
 }: {
   rifador: Rifador;
   nombre: string;
@@ -68,6 +67,7 @@ export function VistaPreviaPerfil({
   foto?: string;
   rifas?: readonly Rifa[];
   pasadas?: readonly RifaPasada[];
+  videos?: readonly Video[];
 }) {
   // Las cifras que la API aún no trae (null) no se muestran.
   const cifras = [
@@ -76,8 +76,7 @@ export function VistaPreviaPerfil({
     { etiqueta: "Entregados", valor: rifador.premiosEntregados },
   ].filter((c): c is { etiqueta: string; valor: number } => c.valor !== null);
   const activas = rifas.filter((r) => r.estado === "En venta");
-  // El servidor no trae todavía los videos del perfil público con su portada: con la API no se muestran los del ejemplo.
-  const videos = useRepositorio().origen === "api" ? [] : VIDEOS_F7.filter((v) => v.estado === "Publicado");
+  const videos = propios.filter((v) => v.estado === "Publicado");
   const visible = nombre.trim() || rifador.nombre;
 
   return (
@@ -111,7 +110,7 @@ export function VistaPreviaPerfil({
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -margen }} contentContainerStyle={{ paddingHorizontal: margen, gap: 10 }}>
             {videos.map((v) => (
               <View key={v.id} accessible accessibilityLabel={`Video: ${v.titulo}, dura ${v.duracion}`}>
-                <Miniatura ancho={132} alto={212} duracion={v.duracion} categoria={rifas.find((r) => r.titulo === v.rifa)?.premio.categoria ?? v.rifa} />
+                <MiniaturaVideo video={v} ancho={132} alto={212} duracion={v.duracion} categoria={rifas.find((r) => r.id === v.rifaId)?.premio.categoria ?? v.titulo} />
               </View>
             ))}
           </ScrollView>

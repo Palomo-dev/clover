@@ -42,6 +42,8 @@ jest.mock("expo-router", () => ({
   },
   useLocalSearchParams: () => mockParams.current,
   useSegments: () => ["alta"],
+  usePathname: () => "/inicio",
+  useFocusEffect: () => undefined,
   useNavigation: () => ({ addListener: () => () => undefined, dispatch: jest.fn(), isFocused: () => true }),
 }));
 

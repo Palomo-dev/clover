@@ -92,7 +92,6 @@ export const RECORRIDO_F6: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R18b", nombre: "Historial y cuenta · Rifas anteriores", ruta: "/cuenta/historial?segmento=rifas" },
   { codigo: "R18c", nombre: "Historial y cuenta · Documentos", ruta: "/cuenta/historial?segmento=documentos" },
   { codigo: "R18d", nombre: "Historial y cuenta · Soporte", ruta: "/cuenta/historial?segmento=soporte" },
-  { codigo: "R18+", nombre: "Historial y cuenta · Después de liquidar la moto", ruta: "/cuenta/historial?variante=despues" },
   { codigo: "R18+", nombre: "Historial y cuenta · Sin rifas anteriores", ruta: "/cuenta/historial?variante=nuevo" },
   { codigo: "R18+", nombre: "Historial y cuenta · Sin casos de soporte", ruta: "/cuenta/historial?segmento=soporte&variante=sin-casos" },
   { codigo: "R18+", nombre: "Historial y cuenta · Cargando", ruta: "/cuenta/historial?variante=cargando" },

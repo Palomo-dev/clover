@@ -5,14 +5,21 @@
 import { BarraPestanas as Barra, type ClavePestana } from "@clover/ui-movil";
 import { Tabs, type BottomTabBarProps } from "expo-router/tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCarga } from "@/datos/repositorio";
+import { useMensajesNuevos } from "@/datos/enVivo";
+import { useCarga, useUltimos } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { conCambios, useBandeja } from "@/flujos/f7/estado-bandeja";
+import { Traducida } from "@/idiomas";
 
 function BarraPestanas({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { bottom } = useSafeAreaInsets();
   const { abrirHojaCrear } = useApp();
-  const inicio = useCarga((r) => r.obtenerInicio());
-  const sinLeer = inicio.estado === "listo" ? inicio.datos.mensajesSinLeer : 0;
+  const cambios = useBandeja();
+  const conversaciones = useCarga((r) => r.listarConversaciones());
+  useMensajesNuevos(conversaciones.recargar);
+  const vistas = useUltimos(conversaciones.datos) ?? [];
+  // Lo silenciado no suma; lo que se acaba de leer se descuenta al momento.
+  const sinLeer = vistas.map((c) => conCambios(c, cambios)).reduce((n, c) => n + (c.silenciada || c.archivada ? 0 : c.sinLeer), 0);
   return (
     <Barra
       conjunto="rifadores"
@@ -32,7 +39,13 @@ function BarraPestanas({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
 export default function LayoutPestanas() {
   return (
-    <Tabs tabBar={(props) => <BarraPestanas {...props} />} screenOptions={{ headerShown: false }}>
+    <Tabs
+      tabBar={(props) => (
+        <Traducida>
+          <BarraPestanas {...props} />
+        </Traducida>
+      )}
+      screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="inicio" />
       <Tabs.Screen name="mis-rifas" />
       <Tabs.Screen name="crear" />

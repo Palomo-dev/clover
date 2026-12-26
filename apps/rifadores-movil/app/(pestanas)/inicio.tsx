@@ -26,7 +26,6 @@ import {
   Boton,
   BotonIcono,
   CajaIcono,
-  CifraMonumental,
   dibujoCategoria,
   Enlace,
   ErrorCarga,
@@ -45,6 +44,9 @@ import {
   Texto,
   type NombreIcono,
 } from "@/locales";
+import { Traducida } from "@/idiomas";
+import { CifraPlata } from "@/idiomas/CifraPlata";
+import { Campana } from "@/pantallas/avisos/Campana";
 import { usePermiso } from "@/permisos";
 import { claro, color, espacio, esquina, radio } from "@/tema";
 import { cambiarAlta, useAlta } from "@/flujos/f4/estado";
@@ -96,7 +98,15 @@ function fechaCelular(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export default function Inicio() {
+export default function InicioPantalla() {
+  return (
+    <Traducida>
+      <Inicio />
+    </Traducida>
+  );
+}
+
+function Inicio() {
   const p = useLocalSearchParams<{ variante?: string }>();
   const variante: Variante | undefined = VARIANTES.includes(p.variante as Variante) ? (p.variante as Variante) : undefined;
   const carga = useCarga(async (r) => {
@@ -153,7 +163,7 @@ export default function Inicio() {
   const cabecera = {
     marca: true,
     atras: false,
-    acciones: <BotonIcono icono="notificaciones" etiqueta="Notificaciones" relleno onPress={() => router.push("/cuenta/notificaciones")} />,
+    acciones: <Campana />,
   };
 
   const datos = carga.estado === "error" ? ultimo : carga.datos;
@@ -351,7 +361,7 @@ export default function Inicio() {
           </Tarjeta>
         ) : primera || ventas.boletos > 0 ? (
           <Bloque tono="pino" style={{ padding: espacio[5] }}>
-            <CifraMonumental
+            <CifraPlata
               etiqueta="Hoy vendiste"
               valor={formatearPesos(ventas.recaudo)}
               detalle={

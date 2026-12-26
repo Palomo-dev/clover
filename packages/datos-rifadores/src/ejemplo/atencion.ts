@@ -136,6 +136,12 @@ export function crearAtencionEjemplo({ esperar, intentar, nuevoId, rifador, conv
         if (!c) throw noEsta('a esta persona', 'PERFIL_NO_DISPONIBLE');
         return { conversacionId: id, alias: c.titulo, ...(FICHAS[c.titulo] ?? { enCloverDesde: 2026, teSigueDesde: null, compras: [], primeraCompra: null }) };
       }),
+    listarBloqueados: () => intentar(() => conversaciones.filter((c) => c.bloqueada).map((c) => ({ persona: c.id, alias: c.titulo, desde: c.instante }))),
+    desbloquearPersona: (persona) =>
+      intentar(() => {
+        const c = conversaciones.find((x) => x.id === persona);
+        if (c) c.bloqueada = false;
+      }),
     borrarNovedad: (_rifaId, novedadId) => {
       const i = mensajes.findIndex((m) => m.id === novedadId);
       if (i >= 0) mensajes.splice(i, 1);

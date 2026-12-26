@@ -4,7 +4,7 @@
  * El asistente siempre se ve con su símbolo y las palabras «Inteligencia artificial».
  */
 import { Avatar, Burbuja as BurbujaBase, DiaChat, InsigniaVerificado, Notificacion, Redactar, Vidrio } from "@clover/ui-movil";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AvisoOcultado, Rifa } from "@clover/datos-rifadores";
@@ -23,7 +23,7 @@ export const iniciales = (alias: string): string => {
   const partes = alias
     .replace(/[^a-záéíóúñü.\s_]/gi, "")
     .split(/[.\s_]+/)
-    .filter(Boolean);
+    .filter((p) => p && !/^(de|del|la|las|los|y)$/i.test(p));
   const letras = partes.length > 1 ? partes.slice(0, 2).map((p) => p[0]).join("") : (partes[0] ?? alias).slice(0, 2);
   return letras.toUpperCase();
 };
@@ -73,12 +73,12 @@ export function TarjetaAsistente({ titulo, children }: { titulo?: string; childr
 // ---------------------------------------------------------------- Datos ocultos y avisos
 
 /** Píldora en lugar de un teléfono o un enlace de pago. */
-export function FragmentoOculto({ aviso }: { aviso: AvisoOcultado }) {
+export function FragmentoOculto({ aviso, texto = TEXTO_OCULTO[aviso] }: { aviso: AvisoOcultado; texto?: string }) {
   return (
-    <View style={estilos.oculto} accessibilityLabel={`${TEXTO_OCULTO[aviso]}, bloqueado por seguridad`}>
+    <View style={estilos.oculto} accessibilityLabel={`${texto}, bloqueado por seguridad`}>
       <Icono nombre="ojo-tachado" tamano={16} color={claro.textoSecundario} />
       <Texto tono="verde" style={firma}>
-        {TEXTO_OCULTO[aviso]}
+        {texto}
       </Texto>
     </View>
   );
@@ -138,7 +138,7 @@ function Contenido({ partes, tinta }: { partes: readonly Parte[]; tinta?: string
             </Texto>
           ) : null
         ) : (
-          <FragmentoOculto key={i} aviso={p.aviso} />
+          <FragmentoOculto key={i} aviso={p.aviso} texto={p.texto} />
         ),
       )}
     </View>
@@ -247,7 +247,7 @@ export function TarjetaRifaChat({ rifa, onPress }: { rifa: Rifa; onPress: () => 
     <Tarjeta onPress={onPress} etiqueta={`${rifa.titulo}. Abrir el panel de la rifa`} style={estilos.tarjetaRifa}>
       <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Texto nivel="h3" accessibilityRole="text" numberOfLines={1} style={{ fontSize: 15, lineHeight: 20 }}>
+        <Texto nivel="h3" accessibilityRole="text" numberOfLines={2} style={{ fontSize: 15, lineHeight: 20 }}>
           {rifa.titulo}
         </Texto>
         <SelloGarantias nivel={rifa.autorizacion ? "cinco" : "verificada"} resolucion={rifa.autorizacion} transparente />
@@ -442,7 +442,9 @@ export function useAviso() {
     const t = setTimeout(() => setAviso(null), 5000);
     return () => clearTimeout(t);
   }, [aviso]);
-  return { aviso, mostrar: (texto: string, extra: Omit<AvisoNegro, "texto"> = {}) => setAviso({ texto, ...extra }), cerrar: () => setAviso(null) };
+  const mostrar = useCallback((texto: string, extra: Omit<AvisoNegro, "texto"> = {}) => setAviso({ texto, ...extra }), []);
+  const cerrar = useCallback(() => setAviso(null), []);
+  return { aviso, mostrar, cerrar };
 }
 
 /** Va en `encima` de `Pantalla`, o en `aviso` del hilo con su altura. */

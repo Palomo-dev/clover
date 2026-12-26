@@ -23,6 +23,7 @@ export interface PersonaApi {
 }
 
 export interface ConversacionApi {
+  id?: string;
   codigo: string;
   tipo: 'canal' | 'rifador' | 'grupo' | 'directa';
   nombre: string;
@@ -42,6 +43,7 @@ export interface ConversacionApi {
 export function conversacionDesdeApi(c: ConversacionApi): Conversacion {
   return {
     id: c.codigo,
+    ...(c.id && c.id !== c.codigo ? { idAviso: c.id } : {}),
     tipo: c.tipo === 'canal' ? 'canal' : c.tipo === 'grupo' ? 'grupo' : 'comprador',
     titulo: c.nombre,
     ...(c.rifa ? { rifaId: c.rifa.codigo } : {}),
@@ -68,6 +70,8 @@ export interface MensajeChatApi {
   adjuntos?: { referencia: string; estado: string; estado_texto: string | null }[];
   rifa?: { codigo: string } | null;
   lo_vieron?: number;
+  /** Solo en lo tuyo: la otra persona ya llegó hasta aquí. */
+  visto?: boolean;
 }
 
 /** La app distingue dos avisos: datos de contacto y enlaces o datos de pago. */
@@ -94,6 +98,8 @@ export function mensajeDesdeApi(m: MensajeChatApi, conversacionId: string): Mens
       : {}),
     ...(m.rifa ? { rifaId: m.rifa.codigo } : {}),
     ...(typeof m.lo_vieron === 'number' ? { vistas: m.lo_vieron } : {}),
+    ...(m.autor && !m.autor.es_yo ? { alias: m.autor.nombre } : {}),
+    ...(m.visto ? { leido: true } : {}),
   };
 }
 

@@ -1,4 +1,4 @@
-import { ProveedorTema, useTema } from "@clover/ui-movil";
+import { ProveedorTema, traducirHijos, useTema, useTraduccion } from "@clover/ui-movil";
 import type { ReactNode } from "react";
 import { Text, type AccessibilityRole, type TextProps } from "react-native";
 import { estilosTexto, fuerte, mono as estiloMono, negativo, type NivelTexto } from "../tema";
@@ -20,8 +20,9 @@ export interface PropsTexto extends TextProps {
 const ROLES: Partial<Record<NivelTexto, AccessibilityRole>> = { display: "header", h1: "header", h2: "header", h3: "header" };
 
 /** Texto de Clover: solo los niveles de la escala. Los títulos se anuncian como encabezado. */
-export function Texto({ nivel = "cuerpo", tono = "primario", mono, centrado, style, accessibilityRole, ...resto }: PropsTexto) {
+export function Texto({ nivel = "cuerpo", tono = "primario", mono, centrado, style, accessibilityRole, accessibilityLabel, children, ...resto }: PropsTexto) {
   const tema = useTema();
+  const traducir = useTraduccion();
   const colores: Record<Tono, string> = {
     primario: tema.texto,
     secundario: tema.textoTerciario,
@@ -35,9 +36,12 @@ export function Texto({ nivel = "cuerpo", tono = "primario", mono, centrado, sty
     <Text
       accessibilityRole={accessibilityRole ?? ROLES[nivel]}
       maxFontSizeMultiplier={1.6}
+      accessibilityLabel={accessibilityLabel && traducir ? traducir(accessibilityLabel) : accessibilityLabel}
       style={[estilosTexto[nivel], mono ? estiloMono : null, { color: colores[tono] }, centrado ? { textAlign: "center" } : null, style]}
       {...resto}
-    />
+    >
+      {traducirHijos(children, traducir)}
+    </Text>
   );
 }
 

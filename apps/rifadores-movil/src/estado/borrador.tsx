@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ErrorRepositorio, conPlan, type BorradorRifa, type PlanPremios, type ReglasRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { sembrarDesdeBorrador } from "@/flujos/f5/almacen";
+import { alCambiarBorrador } from "./cambioDeBorrador";
 
 interface EstadoBorrador {
   borrador: BorradorRifa | null;
@@ -88,6 +89,9 @@ export function ProveedorBorrador({ children, hoy: hoyInicial }: { children: Rea
     setErrorCarga(false);
     setVuelta((n) => n + 1);
   }, []);
+
+  // El asistente de Clover cambió algo de esta rifa: se vuelve a leer.
+  useEffect(() => alCambiarBorrador(recargar), [recargar]);
 
   /** Los guardados van en fila: así el primero crea la rifa en la API y los siguientes usan su código. */
   const cola = useRef<Promise<void>>(Promise.resolve());

@@ -206,7 +206,7 @@ function Contenido({ variante, seccion, datos }: { variante: Variante; seccion?:
           </View>
           {limite && plazoEntrega && !errores.fecha ? (
             <Texto nivel="rotulo" tono="secundario">
-              {`Debe ser antes del ${formatearFecha(limite)}, ${plazoEntrega} días después del sorteo.`}
+              {`Debe ser antes del ${formatearFecha(limite)}, ${plazoEntrega} días desde que Clover verificó a quien ganó.`}
             </Texto>
           ) : null}
         </View>

@@ -1,6 +1,7 @@
 /** Hojas que comparten la conversación, el canal y las preguntas. */
 import { Dialogo as DialogoBase, ProveedorTema } from "@clover/ui-movil";
 import * as ImagePicker from "expo-image-picker";
+import type { Adjunto, Adjuntos } from "@/datos/adjuntos";
 import { Boton, Fila, Hoja, Lista, Texto } from "@/locales";
 
 /** Una foto de la cámara o de la galería. Devuelve su dirección, o `null` si no se eligió. */
@@ -17,33 +18,43 @@ export async function tomarFoto(de: "camara" | "galeria"): Promise<string | null
   }
 }
 
-/** Qué adjuntar: una foto o, en el chat, una rifa. */
-export function HojaAdjuntar({ visible, onCerrar, onFoto, onRifa }: { visible: boolean; onCerrar: () => void; onFoto: (uri: string) => void; onRifa?: () => void }) {
-  const foto = (de: "camara" | "galeria") => async () => {
-    const uri = await tomarFoto(de);
+/** Qué adjuntar: una foto o, en el chat, una rifa. La foto se revisa antes de mandarla. */
+export function HojaAdjuntar({ visible, onCerrar, fotos, onFoto, onRifa }: { visible: boolean; onCerrar: () => void; fotos: Adjuntos; onFoto: (foto: Adjunto) => void; onRifa?: () => void }) {
+  const foto = async (pedir: () => Promise<Adjunto[]>) => {
+    const [una] = await pedir();
+    if (!una) return;
     onCerrar();
-    if (uri) onFoto(uri);
+    fotos.vaciar();
+    onFoto(una);
   };
   return (
-    <Hoja visible={visible} onCerrar={onCerrar} titulo="Agregar">
-      <Lista suelta>
-        <Fila icono="camara" titulo="Tomar una foto" onPress={() => void foto("camara")()} />
-        <Fila icono="imagen" titulo="Elegir de la galería" onPress={() => void foto("galeria")()} />
-        {onRifa ? (
-          <Fila
-            icono="rifas"
-            titulo="Enviar una rifa"
-            onPress={() => {
-              onCerrar();
-              onRifa();
-            }}
-          />
+    <>
+      <Hoja visible={visible} onCerrar={onCerrar} titulo="Adjuntar">
+        <Lista suelta>
+          <Fila icono="camara" titulo="Tomar una foto" onPress={() => void foto(fotos.tomar)} />
+          <Fila icono="imagen" titulo="Elegir de la galería" onPress={() => void foto(fotos.elegir)} />
+          {onRifa ? (
+            <Fila
+              icono="rifas"
+              titulo="Enviar una rifa"
+              onPress={() => {
+                onCerrar();
+                onRifa();
+              }}
+            />
+          ) : null}
+        </Lista>
+        {fotos.error ? (
+          <Texto nivel="pie" tono="error" accessibilityLiveRegion="polite">
+            {fotos.error}
+          </Texto>
         ) : null}
-      </Lista>
-      <Texto nivel="pie" tono="secundario">
-        Sin dinero en efectivo, sin menores y sin datos de contacto.
-      </Texto>
-    </Hoja>
+        <Texto nivel="pie" tono="secundario">
+          Sin dinero en efectivo, sin menores y sin datos de contacto.
+        </Texto>
+      </Hoja>
+      {fotos.dialogo}
+    </>
   );
 }
 

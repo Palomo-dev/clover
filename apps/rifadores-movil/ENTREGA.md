@@ -1,5 +1,23 @@
 # Clover · Rifadores · App móvil (código) — entrega
 
+## Segunda tanda · persona B · 26/12/2026
+
+Quien rifa maneja su cuenta y su comunidad desde el teléfono, contra el servidor real: regalos, avisos, idioma, textos legales, perfil, historial, soporte, videos, mensajes, canal, grupos, preguntas, asistente y respuestas automáticas. El inventario está en `PLAN.md`; lo que falta en el servidor, en `BRECHAS-api.md`.
+
+- **Mensajes nuevos:** una sola conexión para toda la app (`src/datos/enVivo.ts`), que se corta en segundo plano. El `fetch` de React Native no entrega el flujo por partes, así que en el celular pregunta cada 10 s.
+- **Datos ocultos:** las marcas del servidor (`[teléfono oculto]`) salen como píldora, también en las vistas previas (`src/flujos/f7/ocultos.ts`).
+- **Asistente:** nada cambia hasta confirmar viendo el antes y el después. Al aplicar o deshacer, el borrador se vuelve a leer (`src/estado/cambioDeBorrador.ts`).
+- **Idiomas:** el español es la clave (`src/idiomas/`); se traduce lo que va dentro de `<Traducida>`. Lo que escribió una persona no se traduce.
+- **Portada de video:** en web se saca un cuadro; en el celular se elige una imagen. Sacar el cuadro pide `expo-video-thumbnails`, que no se instaló.
+- **Paquete `datos-rifadores`, solo agregado:** `leerFotoPerfil`, `listarBloqueados`, `desbloquearPersona`, `Mensaje.alias` y `leido`, `Conversacion.idAviso` y `proposito` en `enviarAlAsistente`.
+- **Librerías nuevas:** ninguna.
+
+**Comprobado.** Recorrido en Expo para web a 390 de ancho contra una API y una base propias, con el equipo del panel y los compradores actuando por la API. `tsc`, eslint y pruebas en verde en la app, en `datos-rifadores` y en la web de rifadores.
+
+**Solo se comprueba en un celular:** permisos y notificaciones reales, tomar foto y grabar video, la llegada de mensajes cada 10 s y al volver a la app, reproducir y guardar un video, compartir, deslizar las filas, el teclado sobre el chat, el lector de pantalla, la letra grande y el movimiento reducido.
+
+---
+
 ## Segunda tanda · persona A · 26/12/2026
 
 Quien rifa puede hacer todo el camino desde esta app contra el servidor: registro con código, verificación, cuenta con código, rifa sencilla o combo, firma del respaldo, publicación, ventas, sorteo, entrega con acta firmada y liquidación. El inventario por tablero está en `PLAN.md` y lo que falta en el servidor, en `BRECHAS-api.md`. Donde esta sección y lo que sigue no coincidan, manda esta.
@@ -135,7 +153,6 @@ Aprobado por el usuario el 01/12/2026. El escudo de mis mesas ya no marca al rif
 - Las rutas R13 a R17 están fuera de las pestañas, así que no muestran la barra inferior (en el diseño, R14 la muestra).
 - Compartir (R14) manda solo el texto de la pieza, no la imagen.
 - R3.4 no sube el brillo de la pantalla (no hay módulo de brillo instalado).
-- Los documentos legales (Términos, Política, Cómo cuidamos tus datos) abren una hoja que dice que aún no están publicados.
 - El diálogo del sistema simulado en web tiene dos botones; el de fotos de iOS tiene tres.
 - No hay aviso breve global («Guardamos tu borrador…» al salir del asistente).
 - El reordenar fotos de R7 es «mantener y tocar el destino» (con acciones accesibles «Mover antes/después»), no arrastrar.

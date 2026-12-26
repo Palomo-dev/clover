@@ -19,16 +19,6 @@ export const LINEA_VERIFICACION = {
 /** Fechas leídas (simuladas) de los archivos que sube el rifador. */
 export const EXPEDICION = { certificado: "27/02/2025", certificacionBancaria: "25/02/2025", vencida: "10/12/2024" } as const;
 
-/** Bancos de ejemplo: la lista real la entrega Clover. Nunca nombres de entidades reales. */
-export const BANCOS = [
-  "Banco Ejemplo",
-  "Banco Ejemplo Cooperativo",
-  "Banco Ejemplo Digital",
-  "Banco Ejemplo Rural",
-  "Caja de Ahorros Ejemplo",
-  "Cooperativa Financiera Ejemplo",
-] as const;
-
 export type IdMotivo = "reverso" | "frente" | "selfie" | "camara" | "vencida";
 
 /** Catálogo de motivos de rechazo (R4, los mismos del panel A3). `corto`: la frase de Inicio. */

@@ -11,6 +11,7 @@ import {
   Icono,
   SelloGarantias,
   useReducirMovimiento,
+  useTraduccion,
   type EstadoPaso,
   type TamanoAvatar,
   type TonoEtiqueta,
@@ -39,6 +40,7 @@ export interface PropsTarjeta {
 export function Tarjeta({ children, variante = "borde", onPress, etiqueta, style, testID }: PropsTarjeta) {
   const tema = useTema();
   const reducir = useReducirMovimiento();
+  const traducir = useTraduccion();
   const fondo = { borde: tema.superficieElevada, gris: tema.superficieHundida, tinta: color.estructura, menta: color.energia }[variante];
   const estilo: StyleProp<ViewStyle> = [
     { padding: espacio[4], gap: espacio[3], backgroundColor: fondo },
@@ -51,7 +53,7 @@ export function Tarjeta({ children, variante = "borde", onPress, etiqueta, style
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={etiqueta && traducir ? traducir(etiqueta) : etiqueta}
       style={({ pressed }) => [estilo, pressed && !reducir ? { transform: [{ scale: 0.985 }] } : null]}
     >
       {children}
@@ -119,12 +121,13 @@ export function Separador({ sobreTinta }: { sobreTinta?: boolean }) {
 /** Enlace subrayado en Pino de 14, con 48 de área táctil. `enFila`: a la derecha de una fila, centrado con ella. */
 export function Enlace({ children, onPress, etiqueta, centrado, enFila, testID }: { children: string; onPress: () => void; etiqueta?: string; centrado?: boolean; enFila?: boolean; testID?: string }) {
   const tema = useTema();
+  const traducir = useTraduccion();
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={etiqueta ?? children}
+      accessibilityLabel={traducir ? traducir(etiqueta ?? children) : (etiqueta ?? children)}
       hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
       style={({ pressed }) => [
         { alignSelf: centrado || enFila ? "center" : "flex-start", borderBottomWidth: 1.5, borderBottomColor: tema.textoSecundario, opacity: pressed ? 0.6 : 1 },
@@ -164,6 +167,7 @@ export interface PropsFila {
 export function Fila({ titulo, detalle, icono, izquierda, derecha, onPress, chevron = Boolean(onPress), linea, marca, etiqueta, insignia, testID }: PropsFila) {
   const tema = useTema();
   const enGrupo = useContext(EnGrupo);
+  const t = useTraduccion() ?? ((x: string) => x);
   const conLinea = linea ?? enGrupo;
   const contenido = (
     <>
@@ -197,7 +201,7 @@ export function Fila({ titulo, detalle, icono, izquierda, derecha, onPress, chev
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={etiqueta ?? [titulo, typeof detalle === "string" ? detalle : undefined, insignia ? `${insignia} sin leer` : undefined].filter(Boolean).join(", ")}
+      accessibilityLabel={etiqueta ? t(etiqueta) : [titulo, typeof detalle === "string" ? detalle : undefined, insignia ? `${insignia} sin leer` : undefined].filter((x) => x !== undefined && x !== "").map((x) => t(x as string)).join(", ")}
       style={({ pressed }) => [
         estilo,
         pressed ? { backgroundColor: tema.superficieHundida } : null,

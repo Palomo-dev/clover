@@ -50,7 +50,7 @@ export function PestanasRifa<T extends string>({ opciones, valor, onCambiar, eti
             onPress={() => onCambiar(o.valor)}
             style={({ pressed }) => [estilos.pestana, activa ? { backgroundColor: color.estructura } : pressed ? { opacity: 0.6 } : null]}
           >
-            <Texto nivel="pieFuerte" numberOfLines={1} maxFontSizeMultiplier={1.2} tono={activa ? "sobreTinta" : "primario"} style={estilos.pestanaTexto}>
+            <Texto nivel="pieFuerte" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} tono={activa ? "sobreTinta" : "primario"} style={estilos.pestanaTexto}>
               {o.texto}
             </Texto>
           </Pressable>
@@ -215,7 +215,7 @@ export function FilasDato({ filas, style }: { filas: { concepto: string; valor: 
 }
 
 /** Que «$» no quede al final de un renglón y la cifra en el siguiente, ni se parta «RF-00142». Los enlaces no se tocan. */
-export const sinCorte = (texto: string) => texto.replace(/([$+−-]) (?=[$\d])/g, "$1\u00a0").replace(/(^|\s)(R[FC])-(?=\d)/g, "$1$2\u2011");
+export const sinCorte = (texto: string) => texto.replace(/([$+−-]) (?=[$\d])/g, "$1\u00a0").replace(/(^|\s)(R[FC]|SP)-(?=\d)/g, "$1$2\u2011");
 
 /** Nota con ícono a la izquierda, sin caja. */
 export function Nota({ icono = "info", children }: { icono?: NombreIcono; children: string }) {
@@ -231,7 +231,7 @@ export function Nota({ icono = "info", children }: { icono?: NombreIcono; childr
 
 const estilos = StyleSheet.create({
   riel: { flexDirection: "row", padding: espacio[1], borderRadius: radio.pildora, backgroundColor: claro.borde },
-  pestana: { flexGrow: 1, flexShrink: 1, height: 44, paddingHorizontal: 9, alignItems: "center", justifyContent: "center", borderRadius: radio.pildora },
+  pestana: { flexGrow: 1, flexShrink: 1, height: 44, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderRadius: radio.pildora },
   pestanaTexto: { fontSize: 13, letterSpacing: -0.13 },
   pastilla: { ...sombra.tarjeta, flexDirection: "row", alignItems: "center", gap: espacio[2], paddingVertical: 6, paddingRight: 6, paddingLeft: espacio[4], borderRadius: radio.pildora, backgroundColor: claro.superficieElevada },
   dato: { paddingVertical: 14, gap: 2 },

@@ -6,7 +6,7 @@ import { VeloVideo, Vidrio } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Boton, BotonIcono, Icono, ProveedorTema, Texto } from "@/locales";
 import { color, esquina, espacio, margen, radio } from "@/tema";
@@ -213,6 +213,8 @@ export function VistaVideo({
   apagado,
   silencio,
   aSangre,
+  arrancar,
+  cargando,
   onSinArchivo,
   children,
 }: {
@@ -228,6 +230,10 @@ export function VistaVideo({
   silencio?: boolean;
   /** Sin esquinas: ocupa todo el ancho de la pantalla. */
   aSangre?: boolean;
+  /** Con archivo, empieza solo: se pidió al tocar «Reproducir». */
+  arrancar?: boolean;
+  /** Se está trayendo el video. */
+  cargando?: boolean;
   /** Al tocar reproducir cuando no hay un archivo (datos de ejemplo). */
   onSinArchivo?: () => void;
   children?: ReactNode;
@@ -241,6 +247,10 @@ export function VistaVideo({
     jugador.seekBy(saltarA - jugador.currentTime);
     jugador.play();
   }, [saltarA, uri, jugador]);
+  // Cuando ya está puesto en la pantalla: en el navegador, antes no hay qué reproducir.
+  useEffect(() => {
+    if (arrancar && uri) jugador.play();
+  }, [arrancar, uri, jugador]);
   useEffect(() => {
     // expo-video cambia el sonido por propiedad: así es su API.
     // eslint-disable-next-line react-hooks/immutability
@@ -272,7 +282,7 @@ export function VistaVideo({
       {duracion && !aSangre ? <Duracion valor={duracion} grande /> : null}
       {apagado ? null : (
         <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="box-none">
-          <BotonReproducir onPress={tocar} icono={andando ? "pausa" : "reproducir"} etiqueta={andando ? "Pausar el video" : "Reproducir el video"} />
+          {cargando ? <ActivityIndicator size="large" color={color.sobreEstructura} accessibilityLabel="Trayendo el video" /> : <BotonReproducir onPress={tocar} icono={andando ? "pausa" : "reproducir"} etiqueta={andando ? "Pausar el video" : "Reproducir el video"} />}
         </View>
       )}
       {children}

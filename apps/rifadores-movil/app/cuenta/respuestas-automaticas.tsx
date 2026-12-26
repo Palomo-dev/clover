@@ -1,6 +1,6 @@
 /**
  * R28 · Respuestas automáticas. Ajustes: en qué rifas, cuándo, qué puede contestar y qué nunca contesta. Registro:
- * cada pregunta con lo que respondió el asistente. `obtenerAutomaticas` / `guardarAutomaticas`.
+ * cada pregunta con lo que respondió el asistente. Con la API, los ejemplos de cada tema y el registro son los del servidor.
  * `?segmento=registro`. `?variante=` cambios · primera-vez · desactivado · sin-temas · sin-rifas · registro-vacio ·
  * guardado · salir · opciones · reportar · reportada · cargando · error.
  */
@@ -14,16 +14,22 @@ import {
   formatearHora,
   formatearPesos,
   loteria,
+  MOTIVOS_REPORTE_AUTOMATICA,
+  sumarDias,
   type ConfiguracionAutomatica,
+  type MotivoReporteAutomatica,
   type RegistroAutomatico,
   type Rifa,
   type TemaAutomatico,
 } from "@clover/datos-rifadores";
+import { mensajeServidor } from "@/datos/errores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { sinCorte, useAtras } from "@/flujos/f6/partes";
 import { Boton, BotonIcono, ErrorCarga, Etiqueta, Fila, Grupo, Hoja, InterruptorSolo, Lista, MiniaturaPremio, Pantalla, Seccion, Segmentado, Separador, Tarjeta, Texto, TituloGrande, Vacio } from "@/locales";
 import { espacio } from "@/tema";
 import { AvisoBreve, CampoTexto, Dialogo, FilaAccion, FilaMarca, FilasEsqueleto, LogoAsistente, NotaError, useAvisoBreve } from "@/flujos/f7/comun";
 import { REGISTRO_F7, RESUMEN_REGISTRO, TEMAS_F7, type FilaRegistro } from "@/flujos/f7/guion";
+import { sinMarcas } from "@/flujos/f7/ocultos";
 import { FilaMetricas } from "@/flujos/f7/video";
 
 type Cuando = "10" | "instante";
@@ -47,12 +53,12 @@ const TEMAS: { id: Tema; titulo: string; ejemplo: (r: Rifa) => string }[] = [
         ? `Tiene las 5 garantías. La autorización es la ${r.autorizacion}.`
         : "No tiene todavía autorización de operador. Clover verificó al rifador, revisó el premio y respalda la entrega.",
   },
-  { id: "ganador", titulo: "Quién gana y cómo le avisan", ejemplo: () => "Clover le avisa a quien gana por la app y por correo. Nadie paga por recibir el premio." },
+  { id: "ganador", titulo: "Cómo se elige a quien gana", ejemplo: () => "" },
 ];
-/** «Quién gana» solo sale si el servidor lo trae entre sus temas. */
+/** «Cómo se elige» solo sale si el servidor lo trae entre sus temas. */
 const temasDe = (c: ConfiguracionAutomatica | undefined) => TEMAS.filter((t) => (c?.temasDisponibles ? c.temasDisponibles.includes(t.id) : t.id !== "ganador"));
 const NUNCA = ["Pagos por fuera de Clover", "Promesas de ganar", "Datos personales", "Quejas y devoluciones", "Cuándo tendrá autorización la rifa"];
-const MOTIVOS = ["El dato no es correcto", "No contestó lo que preguntaron", "El tono no es bueno", "No debía contestar eso"] as const;
+const MOTIVOS = Object.entries(MOTIVOS_REPORTE_AUTOMATICA) as [MotivoReporteAutomatica, string][];
 
 const deRepo = (c: ConfiguracionAutomatica): Temas => ({ precio: c.temas.precio, fecha: c.temas.fecha, premio: c.temas.premio, entrega: c.temas.entrega, autorizacion: c.temas.autorizacion, ganador: !!c.temas.ganador });
 const abrirConversacion = (conversacion: string) => router.push({ pathname: "/mensajes/[conversacion]", params: { conversacion } });
@@ -131,6 +137,7 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
   const [activar, setActivar] = useState(variante === "primera-vez");
   const [salir, setSalir] = useState(variante === "salir");
   const [guardando, setGuardando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
   const toast = useAvisoBreve();
 
   useEffect(() => {
@@ -145,28 +152,36 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
   const rifasCambiaron = rifas.some((r) => activas.includes(r.rifa.id) !== base.activas.includes(r.rifa.id));
   const cambios = rifasCambiaron || cuando !== base.cuando || disponibles.some((t) => temas[t.id] !== base.temas[t.id]);
   const primeraVez = base.activas.length === 0 && activas.length > 0;
-  const ejemplo = (rifas.find((r) => activas.includes(r.rifa.id)) ?? rifas[0])?.rifa;
+  const muestra = rifas.find((r) => activas.includes(r.rifa.id)) ?? rifas[0];
+  /** Con la API, lo que de verdad contestaría. */
+  const dice = (t: (typeof TEMAS)[number]) => {
+    const frase = !muestra ? "" : repo.origen === "api" ? muestra.config.ejemplos?.[t.id] : t.ejemplo(muestra.rifa);
+    return frase ? `«${sinCorte(frase)}»` : undefined;
+  };
 
   const guardar = async (alTerminar?: () => void) => {
     setActivar(false);
     setSalir(false);
     setGuardando(true);
+    setFallo(null);
     try {
-      // Las apagadas primero: así la última que se guarda es una encendida.
-      const orden = [...rifas].sort((a, b) => Number(activas.includes(a.rifa.id)) - Number(activas.includes(b.rifa.id)));
+      // Las que siguen apagadas no se tocan. De las demás, primero las que se apagan: la última queda encendida.
+      const tocadas = rifas.filter(({ rifa: { id } }) => !activas.length || activas.includes(id) || base.activas.includes(id));
+      const orden = tocadas.sort((a, b) => Number(activas.includes(a.rifa.id)) - Number(activas.includes(b.rifa.id)));
       for (const { rifa, config } of orden) {
         await repo.guardarAutomaticas({ rifaId: rifa.id, activa: activas.includes(rifa.id), modo: cuando === "instante" ? "al_instante" : "espera", temas: { ...config.temas, ...temas } });
       }
       setBase({ activas: [...activas], cuando, temas });
       if (alTerminar) alTerminar();
       else toast.mostrar("Guardamos los cambios.");
-    } catch {
-      toast.mostrar("No pudimos guardar. Vuelve a intentar.");
+    } catch (e) {
+      setFallo(mensajeServidor(e) ?? "No pudimos guardar. Tus respuestas siguen como estaban.");
     } finally {
       setGuardando(false);
     }
   };
   const volver = () => (cambios ? setSalir(true) : irse());
+  useAtras(cambios, () => setSalir(true));
 
   const ajustes = (
     <>
@@ -203,7 +218,7 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
         {ninguno ? <NotaError>Elige al menos un tema.</NotaError> : null}
         <Grupo>
           {disponibles.map((t) => (
-            <FilaMarca key={t.id} tipo="casilla" marcada={temas[t.id]} titulo={t.titulo} detalle={ejemplo ? `«${t.ejemplo(ejemplo)}»` : undefined} onPress={() => setTemas((x) => ({ ...x, [t.id]: !x[t.id] }))} />
+            <FilaMarca key={t.id} tipo="casilla" marcada={temas[t.id]} titulo={t.titulo} detalle={dice(t)} onPress={() => setTemas((x) => ({ ...x, [t.id]: !x[t.id] }))} />
           ))}
         </Grupo>
         <Texto nivel="pie" tono="secundario">
@@ -230,10 +245,10 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
       accion={
         cambios && vista === "ajustes" ? (
           <>
-            <Texto nivel="pieFuerte" centrado accessibilityLiveRegion="polite">
-              {ninguno ? "Elige al menos un tema para guardar." : "Tienes cambios sin guardar."}
+            <Texto nivel="pieFuerte" centrado tono={fallo ? "error" : "primario"} accessibilityLiveRegion="polite">
+              {ninguno ? "Elige al menos un tema para guardar." : (fallo ?? "Tienes cambios sin guardar.")}
             </Texto>
-            <Boton texto="Guardar" onPress={() => (primeraVez ? setActivar(true) : void guardar())} deshabilitado={ninguno} cargando={guardando} bloque />
+            <Boton texto={fallo ? "Reintentar" : "Guardar"} onPress={() => (primeraVez ? setActivar(true) : void guardar())} deshabilitado={ninguno} cargando={guardando} bloque />
           </>
         ) : undefined
       }
@@ -255,7 +270,7 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
         valor={vista}
         onCambiar={setVista}
       />
-      {vista === "ajustes" ? ajustes : <Registro rifa={rifas[0]?.rifa} variante={variante} avisar={toast.mostrar} />}
+      {vista === "ajustes" ? ajustes : repo.origen === "api" ? <RegistroServidor avisar={toast.mostrar} /> : <RegistroEjemplo rifa={rifas[0]?.rifa} variante={variante} avisar={toast.mostrar} />}
 
       <Hoja
         visible={activar}
@@ -303,29 +318,63 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
 /** «09:12» es de hoy; con fecha, queda «29/11/2026, 21:40». */
 const cuandoFue = (cuando: string) => (cuando.includes(" ") ? cuando.replace(" ", ", ") : `Hoy, ${cuando}`);
 
-function Registro({ rifa, variante, avisar }: { rifa?: Rifa; variante: string; avisar: (texto: string) => void }) {
-  const repo = useRepositorio();
-  const primera = REGISTRO_F7.find((r) => r.respuesta) ?? null;
-  const [registro, setRegistro] = useState<FilaRegistro[]>(repo.origen === "api" || variante === "registro-vacio" ? [] : REGISTRO_F7);
-  const [completo, setCompleto] = useState(false);
-  const api = repo.origen === "api";
-  const rifaId = rifa?.id;
-  // Con la API el registro entero es el del servidor; no dice quién preguntó.
-  useEffect(() => {
-    if (!api || !rifaId) return;
-    repo.listarRegistroAutomatico(rifaId).then(
-      (r) => setRegistro(r.map((e) => ({ id: e.id, cuando: `${formatearFecha(e.instante)} ${formatearHora(e.instante)}`, alias: "Un comprador", conversacion: "", pregunta: e.pregunta, ...(e.respuesta ? { respuesta: e.respuesta } : {}) }))),
-      () => avisar("No pudimos cargar el registro. Vuelve a intentar."),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, rifaId]);
-  const [opciones, setOpciones] = useState<FilaRegistro | null>(variante === "opciones" ? primera : null);
-  const [reportar, setReportar] = useState<FilaRegistro | null>(variante === "reportar" ? primera : null);
-  const [motivo, setMotivo] = useState<string>(MOTIVOS[0]);
-  const [detalles, setDetalles] = useState("");
-  const [reportadas, setReportadas] = useState<readonly string[]>(variante === "reportada" && primera ? [primera.id] : []);
-  const [dias = "7", contesto = "0", paso = "0"] = RESUMEN_REGISTRO.match(/\d+/g) ?? [];
+interface Linea {
+  id: string;
+  /** Quién preguntó, si se sabe, y cuándo. */
+  quien: string;
+  pregunta: string;
+  respuesta?: string;
+  /** Tema y rifa. */
+  pie?: string;
+  /** «Pasada a ti» y por qué. */
+  estado?: string;
+  porQue?: string;
+  /** Vacía: ya no está, y se abre la bandeja. */
+  conversacion: string;
+  reportable: boolean;
+  reportada: boolean;
+}
 
+const abrirChat = (l: Linea) => (l.conversacion ? abrirConversacion(l.conversacion) : router.push("/mensajes"));
+
+/** Las últimas 100 de todas las rifas. El servidor no dice quién preguntó: eso se ve en la conversación. */
+function RegistroServidor({ avisar }: { avisar: (texto: string) => void }) {
+  const repo = useRepositorio();
+  const carga = useCarga(async (r) => {
+    const [filas, rifas, sesion] = await Promise.all([r.listarRespuestasAutomaticas(), r.listarRifas(), r.obtenerSesion()]);
+    return { filas, titulos: new Map(rifas.map((x) => [x.id, x.titulo])), hoy: sesion?.hoy ?? "" };
+  });
+  if (carga.estado === "error") return <ErrorCarga titulo="No pudimos cargar el registro" mensaje="Revisa tu conexión y vuelve a intentar." onReintentar={carga.reintentar} />;
+  if (carga.estado !== "listo") return <FilasEsqueleto filas={4} etiqueta="Cargando el registro" />;
+  const { filas, titulos, hoy } = carga.datos;
+  const desde = hoy ? sumarDias(hoy, -6) : "";
+  const recientes = filas.filter((f) => f.instante.slice(0, 10) >= desde);
+  const contesto = recientes.filter((f) => f.respuesta).length;
+  return (
+    <Registro
+      resumen={{ contesto, paso: recientes.length - contesto, dias: 7 }}
+      lineas={filas.map((f) => ({
+        id: f.id,
+        quien: cuandoFue(f.instante.startsWith(hoy) && hoy ? formatearHora(f.instante) : `${formatearFecha(f.instante)} ${formatearHora(f.instante)}`),
+        pregunta: sinMarcas(f.pregunta),
+        ...(f.respuesta ? { respuesta: f.respuesta } : { estado: f.estadoTexto, porQue: f.porQue }),
+        pie: [f.tema, titulos.get(f.rifaId)].filter(Boolean).join(" · "),
+        conversacion: f.conversacionId ?? "",
+        reportable: f.puedesReportarla,
+        reportada: f.reportada,
+      }))}
+      avisar={avisar}
+      onReportar={(l, motivo, detalle) => repo.reportarRespuestaAutomatica(l.id, motivo, detalle)}
+    />
+  );
+}
+
+function RegistroEjemplo({ rifa, variante, avisar }: { rifa?: Rifa; variante: string; avisar: (texto: string) => void }) {
+  const repo = useRepositorio();
+  const [registro, setRegistro] = useState<FilaRegistro[]>(variante === "registro-vacio" ? [] : REGISTRO_F7);
+  const [completo, setCompleto] = useState(false);
+  const primera = REGISTRO_F7.find((r) => r.respuesta)?.id;
+  const [dias = "7", contesto = "0", paso = "0"] = RESUMEN_REGISTRO.match(/\d+/g) ?? [];
   const verMas = async () => {
     if (!rifa) return;
     setCompleto(true);
@@ -342,98 +391,151 @@ function Registro({ rifa, variante, avisar }: { rifa?: Rifa; variante: string; a
       })),
     ]);
   };
+  return (
+    <Registro
+      resumen={{ contesto: Number(contesto), paso: Number(paso), dias: Number(dias) }}
+      lineas={registro.map((r) => ({
+        id: r.id,
+        quien: `${r.alias} · ${cuandoFue(r.cuando)}`,
+        pregunta: r.pregunta,
+        ...(r.respuesta ? { respuesta: r.respuesta } : { estado: "Pasada a ti", porQue: r.pasada }),
+        pie: r.tema && `${r.tema}${rifa ? ` · ${rifa.titulo}` : ""}`,
+        conversacion: r.conversacion,
+        reportable: Boolean(r.respuesta),
+        reportada: variante === "reportada" && r.id === primera,
+      }))}
+      avisar={avisar}
+      onReportar={() => Promise.resolve()}
+      onVerMas={completo ? undefined : () => void verMas()}
+      abre={variante === "opciones" || variante === "reportar" ? { que: variante, id: primera } : undefined}
+    />
+  );
+}
 
-  if (registro.length === 0) return <Vacio icono="mensajes" titulo="Aún no ha contestado nada" texto="Aquí verás cada pregunta y lo que respondió el asistente." />;
+const DE_ENTRADA = 10;
+
+function Registro({
+  resumen,
+  lineas,
+  avisar,
+  onReportar,
+  onVerMas,
+  abre,
+}: {
+  resumen: { contesto: number; paso: number; dias: number };
+  lineas: readonly Linea[];
+  avisar: (texto: string) => void;
+  onReportar: (l: Linea, motivo: MotivoReporteAutomatica, detalle: string) => Promise<void>;
+  onVerMas?: () => void;
+  /** Con qué hoja abre (variantes del ejemplo). */
+  abre?: { que: "opciones" | "reportar"; id?: string };
+}) {
+  const deEntrada = (que: "opciones" | "reportar") => (abre?.que === que ? (lineas.find((l) => l.id === abre.id) ?? null) : null);
+  const [opciones, setOpciones] = useState<Linea | null>(() => deEntrada("opciones"));
+  const [reportar, setReportar] = useState<Linea | null>(() => deEntrada("reportar"));
+  const [motivo, setMotivo] = useState<MotivoReporteAutomatica>("dato_equivocado");
+  const [detalles, setDetalles] = useState("");
+  const [reportadas, setReportadas] = useState<readonly string[]>([]);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [todas, setTodas] = useState(false);
+  const yaReportada = (l: Linea) => l.reportada || reportadas.includes(l.id);
+
+  const enviar = async (l: Linea) => {
+    setEnviando(true);
+    setFallo(null);
+    try {
+      await onReportar(l, motivo, detalles);
+      setReportadas((x) => [...x, l.id]);
+      setReportar(null);
+      setDetalles("");
+      setMotivo("dato_equivocado");
+      avisar("Gracias. Revisamos esa respuesta.");
+    } catch (e) {
+      setFallo(mensajeServidor(e) ?? "No pudimos enviar el reporte. Inténtalo de nuevo.");
+    }
+    setEnviando(false);
+  };
+
+  if (lineas.length === 0) return <Vacio icono="mensajes" titulo="Aún no ha contestado nada" texto="Aquí verás cada pregunta y lo que respondió el asistente." />;
   return (
     <>
-      {api ? null : <Tarjeta style={{ padding: 18 }}>
+      <Tarjeta style={{ padding: 18 }}>
         <FilaMetricas
           arriba
           metricas={[
-            { etiqueta: "Contestó", valor: Number(contesto) },
-            { etiqueta: "Te pasó", valor: Number(paso) },
-            { etiqueta: "Últimos", valor: `${dias} días` },
+            { etiqueta: "Contestó", valor: resumen.contesto },
+            { etiqueta: "Te pasó", valor: resumen.paso },
+            { etiqueta: "Últimos", valor: `${resumen.dias} días` },
           ]}
         />
-      </Tarjeta>}
+      </Tarjeta>
       <View>
-        {registro.map((r, i) => (
-          <View key={r.id}>
+        {(todas ? lineas : lineas.slice(0, DE_ENTRADA)).map((l, i) => (
+          <View key={l.id}>
             {i > 0 ? <Separador /> : null}
             <View style={{ paddingVertical: espacio[4], gap: espacio[2] }}>
               <View style={{ marginTop: -espacio[2] }}>
                 <View style={{ flexDirection: "row", alignItems: "center", marginRight: -espacio[2] }}>
                   <Texto nivel="datoPie" tono="secundario" style={{ flex: 1 }}>
-                    {r.alias} · {cuandoFue(r.cuando)}
+                    {l.quien}
                   </Texto>
-                  {api ? null : <BotonIcono icono="mas-opciones" etiqueta={`Opciones de la pregunta de ${r.alias}`} onPress={() => setOpciones(r)} />}
+                  <BotonIcono icono="mas-opciones" etiqueta={`Opciones de «${l.pregunta}»`} onPress={() => setOpciones(l)} />
                 </View>
                 <Texto nivel="cuerpoFuerte" style={{ fontWeight: "700", marginTop: -espacio[1] }}>
-                  {r.pregunta}
+                  {l.pregunta}
                 </Texto>
               </View>
-              {r.respuesta ? (
-                <>
-                  <View style={{ flexDirection: "row", gap: espacio[2] }} accessible accessibilityLabel={`Respuesta automática, inteligencia artificial: ${r.respuesta}`}>
-                    <LogoAsistente tamano={20} />
-                    <Texto style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{r.respuesta}</Texto>
-                  </View>
-                  {reportadas.includes(r.id) || r.tema ? (
-                    <Texto nivel="datoPie" tono="secundario">
-                      {reportadas.includes(r.id) ? "Reportada · la revisa el equipo de Clover" : `${r.tema}${rifa ? ` · ${rifa.titulo}` : ""}`}
-                    </Texto>
-                  ) : null}
-                </>
+              {l.respuesta ? (
+                <View style={{ flexDirection: "row", gap: espacio[2] }} accessible accessibilityLabel={`Respuesta automática, inteligencia artificial: ${l.respuesta}`}>
+                  <LogoAsistente tamano={20} />
+                  <Texto style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{sinCorte(l.respuesta)}</Texto>
+                </View>
               ) : (
                 <>
-                  <Etiqueta texto="Pasada a ti" tipo="exito" icono="perfil" />
-                  {r.pasada ? (
+                  <Etiqueta texto={l.estado ?? "Pasada a ti"} tipo="exito" icono="perfil" />
+                  {l.porQue ? (
                     <Texto nivel="pie" tono="secundario">
-                      {r.pasada}
+                      {l.porQue}
                     </Texto>
                   ) : null}
-                  <Boton texto="Responder" compacto onPress={() => (r.conversacion ? abrirConversacion(r.conversacion) : router.push("/mensajes"))} style={{ alignSelf: "flex-start" }} />
+                  <Boton texto="Responder" compacto onPress={() => abrirChat(l)} style={{ alignSelf: "flex-start" }} />
                 </>
               )}
+              {l.respuesta && (yaReportada(l) || l.pie) ? (
+                <Texto nivel="datoPie" tono="secundario">
+                  {yaReportada(l) ? "Reportada · la revisa el equipo de Clover" : l.pie}
+                </Texto>
+              ) : null}
             </View>
           </View>
         ))}
       </View>
-      {completo || api ? null : <Boton texto="Ver más" variante="secundario" onPress={() => void verMas()} bloque />}
+      {onVerMas || (!todas && lineas.length > DE_ENTRADA) ? <Boton texto="Ver más" variante="secundario" onPress={() => (setTodas(true), onVerMas?.())} bloque /> : null}
 
       <Hoja visible={opciones !== null} onCerrar={() => setOpciones(null)} titulo={opciones?.respuesta ? "Esta respuesta" : "Esta pregunta"}>
         <Lista suelta>
-          <FilaAccion icono="mensajes" texto="Ver la conversación" onPress={() => (setOpciones(null), opciones && abrirConversacion(opciones.conversacion))} />
-          <FilaAccion icono="editar" texto="Responder yo" onPress={() => (setOpciones(null), opciones && abrirConversacion(opciones.conversacion))} />
-          {opciones?.respuesta && !reportadas.includes(opciones.id) ? <FilaAccion icono="alerta" texto="Reportar esta respuesta" onPress={() => (setOpciones(null), setReportar(opciones))} /> : null}
+          <FilaAccion icono="mensajes" texto="Ver la conversación" onPress={() => (setOpciones(null), opciones && abrirChat(opciones))} />
+          <FilaAccion icono="editar" texto="Responder yo" onPress={() => (setOpciones(null), opciones && abrirChat(opciones))} />
+          {opciones?.reportable && !yaReportada(opciones) ? <FilaAccion icono="alerta" texto="Reportar esta respuesta" onPress={() => (setOpciones(null), setReportar(opciones))} /> : null}
         </Lista>
       </Hoja>
       <Hoja
         visible={reportar !== null}
-        onCerrar={() => setReportar(null)}
+        bloqueada={enviando}
+        onCerrar={() => (setReportar(null), setFallo(null))}
         titulo="¿Qué estuvo mal?"
-        accion={
-          <Boton
-            texto="Enviar el reporte"
-            onPress={() => {
-              if (reportar) setReportadas((x) => [...x, reportar.id]);
-              setReportar(null);
-              setDetalles("");
-              setMotivo(MOTIVOS[0]);
-              avisar("Gracias. Revisamos esa respuesta.");
-            }}
-            bloque
-          />
-        }
+        accion={<Boton texto="Enviar el reporte" cargando={enviando} onPress={() => reportar && void enviar(reportar)} bloque />}
       >
         <View accessibilityRole="radiogroup" accessibilityLabel="¿Qué estuvo mal?">
           <Lista suelta>
-            {MOTIVOS.map((m) => (
-              <FilaMarca key={m} tipo="radio" marcada={motivo === m} titulo={m} onPress={() => setMotivo(m)} />
+            {MOTIVOS.map(([clave, texto]) => (
+              <FilaMarca key={clave} tipo="radio" marcada={motivo === clave} titulo={texto} onPress={() => setMotivo(clave)} />
             ))}
           </Lista>
         </View>
         <CampoTexto etiqueta="Cuéntanos más, si quieres" valor={detalles} onCambiar={setDetalles} lineas={3} placeholder="Por ejemplo: el SOAT sí está incluido" />
+        {fallo ? <NotaError>{fallo}</NotaError> : null}
       </Hoja>
     </>
   );

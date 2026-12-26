@@ -145,4 +145,26 @@ Manda el tablero móvil aprobado (`rifa26`). «Servidor» quiere decir recorrido
 | Liq*, Liquidacion | `app/rifa/[id]/liquidacion.tsx`, `src/flujos/f6/pago.ts` | Servidor | LiqAuto: ejemplo |
 | IdentidadAuto | `app/alta/estado.tsx` | Ejemplo | — |
 
-Cada estado se abre desde Perfil → «Recorrido de pantallas». Queda para la persona B: regalos, avisos, idioma y país, textos legales, perfil e historial, soporte, videos, mensajes, canal, grupos, preguntas, asistente y respuestas automáticas.
+Cada estado se abre desde Perfil → «Recorrido de pantallas».
+
+## Segunda tanda · persona B · cuenta y comunidad (26/12/2026)
+
+Mismo criterio: «Servidor» es recorrido y visto en Expo para web contra la API real; «ejemplo», solo con los datos de ejemplo.
+
+| Tableros | Dónde está | Estado | En qué difiere del tablero |
+| --- | --- | --- | --- |
+| Regalos*, Regalo* | `app/rifa/[id]/regalos/`, `src/pantallas/regalos/` | Servidor: crear, programar, adelantar, elegir, datos, prueba y canal. Ejemplo: atrasado, prueba que no coincide y cancelar | Dinero sale como «Pronto»: el servidor lo tiene apagado |
+| Notificaciones*, PermisoNotif* (y la lista de avisos) | `app/cuenta/{avisos,notificaciones}.tsx`, `src/pantallas/avisos/` | Servidor. El permiso real, solo en un celular | La lista de avisos no tenía tablero móvil: sigue el de la web |
+| IdiomaPais, IdiomaCambiado, Pais*, MainEN/PT, PanelEN/PT | `app/cuenta/idioma.tsx`, `src/idiomas/` | Servidor, en inglés y portugués | Traducidos: menú, Inicio, panel de la rifa, avisos, idioma y textos legales. Lo demás sigue en español y la pantalla lo dice. «Avísame» de otros países no sale: no hay ruta |
+| Textos legales | `app/cuenta/legal.tsx`, `src/pantallas/cuenta/legales.tsx` | Servidor | Dice que son borradores |
+| Perfil, PerfilPublico, PerfilAsi, PerfilFoto | `app/(pestanas)/perfil.tsx`, `app/cuenta/perfil-publico.tsx` | Servidor: foto, descripción y vista previa | Sin «a tiempo» ni reclamos resueltos: el servidor no los trae |
+| Historial*, Doc* | `app/cuenta/historial.tsx`, `src/pantallas/historial/` | Servidor | DocSubir y DocEnviado, solo ejemplo: el servidor no recibe la renovación, así que con la API lleva a Soporte. Tampoco deja bajar póliza ni resolución |
+| HistorialSoporte, Soporte* | `src/pantallas/historial/soporte.tsx` | Servidor: caso con captura, respuesta del equipo y cierre | — |
+| Subir*, MisVideos, Videos*, Video* | `app/videos/`, `src/flujos/f7/video.tsx`, `src/datos/video.ts` | Servidor: subir, revisar, publicar, corregir y retirar. Ejemplo: cámara, video corto | SubirAuto sin los tres pasos: el servidor no dice en qué etapa va. En el celular la portada es una imagen que se elige |
+| ComboVideo* | — | Sin construir | No hay ruta de quien rifa para marcar qué premios salen |
+| Mensajes*, Conversacion*, Chat*, CompradorPerfil | `app/(pestanas)/mensajes.tsx`, `app/mensajes/`, `src/pantallas/mensajes/` | Servidor: leer, escribir, ocultos, foto, rifa, silenciar, archivar, no leída, reportar y bloqueo de los dos lados | En el celular los mensajes nuevos llegan cada 10 s; en web, al instante |
+| Canal* | `app/mensajes/canal/[rifaId].tsx` | Servidor: publicar con foto y borrar. Ejemplo: canal con resultado | — |
+| Grupos*, Grupo* | `app/cuenta/grupos.tsx`, `src/pantallas/mensajes/grupo.tsx` | Servidor: crear, solicitudes, escribir, editar y cerrar. No se envió ninguna invitación | La lista de Mensajes muestra un ícono en vez de la foto del grupo |
+| Preguntas*, Pregunta* | `app/mensajes/preguntas.tsx` | Servidor: responder, ocultar, mostrar y reportar. Ejemplo: editar la respuesta | PreguntaSugerida, solo ejemplo: no hay ruta |
+| Asistente*, MinimoAsistente | `src/flujos/f7/AsistenteServidor.tsx`, `src/pantallas/asistente/` | Servidor: descripción, factura, evidencias, guion, subtítulos, mínimo, deshacer, sin red y guardadas | «Conversaciones guardadas» y «Nueva conversación» van en el menú, sin tablero. Los subtítulos se copian: no hay ruta para ponerlos |
+| RespuestasAuto, Auto* | `app/cuenta/respuestas-automaticas.tsx` | Servidor: ajustes, encender, apagar, registro y reporte | El registro no dice quién preguntó: el servidor no lo trae |

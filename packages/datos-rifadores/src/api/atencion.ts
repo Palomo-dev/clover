@@ -92,6 +92,11 @@ export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subi
     leerFotoMensaje: async (ref) => (await protegida(() => pedirCrudo(`/mensajes/adjuntos/${encodeURIComponent(ref)}`, { headers: { Accept: 'image/*' } }))).blob(),
     listarArchivadas: async () => (await conSesion<{ items: ConversacionApi[] }>('/mensajes/bandeja?archivadas=true')).items.map((c) => ({ ...conversacionDesdeApi(c), archivada: true })),
     obtenerFichaComprador: async (id) => fichaDesdeApi(await conSesion<CompradorApi>(`${chat(id)}/comprador`)),
+    listarBloqueados: async () =>
+      (await todas<{ codigo: string; alias?: string | null; nombre: string; bloqueado_en: string }>('/cuenta/bloqueos')).map((p) => ({ persona: p.codigo, alias: p.alias ?? p.nombre, desde: enBogota(p.bloqueado_en).instante })),
+    desbloquearPersona: async (persona) => {
+      await conSesion(`/bloqueos/${encodeURIComponent(persona)}`, { method: 'DELETE' });
+    },
     borrarNovedad: async (rifaId, novedadId) => {
       await conSesion(`${rutaRifa(rifaId)}/canal/novedades/${encodeURIComponent(novedadId)}`, { method: 'DELETE' });
     },

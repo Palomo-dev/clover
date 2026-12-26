@@ -10,8 +10,12 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Rifa, Rifador, RifaPasada } from "@clover/datos-rifadores";
+import type { Rifa, Rifador, RifaPasada, Video } from "@clover/datos-rifadores";
+import { validarArchivo } from "@clover/datos-rifadores";
+import { campoServidor, mensajeServidor } from "@/datos/errores";
+import { useFotoPerfil } from "@/datos/fotos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { subirAlServidor, type ArchivoElegido } from "@/datos/subir";
 import { Avatar, Aviso, Boton, BotonIcono, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Progreso, Seccion, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { color, espacio, margen } from "@/tema";
@@ -41,6 +45,7 @@ let descripcionGuardada = false;
 let enEdicion: { nombre: string; descripcion: string; ciudad: string; foto?: string } | null = null;
 
 interface DatosPerfil {
+  videos: Video[];
   rifador: Rifador;
   rifas: Rifa[];
   pasadas: RifaPasada[];
@@ -54,8 +59,8 @@ export default function PerfilPublico() {
   const carga = useCarga(async (r) => {
     // Con la API la descripción es la guardada; la del diseño es solo del ejemplo.
     if (r.origen === "api") descripcionGuardada = true;
-    const [rifador, rifas, pasadas] = await Promise.all([r.obtenerRifador(), r.listarRifas(), r.listarHistorial()]);
-    return { rifador, rifas, pasadas };
+    const [rifador, rifas, pasadas, videos] = await Promise.all([r.obtenerRifador(), r.listarRifas(), r.listarHistorial(), r.listarVideos().catch(() => [])]);
+    return { rifador, rifas, pasadas, videos };
   });
 
   const error = variante === "error" || carga.estado === "error";
@@ -83,17 +88,22 @@ export default function PerfilPublico() {
       </Pantalla>
     );
   }
-  return <Formulario datos={carga.datos} variante={variante} guardar={(c) => repo.actualizarPerfil(c)} />;
+  return <Formulario datos={carga.datos} variante={variante} guardar={(c) => repo.actualizarPerfil(c)} subirFoto={(a) => subirAlServidor(repo, "foto_perfil", a)} conApi={repo.origen === "api"} />;
 }
 
 function Formulario({
   datos,
   variante,
   guardar,
+  subirFoto,
+  conApi,
 }: {
   datos: DatosPerfil;
   variante: string;
-  guardar: (c: Partial<Pick<Rifador, "nombre" | "descripcion" | "ciudad">>) => Promise<Rifador>;
+  guardar: (c: Partial<Pick<Rifador, "descripcion" | "ciudad" | "fotoRef">>) => Promise<Rifador>;
+  subirFoto: (a: ArchivoElegido) => Promise<string>;
+  /** El nombre sale de la verificación: con el servidor no se edita aquí. */
+  conApi: boolean;
 }) {
   const { rifador } = datos;
   const [base, setBase] = useState(() => ({
@@ -108,13 +118,19 @@ function Formulario({
   const [otraCiudad, setOtraCiudad] = useState(false);
   const [nombreVisible, setNombreVisible] = useState(rifador.nombre);
   const [enRevision, setEnRevision] = useState(variante === "revision");
-  const [foto, setFoto] = useState<string | undefined>();
+  /** `undefined`: la guardada. `null`: la quitó. */
+  const [fotoPropia, setFoto] = useState<string | null | undefined>();
+  const guardada = useFotoPerfil(fotoPropia === undefined ? rifador.fotoRef : undefined);
+  const foto = fotoPropia === undefined ? guardada : (fotoPropia ?? undefined);
+  const [errorFoto, setErrorFoto] = useState("");
+  const [errorApi, setErrorApi] = useState<{ campo: "descripcion" | "ciudad"; texto: string } | null>(null);
   const [hojaFoto, setHojaFoto] = useState(variante === "foto");
   const [hojaInsignia, setHojaInsignia] = useState(variante === "insignia");
   const [previa, setPrevia] = useState<null | "camara" | "fotos">(null);
   const [salir, setSalir] = useState(variante === "salir");
   const [subida, setSubida] = useState<number | null>(variante === "subiendo-foto" ? 62 : null);
-  const fotoNueva = useRef<string | undefined>(undefined);
+  /** Cambia al cancelar: lo que llegue de una subida vieja no se usa. */
+  const turno = useRef(0);
   const [guardando, setGuardando] = useState(false);
   const toast = useAvisoBreve();
   const camara = usePermiso("camara");
@@ -127,27 +143,53 @@ function Formulario({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variante]);
 
-  // Subida simulada de la foto.
+  // La subida no dice cuánto lleva: la barra avanza sola hasta el 90 % y se completa cuando el servidor responde.
   useEffect(() => {
-    if (subida === null || variante === "subiendo-foto") return;
-    const t = setTimeout(() => {
-      if (subida + 13 >= 100) {
-        setSubida(null);
-        setFoto(fotoNueva.current);
-        toast.mostrar("Cambiamos tu foto.");
-      } else setSubida(subida + 13);
-    }, 250);
+    if (subida === null || subida >= 90 || variante === "subiendo-foto") return;
+    const t = setTimeout(() => setSubida((s) => (s === null ? null : Math.min(90, s + 9))), 220);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subida, variante]);
 
+  const cambiarFoto = async (a: ArchivoElegido & { tamano?: number }) => {
+    const problema = validarArchivo("foto_perfil", { nombre: a.nombre, tipo: a.tipo ?? undefined, tamano: a.tamano ?? 1 });
+    if (problema) return setErrorFoto(problema.mensaje);
+    setErrorFoto("");
+    const mio = ++turno.current;
+    setSubida(4);
+    try {
+      const fotoRef = await subirFoto(a);
+      if (mio !== turno.current) return;
+      await guardar({ fotoRef });
+      if (mio !== turno.current) return;
+      setFoto(a.uri);
+      toast.mostrar("Cambiamos tu foto.");
+    } catch (e) {
+      if (mio === turno.current) setErrorFoto(mensajeServidor(e) ?? "No pudimos subir la foto. Inténtalo de nuevo.");
+    } finally {
+      if (mio === turno.current) setSubida(null);
+    }
+  };
+  const quitarFoto = async () => {
+    setHojaFoto(false);
+    setErrorFoto("");
+    try {
+      await guardar({ fotoRef: "" });
+      setFoto(null);
+      toast.mostrar("Quitamos tu foto. Se ven tus iniciales.");
+    } catch (e) {
+      setErrorFoto(mensajeServidor(e) ?? "No pudimos quitar la foto. Inténtalo de nuevo.");
+    }
+  };
+
   const errorNombre = nombre.trim() ? null : "Escribe tu nombre público.";
-  const errorCiudad = ciudad.trim() ? null : otraCiudad ? "Escribe tu ciudad." : "Elige tu ciudad.";
+  const errorCiudad = ciudad.trim() ? (errorApi?.campo === "ciudad" ? errorApi.texto : null) : otraCiudad ? "Escribe tu ciudad." : "Elige tu ciudad.";
   const promesa = promesaEn(descripcion);
   const autorizacion = AUTORIZACION.exec(descripcion)?.[0];
   const sobran = descripcion.length - MAX_DESCRIPCION;
   const errorDescripcion =
-    sobran > 0
+    errorApi?.campo === "descripcion"
+      ? errorApi.texto
+      : sobran > 0
       ? `Te pasaste por ${sobran} ${sobran === 1 ? "letra" : "letras"}.`
       : (errorContacto(descripcion, {
           telefono: "Quita el teléfono. Los compradores te escriben por Clover.",
@@ -165,6 +207,7 @@ function Formulario({
 
   const alGuardar = async () => {
     setGuardando(true);
+    setErrorApi(null);
     const nombreNuevo = nombre !== base.nombre;
     try {
       // El nombre nuevo lo revisa Clover antes de mostrarlo: se guarda aparte.
@@ -174,8 +217,10 @@ function Formulario({
       if (nombreNuevo) setEnRevision(true);
       else setNombreVisible(nombre);
       toast.mostrar("Tu perfil quedó actualizado.");
-    } catch {
-      toast.mostrar("No pudimos guardar. Vuelve a intentar.");
+    } catch (e) {
+      const texto = mensajeServidor(e);
+      if (texto) setErrorApi({ campo: campoServidor(e) === "ciudad" || /ciudad/i.test(texto) ? "ciudad" : "descripcion", texto });
+      else toast.mostrar("No pudimos guardar. Vuelve a intentar.");
     } finally {
       setGuardando(false);
     }
@@ -200,13 +245,11 @@ function Formulario({
         origen === "camara"
           ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] })
           : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] });
-      if (r.canceled) return;
-      fotoNueva.current = r.assets[0]?.uri;
-      setSubida(0);
+      const a = r.canceled ? undefined : r.assets[0];
+      if (!a) return;
+      await cambiarFoto({ uri: a.uri, nombre: a.fileName ?? "foto-perfil.jpg", tipo: a.mimeType ?? "image/jpeg", ...(a.fileSize ? { tamano: a.fileSize } : {}) });
     } catch {
-      // En web sin cámara: se simula la foto elegida.
-      fotoNueva.current = undefined;
-      setSubida(0);
+      setErrorFoto(origen === "camara" ? "No pudimos abrir la cámara. Elige una foto de la galería." : "No pudimos abrir tus fotos. Inténtalo de nuevo.");
     }
   };
   const continuarPrevia = async () => {
@@ -235,14 +278,18 @@ function Formulario({
               Subiendo foto… {Math.round(subida)} %
             </Texto>
             <Progreso valor={subida} fina etiqueta="Avance de la foto" />
-            <Enlace texto="Cancelar" onPress={() => setSubida(null)} />
+            <Enlace texto="Cancelar" onPress={() => (turno.current++, setSubida(null))} />
           </View>
         ) : (
           <View style={{ flex: 1, gap: 6 }}>
             <Boton texto="Cambiar foto" variante="secundario" compacto onPress={() => setHojaFoto(true)} style={{ alignSelf: "flex-start" }} />
-            <Texto nivel="rotulo" tono="secundario">
-              Tu logo o una foto tuya.
-            </Texto>
+            {errorFoto ? (
+              <NotaError>{errorFoto}</NotaError>
+            ) : (
+              <Texto nivel="rotulo" tono="secundario">
+                Tu logo o una foto tuya.
+              </Texto>
+            )}
           </View>
         )}
       </View>
@@ -252,14 +299,15 @@ function Formulario({
           etiqueta="Nombre público"
           valor={nombre}
           onCambiar={setNombre}
-          max={MAX_NOMBRE}
+          max={conApi ? undefined : MAX_NOMBRE}
+          deshabilitado={conApi}
           error={errorNombre}
           placeholder="Como te encuentran"
-          ayuda={nombre !== base.nombre && nombre.trim() ? "Lo revisamos antes de mostrarlo a los compradores." : undefined}
+          ayuda={conApi ? "Tu nombre sale de tu verificación de identidad." : nombre !== base.nombre && nombre.trim() ? "Lo revisamos antes de mostrarlo a los compradores." : undefined}
         />
         {enRevision ? <Aviso tipo="exito" icono="reloj" texto={`Tu nuevo nombre está en revisión. Mientras tanto, los compradores ven «${nombreVisible}».`} /> : null}
       </View>
-      <CampoTexto etiqueta="Descripción" valor={descripcion} onCambiar={setDescripcion} max={MAX_DESCRIPCION} lineas={5} error={errorDescripcion} placeholder="Quién eres y cómo entregas tus premios" />
+      <CampoTexto etiqueta="Descripción" valor={descripcion} onCambiar={(t) => (setDescripcion(t), errorApi?.campo === "descripcion" ? setErrorApi(null) : undefined)} max={MAX_DESCRIPCION} lineas={5} error={errorDescripcion} placeholder="Quién eres y cómo entregas tus premios" />
       <View style={{ gap: espacio[3] }}>
         <Campo etiqueta="Ciudad" error={otraCiudad ? undefined : (errorCiudad ?? undefined)}>
           <Selector
@@ -268,6 +316,7 @@ function Formulario({
             valor={otraCiudad ? OTRA : ciudad || undefined}
             marcador="Elige tu ciudad"
             alCambiar={(v) => {
+              if (errorApi?.campo === "ciudad") setErrorApi(null);
               setOtraCiudad(v === OTRA);
               setCiudad(v === OTRA ? "" : v);
             }}
@@ -291,8 +340,8 @@ function Formulario({
           )}
           <Grupo>
             {insigniaActiva ? <Fila icono="autorizacion" titulo="Rifador verificado" detalle="Identidad, cuenta y certificado al día" onPress={() => setHojaInsignia(true)} /> : null}
-            <Fila icono="rifas" titulo={`${rifador.rifasRealizadas} rifas realizadas`} />
-            <Fila icono="regalo" titulo={`${rifador.premiosEntregados} premios entregados`} />
+            <Fila icono="rifas" titulo={rifador.rifasRealizadas === 1 ? "1 rifa realizada" : `${rifador.rifasRealizadas} rifas realizadas`} />
+            <Fila icono="regalo" titulo={rifador.premiosEntregados === 1 ? "1 premio entregado" : `${rifador.premiosEntregados} premios entregados`} />
             <Fila icono="fecha" titulo={`En Clover desde ${mesAnio(rifador.enCloverDesde)}`} />
           </Grupo>
           {insigniaActiva ? null : <Enlace texto="Cómo se gana la insignia" onPress={() => setHojaInsignia(true)} />}
@@ -331,7 +380,7 @@ function Formulario({
           <Texto nivel="pie" tono="secundario">
             Los botones no funcionan aquí.
           </Texto>
-          <VistaPreviaPerfil rifador={{ ...rifador, verificado: insigniaActiva }} nombre={nombreVisible} descripcion={descripcion} ciudad={ciudad} foto={foto} rifas={datos.rifas} pasadas={datos.pasadas} />
+          <VistaPreviaPerfil rifador={{ ...rifador, verificado: insigniaActiva }} nombre={nombreVisible} descripcion={descripcion} ciudad={ciudad} foto={foto} rifas={datos.rifas} pasadas={datos.pasadas} videos={datos.videos} />
         </>
       )}
 
@@ -339,7 +388,7 @@ function Formulario({
         <Lista suelta>
           <FilaAccion icono="camara" texto="Tomar una foto" onPress={() => (setHojaFoto(false), void elegirFoto("camara"))} />
           <FilaAccion icono="imagen" texto="Elegir de la galería" onPress={() => (setHojaFoto(false), void elegirFoto("fotos"))} />
-          <FilaAccion icono="eliminar" texto="Quitar la foto" onPress={() => (setHojaFoto(false), setFoto(undefined), toast.mostrar("Quitamos tu foto. Se ven tus iniciales."))} />
+          {foto || !conApi ? <FilaAccion icono="eliminar" texto="Quitar la foto" onPress={() => void quitarFoto()} /> : null}
         </Lista>
         <Texto nivel="pie" tono="secundario">
           Usa tu logo o una foto tuya. Sin dinero, sin menores y sin datos de contacto.
@@ -409,6 +458,7 @@ function Formulario({
 /** La ficha entera, con una franja negra arriba que recuerda que es una vista previa. */
 function PantallaCompleta({ datos, error, onReintentar }: { datos: DatosPerfil | null; error: boolean; onReintentar: () => void }) {
   const zona = useSafeAreaInsets();
+  const guardada = useFotoPerfil(enEdicion ? undefined : datos?.rifador.fotoRef);
   const cerrar = useCallback(() => {
     enEdicion = null;
     if (router.canGoBack()) router.back();
@@ -432,9 +482,10 @@ function PantallaCompleta({ datos, error, onReintentar }: { datos: DatosPerfil |
             nombre={enEdicion?.nombre ?? datos.rifador.nombre}
             descripcion={enEdicion?.descripcion ?? (descripcionGuardada ? datos.rifador.descripcion : DESCRIPCION_PERFIL)}
             ciudad={enEdicion?.ciudad ?? datos.rifador.ciudad}
-            foto={enEdicion?.foto}
+            foto={enEdicion ? enEdicion.foto : guardada}
             rifas={datos.rifas}
             pasadas={datos.pasadas}
+            videos={datos.videos}
           />
         ) : (
           <FilasEsqueleto bloque={212} filas={3} etiqueta="Cargando tu perfil" />

@@ -58,8 +58,8 @@ export interface ServiciosAsistente {
   listarCharlasAsistente(): Promise<CharlaAsistente[]>;
   obtenerCharlaAsistente(id: string, antes?: number): Promise<DetalleCharlaAsistente>;
   borrarCharlaAsistente(id: string): Promise<void>;
-  /** `archivo`: factura en PDF, JPG o PNG. Los errores del servidor (número de tarjeta, tope del mes) traen su mensaje. */
-  enviarAlAsistente(charlaId: string, texto: string, archivo?: { archivo: ArchivoParaSubir; nombre: string }): Promise<MensajeAsistente>;
+  /** `archivo`: factura en PDF, JPG o PNG; con `proposito: 'video_contenido'`, el video al que se le escriben los subtítulos. Los errores del servidor (número de tarjeta, tope del mes) traen su mensaje. */
+  enviarAlAsistente(charlaId: string, texto: string, archivo?: { archivo: ArchivoParaSubir; nombre: string; proposito?: 'evidencia' | 'video_contenido' }): Promise<MensajeAsistente>;
   /** Aplica el cambio propuesto. `ACCION_VENCIDA` a los 15 minutos. */
   confirmarCambioAsistente(accionId: string): Promise<CambioAplicado>;
   descartarCambioAsistente(accionId: string): Promise<void>;

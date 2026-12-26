@@ -5,10 +5,14 @@
  * canales · grupos · archivados · bloqueados.
  */
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import { formatearFecha, formatearHora, type Conversacion } from "@clover/datos-rifadores";
-import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { useAlVolver } from "@/datos/alVolver";
+import { useMensajesNuevos } from "@/datos/enVivo";
+import { mensajeServidor } from "@/datos/errores";
+import { horaBogota } from "@/datos/reloj";
+import { useCarga, useRepositorio, useUltimos } from "@/datos/repositorio";
 import {
   AvisoSinRed,
   Boton,
@@ -26,15 +30,15 @@ import {
   Pantalla,
   Tarjeta,
   Texto,
-  TituloGrande,
   Vacio,
 } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { claro, espacio } from "@/tema";
 import { AvatarConversacion, BandaPreguntas, FilaAsistente, FilaConversacion, FilaDeslizable, TarjetaFilas, VistaPrevia, type AccionDeslizar, type DatosFila } from "@/flujos/f7/bandeja";
 import { AvisoAbajo, useAviso } from "@/flujos/f7/chat";
-import { bandeja, useBandeja } from "@/flujos/f7/estado-bandeja";
+import { bandeja, conCambios, useAjustar, useBandeja } from "@/flujos/f7/estado-bandeja";
 import { HOY_F7 } from "@/flujos/f7/guion";
+import { sinMarcas } from "@/flujos/f7/ocultos";
 
 type Filtro = "todos" | "comprador" | "canal" | "grupo";
 type Vista = "bandeja" | "archivados" | "bloqueados";
@@ -59,15 +63,27 @@ export default function Mensajes() {
   const api = repo.origen === "api";
   const { variante = "" } = useLocalSearchParams<{ variante?: string }>();
   const carga = useCarga(async (r) => {
-    const rifas = await r.listarRifas();
-    const enVenta = rifas.find((x) => x.estado === "En venta");
+    const [conversaciones, archivadas, bloqueados, preguntas, rifas] = await Promise.all([
+      r.listarConversaciones(),
+      r.listarArchivadas().catch(() => []),
+      r.listarBloqueados().catch(() => []),
+      r.listarPreguntas(),
+      r.listarRifas(),
+    ]);
+    const enVenta = rifas.filter((x) => x.estado === "En venta");
+    const automaticas = await Promise.all(enVenta.map((x) => r.obtenerAutomaticas(x.id).catch(() => null)));
     return {
-      conversaciones: await r.listarConversaciones(),
-      preguntas: await r.listarPreguntas(),
+      conversaciones: [...conversaciones, ...archivadas.filter((x) => !conversaciones.some((c) => c.id === x.id))],
+      bloqueados,
+      preguntas,
       rifas,
-      automaticas: enVenta ? await r.obtenerAutomaticas(enVenta.id).catch(() => null) : null,
+      encendidas: enVenta.length ? automaticas.filter((x) => x?.activa).length : null,
+      hora: r.origen === "api" ? horaBogota() : "09:12",
     };
   });
+  const datos = useUltimos(carga.datos);
+  useMensajesNuevos(carga.recargar);
+  useAlVolver(carga.recargar);
   const notificaciones = usePermiso("notificaciones");
   const estado = useBandeja();
   const [filtro, setFiltro] = useState<Filtro>(variante === "canales" ? "canal" : variante === "grupos" ? "grupo" : "todos");
@@ -78,11 +94,14 @@ export default function Mensajes() {
   const [, refrescar] = useState(0);
   const { aviso, mostrar, cerrar } = useAviso();
 
-  const todas = carga.estado === "listo" && variante !== "vacio" ? carga.datos.conversaciones.map((c) => ({ ...c, sinLeer: estado.sinLeer[c.id] ?? c.sinLeer })) : [];
-  const bloqueadas = todas.filter((c) => (c.bloqueada || (variante === "bloqueados" && c.id === "CV-juanca")) && !estado.desbloqueadas.includes(c.id));
-  const guardadas = variante === "archivados" && estado.archivadas.length === 0 ? todas.filter((c) => c.id === "CV-juanca") : todas.filter((c) => estado.archivadas.includes(c.id));
-  const activas = todas.filter((c) => !estado.archivadas.includes(c.id));
-  const enHoja = largo ?? (variante === "fila" ? (activas.find((c) => c.tipo === "comprador") ?? null) : null);
+  const ajustar = useAjustar(useCallback((m: string) => mostrar(m, { icono: "alerta" }), [mostrar]));
+
+  const todas = datos && variante !== "vacio" ? datos.conversaciones.map((c) => conCambios(c, estado)) : [];
+  const bloqueadas = datos ? (variante === "bloqueados" && !datos.bloqueados.length ? [{ persona: "CV-juanca", alias: "tomas.x", desde: "2026-12-02T10:00:00-05:00" }] : datos.bloqueados) : [];
+  const deEjemplo = (c: Conversacion) => variante === "archivados" && c.id === "CV-juanca";
+  const guardadas = todas.filter((c) => c.archivada || deEjemplo(c));
+  const activas = todas.filter((c) => !c.archivada && !deEjemplo(c));
+  const enHoja = (largo ? todas.find((c) => c.id === largo.id) : null) ?? (variante === "fila" ? (activas.find((c) => c.tipo === "comprador") ?? null) : null);
   const [filaCerrada, setFilaCerrada] = useState(false);
   const cerrarFila = () => {
     setLargo(null);
@@ -90,40 +109,54 @@ export default function Mensajes() {
   };
 
   const abrir = (c: Conversacion) => {
-    bandeja.marcar(c.id, 0);
+    bandeja.marcar(c, 0);
     if (c.tipo === "canal") router.push({ pathname: "/mensajes/canal/[rifaId]", params: { rifaId: c.rifaId ?? "RF-00142" } });
     else router.push({ pathname: "/mensajes/[conversacion]", params: { conversacion: c.id } });
   };
   const abrirCon = (c: Conversacion, que: "reportar" | "bloquear") => router.push({ pathname: "/mensajes/[conversacion]", params: { conversacion: c.id, variante: que } });
-  const archivar = (c: Conversacion) => {
-    bandeja.archivar(c.id);
-    mostrar("Archivaste la conversación.", { deshacer: () => bandeja.archivar(c.id, false) });
+  const archivar = async (c: Conversacion) => {
+    if (await ajustar(c, { archivada: true })) mostrar("Archivaste la conversación.", { icono: "archivar", deshacer: () => void ajustar({ ...c, archivada: true }, { archivada: false }) });
   };
-  const silenciar = (c: Conversacion) => {
-    const antes = estado.silenciadas.includes(c.id);
-    bandeja.silenciar(c.id, !antes);
-    mostrar(antes ? `Ya te avisamos de ${c.titulo}.` : `Silenciaste a ${c.titulo}.`, { deshacer: () => bandeja.silenciar(c.id, antes) });
+  const devolver = async (c: Conversacion) => {
+    if (await ajustar(c, { archivada: false })) mostrar("La conversación volvió a Mensajes.", { deshacer: () => void ajustar({ ...c, archivada: false }, { archivada: true }) });
   };
-  const alternarLeido = (c: Conversacion) => bandeja.marcar(c.id, c.sinLeer ? 0 : 1);
+  const silenciar = async (c: Conversacion) => {
+    const si = !c.silenciada;
+    if (await ajustar(c, { silenciada: si }))
+      mostrar(si ? `Silenciaste a ${c.titulo}.` : `Ya te avisamos de ${c.titulo}.`, { icono: si ? "silencio" : "volumen", deshacer: () => void ajustar({ ...c, silenciada: si }, { silenciada: !si }) });
+  };
+  const alternarLeido = (c: Conversacion) => void ajustar(c, { noLeida: !c.sinLeer });
+  const desbloquear = async (p: { persona: string; alias: string }) => {
+    try {
+      await repo.desbloquearPersona(p.persona);
+      const suya = todas.find((c) => c.titulo === p.alias && c.tipo === "comprador");
+      if (suya) bandeja.bloquear(suya.id, false);
+      carga.recargar();
+      mostrar(`Desbloqueaste a ${p.alias}.`);
+    } catch (e) {
+      mostrar(mensajeServidor(e) ?? `No pudimos desbloquear a ${p.alias}. Inténtalo de nuevo.`, { icono: "alerta" });
+    }
+  };
 
   const datosFila = (c: Conversacion): DatosFila => {
     const titulo = c.tipo === "canal" ? `Canal · ${c.titulo.replace(/ · Canal$/, "")}` : c.titulo;
-    const quien = c.tipo === "canal" ? `${c.miembros ?? 0} compradores` : c.tipo === "grupo" ? `Grupo, ${c.miembros ?? 0} miembros` : "";
-    const silenciada = estado.silenciadas.includes(c.id);
+    const quien = c.tipo === "canal" ? (c.miembros ? `${c.miembros} compradores` : "") : c.tipo === "grupo" ? `Grupo${c.miembros ? `, ${c.miembros} miembros` : ""}` : "";
+    const silenciada = Boolean(c.silenciada);
+    const ultimo = sinMarcas(c.ultimo) || (c.tipo === "canal" ? "Aún sin novedades" : "Aún no hay mensajes");
     return {
       titulo,
-      vista: <VistaPrevia texto={c.ultimo} sinLeer={Boolean(c.sinLeer)} termino={termino} />,
+      vista: <VistaPrevia texto={ultimo} sinLeer={Boolean(c.sinLeer)} termino={termino} />,
       cuando: cuando(c.instante, api),
       sinLeer: c.sinLeer,
       silenciada,
       termino,
       avatar: c.tipo === "comprador" ? { tipo: "persona", nombre: c.titulo } : { tipo: "icono", icono: c.tipo === "canal" ? "canal" : "usuarios" },
-      etiqueta: [titulo, quien, c.ultimo, cuando(c.instante, api), c.sinLeer ? `${c.sinLeer} sin leer` : "", silenciada ? "silenciada" : ""].filter(Boolean).join(", "),
+      etiqueta: [titulo, quien, ultimo, cuando(c.instante, api), c.sinLeer ? `${c.sinLeer} sin leer` : "", silenciada ? "silenciada" : ""].filter(Boolean).join(", "),
     };
   };
   const filaDe = (c: Conversacion, abierta = false) => {
-    const derecha: AccionDeslizar[] = [{ texto: estado.silenciadas.includes(c.id) ? "Con aviso" : "Silenciar", icono: "silencio", onPress: () => silenciar(c) }];
-    if (c.tipo !== "canal") derecha.push({ texto: "Archivar", icono: "archivar", oscura: true, onPress: () => archivar(c) });
+    const derecha: AccionDeslizar[] = [{ texto: c.silenciada ? "Con aviso" : "Silenciar", icono: c.silenciada ? "volumen" : "silencio", onPress: () => void silenciar(c) }];
+    if (c.tipo !== "canal") derecha.push({ texto: "Archivar", icono: "archivar", oscura: true, onPress: () => void archivar(c) });
     return (
       <FilaDeslizable key={c.id} abierta={abierta} izquierda={{ texto: c.sinLeer ? "Leída" : "No leída", icono: "check", onPress: () => alternarLeido(c) }} derecha={derecha}>
         <FilaConversacion datos={datosFila(c)} onPress={() => abrir(c)} onLargo={() => setLargo(c)} />
@@ -133,13 +166,12 @@ export default function Mensajes() {
 
   const avisoNegro = <AvisoAbajo aviso={aviso} onCerrar={cerrar} />;
 
-  if (vista !== "bandeja" && carga.estado === "listo") {
+  if (vista !== "bandeja" && datos) {
     const deBloqueados = vista === "bloqueados";
-    const filas = deBloqueados ? bloqueadas : guardadas;
+    const hay = deBloqueados ? bloqueadas.length : guardadas.length;
     return (
-      <Pantalla cabecera={{ atras: () => setVista("bandeja") }} encima={avisoNegro}>
-        <TituloGrande>{deBloqueados ? "Bloqueados" : "Archivados"}</TituloGrande>
-        {filas.length === 0 ? (
+      <Pantalla cabecera={{ atras: () => setVista("bandeja"), titulo: deBloqueados ? "Bloqueados" : "Archivados" }} encima={avisoNegro} onActualizar={carga.recargar} actualizando={carga.actualizando}>
+        {hay === 0 ? (
           <Vacio
             icono={deBloqueados ? "bloquear" : "archivar"}
             titulo={deBloqueados ? "No has bloqueado a nadie" : "No tienes conversaciones archivadas"}
@@ -149,48 +181,20 @@ export default function Mensajes() {
           <View style={{ gap: espacio[3] }}>
             {deBloqueados ? (
               <Lista>
-                {filas.map((c) => (
+                {bloqueadas.map((p) => (
                   <Fila
-                    key={c.id}
-                    izquierda={<AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: c.titulo }} />}
-                    titulo={c.titulo}
-                    detalle={`Última vez: ${cuando(c.instante, api)}`}
-                    derecha={
-                      <Boton
-                        compacto
-                        variante="secundario"
-                        texto="Desbloquear"
-                        etiqueta={`Desbloquear a ${c.titulo}`}
-                        onPress={() =>
-                          void repo.desbloquearConversacion(c.id).then(
-                            () => {
-                              bandeja.desbloquear(c.id);
-                              mostrar(`Desbloqueaste a ${c.titulo}.`, { deshacer: () => void repo.bloquearConversacion(c.id).then(() => bandeja.desbloquear(c.id, false)) });
-                            },
-                            () => mostrar(`No pudimos desbloquear a ${c.titulo}. Inténtalo de nuevo.`, { icono: "alerta" }),
-                          )
-                        }
-                      />
-                    }
+                    key={p.persona}
+                    izquierda={<AvatarConversacion lado={48} avatar={{ tipo: "persona", nombre: p.alias }} />}
+                    titulo={p.alias}
+                    detalle={`Bloqueado el ${formatearFecha(p.desde)}`}
+                    derecha={<Boton compacto variante="secundario" texto="Desbloquear" etiqueta={`Desbloquear a ${p.alias}`} onPress={() => void desbloquear(p)} />}
                   />
                 ))}
               </Lista>
             ) : (
               <TarjetaFilas>
-                {filas.map((c) => (
-                  <FilaDeslizable
-                    key={c.id}
-                    derecha={[
-                      {
-                        texto: "Volver a Mensajes",
-                        icono: "mensajes",
-                        onPress: () => {
-                          bandeja.archivar(c.id, false);
-                          mostrar("La conversación volvió a Mensajes.", { deshacer: () => bandeja.archivar(c.id) });
-                        },
-                      },
-                    ]}
-                  >
+                {guardadas.map((c) => (
+                  <FilaDeslizable key={c.id} derecha={[{ texto: "Volver a Mensajes", icono: "mensajes", onPress: () => void devolver(c) }]}>
                     <FilaConversacion datos={datosFila(c)} onPress={() => abrir(c)} onLargo={() => setLargo(c)} />
                   </FilaDeslizable>
                 ))}
@@ -208,7 +212,7 @@ export default function Mensajes() {
 
   const cabecera = { titulo: "Mensajes", atras: false, grande: true, acciones: <BotonIcono relleno icono="mas-opciones" etiqueta="Más opciones de Mensajes" onPress={() => setMenu(true)} /> };
 
-  if (variante === "error" || carga.estado === "error") {
+  if (variante === "error" || (carga.estado === "error" && !datos)) {
     return (
       <Pantalla cabecera={cabecera}>
         <ErrorCarga titulo="No pudimos cargar tus mensajes" mensaje="Siguen guardados. Vuelve a intentar." onReintentar={carga.reintentar} />
@@ -216,11 +220,11 @@ export default function Mensajes() {
     );
   }
 
-  const cargando = variante === "cargando" || carga.estado === "cargando";
-  const sinRed = variante === "sin-conexion";
+  const cargando = variante === "cargando" || !datos;
+  const sinRed = variante === "sin-conexion" || carga.estado === "error";
   const buscado = termino.trim();
-  const pendientes = variante === "sin-preguntas" || carga.estado !== "listo" ? 0 : carga.datos.preguntas.filter((p) => !p.respuesta).length;
-  const rifaVenta = carga.estado === "listo" ? carga.datos.rifas.find((r) => r.estado === "En venta") : undefined;
+  const pendientes = variante === "sin-preguntas" || !datos ? 0 : datos.preguntas.filter((p) => !p.respuesta).length;
+  const rifaVenta = datos?.rifas.find((r) => r.estado === "En venta");
   const visibles = activas.filter((c) => (buscado ? `${c.titulo} ${c.ultimo}`.toLowerCase().includes(buscado.toLowerCase()) : filtro === "todos" || c.tipo === filtro));
   const vacia = !cargando && activas.length === 0;
 
@@ -303,11 +307,11 @@ export default function Mensajes() {
         {c ? (
           <Lista suelta>
             <Fila icono="check" titulo={c.sinLeer ? "Marcar como leída" : "Marcar como no leída"} onPress={hacer(() => alternarLeido(c))} />
-            <Fila icono="silencio" titulo={estado.silenciadas.includes(c.id) ? "Volver a avisarme" : "Silenciar"} onPress={hacer(() => silenciar(c))} />
-            {c.tipo === "canal" ? null : estado.archivadas.includes(c.id) ? (
-              <Fila icono="mensajes" titulo="Volver a Mensajes" onPress={hacer(() => bandeja.archivar(c.id, false))} />
+            <Fila icono="silencio" titulo={c.silenciada ? "Volver a avisarme" : "Silenciar"} onPress={hacer(() => void silenciar(c))} />
+            {c.tipo === "canal" ? null : c.archivada || deEjemplo(c) ? (
+              <Fila icono="mensajes" titulo="Volver a Mensajes" onPress={hacer(() => void devolver(c))} />
             ) : (
-              <Fila icono="archivar" titulo="Archivar" onPress={hacer(() => archivar(c))} />
+              <Fila icono="archivar" titulo="Archivar" onPress={hacer(() => void archivar(c))} />
             )}
             {c.tipo === "comprador" ? <Fila icono="reportar" titulo="Reportar" onPress={hacer(() => abrirCon(c, "reportar"))} /> : null}
             {c.tipo === "comprador" ? <Fila icono="bloquear" titulo="Bloquear" onPress={hacer(() => abrirCon(c, "bloquear"))} /> : null}
@@ -321,13 +325,13 @@ export default function Mensajes() {
     setMenu(false);
     accion();
   };
-  const automaticas = carga.estado === "listo" ? carga.datos.automaticas : null;
+  const encendidas = datos?.encendidas ?? null;
 
   return (
     <Pantalla cabecera={cabecera} onActualizar={carga.recargar} actualizando={carga.actualizando} contenidoStyle={{ gap: espacio[4] }} encima={avisoNegro}>
       {vacia ? null : <Buscador valor={termino} alCambiar={setTermino} etiqueta="Buscar por nombre o mensaje" />}
       {sinRed ? (
-        <AvisoSinRed texto="Sin conexión. Esto es de las 09:12." onReintentar={carga.recargar} />
+        <AvisoSinRed texto={`Sin conexión. Esto es de las ${datos?.hora ?? ""}.`} onReintentar={carga.recargar} />
       ) : null}
       {!buscado && !cargando && !vacia && !sinRed ? (
         <FilaChips corrida>
@@ -396,7 +400,7 @@ export default function Mensajes() {
           <Fila
             icono="automatica"
             titulo="Respuestas automáticas"
-            detalle={automaticas ? (automaticas.activa ? "Encendidas para 1 rifa" : "Apagadas") : undefined}
+            detalle={encendidas === null ? undefined : encendidas ? `Encendidas para ${cuenta(encendidas, "rifa", "rifas")}` : "Apagadas"}
             onPress={deMenu(() => router.push("/cuenta/respuestas-automaticas" as Href))}
           />
           <Fila icono="archivar" titulo="Archivados" detalle={cuenta(guardadas.length, "conversación", "conversaciones")} onPress={deMenu(() => setVista("archivados"))} />

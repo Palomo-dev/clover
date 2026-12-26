@@ -40,6 +40,7 @@ import {
   Texto,
   TituloGrande,
 } from "@/locales";
+import { useTextosPendientes } from "@/pantallas/cuenta/legales";
 import { usePermiso } from "@/permisos";
 import { claro, color, espacio, medida, radio } from "@/tema";
 import { useAnclas } from "@/flujos/f4/anclas";
@@ -47,7 +48,7 @@ import { errorArchivo as errorDelArchivo, detalleArchivo, textoPermitidos, tipos
 import { aDonde, CajaCodigo, useCodigo } from "@/flujos/f4/codigo";
 import { AvisoRed, ErrorLinea, FilaRadio, HojaOrigen, Nota, TarjetaArchivo, type OrigenArchivo } from "@/flujos/f4/componentes";
 import { cambiarAlta, type ArchivoCargado } from "@/flujos/f4/estado";
-import { BANCOS, EXPEDICION } from "@/flujos/f4/historia";
+import { EXPEDICION } from "@/flujos/f4/historia";
 import { reiniciarPila } from "@/flujos/f4/navegar";
 import { conPunto, documentoTitular, usePerfilAlta, type PerfilAlta } from "@/flujos/f4/perfil";
 import { formatearCuenta, soloDigitos, validarCuentaAlta, type CampoCuenta, type FormularioCuenta } from "@/flujos/f4/validar";
@@ -183,6 +184,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   const [progreso, setProgreso] = useState(variante === "leyendo" ? 62 : 0);
   const [guardando, setGuardando] = useState(variante === "guardando");
   const [exito, setExito] = useState(variante === "exito");
+  const textos = useTextosPendientes(variante === "textos");
   const [errorRed, setErrorRed] = useState(variante === "error-red");
   /** Lo que respondió el servidor al revisar la cuenta. */
   const [motivo, setMotivo] = useState<string | null>(null);
@@ -311,7 +313,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
     else router.replace("/perfil");
   };
 
-  const guardar = async () => {
+  const guardar = () => {
     setErrorRed(false);
     setMotivo(null);
     const e = validarCuentaAlta({ ...f, certificacion: archivo !== null });
@@ -322,6 +324,11 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       scroll.current?.scrollTo({ y: Math.max(0, y(primero) - espacio[4]), animated: true });
       return;
     }
+    // Registrar dónde le pagan sí espera a que acepte los textos legales que cambiaron.
+    textos.antesDe(() => void pedirYGuardar());
+  };
+
+  const pedirYGuardar = async () => {
     setGuardando(true);
     try {
       const codigo = await pedirCodigo();
@@ -421,12 +428,13 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       }}
       bajoCabecera={desde === "alta" ? <BarraPasos actual={3} total={3} nombre="Tu banco" /> : undefined}
       scrollProps={{ ref: scroll }}
+      encima={textos.hoja}
       accion={
         <>
           {otraCertificacion ? (
             <Boton texto="Subir otra certificación" variante="compra" bloque onPress={abrirCarga} />
           ) : (
-            <Boton texto={guardando ? "Enviando código…" : errorRed ? "Reintentar" : "Guardar"} variante="compra" cargando={guardando} bloque onPress={() => void guardar()} />
+            <Boton texto={guardando ? "Enviando código…" : errorRed ? "Reintentar" : "Guardar"} variante="compra" cargando={guardando} bloque onPress={guardar} />
           )}
           {enAlta ? <Boton texto="Lo hago después" variante="secundario" deshabilitado={guardando} bloque onPress={() => setHojaDespues(true)} /> : null}
         </>
@@ -648,14 +656,25 @@ function PasoCodigo({
 
 function HojaBancos({ visible, elegido, onCerrar, onElegir }: { visible: boolean; elegido: string; onCerrar: () => void; onElegir: (b: string) => void }) {
   const [busca, setBusca] = useState("");
+  const carga = useCarga((repo) => repo.listarBancos());
+  const bancos = carga.estado === "listo" ? carga.datos : undefined;
   const lista = useMemo(() => {
     const n = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    return [...BANCOS].sort((a, b) => a.localeCompare(b, "es")).filter((b) => n(b).includes(n(busca.trim())));
-  }, [busca]);
+    return [...(bancos ?? [])].sort((a, b) => a.localeCompare(b, "es")).filter((b) => n(b).includes(n(busca.trim())));
+  }, [busca, bancos]);
   return (
     <Hoja visible={visible} onCerrar={onCerrar} titulo="Elige tu banco">
       <Buscador valor={busca} alCambiar={setBusca} etiqueta="Busca tu banco" />
-      {lista.length === 0 ? (
+      {carga.estado === "error" ? (
+        <View style={{ marginTop: espacio[4], gap: espacio[3] }}>
+          <Texto tono="secundario">No pudimos cargar los bancos. Revisa tu conexión.</Texto>
+          <Boton variante="secundario" onPress={carga.reintentar} texto="Intentar de nuevo" />
+        </View>
+      ) : carga.estado === "cargando" ? (
+        <Texto tono="secundario" style={{ marginTop: espacio[4] }}>
+          Cargando los bancos…
+        </Texto>
+      ) : lista.length === 0 ? (
         <Texto tono="secundario" style={{ marginTop: espacio[4] }}>
           No encontramos ese banco. Revisa cómo lo escribiste.
         </Texto>

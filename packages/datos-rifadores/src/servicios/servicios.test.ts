@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { crearRepositorioApi } from '../api';
 import { bloqueDesdeApi } from '../api/asistente';
 import { partirEventos } from '../api/en-vivo';
+import { mensajeDesdeApi } from '../api/social';
 import { datosEntregaDesdeApi } from '../api/regalos';
 import { crearRepositorioEjemplo } from '../ejemplo';
 import { formatearPesos } from '../formato';
@@ -137,6 +138,44 @@ describe('mensajes, grupos, preguntas y soporte', () => {
     expect(await a.repo.obtenerCaso('SP-1')).toMatchObject({ situacion: 'en_tramite', mensajes: [{ autor: 'sistema', adjuntos: 2, instante: '2026-12-01T10:00:00-05:00' }] });
     await a.repo.reportarPregunta('PR-1', 'Es una estafa');
     expect(a.pedidas.at(-1)?.json).toMatchObject({ objeto_tipo: 'pregunta', objeto_id: 'PR-1', detalle: 'Es una estafa' });
+  });
+});
+
+describe('personas bloqueadas, mensajes leídos y archivos del asistente', () => {
+  it('lista a quien está bloqueado por su alias y lo desbloquea por su código', async () => {
+    const { repo, pedidas } = api({
+      'GET /cuenta/bloqueos?limite=50': { items: [{ codigo: 'US-7', alias: 'laura.r', nombre: 'Laura R.', bloqueado_en: '2026-12-26T03:00:00-05:00' }], siguiente_cursor: null },
+      'DELETE /bloqueos/US-7': new Response(null, { status: 204 }),
+    });
+    expect(await repo.listarBloqueados()).toEqual([{ persona: 'US-7', alias: 'laura.r', desde: '2026-12-26T03:00:00-05:00' }]);
+    await repo.desbloquearPersona('US-7');
+    expect(pedidas.at(-1)?.clave).toBe('DELETE /bloqueos/US-7');
+  });
+
+  it('un video para subtítulos no se sube como si fuera una evidencia', async () => {
+    const propositos: (string | null)[] = [];
+    const falsa = (async (entrada: string | URL | Request, init?: RequestInit) => {
+      if (String(entrada).endsWith('/archivos')) {
+        propositos.push(String((init?.body as FormData).get('proposito')));
+        return Response.json({ referencia: 'ARC-1', nombre: 'a', tipo: 'x', tamano: 1 }, { status: 201 });
+      }
+      return Response.json({ id: 'M1', autor: 'asistente', texto: 'Listo', bloques: [], sugerencias: [], creado_en: '2026-12-26T10:00:00-05:00' }, { status: 201 });
+    }) as typeof fetch;
+    const repo = crearRepositorioApi({ baseUrl: 'http://api.prueba', fetch: falsa, token: () => 'token', guardarToken: () => undefined });
+    const archivo = new Blob(['x']);
+    await repo.enviarAlAsistente('C1', 'Lee mi factura', { archivo, nombre: 'factura.pdf' });
+    await repo.enviarAlAsistente('C1', 'Ponle subtítulos a mi video', { archivo, nombre: 'moto.mp4', proposito: 'video_contenido' });
+    expect(propositos).toEqual(['evidencia', 'video_contenido']);
+  });
+
+  it('dice de quién es cada mensaje y si ya lo leyeron, y no pone alias a lo propio', () => {
+    const base = { secuencia: 1, tipo: 'texto', texto: 'Hola', avisos: [], estado: 'visible', enviado_en: '2026-12-26T10:00:00-05:00' };
+    const ajeno = mensajeDesdeApi({ ...base, id: '1', autor: { nombre: 'diana.s', es_yo: false } } as never, 'CV-1');
+    const propio = mensajeDesdeApi({ ...base, id: '2', visto: true, autor: { nombre: 'Motos del Valle', es_yo: true } } as never, 'CV-1');
+    expect(ajeno.alias).toBe('diana.s');
+    expect(ajeno.leido).toBeUndefined();
+    expect(propio.alias).toBeUndefined();
+    expect(propio.leido).toBe(true);
   });
 });
 

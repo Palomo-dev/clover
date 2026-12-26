@@ -206,14 +206,14 @@ function EvidenciasDelPremio() {
                 ? {
                     archivo: chasis.referencia ?? chasis.nombre,
                     // La API exige el serial con la evidencia: chasis y motor en motos, serial en lo demás.
-                    datos: esMoto ? { vin: f5.vin.trim(), numero_motor: f5.motor.trim() } : { serial: f5.vin.trim() },
+                    datos: esMoto ? { vin: f5.vin.trim(), numero_motor: f5.motor.trim() } : { [categoria === "Celulares" ? "imei" : "serial"]: f5.vin.trim() },
                   }
                 : {}),
             }
           : { ...e, estado: estado(listaPropiedad), ...(propiedad && listaPropiedad ? { archivo: propiedad.referencia ?? propiedad.nombre } : {}) },
     );
     if (JSON.stringify(nuevas) !== JSON.stringify(borrador.evidencias)) cambiar({ evidencias: nuevas });
-  }, [borrador, correccion, listaFactura, listoSerial, listaPropiedad, factura, chasis, propiedad, cambiar, esMoto, f5.vin, f5.motor]);
+  }, [borrador, correccion, listaFactura, listoSerial, listaPropiedad, factura, chasis, propiedad, cambiar, categoria, esMoto, f5.vin, f5.motor]);
 
   if (!borrador || !reglas) {
     return (

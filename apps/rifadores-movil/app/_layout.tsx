@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
+import { ProveedorIdioma } from "@/idiomas";
 import { AvisoSesion } from "@/navegacion/AvisoSesion";
 import { HojaCrear } from "@/navegacion/HojaCrear";
 import { claro } from "@/tema";
@@ -13,13 +14,15 @@ export default function Raiz() {
     <SafeAreaProvider>
       <ProveedorRepositorio>
         <ProveedorApp>
-          <ProveedorClover>
-            <View style={{ flex: 1, backgroundColor: claro.pagina }}>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />
-              <HojaCrear />
-              <AvisoSesion />
-            </View>
-          </ProveedorClover>
+          <ProveedorIdioma>
+            <ProveedorClover>
+              <View style={{ flex: 1, backgroundColor: claro.pagina }}>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />
+                <HojaCrear />
+                <AvisoSesion />
+              </View>
+            </ProveedorClover>
+          </ProveedorIdioma>
         </ProveedorApp>
       </ProveedorRepositorio>
     </SafeAreaProvider>

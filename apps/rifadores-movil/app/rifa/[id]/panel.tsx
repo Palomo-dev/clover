@@ -37,7 +37,6 @@ import {
   BotonIcono,
   Buscador,
   Chip,
-  CifraMonumental,
   Enlace,
   ErrorCarga,
   Fila,
@@ -53,6 +52,8 @@ import {
   Vacio,
 } from "@/locales";
 import { compartirImagen } from "@/datos/documentos";
+import { Traducida } from "@/idiomas";
+import { CifraPlata } from "@/idiomas/CifraPlata";
 import { espacio, temas } from "@/tema";
 import { COMPRADORES, ENLACES, ESCENA, type CompradorPanel } from "@/flujos/f6/complementos";
 import { HojaComoSeElige } from "@/flujos/f6/ganador";
@@ -91,7 +92,15 @@ type Vista = { tipo: "buscar" } | { tipo: "tramo"; ruta: Nivel[]; marcado?: numb
 const NOMBRE_ALEATORIO = "Número al azar en vivo";
 const boletosTexto = (n: number) => `${formatearCantidad(n)} ${n === 1 ? "boleto" : "boletos"}`;
 
-export default function PanelRifa() {
+export default function PanelPantalla() {
+  return (
+    <Traducida>
+      <PanelRifa />
+    </Traducida>
+  );
+}
+
+function PanelRifa() {
   const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
   const id = params.id ?? "RF-00142";
   const variante: Variante = elegirVariante(params.variante, VARIANTES, "en-vivo");
@@ -331,7 +340,7 @@ export default function PanelRifa() {
                 {terminada ? "Final" : cerrado ? (cierre ? `${formatearFecha(cierre.fecha).slice(0, 5)} · ${cierre.hora}` : "") : datos.actualizando ? "Actualizando…" : horaEscena}
               </Texto>
             </View>
-            <CifraMonumental valor={formatearPesos(recaudo)} style={{ marginTop: 6 }} />
+            <CifraPlata valor={formatearPesos(recaudo)} style={{ marginTop: 6 }} />
             <View style={{ marginTop: espacio[3] }}>
               <Progreso valor={pct} fina sobreTinta etiqueta={`${pct} % vendido: ${vendidosDe}`} />
             </View>
@@ -489,6 +498,7 @@ export default function PanelRifa() {
           <Fila titulo="Ver la ficha pública" icono="ojo" onPress={() => ir("/cuenta/perfil-publico")} />
           <Fila titulo="Canal de la rifa" icono="canal" onPress={() => ir(`/mensajes/canal/${rifa.id}`)} />
           <Fila titulo="Preguntas" icono="mensajes" onPress={() => ir("/mensajes/preguntas")} />
+          <Fila titulo="Regalos" detalle="Para quienes ya compraron" icono="regalo" onPress={() => ir(`/rifa/${rifa.id}/regalos`)} />
           <Fila titulo="Dónde se vende" detalle={lugar} icono="ubicacion" onPress={() => (setHoja(null), setVista({ tipo: "donde" }))} />
           <Fila titulo="Reporte de ventas" icono="descargar" onPress={() => setHoja("reporte")} />
           <Fila titulo="Ayuda con esta rifa" icono="info" onPress={() => ir("/cuenta/historial?segmento=soporte")} />

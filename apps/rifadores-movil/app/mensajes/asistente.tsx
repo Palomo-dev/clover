@@ -12,7 +12,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { formatearCantidad, formatearPesos, formatearPorcentaje, simular, type ReglasRifa, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Boton, BotonIcono, CajaIcono, Dialogo, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Tarjeta, Texto, type NombreIcono } from "@/locales";
+import { Boton, BotonIcono, Dialogo, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio, margen } from "@/tema";
 import {
   AntesDespues,
@@ -21,6 +21,8 @@ import {
   BloqueRegla,
   BloqueSubtitulos,
   Botones,
+  HojaComoFunciona,
+  HojaLeer,
   Leyendo,
   ListaRevision,
   Parrafo,
@@ -36,9 +38,12 @@ import {
   DESCRIPCION_ANTES,
   DESCRIPCION_SUGERIDA,
   FACTURA_LEIDA,
+  guionVideo,
   OTRA_DESCRIPCION,
+  PENDIENTES_RIFA,
   PIE_ASISTENTE,
   REVISION_PREVIA,
+  SUBTITULOS,
   TEXTO_VIDEO_AGREGADO,
   TEXTO_VIDEO_ANTES,
   VIDEOS_F7,
@@ -337,7 +342,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
       case "pendientes":
         return (
           <RespuestaAsistente texto="Te faltan 2 cosas. Con eso la puedes enviar.">
-            <AvanceRifa onIr={(ruta) => router.push(ruta)} />
+            <AvanceRifa filas={PENDIENTES_RIFA.map(({ paso, ...p }) => ({ ...p, onPress: paso ? () => router.push(paso) : undefined }))} />
             <Texto nivel="pie" tono="secundario">
               {sim.adelanto.total > 0 ? `Al enviarla pagas ${formatearPesos(sim.adelanto.total)} por adelantado.` : "No pagas nada por adelantado."} Los valores finales los confirma Clover.
             </Texto>
@@ -347,7 +352,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
       case "guion":
         return (
           <RespuestaAsistente texto="Con los datos de tu rifa:">
-            <BloqueGuion rifa={rifa} />
+            <BloqueGuion tramos={guionVideo(rifa)} />
             <Texto nivel="pie" tono="secundario">
               Grábalo en vertical, con buena luz y sin dinero en cámara.
             </Texto>
@@ -361,7 +366,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
       case "subtitulos":
         return (
           <RespuestaAsistente texto="Escuché el video y escribí esto. Corrige lo que haga falta.">
-            <BloqueSubtitulos rifa={rifa} duracion={VIDEO?.duracion ?? "00:28"} />
+            <BloqueSubtitulos lineas={SUBTITULOS} categoria={rifa.premio.categoria} duracion={VIDEO?.duracion ?? "00:28"} />
             <Tarjeta variante="menta" style={{ flexDirection: "row", gap: 10 }}>
               <Icono nombre="alerta" tamano={20} color={claro.textoSecundario} />
               <Texto nivel="pieFuerte" style={{ flex: 1 }}>
@@ -624,13 +629,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
         <Texto tono="secundario">Quedan sobre «{VIDEO?.titulo}». Los puedes quitar antes de enviarlo a revisión.</Texto>
       </Hoja>
 
-      <Hoja visible={adjuntar} onCerrar={() => setAdjuntar(false)} titulo="¿Qué quieres que lea?">
-        <Lista suelta>
-          <Fila icono="camara" titulo="Tomar una foto" onPress={() => void adjuntarFactura("camara")} />
-          <Fila icono="imagen" titulo="Elegir de la galería" onPress={() => void adjuntarFactura("galeria")} />
-          <Fila icono="documento" titulo="Elegir un archivo" detalle="PDF, JPG o PNG hasta 10 MB" onPress={() => void adjuntarFactura("archivo")} />
-        </Lista>
-      </Hoja>
+      <HojaLeer visible={adjuntar} onCerrar={() => setAdjuntar(false)} onElegir={(de) => void adjuntarFactura(de)} />
 
       <Hoja visible={opciones} onCerrar={() => setOpciones(false)} titulo="Asistente de Clover">
         <Lista suelta>
@@ -641,21 +640,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
         </Lista>
       </Hoja>
 
-      <Hoja visible={comoFunciona} onCerrar={() => setComoFunciona(false)} titulo="Cómo funciona" accion={<Boton bloque texto="Entendido" onPress={() => setComoFunciona(false)} />}>
-        <View style={{ gap: 18 }}>
-          {COMO_FUNCIONA.map((f) => (
-            <View key={f.titulo} style={{ flexDirection: "row", gap: 14 }}>
-              <CajaIcono icono={f.icono} tamanoIcono={20} />
-              <View style={{ flex: 1 }}>
-                <Texto nivel="h3">{f.titulo}</Texto>
-                <Texto nivel="pie" tono="secundario">
-                  {f.texto}
-                </Texto>
-              </View>
-            </View>
-          ))}
-        </View>
-      </Hoja>
+      <HojaComoFunciona visible={comoFunciona} onCerrar={() => setComoFunciona(false)} />
 
       <Dialogo
         visible={borrar}
@@ -674,10 +659,3 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
     </Pantalla>
   );
 }
-
-const COMO_FUNCIONA: { icono: NombreIcono; titulo: string; texto: string }[] = [
-  { icono: "mensajes", titulo: "Es una inteligencia artificial", texto: "No es una persona y puede equivocarse. Revisa lo que te propone." },
-  { icono: "check", titulo: "Tú confirmas cada cambio", texto: "Te muestra el antes y el después, y lo puedes deshacer." },
-  { icono: "ojo-tachado", titulo: "No ve todo", texto: "No ve tus datos bancarios, tu cédula ni tus mensajes privados." },
-  { icono: "perfil", titulo: "Siempre hay una persona", texto: "Si no sabe algo, te pasa con el equipo de Clover, que puede revisar lo que hablas aquí para mejorarlo." },
-];

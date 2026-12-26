@@ -1040,6 +1040,8 @@ export type TipoConversacion = 'comprador' | 'grupo' | 'canal';
 
 export interface Conversacion {
   id: string;
+  /** Con este la nombran los avisos. Para pedirla se usa `id`. */
+  idAviso?: string;
   tipo: TipoConversacion;
   titulo: string;
   rifaId?: string;
@@ -1069,6 +1071,10 @@ export interface Mensaje {
   rifaId?: string;
   /** Novedad del canal: cuántas personas la vieron. */
   vistas?: number;
+  /** Quién lo escribió, si no eres tú. */
+  alias?: string;
+  /** Lo tuyo: la otra persona ya lo leyó. */
+  leido?: boolean;
 }
 
 export interface FotoMensaje {

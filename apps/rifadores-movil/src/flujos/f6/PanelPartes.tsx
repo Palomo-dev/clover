@@ -64,8 +64,7 @@ export function MinimaPanel({ rifa, disponibles, vista, onAviso, onCambio }: { r
         <Fila icono="boleto" titulo="Se venden sueltos" detalle={`${disponibles === 1 ? "Queda 1" : `Quedan ${formatearCantidad(disponibles)}`}, menos que tu mínimo de ${formatearCantidad(cantidad)}`} />
       </Tarjeta>
     );
-  // El servidor todavía no deja bajarlo con la rifa en venta: ahí la fila solo lo muestra.
-  const seCambia = cantidad > 1 && disponibles > 0 && repo.origen === "ejemplo";
+  const seCambia = cantidad > 1 && disponibles > 0;
   return (
     <>
       <FilaMinima cantidad={cantidad} precio={rifa.precio} onPress={seCambia ? () => setAbierta(true) : undefined} />

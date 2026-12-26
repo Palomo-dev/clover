@@ -74,7 +74,7 @@ export function ComoResponde({ guardado, firmado, dias, onCompromiso }: { guarda
       </Seccion>
       <Seccion titulo="Cuándo se usa">
         <Grupo>
-          <Fila icono="reloj" titulo={`Si pasan ${dias} días sin entrega`} detalle="Contados desde el sorteo" />
+          <Fila icono="reloj" titulo={`Si pasan ${dias} días sin entrega`} detalle="Contados desde que Clover verifica a quien ganó" />
           <Fila icono="regalo" titulo="Quien ganó recibe el mismo premio" detalle="O uno equivalente, de igual valor" />
         </Grupo>
       </Seccion>

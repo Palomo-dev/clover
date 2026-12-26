@@ -1,6 +1,6 @@
 /**
  * R21 · Mis videos. Lo que vendieron en el mes, los filtros por estado y una tarjeta por video.
- * `?variante=` cargando · vacio · vacio-sin-rifa · error · filtro-vacio · retirados-vacio · menu · quien.
+ * `?variante=` cargando · vacio · vacio-sin-rifa · error · filtro-vacio · retirados-vacio · menu.
  * `?filtro=` en-revision | publicados | rechazados | retirados.
  */
 import { Bloque, CifraMonumental } from "@clover/ui-movil";
@@ -8,11 +8,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import type { EstadoVideo } from "@clover/datos-rifadores";
+import { useAlVolver } from "@/datos/alVolver";
+import { horaBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Boton, BotonIcono, Chip, Enlace, ErrorCarga, FilaChips, Hoja, Lista, Pantalla, Separador, Texto, TituloGrande, Vacio } from "@/locales";
 import { espacio } from "@/tema";
 import { Esqueleto, FilaAccion } from "@/flujos/f7/comun";
-import { RESUMEN_MES, VIDEOS_F7 } from "@/flujos/f7/guion";
+import { RESUMEN_MES, VIDEOS_F7, type VideoF7 } from "@/flujos/f7/guion";
 import { aVideoF7, FilaMetricas, HojaReglas, TarjetaVideo, TarjetaVideoEsqueleto } from "@/flujos/f7/video";
 
 interface Filtro {
@@ -41,10 +43,13 @@ const escribirASoporte = () => router.push({ pathname: "/cuenta/historial", para
 export default function MisVideos() {
   const { variante = "", filtro: filtroParam } = useLocalSearchParams<{ variante?: string; filtro?: string }>();
   const repo = useRepositorio();
-  const carga = useCarga(async (r) => ({ videos: await r.listarVideos(), rifas: await r.listarRifas() }));
+  const carga = useCarga(async (r) => {
+    const [videos, rifas, pasadas] = await Promise.all([r.listarVideos(), r.listarRifas(), r.listarHistorial().catch(() => [])]);
+    return { videos, rifas, pasadas, hora: r.origen === "api" ? horaBogota() : "09:41" };
+  });
+  useAlVolver(carga.recargar);
   const [filtro, setFiltro] = useState(filtroParam ?? (variante === "filtro-vacio" ? "rechazados" : variante === "retirados-vacio" ? "retirados" : "todos"));
   const [menu, setMenu] = useState(variante === "menu");
-  const [quien, setQuien] = useState(variante === "quien");
   const [reglas, setReglas] = useState(false);
 
   const cabecera = { acciones: <BotonIcono icono="mas-opciones" etiqueta="Más opciones" variante="relleno" onPress={() => setMenu(true)} /> };
@@ -54,14 +59,11 @@ export default function MisVideos() {
     <>
       <Hoja visible={menu} onCerrar={() => setMenu(false)} titulo="Mis videos">
         <Lista suelta>
-          <FilaAccion icono="historial" texto="Actualizar" onPress={() => (setMenu(false), carga.recargar())} />
-          <FilaAccion icono="ojo" texto="A quién se los mostramos" onPress={() => (setMenu(false), setQuien(true))} />
+          <FilaAccion icono="historial" texto="Actualizar" {...(carga.estado === "listo" ? { detalle: `Última vez, hoy a las ${carga.datos.hora}` } : {})} onPress={() => (setMenu(false), carga.recargar())} />
+          <FilaAccion icono="ojo" texto="A quién se los mostramos" onPress={() => (setMenu(false), router.push("/videos/como"))} />
           <FilaAccion icono="info" texto="Reglas de los videos" onPress={() => (setMenu(false), setReglas(true))} />
           <FilaAccion icono="mensajes" texto="Escribirle a Soporte" onPress={() => (setMenu(false), escribirASoporte())} />
         </Lista>
-      </Hoja>
-      <Hoja visible={quien} onCerrar={() => setQuien(false)} titulo="A quién se los mostramos" accion={<Boton texto="Entendido" onPress={() => setQuien(false)} bloque />}>
-        <Texto>Los videos publicados salen en Descubrir y en tu perfil, solo para mayores de 18 años y mientras la rifa está en venta.</Texto>
       </Hoja>
       <HojaReglas visible={reglas} onCerrar={() => setReglas(false)} />
     </>
@@ -71,7 +73,7 @@ export default function MisVideos() {
     return (
       <Pantalla cabecera={cabecera}>
         {titulo}
-        <ErrorCarga titulo="No pudimos cargar tus videos" mensaje="Los publicados siguen al aire. Revisa tu conexión y vuelve a intentar." onReintentar={carga.reintentar} />
+        <ErrorCarga titulo="No pudimos cargar tus videos" mensaje="Los publicados siguen al aire." onReintentar={carga.reintentar} />
         {hojas}
       </Pantalla>
     );
@@ -91,9 +93,9 @@ export default function MisVideos() {
     );
   }
 
-  const { rifas } = carga.datos;
+  const { rifas, pasadas } = carga.datos;
   const api = repo.origen === "api";
-  const nuevos = carga.datos.videos.filter((v) => api || !IDS_EJEMPLO.includes(v.id)).map((v) => aVideoF7(v, rifas));
+  const nuevos = carga.datos.videos.filter((v) => api || !IDS_EJEMPLO.includes(v.id)).map((v) => aVideoF7(v, [...rifas, ...pasadas]));
   const quitar = variante === "filtro-vacio" ? "Rechazado" : variante === "retirados-vacio" ? "Retirado" : null;
   const videos = variante === "vacio" || variante === "vacio-sin-rifa" ? [] : [...nuevos, ...(api ? [] : VIDEOS_F7)].filter((v) => v.estado !== quitar);
   const suma = (de: (v: (typeof videos)[number]) => number | undefined) => videos.reduce((s, v) => s + (de(v) ?? 0), 0);
@@ -105,17 +107,10 @@ export default function MisVideos() {
         {titulo}
         {sinRifaEnVenta ? (
           <Vacio
-            icono="rifas"
+            icono="video"
             titulo="Primero publica una rifa"
             texto="Cada video va con una rifa en venta."
-            accion={
-              <View style={{ gap: espacio[4] }}>
-                <Boton texto="Crear una rifa" onPress={() => router.push("/crear")} bloque />
-                <Enlace centrado onPress={() => router.push("/mis-rifas")}>
-                  Ir a Mis rifas
-                </Enlace>
-              </View>
-            }
+            accion={<Boton texto="Crear una rifa" onPress={() => router.push("/crear")} bloque />}
           />
         ) : (
           <Vacio
@@ -135,7 +130,7 @@ export default function MisVideos() {
   const cuenta = (f: Filtro) => (f.estado ? videos.filter((v) => v.estado === f.estado).length : videos.length);
   // El filtro elegido va de primero: así se ve cuál es sin desplazar.
   const chips = [activo, ...FILTROS.filter((f) => f.id !== activo.id)];
-  const categoria = (nombre: string) => rifas.find((r) => r.titulo === nombre)?.premio.categoria;
+  const rifaDe = (v: VideoF7) => rifas.find((r) => (v.rifaId ? r.id === v.rifaId : r.titulo === v.rifa));
 
   return (
     <Pantalla cabecera={cabecera} onActualizar={carga.recargar} actualizando={carga.actualizando} accion={dock}>
@@ -175,9 +170,9 @@ export default function MisVideos() {
             <TarjetaVideo
               key={v.id}
               video={v}
-              cuadro={{ categoria: categoria(v.rifa) ?? v.rifa }}
+              cuadro={{ categoria: rifaDe(v)?.premio.categoria ?? v.rifa }}
               onPress={() => router.push({ pathname: "/videos/[id]", params: { id: v.id } })}
-              onCorregir={() => router.push({ pathname: "/videos/subir", params: { texto: v.texto } })}
+              onCorregir={() => router.push({ pathname: "/videos/subir", params: { texto: v.texto, ...(rifaDe(v) ? { rifa: rifaDe(v)?.id } : {}) } })}
             />
           ))}
         </View>

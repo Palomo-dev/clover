@@ -1,32 +1,50 @@
 /**
  * R26 · Preguntas de tus rifas. Pendientes y respondidas, son públicas; responder abre su propia pantalla, con una
  * propuesta del asistente que solo llena el campo. `?variante=` respondiendo · sugerencia · sugerencia-cargando ·
- * confirmar · promesa · telefono · vacia · respondidas · opciones · filtro · vacio · ocultar · cargando · error.
+ * confirmar · promesa · telefono · vacia · respondidas · ocultas · opciones · filtro · vacio · ocultar · cargando · error.
  */
 import { AreaTexto, Campo } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { formatearFecha, formatearHora, type Pregunta, type Rifa } from "@clover/datos-rifadores";
-import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { formatearHora, type Pregunta, type PreguntaOculta, type Rifa } from "@clover/datos-rifadores";
+import { useAlVolver } from "@/datos/alVolver";
+import { mensajeServidor } from "@/datos/errores";
+import { horaBogota } from "@/datos/reloj";
+import { useCarga, useRepositorio, useUltimos } from "@/datos/repositorio";
 import { Boton, BotonIcono, Dialogo, ErrorCarga, Esqueleto, Fila, Hoja, Icono, Lista, MiniaturaPremio, Pantalla, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
 import { AvisoAbajo, FilaRadio, FirmaAsistente, LineaSugerido, TarjetaAsistente, useAviso } from "@/flujos/f7/chat";
 import { MAX_NOVEDAD, PREGUNTAS_F7, RESPONDIDAS_F7, RESPONDIDAS_TOTAL, type PreguntaF7 } from "@/flujos/f7/guion";
 import { DialogoPublicar } from "@/flujos/f7/menus";
-import { errorContacto, promesaEn } from "@/flujos/f7/ocultos";
+import { errorContacto, promesaEn, sinMarcas } from "@/flujos/f7/ocultos";
+import { hoyDe } from "@/pantallas/mensajes/hilo";
+import { diaDe, plural } from "@/pantallas/mensajes/logica";
+import { HojaReporte } from "@/pantallas/mensajes/reporte";
 
-type Pestana = "pendientes" | "respondidas";
-type Respondida = PreguntaF7 & { cuandoRespuesta?: string; rifaId?: string };
+type Pestana = "pendientes" | "respondidas" | "ocultas";
+/** `rifaId` y `oculta` solo los trae el servidor; `cuandoRespuesta`, lo que acabas de publicar. */
+type PreguntaVista = PreguntaF7 & { cuandoRespuesta?: string; rifaId?: string; automatica?: boolean; oculta?: { motivo?: string; puedesMostrarla: boolean } };
 
-const deApi = (p: Pregunta): Respondida => ({ id: p.id, repoId: p.id, rifaId: p.rifaId, alias: p.alias, cuando: `${formatearFecha(p.instante)}, ${formatearHora(p.instante)}`, texto: p.texto, sugerencia: "", ...(p.respuesta ? { respuesta: p.respuesta } : {}) });
+const deApi = (p: Pregunta, hoy: string): PreguntaVista => ({
+  id: p.id,
+  repoId: p.id,
+  rifaId: p.rifaId,
+  alias: p.alias,
+  cuando: `${diaDe(p.instante.slice(0, 10), hoy)}, ${formatearHora(p.instante)}`,
+  texto: sinMarcas(p.texto),
+  sugerencia: "",
+  ...(p.respuesta ? { respuesta: p.respuesta } : {}),
+  ...(p.automatica ? { automatica: true } : {}),
+});
+const ocultaDeApi = (p: PreguntaOculta, hoy: string): PreguntaVista => ({ ...deApi(p, hoy), oculta: { puedesMostrarla: p.puedesMostrarla, ...(p.motivo ? { motivo: p.motivo } : {}) } });
 
 const RIFA = "RF-00142";
 const DE_RESPONDER = ["respondiendo", "sugerencia", "sugerencia-cargando", "confirmar", "promesa", "telefono", "vacia"];
 const PROMESA = "Compra varios boletos y seguro te la ganas.";
 
 /** «08:14» es de hoy; «29/11/2026», de ayer. */
-const cuando = (t: string) => (t.includes(":") && !t.includes("/") ? `Hoy, ${t}` : t.startsWith("30/11/2026 ") ? `Hoy, ${t.slice(11)}` : t === "29/11/2026" ? "Ayer" : t);
+const cuando = (t: string) => (/^\d\d:\d\d$/.test(t) ? `Hoy, ${t}` : t.startsWith("30/11/2026 ") ? `Hoy, ${t.slice(11)}` : t === "29/11/2026" ? "Ayer" : t);
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export default function Preguntas() {
@@ -34,47 +52,82 @@ export default function Preguntas() {
   const repo = useRepositorio();
   /** Con la API las preguntas son las del servidor; el guion solo existe en el ejemplo. */
   const api = repo.origen === "api";
-  const carga = useCarga(async (r) => ({ rifas: await r.listarRifas(), preguntas: r.origen === "api" ? (await r.listarPreguntas()).map(deApi) : [] }));
+  const carga = useCarga(async (r) => {
+    const deVerdad = r.origen === "api";
+    const [rifas, preguntas, ocultas] = await Promise.all([r.listarRifas(), deVerdad ? r.listarPreguntas() : [], deVerdad ? r.listarPreguntasOcultas().catch((): PreguntaOculta[] => []) : []]);
+    const hoy = hoyDe(r.origen);
+    return { rifas, preguntas: preguntas.map((p) => deApi(p, hoy)), ocultas: ocultas.map((p) => ocultaDeApi(p, hoy)) };
+  });
+  const datos = useUltimos(carga.datos);
+  useAlVolver(carga.recargar);
   const [pestana, setPestana] = useState<Pestana>(variante === "respondidas" || variante === "opciones" ? "respondidas" : "pendientes");
-  const [pendientes, setPendientes] = useState<Respondida[]>(api || variante === "vacio" ? [] : PREGUNTAS_F7);
-  const [respondidas, setRespondidas] = useState<Respondida[]>(api ? [] : RESPONDIDAS_F7);
-  const [activa, setActiva] = useState<PreguntaF7 | null>(DE_RESPONDER.includes(variante) ? (PREGUNTAS_F7[3] ?? null) : null);
-  const [opciones, setOpciones] = useState<Respondida | null>(variante === "opciones" ? (respondidas[0] ?? null) : null);
-  const [ocultar, setOcultar] = useState<PreguntaF7 | null>(variante === "ocultar" ? (PREGUNTAS_F7[0] ?? null) : null);
+  const [pendientes, setPendientes] = useState<PreguntaVista[]>(api || variante === "vacio" ? [] : PREGUNTAS_F7);
+  const [respondidas, setRespondidas] = useState<PreguntaVista[]>(api ? [] : RESPONDIDAS_F7);
+  const [ocultas, setOcultas] = useState<PreguntaVista[]>([]);
+  const [activa, setActiva] = useState<PreguntaVista | null>(DE_RESPONDER.includes(variante) && !api ? (PREGUNTAS_F7[3] ?? null) : null);
+  const [opciones, setOpciones] = useState<PreguntaVista | null>(variante === "opciones" ? (respondidas[0] ?? null) : null);
+  const [ocultar, setOcultar] = useState<PreguntaVista | null>(variante === "ocultar" && !api ? (PREGUNTAS_F7[0] ?? null) : null);
+  const [reporte, setReporte] = useState<PreguntaVista | null>(null);
+  const [moviendo, setMoviendo] = useState(false);
   const [hojaRifa, setHojaRifa] = useState(variante === "filtro");
   const [rifaId, setRifaId] = useState<string | null>(api ? null : RIFA);
   const [publicadas, setPublicadas] = useState(0);
   const { aviso, mostrar, cerrar } = useAviso();
-  const delServidor = api && carga.estado === "listo" ? carga.datos.preguntas : null;
-  // Cada carga nueva del servidor reemplaza las dos listas.
-  const [cargadas, setCargadas] = useState<Respondida[] | null>(null);
-  if (delServidor && delServidor !== cargadas) {
-    setCargadas(delServidor);
-    setPendientes(delServidor.filter((p) => !p.respuesta));
-    setRespondidas(delServidor.filter((p) => p.respuesta));
+  // Cada carga nueva del servidor reemplaza las tres listas.
+  const [cargadas, setCargadas] = useState<typeof datos>(undefined);
+  if (api && datos && datos !== cargadas) {
+    setCargadas(datos);
+    setPendientes(datos.preguntas.filter((p) => !p.respuesta));
+    setRespondidas(datos.preguntas.filter((p) => p.respuesta));
+    setOcultas(datos.ocultas);
   }
 
-  if (variante === "error" || carga.estado === "error") {
+  if (variante === "error" || (!datos && carga.estado === "error")) {
     return (
       <Pantalla>
         <ErrorCarga titulo="No pudimos cargar las preguntas" mensaje="Siguen guardadas. Vuelve a intentar." onReintentar={carga.reintentar} />
       </Pantalla>
     );
   }
-  const cargando = variante === "cargando" || carga.estado !== "listo";
-  const rifas = carga.estado === "listo" ? carga.datos.rifas.filter((r) => r.estado === "En venta") : [];
-  const rifa = rifas.find((r) => r.id === rifaId);
+  const cargando = variante === "cargando" || !datos;
+  const todas = [...pendientes, ...respondidas, ...ocultas];
+  // Con el servidor, las rifas que tienen preguntas: también se contesta con las ventas cerradas.
+  const rifas = (datos?.rifas ?? []).filter((r) => (api ? todas.some((p) => p.rifaId === r.id) : r.estado === "En venta"));
+  const rifa = rifas.find((r) => r.id === rifaId) ?? (api && rifas.length === 1 ? rifas[0] : undefined);
   // Todas las preguntas del ejemplo son de la moto.
   const deEsta = api || rifaId === null || rifaId === RIFA;
-  const deRifa = (ps: Respondida[]) => (api && rifaId ? ps.filter((p) => p.rifaId === rifaId) : ps);
-  const lista: Respondida[] = !deEsta ? [] : deRifa(pestana === "pendientes" ? pendientes : respondidas);
+  const deRifa = (ps: PreguntaVista[]) => (api && rifaId ? ps.filter((p) => p.rifaId === rifaId) : ps);
+  const lista: PreguntaVista[] = !deEsta ? [] : deRifa(pestana === "pendientes" ? pendientes : pestana === "respondidas" ? respondidas : ocultas);
   const totalRespondidas = api ? deRifa(respondidas).length : deEsta ? RESPONDIDAS_TOTAL + publicadas + (variante === "vacio" ? PREGUNTAS_F7.length : 0) : 0;
 
-  const verFicha = (p: Respondida) => router.push({ pathname: "/rifa/[id]/panel", params: { id: p.rifaId ?? RIFA } });
-  const reportar = () => mostrar("Recibimos tu reporte. Clover lo revisa.");
-  const quitar = (p: PreguntaF7) => {
-    setPendientes((ps) => ps.filter((x) => x.id !== p.id));
-    setRespondidas((rs) => rs.filter((x) => x.id !== p.id));
+  /** Con tres pestañas no caben las cuentas de todas: queda la que pide algo. */
+  const conOcultas = ocultas.length > 0 || pestana === "ocultas";
+
+  const verFicha = (p: PreguntaVista) => router.push({ pathname: "/rifa/[id]/panel", params: { id: p.rifaId ?? RIFA } });
+  /** Ocultar y volver a mostrar: queda registrado en el servidor. */
+  const mover = async (p: PreguntaVista, accion: "ocultar" | "mostrar") => {
+    setMoviendo(true);
+    try {
+      await (accion === "ocultar" ? repo.ocultarPregunta(p.repoId) : repo.mostrarPregunta(p.repoId)).catch((e: unknown) => {
+        // Las preguntas del guion no están en el repositorio de ejemplo.
+        if (api) throw e;
+      });
+      const sin = (ps: PreguntaVista[]) => ps.filter((x) => x.id !== p.id);
+      setPendientes((ps) => (accion === "mostrar" && !p.respuesta ? [{ ...p, oculta: undefined }, ...sin(ps)] : sin(ps)));
+      setRespondidas((ps) => (accion === "mostrar" && p.respuesta ? [{ ...p, oculta: undefined }, ...sin(ps)] : sin(ps)));
+      setOcultas((ps) => (accion === "ocultar" ? [{ ...p, oculta: { puedesMostrarla: true } }, ...sin(ps)] : sin(ps)));
+      setActiva(null);
+      if (accion === "ocultar") mostrar("Ocultaste la pregunta.", { icono: "ojo-tachado", deshacer: () => void mover(p, "mostrar") });
+      else {
+        setPestana(p.respuesta ? "respondidas" : "pendientes");
+        mostrar("La pregunta volvió a la ficha.", { icono: "ojo" });
+      }
+      if (api) carga.recargar();
+    } catch (e) {
+      mostrar(mensajeServidor(e) ?? "No pudimos guardar el cambio. Inténtalo de nuevo.", { icono: "alerta" });
+    }
+    setMoviendo(false);
+    setOcultar(null);
   };
   const dialogoOcultar = (
     <Dialogo
@@ -84,16 +137,29 @@ export default function Preguntas() {
       confirmar={{
         texto: "Ocultar",
         peligro: true,
-        onPress: () => {
-          if (ocultar) quitar(ocultar);
-          setOcultar(null);
-          setActiva(null);
-          mostrar("Ocultaste la pregunta.");
-        },
+        onPress: () => ocultar && !moviendo && void mover(ocultar, "ocultar"),
       }}
       cancelar={{ texto: "Cancelar", onPress: () => setOcultar(null) }}
     />
   );
+  const hojaReporte = reporte ? (
+    <HojaReporte
+      key={reporte.id}
+      visible
+      pregunta
+      id={reporte.repoId}
+      alias={reporte.alias}
+      onCerrar={() => setReporte(null)}
+      onListo={() => {
+        setReporte(null);
+        mostrar("Recibimos tu reporte. Clover lo revisa.");
+      }}
+      onFallo={(e) => {
+        setReporte(null);
+        mostrar(mensajeServidor(e) ?? "No pudimos enviar tu reporte. Inténtalo de nuevo.", { icono: "alerta" });
+      }}
+    />
+  ) : null;
 
   if (activa && !cargando) {
     return (
@@ -104,38 +170,42 @@ export default function Preguntas() {
           variante={variante}
           onCerrar={() => setActiva(null)}
           onOcultar={() => setOcultar(activa)}
-          onReportar={reportar}
+          onReportar={() => setReporte(activa)}
+          rifaTitulo={rifas.length > 1 ? rifas.find((r) => r.id === activa.rifaId)?.titulo : undefined}
           avisoFuera={<AvisoAbajo aviso={aviso} onCerrar={cerrar} />}
           onPublicar={async (texto) => {
             await repo.responderPregunta(activa.repoId, texto);
             const editada = !pendientes.some((p) => p.id === activa.id);
             setPendientes((ps) => ps.filter((p) => p.id !== activa.id));
-            setRespondidas((rs) => [{ ...activa, respuesta: texto, cuandoRespuesta: api ? "Hoy" : "Hoy, 09:43" }, ...rs.filter((r) => r.id !== activa.id)]);
+            setRespondidas((rs) => [{ ...activa, respuesta: texto, cuandoRespuesta: `Hoy, ${api ? horaBogota() : "09:43"}`, automatica: false }, ...rs.filter((r) => r.id !== activa.id)]);
             if (!editada) setPublicadas((n) => n + 1);
             setActiva(null);
             setPestana("respondidas");
             mostrar("Tu respuesta ya está en la ficha.");
+            if (api) carga.recargar();
           }}
         />
         {dialogoOcultar}
+        {hojaReporte}
       </>
     );
   }
 
-  const deOpciones = (accion: (p: Respondida) => void) => () => {
+  const deOpciones = (accion: (p: PreguntaVista) => void) => () => {
     const p = opciones;
     setOpciones(null);
     if (p) accion(p);
   };
 
   return (
-    <Pantalla contenidoStyle={{ gap: espacio[4] }} encima={<AvisoAbajo aviso={aviso} onCerrar={cerrar} />}>
+    <Pantalla contenidoStyle={{ gap: espacio[4] }} onActualizar={carga.recargar} actualizando={carga.actualizando} encima={<AvisoAbajo aviso={aviso} onCerrar={cerrar} />}>
       <TituloGrande>Preguntas</TituloGrande>
       <Segmentado<Pestana>
         etiqueta="Preguntas"
         opciones={[
           { valor: "pendientes", texto: `Pendientes ${deEsta ? deRifa(pendientes).length : 0}` },
-          { valor: "respondidas", texto: `Respondidas ${totalRespondidas}` },
+          { valor: "respondidas", texto: conOcultas ? "Respondidas" : `Respondidas ${totalRespondidas}` },
+          ...(conOcultas ? [{ valor: "ocultas" as const, texto: "Ocultas" }] : []),
         ]}
         valor={pestana}
         onCambiar={setPestana}
@@ -148,7 +218,7 @@ export default function Preguntas() {
         <Icono nombre="abajo" tamano={20} color={claro.textoTerciario} />
       </Tarjeta>
       <Texto nivel="pie" tono="secundario">
-        Las ve cualquiera en la ficha de la rifa, con tu respuesta.
+        {pestana === "ocultas" ? "No se ven en la ficha de la rifa." : "Las ve cualquiera en la ficha de la rifa, con tu respuesta."}
       </Texto>
 
       {cargando ? (
@@ -168,8 +238,8 @@ export default function Preguntas() {
             <FilaPregunta
               key={p.id}
               pregunta={p}
-              respuesta={pestana === "respondidas" ? p.respuesta : undefined}
-              onPress={() => (pestana === "respondidas" ? setOpciones(p) : setActiva(p))}
+              respuesta={pestana === "pendientes" ? undefined : p.respuesta}
+              onPress={() => (pestana === "pendientes" ? setActiva(p) : setOpciones(p))}
             />
           ))}
         </Lista>
@@ -185,19 +255,35 @@ export default function Preguntas() {
           {deEsta ? <Boton bloque variante="secundario" texto="Ver las respondidas" onPress={() => setPestana("respondidas")} /> : null}
         </View>
       ) : (
-        <Texto tono="secundario">Todavía no has respondido preguntas de esta rifa.</Texto>
+        <Texto tono="secundario">{pestana === "ocultas" ? "No tienes preguntas ocultas." : `Todavía no has respondido preguntas${rifa ? " de esta rifa" : ""}.`}</Texto>
       )}
 
       <Hoja visible={Boolean(opciones)} onCerrar={() => setOpciones(null)} titulo="Esta pregunta">
-        <Lista suelta>
-          <Fila icono="editar" titulo="Editar la respuesta" onPress={deOpciones(setActiva)} />
-          <Fila icono="ojo" titulo="Ver en la ficha" onPress={deOpciones(verFicha)} />
-          {/* Ocultar y reportar una pregunta todavía no salen del equipo: con la API no se ofrecen. */}
-          {api ? null : <Fila icono="ojo-tachado" titulo="Ocultar la pregunta" detalle="Queda registrado" onPress={deOpciones(setOcultar)} />}
-          {api ? null : <Fila icono="reportar" titulo="Reportar" onPress={deOpciones(reportar)} />}
-        </Lista>
+        {opciones?.oculta ? (
+          <>
+            <Texto tono="secundario">
+              {opciones.oculta.puedesMostrarla ? "La ocultaste tú. No se ve en la ficha y Clover puede revisarlo." : "La ocultó Clover. Si crees que es un error, escríbele a Soporte."}
+              {opciones.oculta.motivo ? ` Motivo: ${opciones.oculta.motivo}` : ""}
+            </Texto>
+            <Lista suelta>
+              {opciones.oculta.puedesMostrarla ? (
+                <Fila icono="ojo" titulo="Volver a mostrarla" onPress={deOpciones((p) => void mover(p, "mostrar"))} />
+              ) : (
+                <Fila icono="mensajes" titulo="Escribir a Soporte" onPress={deOpciones(() => router.push({ pathname: "/cuenta/historial", params: { vista: "escribir" } }))} />
+              )}
+            </Lista>
+          </>
+        ) : (
+          <Lista suelta>
+            <Fila icono="editar" titulo="Editar la respuesta" detalle={opciones?.automatica ? "La contestó el asistente" : undefined} onPress={deOpciones(setActiva)} />
+            <Fila icono="ojo" titulo="Ver en la ficha" onPress={deOpciones(verFicha)} />
+            <Fila icono="ojo-tachado" titulo="Ocultar la pregunta" detalle="Queda registrado" onPress={deOpciones(setOcultar)} />
+            <Fila icono="reportar" titulo="Reportar" onPress={deOpciones(setReporte)} />
+          </Lista>
+        )}
       </Hoja>
       {dialogoOcultar}
+      {hojaReporte}
       <HojaRifa visible={hojaRifa} rifas={rifas} elegida={rifaId} pendientes={(id) => (api ? pendientes.filter((p) => p.rifaId === id).length : id === RIFA ? pendientes.length : 0)} total={api ? pendientes.length + respondidas.length : RESPONDIDAS_TOTAL + PREGUNTAS_F7.length} onElegir={setRifaId} onCerrar={() => setHojaRifa(false)} />
     </Pantalla>
   );
@@ -208,13 +294,13 @@ function HojaRifa({ visible, rifas, elegida, pendientes, total, onElegir, onCerr
     <Hoja visible={visible} onCerrar={onCerrar} titulo="¿De qué rifa?" accion={<Boton bloque texto="Listo" onPress={onCerrar} />}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Rifa">
         <Lista suelta>
-          <FilaRadio marcada={elegida === null} titulo="Todas" detalle={`${total} preguntas`} onPress={() => onElegir(null)} />
+          <FilaRadio marcada={elegida === null} titulo="Todas" detalle={plural(total, "pregunta", "preguntas")} onPress={() => onElegir(null)} />
           {rifas.map((r) => (
             <FilaRadio
               key={r.id}
               marcada={elegida === r.id}
               titulo={r.titulo}
-              detalle={`${r.autorizacion ? "5 garantías" : "Verificada por Clover"} · ${pendientes(r.id) ? `${pendientes(r.id)} pendientes` : "Sin pendientes"}`}
+              detalle={`${r.autorizacion ? "5 garantías" : "Verificada por Clover"} · ${pendientes(r.id) ? plural(pendientes(r.id), "pendiente", "pendientes") : "Sin pendientes"}`}
               onPress={() => onElegir(r.id)}
             />
           ))}
@@ -225,7 +311,7 @@ function HojaRifa({ visible, rifas, elegida, pendientes, total, onElegir, onCerr
 }
 
 /** «karen.h · Hoy, 08:14», la pregunta y, si ya la tiene, su respuesta. */
-function FilaPregunta({ pregunta, respuesta, onPress }: { pregunta: Respondida; respuesta?: string; onPress: () => void }) {
+function FilaPregunta({ pregunta, respuesta, onPress }: { pregunta: PreguntaVista; respuesta?: string; onPress: () => void }) {
   const fecha = pregunta.cuandoRespuesta ?? cuando(pregunta.cuando);
   return (
     <Pressable
@@ -255,6 +341,7 @@ function Responder({
   onReportar,
   onPublicar,
   avisoFuera,
+  rifaTitulo,
 }: {
   pregunta: PreguntaF7;
   variante: string;
@@ -263,6 +350,8 @@ function Responder({
   onReportar: () => void;
   onPublicar: (texto: string) => Promise<void>;
   avisoFuera: ReactNode;
+  /** Con preguntas de varias rifas, de cuál es esta. */
+  rifaTitulo?: string;
 }) {
   const propuesta = pregunta.sugerencia;
   /** El servidor no propone respuestas a preguntas: sin propuesta no hay tarjeta del asistente. */
@@ -276,6 +365,7 @@ function Responder({
   const [ignorada, setIgnorada] = useState(false);
   const [confirmar, setConfirmar] = useState(variante === "confirmar");
   const [opciones, setOpciones] = useState(false);
+  const [publicando, setPublicando] = useState(false);
   const { aviso, mostrar, cerrar } = useAviso();
 
   useEffect(() => {
@@ -290,7 +380,7 @@ function Responder({
   });
   const vacia = !texto.trim();
   const error = contacto ?? (borrada && vacia ? "Escribe tu respuesta." : null);
-  const promesa = ignorada || contacto || sinPropuesta ? null : promesaEn(texto);
+  const promesa = ignorada || contacto ? null : promesaEn(texto);
   const usar = () => {
     setTexto(propuesta);
     setDeSugerencia(true);
@@ -300,7 +390,7 @@ function Responder({
 
   return (
     <Pantalla
-      cabecera={{ titulo: "Responder", cerrar: onCerrar, acciones: sinPropuesta ? undefined : <BotonIcono relleno icono="mas-opciones" etiqueta="Opciones de la pregunta" onPress={() => setOpciones(true)} /> }}
+      cabecera={{ titulo: "Responder", cerrar: onCerrar, acciones: <BotonIcono relleno icono="mas-opciones" etiqueta="Opciones de la pregunta" onPress={() => setOpciones(true)} /> }}
       contenidoStyle={{ gap: espacio[4] }}
       accion={
         <>
@@ -311,6 +401,7 @@ function Responder({
             bloque
             variante="compra"
             texto="Publicar respuesta"
+            cargando={publicando}
             deshabilitado={Boolean(contacto) || vacia}
             onPress={() => setConfirmar(true)}
           />
@@ -326,6 +417,7 @@ function Responder({
       <View style={{ gap: 6 }}>
         <Texto nivel="datoPie" tono="secundario">
           {pregunta.alias} · {cuando(pregunta.cuando)}
+          {rifaTitulo ? ` · ${rifaTitulo}` : ""}
         </Texto>
         <Texto nivel="h1" style={{ fontSize: 28, lineHeight: 33 }}>
           {pregunta.texto}
@@ -348,10 +440,12 @@ function Responder({
       </Campo>
       {promesa ? (
         <TarjetaAsistente>
-          <Texto style={estiloFamilia(500)}>«{mayuscula(promesa)}» es una promesa y nadie puede asegurarla. Prueba con esto:</Texto>
-          <Texto style={estiloFamilia(700)}>«{propuesta}»</Texto>
+          <Texto style={estiloFamilia(500)}>
+            «{mayuscula(promesa)}» es una promesa y nadie puede asegurarla. {sinPropuesta ? "Cuenta mejor cómo se elige al ganador." : "Prueba con esto:"}
+          </Texto>
+          {sinPropuesta ? null : <Texto style={estiloFamilia(700)}>«{propuesta}»</Texto>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            <Boton compacto texto="Usar este texto" onPress={usar} />
+            {sinPropuesta ? null : <Boton compacto texto="Usar este texto" onPress={usar} />}
             <Boton compacto variante="secundario" texto="Dejar el mío" onPress={() => setIgnorada(true)} />
           </View>
         </TarjetaAsistente>
@@ -389,7 +483,11 @@ function Responder({
         onCerrar={() => setConfirmar(false)}
         onPublicar={() => {
           setConfirmar(false);
-          onPublicar(texto.trim()).catch(() => mostrar("No pudimos publicar. Tu texto sigue aquí.", { icono: "alerta" }));
+          setPublicando(true);
+          onPublicar(texto.trim()).catch((e: unknown) => {
+            setPublicando(false);
+            mostrar(mensajeServidor(e) ?? "No pudimos publicar. Tu texto sigue aquí.", { icono: "alerta" });
+          });
         }}
       />
       <Hoja visible={opciones} onCerrar={() => setOpciones(false)} titulo="Esta pregunta">

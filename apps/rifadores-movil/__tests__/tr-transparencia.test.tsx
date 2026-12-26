@@ -118,7 +118,7 @@ describe("TR1 · tipo de sorteo (pantalla)", () => {
     while (!screen.queryByTestId("dia-2027-02-05")) await fireEvent.press(screen.getByRole("button", { name: "Mes siguiente" }));
     await fireEvent.press(screen.getByTestId("dia-2027-02-05"));
     await fireEvent.changeText(screen.getByLabelText("Hora"), "20:00");
-    await waitFor(() => expect(guardar.mock.calls.at(-1)?.[0]).toMatchObject({ tipoSorteo: "aleatorio", fechaSorteo: "2027-02-05", horaSorteo: "20:00", loteria: undefined }), {
+    await waitFor(() => expect({ loteria: undefined, ...guardar.mock.calls.at(-1)?.[0] }).toMatchObject({ tipoSorteo: "aleatorio", fechaSorteo: "2027-02-05", horaSorteo: "20:00", loteria: undefined }), {
       timeout: 5000,
     });
   });

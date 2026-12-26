@@ -19,6 +19,14 @@ export interface FichaComprador {
   primeraCompra: InstanteISO | null;
 }
 
+/** Alguien a quien bloqueaste: no te escribe, y sus boletos siguen vigentes. */
+export interface PersonaBloqueada {
+  /** Código de la persona (`US-…`). */
+  persona: string;
+  alias: string;
+  desde: InstanteISO;
+}
+
 export type RolGrupo = 'creador' | 'administrador' | 'miembro';
 
 export interface MiembroGrupo {
@@ -92,6 +100,9 @@ export interface ServiciosAtencion {
   listarArchivadas(): Promise<Conversacion[]>;
   /** Falla con `PERFIL_NO_DISPONIBLE` si no es una conversación con quien compra o hay un bloqueo. */
   obtenerFichaComprador(conversacionId: string): Promise<FichaComprador>;
+  /** La bandeja no dice quién está bloqueado: sale de aquí. */
+  listarBloqueados(): Promise<PersonaBloqueada[]>;
+  desbloquearPersona(persona: string): Promise<void>;
   /** `NOVEDAD_NO_SE_BORRA`: la rifa ya terminó. */
   borrarNovedad(rifaId: string, novedadId: string): Promise<void>;
 

@@ -207,7 +207,7 @@ describe("flujo 6 · pantallas", () => {
   it("R16 lee el plazo de entrega de las reglas", async () => {
     mockParametros = { id: "RF-00142", variante: "pendiente" };
     await montar(<Entrega />, await repoCon({ plazoEntregaDias: 45 }));
-    expect(await screen.findByText("Debe ser antes del 01/03/2027, 45 días después del sorteo.")).toBeTruthy();
+    expect(await screen.findByText("Debe ser antes del 01/03/2027, 45 días desde que Clover verificó a quien ganó.")).toBeTruthy();
   });
 
   it("R16 dice el plazo de la declaración jurada y acepta solo PDF", async () => {
@@ -283,10 +283,10 @@ describe("flujo 6 · pantallas", () => {
     await montar(<Historial />);
     expect(await screen.findByText("Moto Yamaha XTZ 150 2026")).toBeTruthy();
     await fireEvent.press(screen.getByRole("tab", { name: "Documentos" }));
-    expect(screen.getByText("Certificado de cámara de comercio")).toBeTruthy();
+    expect(screen.getByText("Certificado de existencia")).toBeTruthy();
     await act(async () => {
       await fireEvent.press(screen.getByRole("tab", { name: "Soporte" }));
     });
-    expect(screen.getByLabelText(/^Caso (N\.º )?SP-0003/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Caso (N\.º )?SP-2207/)).toBeTruthy();
   });
 });

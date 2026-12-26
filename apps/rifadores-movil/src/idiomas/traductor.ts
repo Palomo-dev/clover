@@ -1,0 +1,102 @@
+/**
+ * Traducción de los textos de la app (la misma de compradores). El español es la clave: `t('Mis rifas')`. Lo que no está en el catálogo
+ * sale en español, así una pantalla sin traducir nunca queda en blanco ni con un código a la vista.
+ *
+ * Una clave puede llevar huecos: `'Responde {n} preguntas': 'Answer {n} questions'` traduce «Responde 4 preguntas» ya
+ * armado. Lo que cae en un hueco se pasa al formato del idioma (plata, fechas, horas y miles).
+ */
+export type CodigoIdioma = "es" | "en" | "pt";
+export type Catalogo = Readonly<Record<string, string>>;
+export type Traducir = (texto: string) => string;
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const EN_MESES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const EN_DIAS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const PT_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const PT_DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+const palabras = (de: string[], a: string[]) => de.map((x, i) => [x, a[i] ?? x] as const);
+const PALABRAS = {
+  en: new Map([...palabras(MESES, EN_MESES), ...palabras(DIAS, EN_DIAS)]),
+  pt: new Map([...palabras(MESES, PT_MESES), ...palabras(DIAS, PT_DIAS)]),
+};
+
+const hora12 = (h: string, m: string) => `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? "AM" : "PM"}`;
+
+/** «$ 3.040.000», «15/01/2027», «23:00», «64 %» y «1.000» como se escriben en ese idioma. La plata sigue en pesos. */
+export function localizar(texto: string, idioma: CodigoIdioma, moneda = "COP"): string {
+  if (idioma === "es") return texto;
+  const palabra = PALABRAS[idioma].get(texto);
+  if (palabra) return palabra;
+  let s = texto.replace(/\$[ \u00A0]?(?=\d)/g, `${moneda}\u00A0`).replace(/(\d)[ \u00A0]%/g, "$1%");
+  if (idioma === "en") {
+    const mes = (m: string) => (EN_MESES[Number(m) - 1] ?? m).slice(0, 3);
+    s = s
+      .replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, (_, d: string, m: string, a: string) => `${mes(m)} ${Number(d)}, ${a}`)
+      .replace(/\b(\d{2})\/(\d{2})\b/g, (_, d: string, m: string) => `${mes(m)} ${Number(d)}`)
+      .replace(/(?<!:)\b([01]\d|2[0-3]):([0-5]\d)\b(?!:)/g, (_, h: string, m: string) => hora12(h, m))
+      .replace(/\b\d{1,3}(?:\.\d{3})+\b(?![-.]\d)/g, (n) => n.replace(/\./g, ","));
+  }
+  return s;
+}
+
+const plano = (t: string) => t.replace(/\u00A0/g, " ");
+const escapar = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+interface Patron {
+  busca: RegExp;
+  huecos: string[];
+  valor: string;
+}
+
+export function crearTraductor(idioma: CodigoIdioma, catalogo: Catalogo): Traducir {
+  if (idioma === "es") return (t) => t;
+  const exactas = new Map<string, string>();
+  const patrones: Patron[] = [];
+  for (const [clave, valor] of Object.entries(catalogo)) {
+    const c = plano(clave);
+    if (!c.includes("{")) {
+      exactas.set(c, valor);
+      continue;
+    }
+    const huecos: string[] = [];
+    const partes = c.split(/\{(\w+)\}/).map((p, i) => {
+      if (i % 2 === 0) return escapar(p);
+      huecos.push(p);
+      return "(.+?)";
+    });
+    patrones.push({ busca: new RegExp(`^${partes.join("")}$`), huecos, valor });
+  }
+  // Primero la clave con más texto fijo: la más precisa.
+  const fijo = (p: Patron) => p.busca.source.replace(/\(\.\+\?\)/g, "").length;
+  patrones.sort((a, b) => fijo(b) - fijo(a));
+
+  const una = (texto: string): string | null => {
+    const s = plano(texto);
+    const exacta = exactas.get(s);
+    if (exacta !== undefined) return exacta;
+    for (const p of patrones) {
+      const m = p.busca.exec(s);
+      // Un hueco no se come el punto medio: esas líneas se traducen por partes.
+      if (!m || m.slice(1).some((x) => x.includes(" · ") || x.startsWith("· "))) continue;
+      return p.valor.replace(/\{(\w+)\}/g, (_, h: string) => {
+        const v = m[p.huecos.indexOf(h) + 1] ?? "";
+        return exactas.get(v) ?? localizar(v, idioma);
+      });
+    }
+    return null;
+  };
+  const guardadas = new Map<string, string>();
+  return (texto) => {
+    const ya = guardadas.get(texto);
+    if (ya !== undefined) return ya;
+    const partes = texto.split(" · ");
+    // «Sortea el 15/01/2027 · Lotería de Medellín · $ 80.000»: cada parte por su cuenta.
+    const r = una(texto) ?? (partes.length > 1 ? partes.map((p) => una(p) ?? localizar(p, idioma)).join(" · ") : /^[\W\d]+$/.test(texto) ? localizar(texto, idioma) : texto);
+
+    if (guardadas.size > 2000) guardadas.clear();
+    guardadas.set(texto, r);
+    return r;
+  };
+}

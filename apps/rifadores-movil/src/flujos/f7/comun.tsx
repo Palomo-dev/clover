@@ -212,6 +212,7 @@ export function FilaMarca({
   detalle,
   marca,
   izquierda,
+  deshabilitada,
   onPress,
 }: {
   tipo: "radio" | "casilla" | "check";
@@ -220,6 +221,7 @@ export function FilaMarca({
   detalle?: ReactNode;
   marca?: boolean;
   izquierda?: ReactNode;
+  deshabilitada?: boolean;
   onPress: () => void;
 }) {
   const tema = useTema();
@@ -227,9 +229,10 @@ export function FilaMarca({
   return (
     <Pressable
       onPress={onPress}
+      disabled={deshabilitada}
       role={casilla ? "checkbox" : "radio"}
       aria-checked={marcada}
-      accessibilityState={{ checked: marcada }}
+      accessibilityState={{ checked: marcada, disabled: Boolean(deshabilitada) }}
       accessibilityLabel={typeof detalle === "string" ? `${titulo}, ${detalle}` : titulo}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
     >
@@ -241,7 +244,7 @@ export function FilaMarca({
         derecha={
           tipo === "check" ? (
             marcada ? <Icono nombre="check" tamano={24} color={tema.textoSecundario} /> : <View style={{ width: 24 }} />
-          ) : casilla ? (
+          ) : deshabilitada ? null : casilla ? (
             <View style={[estilos.casilla, marcada ? { backgroundColor: tema.accion, borderColor: tema.accion } : { borderColor: tema.bordeCampo }]}>
               {marcada ? <Icono nombre="check" tamano={16} color={color.protagonista} /> : null}
             </View>

@@ -22,6 +22,7 @@ import {
   useTema,
   type NombreIcono,
 } from "@/locales";
+import { useFoto } from "@/datos/fotos";
 import { color, esquina, espacio } from "@/tema";
 import { Esqueleto, LogoAsistente } from "./comun";
 import type { FilaChequeo, VideoF7 } from "./guion";
@@ -181,6 +182,12 @@ export function Miniatura({
   );
 }
 
+/** Un video del servidor: con su portada guardada se ve la portada; si no, el dibujo del premio. */
+export function MiniaturaVideo({ video, ...resto }: { video: { id: string; conPortada?: boolean } } & Omit<Parameters<typeof Miniatura>[0], "imagen">) {
+  const { uri } = useFoto(video.conPortada ? `portada:${video.id}` : null, (r) => r.leerPortadaVideo(video.id));
+  return <Miniatura {...resto} imagen={uri} />;
+}
+
 /** Duración sobre el video: arriba a la derecha en grande, abajo a la izquierda en miniatura. */
 export function Duracion({ valor, grande }: { valor: string; grande?: boolean }) {
   return (
@@ -218,8 +225,8 @@ const ESTADOS: Record<EstadoVideo, { icono: NombreIcono; tipo: "exito" | "ganado
   Retirado: { icono: "pausa", tipo: "pendiente" },
 };
 
-export function EtiquetaVideo({ estado }: { estado: EstadoVideo }) {
-  return <Etiqueta texto={estado} tipo={ESTADOS[estado].tipo} icono={ESTADOS[estado].icono} />;
+export function EtiquetaVideo({ estado, persona }: { estado: EstadoVideo; persona?: boolean }) {
+  return <Etiqueta texto={estado} tipo={ESTADOS[estado].tipo} icono={persona ? "perfil" : ESTADOS[estado].icono} />;
 }
 
 // ---------------------------------------------------------------- Cifras
@@ -271,11 +278,13 @@ export const aVideoF7 = (v: Video, rifas: readonly Pick<Rifa, "id" | "titulo">[]
   titulo: v.titulo,
   rifa: rifas.find((r) => r.id === v.rifaId)?.titulo ?? "",
   estado: v.estado,
+  rifaId: v.rifaId,
   linea: `Enviado el ${formatearFecha(v.enviado)} · ${v.duracion}`,
   ...(v.estado === "Publicado" || v.estado === "Retirado" ? { vistas: v.vistas, guardados: v.guardados, boletos: v.ventas } : {}),
   ...(v.motivo ? { motivo: v.motivo } : {}),
   duracion: v.duracion,
-  texto: v.titulo,
+  texto: v.texto ?? "",
+  ...(v.conPortada ? { conPortada: true } : {}),
 });
 
 // ---------------------------------------------------------------- Tarjeta de video
@@ -295,7 +304,7 @@ export function TarjetaVideo({
   return (
     <Tarjeta style={{ padding: 14 }}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${video.titulo}, ${video.estado}. Ver el video`} style={({ pressed }) => [{ flexDirection: "row", gap: 14 }, pressed ? { opacity: 0.7 } : null]}>
-        <Miniatura ancho={84} alto={126} duracion={video.duracion} apagada={video.estado === "Retirado"} categoria="motos" {...cuadro} />
+        <MiniaturaVideo video={video} ancho={84} alto={126} duracion={video.duracion} apagada={video.estado === "Retirado"} categoria={cuadro?.categoria ?? "motos"} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <EtiquetaVideo estado={video.estado} />
           <Texto nivel="h3" style={{ marginTop: espacio[2] }} accessibilityRole="text">
@@ -309,11 +318,6 @@ export function TarjetaVideo({
           </Texto>
         </View>
       </Pressable>
-      {video.estado === "En revisión" ? (
-        <Texto nivel="pie" tono="secundario">
-          Lo revisa una persona del equipo de Clover. Las cifras aparecen cuando se publique.
-        </Texto>
-      ) : null}
       {video.estado === "Rechazado" ? (
         <>
           {video.motivo ? <Texto nivel="pie">{video.motivo}</Texto> : null}

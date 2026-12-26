@@ -10,12 +10,18 @@ import { CajaIcono, Bloque, SelloGarantias } from "@clover/ui-movil";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa } from "@clover/datos-rifadores";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa, type RevisionPreviaVideo, type Video, type VideoPorRevisar } from "@clover/datos-rifadores";
+import { mensajeServidor } from "@/datos/errores";
+import { ahoraBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { contenidoParaSubir } from "@/datos/subir";
+import { cuadroDeVideo, SE_SACAN_CUADROS } from "@/datos/video";
 import {
   Boton,
   Enlace,
+  Fila,
+  Grupo,
   Hoja,
   Icono,
   Lista,
@@ -101,9 +107,13 @@ export default function SubirVideo() {
   const [saltarA, setSaltarA] = useState<number | undefined>();
   const [enviando, setEnviando] = useState(false);
   const toast = useAvisoBreve();
-  /** Con la API no hay revisión previa simulada: el video se manda y lo revisa el equipo. */
+  /** Con la API el video sube al enviarlo; mientras tanto, la revisión previa la hace el servidor con el texto y las medidas. */
   const api = repo.origen === "api";
   const etapa: Etapa = api && etapaElegida === "subiendo" ? "revisado" : etapaElegida;
+  const [enviado, setEnviado] = useState<Video | null>(null);
+  const [horaEnvio, setHoraEnvio] = useState("");
+  /** En el celular no se puede sacar un cuadro del video: la portada es una imagen. */
+  const conCuadros = !api || SE_SACAN_CUADROS;
   const camara = usePermiso("camara");
   const microfono = usePermiso("microfono");
   const fotos = usePermiso("fotos");
@@ -133,7 +143,13 @@ export default function SubirVideo() {
     telefono: "Quita el teléfono. Los compradores te escriben por Clover.",
     "enlace-pago": "Quita el enlace. Los videos no pueden llevar enlaces.",
   });
-  const pendientes = api ? 0 : filas.filter((f) => !f.cumple).length;
+  const segundos = Math.round((archivo?.duracionMs ?? 30000) / 1000);
+  const { revision, revisando, falla } = useRevisionPrevia(
+    api && etapa === "revisado" && archivo?.ancho && archivo.alto && rifa && texto.trim() && !errorTexto && texto.length <= MAX_TEXTO_VIDEO
+      ? { rifaId: rifa.id, titulo: tituloDe(texto, rifa.titulo), texto: texto.trim(), duracionSegundos: segundos, ancho: archivo.ancho, alto: archivo.alto }
+      : null,
+  );
+  const pendientes = api ? (revision?.observaciones.length ?? 0) : filas.filter((f) => !f.cumple).length;
   const hayAlgo = Boolean(archivo) || Boolean(texto.trim());
   const sinRifas = (variante === "sin-rifas" || rifas.estado === "listo") && enVenta.length === 0;
   const puedeEnviar = etapa === "revisado" && Boolean(rifa) && Boolean(texto.trim()) && !errorTexto && texto.length <= MAX_TEXTO_VIDEO;
@@ -168,7 +184,9 @@ export default function SubirVideo() {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
       const a = r.canceled ? null : r.assets[0];
       if (!a) return;
-      cargar({ uri: a.uri, nombre: a.fileName ?? "video.mp4", ancho: a.width, alto: a.height, duracionMs: a.duration, bytes: a.fileSize, tipo: a.mimeType });
+      // En el navegador la duración llega en segundos; en el celular, en milisegundos.
+      if (api && Platform.OS === "web" && !a.width) return setError({ titulo: "No pudimos leer ese video", texto: "Usa un archivo MP4 o MOV." });
+      cargar({ uri: a.uri, nombre: a.fileName ?? "video.mp4", ancho: a.width, alto: a.height, duracionMs: Platform.OS === "web" && a.duration ? a.duration * 1000 : a.duration, bytes: a.fileSize, tipo: a.mimeType });
     } catch {
       if (api) return toast.mostrar("No pudimos abrir tus videos.");
       cargar(EJEMPLO);
@@ -224,7 +242,6 @@ export default function SubirVideo() {
     });
   };
 
-  const segundos = Math.round((archivo?.duracionMs ?? 30000) / 1000);
   const segundoDe = (i: number) => Math.floor(((i + 0.75) * segundos) / (CUADROS + 0.5));
 
   const enviar = async () => {
@@ -232,8 +249,19 @@ export default function SubirVideo() {
     setConfirmarEnvio(false);
     setEnviando(true);
     try {
-      const titulo = texto.split(".")[0]?.slice(0, 60) || rifa.titulo;
-      await repo.subirVideo({ rifaId: rifa.id, titulo, texto, archivo: archivo?.nombre ?? ARCHIVO_EJEMPLO.nombre, portadaSegundo: segundoDe(portada), ...(archivo?.uri ? { archivoVideo: { uri: archivo.uri, name: archivo.nombre, type: /\.mov$/i.test(archivo.nombre) ? "video/quicktime" : "video/mp4" }, duracionSegundos: segundos, ancho: archivo.ancho, alto: archivo.alto } : {}) });
+      // El servidor guarda la portada como imagen: del cuadro elegido se manda la foto.
+      const portadaImagen = !api || !archivo?.uri ? null : imagenPortada ? await contenidoParaSubir({ uri: imagenPortada, nombre: "portada.jpg", tipo: "image/jpeg" }) : await cuadroDeVideo(archivo.uri, segundoDe(portada));
+      const nuevo = await repo.subirVideo({
+        rifaId: rifa.id,
+        titulo: tituloDe(texto, rifa.titulo),
+        texto,
+        archivo: archivo?.nombre ?? ARCHIVO_EJEMPLO.nombre,
+        portadaSegundo: segundoDe(portada),
+        ...(archivo?.uri ? { archivoVideo: await contenidoParaSubir({ ...archivo, uri: archivo.uri }), duracionSegundos: segundos, ancho: archivo.ancho, alto: archivo.alto } : {}),
+        ...(portadaImagen ? { portadaImagen } : {}),
+      });
+      setEnviado(nuevo);
+      setHoraEnvio(ahoraBogota().slice(11, 16));
       setEtapa("enviado");
     } catch (e) {
       toast.mostrar(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos enviarlo. Intenta de nuevo.");
@@ -260,7 +288,7 @@ export default function SubirVideo() {
   const cerrar = () => (hayAlgo && etapa !== "enviado" ? setSalir(true) : irse());
   const cabecera = {
     cerrar,
-    acciones: <BotonAyuda onPress={() => router.push({ pathname: "/mensajes/asistente", params: { contexto: "video" } })} />,
+    acciones: <BotonAyuda onPress={() => router.push({ pathname: "/mensajes/asistente", params: { contexto: "video", ...(rifa ? { rifa: rifa.id } : {}) } })} />,
   };
   const dialogos = (
     <>
@@ -303,10 +331,10 @@ export default function SubirVideo() {
             <Texto nivel="h1" tono="verde" style={{ fontSize: 38, lineHeight: 41 }} accessibilityLiveRegion="polite">
               Tu video está en revisión
             </Texto>
-            <Texto nivel="cuerpoFuerte" tono="verde">Lo revisa una persona del equipo de Clover, casi siempre en menos de 24 horas. Te avisamos en Mensajes.</Texto>
+            <Texto nivel="cuerpoFuerte" tono="verde">Casi siempre tarda unos minutos. Si algo no se entiende, lo mira una persona.</Texto>
           </Bloque>
           <Lista>
-            {[...(api ? [] : [["Código", CODIGO_VIDEO_ENVIADO]]), ...(rifa ? [["Rifa", rifa.titulo]] : []), ...(api ? [] : [["Enviado", "30/11/2026 · 09:40"]])].map(([rotulo = "", valor = ""]) => (
+            {[["Código", api ? (enviado?.id ?? "") : CODIGO_VIDEO_ENVIADO], ...(rifa ? [["Rifa", rifa.titulo]] : []), ["Enviado", api ? `${formatearFecha(enviado?.enviado ?? "")} · ${horaEnvio}` : "30/11/2026 · 09:40"]].map(([rotulo = "", valor = ""]) => (
               <View key={rotulo} style={estilos.dato} accessible accessibilityLabel={`${rotulo}: ${valor}`}>
                 <Texto nivel="pie">{rotulo}</Texto>
                 <Texto nivel="dato" style={{ flexShrink: 1, textAlign: "right" }}>
@@ -326,18 +354,13 @@ export default function SubirVideo() {
     return (
       <Pantalla cabecera={cabecera}>
         <Vacio
-          icono="rifas"
+          icono="video"
           titulo="Primero publica una rifa"
           texto="Cada video va con una rifa en venta. Cuando tengas una, lo subes aquí."
           accion={
             <View style={{ gap: 10 }}>
               <Boton texto="Crear una rifa" onPress={() => router.push("/crear")} bloque />
               <Boton texto="Ver mis videos" variante="secundario" onPress={() => router.replace("/videos")} bloque />
-              <View style={{ alignItems: "center", paddingTop: espacio[2] }}>
-                <Enlace centrado onPress={() => router.push("/mis-rifas")}>
-                  Ir a Mis rifas
-                </Enlace>
-              </View>
             </View>
           }
         />
@@ -355,7 +378,7 @@ export default function SubirVideo() {
         : { icono: "imagen" as const, titulo: "Clover no puede ver tus videos", texto: "Actívalo en los ajustes del celular o graba uno ahora." }
       : error
         ? { icono: "alerta" as const, alerta: true, ...error }
-        : { icono: "video" as const, titulo: "Graba o elige un video", texto: "MP4 o MOV, hasta 200 MB. Lo revisa una persona de Clover." };
+        : { icono: "video" as const, titulo: "Graba o elige un video", texto: "MP4 o MOV, hasta 200 MB. Lo revisamos antes de publicarlo." };
     return (
       <Pantalla cabecera={cabecera} encima={dialogos}>
         <TituloGrande>Nuevo video</TituloGrande>
@@ -414,7 +437,9 @@ export default function SubirVideo() {
         ? "Falta subir el video"
         : etapa === "revisando"
           ? "Primero termina la revisión previa"
-          : errorTexto || texto.length > MAX_TEXTO_VIDEO
+          : enviando && api
+            ? `Subiendo el video${archivo.bytes ? ` (${Math.max(1, Math.round(archivo.bytes / 1024 / 1024))} MB)` : ""}. No cierres la app.`
+            : errorTexto || texto.length > MAX_TEXTO_VIDEO
             ? "Corrige el texto del video"
             : !texto.trim()
               ? "Falta el texto del video"
@@ -554,7 +579,7 @@ export default function SubirVideo() {
         }
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Miniatura ancho={72} alto={108} categoria={premio.categoria} imagen={imagenPortada ?? undefined} duracion={imagenPortada ? undefined : mmss(segundoDe(portada))} />
+          <Miniatura ancho={72} alto={108} categoria={premio.categoria} imagen={imagenPortada ?? undefined} duracion={imagenPortada || !conCuadros ? undefined : mmss(segundoDe(portada))} />
           <Texto nivel="pie" tono="secundario" style={{ flex: 1 }}>
             Es la imagen que se ve antes de reproducir.
           </Texto>
@@ -562,6 +587,17 @@ export default function SubirVideo() {
       </Seccion>
 
       {etapa === "revisando" ? <BloqueRevision titulo="Mirando tu video…" detalle="Tarda unos segundos. Puedes ir escribiendo el texto." avance={55} /> : null}
+      {api && etapa === "revisado" ? (
+        revision ? (
+          <RevisionServidor revision={revision} onAgregar={() => setHojaCambio(true)} />
+        ) : revisando ? (
+          <BloqueRevision titulo="Mirando tu video…" detalle="Tarda unos segundos." avance={55} />
+        ) : falla ? (
+          <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
+            {falla}
+          </Texto>
+        ) : null
+      ) : null}
       {etapa === "revisado" && !api ? (
         <View style={{ gap: espacio[3] }}>
           <BloqueRevision
@@ -570,7 +606,7 @@ export default function SubirVideo() {
           />
           <ListaChequeo key={pendientes === 0 ? "todo" : "parte"} filas={filas} onAccion={accionChequeo} abierta={pendientes === 0} />
           <Texto nivel="pie" tono="secundario">
-            Esta revisión es una ayuda y puede equivocarse. La decisión final la toma una persona del equipo de Clover.
+            Esta revisión es una ayuda y puede equivocarse. Si algo no está claro, lo mira una persona.
           </Texto>
         </View>
       ) : null}
@@ -598,13 +634,18 @@ export default function SubirVideo() {
       <Hoja visible={hojaPortada} onCerrar={() => setHojaPortada(false)} titulo="Elige la portada" accion={<Boton texto="Usar esta portada" onPress={() => setHojaPortada(false)} bloque />}>
         <View style={{ alignItems: "center" }}>
           <Miniatura ancho={190} alto={300} categoria={premio.categoria} imagen={imagenPortada ?? undefined} />
-          {imagenPortada ? null : (
+          {imagenPortada || !conCuadros ? null : (
             <Texto nivel="pieFuerte" style={{ marginTop: espacio[2] }}>
               {`Segundo ${mmss(segundoDe(portada))}`}
             </Texto>
           )}
         </View>
-        <View style={{ flexDirection: "row", gap: espacio[1] }} accessibilityRole="radiogroup">
+        {conCuadros ? null : (
+          <Texto nivel="pie" tono="secundario">
+            Elige una foto vertical del premio. Sin foto, se ve el dibujo del premio.
+          </Texto>
+        )}
+        <View style={{ flexDirection: "row", gap: espacio[1], ...(conCuadros ? {} : { display: "none" }) }} accessibilityRole="radiogroup">
           {Array.from({ length: CUADROS }, (_, i) => {
             const elegido = !imagenPortada && portada === i;
             return (
@@ -648,6 +689,73 @@ export default function SubirVideo() {
       />
       <DialogoDescartar visible={salir} onSeguir={() => setSalir(false)} onDescartar={() => (setSalir(false), irse())} />
     </Pantalla>
+  );
+}
+
+const tituloDe = (texto: string, rifa: string): string => texto.split(/[.!?\n]/)[0]?.trim().slice(0, 60) || rifa;
+
+/** La revisión del servidor, medio segundo después de dejar de escribir. */
+function useRevisionPrevia(video: VideoPorRevisar | null): { revision?: RevisionPreviaVideo; revisando: boolean; falla?: string } {
+  const repo = useRepositorio();
+  const para = video ? JSON.stringify(video) : "";
+  const [suya, setSuya] = useState<{ para: string; revision?: RevisionPreviaVideo; falla?: string } | null>(null);
+  useEffect(() => {
+    if (!para) return;
+    let vivo = true;
+    const t = setTimeout(() => {
+      repo.revisarVideoAntes(JSON.parse(para) as VideoPorRevisar).then(
+        (r) => vivo && setSuya({ para, ...(r ? { revision: r } : {}) }),
+        (e: unknown) => vivo && setSuya({ para, falla: mensajeServidor(e) ?? "No pudimos hacer la revisión previa. Puedes enviarlo: lo mira una persona." }),
+      );
+    }, 500);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [para, repo]);
+  if (!para) return { revisando: false };
+  return suya?.para === para ? { revision: suya.revision, falla: suya.falla, revisando: false } : { revisando: true };
+}
+
+function RevisionServidor({ revision, onAgregar }: { revision: RevisionPreviaVideo; onAgregar: () => void }) {
+  const tema = useTema();
+  const [ver, setVer] = useState(false);
+  const { cumplen, observaciones, porMirar } = revision;
+  const n = observaciones.length;
+  return (
+    <View style={{ gap: espacio[3] }}>
+      <BloqueRevision titulo={n ? `${n} ${n === 1 ? "cosa" : "cosas"} por revisar` : "Todo se ve bien"} detalle={n ? `${cumplen.length} cumplen` : `${cumplen.length} de ${cumplen.length} cumplen`} />
+      {observaciones.map((o) => (
+        <Tarjeta key={o.codigo} style={{ padding: 18, flexDirection: "row", gap: 10 }}>
+          <Icono nombre="alerta" tamano={24} color={tema.alertaTexto} etiqueta="Por revisar" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Texto nivel="h3" accessibilityRole="text">
+              {o.titulo}
+            </Texto>
+            <Texto nivel="pie" tono="secundario">
+              {o.texto}
+            </Texto>
+            {o.codigo === "fecha_y_precio" ? <Boton texto="Agregar al texto" variante="secundario" compacto onPress={onAgregar} style={{ marginTop: 10 }} /> : null}
+          </View>
+        </Tarjeta>
+      ))}
+      {cumplen.length ? (
+        <Grupo>
+          <Pressable onPress={() => setVer(!ver)} accessibilityRole="button" accessibilityState={{ expanded: ver }} accessibilityLabel={`${cumplen.length} ${cumplen.length === 1 ? "cosa cumple" : "cosas cumplen"}`}>
+            <Fila titulo={`${cumplen.length} ${cumplen.length === 1 ? "cosa cumple" : "cosas cumplen"}`} derecha={<Icono nombre={ver ? "arriba" : "abajo"} tamano={20} color={tema.textoTerciario} />} />
+          </Pressable>
+          {ver ? cumplen.map((c) => <Fila key={c} titulo={c} izquierda={<Icono nombre="check" tamano={20} color={tema.textoSecundario} />} />) : null}
+        </Grupo>
+      ) : null}
+      {porMirar.length ? (
+        <Texto nivel="pie" tono="secundario">
+          {`Esto lo mira una persona: ${porMirar.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join("; ")}.`}
+        </Texto>
+      ) : null}
+      <Texto nivel="pie" tono="secundario">
+        {revision.pie}
+      </Texto>
+    </View>
   );
 }
 

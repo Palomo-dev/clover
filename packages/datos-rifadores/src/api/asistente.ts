@@ -130,7 +130,7 @@ export function crearAsistenteApi({ conSesion, subir }: ContextoApi): ServiciosA
       await conSesion(charla(id), { method: 'DELETE' });
     },
     enviarAlAsistente: async (id, t, archivo) => {
-      const ref = archivo ? (await subir('evidencia', archivo.archivo, archivo.nombre)).referencia : null;
+      const ref = archivo ? (await subir(archivo.proposito ?? 'evidencia', archivo.archivo, archivo.nombre)).referencia : null;
       return mensajeAsistenteDesdeApi(await conSesion<MensajeAsistenteApi>(`${charla(id)}/mensajes`, { method: 'POST', json: { texto: t, ...(ref ? { adjuntos: [ref] } : {}) } }));
     },
     confirmarCambioAsistente: async (id) => {

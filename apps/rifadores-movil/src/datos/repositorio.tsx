@@ -88,3 +88,10 @@ export function useCarga<T>(cargar: (repo: RepositorioRifadores) => Promise<T>, 
 
   return { ...estado, recargar, actualizando, fijar, reintentar };
 }
+
+/** Los últimos datos buenos de una carga: siguen a la vista mientras se piden otros o si la red se cae. */
+export function useUltimos<T>(datos: T | undefined): T | undefined {
+  const [ultimos, setUltimos] = useState(datos);
+  if (datos !== undefined && datos !== ultimos) setUltimos(datos);
+  return datos ?? ultimos;
+}

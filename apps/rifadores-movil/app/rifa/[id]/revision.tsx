@@ -67,6 +67,7 @@ import {
   dibujoCategoria,
   type NombreIcono,
 } from "@/locales";
+import { useTextosPendientes } from "@/pantallas/cuenta/legales";
 import { claro, color, espacio, esquina, margen, radio } from "@/tema";
 import { FilaPago, Nota, sinCortar, useAvisoBreve } from "@/flujos/f5/componentes";
 import { MosaicoCombo, PremiosRevisados } from "@/flujos/combo/piezas";
@@ -96,6 +97,7 @@ export default function Revision() {
   const cargaRespaldo = useCarga((r) => r.obtenerRespaldo(id).catch(() => null), [id]);
   const { bajando, fallo: falloDescarga, bajar, olvidarFallo } = useBajar();
   const aviso = useAvisoBreve();
+  const textos = useTextosPendientes(variante === "textos");
   const [hoja, setHoja] = useState<HojaAbierta>(variante && ["hoja-publicar", "publicando", "error-publicar"].includes(variante) ? "publicar" : p.publicar === "1" ? "publicar" : null);
   const [previa, setPrevia] = useState(variante === "vista-previa");
   const [publicando, setPublicando] = useState(variante === "publicando");
@@ -153,7 +155,7 @@ export default function Revision() {
   const pedirPublicar = () => {
     if (falta === "firma") return irAlRespaldo("compromiso");
     if (falta === "tope") return irAlRespaldo(respaldo?.topePedido ? "persona" : "tope");
-    setHoja("publicar");
+    textos.antesDe(() => setHoja("publicar"));
   };
   const publicar = async () => {
     setPublicando(true);
@@ -203,7 +205,12 @@ export default function Revision() {
         cargaRespaldo.recargar();
       }}
       actualizando={carga.actualizando}
-      encima={aviso.nodo}
+      encima={
+        <>
+          {aviso.nodo}
+          {textos.hoja}
+        </>
+      }
     >
       <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
         <MiniaturaPremio lado={72} categoria={rifa.premio.categoria} />

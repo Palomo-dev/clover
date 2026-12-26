@@ -68,6 +68,9 @@ export interface VideoF7 {
   boletos?: number;
   motivo?: string;
   texto: string;
+  /** Solo los del servidor. */
+  rifaId?: string;
+  conPortada?: boolean;
 }
 
 /** Los cinco videos de R21 (el paquete trae otros títulos y cifras). */
@@ -188,15 +191,8 @@ export const ANTES_DE_ENVIAR: Record<AvisoOcultado, { titulo: string; texto: (al
   "enlace-pago": { titulo: "Tu mensaje lleva un enlace de pago", texto: () => "Lo vamos a ocultar. Los boletos solo se pagan dentro de Clover." },
 };
 
-/** Debajo de lo tuyo, cuando se envió con algo oculto. */
-export const YA_OCULTO: Record<AvisoOcultado, (alias: string) => string> = {
-  telefono: (alias) => `Ocultamos el teléfono. ${alias} no lo ve.`,
-  "enlace-pago": (alias) => `Ocultamos el enlace. ${alias} no lo ve.`,
-};
-
 export const MOTIVOS_REPORTE = [
   "Me pide pagar o cobrar por fuera",
-  "Comparte datos de contacto",
   "Me ofende o me amenaza",
   "Se hace pasar por otra persona",
   "Es menor de edad",
@@ -258,29 +254,6 @@ export const MAX_NOVEDAD = 500;
 
 // ---------------------------------------------------------------- Grupos (R25)
 
-export interface GrupoF7 {
-  id: string;
-  nombre: string;
-  rol: "Creado por ti" | "Administras";
-  miembros: number;
-  vista: string;
-  fecha: string;
-  sinLeer: number;
-}
-
-/** Los dos grupos de R25 (el paquete trae «Compradores MT-03» con 96 miembros). */
-export const GRUPOS_F7: GrupoF7[] = [
-  { id: "GR-1", nombre: "Moteros del Valle", rol: "Creado por ti", miembros: 248, vista: "andres.m: ¿Para cuándo la próxima rifa?", fecha: "29/11/2026", sinLeer: 5 },
-  {
-    id: "GR-2",
-    nombre: "Clientes Motos del Valle Cali",
-    rol: "Administras",
-    miembros: 1120,
-    vista: "Tú: Recuerden que el sorteo es el 15/01/2027.",
-    fecha: "27/11/2026",
-    sinLeer: 0,
-  },
-];
 export const MAX_GRUPOS = 5;
 
 // ---------------------------------------------------------------- Preguntas (R26)

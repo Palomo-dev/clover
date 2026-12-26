@@ -15,7 +15,18 @@ export const TEXTO_OCULTO: Record<AvisoOcultado, string> = {
   "enlace-pago": "Enlace oculto",
 };
 
-export type Parte = { tipo: "texto"; texto: string } | { tipo: "oculto"; aviso: AvisoOcultado };
+export type Parte = { tipo: "texto"; texto: string } | { tipo: "oculto"; aviso: AvisoOcultado; /** Lo que dice el servidor: «Correo oculto». */ texto?: string };
+
+/** El servidor deja «[teléfono oculto]», «[correo oculto]»… en lugar de lo que quitó. */
+const MARCA_SERVIDOR = /\[([^[\]]{2,40}) oculto\]/g;
+const deServidor = (que: string): Parte => {
+  const aviso: AvisoOcultado = /enlace|pago|tarjeta/i.test(que) ? "enlace-pago" : "telefono";
+  return { tipo: "oculto", aviso, ...(/^(teléfono|enlace de pago)$/i.test(que) ? {} : { texto: `${que.charAt(0).toUpperCase()}${que.slice(1)} oculto` }) };
+};
+export const textoDeParte = (p: Parte): string => (p.tipo === "texto" ? p.texto : (p.texto ?? TEXTO_OCULTO[p.aviso]));
+
+/** Para las vistas previas: «Escríbeme al Teléfono oculto». */
+export const sinMarcas = (texto: string): string => textoPlano(partesDeMensaje(texto));
 
 /**
  * Parte un texto ya filtrado en trozos de texto y fragmentos ocultos. Si se conoce el original
@@ -23,6 +34,11 @@ export type Parte = { tipo: "texto"; texto: string } | { tipo: "oculto"; aviso: 
  * se usa el primer aviso del mensaje.
  */
 export function partesDeMensaje(filtrado: string, avisos: readonly AvisoOcultado[] = [], original?: string): Parte[] {
+  if (filtrado.search(MARCA_SERVIDOR) >= 0) {
+    const de = filtrado.split(MARCA_SERVIDOR);
+    // `split` con un grupo deja, en los lugares impares, lo que se ocultó.
+    return de.flatMap((t, i): Parte[] => (i % 2 ? [deServidor(t)] : t ? [{ tipo: "texto", texto: t }] : []));
+  }
   const trozos = filtrado.split(MARCA_OCULTO);
   const porDefecto: AvisoOcultado = avisos[0] ?? "telefono";
   const partes: Parte[] = [];
@@ -54,7 +70,7 @@ export function avisosDe(partes: readonly Parte[]): AvisoOcultado[] {
 
 /** Texto plano para vistas previas y lectores de pantalla: «… Enlace oculto». */
 export function textoPlano(partes: readonly Parte[]): string {
-  return partes.map((p) => (p.tipo === "texto" ? p.texto : TEXTO_OCULTO[p.aviso])).join("");
+  return partes.map(textoDeParte).join("");
 }
 
 /** Qué ocultaría el sistema si se enviara este texto (aviso antes de enviar, errores de formulario). */

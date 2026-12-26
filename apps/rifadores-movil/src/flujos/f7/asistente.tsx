@@ -5,17 +5,15 @@
 import { Burbuja, useReducirMovimiento } from "@clover/ui-movil";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import type { Rifa } from "@clover/datos-rifadores";
-import { CajaIcono, dibujoCategoria, Fila, FotoPremio, Grupo, Icono, Lista, Progreso, Tarjeta, Texto, type NombreIcono } from "@/locales";
+import { Boton, CajaIcono, dibujoCategoria, Fila, FotoPremio, Grupo, Hoja, Icono, Lista, Progreso, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
 import { ErrorEnvio, FirmaAsistente } from "./chat";
-import { guionVideo, PENDIENTES_RIFA, SUBTITULOS } from "./guion";
 
 /** Respuesta del asistente: su firma y el contenido sobre la página, sin burbuja. */
-export function RespuestaAsistente({ texto, children }: { texto?: string; children?: ReactNode }) {
+export function RespuestaAsistente({ texto, equipo, children }: { texto?: string; /** La escribió una persona de Clover. */ equipo?: boolean; children?: ReactNode }) {
   return (
     <View style={{ gap: 10 }}>
-      <FirmaAsistente />
+      <FirmaAsistente {...(equipo ? { texto: "Equipo de Clover" } : {})} />
       {texto ? <Parrafo>{texto}</Parrafo> : null}
       {children}
     </View>
@@ -31,8 +29,11 @@ export function Botones({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>{children}</View>;
 }
 
-/** Lo que pregunta el rifador: burbuja Trébol, con el archivo si lo adjuntó. */
-export function PreguntaPropia({ texto, hora, adjunto, error, onReintentar }: { texto: string; hora: string; adjunto?: { icono: NombreIcono; texto: string }; error?: boolean; onReintentar?: () => void }) {
+/**
+ * Lo que pregunta el rifador: burbuja Trébol, con el archivo si lo adjuntó. `error`: no salió; con un texto, es lo que
+ * dijo el servidor y repetirlo igual no sirve.
+ */
+export function PreguntaPropia({ texto, hora, adjunto, error, onReintentar }: { texto: string; hora: string; adjunto?: { icono: NombreIcono; texto: string }; error?: boolean | string; onReintentar?: () => void }) {
   return (
     <View style={{ alignItems: "flex-end", gap: 2 }}>
       <View accessible accessibilityLabel={`Tú, ${hora}: ${[adjunto?.texto, texto].filter(Boolean).join(". ")}`} style={{ maxWidth: 284 }}>
@@ -46,7 +47,18 @@ export function PreguntaPropia({ texto, hora, adjunto, error, onReintentar }: { 
           {texto || null}
         </Burbuja>
       </View>
-      {error ? <ErrorEnvio onReintentar={onReintentar} /> : null}
+      {typeof error === "string" ? (
+        <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 6, maxWidth: 284, paddingTop: 6 }}>
+          <View style={{ flexShrink: 0, paddingTop: 2 }}>
+            <Icono nombre="alerta" tamano={16} color={claro.alertaTexto} />
+          </View>
+          <Texto nivel="pieFuerte" tono="error" style={{ flexShrink: 1 }}>
+            {error}
+          </Texto>
+        </View>
+      ) : error ? (
+        <ErrorEnvio onReintentar={onReintentar} />
+      ) : null}
     </View>
   );
 }
@@ -128,10 +140,18 @@ export function BloqueRegla({ minimo, cuenta }: { minimo: string; cuenta: string
   );
 }
 
+export interface FilaAvance {
+  texto: string;
+  listo: boolean;
+  /** Dónde se completa. */
+  detalle?: string;
+  onPress?: () => void;
+}
+
 /** «Llevas 4 de 6» y la lista: lo hecho con su chulo; lo que falta abre su paso. */
-export function AvanceRifa({ onIr }: { onIr: (ruta: "/crear-rifa/evidencias") => void }) {
-  const listos = PENDIENTES_RIFA.filter((p) => p.listo).length;
-  const total = PENDIENTES_RIFA.length;
+export function AvanceRifa({ filas }: { filas: readonly FilaAvance[] }) {
+  const listos = filas.filter((p) => p.listo).length;
+  const total = filas.length;
   return (
     <View style={{ gap: 10 }}>
       <Tarjeta variante="menta">
@@ -139,18 +159,18 @@ export function AvanceRifa({ onIr }: { onIr: (ruta: "/crear-rifa/evidencias") =>
           <Texto nivel="h3" style={{ fontSize: 18 }}>
             Llevas {listos} de {total}
           </Texto>
-          <Texto nivel="pieFuerte">Faltan {total - listos}</Texto>
+          {listos < total ? <Texto nivel="pieFuerte">{total - listos === 1 ? "Falta 1" : `Faltan ${total - listos}`}</Texto> : null}
         </View>
         <View accessibilityRole="progressbar" accessibilityLabel={`Llevas ${listos} de ${total}`} accessibilityValue={{ min: 0, max: total, now: listos }} style={estilos.riel}>
           <View style={{ width: `${(listos / total) * 100}%`, height: "100%", borderRadius: 3, backgroundColor: color.sobreEnergia }} />
         </View>
       </Tarjeta>
       <Grupo>
-        {PENDIENTES_RIFA.map((p) =>
+        {filas.map((p) =>
           p.listo ? (
             <Fila key={p.texto} titulo={p.texto} derecha={<Icono nombre="check" tamano={20} color={claro.textoVerde} etiqueta="Listo" />} />
           ) : (
-            <Fila key={p.texto} titulo={p.texto} detalle={p.detalle} etiqueta={`${p.texto}, falta. ${p.detalle ?? ""}`} onPress={() => p.paso && onIr(p.paso)} />
+            <Fila key={p.texto} titulo={p.texto} detalle={p.detalle} etiqueta={`${p.texto}, falta. ${p.detalle ?? ""}`} onPress={p.onPress} />
           ),
         )}
       </Grupo>
@@ -159,10 +179,10 @@ export function AvanceRifa({ onIr }: { onIr: (ruta: "/crear-rifa/evidencias") =>
 }
 
 /** Guion por tramos: el tiempo a la izquierda; qué decir y qué mostrar a la derecha. */
-export function BloqueGuion({ rifa }: { rifa: Rifa }) {
+export function BloqueGuion({ tramos }: { tramos: readonly { tiempo: string; imagen: string; dices: string }[] }) {
   return (
     <Lista>
-      {guionVideo(rifa).map((g) => (
+      {tramos.map((g) => (
         <View key={g.tiempo} style={{ flexDirection: "row", gap: 14, paddingVertical: 13 }}>
           <Texto nivel="h3" tono="verde" accessibilityRole="text" style={{ width: 70, fontSize: 14, lineHeight: 22 }}>
             {g.tiempo}
@@ -180,20 +200,22 @@ export function BloqueGuion({ rifa }: { rifa: Rifa }) {
 }
 
 /** El video a la izquierda y lo que se oye, por tiempos, a la derecha. */
-export function BloqueSubtitulos({ rifa, duracion }: { rifa: Rifa; duracion: string }) {
+export function BloqueSubtitulos({ lineas, categoria, duracion }: { lineas: readonly { tiempo: string; texto: string; alerta?: boolean }[]; categoria: string | undefined; duracion?: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 14 }}>
-      <View style={[esquina.celda, { width: 110, height: 170, overflow: "hidden" }]} accessible accessibilityLabel={`Video de ${duracion}`}>
-        <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} style={{ width: 110, height: 170, aspectRatio: undefined }} />
-        <View style={estilos.duracion}>
-          <Texto nivel="rotulo" style={{ color: color.lienzo }}>
-            {duracion}
-          </Texto>
-        </View>
+      <View style={[esquina.celda, { width: 110, height: 170, overflow: "hidden" }]} accessible accessibilityLabel={duracion ? `Video de ${duracion}` : "Tu video"}>
+        <FotoPremio categoria={dibujoCategoria(categoria)} style={{ width: 110, height: 170, aspectRatio: undefined }} />
+        {duracion ? (
+          <View style={estilos.duracion}>
+            <Texto nivel="rotulo" style={{ color: color.lienzo }}>
+              {duracion}
+            </Texto>
+          </View>
+        ) : null}
       </View>
       <View style={{ flex: 1 }}>
         <Lista suelta>
-          {SUBTITULOS.map((s) => (
+          {lineas.map((s) => (
             <View key={s.tiempo} style={{ paddingVertical: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                 <Texto nivel="datoPie" tono="secundario">
@@ -222,7 +244,7 @@ export function ListaRevision({ filas }: { filas: readonly { id: string; texto: 
 }
 
 /** «Leyendo tu factura…» con su avance. */
-export function Leyendo() {
+export function Leyendo({ etiqueta = "Leyendo tu factura", texto = "Suele tardar menos de 20 segundos." }: { etiqueta?: string; texto?: string }) {
   const quieto = useReducirMovimiento();
   const [valor, setValor] = useState(quieto ? 60 : 20);
   useEffect(() => {
@@ -232,7 +254,7 @@ export function Leyendo() {
   }, [quieto]);
   return (
     <Tarjeta style={{ paddingTop: 20 }}>
-      <Progreso fina valor={valor} etiqueta="Leyendo tu factura" texto="Suele tardar menos de 20 segundos." />
+      <Progreso fina valor={valor} etiqueta={etiqueta} texto={texto} />
     </Tarjeta>
   );
 }
@@ -252,6 +274,46 @@ export function Puntos() {
         <View key={i} style={[estilos.punto, { opacity: [1, 0.55, 0.3][(i - paso + 3) % 3] }]} />
       ))}
     </View>
+  );
+}
+
+const COMO_FUNCIONA: { icono: NombreIcono; titulo: string; texto: string }[] = [
+  { icono: "mensajes", titulo: "Es una inteligencia artificial", texto: "No es una persona y puede equivocarse. Revisa lo que te propone." },
+  { icono: "check", titulo: "Tú confirmas cada cambio", texto: "Te muestra el antes y el después, y lo puedes deshacer." },
+  { icono: "ojo-tachado", titulo: "No ve todo", texto: "No ve tus datos bancarios, tu cédula ni tus mensajes privados." },
+  { icono: "perfil", titulo: "Siempre hay una persona", texto: "Si no sabe algo, te pasa con el equipo de Clover, que puede revisar lo que hablas aquí para mejorarlo." },
+];
+
+export function HojaComoFunciona({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
+  return (
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="Cómo funciona" accion={<Boton bloque texto="Entendido" onPress={onCerrar} />}>
+      <View style={{ gap: 18 }}>
+        {COMO_FUNCIONA.map((f) => (
+          <View key={f.titulo} style={{ flexDirection: "row", gap: 14 }}>
+            <CajaIcono icono={f.icono} tamanoIcono={20} />
+            <View style={{ flex: 1 }}>
+              <Texto nivel="h3">{f.titulo}</Texto>
+              <Texto nivel="pie" tono="secundario">
+                {f.texto}
+              </Texto>
+            </View>
+          </View>
+        ))}
+      </View>
+    </Hoja>
+  );
+}
+
+/** «¿Qué quieres que lea?»: la factura, por foto o por archivo. */
+export function HojaLeer({ visible, onCerrar, onElegir }: { visible: boolean; onCerrar: () => void; onElegir: (de: "camara" | "galeria" | "archivo") => void }) {
+  return (
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="¿Qué quieres que lea?">
+      <Lista suelta>
+        <Fila icono="camara" titulo="Tomar una foto" onPress={() => onElegir("camara")} />
+        <Fila icono="imagen" titulo="Elegir de la galería" onPress={() => onElegir("galeria")} />
+        <Fila icono="documento" titulo="Elegir un archivo" detalle="PDF, JPG o PNG hasta 10 MB" onPress={() => onElegir("archivo")} />
+      </Lista>
+    </Hoja>
   );
 }
 
