@@ -16,7 +16,7 @@ import { CODIGO_EJEMPLO } from "@clover/datos-compradores/ejemplo";
 import { Campo as CampoBase, CodigoVerificacion, Selector } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, View, type TextInput } from "react-native";
+import { View, type TextInput } from "react-native";
 import { configuracion } from "@/config";
 import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
@@ -261,7 +261,7 @@ export default function C5Ingreso() {
 
   return (
     <Pantalla sinZonaInferior testID="c5">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <>
         <Cabecera titulo="Tu cuenta" onAtras={atras} />
         <View style={{ paddingHorizontal: margen, gap: espacio[4], paddingBottom: espacio[2] }}>
           {enCurso && segundos !== null ? <TemporizadorReserva numeros={enCurso.numeros} segundos={segundos} /> : null}
@@ -326,6 +326,7 @@ export default function C5Ingreso() {
               <TituloGrande detalle={`${modo === "celular" ? `Lo enviamos por SMS al ${contactoVisible}` : `Lo enviamos al correo ${contactoVisible}`}. Sirve por ${Math.max(1, Math.round(plazos.venceMs / 60000))} minutos.`}>Escribe el código</TituloGrande>
               <CampoBase etiqueta="Código de 6 cifras" error={errorCodigo ?? (codigoVencido ? "Este código venció. Pide uno nuevo." : undefined)}>
                 <CodigoVerificacion
+                  autoFocus
                   etiqueta="Código de 6 cifras"
                   valor={codigo}
                   deshabilitado={enviando || sinIntentos}
@@ -361,8 +362,8 @@ export default function C5Ingreso() {
           ) : (
             <>
               <TituloGrande detalle={enCurso ? "El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas." : "Usa los datos de tu documento: los pedimos si ganas."}>{enCurso ? "¿A nombre de quién?" : "Crea tu cuenta"}</TituloGrande>
-              <Campo ref={refNombres} etiqueta="Nombres" value={nombres} onChangeText={setNombres} placeholder="Laura" autoComplete="given-name" textContentType="givenName" error={errores.nombres} deshabilitado={enviando} />
-              <Campo ref={refApellidos} etiqueta="Apellidos" value={apellidos} onChangeText={setApellidos} placeholder="Restrepo" autoComplete="family-name" textContentType="familyName" error={errores.apellidos} deshabilitado={enviando} />
+              <Campo ref={refNombres} etiqueta="Nombres" value={nombres} onChangeText={setNombres} placeholder="Laura" autoComplete="given-name" textContentType="givenName" error={errores.nombres} deshabilitado={enviando} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => refApellidos.current?.focus()} />
+              <Campo ref={refApellidos} etiqueta="Apellidos" value={apellidos} onChangeText={setApellidos} placeholder="Restrepo" autoComplete="family-name" textContentType="familyName" error={errores.apellidos} deshabilitado={enviando} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => refDocumento.current?.focus()} />
               <CampoBase etiqueta="Tipo de documento">
                 <Selector etiqueta="Tipo de documento" valor={tipo} alCambiar={(v) => setTipo(v as (typeof TIPOS)[number])} opciones={TIPOS.map((x) => ({ valor: x, etiqueta: x }))} />
               </CampoBase>
@@ -418,7 +419,7 @@ export default function C5Ingreso() {
             {textoBoton}
           </Boton>
         </Dock>
-      </KeyboardAvoidingView>
+      </>
     </Pantalla>
   );
 }

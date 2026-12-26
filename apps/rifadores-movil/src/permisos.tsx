@@ -3,11 +3,12 @@
  * concedido o negado (con «Abrir Ajustes»). En iOS y Android usa los módulos de Expo; en web
  * (revisión a 390 × 844) simula el diálogo del sistema para poder recorrer el flujo.
  */
+import { ModalCapa } from "@clover/ui-movil";
 import { Camera } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
-import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Texto } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
 
@@ -111,7 +112,7 @@ export function DialogoSistema({
   onNoPermitir: () => void;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onNoPermitir}>
+    <ModalCapa visible={visible} transparent animationType="fade" onRequestClose={onNoPermitir}>
       <View style={estilos.velo}>
         <View style={estilos.dialogo} accessibilityViewIsModal accessibilityRole="alert">
           <View style={{ padding: espacio[4], gap: espacio[1] }}>
@@ -133,7 +134,7 @@ export function DialogoSistema({
           </View>
         </View>
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 

@@ -2,9 +2,10 @@
  * Cámara para la foto del chasis o del serial: vista a pantalla completa en negro con el marco guía, la linterna,
  * el obturador y «Subir un archivo»; después, la foto con «Repetir» y «Usar». Usa `CameraView` de expo-camera.
  */
+import { ModalCapa } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { useRef, useState } from "react";
-import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Boton, BotonIcono, Texto } from "@/locales";
 import { color, esquina, espacio, margen } from "@/tema";
@@ -54,7 +55,7 @@ export function CamaraDocumento({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => dejar(onCancelar)}>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={() => dejar(onCancelar)}>
       <View style={[estilos.raiz, { paddingTop: zona.top + espacio[2], paddingBottom: zona.bottom + espacio[5] }]}>
         {visible && !foto ? <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="back" enableTorch={linterna} /> : null}
         {foto ? <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Vista previa de la foto" /> : null}
@@ -100,7 +101,7 @@ export function CamaraDocumento({
           </View>
         )}
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 

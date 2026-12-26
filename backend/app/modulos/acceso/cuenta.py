@@ -37,15 +37,16 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.internacional import servicio as internacional
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
-# Preferencias de notificación (C16). «resultados» va siempre activa: «Siempre te avisamos si ganas o no.»
+# Preferencias de notificación (C16). Las rifas nuevas vienen encendidas; cada persona las apaga cuando quiera.
+# «resultados» va siempre activa: «Siempre te avisamos si ganas o no.»
 PREFERENCIAS_BASE: dict[str, bool] = {
     "sorteos": True,  # recordatorio el día del sorteo
     "resultados": True,
-    "novedades_rifas": False,  # rifas nuevas según tus intereses
+    "novedades_rifas": True,  # rifas nuevas según tus intereses
     "mensajes": True,
     "premios": True,  # premios y entregas
-    "seguidos": False,  # rifas nuevas de quienes sigo
-    "correo": False,  # recibir también por correo las rifas nuevas
+    "seguidos": True,  # rifas nuevas de quienes sigo
+    "correo": True,  # recibir también por correo las rifas nuevas
     # Quien rifa. Los avisos de seguridad y de pagos no tienen preferencia: siempre llegan.
     "preguntas": True,
     "revisiones": True,

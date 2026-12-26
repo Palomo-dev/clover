@@ -1,11 +1,11 @@
 /**
  * Acciones del alta que comparten varias pantallas.
  */
-import * as ImagePicker from "expo-image-picker";
 import { ErrorRepositorio, type RepositorioRifadores, type Verificacion } from "@clover/datos-rifadores";
 import { subirAlServidor } from "@/datos/subir";
 import { cambiarAlta, leerAlta, marcarPaso } from "./estado";
 import { reiniciarPila } from "./navegar";
+import { abrirGaleria } from "@/datos/selector";
 
 /**
  * «Pedir la videollamada» (sin biometría, sin cámara o con la selfie fallida): queda pedida en el servidor y lleva a
@@ -49,7 +49,7 @@ const subidas = new Map<string, string>();
 
 /** «Subir desde Fotos»: selector de fotos del sistema (no pide permiso). Devuelve la URI o null. */
 export async function elegirDeFotos(): Promise<string | null> {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
+  const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.85 });
   if (r.canceled || !r.assets[0]) return null;
   return r.assets[0].uri;
 }

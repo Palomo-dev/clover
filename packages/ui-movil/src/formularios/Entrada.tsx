@@ -11,6 +11,8 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
+import { useAlEnfocar } from "../teclado/DesplazableTeclado";
+import { useTeclaListo } from "../teclado/listo";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { estiloCaja, estiloEscritura, useColorAlerta } from "./control";
 
@@ -83,6 +85,8 @@ export function Entrada({
   const tema = useTema();
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
+  const alEnfocar = useAlEnfocar();
+  const teclaListo = useTeclaListo({ ...PORTIPO[tipo], ...resto });
   const [foco, setFoco] = useState(false);
   const conError = error ?? campo?.error ?? false;
   const deshabilitado = deshabilitadoProp ?? campo?.deshabilitado ?? false;
@@ -112,13 +116,17 @@ export function Entrada({
         accessibilityState={{ disabled: deshabilitado }}
         onFocus={(e) => {
           setFoco(true);
+          alEnfocar(true);
           onFocus?.(e);
         }}
         onBlur={(e) => {
           setFoco(false);
+          alEnfocar(false);
           onBlur?.(e);
         }}
         style={estiloEscritura(tema, mono, deshabilitado, pildora)}
+        returnKeyType="done"
+        {...teclaListo}
         {...PORTIPO[tipo]}
         {...ariaWeb(campo, conError, Platform.OS === "web")}
         {...resto}

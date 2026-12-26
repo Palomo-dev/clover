@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { crearRepositorioEjemplo, type Liquidacion as DatosLiquidacion, type ReglasRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import * as DocumentPicker from "expo-document-picker";
 import type { ReactNode } from "react";
@@ -220,7 +220,8 @@ describe("flujo 6 · pantallas", () => {
 
     elegirArchivo.mockResolvedValueOnce({ canceled: false, assets: [{ name: "declaracion.jpg", uri: "file:///d.jpg", mimeType: "image/jpeg", size: 2048 }] });
     await fireEvent.press(screen.getByText("Subir el PDF"));
-    expect(elegirArchivo).toHaveBeenLastCalledWith({ type: ["application/pdf"] });
+    // En iPhone se abre un instante después, cuando ya no hay otra hoja cerrándose.
+    await waitFor(() => expect(elegirArchivo).toHaveBeenLastCalledWith({ type: ["application/pdf"] }));
     expect(await screen.findByText("Este archivo no es PDF. Sube un archivo PDF.")).toBeTruthy();
 
     elegirArchivo.mockResolvedValueOnce({ canceled: false, assets: [{ name: "declaracion-laura.pdf", uri: "file:///d.pdf", mimeType: "application/pdf", size: 2048 }] });

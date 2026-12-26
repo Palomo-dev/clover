@@ -221,6 +221,10 @@ export interface OpcionesApi {
   correoEnsayo?: string;
   /** Idioma de la app (`es`, `en`, `pt`): va en `Accept-Language` en cada llamada. */
   idioma?: () => string | null;
+  /**
+   * Los bytes de un archivo del teléfono. En Expo hace falta: su `fetch` no manda `{uri}` y la subida falla antes de salir.
+   */
+  leerArchivo?: (uri: string) => Promise<Uint8Array>;
   /** fetch inyectable para pruebas. */
   fetch?: typeof fetch;
   /**
@@ -1274,8 +1278,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const n = nombre ?? ('name' in archivo && typeof archivo.name === 'string' ? archivo.name : 'archivo');
       datos.append('archivo', archivo, n);
     } else {
-      // React Native: { uri, name, type }.
-      datos.append('archivo', archivo as unknown as Blob);
+      // React Native: { uri, name, type }; Expo necesita además los bytes.
+      const { leerArchivo } = opciones;
+      const { uri } = archivo as { uri: string };
+      datos.append('archivo', { ...archivo, ...(leerArchivo ? { bytes: () => leerArchivo(uri) } : {}) } as unknown as Blob);
     }
     const a = await conSesion<C.ArchivoSalida>('/archivos', { method: 'POST', body: datos });
     return { referencia: a.referencia, proposito, nombre: a.nombre, tipo: a.tipo_contenido, tamano: a.tamano };

@@ -3,6 +3,8 @@ import { Platform, Pressable, StyleSheet, TextInput, View, type StyleProp, type 
 import { espacio, esquina } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
+import { useAlEnfocar } from "../teclado/DesplazableTeclado";
+import { useTeclaListo } from "../teclado/listo";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { estiloSuperficie, useColorAlerta } from "./control";
 
@@ -17,6 +19,8 @@ export interface CodigoVerificacionProps {
   deshabilitado?: boolean;
   /** Nombre accesible si no va dentro de un Campo. */
   etiqueta?: string;
+  /** Abre el teclado al llegar (por defecto no). */
+  autoFocus?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -34,12 +38,15 @@ export function CodigoVerificacion({
   error,
   deshabilitado = false,
   etiqueta,
+  autoFocus = false,
   style,
   testID,
 }: CodigoVerificacionProps) {
   const tema = useTema();
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
+  const alEnfocar = useAlEnfocar();
+  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const [foco, setFoco] = useState(false);
   const conError = error ?? campo?.error ?? false;
@@ -83,8 +90,16 @@ export function CodigoVerificacion({
         textContentType="oneTimeCode"
         accessibilityLabel={etiqueta ?? campo?.etiqueta ?? "Código de verificación"}
         accessibilityHint={campo?.pista ?? `${longitud} cifras`}
-        onFocus={() => setFoco(true)}
-        onBlur={() => setFoco(false)}
+        autoFocus={autoFocus}
+        {...teclaListo}
+        onFocus={() => {
+          setFoco(true);
+          alEnfocar(true);
+        }}
+        onBlur={() => {
+          setFoco(false);
+          alEnfocar(false);
+        }}
         caretHidden
         style={[StyleSheet.absoluteFill, estilos.invisible]}
         {...ariaWeb(campo, conError, Platform.OS === "web")}

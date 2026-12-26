@@ -15,7 +15,7 @@ import { EncabezadoCamara, MarcoVisor } from "./comun/componentes";
 import { ConCamara, type TextosCamara } from "./comun/ConCamara";
 import { devolverEscaneo } from "./comun/estado";
 import { codigoDeTexto } from "./comun/texto";
-import { BotonLinterna } from "./C13Camara";
+import { BotonLinterna } from "./comun/VisorCedula";
 
 export default function C15Escaner() {
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace("/verificar"));

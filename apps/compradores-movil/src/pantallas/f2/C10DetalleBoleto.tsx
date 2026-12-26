@@ -3,12 +3,12 @@
  * historia de la rifa. «Verificar» abre C15 con el código puesto. Guardar en fotos, compartir y copiar van en «···».
  */
 import { type EventoLinea, type Reclamo, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
-import { Boleto, type EstadoBoleto } from "@clover/ui-movil";
+import { Boleto, type EstadoBoleto, ModalCapa } from "@clover/ui-movil";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useRef, useState, type ComponentRef } from "react";
-import { Modal, Share, View } from "react-native";
+import { Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { useDocumento } from "@/datos/documentos";
@@ -313,7 +313,7 @@ export default function C10DetalleBoleto() {
         </View>
       </Hoja>
 
-      <Modal visible={qrGrande} animationType="fade" onRequestClose={() => setQrGrande(false)}>
+      <ModalCapa visible={qrGrande} animationType="fade" onRequestClose={() => setQrGrande(false)}>
         <View style={{ flex: 1, backgroundColor: color.lienzo, paddingHorizontal: margen, paddingTop: arriba + espacio[2], paddingBottom: margen }}>
           <View style={{ alignItems: "flex-end" }}>
             <BotonIcono variante="relleno" icono="cerrar" etiqueta="Cerrar" onPress={() => setQrGrande(false)} />
@@ -335,7 +335,7 @@ export default function C10DetalleBoleto() {
             </View>
           </View>
         </View>
-      </Modal>
+      </ModalCapa>
     </Pantalla>
   );
 }

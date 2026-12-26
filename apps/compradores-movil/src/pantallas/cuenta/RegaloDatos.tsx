@@ -13,7 +13,7 @@ import {
 import { Bloque, Campo as CampoBase, Icono as IconoBase, Selector } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Boton, Cabecera, Campo, Casilla, Datos, Desplazable, Hoja, Icono, Pantalla, PieFijo, ProveedorTema, Texto, TituloGrande, useTema, type NombreIcono } from "@/locales";
@@ -120,7 +120,7 @@ function Formulario({ regalo }: { regalo: Regalo }) {
   const medio = d.medio ?? "nequi";
   return (
     <Pantalla sinZonaInferior testID="regalo-datos">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <>
         <Cabecera titulo="Tu regalo" onAtras={volver} />
         <Desplazable contentContainerStyle={{ gap: espacio[5] }}>
           <TituloGrande detalle={`Solo lo ve ${quien} y se borra 30 días después.`}>{TITULO[regalo.tipo]}</TituloGrande>
@@ -181,7 +181,7 @@ function Formulario({ regalo }: { regalo: Regalo }) {
           )}
           <NotaIcono menta>Con esto basta. No des claves, códigos ni el número de tu tarjeta.</NotaIcono>
         </Desplazable>
-      </KeyboardAvoidingView>
+      </>
       <PieFijo>
         <Boton bloque onPress={revisar}>
           Revisar

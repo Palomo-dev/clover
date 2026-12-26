@@ -14,6 +14,7 @@ import {
   limpiarCelular,
   lugarDe,
   segundosRestantes,
+  temporizador,
   textoMunicipio,
   TIPOS_IDENTIFICACION,
   validarDatosJugador,
@@ -25,11 +26,10 @@ import {
   type Lugar,
   type Municipio,
 } from "@clover/datos-compradores";
-import { Bloque, Buscador, Campo as CampoBase, Icono as IconoBase, Selector } from "@clover/ui-movil";
-import * as ImagePicker from "expo-image-picker";
+import { Bloque, Buscador, Campo as CampoBase, esperarCapas, Icono as IconoBase, Selector } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, View, type ScrollView } from "react-native";
+import { Platform, Pressable, View, type ScrollView } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, BarraPasos, Boton, Cabecera, CajaIcono, Campo, Datos, Desplazable, Enlace, ErrorCarga, Esqueleto, Hoja, Icono, Pantalla, PieFijo, Seccion, Tarjeta, Texto, TituloGrande, useAtrasAndroid, useTema } from "@/locales";
@@ -42,8 +42,10 @@ import { SimboloGirando, TemporizadorReserva, useReloj } from "../f1/comun/pieza
 import { errorArchivo, type ArchivoElegido } from "../f2/comun/HojaArchivo";
 import { conBarras, datosDe, formularioDe, porRevisarDe, visibleDe, type CampoFecha, type Formulario } from "./registro-datos";
 import { ubicacionConLimite } from "./ubicacion";
+import { VisorCedula } from "../f2/comun/VisorCedula";
+import { abrirGaleria } from "@/datos/selector";
 
-type Vista = "en-uso" | "elegir" | "respaldo" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
+type Vista = "en-uso" | "elegir" | "escaner" | "respaldo" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
 type Errores = Record<string, string>;
 
 /** Lo que va lleno, solo en memoria: si se vence la reserva o se cierra la sesión, no hay que empezar de cero. */
@@ -162,8 +164,10 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
     void repo.liberarReserva(reserva.id).catch(() => undefined);
   };
 
+  const cerrarEscaner = () => setVista(frente ? "respaldo" : "elegir");
   const atras = () => {
     setFallo(null);
+    if (vista === "escaner") return cerrarEscaner();
     if (vista === "respaldo" || vista === "ilegible" || (vista === "revisar" && !guardados)) return setVista("elegir");
     if (vista === "revisar" && estado.requiereConfirmacion) return setVista("siguen");
     if (reserva) router.navigate(`/rifa/${compra.enCurso()?.rifaId ?? ""}`);
@@ -200,36 +204,52 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
       setVista("ilegible");
     }
   };
+  /** Lo que tomó la cámara propia: del frente se pasa derecho al respaldo. */
+  const alEscanear = (uri: string) => {
+    const foto: ArchivoElegido = { uri, mimeType: "image/jpeg", fileName: frente ? "cedula-respaldo.jpg" : "cedula-frente.jpg" };
+    if (frente) return void leer(frente, foto);
+    setFrente(foto);
+  };
   const alElegirFoto = (a: ArchivoElegido) => {
     const error = errorArchivo(a, { formato: "Sube una foto en JPG o PNG.", peso: "Sube una foto de 10 MB o menos." });
     setErrorFoto(error);
-    if (error) return;
+    if (error) return vista === "escaner" ? cerrarEscaner() : undefined;
     setFallo(null);
-    if (vista === "respaldo" && frente) return void leer(frente, a);
+    if ((vista === "respaldo" || vista === "escaner") && frente) return void leer(frente, a);
     setFrente(a);
     setVista("respaldo");
   };
-  const abrirFotos = async (origen: "camara" | "fotos") => {
+  const abrirFotos = async () => {
     setErrorFoto(null);
     setSinPermiso(null);
     try {
-      const r = origen === "camara" ? await ImagePicker.launchCameraAsync({ quality: 0.8 }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       const foto = r.canceled ? undefined : r.assets[0];
       if (foto) alElegirFoto(foto);
     } catch {
-      setSinPermiso(origen);
+      if (vista === "escaner") cerrarEscaner();
+      setSinPermiso("fotos");
     }
   };
+  const abrirEscaner = () => {
+    setErrorFoto(null);
+    setSinPermiso(null);
+    setFallo(null);
+    // Desde «Ahora, el respaldo» se sigue con ese lado; desde cualquier otra parte se empieza por el frente.
+    if (vista !== "respaldo") setFrente(null);
+    setVista("escaner");
+  };
   const escanear = () => {
-    if (camara.estado === "concedido") return void abrirFotos("camara");
+    if (camara.estado === "concedido") return abrirEscaner();
     if (camara.estado === "negado" || camara.estado === "bloqueado") return setSinPermiso("camara");
     setPreviaCamara(true);
   };
   const permitirCamara = async () => {
     const nuevo = await camara.solicitar();
     setPreviaCamara(false);
-    if (nuevo === "concedido") await abrirFotos("camara");
-    else setSinPermiso("camara");
+    if (nuevo !== "concedido") return setSinPermiso("camara");
+    await esperarCapas();
+    abrirEscaner();
   };
   const aMano = () => {
     setFallo(null);
@@ -345,6 +365,22 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
     );
   }
 
+  if (vista === "escaner")
+    return (
+      <VisorCedula
+        key={frente ? "respaldo" : "frente"}
+        lado={frente ? "respaldo" : "frente"}
+        nota={reserva && segundos !== null ? `quedan ${temporizador(segundos)}` : undefined}
+        onCerrar={cerrarEscaner}
+        onUsar={alEscanear}
+        onFotos={() => void abrirFotos()}
+        onFallo={() => {
+          cerrarEscaner();
+          setSinPermiso("camara");
+        }}
+      />
+    );
+
   if (vista === "leyendo")
     return (
       <Pantalla testID="registro-leyendo">
@@ -429,7 +465,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
             <Boton bloque icono="camara" onPress={escanear}>
               {respaldo ? "Escanear el respaldo" : mal ? "Escanear de nuevo" : "Escanear cédula"}
             </Boton>
-            <Boton bloque variante="secundario" icono="imagen" onPress={() => void abrirFotos("fotos")}>
+            <Boton bloque variante="secundario" icono="imagen" onPress={() => void abrirFotos()}>
               Subir una foto
             </Boton>
           </View>
@@ -476,7 +512,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
 
   return (
     <Pantalla sinZonaInferior testID="registro-revisar">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <>
         <Cabecera titulo="Tus datos" onAtras={atras} />
         {encabezado(2)}
         <Desplazable ref={lista} contentContainerStyle={{ gap: espacio[4] }}>
@@ -595,7 +631,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
             Confirmar
           </Boton>
         </PieFijo>
-      </KeyboardAvoidingView>
+      </>
       <HojaMunicipio
         visible={buscando !== null}
         titulo={buscando === "municipio" ? "¿Dónde vives?" : buscando === "lugarNacimiento" ? "¿Dónde naciste?" : "¿Dónde lo expidieron?"}

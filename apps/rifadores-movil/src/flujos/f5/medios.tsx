@@ -2,7 +2,7 @@
  * Tomar una foto o elegir fotos y video del celular, con el permiso explicado antes de pedirlo. En Android 13 o superior
  * el selector del sistema no pide permiso. Lo usan el premio, los premios de un combo y las fotos de los papeles.
  */
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 import { useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { usePermiso } from "@/permisos";
@@ -10,6 +10,7 @@ import { Fila, Hoja, Lista } from "@/locales";
 import type { ArchivoLocal } from "./almacen";
 import { PantallaPermiso } from "./componentes";
 import { LIMITES, MB, formatearTamano } from "./datos";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 export type TipoMedio = "foto" | "video";
 type Capa = "agregar" | "previa" | "negado" | null;
@@ -52,7 +53,7 @@ export function useMedios({
 
   const deGaleria = async (tipo: TipoMedio) => {
     const caben = Math.max(1, libres());
-    const r = await ImagePicker.launchImageLibraryAsync({
+    const r = await abrirGaleria({
       mediaTypes: tipo === "foto" ? ["images"] : ["videos"],
       allowsMultipleSelection: tipo === "foto" && caben > 1,
       selectionLimit: tipo === "foto" ? caben : 1,
@@ -64,7 +65,7 @@ export function useMedios({
   const tomarFoto = async () => {
     setCapa(null);
     if ((await camara.pedir()) !== "concedido") return alFallar("La cámara está desactivada. Actívala en Ajustes o elige una foto.");
-    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    const r = await abrirCamara({ mediaTypes: ["images"], quality: 1 });
     if (!r.canceled) alRecibir(r.assets, "foto");
   };
 

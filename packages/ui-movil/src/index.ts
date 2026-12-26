@@ -11,5 +11,6 @@ export * from "./chat";
 export * from "./perfil";
 export * from "./estados";
 export * from "./capas";
+export * from "./teclado";
 export * from "./listas";
 export * from "./avanzados";

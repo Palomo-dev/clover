@@ -175,13 +175,14 @@ def test_lo_obligatorio_llega_aunque_apague_todo(cliente, db, tipo):
     assert [m.asunto for m in buzon(db, "correo", u.correo)] == ["Importante"]
 
 
-def test_las_rifas_nuevas_van_por_correo_solo_a_quien_lo_pide(db):
+def test_las_rifas_nuevas_van_por_correo_salvo_a_quien_lo_apaga(db):
     u, _ = crear_usuario(db)
-    preferir(db, u, seguidos=True)
+    preferir(db, u, correo=False)
     _avisar(db, u, "rifa_de_quien_sigo", "Uno", clave="1")
     preferir(db, u, correo=True)
     _avisar(db, u, "rifa_de_quien_sigo", "Dos", clave="2")
-    assert [m.asunto for m in buzon(db, "correo", u.correo)] == ["Dos"]
+    [correo] = buzon(db, "correo", u.correo)
+    assert correo.asunto == "Dos" and "Apágalos cuando quieras" in correo.cuerpo  # dice cómo dejar de recibirlos
 
 
 # ---- de noche -------------------------------------------------------------------------------------

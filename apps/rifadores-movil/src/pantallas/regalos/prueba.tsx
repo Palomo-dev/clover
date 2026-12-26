@@ -3,7 +3,6 @@
  * Tableros: RegaloSubir, RegaloLeyendo, RegaloLeida, RegaloNoCoincide.
  */
 import { formatearPesos, validarArchivo, type DetalleRegalo, type GanadorRegalo, type LecturaPrueba, type PruebaRegalo } from "@clover/datos-rifadores";
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { adjuntoDe, type Adjunto } from "@/datos/adjuntos";
@@ -18,6 +17,7 @@ import { usePermiso } from "@/permisos";
 import { claro, espacio, esquina } from "@/tema";
 import { BloqueAviso, NotaRegalo } from "./comun";
 import { fechaYHora } from "./logica";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 export interface PruebaElegida {
   archivo: Adjunto;
@@ -38,7 +38,7 @@ export function HojaSubir({ visible, onCerrar, onElegir }: { visible: boolean; o
     setError(null);
     try {
       if (que !== "captura" && (await camara.pedir()) !== "concedido") return setError("La cámara está desactivada. Actívala en Ajustes o elige una captura.");
-      const r = que === "captura" ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 }) : await ImagePicker.launchCameraAsync({ mediaTypes: que === "foto" ? ["images"] : ["videos"], quality: 0.9, videoMaxDuration: 60 });
+      const r = que === "captura" ? await abrirGaleria({ mediaTypes: ["images"], quality: 1 }) : await abrirCamara({ mediaTypes: que === "foto" ? ["images"] : ["videos"], quality: 0.9, videoMaxDuration: 60 });
       const a = r.canceled ? undefined : r.assets[0];
       if (a) recibir({ ...adjuntoDe(a), ...(que === "video" && !a.fileName ? { nombre: "entrega.mp4" } : {}) });
     } catch {

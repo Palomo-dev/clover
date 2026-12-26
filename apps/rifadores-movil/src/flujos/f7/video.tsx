@@ -2,9 +2,9 @@
  * Piezas de video del Flujo 7: las reglas (listas, fila corta y pantalla completa), el cuadro 9:16 con lo que Clover
  * agrega solo, la etiqueta de estado, las cifras, la tarjeta de «Mis videos» y la revisión del asistente.
  */
-import { Bloque, Ilustracion, TEXTO_NIVEL } from "@clover/ui-movil";
+import { Bloque, Ilustracion, TEXTO_NIVEL, ModalCapa } from "@clover/ui-movil";
 import { useState, type ReactNode } from "react";
-import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { formatearCantidad, formatearFecha, type EstadoVideo, type Rifa, type Video } from "@clover/datos-rifadores";
 import {
   Boton,
@@ -112,7 +112,7 @@ const REGLAS_COMPLETAS: [string, string][] = [
 /** Las reglas completas, a pantalla entera. */
 export function HojaReglas({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onCerrar}>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
       {visible ? (
         <Pantalla cabecera={{ cerrar: onCerrar }} accion={<Boton texto="Entendido" onPress={onCerrar} bloque />}>
           <TituloGrande>Reglas de los videos</TituloGrande>
@@ -128,7 +128,7 @@ export function HojaReglas({ visible, onCerrar }: { visible: boolean; onCerrar: 
           </View>
         </Pantalla>
       ) : null}
-    </Modal>
+    </ModalCapa>
   );
 }
 

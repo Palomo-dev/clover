@@ -1,12 +1,12 @@
 /** Pantalla propia que explica para qué son las notificaciones, antes del diálogo del sistema. */
+import { ModalCapa } from "@clover/ui-movil";
 import type { ReactNode } from "react";
-import { Modal } from "react-native";
 import { Boton, Pantalla, Vacio } from "@/locales";
 import { Chulos } from "./componentes";
 
 export function PedirNotificaciones({ visible, onContinuar, onAhoraNo, dialogo }: { visible: boolean; onContinuar: () => void; onAhoraNo: () => void; dialogo?: ReactNode }) {
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onAhoraNo}>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onAhoraNo}>
       <Pantalla cabecera={{ cerrar: onAhoraNo }}>
         <Vacio
           icono="notificaciones"
@@ -22,6 +22,6 @@ export function PedirNotificaciones({ visible, onContinuar, onAhoraNo, dialogo }
         />
         {dialogo}
       </Pantalla>
-    </Modal>
+    </ModalCapa>
   );
 }

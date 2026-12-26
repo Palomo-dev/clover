@@ -3,6 +3,7 @@
  * el óvalo dibujados, la tarjeta del archivo, la opción con radio y el código con foco propio.
  */
 import type { PropositoArchivo } from "@clover/datos-rifadores";
+import { useAlEnfocar, useTeclaListo } from "@clover/ui-movil";
 import { StatusBar } from "expo-status-bar";
 import { forwardRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
@@ -282,6 +283,8 @@ export const CampoCodigo = forwardRef<
   { valor: string; onCambiar: (v: string) => void; cifras?: number; etiqueta?: string; error?: boolean; exito?: boolean; deshabilitado?: boolean }
 >(function CampoCodigo({ valor, onCambiar, cifras = 6, etiqueta = "Código de verificación", error, exito, deshabilitado }, ref) {
   const [foco, setFoco] = useState(false);
+  const alEnfocar = useAlEnfocar();
+  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   return (
     <View>
       <View style={{ flexDirection: "row", gap: espacio[2] }} importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -305,14 +308,21 @@ export const CampoCodigo = forwardRef<
         ref={ref}
         value={valor}
         onChangeText={(t) => onCambiar(t.replace(/\D/g, "").slice(0, cifras))}
-        onFocus={() => setFoco(true)}
-        onBlur={() => setFoco(false)}
+        onFocus={() => {
+          setFoco(true);
+          alEnfocar(true);
+        }}
+        onBlur={() => {
+          setFoco(false);
+          alEnfocar(false);
+        }}
         keyboardType="number-pad"
         inputMode="numeric"
         textContentType="oneTimeCode"
         autoComplete="sms-otp"
         maxLength={cifras}
         autoFocus
+        {...teclaListo}
         editable={!deshabilitado}
         caretHidden
         accessibilityLabel={etiqueta}

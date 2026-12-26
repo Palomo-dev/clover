@@ -1,6 +1,5 @@
 /** Historial · Documentos: los de tu empresa y los de tus rifas; ver uno, bajarlo y mandar un certificado nuevo. */
 import { formatearFecha, type Documento } from "@clover/datos-rifadores";
-import * as DocumentPicker from "expo-document-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -15,6 +14,7 @@ import { Boton, Datos, ErrorCarga, Fila, Grupo, Icono, Pantalla, Seccion, Tarjet
 import { color } from "@/tema";
 import { validarArchivo } from "@clover/datos-rifadores";
 import { abrir, cambiar, carpetasDe, detalleDocumento, esCertificado, esDeRifas, iconoDocumento, leerHistorial, nombreDocumento, porVencer, sesion, volverA, type DatosHistorial } from "./datos";
+import { abrirArchivos } from "@/datos/selector";
 
 const HOY_EJEMPLO = ESCENA.hoy;
 
@@ -187,7 +187,7 @@ export function SubirCertificado() {
   const elegir = async () => {
     setError(null);
     try {
-      const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"] });
+      const r = await abrirArchivos({ type: ["application/pdf", "image/jpeg", "image/png"] });
       const a = r.canceled ? undefined : r.assets[0];
       if (!a) return;
       const mal = validarArchivo("certificado_camara", { nombre: a.name, ...(a.mimeType ? { tipo: a.mimeType } : {}), tamano: a.size ?? 1 });

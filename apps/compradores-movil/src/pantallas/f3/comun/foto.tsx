@@ -4,13 +4,14 @@
  * y ajuste en círculo a pantalla completa con «Usar foto» y «Elegir otra». La galería usa el selector del
  * sistema, que no pide permiso.
  */
-import * as ImagePicker from "expo-image-picker";
+import { ModalCapa } from "@clover/ui-movil";
 import { useState } from "react";
-import { Image, Modal, View } from "react-native";
+import { Image, View } from "react-native";
 import { Boton, Hoja, ProveedorTema, Texto } from "@/locales";
 import { PermisoNegado, PermisoPrevio, usePermiso } from "@/permisos/permisos";
 import { color, espacio, margen } from "@/tema";
 import { MenuHoja, type OpcionMenu } from "./piezas";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 type Paso = "cerrado" | "menu" | "previo" | "negado";
 type Origen = "camara" | "galeria";
@@ -55,8 +56,8 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
     try {
       const r =
         origen === "camara"
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+          ? await abrirCamara({ mediaTypes: ["images"], quality: 0.8 })
+          : await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       const uri = r.canceled ? undefined : r.assets[0]?.uri;
       if (uri) entregar(uri, origen);
       else cerrar();
@@ -135,7 +136,7 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
 export function Recorte({ uri, onUsar, onRepetir, onCerrar }: { uri: string | null; onUsar: () => void; onRepetir: () => void; onCerrar: () => void }) {
   const lado = 300;
   return (
-    <Modal visible={uri !== null} animationType="fade" onRequestClose={onCerrar}>
+    <ModalCapa visible={uri !== null} animationType="fade" onRequestClose={onCerrar}>
       <ProveedorTema nombre="negativo">
         <View style={{ flex: 1, backgroundColor: color.estructura, alignItems: "center", justifyContent: "center", gap: espacio[6], padding: margen }}>
           <View style={{ gap: espacio[1], alignItems: "center" }}>
@@ -157,6 +158,6 @@ export function Recorte({ uri, onUsar, onRepetir, onCerrar }: { uri: string | nu
           </View>
         </View>
       </ProveedorTema>
-    </Modal>
+    </ModalCapa>
   );
 }

@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Platform } from "react-native";
 import { configuracion } from "../config";
 import { almacenInvitado } from "./invitado";
+import { leerArchivo } from "./selector";
 import { avisarSesionPerdida } from "./sesion-perdida";
 import { almacenToken } from "./token";
 
@@ -33,6 +34,7 @@ function crearSegunEntorno(): RepositorioCompradores {
     /* En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado`. */
     return crearRepositorioApi({
       baseUrl: urlApi(configuracion.apiUrl),
+      ...(Platform.OS === "web" ? {} : { leerArchivo }),
       ...almacenToken(),
       alPerderSesion: avisarSesionPerdida,
     });

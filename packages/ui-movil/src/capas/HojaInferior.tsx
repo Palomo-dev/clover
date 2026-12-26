@@ -1,10 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { espacio, medida, radio, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
 import { estiloFamilia } from "../base/tipografia";
 import { useTema } from "../base/tema";
+import { DesplazableTeclado } from "../teclado/DesplazableTeclado";
+import { SobreTeclado, useTecladoAbierto } from "../teclado/SobreTeclado";
 import { Velo } from "./Velo";
 
 export interface HojaInferiorProps {
@@ -63,7 +65,7 @@ export function HojaInferior({
       };
   return (
     <Velo abierto={abierta} alCerrar={cerrar} alineacion="flex-end" cerrarConVelo={cerrarConVelo && !bloqueada}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} pointerEvents="box-none" style={estilos.teclado}>
+      <SobreTeclado pointerEvents="box-none" style={estilos.teclado}>
       <Animated.View
         testID={testID}
         role="dialog"
@@ -73,7 +75,7 @@ export function HojaInferior({
         style={[
           estilos.hoja,
           sombra.capa,
-          { backgroundColor: tema.fondo, paddingBottom: espacio[4] + margenInferior, transform: [{ translateY: y }] },
+          { backgroundColor: tema.fondo, transform: [{ translateY: y }] },
         ]}
       >
         <View {...arrastre} style={estilos.agarre}>
@@ -86,14 +88,21 @@ export function HojaInferior({
           {extra}
           {bloqueada ? null : <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={alCerrar} style={estilos.cerrar} />}
         </View>
-        <ScrollView style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4], paddingBottom: 2 }} bounces={false} keyboardShouldPersistTaps="handled">
+        <DesplazableTeclado style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4], paddingBottom: 2 }} bounces={false}>
           {children}
-        </ScrollView>
+        </DesplazableTeclado>
         {acciones ? <View style={{ gap: espacio[3] }}>{acciones}</View> : null}
+        <PieHoja margenInferior={margenInferior} />
       </Animated.View>
-      </KeyboardAvoidingView>
+      </SobreTeclado>
     </Velo>
   );
+}
+
+/** El aire de abajo; con el teclado abierto sobra la zona segura. */
+function PieHoja({ margenInferior }: { margenInferior: number }) {
+  const conTeclado = useTecladoAbierto();
+  return <View style={{ height: conTeclado ? 0 : margenInferior }} />;
 }
 
 const estilos = StyleSheet.create({

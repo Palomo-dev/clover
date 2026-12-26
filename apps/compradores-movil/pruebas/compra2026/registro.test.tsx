@@ -1,11 +1,12 @@
 /** Registro del jugador: leer la cédula, escribir los datos, menor de edad y el paso desde el pago. */
 import { ErrorDatos, type EstadoRegistro } from "@clover/datos-compradores";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type * as React from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import C6Pago from "@/pantallas/f1/C6Pago";
 import PantallaRegistro, { olvidarRegistroAMedias } from "@/pantallas/compra2026/registro";
 import { conBarras, datosDe, fechaEscrita, fechaIso, formularioDe, partirEnDos, porRevisarDe } from "@/pantallas/compra2026/registro-datos";
 import { conParametros, limpiar, MOTO, rutas } from "../f1/ayuda";
-import { pintarNuevo as pintar, repoCon, sinConexion } from "./ayuda";
+import { permisos, pintarNuevo as pintar, repoCon, sinConexion } from "./ayuda";
 
 jest.mock("expo-router", () => (jest.requireActual("../f1/routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
 jest.mock("@/permisos/permisos", () => (jest.requireActual("./ayuda") as { fabricaPermisos: () => unknown }).fabricaPermisos());
@@ -13,6 +14,19 @@ jest.mock("expo-image-picker", () => ({
   launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: null })),
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: "file:///cedula.jpg", mimeType: "image/jpeg", fileSize: 1000 }] })),
 }));
+
+const mockTomar = jest.fn(async () => ({ uri: "file:///toma.jpg", width: 1200, height: 1600 }));
+let mockVisor: { onCameraReady?: () => void; onMountError?: () => void; onBarcodeScanned?: (r: unknown) => void } = {};
+jest.mock("expo-camera", () => {
+  const { forwardRef, useImperativeHandle } = jest.requireActual<Pick<typeof React, "forwardRef" | "useImperativeHandle">>("react");
+  return {
+    CameraView: forwardRef(function CameraView(props: typeof mockVisor, ref) {
+      mockVisor = props;
+      useImperativeHandle(ref, () => ({ takePictureAsync: mockTomar }));
+      return null;
+    }),
+  };
+});
 
 const SIN_REGISTRO: EstadoRegistro = { completo: false, requiereConfirmacion: false };
 
@@ -93,6 +107,61 @@ describe("leer la cédula", () => {
   it("si no carga, ofrece reintentar", async () => {
     await pintar(<PantallaRegistro />, { repositorio: repoCon({ estadoRegistro: sinConexion }) });
     expect(await screen.findByRole("button", { name: /reintentar|Intentar de nuevo/i })).toBeTruthy();
+  });
+});
+
+describe("escanear con la cámara de Clover", () => {
+  beforeEach(() => void (permisos().__permiso.estado = "concedido"));
+  afterEach(() => void (permisos().__permiso.estado = "sin_preguntar"));
+
+  const abrir = async () => {
+    const repo = repoCon({ estadoRegistro: async () => SIN_REGISTRO });
+    const leer = jest.spyOn(repo, "leerDocumento");
+    await pintar(<PantallaRegistro />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: "Escanear cédula" }));
+    expect(await screen.findByText("Encuadra el frente de tu cédula")).toBeTruthy();
+    return leer;
+  };
+  const encender = () => act(async () => mockVisor.onCameraReady?.());
+  const tomar = async () => {
+    await encender();
+    await fireEvent.press(screen.getByRole("button", { name: "Tomar la foto" }));
+    expect(await screen.findByText("¿Se lee todo?")).toBeTruthy();
+  };
+
+  it("toma el frente y el respaldo sin salir de la cámara, y los lee", async () => {
+    const leer = await abrir();
+    await tomar();
+    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
+    expect(await screen.findByText("Ahora, dale la vuelta")).toBeTruthy();
+    expect(leer).not.toHaveBeenCalled();
+    await tomar();
+    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
+    expect(await screen.findByLabelText(/^Nombres/)).toBeTruthy();
+    expect(leer.mock.calls[0]?.[0]).toMatchObject({ frente: { uri: "file:///toma.jpg", nombre: "cedula-frente.jpg" }, reverso: { uri: "file:///toma.jpg", nombre: "cedula-respaldo.jpg" } });
+  });
+
+  it("el respaldo se toma solo al reconocer el código de barras; si se repite, ya no", async () => {
+    await abrir();
+    await tomar();
+    expect(mockVisor.onBarcodeScanned).toBeUndefined();
+    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
+    await encender();
+    await act(async () => mockVisor.onBarcodeScanned?.({ type: "pdf417" }));
+    expect(screen.getByText("Quieto, ya casi…")).toBeTruthy();
+    expect(await screen.findByText("¿Se lee todo?", undefined, { timeout: 3000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Repetir" }));
+    await encender();
+    expect(mockVisor.onBarcodeScanned).toBeUndefined();
+  });
+
+  it("cerrar vuelve al paso anterior y si la cámara falla dice qué hacer", async () => {
+    await abrir();
+    await fireEvent.press(screen.getByRole("button", { name: "Cerrar" }));
+    expect(await screen.findByText("Escanea tu cédula")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Escanear cédula" }));
+    await act(async () => mockVisor.onMountError?.());
+    expect(await screen.findByText(/permite el acceso a la cámara en Ajustes/)).toBeTruthy();
   });
 });
 

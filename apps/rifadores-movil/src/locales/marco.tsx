@@ -5,23 +5,23 @@
 import {
   BarraPasos as BarraPasosBase,
   Cabecera as CabeceraBase,
+  DesplazableTeclado,
   Dialogo as DialogoBase,
   HojaInferior,
   LineaResponsable,
   Notificacion,
   ProveedorTema,
+  SobreTeclado,
   Vidrio,
 } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
-  ScrollView,
   View,
   type LayoutChangeEvent,
+  type ScrollView,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
@@ -165,34 +165,40 @@ export function Pantalla(props: PropsPantalla) {
   );
 }
 
-function Marco({ children, cabecera = {}, accion, onActualizar, actualizando = false, sobreTinta, fija, bajoCabecera, encima, contenidoStyle, scrollProps, testID }: PropsPantalla) {
+function Marco(props: PropsPantalla) {
   const zona = useSafeAreaInsets();
+  return (
+    <View testID={props.testID} style={{ flex: 1, backgroundColor: props.sobreTinta ? negativo.fondo : claro.pagina, paddingTop: zona.top }}>
+      <StatusBar style={props.sobreTinta ? "light" : "dark"} />
+      <SobreTeclado>
+        <Cuerpo {...props} />
+      </SobreTeclado>
+    </View>
+  );
+}
+
+function Cuerpo({ children, cabecera = {}, accion, onActualizar, actualizando = false, sobreTinta, fija, bajoCabecera, encima, contenidoStyle, scrollProps }: PropsPantalla) {
   const hueco = useHuecoInferior();
   return (
-    <KeyboardAvoidingView
-      testID={testID}
-      style={{ flex: 1, backgroundColor: sobreTinta ? negativo.fondo : claro.pagina, paddingTop: zona.top }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <StatusBar style={sobreTinta ? "light" : "dark"} />
+    <>
       {cabecera ? <Cabecera {...cabecera} /> : null}
       {bajoCabecera ? <View style={{ paddingHorizontal: margen, paddingTop: espacio[1], paddingBottom: espacio[2] }}>{bajoCabecera}</View> : null}
       {fija ? (
         <View style={[{ flex: 1 }, contenidoStyle]}>{children}</View>
       ) : (
-        <ScrollView
+        <DesplazableTeclado
           style={{ flex: 1 }}
-          keyboardShouldPersistTaps="handled"
+          tapado={hueco}
           refreshControl={onActualizar ? <RefreshControl refreshing={actualizando} onRefresh={onActualizar} tintColor={sobreTinta ? negativo.texto : claro.texto} /> : undefined}
           {...scrollProps}
           contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: margen, paddingTop: espacio[2], gap: espacio[5] }, contenidoStyle, { paddingBottom: hueco + espacio[6] }]}
         >
           {children}
-        </ScrollView>
+        </DesplazableTeclado>
       )}
       {encima}
       {accion ? <BarraAccion>{accion}</BarraAccion> : null}
-    </KeyboardAvoidingView>
+    </>
   );
 }
 

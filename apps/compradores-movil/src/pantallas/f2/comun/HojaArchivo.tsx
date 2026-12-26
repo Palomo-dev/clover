@@ -2,13 +2,13 @@
  * Hoja inferior para subir un archivo (C14 declaración, C16 adjuntos): «Tomar una foto» (con el
  * Permiso previo de cámara si aún no se pidió), «Elegir de la galería» y «Elegir un archivo» (tablero EntregaArchivo).
  */
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { View } from "react-native";
 import { Aviso, Enlace, Fila, Hoja, Texto } from "@/locales";
 import { PermisoPrevio, abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { espacio, margen } from "@/tema";
+import { abrirArchivos, abrirCamara, abrirGaleria } from "@/datos/selector";
 
 export const MAXIMO_BYTES = 10 * 1024 * 1024;
 export const FORMATOS = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
@@ -25,7 +25,7 @@ export function errorArchivo(asset: Pick<ArchivoElegido, "mimeType" | "type" | "
 }
 
 async function elegirArchivo(): Promise<ArchivoElegido | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: FORMATOS, copyToCacheDirectory: true });
+  const r = await abrirArchivos({ type: FORMATOS, copyToCacheDirectory: true });
   const a = r.canceled ? undefined : r.assets[0];
   return a ? { uri: a.uri, type: undefined, fileName: a.name, fileSize: a.size, mimeType: a.mimeType } : null;
 }
@@ -70,8 +70,8 @@ export function HojaArchivo({
       }
       const r =
         origen === "camara"
-          ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+          ? await abrirCamara({ quality: 0.8 })
+          : await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       if (r.canceled || !r.assets[0]) return;
       const asset = r.assets[0];
       cerrar();

@@ -5,16 +5,16 @@
  * La subida real a `POST /archivos` la hace el repositorio cuando la API esté conectada.
  */
 import { textoArchivosPermitidos, validarArchivo, type PropositoArchivo } from "@clover/datos-rifadores";
-import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
 import { View } from "react-native";
 import { Boton, Icono, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio } from "@/tema";
 import { mimeDe } from "./logica";
+import { abrirArchivos } from "@/datos/selector";
 
 /** Abre el selector con los tipos del propósito y revisa el archivo. `null` si la persona cancela. */
 export async function elegirDocumento(proposito: PropositoArchivo): Promise<{ nombre: string; uri: string; tipo?: string } | { error: string } | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: mimeDe(proposito) });
+  const r = await abrirArchivos({ type: mimeDe(proposito) });
   if (r.canceled) return null;
   const a = r.assets[0];
   if (!a) return null;

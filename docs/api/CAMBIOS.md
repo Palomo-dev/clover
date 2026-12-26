@@ -6,6 +6,12 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 26/12/2026 · Los avisos de rifas nuevas vienen encendidos (CM, CW)
+
+Sin rutas nuevas ni migración. En `GET /usuarios/yo/notificaciones`, `novedades_rifas`, `seguidos` y `correo` valen `true` mientras la persona
+no los haya tocado. Lo que alguien ya apagó sigue apagado, y la pausa y la autoexclusión los callan igual que antes. El correo de rifas nuevas
+dice al pie dónde apagarlo.
+
 ## 26/12/2026 · Guardar una rifa aunque no tenga video (CM, CW)
 
 Aditivo. Migración `0044`: `soc_rifas_guardadas`, que empieza con lo que ya se había guardado desde los videos.

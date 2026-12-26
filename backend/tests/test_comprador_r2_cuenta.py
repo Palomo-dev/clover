@@ -47,11 +47,11 @@ def test_cuenta_trae_los_datos_nuevos(cliente, db):
     assert c["preferencias"] == {
         "sorteos": True,
         "resultados": True,
-        "novedades_rifas": False,
+        "novedades_rifas": True,
         "mensajes": True,
         "premios": True,
-        "seguidos": False,
-        "correo": False,
+        "seguidos": True,
+        "correo": True,
         "preguntas": True,
         "revisiones": True,
         "sorteo_entrega": True,
@@ -188,25 +188,25 @@ def test_cambio_de_celular_y_destino_de_otra_cuenta(cliente, db):
 def test_preferencias_de_notificacion(cliente, db):
     laura, token = crear_usuario(db)
     h = cabeceras(token)
-    assert cliente.get("/usuarios/yo/notificaciones", headers=h).json()["novedades_rifas"] is False
+    assert cliente.get("/usuarios/yo/notificaciones", headers=h).json()["novedades_rifas"] is True
     r = cliente.put(
         "/usuarios/yo/notificaciones",
         headers=h,
-        json={"novedades_rifas": True, "mensajes": False, "resultados": False},
+        json={"novedades_rifas": False, "mensajes": False, "resultados": False},
     )
     assert r.status_code == 200, r.text
     p = r.json()
-    assert p["novedades_rifas"] is True and p["mensajes"] is False
+    assert p["novedades_rifas"] is False and p["mensajes"] is False
     assert p["resultados"] is True  # fija: siempre te avisamos si ganas o no
     assert p["sorteos"] is True  # no llegó: no cambia
     assert _usuario(db, laura).preferencias_notificacion == {
         "sorteos": True,
         "resultados": True,
-        "novedades_rifas": True,
+        "novedades_rifas": False,
         "mensajes": False,
         "premios": True,
-        "seguidos": False,
-        "correo": False,
+        "seguidos": True,
+        "correo": True,
         "preguntas": True,
         "revisiones": True,
         "sorteo_entrega": True,

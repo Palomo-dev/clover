@@ -185,7 +185,8 @@ def _interesados(db: Session, d: dict[str, Any]) -> Select[Any]:
     return select(Usuario.id.label("persona")).where(
         Usuario.activo.is_(True),
         Usuario.id != uuid.UUID(d["rifador_id"]),
-        cast(Usuario.preferencias_notificacion["novedades_rifas"], String) == "true",
+        # Quien no ha tocado sus avisos los tiene encendidos: solo se salta a quien los apagó.
+        func.coalesce(cast(Usuario.preferencias_notificacion["novedades_rifas"], String), "true") != "false",
         or_(*condiciones),
     )
 

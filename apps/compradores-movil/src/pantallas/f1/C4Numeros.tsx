@@ -26,7 +26,7 @@ import {
 import { CeldaNumero, Entrada, LeyendaNumeros, Notificacion, NumerosElegidos, useReducirMovimiento, type EstadoNumero as EstadoVisual } from "@clover/ui-movil";
 import { useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, BotonIcono, Cabecera, Dock, Enlace, ErrorCarga, Esqueleto, Hoja, Icono, LineaResponsable, Pantalla, Tarjeta, Texto, useHuecoInferior, useTema } from "@/locales";
 import { volverAtras } from "@/navegacion/volver";
@@ -466,7 +466,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
 
   if (pantalla) return pantalla;
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <View style={{ flex: 1 }}>
       {onModo && (elegirBloques || !grande) ? (
         <View style={{ paddingHorizontal: margen, paddingTop: espacio[1], paddingBottom: espacio[2] }}>
           <ComoElegir modo="mano" onCambio={onModo} />
@@ -635,7 +635,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         onCerrar={() => setConflicto(null)}
       />
       {hoja}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

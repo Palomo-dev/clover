@@ -3,7 +3,7 @@
  * mismas reglas del servidor y se suben al enviar. El selector del sistema no pide permiso; la cámara sí.
  */
 import { validarArchivo, type PropositoArchivo } from "@clover/datos-rifadores";
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Icono, Tarjeta, Texto } from "@/locales";
@@ -11,6 +11,7 @@ import { Enlace } from "@/flujos/f7/comun";
 import { usePermiso } from "@/permisos";
 import { color } from "@/tema";
 import type { ArchivoElegido } from "./subir";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 export interface Adjunto extends ArchivoElegido {
   bytes: number;
@@ -52,7 +53,7 @@ export function useAdjuntos(proposito: PropositoArchivo, max = 1) {
     setError(null);
     try {
       const caben = Math.max(1, quedan);
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, allowsMultipleSelection: caben > 1, selectionLimit: caben });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.85, allowsMultipleSelection: caben > 1, selectionLimit: caben });
       return r.canceled ? [] : recibir(r.assets);
     } catch {
       setError("No pudimos abrir tus fotos. Vuelve a intentar.");
@@ -66,7 +67,7 @@ export function useAdjuntos(proposito: PropositoArchivo, max = 1) {
       return [];
     }
     try {
-      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
+      const r = await abrirCamara({ mediaTypes: ["images"], quality: 0.85 });
       return r.canceled ? [] : recibir(r.assets);
     } catch {
       setError("No pudimos abrir la cámara. Vuelve a intentar.");

@@ -1,4 +1,5 @@
 /** «¿Desde cuántos boletos?»: la fila de Números y precio y las hojas para elegir la compra mínima. */
+import { useTeclaListo } from "@clover/ui-movil";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import {
@@ -84,6 +85,7 @@ function OtraCantidad({ inicial, precio, topes, onCerrar, onUsar }: { inicial: s
     else if (error) setTocado(true);
     else if (n) onUsar(n);
   };
+  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   return (
     <Hoja
       visible
@@ -101,6 +103,7 @@ function OtraCantidad({ inicial, precio, topes, onCerrar, onUsar }: { inicial: s
             aria-invalid={Boolean(mostrar)}
             keyboardType="number-pad"
             inputMode="numeric"
+            {...teclaListo}
             placeholder="0"
             placeholderTextColor={claro.textoTerciario}
             value={texto}

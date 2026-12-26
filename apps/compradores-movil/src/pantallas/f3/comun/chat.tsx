@@ -5,8 +5,8 @@
 import { fecha, trozos } from "@clover/datos-compradores";
 import { AvisoBloqueo, Burbuja as BurbujaBase, DatoOculto, DiaChat, Redactar, Vidrio } from "@clover/ui-movil";
 import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, View, type LayoutChangeEvent } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { useZonaAbajo } from "@/navegacion/visibilidad";
 import { Boton, Texto } from "@/locales";
 import { espacio, margen } from "@/tema";
 
@@ -82,14 +82,14 @@ export function MensajeSistema({ texto }: { texto: string }) {
 export function MarcoHilo({ children, pie }: { children: (hueco: number) => ReactNode; pie: ReactNode }) {
   const [alto, setAlto] = useState(80);
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+    <>
       <View style={{ flex: 1 }}>
         {children(alto + espacio[2])}
         <View pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => setAlto(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           {pie}
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </>
   );
 }
 
@@ -114,7 +114,7 @@ export function BarraEscritura({
   arriba?: ReactNode;
   abajo?: string;
 }) {
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useZonaAbajo();
   return (
     <>
       {arriba}
@@ -138,7 +138,7 @@ export function BarraEscritura({
 
 /** En lugar de la caja de escribir, cuando ya no se puede (bloqueo, fuera del grupo…). */
 export function BarraReemplazada({ texto, accion }: { texto: string; accion?: { texto: string; onPress: () => void } }) {
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useZonaAbajo();
   return (
     <View accessibilityLiveRegion="polite">
       <Vidrio forma="bandeja" style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: Math.max(bottom, espacio[4]), gap: espacio[3] }}>

@@ -2,7 +2,7 @@
 import { ErrorDatos, pareceEnlace, pareceTelefono } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, Cabecera, Campo, Desplazable, Dialogo, Dock, Enlace, Grupo, Hoja, Interruptor, Pantalla, Seccion, Tarjeta, Texto, useAtrasAndroid } from "@/locales";
 import { espacio } from "@/tema";
@@ -79,7 +79,7 @@ export default function C27CrearGrupo() {
   return (
     <Pantalla sinZonaInferior>
       <Cabecera titulo="Crear un grupo" iconoAtras="cerrar" onAtras={intentarCerrar} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <>
         <Desplazable>
           <Pressable
             onPress={() => setHojaFoto(true)}
@@ -151,7 +151,7 @@ export default function C27CrearGrupo() {
             {creando ? "Creando…" : "Crear grupo"}
           </Boton>
         </Dock>
-      </KeyboardAvoidingView>
+      </>
 
       <SelectorFoto
         visible={hojaFoto}

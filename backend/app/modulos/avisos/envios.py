@@ -29,7 +29,7 @@ from app.modulos.acceso.notificador_correo import (
     crear_cliente,
     politica_actual,
 )
-from app.modulos.acceso.plantilla_correo import componer, en_texto
+from app.modulos.acceso.plantilla_correo import componer, en_texto, pie_actual
 from app.modulos.avisos import canales, rebotes
 from app.modulos.avisos.configuracion import config_avisos
 from app.modulos.avisos.enlaces import para_app
@@ -39,6 +39,10 @@ from app.modulos.catalogo import servicio as catalogo
 
 log = structlog.get_logger("clover.avisos")
 E = EstadoEnvioAviso
+PIE_OPCIONAL = (
+    "Te llega porque tienes encendidos los avisos de rifas nuevas por correo. "
+    "Apágalos cuando quieras en Clover: Perfil, Cuenta y soporte, Avisos."
+)
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,13 @@ def _boton(aviso: Aviso, tipo: Tipo, usuario: Usuario) -> tuple[str, str] | None
     assert destino is not None
     base = config_avisos().url_rifadores if app == AppAviso.RIFADORES else obtener_settings().url_publica
     return tipo.boton, base.rstrip("/") + destino["ruta"]
+
+
+def _pie(tipo: Tipo) -> str | None:
+    """Los correos que se pueden apagar dicen dónde. Los demás llevan el pie de siempre."""
+    if tipo.correo != "opcional":
+        return None
+    return f"{PIE_OPCIONAL} {pie_actual()}"
 
 
 def _agregar(
@@ -168,7 +179,8 @@ def _correo_simulado(db: Session, fila: AvisoEnvio) -> None:
         _cerrar(fila, E.OMITIDO, "sin_proveedor")
         return
     c = fila.contenido or {}
-    cuerpo = en_texto(c["texto"], tuple(c["boton"]) if c.get("boton") else None)
+    aviso = db.get_one(Aviso, fila.aviso_id)
+    cuerpo = en_texto(c["texto"], tuple(c["boton"]) if c.get("boton") else None, _pie(TIPOS[aviso.tipo]))
     db.add(MensajeSimulado(canal="correo", destino=c["destino"], asunto=c["asunto"], cuerpo=cuerpo))
     _cerrar(fila, E.ENVIADO)
 
@@ -206,8 +218,8 @@ def _enviar_correo(db: Session, fila: AvisoEnvio, aviso: Aviso, cliente: Cliente
             cfg.correo_remitente,
             c["destino"],
             c["asunto"],
-            en_texto(c["texto"], boton),
-            componer(c["asunto"], c["texto"], boton, c.get("destacado")),
+            en_texto(c["texto"], boton, _pie(TIPOS[aviso.tipo])),
+            componer(c["asunto"], c["texto"], boton, c.get("destacado"), _pie(TIPOS[aviso.tipo])),
             idempotencia=f"clover-{fila.id}",
             responder_a=cfg.correo_responder_a or None,
             etiquetas={"tipo": aviso.tipo},

@@ -4,8 +4,6 @@
  */
 import { formatearFecha, formatearHora, formatearPorcentaje, validarArchivo } from "@clover/datos-rifadores";
 import * as Clipboard from "expo-clipboard";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
@@ -20,6 +18,7 @@ import { Bloque, type AccionesBloque, type RutaCrear } from "@/pantallas/asisten
 import { useConversacion, type Item, type Propuesta } from "@/pantallas/asistente/conversacion";
 import { leerEscena, type Escena } from "@/pantallas/asistente/escena";
 import { RespuestaMinimo } from "@/pantallas/asistente/minimo";
+import { abrirArchivos, abrirGaleria } from "@/datos/selector";
 
 const SOPORTE = { pathname: "/cuenta/historial", params: { segmento: "soporte" } } as const;
 const MAX_ARCHIVO = 10 * 1024 * 1024;
@@ -101,7 +100,7 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
   /** El asistente escribe lo que se oye en el video, así que necesita el archivo. */
   const elegirVideo = async () => {
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
+      const r = await abrirGaleria({ mediaTypes: ["videos"], quality: 1 });
       const a = r.canceled ? undefined : r.assets[0];
       if (!a) return;
       const elegido = adjuntoDe(a);
@@ -116,7 +115,7 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
   const leer = async (de: "camara" | "galeria" | "archivo") => {
     let archivo: Adjunto | undefined;
     if (de === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"] }).catch(() => null);
+      const r = await abrirArchivos({ type: ["application/pdf", "image/jpeg", "image/png"] }).catch(() => null);
       const a = r && !r.canceled ? r.assets[0] : undefined;
       if (a) archivo = { uri: a.uri, nombre: a.name, tipo: a.mimeType ?? null, bytes: a.size ?? 1 };
     } else [archivo] = await (de === "camara" ? fotos.tomar() : fotos.elegir());

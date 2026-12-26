@@ -306,8 +306,9 @@ def test_rifa_publicada_avisa_una_vez_a_quien_sigue_o_le_interesa(db):
         telefono(db, u)
     for u in (interesa, las_dos, apagado):
         u.intereses = [categoria.codigo]
-    preferir(db, interesa, novedades_rifas=True)
-    preferir(db, las_dos, novedades_rifas=True, seguidos=True)
+    # Vienen encendidas: solo hace falta tocarlas para apagarlas.
+    preferir(db, sigue, seguidos=False)
+    preferir(db, apagado, novedades_rifas=False)
     a_las(10)
     ciclo.cambiar_estado(db, rifa, EstadoRifa.EN_VENTA, None, "Publicada")
     db.commit()

@@ -3,6 +3,7 @@ import { Dialogo as DialogoBase, ProveedorTema } from "@clover/ui-movil";
 import * as ImagePicker from "expo-image-picker";
 import type { Adjunto, Adjuntos } from "@/datos/adjuntos";
 import { Boton, Fila, Hoja, Lista, Texto } from "@/locales";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 /** Una foto de la cámara o de la galería. Devuelve su dirección, o `null` si no se eligió. */
 export async function tomarFoto(de: "camara" | "galeria"): Promise<string | null> {
@@ -11,7 +12,7 @@ export async function tomarFoto(de: "camara" | "galeria"): Promise<string | null
       const permiso = await ImagePicker.requestCameraPermissionsAsync();
       if (!permiso.granted) return null;
     }
-    const r = de === "camara" ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"] }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] });
+    const r = de === "camara" ? await abrirCamara({ mediaTypes: ["images"] }) : await abrirGaleria({ mediaTypes: ["images"] });
     return r.canceled ? null : (r.assets[0]?.uri ?? null);
   } catch {
     return null;

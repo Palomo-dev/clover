@@ -1,7 +1,7 @@
 /** C21 · Editar perfil: foto, alias y ciudad. */
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { ErrorDatos } from "@clover/datos-compradores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
@@ -116,7 +116,7 @@ export default function C21Editar() {
   return (
     <Pantalla sinZonaInferior>
       <Cabecera titulo="Editar perfil" iconoAtras="cerrar" onAtras={intentarSalir} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <>
         <Desplazable contentContainerStyle={{ gap: espacio[5] }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[4] }}>
             <View>
@@ -179,7 +179,7 @@ export default function C21Editar() {
             {guardando ? "Guardando…" : "Guardar"}
           </Boton>
         </Dock>
-      </KeyboardAvoidingView>
+      </>
 
       <HojaLugar visible={hojaCiudad} buscar soloElegir onCerrar={() => setHojaCiudad(false)} onElegir={(c) => setCiudad(c.nombre)} />
       <SelectorFoto

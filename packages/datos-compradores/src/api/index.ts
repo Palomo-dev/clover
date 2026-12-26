@@ -103,6 +103,10 @@ export interface OpcionesApi {
    * la página la reserva deja de ser de esa persona hasta que vence.
    */
   tokensReserva?: { leer: () => Record<Id, string>; guardar: (tokens: Record<Id, string>) => void };
+  /**
+   * Los bytes de un archivo del teléfono. En Expo hace falta: su `fetch` no manda `{uri}` y la subida falla antes de salir.
+   */
+  leerArchivo?: (uri: string) => Promise<Uint8Array>;
   /** Para pruebas o entornos sin `fetch` global. */
   fetch?: typeof fetch;
   /**
@@ -892,6 +896,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
   // ---- Archivos (`POST /archivos`) -------------------------------------------------------------
 
+  /** Un archivo del teléfono como parte de un FormData: `{uri}` lo entiende React Native y `bytes`, Expo. */
+  const parteLocal = (uri: string, name: string, type: string): Blob => {
+    const { leerArchivo } = opciones;
+    return { uri, name, type, ...(leerArchivo ? { bytes: () => leerArchivo(uri) } : {}) } as unknown as Blob;
+  };
+
   /** Sube un archivo (multipart: `proposito` y `archivo`, en ese orden) y devuelve su referencia «ARC-…». */
   async function subirArchivo(proposito: string, contenido: ImagenDocumento, nombrePorDefecto: string): Promise<string> {
     if (typeof FormData === 'undefined') throw new ErrorDatos('no_implementado', 'Este entorno no puede subir archivos.');
@@ -905,9 +915,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     } else {
       const nombre = contenido.nombre ?? nombreDeUri(contenido.uri) ?? nombrePorDefecto;
       const extension = nombre.split('.').pop()?.toLowerCase() ?? '';
-      // React Native: FormData recibe `{uri, name, type}` y lee el archivo del dispositivo.
-      const archivo = { uri: contenido.uri, name: nombre, type: contenido.tipo ?? TIPOS_ARCHIVO[extension] ?? 'image/jpeg' };
-      agregar('archivo', archivo as unknown as Blob);
+      agregar('archivo', parteLocal(contenido.uri, nombre, contenido.tipo ?? TIPOS_ARCHIVO[extension] ?? 'image/jpeg'));
     }
     return (await pedir<ArchivoSalida>('POST', OPERACIONES['POST /archivos'].ruta, { formulario })).referencia;
   }
@@ -1088,7 +1096,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       throw new ErrorDatos('desconocido', 'Vuelve a elegir el archivo: no pudimos leerlo para comprobarlo.');
     }
     const nombre = (typeof archivo === 'object' && 'nombre' in archivo ? archivo.nombre : undefined) ?? nombreDeUri(uri) ?? 'boleto.pdf';
-    agregar('archivo', { uri, name: nombre, type: 'application/pdf' } as unknown as Blob);
+    agregar('archivo', parteLocal(uri, nombre, 'application/pdf'));
     return formulario;
   }
 

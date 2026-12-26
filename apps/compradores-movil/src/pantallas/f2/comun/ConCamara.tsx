@@ -6,7 +6,7 @@
  */
 import { CameraView } from "expo-camera";
 import { useEffect, useState, type ReactNode } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import { Cabecera, Cargando, Desplazable, Pantalla } from "@/locales";
 import { PermisoNegado, PermisoPrevio, usePermiso } from "@/permisos/permisos";
 import { margen } from "@/tema";
@@ -18,9 +18,11 @@ export interface TextosCamara {
 
 export function ConCamara({ textos, onCerrar, onAhoraNo, children }: { textos: TextosCamara; onCerrar: () => void; onAhoraNo: () => void; children: ReactNode }) {
   const { estado, solicitar, refrescar } = usePermiso("camara");
-  const [disponible, setDisponible] = useState<boolean | null>(null);
+  const [disponible, setDisponible] = useState<boolean | null>(Platform.OS === "web" ? null : true);
 
   useEffect(() => {
+    // Esa consulta solo existe en la web: en el teléfono falla siempre y parecía que la cámara estaba apagada.
+    if (Platform.OS !== "web") return;
     let vivo = true;
     CameraView.isAvailableAsync()
       .then((v) => vivo && setDisponible(v))

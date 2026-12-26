@@ -4,6 +4,8 @@
  * Lo que la API aún no ofrece responde «no disponible» (`operacionesSinRuta`), nunca con datos de ejemplo.
  */
 import { crearRepositorioApi as crearApiDelPaquete, type RepositorioRifadores } from "@clover/datos-rifadores";
+import { Platform } from "react-native";
+import { leerArchivo } from "./selector";
 import { avisarSesionReemplazada, avisarSesionVencida } from "./sesion";
 import { almacenToken } from "./token";
 
@@ -15,6 +17,7 @@ export function crearRepositorioApi(baseUrl: string): RepositorioRifadores | nul
   const correoEnsayo = process.env.EXPO_PUBLIC_ENTORNO !== "produccion" ? process.env.EXPO_PUBLIC_CORREO_ENSAYO : undefined;
   return crearApiDelPaquete({
     url: baseUrl,
+    ...(Platform.OS === "web" ? {} : { leerArchivo }),
     token: almacen.token,
     guardarToken: almacen.guardarToken,
     // Sesión única (A-06): el paquete borra el token y avisa una vez; la app muestra «Abriste Clover en otro celular».

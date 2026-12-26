@@ -4,18 +4,21 @@
  */
 import {
   Cabecera as CabeceraBase,
+  DesplazableTeclado,
   Dialogo as DialogoBase,
   DockAccion,
   HojaInferior,
   LineaResponsable as LineaBase,
   Notificacion,
   ProveedorTema,
+  SobreTeclado,
   Vidrio,
   type DockAccionProps,
 } from "@clover/ui-movil";
+import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
-import { BackHandler, Platform, ScrollView, View, type LayoutChangeEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode, type Ref } from "react";
+import { BackHandler, Platform, View, type ScrollView, type LayoutChangeEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TEXTOS } from "../config";
 import { useSigueEnEspanol } from "../idiomas";
@@ -29,6 +32,21 @@ import { Texto } from "./Texto";
 
 /** El dock flota sobre el contenido: avisa su alto para que el contenido deje ese hueco al final. */
 const ContextoPie = createContext<{ alto: number; medir: (alto: number) => void }>({ alto: 0, medir: () => undefined });
+
+/** Las pantallas que iOS abre como tarjeta ya empiezan debajo de la barra de estado. */
+const ContextoTarjeta = createContext(false);
+
+/** Para las rutas con `presentation: "modal"`. Si es la primera pantalla, iOS la muestra entera. */
+export function enTarjeta<P extends object>(Contenido: ComponentType<P>) {
+  return function EnTarjeta(props: P) {
+    const [tarjeta] = useState(() => Platform.OS === "ios" && router.canGoBack());
+    return (
+      <ContextoTarjeta.Provider value={tarjeta}>
+        <Contenido {...props} />
+      </ContextoTarjeta.Provider>
+    );
+  };
+}
 
 export interface PropsPantalla {
   children: ReactNode;
@@ -47,6 +65,8 @@ export function Pantalla({ children, negativa, sinZonaInferior, style, testID }:
   const [alto, medir] = useState(0);
   const pie = useMemo(() => ({ alto, medir }), [alto]);
   const sigue = useSigueEnEspanol();
+  const enTarjetaIos = useContext(ContextoTarjeta);
+  const abajo = sinZonaInferior || conBarra ? 0 : zonas.bottom;
   return (
     <ProveedorTema nombre={negativa ? "negativo" : "claro"}>
       <ContextoPie.Provider value={pie}>
@@ -56,8 +76,8 @@ export function Pantalla({ children, negativa, sinZonaInferior, style, testID }:
             {
               flex: 1,
               backgroundColor: negativa ? negativo.fondo : claro.pagina,
-              paddingTop: zonas.top,
-              paddingBottom: sinZonaInferior || conBarra ? 0 : zonas.bottom,
+              paddingTop: enTarjetaIos ? espacio[3] : zonas.top,
+              paddingBottom: abajo,
             },
             style,
           ]}
@@ -68,7 +88,7 @@ export function Pantalla({ children, negativa, sinZonaInferior, style, testID }:
               {sigue}
             </Texto>
           ) : null}
-          {children}
+          <SobreTeclado libreAbajo={abajo}>{children}</SobreTeclado>
         </View>
       </ContextoPie.Provider>
     </ProveedorTema>
@@ -87,14 +107,14 @@ export function useHuecoInferior(): number {
 export function Desplazable({ children, contentContainerStyle, ...resto }: ScrollViewProps & { children: ReactNode; ref?: Ref<ComponentRef<typeof ScrollView>> }) {
   const hueco = useHuecoInferior();
   return (
-    <ScrollView
+    <DesplazableTeclado
       style={{ flex: 1 }}
-      keyboardShouldPersistTaps="handled"
+      tapado={hueco}
       contentContainerStyle={[{ paddingHorizontal: margen, paddingTop: espacio[2], gap: espacio[6] }, contentContainerStyle, { paddingBottom: hueco + espacio[6] }]}
       {...resto}
     >
       {children}
-    </ScrollView>
+    </DesplazableTeclado>
   );
 }
 

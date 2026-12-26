@@ -2,10 +2,10 @@
  * Piezas del flujo 5 que no son de `@/locales`: el marco del asistente (pasos, guardado, salir), el campo
  * de selección, la hoja con opciones de radio, la tarjeta de cada documento y las pantallas de permiso.
  */
-import { Dialogo } from "@clover/ui-movil";
+import { Dialogo, ModalCapa } from "@clover/ui-movil";
 import { router, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBorrador } from "@/estado/borrador";
 import {
@@ -614,7 +614,7 @@ export interface PropsPantallaPermiso {
 export function PantallaPermiso({ visible, icono, titulo, texto, puntos, onContinuar, segundo, onCerrar, children }: PropsPantallaPermiso) {
   const zona = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onCerrar}>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
       <View style={{ flex: 1, backgroundColor: claro.pagina, paddingTop: zona.top }}>
         <Cabecera cerrar={onCerrar} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: margen, paddingTop: espacio[5], paddingBottom: zona.bottom + espacio[8] }}>
@@ -639,7 +639,7 @@ export function PantallaPermiso({ visible, icono, titulo, texto, puntos, onConti
         </ScrollView>
         {children}
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 

@@ -25,10 +25,10 @@ import {
   type Rifador,
   type Video,
 } from "@clover/datos-compradores";
-import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio } from "@clover/ui-movil";
+import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, ModalCapa } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoRifa } from "@/adaptadores/video";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -450,9 +450,9 @@ function Ficha() {
         </Dock>
       )}
 
-      <Modal visible={videoAbierto} animationType="fade" onRequestClose={() => setVideoAbierto(false)} statusBarTranslucent>
+      <ModalCapa visible={videoAbierto} animationType="fade" onRequestClose={() => setVideoAbierto(false)} statusBarTranslucent>
         <VideoCompleto video={video} rifa={rifa} rifador={rifador} onCerrar={() => setVideoAbierto(false)} />
-      </Modal>
+      </ModalCapa>
 
       <Hoja visible={reglamento} onCerrar={() => setReglamento(false)} titulo="Reglamento completo" acciones={<Boton bloque onPress={() => setReglamento(false)}>Entendido</Boton>}>
         {rifa.reglas.map((r, i) => (

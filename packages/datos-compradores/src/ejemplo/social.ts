@@ -479,7 +479,7 @@ export const preferencias: PreferenciasNotificacion = {
   pasosPremio: true,
   mensajes: true,
   canales: true,
-  novedades: false,
+  novedades: true,
   correo: true,
 };
 

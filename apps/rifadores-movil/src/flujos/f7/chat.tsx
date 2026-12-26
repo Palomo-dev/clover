@@ -6,7 +6,7 @@
 import { Avatar, Burbuja as BurbujaBase, DiaChat, InsigniaVerificado, Notificacion, Redactar, Vidrio } from "@clover/ui-movil";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useZonaAbajo } from "@/navegacion/visibilidad";
 import type { AvisoOcultado, Rifa } from "@clover/datos-rifadores";
 import { Boton, Enlace, Esqueleto, Icono, Logo, MiniaturaPremio, SelloGarantias, Tarjeta, Texto, useHuecoInferior, useTema, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia, margen, medida, radio, sombra } from "@/tema";
@@ -369,7 +369,7 @@ export function BarraEscritura({
   arriba?: ReactNode;
   abajo?: string;
 }) {
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useZonaAbajo();
   return (
     <>
       {arriba}
@@ -393,7 +393,7 @@ export function BarraEscritura({
 
 /** En lugar de la caja de escribir, cuando ya no se puede (bloqueo, canal cerrado). */
 export function BarraReemplazada({ texto, accion }: { texto: string; accion?: { texto: string; onPress: () => void } }) {
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useZonaAbajo();
   return (
     <View accessibilityLiveRegion="polite">
       <Vidrio forma="bandeja" style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: Math.max(bottom, espacio[4]), gap: espacio[3] }}>

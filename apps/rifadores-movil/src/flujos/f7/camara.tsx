@@ -2,11 +2,11 @@
  * Cámara de «Nuevo video» (vertical, cronómetro, voltear, mínimo a la vista) y el reproductor de la toma con expo-video.
  * En web la grabación se simula: `recordAsync` solo existe en iOS y Android.
  */
-import { VeloVideo, Vidrio } from "@clover/ui-movil";
+import { VeloVideo, Vidrio, ModalCapa } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Boton, BotonIcono, Icono, ProveedorTema, Texto } from "@/locales";
 import { color, esquina, espacio, margen, radio } from "@/tema";
@@ -31,13 +31,13 @@ interface PropsCamara {
 
 export function VistaCamara(props: PropsCamara) {
   return (
-    <Modal visible animationType="slide" onRequestClose={props.onCerrar}>
+    <ModalCapa visible animationType="slide" onRequestClose={props.onCerrar}>
       <SafeAreaProvider>
         <ProveedorTema nombre="negativo">
           <Camara {...props} />
         </ProveedorTema>
       </SafeAreaProvider>
-    </Modal>
+    </ModalCapa>
   );
 }
 

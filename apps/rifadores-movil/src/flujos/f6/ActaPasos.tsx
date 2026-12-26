@@ -2,7 +2,7 @@
  * El acta de entrega en cuatro pasos: permisos, fotos, firmas y declaraciones. Nada bloquea el paso siguiente; al
  * registrar se dice qué falta y a dónde ir. Cada foto sube apenas se toma y lo llenado queda guardado en el celular.
  */
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { textoArchivosPermitidos, validarArchivo, type PropositoArchivo } from "@clover/datos-rifadores";
@@ -18,6 +18,7 @@ import { horaAhora, type BorradorActa, type ClaveFirma, type ClaveFoto, type Fot
 import { PantallaFirma } from "./firma";
 import { TEXTO_FALTA, faltantesActa, resumenFaltantes, type FaltaActa } from "./logica";
 import { FilasDato, useAtras, useAviso } from "./partes";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 const PASOS_ACTA = ["Permisos", "Fotos", "Firmas", "Declaraciones"];
 
@@ -133,7 +134,7 @@ export function ActaPasos({
 
   const tomar = async (k: ClaveFoto) => {
     const opciones: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
-    const r = Platform.OS === "web" ? await ImagePicker.launchImageLibraryAsync(opciones) : await ImagePicker.launchCameraAsync(opciones);
+    const r = Platform.OS === "web" ? await abrirGaleria(opciones) : await abrirCamara(opciones);
     const a = r.canceled ? null : r.assets[0];
     if (!a) return;
     const nombre = nombreFoto(a, k);

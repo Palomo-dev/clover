@@ -1,10 +1,9 @@
 /** C29 · Reportar un video, un perfil, un mensaje, un grupo, una pregunta o una conversación. Hoja alta. */
 import { fecha, hora, type ObjetoReporte } from "@clover/datos-compradores";
 import { GrupoOpciones } from "@clover/ui-movil";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, Cabecera, CajaIcono, Campo, Casilla, Desplazable, Dialogo, Dock, Esqueleto, Icono, Pantalla, Tarjeta, Texto, TituloGrande, useAtrasAndroid, useTema } from "@/locales";
 import { esquina, espacio } from "@/tema";
@@ -12,6 +11,7 @@ import { frase } from "./comun/datos";
 import { marcarSalida } from "./comun/estadoLocal";
 import { archivoDeFoto } from "./comun/hilo";
 import { AvatarChatGrupo, AvatarF3, BotonOpcion, Nota } from "./comun/piezas";
+import { abrirGaleria } from "@/datos/selector";
 
 const ACOSO = "Acoso o insultos";
 const MENOR = "Creo que es menor de edad";
@@ -126,7 +126,7 @@ export default function C29Reportar() {
   const elegirEvidencia = async (i: number) => {
     setEvidencias((l) => l.map((e, j) => (j === i ? { estado: "cargando" } : e)));
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       const a = r.canceled ? undefined : r.assets[0];
       if (!a) return setEvidencias((l) => l.map((e, j) => (j === i ? { estado: "vacia" } : e)));
       const tipoOk = !a.mimeType || /image\/(jpe?g|png)/.test(a.mimeType);
@@ -173,7 +173,7 @@ export default function C29Reportar() {
 
   return (
     <Pantalla sinZonaInferior>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <>
         <Cabecera titulo="Reportar" iconoAtras="cerrar" etiquetaAtras="Cerrar" onAtras={intentarCerrar} />
         {enviado ? (
           <>
@@ -300,7 +300,7 @@ export default function C29Reportar() {
             </Dock>
           </>
         )}
-      </KeyboardAvoidingView>
+      </>
       <Dialogo
         visible={descartar}
         titulo="¿Descartar el reporte?"

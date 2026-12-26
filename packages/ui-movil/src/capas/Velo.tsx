@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { color } from "@clover/tokens";
 import { useReducirMovimiento } from "../base/movimiento";
+import { ModalCapa } from "./ModalCapa";
 
 interface VeloProps {
   abierto: boolean;
@@ -22,7 +23,7 @@ interface VeloProps {
 export function Velo({ abierto, alCerrar, alineacion, cerrarConVelo = true, children, testID }: VeloProps) {
   const reducir = useReducirMovimiento();
   return (
-    <Modal
+    <ModalCapa
       transparent
       visible={abierto}
       onRequestClose={alCerrar}
@@ -41,7 +42,7 @@ export function Velo({ abierto, alCerrar, alineacion, cerrarConVelo = true, chil
         />
         {children}
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 
