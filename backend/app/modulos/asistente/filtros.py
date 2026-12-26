@@ -418,7 +418,8 @@ def revisar_contenido(texto: str, verificada: bool = False) -> list[dict[str, st
         )
     if any(p.search(t) for p in _COMPILADOS["suerte"]):
         obs.append({"regla": "suerte", "texto": "Usa la suerte como razón para elegir un número o comprar."})
-    if any(p.search(t) for p in _COMPILADOS["presion"]):
+    # Las mismas frases de escasez que revisa el video: «quedan pocos» sin la cifra también es presión.
+    if any(p.search(t) for p in _COMPILADOS["presion"]) or re.search(r"quedan pocos|ultimos boletos|se acaban", t):
         obs.append({"regla": "presion", "texto": "Presiona a comprar. Di las cifras exactas, sin urgencia."})
     if re.search(r"(?:transferencia|consignacion|nequi|daviplata|pago por fuera|te pago directo)", t):
         obs.append(

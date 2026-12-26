@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { PantallaCanal } from './canal';
-import { ChatComprador } from './conversacion';
+import { ChatComprador, PantallaConversacion } from './conversacion';
 import { PantallaGrupos } from './grupos';
 import { PantallaMensajes } from './mensajes';
 import { PantallaPreguntas } from './preguntas';
@@ -54,6 +54,17 @@ describe('R22 · bandeja', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Canales' }));
     expect(screen.queryByText('laura.r')).toBeNull();
     expect(screen.getByText('Canal · Moto Yamaha MT-03 2027')).toBeTruthy();
+  });
+});
+
+describe('R23 · desde un aviso', () => {
+  it('abre la conversación aunque el aviso traiga el otro identificador', async () => {
+    const repo = crearRepositorioEjemplo();
+    const todas = await repo.listarConversaciones();
+    repo.listarConversaciones = () => Promise.resolve(todas.map((c) => (c.id === 'CV-laura' ? { ...c, idAviso: '0198-aviso' } : c)));
+    conRepo(<PantallaConversacion id="0198-aviso" />, repo);
+    expect(await screen.findByLabelText('Escribe un mensaje')).toBeTruthy();
+    expect(screen.queryByText('No encontramos la conversación')).toBeNull();
   });
 });
 

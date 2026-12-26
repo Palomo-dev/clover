@@ -20,6 +20,7 @@ from app.core.dinero import formato_pb, formato_pesos
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.jugadores.modelos import DatosJugador
 from app.modulos.revision_automatica.modelos import Color
+from app.modulos.rifadores import cifras
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, ResultadoProveedor, TipoPersona
 from app.modulos.rifadores.proveedor import RespuestaProveedor
 from app.modulos.rifas import lugares, premios, reglas
@@ -212,7 +213,7 @@ def identidad(
     salida.append(_cuenta_unica(db, perfil.usuario_id))
     if (
         perfil.tipo_persona == TipoPersona.JURIDICA
-        and perfil.rifas_realizadas == 0
+        and cifras.realizadas(db, perfil) == 0
         and minimos["rev_identidad_empresas_persona"]
     ):
         salida.append(

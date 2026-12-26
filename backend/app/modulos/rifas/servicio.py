@@ -51,7 +51,7 @@ from app.modulos.operador import servicio as operador
 from app.modulos.operador.modelos import TramiteOperador
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
-from app.modulos.rifadores import requisitos
+from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
 from app.modulos.rifas.modelos import (
@@ -2629,7 +2629,7 @@ def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
             "ciudad": perfil.ciudad,
             "verificado": perfil.verificado,
             "verificado_en": bogota(perfil.verificado_en),
-            "rifas_realizadas": perfil.rifas_realizadas,
+            "rifas_realizadas": cifras.realizadas(db, perfil),
             "rifas_en_el_mes": c.usadas,
         }
     tramites = db.scalars(

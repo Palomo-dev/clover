@@ -39,6 +39,9 @@ export function veredicto(lugar: LugarVenta | undefined, municipio: Pick<Municip
   return (precision ?? 0) > POCO_EXACTA ? 'borde' : 'fuera';
 }
 
+/** Solo se habla del límite entre dos lugares si son del mismo departamento; si no, basta con que llegó poco exacta. */
+export const esVecino = (lugar: LugarVenta | undefined, codigo: string): boolean => (lugar?.codigos ?? []).some((c) => c.length === 5 && c.slice(0, 2) === codigo.slice(0, 2));
+
 export type PasoUbicacion = { tipo: 'confirma' } | { tipo: 'no' } | { tipo: 'borde'; municipio?: string } | { tipo: 'fuera'; lugares: LugaresDeError };
 
 const y = (a: string, b: string) => `${a} ${/^h?i(?![aeo])/i.test(b) ? 'e' : 'y'} ${b}`;

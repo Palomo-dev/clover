@@ -270,6 +270,26 @@ describe('A-01 a A-03 · Plazos tomados de los parámetros', () => {
   });
 });
 
+describe('C14 · Mostrar mis premios en mi perfil', () => {
+  it('empieza como está en Privacidad y guarda el cambio', async () => {
+    const base = crearRepositorioEjemplo({ latenciaMs: 0 });
+    const guardarPrivacidad = vi.fn(base.guardarPrivacidad.bind(base));
+    h.repo = con(base, { guardarPrivacidad });
+    h.comprador = LAURA;
+    h.params = { boleto: 'b-0058' };
+    h.busqueda = 'reclamo=completo';
+    h.ruta = '/boletos/b-0058/premio/entrega';
+    render(<PaginaEntrega />);
+    const opcion = await screen.findByRole('switch', { name: 'Mostrar mis premios en mi perfil' }, { timeout: 5000 });
+    expect(opcion.getAttribute('aria-checked') ?? String((opcion as HTMLInputElement).checked)).toBe('true');
+    await act(async () => {
+      fireEvent.click(opcion);
+    });
+    await waitFor(() => expect(guardarPrivacidad).toHaveBeenCalledTimes(1));
+    expect(guardarPrivacidad.mock.calls[0]![0]).toMatchObject({ mostrarPremios: false });
+  });
+});
+
 describe('C14 · Declaración jurada', () => {
   it('sube el File real (no solo el nombre y el tamaño)', async () => {
     const base = crearRepositorioEjemplo({ latenciaMs: 0 });

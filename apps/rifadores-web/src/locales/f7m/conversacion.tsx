@@ -49,7 +49,11 @@ const SOPORTE = '/historial?estado=soporte';
 export function PantallaConversacion({ id }: { id: string }) {
   const [version, setVersion] = useState(0);
   const conv = useDatos(
-    async (r) => (await r.listarConversaciones()).find((c) => c.id === id) ?? (await r.listarArchivadas().catch(() => [])).find((c) => c.id === id) ?? null,
+    async (r) => {
+      // Desde un aviso llega con otro identificador.
+      const es = (c: Conversacion) => c.id === id || c.idAviso === id;
+      return (await r.listarConversaciones()).find(es) ?? (await r.listarArchivadas().catch(() => [])).find(es) ?? null;
+    },
     [id],
   );
   const alCambiar = useCallback(() => setVersion((v) => v + 1), []);
@@ -59,7 +63,7 @@ export function PantallaConversacion({ id }: { id: string }) {
   }, [c]);
 
   if (c?.tipo === 'canal') return <PantallaCanal conv={c} />;
-  const lista = <Bandeja abierta={id} version={version} />;
+  const lista = <Bandeja abierta={c?.id ?? id} version={version} />;
   return (
     <Marco activo="mensajes" sinContenido>
       {c?.tipo === 'comprador' ? (

@@ -92,7 +92,11 @@ function SinResultado({ rifa }: { rifa: BoletoConRifa['rifa'] }) {
         nivel={1}
         titulo={antes ? 'El sorteo todavía no se juega' : 'Ya jugó. Estamos confirmando'}
         texto={
-          antes
+          !rifa.loteria
+            ? antes
+              ? `El número al azar se pide en vivo ${cuando}. El resultado aparece aquí y te avisamos.`
+              : `El número al azar se pidió ${cuando}. Suele tardar menos de 1 hora y te avisamos.`
+            : antes
             ? `La ${nombreLoteria(rifa.loteria)} juega ${cuando}. Cuando dos fuentes coincidan, el resultado aparece aquí y te avisamos.`
             : `La ${nombreLoteria(rifa.loteria)} jugó ${cuando}. Comparamos el premio mayor en dos fuentes. Suele tardar menos de 1 hora y te avisamos.`
         }
@@ -228,7 +232,7 @@ function Resultado({ datos, resultado }: { datos: Datos; resultado: ResultadoSor
       <Dialogo
         abierto={evidencia}
         alCerrar={() => setEvidencia(false)}
-        titulo={`Resultado de la ${nombreLoteria(resultado.loteria)}`}
+        titulo={resultado.loteria ? `Resultado de la ${nombreLoteria(resultado.loteria)}` : 'Resultado del sorteo'}
         className="cw-dialogo--600"
         pie={
           <>
@@ -238,9 +242,9 @@ function Resultado({ datos, resultado }: { datos: Datos; resultado: ResultadoSor
                 Descargar el acta
               </EnlaceDocumento>
             )}
-            <EnlaceDato className="cl-btn" {...(resultado.resultadosUrl ? { url: resultado.resultadosUrl } : {})} siempre alNoDisponible={(t) => mostrar(t, 'info')}>
+            {resultado.loteria && <EnlaceDato className="cl-btn" {...(resultado.resultadosUrl ? { url: resultado.resultadosUrl } : {})} siempre alNoDisponible={(t) => mostrar(t, 'info')}>
               Ver en la lotería
-            </EnlaceDato>
+            </EnlaceDato>}
           </>
         }
       >
@@ -302,7 +306,7 @@ function Publicacion({ resultado }: { resultado: ResultadoSorteo }) {
   const [zoom, setZoom] = useState(1);
   return (
     <figure className="cw-publicacion">
-      <div className="cw-publicacion__marco" tabIndex={zoom > 1 ? 0 : -1} role="group" aria-label="Publicación de la lotería">
+      <div className="cw-publicacion__marco" tabIndex={zoom > 1 ? 0 : -1} role="group" aria-label={resultado.loteria ? 'Publicación de la lotería' : 'Número al azar del sorteo'}>
         {/* El zoom es una medida calculada. */}
         <div style={{ zoom }}>
           <p>Sorteo del {fecha(resultado.fechaSorteo)}</p>
@@ -311,7 +315,7 @@ function Publicacion({ resultado }: { resultado: ResultadoSorteo }) {
         </div>
       </div>
       <figcaption>
-        <span>Publicación de la {nombreLoteria(resultado.loteria)}</span>
+        <span>{resultado.loteria ? `Publicación de la ${nombreLoteria(resultado.loteria)}` : 'Número al azar del sorteo'}</span>
         <BotonIcono icono="menos" etiqueta="Alejar" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} deshabilitado={zoom <= 1} />
         <BotonIcono icono="mas" etiqueta="Acercar" onClick={() => setZoom((z) => Math.min(3, z + 0.5))} deshabilitado={zoom >= 3} />
       </figcaption>

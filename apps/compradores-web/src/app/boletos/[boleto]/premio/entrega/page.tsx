@@ -9,7 +9,7 @@
 import { EnlaceDocumento } from '@/datos/documentos';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorDatos, fecha, partesColombia, type Reclamo } from '@clover/datos-compradores';
 import { AreaTexto, Campo, Casilla, Entrada, Interruptor } from '@clover/ui-web';
@@ -83,6 +83,45 @@ function EntregaSegun({ datos }: { datos: DatosPremio }) {
   );
 }
 
+/** Es la misma opción de Privacidad: vale para todos sus premios. Sin saber cómo está, no se ofrece. */
+function MostrarEnPerfil({ avisar }: { avisar: (texto: string, icono?: NombreIcono) => void }) {
+  const repo = useRepositorio();
+  const [activo, setActivo] = useState<boolean | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    repo.privacidad().then(
+      (p) => vivo && setActivo(p.mostrarPremios),
+      () => undefined,
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [repo]);
+  if (activo === null) return null;
+
+  const cambiar = async (v: boolean) => {
+    setActivo(v);
+    try {
+      await repo.guardarPrivacidad({ ...(await repo.privacidad()), mostrarPremios: v });
+      avisar('Guardamos el cambio');
+    } catch {
+      setActivo(!v);
+      avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'alerta');
+    }
+  };
+  return (
+    <Tarjeta className="cw-entrega__perfil">
+      <div>
+        <h2>Mostrar mis premios en mi perfil</h2>
+        <p>
+          Se ve la rifa y el número, nunca el valor. También lo cambias en <Link href="/perfil/privacidad">Privacidad</Link>.
+        </p>
+      </div>
+      <Interruptor activo={activo} alCambiar={(v) => void cambiar(v)} etiqueta="Mostrar mis premios en mi perfil" />
+    </Tarjeta>
+  );
+}
+
 function Entrega({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const repo = useRepositorio();
@@ -97,7 +136,6 @@ function Entrega({ datos }: { datos: DatosPremio }) {
   const [recibi, setRecibi] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [archivo, setArchivo] = useState<{ nombre: string; tamano?: number; fecha: Date } | null>(null);
-  const [mostrarEnPerfil, setMostrarEnPerfil] = useState(false);
   const { mostrar, aviso } = useAviso();
 
   const base = `/boletos/${boleto.id}/premio`;
@@ -215,15 +253,7 @@ function Entrega({ datos }: { datos: DatosPremio }) {
               <FotoRifa rifa={rifa} />
             </div>
           </section>
-          <Tarjeta className="cw-entrega__perfil">
-            <div>
-              <h2>Mostrar este premio en mi perfil</h2>
-              <p>
-                Se ve la rifa y el número, nunca el valor. Lo cambias en <Link href="/perfil/privacidad">Privacidad</Link>.
-              </p>
-            </div>
-            <Interruptor activo={mostrarEnPerfil} alCambiar={setMostrarEnPerfil} etiqueta="Mostrar este premio en mi perfil" />
-          </Tarjeta>
+          <MostrarEnPerfil avisar={mostrar} />
           {documentos}
           <Link className="cl-btn cw-entrega__volver" href="/boletos">
             Volver a mis boletos

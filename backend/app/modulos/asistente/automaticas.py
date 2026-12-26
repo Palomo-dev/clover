@@ -70,9 +70,12 @@ MOTIVO_PASADA = {
 
 _AUTORIZACION = r"autoriz|permiso|resolucion|coljuegos|legal"
 _NUNCA_PATRONES: list[tuple[str, str]] = [
+    # Lo que ya ocultó la mensajería: un enlace a otra red no es un pago.
+    ("datos_personales", r"(?:enlace de contacto|telefono|correo) oculto"),
     (
         "pago_por_fuera",
-        r"transferencia|consign|nequi|daviplata|te pago|pago directo|por fuera|\blink\b|enlace|"
+        r"transferencia|consign|nequi|daviplata|te pago|pago directo|por fuera|pago oculto|"
+        r"\bpag\w*[^.?!\n]{0,40}\b(?:link|enlace)|\b(?:link|enlace)[^.?!\n]{0,40}\bpag|"
         r"cuenta (?:bancaria|de ahorros)|efectivo|me guardas el numero",
     ),
     (

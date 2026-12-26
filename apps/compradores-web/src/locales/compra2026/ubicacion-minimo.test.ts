@@ -3,7 +3,7 @@ import { ErrorDatos, type LugarVenta } from '@clover/datos-compradores';
 import { comprobanteDePremio, type FichaGarantia } from '@/locales/f1/garantias';
 import { seCompraDesde } from './lugar-texto';
 import { minimoDe } from './minimo';
-import { lugaresDeError, pideUbicacion, veredicto } from './ubicacion-pago';
+import { esVecino, lugaresDeError, pideUbicacion, veredicto } from './ubicacion-pago';
 
 const lugar = (tipo: LugarVenta['tipo'], ...codigos: string[]) => ({ tipo, pais: 'CO', codigos, lugares: [], texto: '' }) as LugarVenta;
 
@@ -20,6 +20,11 @@ describe('dónde se compra', () => {
     expect(veredicto(cali, { codigoDane: '76892' }, 30)).toBe('fuera');
     expect(veredicto(cali, { codigoDane: '76892' }, 5000)).toBe('borde');
     expect(veredicto(cali, null)).toBe('fuera-del-pais');
+  });
+  it('solo habla del límite entre dos municipios del mismo departamento', () => {
+    expect(esVecino(lugar('municipio', '76001'), '76892')).toBe(true);
+    expect(esVecino(lugar('municipio', '76001'), '05001')).toBe(false);
+    expect(esVecino(undefined, '05001')).toBe(false);
   });
   it('entiende los rechazos del servidor', () => {
     expect(lugaresDeError(new ErrorDatos('fuera_de_lugar', '', { tuLugar: { municipioNombre: 'Medellín' } }))).toEqual({ tuLugar: { municipioNombre: 'Medellín' } });

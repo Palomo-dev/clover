@@ -77,12 +77,12 @@ def registrar(
     db: Session = Depends(obtener_db),
 ) -> PerfilRifadorRespuesta:
     perfil = servicio.registrar(db, usuario, cuerpo.model_dump(), idioma)
-    return PerfilRifadorRespuesta(**servicio.perfil_publico(perfil))
+    return PerfilRifadorRespuesta(**servicio.perfil_publico(db, perfil))
 
 
 @router.get("/rifador/perfil", response_model=PerfilRifadorRespuesta, summary="Mi perfil de rifador (R2, R6)")
 def mi_perfil(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> PerfilRifadorRespuesta:
-    return PerfilRifadorRespuesta(**servicio.perfil_publico(servicio.perfil_de(db, usuario.id)))
+    return PerfilRifadorRespuesta(**servicio.perfil_publico(db, servicio.perfil_de(db, usuario.id)))
 
 
 @router.post(

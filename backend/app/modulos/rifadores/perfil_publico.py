@@ -11,7 +11,6 @@ entregados y «En Clover desde» los pone el sistema. Los seguidores son de la c
 import re
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
@@ -20,9 +19,9 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.rifadores import cifras
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifadores.servicio import perfil_de
-from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 # Largo de las columnas (técnico, no regla del negocio).
 DESCRIPCION_MAXIMO = 600
@@ -42,16 +41,6 @@ _RE_ENLACE = re.compile(
     r"(https?://|www\.|\S+@\S+\.\w+|\b[\w-]+\.(?:com|co|net|org|io|me|ly|info|store|shop)\b)", re.IGNORECASE
 )
 
-_REALIZADAS = (EstadoRifa.SORTEADA, EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA)
-_ENTREGADOS = (EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA)
-
-
-def _contar(db: Session, rifador_id: Any, estados: tuple[EstadoRifa, ...]) -> int:
-    return (
-        db.scalar(select(func.count()).select_from(Rifa).where(Rifa.rifador_id == rifador_id, Rifa.estado.in_(estados)))
-        or 0
-    )
-
 
 def _cumplimiento(cuantos: int, total: int, texto: str) -> dict[str, Any] | None:
     """null si no hay nada que contar: «0 de 0» no dice nada de quien apenas empieza."""
@@ -69,10 +58,6 @@ def cumplimiento(db: Session, rifador_id: Any) -> dict[str, Any]:
 
 
 def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
-    # Las columnas guardan lo que el rifador traía antes de Clover (semilla); las rifas de Clover se cuentan
-    # aquí. Se muestra el mayor de los dos para no contar dos veces.
-    realizadas = max(perfil.rifas_realizadas, _contar(db, perfil.usuario_id, _REALIZADAS))
-    entregados = max(perfil.premios_entregados, _contar(db, perfil.usuario_id, _ENTREGADOS))
     desde = perfil.creado_en.astimezone(reloj.ZONA_NEGOCIO)
     return {
         "nombre_publico": perfil.nombre_titular,
@@ -86,8 +71,8 @@ def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
             "etiqueta": "Activa" if perfil.verificado else "Inactiva",
             "explicacion": TEXTO_INSIGNIA_ACTIVA if perfil.verificado else TEXTO_INSIGNIA_INACTIVA,
         },
-        "rifas_realizadas": realizadas,
-        "premios_entregados": entregados,
+        "rifas_realizadas": cifras.realizadas(db, perfil),
+        "premios_entregados": cifras.entregados(db, perfil),
         **cumplimiento(db, perfil.usuario_id),
         "regalos": proveedores.obtener("regalos").resumen(db, perfil.usuario_id),
         "en_clover_desde": f"{desde:%m/%Y}",

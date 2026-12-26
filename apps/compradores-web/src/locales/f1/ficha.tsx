@@ -209,7 +209,7 @@ export function AsiSaleElGanador({ rifa, cierre }: { rifa: Rifa; cierre?: boolea
       <div>
         <h2 id="sec-ganador">{t(rifa.resultado ? 'Así salió el ganador' : 'Así sale el ganador')}</h2>
         <p className="cw-ganador__regla">
-          {t(conSerie ? `Cuentan la última cifra de la serie y las 4 del premio mayor de la ${loteria}.` : rifa.reglaSorteo.usaSerie ? `Con la serie y el premio mayor de la ${loteria}. ${rifa.reglaSorteo.descripcion}` : `Cuentan las ${cuentan} últimas cifras del premio mayor de la ${loteria}.`)}
+          {t(!rifa.loteria ? (cuentan === 1 ? 'Cuenta la última cifra del número al azar.' : `Cuentan las ${cuentan} últimas cifras del número al azar.`) : conSerie ? `Cuentan la última cifra de la serie y las 4 del premio mayor de la ${loteria}.` : rifa.reglaSorteo.usaSerie ? `Con la serie y el premio mayor de la ${loteria}. ${rifa.reglaSorteo.descripcion}` : `Cuentan las ${cuentan} últimas cifras del premio mayor de la ${loteria}.`)}
         </p>
         <p className="cw-ganador__frase">{t(frase)}</p>
         {cierre && (

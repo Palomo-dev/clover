@@ -104,7 +104,11 @@ export default function C11Resultado() {
             icono="sorteo"
             titulo={yaSeJugo ? "Estamos confirmando el resultado" : "El sorteo aún no se juega"}
             texto={
-              yaSeJugo
+              !rifa.loteria
+                ? yaSeJugo
+                  ? `El número al azar se pidió el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Suele tardar menos de 1 hora y te avisamos apenas esté.`
+                  : `El número al azar se pide en vivo el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Te avisamos apenas tengamos el resultado.`
+                : yaSeJugo
                 ? `La ${nombreLoteria(rifa.loteria)} jugó su sorteo el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Comparamos el premio mayor en dos fuentes oficiales antes de publicarlo. Suele tardar menos de 1 hora y te avisamos apenas esté.`
                 : `La ${nombreLoteria(rifa.loteria)} juega su sorteo el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Te avisamos apenas tengamos el resultado.`
             }
@@ -180,7 +184,7 @@ export default function C11Resultado() {
       </View>
       <ListaDatos
         filas={[
-          { rotulo: "Premio mayor", valor: resultado.serie ? `${resultado.premioMayor} · Serie ${resultado.serie}` : resultado.premioMayor },
+          { rotulo: resultado.loteria ? "Premio mayor" : "Número al azar", valor: resultado.serie ? `${resultado.premioMayor} · Serie ${resultado.serie}` : resultado.premioMayor },
           ...resultado.fuentes.map((f) => ({ rotulo: f.rotulo, valor: f.valor })),
           { rotulo: "Confirmado por Clover", valor: fechaHora(resultado.confirmadoEn) },
         ]}
@@ -317,10 +321,10 @@ function NumeroGanador({ rifa, resultado, ganador, onEvidencia }: { rifa: Rifa; 
         <Texto nivel="display" style={{ fontSize: 40, lineHeight: 44 }}>
           {ganador}
         </Texto>
-        <CifrasPremio chicas cifras={cifras} cuentan={cuentan} etiqueta={`Premio mayor ${resultado.premioMayor}. Cuentan las ${cuentan} últimas cifras`} />
+        <CifrasPremio chicas cifras={cifras} cuentan={cuentan} etiqueta={`${resultado.loteria ? "Premio mayor" : "Número al azar"} ${resultado.premioMayor}. Cuentan las ${cuentan} últimas cifras`} />
       </View>
       <Texto nivel="pie" tono="2">
-        {`Premio mayor ${resultado.premioMayor}${resultado.serie ? ` · Serie ${resultado.serie}` : ""}. ${cuentan === 1 ? "Cuenta la última cifra" : `Cuentan las ${miles(cuentan)} últimas cifras`}.`}
+        {`${resultado.loteria ? "Premio mayor" : "Número al azar"} ${resultado.premioMayor}${resultado.serie ? ` · Serie ${resultado.serie}` : ""}. ${cuentan === 1 ? "Cuenta la última cifra" : `Cuentan las ${miles(cuentan)} últimas cifras`}.`}
       </Texto>
       <Boton bloque variante="secundario" icono="verificado" onPress={onEvidencia}>
         Ver la evidencia

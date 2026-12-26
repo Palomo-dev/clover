@@ -30,7 +30,7 @@ from app.modulos.catalogo.modelos import CategoriaPremio, Loteria
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.pagos.modelos import Pago
-from app.modulos.rifadores import requisitos
+from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import azar, ciclo, lugares, premios, reglas
 from app.modulos.rifas import garantias as garantias_rifa
@@ -523,8 +523,8 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
             "verificado": bool(perfil and perfil.verificado),
             "ciudad": perfil.ciudad if perfil else None,
             "en_clover_desde": f"{srv.bogota(perfil.creado_en):%m/%Y}" if perfil and perfil.creado_en else None,
-            "rifas_realizadas": perfil.rifas_realizadas if perfil else 0,
-            "premios_entregados": perfil.premios_entregados if perfil else 0,
+            "rifas_realizadas": cifras.realizadas(db, perfil) if perfil else 0,
+            "premios_entregados": cifras.entregados(db, perfil) if perfil else 0,
         },
         "reglas": reglas_ficha,
         "juego_responsable": srv.JUEGO_RESPONSABLE,

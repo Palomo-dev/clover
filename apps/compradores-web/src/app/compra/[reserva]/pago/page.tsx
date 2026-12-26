@@ -48,6 +48,7 @@ import {
   veredicto,
   type LugaresDeError,
   type PasoUbicacion,
+  esVecino,
 } from '@/locales/compra2026/ubicacion-pago';
 
 const MEDIO: Record<MedioPago, { apoyo: string; icono: NombreIcono }> = {
@@ -288,7 +289,7 @@ export default function PaginaPago() {
       setMunicipio(m);
       const v = veredicto(lugarRifa, m, ubicacion.precision);
       if (v === 'borde') {
-        setPasoUbicacion({ tipo: 'borde', ...(m ? { municipio: m.nombre } : {}) });
+        setPasoUbicacion({ tipo: 'borde', ...(m && esVecino(lugarRifa, m.codigoDane) ? { municipio: m.nombre } : {}) });
         return false;
       }
       if (v !== 'aqui') {

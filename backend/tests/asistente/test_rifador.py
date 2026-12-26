@@ -177,6 +177,28 @@ def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
     assert "seguro te la llevas" in s["observaciones"][0].lower()
 
 
+def test_guion_y_descripcion_de_un_borrador_sin_fecha(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    rifa.fecha_sorteo = None
+    db.commit()
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    [g] = bloques(preguntar(cliente, token, conv, "Hazme un guion para el video").json(), "guion")
+    assert "[Di aquí la fecha del sorteo.]" in g["tramos"][2]["dices"]
+    assert "Sorteo el" not in confirmar(cliente, token, g["accion_id"]).json()["datos"]["texto_video"]
+    [s] = bloques(preguntar(cliente, token, conv, "Ayúdame con la descripción").json(), "sugerencia")
+    assert ".." not in s["texto"]
+
+
+def test_revisa_un_texto_aunque_diga_quedan_pocos(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "Revisa este texto: «Quedan pocos boletos, seguro te la llevas»").json()
+    [r] = bloques(m, "revision_previa")
+    estados = {f["regla"]: f["estado"] for f in r["filas"]}
+    assert estados["No promete que alguien va a ganar"] == "Revisar"
+    assert estados["No presiona a comprar"] == "Revisar"
+
+
 def test_pedido_fuera_de_reglas_ofrece_texto_honesto(cliente, db) -> None:
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)

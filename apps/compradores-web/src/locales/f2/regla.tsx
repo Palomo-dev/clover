@@ -26,7 +26,7 @@ export function ComoSeElige({ rifa, numero }: { rifa: RifaRegla; numero: string 
       <div>
         <h2 id="asi-sale">Así sale el ganador</h2>
         <p>
-          Cuentan {ultimasCifras(n)} {usaSerie ? 'de la serie y el premio mayor' : 'del premio mayor'} de la {nombreLoteria(rifa.loteria)}. {tamanoRifa(rifa)}.
+          Cuentan {ultimasCifras(n)} {!rifa.loteria ? 'del número al azar' : `${usaSerie ? 'de la serie y el premio mayor' : 'del premio mayor'} de la ${nombreLoteria(rifa.loteria)}`}. {tamanoRifa(rifa)}.
         </p>
         <p className="cw-asi__si">
           Si {usaSerie ? 'terminan' : 'termina'} en {final}, gana el {numero}.
@@ -49,7 +49,7 @@ export function CasillasResultado({ resultado, rifa }: { resultado: ResultadoSor
 export function LineaResultado({ resultado, rifa }: { resultado: ResultadoSorteo; rifa: RifaRegla }) {
   return (
     <>
-      Premio mayor {resultado.premioMayor}
+      {resultado.loteria ? 'Premio mayor' : 'Número al azar'} {resultado.premioMayor}
       {resultado.serie ? ` · Serie ${resultado.serie}` : ''}. Cuentan {ultimasCifras(rifa.reglaSorteo.cifrasQueCuentan)}.
     </>
   );
@@ -65,7 +65,7 @@ export function ComoSeEligio({ resultado, rifa }: { resultado: ResultadoSorteo; 
     <>
       {usaSerie
         ? `La serie fue ${serie} y el premio mayor ${premio}: juntos terminan en ${(serie + premio).slice(-n)}, ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.`
-        : `El premio mayor fue ${premio}: termina en ${premio.slice(-n)}, ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.${serie ? ' La serie no cuenta.' : ''}`}{' '}
+        : `${resultado.loteria ? 'El premio mayor' : 'El número al azar'} fue ${premio}: termina en ${premio.slice(-n)}, ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.${serie ? ' La serie no cuenta.' : ''}`}{' '}
       {tamanoRifa(rifa)}. Se vendieron {miles(resultado.vendidosAlCierre)} de {miles(rifa.cantidadBoletos)}.
     </>
   );

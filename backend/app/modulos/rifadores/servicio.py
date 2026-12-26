@@ -55,7 +55,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
-from app.modulos.rifadores import previa, videollamadas
+from app.modulos.rifadores import cifras, previa, videollamadas
 from app.modulos.rifadores import proveedor as proveedores
 from app.modulos.rifadores.modelos import (
     MAQUINA_VERIFICACION,
@@ -442,7 +442,7 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str 
     return perfil
 
 
-def perfil_publico(perfil: PerfilRifador) -> dict[str, Any]:
+def perfil_publico(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
     return {
         "usuario_id": perfil.usuario_id,
         "tipo_persona": perfil.tipo_persona,
@@ -459,8 +459,8 @@ def perfil_publico(perfil: PerfilRifador) -> dict[str, Any]:
         "verificado": perfil.verificado,
         "insignia": "Rifador verificado" if perfil.verificado else None,
         "verificado_en": _bog(perfil.verificado_en),
-        "rifas_realizadas": perfil.rifas_realizadas,
-        "premios_entregados": perfil.premios_entregados,
+        "rifas_realizadas": cifras.realizadas(db, perfil),
+        "premios_entregados": cifras.entregados(db, perfil),
         "creado_en": _bog(perfil.creado_en),
     }
 

@@ -509,7 +509,11 @@ export default function PaginaFicha() {
                   {/* Las de esta rifa ya dicen esto, con sus cifras: sin ellas, lo general. */}
                   {!yaDice('Cómo se elige al ganador') && (
                     <Plegable titulo={t('Cómo se elige al ganador')}>
-                      {t(`Con el premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí, con el enlace a la lotería.`)}
+                      {t(
+                        rifa.loteria
+                          ? `Con el premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí, con el enlace a la lotería.`
+                          : `Con un número al azar que se pide en vivo el ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí.`,
+                      )}
                     </Plegable>
                   )}
                   {!rifa.reglasTituladas?.length && (

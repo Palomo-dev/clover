@@ -21,6 +21,18 @@ Sin migración. Aditivo, salvo lo marcado con ⚠.
 - Los términos (español, inglés y portugués) dicen lo mismo y suben a la versión `2026-12-26`. Siguen siendo borrador.
 - El acta en PDF trae el documento del rifador cuando es quien entrega, aunque su nombre esté escrito sin tildes o en minúsculas.
 
+### Lo que salió al recorrer la app de rifadores (CW, CM, RW, RM, P)
+
+Sin rutas ni campos nuevos.
+
+- `rifas_realizadas` y `premios_entregados` se cuentan con las rifas de verdad en `GET /rifas/{codigo}`, `GET /rifador/perfil` y la revisión
+  del panel, igual que ya hacía el perfil público. Antes salían de una columna que nunca subía. La revisión automática usa la misma cuenta
+  para saber si una empresa rifa por primera vez.
+- Asistente: el guion y el texto de un video sin fecha de sorteo ya no la inventan; la descripción no repite el punto de «S.A.S.»; un texto
+  entre comillas se revisa siempre contra todas las reglas, y «quedan pocos», «últimos boletos» y «se acaban» cuentan como presión.
+- Respuestas automáticas: un enlace solo ya no se aparta por «pago por fuera de Clover»; hace falta que hable de pagar o que sea un enlace de
+  pago. Los datos de contacto ocultos se apartan por «datos personales». Las dos cosas las sigue viendo el rifador.
+
 ## 25/12/2026 · Cierre del servidor: giro de derechos, extracto y lo que salió al recorrer las webs
 
 Migración `0039`. Aditivo, salvo lo marcado con ⚠.

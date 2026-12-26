@@ -946,7 +946,7 @@ class HerramientasRifador:
             cuales = [p.nombre or "" for p in premios.de_rifa(self.db, rifa.id)]
             partes = [f"Quien gana se lleva los {len(cuales)} premios: {premios.unir(cuales)}."]
         if _hay(evs, TipoEvidencia.FACTURA) and perfil:
-            partes.append(f"Factura a nombre de {perfil.nombre_titular}.")
+            partes.append(f"Factura a nombre de {perfil.nombre_titular.rstrip('.')}.")
         if rifa.valor_premio:
             rotulo = "Valor de los premios" if rifa.es_combo else "Valor del premio"
             partes.append(f"{rotulo}: {formato_pesos(rifa.valor_premio)}.")
@@ -1034,7 +1034,7 @@ class HerramientasRifador:
 
     def guion_video(self, a: dict[str, Any]) -> dict[str, Any]:
         rifa = self._rifa(a["codigo"])
-        sorteo = _sorteo_texto(self.db, rifa) or "la fecha del sorteo"
+        sorteo = _sorteo_texto(self.db, rifa)  # None: todavía no elige la fecha
         nombre = rifa.nombre_premio or "el premio"
         verificada = nivel.es_verificada(self.db, rifa)
         garantias_dichas = (
@@ -1058,7 +1058,7 @@ class HerramientasRifador:
                 "imagen": "Tú a cuadro, junto al premio.",
                 "dices": f"Son {rifas.miles(rifa.cantidad_boletos or 0)} boletos a "
                 f"{formato_pesos(rifa.precio_boleto or 0)}. "
-                f"El sorteo es el {sorteo}.",
+                + (f"El sorteo es el {sorteo}." if sorteo else "[Di aquí la fecha del sorteo.]"),
             },
             {
                 "tiempo": "00:25–00:30",
@@ -1071,7 +1071,9 @@ class HerramientasRifador:
             },
         ]
         resumen = (
-            f"Así es {nombre}, que rifamos. Sorteo el {sorteo}. Boleto a {formato_pesos(rifa.precio_boleto or 0)}."
+            f"Así es {nombre}, que rifamos. "
+            + (f"Sorteo el {sorteo}. " if sorteo else "")
+            + f"Boleto a {formato_pesos(rifa.precio_boleto or 0)}."
         )
         accion = _nueva_accion(
             self.db,

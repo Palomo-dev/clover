@@ -40,6 +40,9 @@ def test_nunca_dice_cuando_tendra_autorizacion(texto: str) -> None:
     ("texto", "nunca"),
     [
         ("¿Te puedo pagar por Nequi?", "pago_por_fuera"),
+        ("Paga aquí [enlace de pago oculto]", "pago_por_fuera"),
+        ("¿Me mandas el link para pagar?", "pago_por_fuera"),
+        ("[enlace de contacto oculto]", "datos_personales"),
         ("¿Me aseguras que gano?", "promesa"),
         ("¿Cuál es el celular del ganador?", "datos_personales"),
         ("Quiero poner una queja", "queja"),
@@ -63,6 +66,11 @@ def test_lo_demas_que_nunca_contesta(texto: str, nunca: str) -> None:
 def test_lo_que_si_puede_contestar(texto: str, tema: str | None) -> None:
     obtenido, nunca = automaticas.clasificar(texto)
     assert nunca is None and (tema is None or obtenido == tema)
+
+
+def test_un_enlace_solo_no_es_un_pago_por_fuera() -> None:
+    assert automaticas.clasificar("¿Me pasas el link de la rifa?") == (None, None)
+    assert automaticas.clasificar("https://ejemplo.com/moto") == (None, None)
 
 
 def _activar(cliente: Any, token: str, codigo: str, **k: Any) -> None:

@@ -43,18 +43,16 @@ Con `EXPO_PUBLIC_DATOS=api` una pantalla nunca muestra datos del ejemplo: si fal
 
 ## Fallos vistos en cuenta y comunidad
 
-- `POST /asistente/conversaciones/{id}/mensajes`: el guion de una rifa sin fecha dice «El sorteo es el la fecha del sorteo»; la descripción sugerida puede terminar en doble punto («S.A.S..»).
 - El asistente dice «Es una regla legal» al hablar del mínimo del premio. Conviene que lo revise el abogado.
-- La revisión de un texto pide que vaya entre comillas y, si dice «quedan pocos», no revisa si promete ganar.
-- Las respuestas automáticas apartan un mensaje por «pago por fuera de Clover» aunque solo traiga un enlace.
+- La revisión de un texto pide que vaya entre comillas.
 - Un video con solo `portada_segundo` queda sin portada: hay que mandar la imagen.
-- `POST /grupos` responde 403 `MAYOR_DE_EDAD_REQUERIDO` a quien se acaba de registrar. Con las cuentas sembradas funciona.
-- `GET /rifador/historial` sale vacío aunque el perfil cuente 12 rifas realizadas.
+- `POST /grupos` responde 403 `MAYOR_DE_EDAD_REQUERIDO` a quien no ha terminado su registro de rifador. Al terminarlo, funciona.
+- `GET /rifador/historial` solo trae rifas hechas en Clover. Las cuentas de muestra cuentan además las que traían de antes, por eso dicen 12.
 - `GET /rifador/regalos/{codigo}` trae `programado_en`, pero el paquete todavía no lo pasa.
 
 ## Conviene saberlo en cuenta y comunidad
 
-- Los avisos nombran la conversación por su `id` y el resto de rutas por su `codigo`. La app acepta los dos; la web de rifadores todavía no.
+- Los avisos nombran la conversación por su `id` y el resto de rutas por su `codigo`. La app y la web aceptan los dos.
 - La respuesta de Soporte no llega por `/mensajes/eventos`: se ve en Avisos y al abrir el caso.
 - El número al azar de un regalo puede tardar cerca de minuto y medio.
 - «Lectura simulada» en la factura y los subtítulos de ejemplo son del proveedor local del asistente.

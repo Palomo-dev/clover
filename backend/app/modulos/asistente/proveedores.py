@@ -412,6 +412,11 @@ class ProveedorSimulado:
                 "rifas. Te ayudo con las reglas, la descripción, la factura y lo que te falta.",
                 p.inicio,
             )
+        # Antes que lo demás: el texto por revisar puede hablar de la factura o decir «quedan pocos».
+        citado = re.search(r"[«\"“](.+?)[»\"”]", p.texto, re.DOTALL)
+        if citado and re.search(r"\brevis(?:a|ar|ame|alo|ala)\b", t):
+            d = self._llamar(p, "revisar_contenido", texto=citado.group(1), codigo=rifa).get("datos", {})
+            return ("Cumple las reglas de contenido." if d.get("cumple") else "Hay cosas para revisar:"), []
         necesita_rifa = re.search(
             r"\b(descripcion|factura|falta|guion|subtitul|compren|poquitos)", t
         ) and not _PREMIO_MINIMO.search(t)
@@ -493,12 +498,7 @@ class ProveedorSimulado:
                 return "No pude leer este video. Súbelo en MP4 o MOV.", []
             return "Escuché tu video. Estos son los subtítulos:", []
         if re.search(r"revisa", t):
-            citado = re.search(r"[«\"“](.+?)[»\"”]", p.texto)
-            if not citado:
-                return "Pégame entre comillas el texto o el guion del video y lo reviso contra las reglas.", []
-            r = self._llamar(p, "revisar_contenido", texto=citado.group(1), codigo=rifa)
-            d = r.get("datos", {})
-            return ("Cumple las reglas de contenido." if d.get("cumple") else "Hay cosas para revisar:"), []
+            return "Pégame entre comillas el texto o el guion del video y lo reviso contra las reglas.", []
         if self._habla_de_garantias(p, t):
             if not rifa:
                 return "¿Sobre cuál rifa? Escribe su código RF-… o ábreme desde la rifa.", []

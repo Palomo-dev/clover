@@ -50,10 +50,4 @@ Vistos en los recorridos con la base `clover_con_com`. No se tocó `backend/`.
 
 **Registro de jugador:** la app móvil ya tiene la pantalla. `CLOVER_REGISTRO_JUGADOR_EXIGIDO` se puede prender para ella.
 
-## Para revisar en la web de compradores
-
-- En `boletos/[boleto]/premio/entrega/page.tsx`, el interruptor de mostrar el premio en el perfil no guarda nada.
-- Con la ubicación poco exacta habla de «el límite entre» dos municipios, aunque queden lejos. La app solo lo dice si son del mismo departamento.
-- En rifas con número al azar hay frases con «premio mayor de la» lotería (`rifas/[rifa]/page.tsx`, `f1/ficha.tsx`, `f2/regla.tsx`). `nombreLoteria` ya devuelve «Número aleatorio», pero la frase queda mal.
-
 `PremioComboReclamo.vence` del paquete ya no lo usa la app móvil.
