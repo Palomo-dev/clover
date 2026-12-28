@@ -193,6 +193,23 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
         "descripcion": "Reservas por minuto desde una misma dirección, e igual número de pagos.",
     },
     {
+        "clave": "pago_consulta_minutos",
+        "valor": 5,
+        "unidad": "minutos",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A7, 28/12/2026",
+        "descripcion": "Tiempo sin aviso de la pasarela después del cual Clover le pregunta cómo va un pago.",
+    },
+    {
+        "clave": "pago_sin_respuesta_horas",
+        "valor": 24,
+        "unidad": "horas",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A7, 28/12/2026",
+        "descripcion": "Tiempo sin respuesta de la pasarela después del cual un pago pendiente queda para que lo "
+        "revise Finanzas. No se da por rechazado.",
+    },
+    {
         "clave": "cierre_ventas_regla",
         "valor": "dia_habil_anterior",
         "unidad": "regla",

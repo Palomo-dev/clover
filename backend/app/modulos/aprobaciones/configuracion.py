@@ -63,6 +63,8 @@ AL_MENOS_UNO = {
     "apartados_max_direccion_pb",
     "compras_por_minuto_cuenta",
     "compras_por_minuto_direccion",
+    "pago_consulta_minutos",
+    "pago_sin_respuesta_horas",
     "compra_minima_tope_pesos",
     "compra_minima_tope_boletos",
     "plazo_reclamo_premio_meses",

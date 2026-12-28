@@ -919,10 +919,25 @@ def reintentar_devolucion(
     return devoluciones.reintentar(db, actor, codigo)
 
 
+@router.get(
+    "/admin/finanzas/pagos-por-revisar",
+    tags=["Panel · Finanzas"],
+    summary="Pagos que la pasarela no confirmó y debe mirar una persona",
+)
+def pagos_por_revisar(
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_finanzas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = finanzas.pagos_por_revisar(db, pag)
+    return pag.armar(salida["filas"], salida["total"]).model_dump()
+
+
 @router.get("/admin/finanzas/contracargos", tags=["Panel · Finanzas"], summary="Contracargos (A7)")
 def listar_contracargos(
     estado: str | None = Query(
-        default="abiertos", description="abiertos | todos | por_responder | respondido | aceptado | ganado | perdido"
+        default="abiertos",
+        description="abiertos | por_revisar | todos | por_responder | respondido | aceptado | ganado | perdido",
     ),
     q: Buscar = None,
     loteria: DeLoteria = None,

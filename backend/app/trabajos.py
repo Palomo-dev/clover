@@ -64,6 +64,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "juego_responsable.cumplir_plazos",
         "juego_responsable.buscar_cobros_tarde",
     ),
+    # Le hablan por red a la pasarela y al banco: un proveedor lento no frena los plazos ni los sorteos.
+    "dinero": ("preguntar_pagos_pendientes",),
     # Le preguntan a un modelo.
     "respuestas": (
         "asistente.responder_automaticas",
