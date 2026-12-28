@@ -506,6 +506,8 @@ class LineaCorte(Base):
     referencia_pasarela: Mapped[str] = mapped_column(String(64), nullable=False)
     rifa_codigo: Mapped[str | None] = mapped_column(String(12), index=True)
     monto: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Lo que la pasarela cobró por este movimiento, si su reporte lo trae (negativo: devolvió parte de lo cobrado).
+    costo: Mapped[int | None] = mapped_column(BigInteger)
     ocurrido_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
@@ -533,6 +535,7 @@ class Conciliacion(Base):
     conciliada_en: Mapped[datetime | None]
     conciliada_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     liquidado_banco: Mapped[int | None] = mapped_column(BigInteger)
+    costo_pasarela: Mapped[int | None] = mapped_column(BigInteger)  # el que se asentó al conciliar
 
 
 class TipoPartida(StrEnum):
