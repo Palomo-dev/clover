@@ -9,8 +9,8 @@
           al_rechazar(db, pago) -> str
     procesar_notificacion(db, cuerpo: bytes, firma: str) -> dict
         Aviso firmado de la pasarela. IDEMPOTENTE: el mismo evento_id solo produce efectos una vez,
-        y un pago que ya no está PENDIENTE no se vuelve a aplicar. Si la pasarela cobró otro valor, no se
-        emite nada: queda POR_DEVOLVER por lo que de verdad cobró.
+        y un pago que ya no está PENDIENTE no se vuelve a aplicar. Si la pasarela cobró otro valor, o cobró después de
+        rechazar, no se emite nada: queda POR_DEVOLVER por lo que de verdad cobró.
     aplicar_resultado(db, aviso) -> dict
         Lo mismo, para un resultado que ya se sabe que viene de la pasarela (p. ej. porque se le preguntó).
     asentar(db, descripcion, lineas, rifa_id=None, pago_id=None)
@@ -253,7 +253,11 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
         previa = db.scalar(select(NotificacionPasarela).where(NotificacionPasarela.evento_id == evento_id))
         return {"evento_id": evento_id, "duplicada": True, "efecto": previa.efecto if previa else None}
 
-    if pago.estado != EstadoPago.PENDIENTE:
+    # Un rechazo no es el final si después la pasarela sí cobró: ese dinero hay que devolverlo.
+    cobro_tardio = pago.estado == EstadoPago.RECHAZADO and resultado == "aprobado"
+    if pago.estado != EstadoPago.PENDIENTE and not cobro_tardio:
+        if resultado == "rechazado" and pago.estado != EstadoPago.RECHAZADO:
+            _alertar(db, pago, "pago.aviso_contradictorio", evento_id, {"estado": pago.estado, "resultado": resultado})
         notif.efecto = "sin_cambios"
         db.commit()
         return {
@@ -300,6 +304,8 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
 
 
 def _aplicar_aprobado(db: Session, pago: Pago, manejador: _Manejador, cobrado: int) -> str:
+    if pago.estado == EstadoPago.RECHAZADO:
+        return _dejar_por_devolver(db, pago, cobrado, "La pasarela cobró este pago después de haberlo rechazado.")
     if cobrado != pago.monto:
         manejador.al_rechazar(db, pago)  # suelta los números (o la rifa): esta compra no va a seguir
         return _dejar_por_devolver(db, pago, cobrado, "La pasarela cobró un valor distinto al de la compra.")

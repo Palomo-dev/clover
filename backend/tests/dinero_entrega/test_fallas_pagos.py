@@ -13,7 +13,7 @@ from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.boletos.modelos import Boleto, NumeroRifa
 from app.modulos.dinero_entrega.modelos import Devolucion
 from app.modulos.pagos import servicio as pagos
-from app.modulos.pagos.modelos import Pago
+from app.modulos.pagos.modelos import NotificacionPasarela, Pago
 from tests.dinero_entrega import ayudas as a
 
 
@@ -103,6 +103,39 @@ def test_moneda_distinta_no_emite_y_queda_para_revisar(cliente, db):
     # Con la moneda correcta sigue su camino.
     assert _avisar(cliente, pago, moneda="COP").json()["efecto"] == "boletos_emitidos"
     assert _boletos_de(db, pago) == 1 and not pago.detalle.get("por_revisar")
+
+
+# ---- A5 ---------------------------------------------------------------------------------------------
+
+
+def test_rechazado_y_despues_aprobado_se_devuelve_una_vez(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    pago = _pendiente(cliente, db, esc, [500])
+    assert _avisar(cliente, pago, "rechazado").json()["efecto"] == "numeros_liberados"
+    r = _avisar(cliente, pago, evento="EV-TARDE")
+    assert r.json() == {
+        "evento_id": "EV-TARDE",
+        "duplicada": False,
+        "efecto": "por_devolver",
+        "estado_pago": "por_devolver",
+    }
+    for evento in ("EV-TARDE", "EV-OTRO", "EV-OTRO-MAS"):
+        assert _avisar(cliente, pago, evento=evento).json()["duplicada"] is True
+    assert _boletos_de(db, pago) == 0
+    [dev] = _devoluciones(db)
+    assert dev.valor == 80_000 and dev.estado == "por_aprobar"
+    assert a.saldo(db, "devoluciones_por_pagar", esc.rifa.id) == -80_000
+    a.libro_cuadra(db)
+
+
+def test_rechazo_despues_de_aprobado_no_cambia_nada_y_avisa(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    r = _avisar(cliente, esc.pago, "rechazado")
+    assert r.json()["efecto"] == "sin_cambios" and r.json()["estado_pago"] == "aprobado"
+    assert _boletos_de(db, esc.pago) == 1 and _devoluciones(db) == []
+    alerta = db.scalar(select(EventoAuditoria).where(EventoAuditoria.accion == "pago.aviso_contradictorio"))
+    assert alerta.entidad_id == esc.pago.referencia
+    assert db.scalar(select(func.count()).select_from(NotificacionPasarela)) == 2
 
 
 def test_pago_previo_del_rifador_por_otro_valor(cliente, db):
