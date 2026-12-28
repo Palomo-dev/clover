@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.errores import ErrorClover, NoEncontrado
+from app.modulos.boletos.numeros import formato_numero
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifas.modelos import Rifa
 
@@ -396,7 +397,13 @@ def cifras(db: Session, cantidad: int | None) -> int:
 
 
 def numero_texto(numero: int | None, cifras_: int) -> str | None:
+    """Con las cifras justas del tamaño: así queda en lo que se sella (huellas, listas y actas) y no cambia nunca."""
     return None if numero is None else str(numero).zfill(cifras_)
+
+
+def numero_boleto(numero: int | None, cifras_: int) -> str | None:
+    """Como lo ve la gente en su boleto (0427 aunque la rifa sea de 1.000): se compara y se muestra siempre igual."""
+    return None if numero is None else formato_numero(numero, 10**cifras_)
 
 
 def nuevo_id() -> uuid.UUID:

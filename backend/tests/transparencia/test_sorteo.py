@@ -121,8 +121,9 @@ def test_la_solicitud_sale_sola_a_la_hora_autorizada(db: Session, cliente: TestC
     assert len(doble.solicitudes) == 1
     # La página pública lo muestra, con los boletos de quien mira.
     p = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo", headers=e.h("comprador")).json()
-    assert p["sorteo"]["momento"] == "resultado" and p["resultado"]["numero_ganador"] == "427"
-    assert "427" in p["tus_boletos"]
+    assert p["sorteo"]["momento"] == "resultado" and p["resultado"]["numero_ganador"] == "0427"
+    # Igual que en el boleto: si no, a quien ganó le saldría que perdió.
+    assert p["resultado"]["numero_ganador"] in p["tus_boletos"]
 
 
 def test_nadie_puede_sortear_dos_veces_ni_cambiar_el_numero(db: Session, cliente: TestClient) -> None:

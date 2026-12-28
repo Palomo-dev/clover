@@ -34,6 +34,7 @@ export function rutaDeWeb(direccion: string): string | null {
       if (!b) return "/rifas";
       if (c === "preguntas") return `/rifa/${parte(b)}/preguntas`;
       if (c === "garantias") return `/rifa/${parte(b)}/garantias`;
+      if (c === "sorteo" && d === "prueba") return `/rifa/${parte(b)}/prueba`;
       if (c === "resultado" || c === "sorteo") return `/rifa/${parte(b)}/${c}`;
       return `/rifa/${parte(b)}`;
     case "boletos":

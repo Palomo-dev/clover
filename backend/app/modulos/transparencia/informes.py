@@ -50,7 +50,7 @@ def _por_id(rifas: list[Rifa]) -> dict[uuid.UUID, Rifa]:
 def _ganador(s: SorteoGna) -> str | None:
     if s.numero_ganador is None:
         return None
-    numero = comun.numero_texto(s.numero_ganador, s.cifras)
+    numero = comun.numero_boleto(s.numero_ganador, s.cifras)
     return str(numero) if s.vendido else f"{numero} sin vender"
 
 
@@ -105,7 +105,7 @@ def boletos(db: Session, rifas: list[Rifa], desde: datetime | None, hasta: datet
     for numero, rifa_id, huella, lote, confirmado, bloque in db.execute(q.order_by(Huella.calculada_en, Boleto.numero)):
         salida.append(
             {
-                "boleto": comun.numero_texto(numero, cifras[rifa_id]),
+                "boleto": comun.numero_boleto(numero, cifras[rifa_id]),
                 "rifa": por_id[rifa_id].codigo,
                 "huella": huella,
                 "lote": lote.codigo if lote else None,

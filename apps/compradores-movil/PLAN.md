@@ -146,8 +146,8 @@ Comprar y recibir (combos, compra mínima, lugar, registro de jugador, respaldo,
 **Falta**
 
 - Probar en un teléfono: cámara, GPS, `expo-secure-store`, elegir archivos y descargar PDF.
-- Ver con el servidor real a alguien que gana con número al azar. Se vio con datos de ejemplo; en el servidor el número cayó en un boleto sin vender.
-- Sin construir, porque no estaban en ningún reparto: SorteoVivo (video en vivo), SorteoCaida, la grabación y PruebaSorteo («Ver la prueba completa»). La pantalla del sorteo no las ofrece.
+- Hecho el 28/12/2026: sorteo con número al azar recorrido con el servidor real (antes, en vivo, señal caída, con ganador, sin vender y la prueba). En el celular falta verlo con video de verdad.
+- SorteoVivo, SorteoCaida, la grabación y PruebaSorteo están construidos (`compra2026/Sorteo.tsx`, `SorteoPrueba.tsx`, `sorteo-piezas.tsx`). La grabación y las redes solo se abren si el servidor da un enlace https.
 - Decidir si en la web de Expo la sesión sigue en `localStorage`, como en la web de compradores. En iOS y Android el token solo va en `expo-secure-store`.
 
 **Para quien siga (Persona B)**

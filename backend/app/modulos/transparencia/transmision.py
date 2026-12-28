@@ -602,7 +602,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
 def _monitor(db: Session, s: SorteoGna) -> dict[str, Any]:
     from app.modulos.transparencia.sorteo import ESTADOS_TEXTO, E
 
-    numero = comun.numero_texto(s.numero_ganador, s.cifras) if s.numero_aleatorio else None
+    numero = comun.numero_boleto(s.numero_ganador, s.cifras) if s.numero_aleatorio else None
     return {"estado": ESTADOS_TEXTO[E(s.estado)], "numero_recibido": numero}
 
 

@@ -154,6 +154,21 @@ describe('mapeo · verificador (GET /verificador/{codigo}/sello, POST /verificad
 });
 
 describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)', () => {
+  it('en una rifa de 1.000 el número ganador se escribe como el boleto, para que quien ganó se entere', () => {
+    const s = sorteoDe({
+      rifa: { codigo: 'RF-1', nombre: 'Moto', boletos: 1000 },
+      tipo_sorteo: 'gna',
+      regla: { cifras: 3 },
+      tus_boletos: ['427'],
+      sorteo: { intento: 1, momento: 'resultado', estado: 'ganador' },
+      resultado: { numero_aleatorio: '98765432427', ultimas_cifras: '427', cifras: 3, numero_ganador: '427', vendido: true },
+      intentos: [{ intento: 1, estado: 'ganador', numero_ganador: '427' }],
+    });
+    expect(s.resultado?.numero).toBe('0427');
+    expect(s.tusBoletos).toContain(s.resultado?.numero);
+    expect(s.intentos[0]?.numero).toBe('0427');
+  });
+
   const rifa = {
     codigo: 'RF-00231',
     nombre: 'Yamaha Tracer 9 GT 2027',

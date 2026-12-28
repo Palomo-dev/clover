@@ -465,7 +465,10 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
   const codigo = texto(rifa.codigo) ?? '';
   const lv = obj(r.lista_vendidos);
   const numeroAzar = tipo === 'numero_aleatorio' ? numeroAleatorioDe(res, datos, cifras, fechaDeHora(texto(obj(lista(p.pasos).find((x) => /^Número pedido/.test(texto(obj(x).titulo) ?? ''))).hora))) : undefined;
-  const ganador = texto(res.numero_ganador);
+  // El ganador se escribe como en el boleto (0427): «427» no sería igual a ninguno de los tuyos.
+  const cifrasBoleto = Math.max(4, String((numero(rifa.boletos) ?? 1) - 1).length);
+  const comoBoleto = (x: unknown) => (/^\d+$/.test(texto(x) ?? '') ? textoNumero(Number(x), cifrasBoleto) : texto(x));
+  const ganador = comoBoleto(res.numero_ganador);
   const loteria = obj(r.loteria);
   const pasosRegla = lista(regla.pasos).map((x) => String(x));
   const salida: SorteoRifa = limpio({
@@ -526,7 +529,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
               { dato: 'Confirmación', valor: 'Clover lo compara con dos fuentes' },
             ],
             nota: texto(regla.nota) ?? '',
-            numeroGanador: texto(loteria.numero_ganador),
+            numeroGanador: comoBoleto(loteria.numero_ganador),
           })
         : undefined,
     listaSellada: texto(lv.huella)
@@ -556,13 +559,13 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
         limpio({
           intento: numero(i.intento) ?? 1,
           estado: estadoGnaDe(i.estado),
-          numero: texto(i.numero) ?? texto(i.numero_ganador),
+          numero: comoBoleto(i.numero) ?? comoBoleto(i.numero_ganador),
           fecha: texto(i.fecha) ?? texto(i.programado_para) ?? '',
         }),
       ),
     transmision: tipo === 'numero_aleatorio' ? transmisionDe(r.transmision, texto(r.enlace)) : undefined,
     detallesTecnicos: Object.keys(datos).length > 0 ? detallesDe(datos, cifras, ganador) : undefined,
-    tusBoletos: lista(r.tus_boletos).map((x) => textoNumero(Number(x), Math.max(4, String((numero(rifa.boletos) ?? 1) - 1).length))),
+    tusBoletos: lista(r.tus_boletos).map((x) => textoNumero(Number(x), cifrasBoleto)),
     falla: texto(s.falla),
     reprogramacion:
       estado === 'sin_vender'

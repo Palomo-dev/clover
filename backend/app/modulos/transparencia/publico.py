@@ -91,7 +91,7 @@ def _tus_boletos(db: Session, rifa: Rifa, usuario: Usuario | None, cifras: int) 
     if usuario is None:
         return []
     return [
-        comun.numero_texto(n, cifras) or ""
+        comun.numero_boleto(n, cifras) or ""
         for n in db.scalars(
             select(Boleto.numero)
             .where(Boleto.rifa_id == rifa.id, Boleto.titular_id == usuario.id, Boleto.estado != EstadoBoleto.ANULADO)
@@ -177,12 +177,12 @@ def pagina_sorteo(db: Session, codigo: str, usuario: Usuario | None) -> dict[str
             "fecha": comun.iso(nucleo.fecha_sorteo if nucleo else rifa.fecha_sorteo),
             "intento": nucleo.intento if nucleo else 1,
             "estado": nucleo.estado if nucleo else None,
-            "numero_ganador": comun.numero_texto(nucleo.numero_ganador, cifras) if nucleo else None,
+            "numero_ganador": comun.numero_boleto(nucleo.numero_ganador, cifras) if nucleo else None,
             "resultado": nucleo.resultado if nucleo else None,
             "anterior": {
                 "intento": previo.intento,
                 "fecha": comun.iso(previo.fecha_sorteo),
-                "numero_ganador": comun.numero_texto(previo.numero_ganador, cifras),
+                "numero_ganador": comun.numero_boleto(previo.numero_ganador, cifras),
                 "resultado": previo.resultado,
             }
             if previo
@@ -263,7 +263,7 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str, An
             {"titulo": "Número pedido, en vivo", "hora": comun.iso(s.solicitud_en)},
             {"titulo": "Número recibido con su prueba", "hora": comun.iso(s.recibido_en)},
             {
-                "titulo": f"Ganador: el boleto {comun.numero_texto(s.numero_ganador, s.cifras)}"
+                "titulo": f"Ganador: el boleto {comun.numero_boleto(s.numero_ganador, s.cifras)}"
                 if s.vendido
                 else "Sin ganador en este intento",
                 "detalle": f"Vendido el {boleto_venta}" if boleto_venta else None,
@@ -343,7 +343,7 @@ def sorteos_autoridad(db: Session) -> list[dict[str, Any]]:
                 "autorizacion": s.acto or rifa.numero_autorizacion,
                 "intento": s.intento,
                 "fecha": comun.iso(s.programado_para),
-                "numero": comun.numero_texto(s.numero_ganador, s.cifras),
+                "numero": comun.numero_boleto(s.numero_ganador, s.cifras),
                 "transaccion": s.respuesta_ref,
                 "estado": s.estado,
                 "estado_texto": sorteo.ESTADOS_TEXTO[E(s.estado)],
@@ -379,8 +379,8 @@ def comprobar_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str,
         if coincide
         else ("Aún no hay número" if coincide is None else "Algo no coincide con lo publicado"),
         "prueba_verificada_ahora": prueba_ok,
-        "ganador_publicado": comun.numero_texto(s.numero_ganador, s.cifras),
-        "ganador_recalculado": comun.numero_texto(ganador_recalculado, s.cifras),
+        "ganador_publicado": comun.numero_boleto(s.numero_ganador, s.cifras),
+        "ganador_recalculado": comun.numero_boleto(ganador_recalculado, s.cifras),
         "lista_coincide": lista_ok,
         "transaccion": s.respuesta_ref,
         "fecha_hora": comun.iso(s.recibido_en),

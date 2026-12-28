@@ -630,7 +630,7 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
         "autoridad": None,
         "ganador": comun.iso(ahora) if boleto else None,
     }
-    num_txt = comun.numero_texto(ganador, s.cifras)
+    num_txt = comun.numero_boleto(ganador, s.cifras)
     datos = {
         "intento": s.intento,
         "numero_aleatorio": s.numero_aleatorio,
@@ -1125,7 +1125,7 @@ def _resultado(db: Session, rifa: Rifa, s: SorteoGna) -> dict[str, Any] | None:
         return None
     n = s.numero_aleatorio
     ultimas = n[-s.cifras :] if len(n) >= s.cifras else n.zfill(s.cifras)
-    ganador_txt = comun.numero_texto(s.numero_ganador, s.cifras)
+    ganador_txt = comun.numero_boleto(s.numero_ganador, s.cifras)
     titular = None
     if s.boleto_ganador_id:
         b = db.get(Boleto, s.boleto_ganador_id)
@@ -1366,7 +1366,7 @@ def _intento_corto(s: SorteoGna) -> dict[str, Any]:
         "estado": s.estado,
         "estado_texto": ESTADOS_TEXTO[E(s.estado)],
         "programado_para": comun.iso(s.programado_para),
-        "numero_ganador": comun.numero_texto(s.numero_ganador, s.cifras),
+        "numero_ganador": comun.numero_boleto(s.numero_ganador, s.cifras),
         "vendido": s.vendido,
         "transaccion": s.respuesta_ref,
     }
