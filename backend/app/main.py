@@ -41,6 +41,7 @@ from app.modulos.internacional import rutas as internacional
 from app.modulos.jugadores import rutas as jugadores
 from app.modulos.jugadores import servicio as jugadores_servicio
 from app.modulos.operador import rutas as operador
+from app.modulos.operador import servicio as operador_servicio
 from app.modulos.pagos import pendientes as pagos_pendientes
 from app.modulos.pagos import rutas as pagos
 from app.modulos.pagos import servicio as pagos_servicio
@@ -109,6 +110,7 @@ def crear_app() -> FastAPI:
     registrar_trabajo("preguntar_pagos_pendientes", pagos_pendientes.preguntar)
     registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)
     registrar_trabajo("reintentar_eventos", eventos.reintentar)
+    registrar_trabajo("insistir_al_operador", operador_servicio.insistir)
     registrar_trabajo("limpiar_limites", limites.limpiar)
     registrar_trabajo("recordar_cuenta_bancaria", recordatorio_banco.trabajo_recordar)
     # Orden: el último que se agrega es el de afuera. Afuera CORS y registro; adentro las barreras.

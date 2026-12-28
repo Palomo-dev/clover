@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,7 +31,11 @@ class EstadoTramite(StrEnum):
 
 class TramiteOperador(Base):
     __tablename__ = "tramites_operador"
-    __table_args__ = (check_enum("tipo", TipoTramite), check_enum("estado", EstadoTramite))
+    __table_args__ = (
+        check_enum("tipo", TipoTramite),
+        check_enum("estado", EstadoTramite),
+        Index("ix_tramites_operador_por_insistir", "proximo_en", postgresql_where=text("proximo_en IS NOT NULL")),
+    )
 
     id: Mapped[uuid.UUID] = id_uuid()
     modo: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -46,3 +50,5 @@ class TramiteOperador(Base):
     mensaje: Mapped[str | None] = mapped_column(Text)
     creado_en: Mapped[datetime] = creado_en()
     respondido_en: Mapped[datetime | None]
+    intentos: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
+    proximo_en: Mapped[datetime | None]  # solo si falló y se va a insistir
