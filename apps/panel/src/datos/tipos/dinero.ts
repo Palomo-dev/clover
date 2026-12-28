@@ -19,6 +19,7 @@ import type {
   Pesos, Resultado, Riesgo, Rol, Sugerencia, TamanoRifa,
 } from "./comun";
 import type { FiltroBitacora } from "../repositorio";
+import type { ImagenVerificacion } from "./operacion";
 
 // ═════════════════════════════ Piezas comunes del grupo ═════════════════════════════
 
@@ -877,8 +878,13 @@ export interface DetalleEntrega extends FilaEntrega {
     usuario: UsuarioBreve;
     /** Sin `quien`, la verificó el proveedor. */
     verificado: { cuando: FechaHora; quien?: ClavePersona };
-    documentoCoincide: boolean;
-    mayorDeEdad: boolean;
+    /** Con el servidor, cuando todavía no está verificada: «En revisión», «Rechazada»… */
+    sinVerificar?: string;
+    /** Sin el dato, todavía no se ha comparado. */
+    documentoCoincide?: boolean;
+    mayorDeEdad?: boolean;
+    /** La cédula y la selfie que mandó para reclamar. */
+    imagenes?: ImagenVerificacion[];
     /** A-05: registro del jugador (documento con 4 dígitos, sin dirección). */
     datos?: DatosComprador;
   };

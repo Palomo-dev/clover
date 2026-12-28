@@ -99259,6 +99259,62 @@
         ],
         "title": "IdiomaSalida"
       },
+      "ImagenVerificacion": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "cedula_frente",
+              "cedula_reverso",
+              "selfie"
+            ],
+            "title": "Codigo"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "disponible",
+              "borrada",
+              "sin_foto",
+              "reservada"
+            ],
+            "title": "Estado",
+            "description": "«borrada»: pasó el plazo para guardarla; «reservada»: existe, pero no te toca verla"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia",
+            "description": "Solo si está disponible: se abre en `/archivos/{ref}/contenido`"
+          },
+          "tomada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "estado",
+          "referencia",
+          "tomada"
+        ],
+        "title": "ImagenVerificacion"
+      },
       "ImpuestoSimulado": {
         "properties": {
           "quien_paga": {
@@ -115555,6 +115611,13 @@
           "puedes_ver_documento": {
             "type": "boolean",
             "title": "Puedes Ver Documento"
+          },
+          "imagenes": {
+            "items": {
+              "$ref": "#/components/schemas/ImagenVerificacion"
+            },
+            "type": "array",
+            "title": "Imagenes"
           }
         },
         "type": "object",
@@ -115584,7 +115647,8 @@
           "intentos",
           "compras",
           "reportes",
-          "puedes_ver_documento"
+          "puedes_ver_documento",
+          "imagenes"
         ],
         "title": "VerificacionDetalle"
       },

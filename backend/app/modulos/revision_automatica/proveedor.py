@@ -28,6 +28,11 @@ def resumen(r: Revision) -> dict[str, Any]:
             for c in sorted(r.condiciones, key=lambda c: c["color"] != Color.ROJO)
             if c["color"] != Color.VERDE
         ],
+        "puntajes": [
+            {"clave": c["clave"], "valor_pb": c["valor_pb"], "minimo_pb": c["minimo_pb"]}
+            for c in r.condiciones
+            if c.get("valor_pb") is not None and c.get("minimo_pb") is not None
+        ],
         "version_reglas": r.version_reglas,
         "revisada_en": r.revisada_en.astimezone(reloj.ZONA_NEGOCIO) if r.revisada_en else None,
     }

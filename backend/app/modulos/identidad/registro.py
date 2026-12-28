@@ -6,7 +6,7 @@ import structlog
 
 from app.core.config import obtener_settings
 from app.core.modulos import Modulo
-from app.modulos.identidad import rutas, vida
+from app.modulos.identidad import fotos, rutas, vida
 
 _preparado = threading.Event()
 
@@ -33,7 +33,7 @@ MODULO = Modulo(
     nombre="identidad",
     descripcion="Lee la cédula, rechaza lo que no lo es y compara el rostro, en el servidor de Clover",
     routers=[rutas.router],
-    trabajos={"vencer_pruebas_de_vida": vida.trabajo_vencer},
+    trabajos={"vencer_pruebas_de_vida": vida.trabajo_vencer, "borrar_fotos_de_identidad": fotos.trabajo_borrar},
     al_iniciar=_al_iniciar,
     plan_contrato=[
         ("Registro · C13 · R3", "POST", "/identidad/documento/lado", "¿Sirve esta foto de la cédula?"),

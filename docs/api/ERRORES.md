@@ -43,7 +43,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `APROBO_LA_RIFA` | Quien aprobó esta rifa no puede armar su sorteo. Pídeselo a otra persona del equipo. | transparencia |  |
 | `ARCHIVOS_INVALIDOS` | Sube las fotos del documento antes de leerlas. | jugadores | en, pt |
 | `ARCHIVO_DEMASIADO_GRANDE` | El archivo pesa más de {texto} MB. Sube uno más liviano. | archivos | en, pt |
-| `ARCHIVO_EN_USO` | Este archivo ya hace parte de una rifa enviada a revisión o de una entrega y no se puede borrar. | archivos | en, pt |
+| `ARCHIVO_EN_USO` | Este archivo ya hace parte de algo que enviaste a revisión o de una entrega y no se puede borrar. | archivos | en, pt |
 | `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, identidad, social_contenido, social_mensajes | en, pt |
 | `ARCHIVO_MUY_GRANDE` | El PDF de un boleto pesa menos de 5 MB. | transparencia |  |
 | `ARCHIVO_NO_ENCONTRADO` | No encontramos ese archivo. | regalos |  |

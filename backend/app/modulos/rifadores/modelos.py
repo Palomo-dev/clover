@@ -120,6 +120,11 @@ class VerificacionIdentidad(Base):
     respuesta_estimada_en: Mapped[datetime | None]
     resuelta_en: Mapped[datetime | None]
     resuelta_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    # Lo que ve quien la revisa. Se sueltan y se borran a los 90 días (`identidad.fotos`).
+    cedula_frente_ref: Mapped[str | None] = mapped_column(String(40), info=SENSIBLE)
+    cedula_reverso_ref: Mapped[str | None] = mapped_column(String(40), info=SENSIBLE)
+    selfie_ref: Mapped[str | None] = mapped_column(String(40), info=SENSIBLE)
+    fotos_borradas_en: Mapped[datetime | None]
 
 
 class CuentaBancaria(Base):

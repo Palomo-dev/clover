@@ -153,6 +153,9 @@ body.cl-app{overflow:hidden}
 
 /* Imágenes de identidad */
 .pn-imagenes{display:grid;grid-template-columns:repeat(3,minmax(0,212px));gap:16px}
+.pn-foto-identidad{display:block;box-sizing:border-box;width:100%;aspect-ratio:212/132;object-fit:contain;border-radius:14px 0 14px 14px;background:var(--cl-superficie-hundida)}
+.pn-ganador__fotos{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:16px}
+.pn-ganador__fotos .pn-imagenes{width:100%}
 .pn-imagenes figure,.pn-comparar figure{margin:0;min-width:0}
 .pn-imagenes figcaption{margin-top:6px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
 .pn-cedula,.pn-selfie,.pn-sin-imagen{display:flex;box-sizing:border-box;width:100%;aspect-ratio:212/132;border-radius:14px 0 14px 14px;overflow:hidden}
@@ -171,7 +174,13 @@ body.cl-app{overflow:hidden}
 .pn-comparar__marco.is-oscuro > span{height:100%}
 .pn-comparar__marco.is-oscuro .pn-selfie{height:100%;aspect-ratio:auto}
 .pn-comparar figcaption{margin-top:8px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-secundario)}
-.pn-comparar__controles{margin-top:16px}
+.pn-comparar__marco .pn-foto-identidad{height:100%;aspect-ratio:auto;border-radius:0;background:none;user-select:none;-webkit-user-drag:none}
+.pn-comparar__marco:has(.pn-foto-identidad) > span{height:100%}
+.pn-comparar__marco.is-cerca{cursor:grab;touch-action:none}
+.pn-comparar__marco.is-cerca:active{cursor:grabbing}
+.pn-comparar__opciones{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.pn-comparar__opciones .cl-segmentado{min-width:240px}
+.pn-comparar__controles{margin-top:12px}
 
 /* Tarjetas sueltas y Tablero ---------------------------------------------------- */
 .pn-tarjeta{min-width:0;overflow:hidden;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-lienzo);box-shadow:var(--cl-elevacion-tarjeta)}

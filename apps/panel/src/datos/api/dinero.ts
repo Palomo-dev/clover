@@ -20,8 +20,11 @@ import type { RepositorioDinero } from "../tipos/dinero";
 import { EQUIPO } from "../ejemplo/equipo";
 import type { RepositorioEntregasServidor } from "../tipos/servidor";
 import type { OpcionesPedido } from "./cliente";
-import { hecho, sinRuta, type Nucleo } from "./comun";
+import { hecho, imagenesDe, sinRuta, type Nucleo } from "./comun";
 import { accionLegible, aBogota, fechaDe, loteriaDe, porcentajeDe } from "./mapeo";
+
+/** Cómo va la identidad de quien ganó mientras no está verificada. */
+const SIN_VERIFICAR: Record<string, string> = { en_revision: "En revisión", rechazada: "Rechazada: la tiene que repetir", en_persona: "Se revisa en persona, al entregar" };
 
 /** Un objeto JSON cualquiera de la API. */
 export type J = Record<string, unknown>;
@@ -199,8 +202,10 @@ export function detalleEntrega(x: J): DetalleEntrega {
         ? {
             usuario: usuarioBreve(gd.usuario),
             verificado: { cuando: fechaHora(verificado?.cuando) ?? "", ...(verificado?.quien ? { quien: claveDe(verificado.quien) } : {}) },
-            documentoCoincide: gd.documento_coincide === true,
-            mayorDeEdad: gd.mayor_de_edad === true,
+            ...(verificado?.cuando ? {} : { sinVerificar: SIN_VERIFICAR[texto(obj(gd.verificacion)?.resultado) ?? ""] ?? "Por verificar" }),
+            ...(typeof gd.documento_coincide === "boolean" ? { documentoCoincide: gd.documento_coincide } : {}),
+            ...(typeof gd.mayor_de_edad === "boolean" ? { mayorDeEdad: gd.mayor_de_edad } : {}),
+            ...(lista(gd.imagenes).length ? { imagenes: imagenesDe(gd.imagenes) } : {}),
             // A-05: la API todavía no expone al panel el registro del jugador (BRECHAS-api.md).
           }
         : undefined,

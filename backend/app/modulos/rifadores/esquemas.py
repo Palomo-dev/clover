@@ -364,6 +364,15 @@ class ReportesPersona(BaseModel):
     total: int
 
 
+class ImagenVerificacion(BaseModel):
+    codigo: Literal["cedula_frente", "cedula_reverso", "selfie"]
+    estado: Literal["disponible", "borrada", "sin_foto", "reservada"] = Field(
+        description="«borrada»: pasó el plazo para guardarla; «reservada»: existe, pero no te toca verla"
+    )
+    referencia: str | None = Field(description="Solo si está disponible: se abre en `/archivos/{ref}/contenido`")
+    tomada: datetime | None
+
+
 class VerificacionDetalle(VerificacionPanel):
     nacimiento: date | None = Field(description="null si no ha dado su registro de jugador")
     intento: int = Field(description="Cuál de sus envíos es este")
@@ -371,6 +380,7 @@ class VerificacionDetalle(VerificacionPanel):
     compras: ComprasPersona
     reportes: ReportesPersona
     puedes_ver_documento: bool
+    imagenes: list[ImagenVerificacion]
 
 
 class VerDocumento(BaseModel):

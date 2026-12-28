@@ -6,6 +6,20 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Quien revisa una identidad ve las fotos de verdad (P)
+
+Aditivo. Migración `0046`.
+
+- `GET /admin/verificaciones/{id}` trae `imagenes: [{codigo, estado, referencia, tomada}]`, con `codigo` = `cedula_frente`, `cedula_reverso` o
+  `selfie`. `estado`: `disponible` (se abre en `/archivos/{referencia}/contenido` y queda en la bitácora), `borrada` (pasó el plazo), `sin_foto`
+  (videollamada, o no la mandó) o `reservada` (existe, pero el rol no revisa identidades o la verificación es la propia: llega sin referencia).
+- `GET /admin/entregas/{codigo}` trae lo mismo en `ganador_datos.imagenes`; vacía si no hay verificación o se hace en persona.
+- `revision_automatica.puntajes: [{clave, valor_pb, minimo_pb}]` · lo que se midió, también lo que cumplió.
+- `POST /admin/entregas/{codigo}/verificacion/decision` responde 403 si quien decide es quien ganó.
+- `DELETE /archivos/{ref}` responde 409 `ARCHIVO_EN_USO` si la foto ya va en una verificación enviada.
+- **Borrado:** las fotos del alta de rifadores se borran del almacén a los 90 días de enviadas si ya se decidieron, y las que nadie envió,
+  también. Las de quien gana, `identidad_ganador_retencion_meses` después de cerrar la entrega.
+
 ## 28/12/2026 · La cédula se lee de verdad y el rostro se compara (CM, CW, RM, RW)
 
 Aditivo. Migraciones `0045` y `identidad_0001`. Variables `CLOVER_LECTOR_DOCUMENTO` y `CLOVER_IDENTIDAD` (`propio` por defecto).

@@ -2,7 +2,7 @@ import { Cifra, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Riesgo } from "@/datos/tipos/comun";
 import type { DetallePerfil, PestanaPerfiles, PruebaIdentidad, TipoVerificacion } from "@/datos/tipos/operacion";
-import { UMBRALES_IDENTIDAD } from "@/datos/tipos/operacion";
+import { sePuedeComparar, UMBRALES_IDENTIDAD } from "@/datos/tipos/operacion";
 import { aprobarPerfil, rechazarPerfil, verDocumento } from "@/acciones/operacion";
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { Historial, Razon, Sugerencia } from "@/locales/bloques";
@@ -18,7 +18,8 @@ import { PERMISOS_POR_ROL, tienePermiso } from "@/reglas/permisos";
 import { ConMono, Etiq, EtiquetaRiesgo, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
-import { DialogoDocumento, DialogoRechazarPerfil, ImagenesPerfil, VisorComparar } from "@/locales/operacion/perfiles";
+import { ImagenesIdentidad, VisorComparar } from "@/locales/operacion/identidad";
+import { DialogoDocumento, DialogoRechazarPerfil } from "@/locales/operacion/perfiles";
 
 import { frenada } from "@/datos/tipos/automatica";
 import { bloquearCuenta } from "@/acciones/servidor";
@@ -63,11 +64,11 @@ function anios(nacimiento: string, ahora: string): number {
   return a2 - a - (m2 < m || (m2 === m && d2 < d) ? 1 : 0);
 }
 
-/** La cifra que decide: la prueba más lejos de su umbral si algo falló; si no, el rostro. */
+/** La cifra que decide: la prueba más lejos de su umbral si algo falló; si no, el rostro. Sin rostro, ninguna. */
 function CifraQueDecide({ pruebas }: { pruebas: PruebaIdentidad[] }) {
   const con = pruebas.filter((x): x is PruebaIdentidad & { valor: number; umbral: number } => x.valor !== null && x.umbral !== null);
   const peor = [...con].sort((a, b) => a.valor - a.umbral - (b.valor - b.umbral))[0];
-  const x = peor && falla(peor) ? peor : (con.find((y) => y.codigo === "rostro") ?? con[0]);
+  const x = peor && falla(peor) ? peor : con.find((y) => y.codigo === "rostro");
   if (!x) return null;
   return (
     <SeccionDetalle>
@@ -88,6 +89,7 @@ function Pruebas({ d, hrefCompleta }: { d: DetallePerfil; hrefCompleta: string }
     detalle: `${resultado(x)} · mínimo ${umbral(x)}`,
     estado: falla(x) ? "no-cumple" : "cumple",
   });
+  if (d.pruebas.length === 0) return null;
   const mal = d.pruebas.filter(falla);
   const bien = d.pruebas.filter((x) => !falla(x));
   const nombres = bien.map((x) => PRUEBA[x.codigo].corto).join(", ").replace(/, ([^,]*)$/, " y $1");
@@ -193,8 +195,6 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
     </Cola>
   );
 
-  const vida = d?.imagenes.find((i) => i.codigo === "selfie");
-
   return (
     <Pagina
       titulo="Perfiles"
@@ -233,7 +233,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
         <VisorComparar
           nombre={d.nombre}
           volver={volver}
-          tomada={fechaHora(vida?.tomada ?? d.recibido)}
+          imagenes={d.imagenes}
           puntajes={d.pruebas
             .filter((x) => x.codigo === "rostro" || x.codigo === "vida")
             .map((x) => ({ rotulo: x.codigo === "rostro" ? "Coincidencia del rostro" : "Prueba de vida", valor: x.valor ?? 0, umbral: x.umbral ?? 0 }))}
@@ -317,13 +317,17 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
           <Pruebas d={d} hrefCompleta={con("proveedor")} />
           <SeccionDetalle
             titulo="Documento y selfie"
-            accion={
-              <BotonEnlace compacto icono="ojo" href={con("comparar")}>
-                Comparar lado a lado
-              </BotonEnlace>
-            }
+            {...(sePuedeComparar(d.imagenes)
+              ? {
+                  accion: (
+                    <BotonEnlace compacto icono="ojo" href={con("comparar")}>
+                      Comparar lado a lado
+                    </BotonEnlace>
+                  ),
+                }
+              : {})}
           >
-            <ImagenesPerfil imagenes={d.imagenes} />
+            <ImagenesIdentidad imagenes={d.imagenes} />
           </SeccionDetalle>
           {d.sugerencia && (
             <SeccionDetalle>
@@ -519,7 +523,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
                 <p className="pn-nota">
                   <Icono nombre="alerta" />
                   <span>
-                    {d.pruebas.filter(falla).length === 1 ? "Hay 1 prueba que no cumple." : `Hay ${d.pruebas.filter(falla).length} pruebas que no cumplen.`} Tienes que explicar por qué apruebas.
+                    {d.pruebas.every((x) => !falla(x)) ? "El sistema no la aprobó." : d.pruebas.filter(falla).length === 1 ? "Hay 1 prueba que no cumple." : `Hay ${d.pruebas.filter(falla).length} pruebas que no cumplen.`} Tienes que explicar por qué apruebas.
                   </span>
                 </p>
                 <div className="cl-campo">

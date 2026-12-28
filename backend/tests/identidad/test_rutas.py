@@ -3,9 +3,14 @@
 import pytest
 from sqlalchemy import select, text
 
+from app.core.errores import SinPermiso
+from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos.modelos import Archivo
-from app.modulos.identidad import rostro, vida
+from app.modulos.dinero_entrega import entregas
+from app.modulos.dinero_entrega.modelos import Entrega
+from app.modulos.identidad import fotos, rostro, vida
 from app.modulos.identidad.modelos import PruebaVida
+from app.modulos.rifadores.modelos import VerificacionIdentidad
 from tests.dinero_entrega import ayudas as premios
 from tests.fabricas import cabeceras, crear_usuario
 from tests.identidad import fabrica as f
@@ -253,3 +258,81 @@ def test_alta_de_rifadores(cliente, db, monkeypatch, vivo: float, estado: str) -
     r = cliente.post("/rifador/verificacion", headers=h, json=cuerpo)
     assert r.status_code == 201, r.text
     assert r.json()["estado"] == estado
+
+
+# ---- Las fotos en el panel ----------------------------------------
+
+
+def _panel(db, correo: str, rol: str):  # type: ignore[no-untyped-def]
+    u, token = crear_usuario(db, (rol,), correo=correo)
+    return u, {"Authorization": f"Bearer {token}"}
+
+
+def _alta_dudosa(cliente, db, monkeypatch):  # type: ignore[no-untyped-def]
+    test_alta_de_rifadores(cliente, db, monkeypatch, 0.02, "en_revision_manual")
+    return db.scalar(select(VerificacionIdentidad))
+
+
+def test_quien_revisa_un_perfil_ve_las_fotos_de_verdad(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    v = _alta_dudosa(cliente, db, monkeypatch)
+    _, h = _panel(db, "revisa@clover.test", "operaciones")
+    d = cliente.get(f"/admin/verificaciones/{v.id}", headers=h).json()
+    assert [(x["codigo"], x["estado"]) for x in d["imagenes"]] == [
+        ("cedula_frente", "disponible"),
+        ("cedula_reverso", "disponible"),
+        ("selfie", "disponible"),
+    ]
+    assert {x["clave"] for x in d["revision_automatica"]["puntajes"]} >= {"rostro", "vida", "documento"}
+    r = cliente.get(f"/archivos/{d['imagenes'][0]['referencia']}/contenido", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/")
+    assert db.scalar(text("SELECT count(*) FROM eventos_auditoria WHERE accion = 'archivo.consultado'")) == 1
+    # Quien no decide perfiles no recibe con qué abrirlas, y quien las subió ya no las puede borrar.
+    _, otro = _panel(db, "finanzas@clover.test", "finanzas")
+    ajeno = cliente.get(f"/admin/verificaciones/{v.id}", headers=otro)
+    assert ajeno.status_code == 403 or all(x["referencia"] is None for x in ajeno.json()["imagenes"])
+    assert cliente.get(f"/archivos/{v.selfie_ref}/contenido", headers=otro).status_code == 404
+    assert fotos.en_uso(db, v.selfie_ref)
+    # Pasadas dos horas la prueba de vida se limpia, pero la selfie enviada se queda.
+    db.execute(text("UPDATE ide_pruebas_vida SET completada_en = completada_en - interval '3 hours'"))
+    db.commit()
+    vida.trabajo_vencer(db)
+    assert vigente(db, v.selfie_ref)
+
+
+def test_nadie_ve_en_el_panel_sus_propias_fotos(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    v = _alta_dudosa(cliente, db, monkeypatch)
+    lector, _ = _panel(db, "revisa@clover.test", "operaciones")
+    assert {x["estado"] for x in fotos.para_revisar(db, lector, {lector.id}, v, None)} == {"reservada"}
+
+
+def test_las_fotos_del_alta_se_borran_a_los_90_dias(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    v = _alta_dudosa(cliente, db, monkeypatch)
+    refs = [v.cedula_frente_ref, v.cedula_reverso_ref, v.selfie_ref]
+    lector, _ = _panel(db, "revisa@clover.test", "operaciones")
+    assert fotos.trabajo_borrar(db) == 0
+    db.execute(text("UPDATE verificaciones_identidad SET enviada_en = enviada_en - interval '91 days'"))
+    db.execute(text("UPDATE archivos SET creado_en = creado_en - interval '91 days'"))
+    db.commit()
+    assert fotos.trabajo_borrar(db) == 0  # sin decidir, quien la revisa todavía las necesita
+    db.execute(text("UPDATE verificaciones_identidad SET estado = 'aprobada'"))
+    db.commit()
+    assert fotos.trabajo_borrar(db) == 4
+    db.expire_all()
+    assert not any(vigente(db, x) for x in refs)
+    assert {x["estado"] for x in fotos.para_revisar(db, lector, set(), v, v.fotos_borradas_en)} == {"borrada"}
+    assert fotos.trabajo_borrar(db) == 0
+
+
+def test_quien_revisa_al_ganador_ve_sus_fotos(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    test_lo_dudoso_lo_mira_una_persona(cliente, db, monkeypatch)
+    codigo = db.scalar(text("SELECT r.codigo FROM rifas r JOIN de_entregas e ON e.rifa_id = r.id"))
+    _, h = _panel(db, "revisa@clover.test", "operaciones")
+    d = cliente.get(f"/admin/entregas/{codigo}", headers=h).json()
+    fotos_ = d["ganador_datos"]["imagenes"]
+    assert [x["estado"] for x in fotos_] == ["disponible"] * 3
+    assert d["acciones"]["decidir_verificacion"] is True
+    assert cliente.get(f"/archivos/{fotos_[2]['referencia']}/contenido", headers=h).status_code == 200
+    # Ni quien ganó, si trabaja en Clover, decide lo suyo.
+    lector = db.scalar(select(Usuario).join(Entrega, Entrega.ganador_id == Usuario.id))
+    with pytest.raises(SinPermiso):
+        entregas.decidir_verificacion(db, lector, codigo, {"decision": "aprobar"})

@@ -13,7 +13,6 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 
-import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,7 +23,6 @@ from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.acceso.servicio import normalizar_destino
 from app.modulos.archivos import servicio as archivos
-from app.modulos.archivos.almacen import almacen_actual
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto
@@ -169,7 +167,7 @@ def leer_documento(db: Session, usuario: Usuario, referencias: list[str]) -> dic
         campos = lector.leer(imagenes, hoy)
     except ErrorClover as e:
         anotar_rechazo(db, usuario, e)
-        _borrar_fotos(db, referencias)
+        archivos.borrar_del_todo(db, referencias)
         db.commit()
         raise
     edad_minima = int(_parametro(db, "edad_minima", 18))
@@ -219,22 +217,9 @@ def _purgar(db: Session, lectura: LecturaDocumento) -> None:
     """Borra las fotos (contenido y registro) y lo leído. No hace commit."""
     if lectura.purgada_en is not None:
         return
-    _borrar_fotos(db, lectura.archivos)
+    archivos.borrar_del_todo(db, lectura.archivos)
     lectura.campos = None
     lectura.purgada_en = reloj.ahora()
-
-
-def _borrar_fotos(db: Session, referencias: list[str]) -> None:
-    almacen = almacen_actual()
-    for ref in referencias:
-        archivo = db.scalar(select(Archivo).where(Archivo.referencia == ref, Archivo.eliminado_en.is_(None)))
-        if archivo is None:
-            continue
-        archivo.eliminado_en = reloj.ahora()
-        try:
-            almacen.borrar(archivo.ruta_interna)
-        except Exception:  # un huérfano en el almacén es mejor que conservar el registro
-            structlog.get_logger("clover.jugadores").warning("foto_no_borrada", referencia=ref)
 
 
 def _purgar_sin_leer(db: Session) -> int:
@@ -250,7 +235,7 @@ def _purgar_sin_leer(db: Session) -> int:
         .limit(100)
     ).all()
     if olvidadas:
-        _borrar_fotos(db, list(olvidadas))
+        archivos.borrar_del_todo(db, list(olvidadas))
         db.commit()
     return len(olvidadas)
 

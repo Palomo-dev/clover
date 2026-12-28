@@ -237,15 +237,20 @@ def subir(
     return archivo
 
 
+def ve_identidad(usuario: Usuario) -> bool:
+    """¿Su rol puede abrir los documentos de identidad de otras personas?"""
+    try:
+        _requiere_rol_identidad(usuario)
+    except SinPermiso:
+        return False
+    return True
+
+
 def _puede_ver(usuario: Usuario, archivo: Archivo) -> bool:
     if archivo.propietario_id == usuario.id:
         return True
     if archivo.sensible or archivo.proposito == PropositoArchivo.IDENTIDAD:
-        try:
-            _requiere_rol_identidad(usuario)
-        except SinPermiso:
-            return False
-        return True
+        return ve_identidad(usuario)
     return usuario.tiene_rol(*ROLES_PANEL_VEN_ARCHIVOS)
 
 
@@ -356,8 +361,10 @@ def abrir_publico(
 
 
 def en_uso(db: Session, referencia: str) -> bool:
-    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza), un resultado de sorteo capturado o una entrega?"""
+    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza), un resultado de sorteo capturado, una entrega o
+    una verificación de identidad?"""
     from app.core import proveedores
+    from app.modulos.identidad import fotos
     from app.modulos.operador.modelos import TramiteOperador
     from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
     from app.modulos.sorteos.modelos import CapturaResultado
@@ -371,7 +378,7 @@ def en_uso(db: Session, referencia: str) -> bool:
     )
     en_resultado = exists().where(CapturaResultado.evidencia_ref == referencia)
     en_tramite = exists().where(TramiteOperador.respuesta["documento_ref"].astext == referencia)
-    if db.scalar(select(or_(en_rifa_enviada, en_resultado, en_tramite))):
+    if db.scalar(select(or_(en_rifa_enviada, en_resultado, en_tramite))) or fotos.en_uso(db, referencia):
         return True
     return any(proveedores.obtener(x).archivo_en_uso(db, referencia) for x in ("entregas", "regalos"))
 
@@ -383,7 +390,7 @@ def eliminar(db: Session, usuario: Usuario, referencia: str) -> None:
     if en_uso(db, referencia):
         raise Conflicto(
             "ARCHIVO_EN_USO",
-            "Este archivo ya hace parte de una rifa enviada a revisión o de una entrega y no se puede borrar.",
+            "Este archivo ya hace parte de algo que enviaste a revisión o de una entrega y no se puede borrar.",
             detalles={"referencia": referencia},
         )
     almacen = almacen_actual()
@@ -399,6 +406,21 @@ def eliminar(db: Session, usuario: Usuario, referencia: str) -> None:
         almacen.borrar(archivo.ruta_interna)
     except Exception as exc:  # pragma: no cover
         log.warning("archivo_no_borrado_del_almacen", referencia=referencia, tipo=type(exc).__name__)
+
+
+def borrar_del_todo(db: Session, referencias: list[str]) -> None:
+    """Borra el contenido y deja el registro como eliminado. Lo usan las purgas: quien llama ya decidió que no se usan.
+    No hace commit."""
+    almacen = almacen_actual()
+    for ref in referencias:
+        archivo = db.scalar(select(Archivo).where(Archivo.referencia == ref, Archivo.eliminado_en.is_(None)))
+        if archivo is None:
+            continue
+        archivo.eliminado_en = reloj.ahora()
+        try:
+            almacen.borrar(archivo.ruta_interna)
+        except Exception as exc:  # un huérfano en el almacén es mejor que conservar el registro
+            log.warning("archivo_no_borrado_del_almacen", referencia=ref, tipo=type(exc).__name__)
 
 
 def a_salida(archivo: Archivo) -> dict[str, Any]:

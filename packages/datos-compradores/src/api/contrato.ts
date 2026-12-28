@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 516 esquemas · 669 operaciones (637 «listo») · 0 rutas pendientes
+ * 517 esquemas · 669 operaciones (637 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2300,6 +2300,16 @@ export interface IdiomaSalida {
   codigo: string;
   /** En su propio idioma: «Português» */
   nombre: string;
+}
+
+export interface ImagenVerificacion {
+  codigo: 'cedula_frente' | 'cedula_reverso' | 'selfie';
+  /** «borrada»: pasó el plazo para guardarla; «reservada»: existe, pero no te toca verla. */
+  estado: 'disponible' | 'borrada' | 'sin_foto' | 'reservada';
+  /** Solo si está disponible: se abre en `/archivos/{ref}/contenido`. */
+  referencia: string | null;
+  /** Fecha y hora ISO 8601. */
+  tomada: string | null;
 }
 
 export interface ImpuestoSimulado {
@@ -5349,6 +5359,7 @@ export interface VerificacionDetalle {
   compras: ComprasPersona;
   reportes: ReportesPersona;
   puedes_ver_documento: boolean;
+  imagenes: ImagenVerificacion[];
 }
 
 export interface VerificacionPanel {

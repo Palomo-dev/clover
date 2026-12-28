@@ -102,7 +102,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 2. **A12 fiscalización** (resumen, tablas, ficha, comprobantes, exportación con marca de agua).
 3. **A2:** tablero (sorteos del día, alertas y su descarte) y `riesgo_alto` en `GET /admin/pendientes`.
 4. **Responsable y asignación** en las colas (A3–A5, A9, A13–A16) y **sugerencias del asistente**.
-5. **A3 con datos del proveedor** (imágenes, puntajes, intento) y lectura auditada del documento completo.
+5. **Hecho el 28/12/2026.** A3 con las fotos, los puntajes y el intento, y lectura auditada del documento completo.
 6. **Listas de motivos de dinero sin «otro»** (19 listas; ver §0.3): bloquea, por ejemplo, proponer un cambio de A11 con «Otro motivo».
 7. **A11:** cambiar loterías, tamaños, categorías, matriz y roles (con doble aprobación donde aplique) y `vigente_desde` en el cambio de parámetros.
 8. **A13–A16** (moderación y asistente).
@@ -141,7 +141,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 - ~~`permitir_nuevo_intento` y su bloqueo por motivo; nota mínima y casilla al aprobar con el proveedor en revisión manual.~~ Resuelto en la segunda ronda (`NUEVO_INTENTO_NO_PERMITIDO`, `CONFIRMACION_REQUERIDA`, nota de 20).
 - ~~`riesgo` en la fila.~~ Resuelto en la segunda ronda.
 - **Falta:**
-  - `imagenes: [{ codigo: "cedula_frente"|"cedula_reverso"|"selfie", url_firmada, tomada: datetime, prueba_de_vida?: int }]` (hoy «El proveedor no devolvió la imagen»); `pruebas: [{ codigo: "rostro"|"vida"|"documento"|"datos"|"edad"|"listas", valor: int|null, umbral: int|null, resultado_texto, estado }]`; `datos: { nacimiento: date, celular_verificado: date|null, correo_verificado: date|null, cuenta_creada: date, compras: { boletos, rifas }, reportes: int }`; `intento: { numero, maximo }`; `decidida_por: { clave, nombre }`.
+  - **Hecho el 28/12/2026** (`imagenes` y `revision_automatica.puntajes`; ver `docs/api/CAMBIOS.md`). Se había pedido así: `imagenes: [{ codigo: "cedula_frente"|"cedula_reverso"|"selfie", url_firmada, tomada: datetime, prueba_de_vida?: int }]` (hoy «El proveedor no devolvió la imagen»); `pruebas: [{ codigo: "rostro"|"vida"|"documento"|"datos"|"edad"|"listas", valor: int|null, umbral: int|null, resultado_texto, estado }]`; `datos: { nacimiento: date, celular_verificado: date|null, correo_verificado: date|null, cuenta_creada: date, compras: { boletos, rifas }, reportes: int }`; `intento: { numero, maximo }`; `decidida_por: { clave, nombre }`.
   - Verificación de **compradores** (la cola solo trae rifadores).
   - `POST /admin/verificaciones/{id}/documento` → `{ documento: string }` (lectura auditada). Hoy «Ver completo» sale del ejemplo.
   - Cada consulta de la cola escribe `panel.verificaciones_consultadas` (§0.5).

@@ -1,17 +1,13 @@
 "use client";
-/** A3 · Perfiles: imágenes, visor «Comparar lado a lado», rechazo con vista previa y documento completo. */
+/** A3 · Perfiles: rechazo con vista previa y documento completo. */
 import { conservar } from "@/locales/envio";
-import { useActionState, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Cifra, Detalle, SeccionDetalle } from "@clover/ui-web";
+import { useActionState, useEffect, useState } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import { MINIMO_NOTA_PERFIL, MOTIVOS_RECHAZO_PERFIL, MOTIVOS_SIN_NUEVO_INTENTO } from "@/datos/tipos/operacion";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
-import type { ImagenVerificacion } from "@/datos/tipos/operacion";
 import { CampoMotivo } from "@/locales/CampoMotivo";
 import { Dialogo, PieDialogo } from "@/locales/Dialogo";
-import { fechaCorta } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
-import { BarraDecision, BotonEnlace } from "@/locales/marco";
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
 
@@ -128,137 +124,6 @@ export function DialogoRechazarPerfil({
         <PieDialogo hrefCerrar={hrefCerrar} texto="Rechazar" tono="rechazar" enviando={enviando} />
       </form>
     </Dialogo>
-  );
-}
-
-// ───────────────────────────── Imágenes ─────────────────────────────
-
-const RENGLONES = [90, 70, 80, 50];
-
-/** Dibujo de muestra de una cédula: el panel de ejemplo no guarda fotos de personas. */
-function Cedula({ reverso = false }: { reverso?: boolean }) {
-  return (
-    <span className="pn-cedula" role="img" aria-label={`Cédula, ${reverso ? "reverso" : "frente"} (muestra)`}>
-      {!reverso && (
-        <span className="pn-cedula__foto">
-          <Icono nombre="perfil" tam={24} />
-        </span>
-      )}
-      <span className="pn-cedula__renglones">
-        {RENGLONES.map((x) => (
-          <i key={x} style={{ width: `${x}%` }} />
-        ))}
-      </span>
-      {reverso && <span className="pn-cedula__barras" />}
-    </span>
-  );
-}
-
-function Selfie() {
-  return (
-    <span className="pn-selfie" role="img" aria-label="Selfie en vivo (muestra)">
-      <Icono nombre="perfil" tam={48} />
-    </span>
-  );
-}
-
-export function ImagenesPerfil({ imagenes }: { imagenes: ImagenVerificacion[] }) {
-  return (
-    <div className="pn-imagenes">
-      {imagenes.map((im) => (
-        <figure key={im.codigo}>
-          {!im.disponible ? (
-            <span className="pn-sin-imagen">El proveedor no devolvió {im.codigo === "selfie" ? "la selfie" : "la imagen"}.</span>
-          ) : im.codigo === "selfie" ? (
-            <Selfie />
-          ) : (
-            <Cedula reverso={im.codigo === "cedula_reverso"} />
-          )}
-          <figcaption>
-            {im.codigo === "cedula_frente"
-              ? "Cédula · frente"
-              : im.codigo === "cedula_reverso"
-                ? "Cédula · reverso"
-                : `Selfie en vivo${im.tomada ? ` · ${fechaCorta(im.tomada)}` : ""}`}
-          </figcaption>
-        </figure>
-      ))}
-    </div>
-  );
-}
-
-/** «Comparar lado a lado», en el lugar del detalle. Los controles cambian solo la vista. */
-export function VisorComparar({
-  nombre,
-  volver,
-  tomada,
-  puntajes,
-  children,
-}: {
-  nombre: string;
-  volver: string;
-  tomada: string;
-  puntajes: { rotulo: string; valor: number; umbral: number }[];
-  /** Los botones de decidir. */
-  children?: ReactNode;
-}) {
-  const [zoom, setZoom] = useState(1);
-  const [giro, setGiro] = useState(0);
-  const [grises, setGrises] = useState(false);
-  const estilo: CSSProperties = { transform: `scale(${zoom}) rotate(${giro}deg)`, filter: grises ? "grayscale(1)" : undefined };
-  return (
-    <Detalle
-      inicio={
-        <BotonEnlace compacto icono="atras" href={volver}>
-          Volver al detalle
-        </BotonEnlace>
-      }
-      titulo={nombre}
-      acciones={<BarraDecision responsable="Mira ojos, distancia entre cejas y forma de la oreja: no cambian con la barba ni el peso.">{children}</BarraDecision>}
-    >
-      <SeccionDetalle>
-        <div className="pn-comparar">
-          <figure>
-            <span className="pn-comparar__marco">
-              <span style={estilo}>
-                <Cedula />
-              </span>
-            </span>
-            <figcaption>Rostro de la cédula</figcaption>
-          </figure>
-          <figure>
-            <span className="pn-comparar__marco is-oscuro">
-              <span style={estilo}>
-                <Selfie />
-              </span>
-            </span>
-            <figcaption>Selfie en vivo · {tomada}</figcaption>
-          </figure>
-        </div>
-        <div className="pn-botones pn-comparar__controles" role="toolbar" aria-label="Controles de imagen">
-          <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.25))}>
-            <Icono nombre="mas" tam={16} />
-            Acercar
-          </button>
-          <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}>
-            <Icono nombre="menos" tam={16} />
-            Alejar
-          </button>
-          <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => setGiro((g) => g + 90)}>
-            <Icono nombre="voltear" tam={16} />
-            Girar
-          </button>
-          <button type="button" className={`cl-btn cl-btn--compacto${grises ? "" : " cl-btn--secundario"}`} aria-pressed={grises} onClick={() => setGrises((v) => !v)}>
-            Ver en grises
-          </button>
-        </div>
-      </SeccionDetalle>
-      {puntajes.map((x) => (
-        <SeccionDetalle key={x.rotulo}>
-          <Cifra etiqueta={x.rotulo} valor={`${x.valor} %`} detalle={`El mínimo es ${x.umbral} %`} medida={{ valor: x.valor, limite: x.umbral, cumple: x.valor >= x.umbral }} />
-        </SeccionDetalle>
-      ))}
-    </Detalle>
   );
 }
 

@@ -32,6 +32,8 @@ export interface RevisionAutomatica {
   /** El área solo anota lo que habría hecho. */
   enObservacion: boolean;
   razones: Pick<CondicionRevision, "clave" | "titulo" | "color" | "detalle">[];
+  /** Lo que se midió, de 0 a 100, con su mínimo. */
+  puntajes?: { clave: string; valor: number; minimo: number; cumple: boolean }[];
   version?: string;
   revisada?: FechaHora;
 }

@@ -7,10 +7,10 @@ import type { DocumentoServidor, PedidoAprobacion, PremioRevision, RifaServidor 
 import { pesos } from "@/locales/formato";
 import { BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { Etiq } from "@/locales/operacion/piezas";
+import { hrefArchivo } from "./enlaces";
 import { EtiquetaColor, SemaforoRevision } from "./Semaforo";
 
-/** Las referencias de los archivos subidos no tienen extensión visible en la ruta; se abren en otra pestaña. */
-export const hrefArchivo = (ref: string) => `/rifas/archivo?ref=${encodeURIComponent(ref)}`;
+export { hrefArchivo };
 
 function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
   return {

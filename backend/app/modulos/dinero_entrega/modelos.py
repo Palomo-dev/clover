@@ -215,7 +215,7 @@ MAQUINA_VERIFICACION = MaquinaEstados[ResultadoVerificacion](
 
 
 class VerificacionGanador(Base):
-    """Cada intento de verificación del ganador. Nunca se guardan imágenes: solo referencias opacas."""
+    """Cada intento de verificación del ganador. Aquí van las referencias de las fotos, que viven en el almacén."""
 
     __tablename__ = "de_verificaciones_ganador"
     __table_args__ = (

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 516 · Rutas: 605
+ * Esquemas: 517 · Rutas: 605
  */
 
 export interface AbrirConversacion {
@@ -2442,6 +2442,15 @@ export interface IdiomaSalida {
   codigo: string;
   /** En su propio idioma: «Português» */
   nombre: string;
+}
+
+export interface ImagenVerificacion {
+  codigo: "cedula_frente" | "cedula_reverso" | "selfie";
+  /** «borrada»: pasó el plazo para guardarla; «reservada»: existe, pero no te toca verla */
+  estado: "disponible" | "borrada" | "sin_foto" | "reservada";
+  /** Solo si está disponible: se abre en `/archivos/{ref}/contenido` */
+  referencia: string | null;
+  tomada: string | null;
 }
 
 export interface ImpuestoSimulado {
@@ -5405,6 +5414,7 @@ export interface VerificacionDetalle {
   compras: ComprasPersona;
   reportes: ReportesPersona;
   puedes_ver_documento: boolean;
+  imagenes: ImagenVerificacion[];
 }
 
 export interface VerificacionPanel {
@@ -5725,6 +5735,7 @@ export interface Esquemas {
   HitoSalida: HitoSalida;
   HitoSorteo: HitoSorteo;
   IdiomaSalida: IdiomaSalida;
+  ImagenVerificacion: ImagenVerificacion;
   ImpuestoSimulado: ImpuestoSimulado;
   InfoEntorno: InfoEntorno;
   IngresoPanel: IngresoPanel;

@@ -18,6 +18,7 @@ import type {
 } from "../tipos/operacion";
 import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
 import type { CodigoEventoUsuario, CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
+import { imagenesDe, revisionDe } from "./comun";
 import type * as C from "./contrato";
 import { claveDeNombre, personaDe } from "./equipo";
 import { fechaHora } from "../../locales/formato";
@@ -294,10 +295,13 @@ export function detallePerfil(
   return {
     ...fila,
     alias: v.usuario_codigo ?? "",
-    // La API no devuelve imágenes ni puntajes del proveedor: se muestran como no disponibles.
-    imagenes: (["cedula_frente", "cedula_reverso", "selfie"] as const).map((codigo) => ({ codigo, disponible: false })),
+    imagenes: imagenesDe((v as unknown as { imagenes?: unknown }).imagenes),
     consulta: { id: v.id, cuando: fila.recibido, proveedor: `Proveedor de identidad · ${v.modalidad}` },
-    pruebas: [],
+    pruebas: (revisionDe(v.revision_automatica)?.puntajes ?? []).flatMap(({ clave, valor, minimo, cumple }) =>
+      clave === "rostro" || clave === "vida" || clave === "documento"
+        ? [{ codigo: clave, valor, umbral: minimo, estado: cumple ? ("supera_umbral" as const) : ("bajo_umbral" as const) }]
+        : [],
+    ),
     // DERIVADO: si el proveedor no aprobó solo, aprobar pide la casilla y la nota (regla de A3).
     bajoUmbral: v.resultado_proveedor !== "aprobada",
     datos: {

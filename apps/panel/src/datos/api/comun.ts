@@ -8,6 +8,7 @@
 import type { Actor, ClavePersona, EventoHistorial, Fecha, Pagina, Permiso, Persona, Resultado } from "../tipos/comun";
 import type { ArchivoExportado } from "../tipos/dinero";
 import type { RevisionAutomatica } from "../tipos/automatica";
+import type { ImagenVerificacion } from "../tipos/operacion";
 import { comoFallo, ErrorApi, type Metodo, type OpcionesPedido } from "./cliente";
 import { claveDeNombre } from "./equipo";
 import { accionLegible, aBogota, fechaDe } from "./mapeo";
@@ -68,6 +69,25 @@ export const iniciales = (nombre: string): string =>
     .join("");
 
 /** Lo que trae la revisión automática en cada detalle (perfil, rifa, premio, video). */
+const CODIGOS_FOTO = ["cedula_frente", "cedula_reverso", "selfie"] as const;
+const FALTAS = ["borrada", "sin_foto", "reservada"] as const;
+
+/** Las fotos de una verificación de identidad (A3 y A8). */
+export function imagenesDe(v: unknown): ImagenVerificacion[] {
+  const llegaron = lista(v);
+  return CODIGOS_FOTO.map((codigo) => {
+    const x = llegaron.find((y) => y.codigo === codigo) ?? {};
+    const archivo = x.estado === "disponible" ? texto(x.referencia) : undefined;
+    return {
+      codigo,
+      disponible: archivo !== undefined,
+      ...si("archivo", archivo),
+      ...(archivo === undefined ? { falta: FALTAS.find((f) => f === x.estado) ?? "sin_foto" } : {}),
+      ...si("tomada", fechaHora(x.tomada)),
+    };
+  });
+}
+
 export function revisionDe(v: unknown): RevisionAutomatica | undefined {
   const x = obj(v);
   if (!x) return undefined;
@@ -84,6 +104,11 @@ export function revisionDe(v: unknown): RevisionAutomatica | undefined {
       color: c.color === "rojo" ? "rojo" : "amarillo",
       detalle: texto(c.detalle) ?? "",
     })),
+    // El valor se corta, no se redondea: 94,6 % no llega a un mínimo de 95 %.
+    puntajes: lista(x.puntajes).map((c) => {
+      const [valor, minimo] = [numero(c.valor_pb) ?? 0, numero(c.minimo_pb) ?? 0];
+      return { clave: texto(c.clave) ?? "", valor: Math.floor(valor / 100), minimo: Math.ceil(minimo / 100), cumple: valor >= minimo };
+    }),
     ...si("version", texto(x.version_reglas)),
     ...si("revisada", fechaHora(x.revisada_en)),
   };

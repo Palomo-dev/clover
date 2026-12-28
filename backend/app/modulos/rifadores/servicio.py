@@ -53,7 +53,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.identidad import comparar
+from app.modulos.identidad import comparar, fotos
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
 from app.modulos.rifadores import cifras, previa, videollamadas
@@ -577,6 +577,7 @@ def enviar_verificacion(
         raise ErrorClover(
             "ESCENARIO_SOLO_EN_ENSAYO", "El escenario de la verificación solo existe en el entorno de ensayo.", 422
         )
+    guardadas = [None if por_videollamada else fotos.para_guardar(db, usuario, r) for r in (frente, reverso, selfie)]
     motivo: MotivoRechazo | None = None
     if escenario == ResultadoProveedor.RECHAZADA:
         motivo = _motivo(motivo_codigo or MOTIVO_POR_DEFECTO)
@@ -610,6 +611,9 @@ def enviar_verificacion(
         estado=EstadoVerificacion.EN_REVISION_MANUAL,
         enviada_en=ahora,
         respuesta_estimada_en=_respuesta_estimada(db, ahora, videollamada=not biometria),
+        cedula_frente_ref=guardadas[0],
+        cedula_reverso_ref=guardadas[1],
+        selfie_ref=guardadas[2],
     )
     db.add(v)
     db.flush()
@@ -1414,6 +1418,7 @@ def detalle_verificacion(db: Session, lector: Usuario, verificacion_id: uuid.UUI
         "compras": {"cantidad": compras, "boletos": boletos, "valor": int(valor)},
         "reportes": obtener_interfaz("sanciones").reportes_de(db, v.rifador_id),
         "puedes_ver_documento": v.rifador_id != lector.id and permisos.puede(db, lector, PERMISO_DOCUMENTO),
+        "imagenes": fotos.para_revisar(db, lector, {v.rifador_id}, v, v.fotos_borradas_en),
     }
     auditoria.registrar(db, "panel.verificacion_consultada", "verificacion_identidad", str(v.id), lector, {})
     db.commit()

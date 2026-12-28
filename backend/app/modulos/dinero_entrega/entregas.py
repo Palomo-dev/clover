@@ -47,7 +47,7 @@ from app.modulos.dinero_entrega.modelos import (
     VerificacionGanador,
 )
 from app.modulos.dinero_entrega.proveedores import FOTO_POR_MOTIVO, SolicitudIdentidad, identidad_ganador
-from app.modulos.identidad import comparar, vida
+from app.modulos.identidad import comparar, fotos, vida
 from app.modulos.jugadores import municipios
 from app.modulos.operador import servicio as operador
 from app.modulos.rifas import ciclo, garantias
@@ -511,6 +511,8 @@ def decidir_verificacion(db: Session, actor: Usuario, codigo: str, datos: dict[s
     """Revisión manual del ganador (panel). `decision`: aprobar | rechazar (con motivo de `rechazo_ganador`)."""
     _exigir(entrega_de_rifa(db, codigo))
     entrega = por_premio.activas(db, ciclo.obtener(db, codigo).id, bloquear=True)[0]
+    if entrega.ganador_id == actor.id:
+        raise SinPermiso("No puedes decidir tu propia verificación. Pásala a otra persona del equipo.")
     if entrega.estado != E.IDENTIDAD_EN_REVISION:
         raise Conflicto("VERIFICACION_NO_PENDIENTE", "La verificación de este ganador no está en revisión manual.")
     ver = db.scalar(
@@ -1717,7 +1719,9 @@ def trabajo_vencer_entregas(db: Session) -> int:
 
 
 def trabajo_purgar_identidad(db: Session) -> int:
-    """Borra las referencias de identidad del ganador N meses después de cerrar la entrega (C13)."""
+    """Suelta las fotos de identidad del ganador N meses después de cerrar la entrega (C13).
+
+    Sin nadie que las use, `identidad.fotos.trabajo_borrar` las borra del almacén."""
     meses = int(comun.parametro(db, "identidad_ganador_retencion_meses"))
     limite = reloj.ahora() - timedelta(days=30 * meses)
     # En un combo se cuenta desde que se cerró la última entrega: la identidad es una sola para todas.
@@ -1732,7 +1736,11 @@ def trabajo_purgar_identidad(db: Session) -> int:
         select(VerificacionGanador)
         .join(Entrega, Entrega.id == VerificacionGanador.entrega_id)
         .where(
-            or_(Entrega.cerrada_en <= limite, Entrega.prescrita_en <= limite),
+            or_(
+                Entrega.cerrada_en <= limite,
+                Entrega.prescrita_en <= limite,
+                and_(Entrega.estado == E.ANULADA, VerificacionGanador.enviada_en <= limite),
+            ),
             ~otra_reciente,
             VerificacionGanador.datos_purgados_en.is_(None),
         )
@@ -2439,6 +2447,9 @@ def detalle_panel(db: Session, codigo: str, lector: Usuario, premio_id: uuid.UUI
             },
             "documento_coincide": ver.documento_coincide if ver else None,
             "mayor_de_edad": ver.mayor_de_edad if ver else None,
+            "imagenes": fotos.para_revisar(db, lector, {entrega.ganador_id}, ver, ver.datos_purgados_en)
+            if ver and ver.resultado != V.EN_PERSONA
+            else [],
             "verificacion": {
                 "resultado": ver.resultado if ver else None,
                 "intento": ver.intento if ver else 0,
@@ -2501,6 +2512,7 @@ def detalle_panel(db: Session, codigo: str, lector: Usuario, premio_id: uuid.UUI
             "escribir_al_rifador": accion(entrega.estado not in ESTADOS_FINALES, "estado"),
             "decidir_verificacion": True
             if entrega.estado == E.IDENTIDAD_EN_REVISION
+            and entrega.ganador_id != lector.id
             and permisos.puede(db, lector, "perfiles.decidir")
             and not solo_lectura
             else comun.bloqueo("estado" if entrega.estado != E.IDENTIDAD_EN_REVISION else "sin_permiso"),

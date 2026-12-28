@@ -350,9 +350,15 @@ export interface ImagenVerificacion {
   tomada?: FechaHora;
   /** Etiqueta superpuesta en la selfie: prueba de vida (0 a 100). */
   pruebaDeVida?: number;
-  /** false → «El proveedor no devolvió la selfie.» + «Consultar de nuevo». */
   disponible: boolean;
+  /** Referencia de la foto en el servidor; sin ella (datos de ejemplo) se pinta un dibujo de muestra. */
+  archivo?: string;
+  /** Por qué no está disponible. */
+  falta?: "borrada" | "sin_foto" | "reservada";
 }
+
+/** ¿Hay alguna foto que abrir? */
+export const sePuedeComparar = (imagenes: ImagenVerificacion[]): boolean => imagenes.some((x) => x.disponible);
 
 export interface DatosPerfil {
   nombreCompleto: string;

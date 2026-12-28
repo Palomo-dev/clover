@@ -425,9 +425,9 @@ ERRORES: dict[str, tuple[str, str]] = {
         "Upload the file before saving it.",
         "Envie o arquivo antes de salvar.",
     ),
-    "Este archivo ya hace parte de una rifa enviada a revisión o de una entrega y no se puede borrar.": (
-        "This file is already part of a raffle sent for review or of a delivery, so it can't be deleted.",
-        "Este arquivo já faz parte de uma rifa enviada para revisão ou de uma entrega e não pode ser apagado.",
+    "Este archivo ya hace parte de algo que enviaste a revisión o de una entrega y no se puede borrar.": (
+        "This file is already part of something you sent for review or of a delivery, so it can't be deleted.",
+        "Este arquivo já faz parte de algo que você enviou para revisão ou de uma entrega e não pode ser apagado.",
     ),
     # ---- Cuenta de quien rifa -----------------------------------------------------------------------------------
     "Crea tu cuenta de rifador para seguir.": (

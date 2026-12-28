@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { Avatar, Cifra, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle } from "@clover/ui-web";
 import type { OpcionMotivo, Persona, Sesion } from "@/datos/tipos/comun";
+import { sePuedeComparar } from "@/datos/tipos/operacion";
 import {
   ETIQUETA_DESEMBOLSO, ETIQUETA_ENTREGA, MOTIVOS_DINERO, textoMotivo,
   type DetalleEntrega as TDetalle, type DocumentoEntrega,
@@ -18,6 +19,7 @@ import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { boleto, cuando, fecha, fechaHora, NOMBRE_LOTERIA, pesos } from "@/locales/formato";
 import { BarraDecision, BotonConCandado, BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { MiniPremio } from "@/locales/MiniPremio";
+import { ImagenesIdentidad, VisorComparar } from "@/locales/operacion/identidad";
 import { Etiq } from "@/locales/operacion/piezas";
 import { tienePermiso } from "@/reglas/permisos";
 import { DialogoDinero } from "../DialogoDinero";
@@ -170,7 +172,7 @@ function Documentos({ d }: { d: TDetalle }) {
   );
 }
 
-function Ganador({ d, equipo, hrefDatos }: { d: TDetalle; equipo: Persona[]; hrefDatos: string }) {
+function Ganador({ d, equipo, hrefDatos, hrefComparar }: { d: TDetalle; equipo: Persona[]; hrefDatos: string; hrefComparar: string }) {
   const g = d.ganadorDatos;
   const u = g?.usuario ?? d.ganador;
   if (!u) return null;
@@ -203,11 +205,13 @@ function Ganador({ d, equipo, hrefDatos }: { d: TDetalle; equipo: Persona[]; hre
             ? [{ etiqueta: "Resultado", valor: `${r.premioMayor} · ${r.cifras} últimas cifras`, nota: `Confirmado el ${fechaHora(r.confirmado)} con ${r.fuentes === 2 ? "dos fuentes" : "una fuente"}` }]
             : []),
           g
-            ? { etiqueta: "Identidad", valor: "Verificada", nota: [g.verificado.cuando && fechaHora(g.verificado.cuando), g.verificado.quien && nombrePersona(g.verificado.quien, equipo)].filter(Boolean).join(" · ") }
+            ? g.sinVerificar
+              ? { etiqueta: "Identidad", valor: g.sinVerificar }
+              : { etiqueta: "Identidad", valor: "Verificada", nota: [g.verificado.cuando && fechaHora(g.verificado.cuando), g.verificado.quien && nombrePersona(g.verificado.quien, equipo)].filter(Boolean).join(" · ") }
             : { etiqueta: "Identidad", valor: "Por verificar" },
-          ...(g
+          ...(g?.mayorDeEdad !== undefined ? [{ etiqueta: "Mayor de 18", valor: g.mayorDeEdad ? "Sí" : "No" }] : []),
+          ...(g?.documentoCoincide !== undefined
             ? [
-                { etiqueta: "Mayor de 18", valor: g.mayorDeEdad ? "Sí" : "No" },
                 {
                   etiqueta: "Documento",
                   valor: g.datos ? documentoCorto(g.datos) : g.documentoCoincide ? "Coincide" : "No coincide",
@@ -219,6 +223,16 @@ function Ganador({ d, equipo, hrefDatos }: { d: TDetalle; equipo: Persona[]; hre
           ...(d.codigo ? [{ etiqueta: "Código de entrega", valor: d.codigo.visible, nota: <NotaCodigo codigo={d.codigo} /> }] : []),
         ]}
       />
+      {g?.imagenes && (
+        <div className="pn-ganador__fotos">
+          <ImagenesIdentidad imagenes={g.imagenes} />
+          {sePuedeComparar(g.imagenes) && (
+            <BotonEnlace compacto icono="ojo" href={hrefComparar}>
+              Comparar lado a lado
+            </BotonEnlace>
+          )}
+        </div>
+      )}
       {caso && (
         <p className="pn-pequeno pn-tenue pn-aviso-paso">
           Caso {caso.id}
@@ -473,6 +487,24 @@ export function DetalleEntrega({
     </SeccionDetalle>
   );
   const seguimiento = <Pasos etiqueta="Seguimiento de la entrega" pasos={pasosEntrega(d)} />;
+  const fotos = d.ganadorDatos?.imagenes;
+
+  if (accion === "comparar" && fotos && sePuedeComparar(fotos)) {
+    return (
+      <VisorComparar nombre={quienGano ?? "Quien ganó"} volver={volver} imagenes={fotos}>
+        {d.acciones.decidirGanador === true && (
+          <>
+            <BotonEnlace tono="rechazar" href={con("ganador-no")}>
+              Rechazar
+            </BotonEnlace>
+            <BotonEnlace tono="aprobar" href={con("ganador-si")}>
+              Verificar a quien ganó
+            </BotonEnlace>
+          </>
+        )}
+      </VisorComparar>
+    );
+  }
 
   return (
     <>
@@ -540,7 +572,7 @@ export function DetalleEntrega({
             )}
             <LoQueLeyo d={d} />
             {d.estado === "acta_por_revisar" && sugerencia}
-            <Ganador d={d} equipo={equipo} hrefDatos={con("datos")} />
+            <Ganador d={d} equipo={equipo} hrefDatos={con("datos")} hrefComparar={con("comparar")} />
             {d.estado !== "acta_por_revisar" && sugerencia}
             {d.declaracion && (
               <SeccionDetalle titulo="Declaración juramentada">

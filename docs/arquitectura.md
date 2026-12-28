@@ -62,7 +62,7 @@ quien llama.
 - **catalogo:** `parametros` (clave, valor JSON, unidad, fuente `ley|supuesto`, referencia), `tamanos_rifa` (cantidad potencia de 10, cifras, regla de sorteo, estado `habilitado|por_validar`, fuente), `loterias`, `reloj_ensayo`.
 - **auditoria:** `eventos_auditoria` (solo agrega: un disparador rechaza UPDATE, DELETE y TRUNCATE; cada fila guarda la huella SHA-256 de la anterior).
 - **acceso:** `usuarios` (documento marcado sensible), `usuario_roles`, `codigos_acceso` (solo huella HMAC del código), `sesiones` (solo huella del token), `buzon_simulado`.
-- **rifadores:** `perfiles_rifador`, `verificaciones_identidad` (sin imágenes: referencia opaca del proveedor), `cuentas_bancarias` (últimos 4 dígitos + referencia de bóveda simulada).
+- **rifadores:** `perfiles_rifador`, `verificaciones_identidad` (las fotos viven en el almacén: aquí van sus referencias, que se sueltan a los 90 días), `cuentas_bancarias` (últimos 4 dígitos + referencia de bóveda simulada).
 - **rifas:** `rifas` (premio, números, sorteo, póliza, pagos previos, parámetros congelados al pagar, autorización, modo de operador grabado), `evidencias_rifa`, `historial_estados_rifa`.
 - **operador:** `tramites_operador`.
 - **pagos:** `pagos`, `notificaciones_pasarela` (`evento_id` único), `movimientos_contables` (doble partida).
