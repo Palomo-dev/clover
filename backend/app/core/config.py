@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # Quién cobra y devuelve: un nombre de `pagos/pasarela.py: PROVEEDORES`. En producción «simulada» no vale (503).
     pasarela: str = "simulada"
     pasarela_secreto: str = SECRETO_DE_EJEMPLO
+    # Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py: BANCOS`. Igual que la pasarela.
+    banco: str = "simulado"
     # Firma de los avisos del banco (desembolsos de dinero_entrega). Vacío = el de la pasarela (solo local y ensayo).
     banco_secreto: str = ""
     # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.

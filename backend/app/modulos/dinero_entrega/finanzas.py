@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.config import ModoOperador
-from app.core.dinero import formato_pb
+from app.core.dinero import formato_pb, formato_pesos
 from app.core.errores import ErrorClover
 from app.core.paginacion import Paginacion
 from app.modulos.boletos import numeros
@@ -91,7 +91,7 @@ def resumen(db: Session) -> dict[str, Any]:
             "contracargos": contracargos,
         },
         "segmentos": segmentos,
-        "pagos_por_revisar": pagos_pendientes.cuantos_por_revisar(db),
+        "pagos_por_revisar": pagos_pendientes.cuantos_por_revisar(db) + len(desembolsos.por_revisar(db)),
         "ordenes_sin_salir": ordenes.sin_salir(db),
         "deudas_rifadores": deudas.resumen(db),
     }
@@ -100,9 +100,11 @@ def resumen(db: Session) -> dict[str, Any]:
 
 
 def pagos_por_revisar(db: Session, pag: Paginacion) -> dict[str, Any]:
-    """Pagos que la pasarela no ha confirmado y que debe mirar una persona (ver `pagos/pendientes.py`)."""
+    """Pagos que la pasarela no ha confirmado y que debe mirar una persona (ver `pagos/pendientes.py`). Adelante, en la
+    primera página, las transferencias en las que el banco dijo otro valor."""
     hallados = pagos_pendientes.por_revisar(db, pag)
-    filas = []
+    del_banco = desembolsos.por_revisar(db)
+    filas = [_transferencia_por_revisar(db, d) for d in del_banco] if pag.desde == 0 else []
     for p in hallados["filas"]:
         rifa = db.get(Rifa, p.rifa_id) if p.rifa_id else None
         motivo = str(p.detalle["por_revisar"])
@@ -119,7 +121,27 @@ def pagos_por_revisar(db: Session, pag: Paginacion) -> dict[str, Any]:
                 "motivo": {"codigo": motivo, "texto": pagos_pendientes.MOTIVOS.get(motivo, motivo)},
             }
         )
-    return {"filas": filas, "total": hallados["total"]}
+    return {"filas": filas, "total": hallados["total"] + len(del_banco)}
+
+
+def _transferencia_por_revisar(db: Session, d: Desembolso) -> dict[str, Any]:
+    rifa = db.get(Rifa, d.rifa_id)
+    assert rifa is not None and d.banco_dijo_valor is not None
+    texto = (
+        f"El banco dice que le pagó {formato_pesos(d.banco_dijo_valor)} al rifador y le pedimos "
+        f"{formato_pesos(d.valor)}. Aclara con el banco: el pago queda en espera hasta que lo corrija."
+    )
+    return {
+        "referencia": d.referencia_banco,
+        "referencia_pasarela": None,
+        "tipo": "transferencia",
+        "valor": d.valor,
+        "medio": "banco",
+        "rifa": rifa.codigo,
+        "usuario": comun.usuario_breve(db, rifa.rifador_id),
+        "desde": iso(d.aprobado_en or d.pedido_en),
+        "motivo": {"codigo": "banco_otro_valor", "texto": texto},
+    }
 
 
 def pendientes(db: Session) -> dict[str, Any]:

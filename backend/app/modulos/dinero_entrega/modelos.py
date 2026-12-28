@@ -353,6 +353,8 @@ class Desembolso(Base):
     transferido_en: Mapped[datetime | None]
     comprobante: Mapped[str | None] = mapped_column(String(24), unique=True)
     devuelto_motivo: Mapped[str | None] = mapped_column(Text)
+    # Solo si el banco dijo haber pagado un valor distinto al que se le pidió: lo mira una persona.
+    banco_dijo_valor: Mapped[int | None] = mapped_column(BigInteger)
     # Pagos que salen solos: cuándo sale, qué se comprobó, quién lo frenó y si lo aprobó el sistema.
     programado_para: Mapped[datetime | None]
     evaluacion: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

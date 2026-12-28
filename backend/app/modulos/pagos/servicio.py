@@ -271,9 +271,8 @@ def bloquear(db: Session, referencia: str) -> Pago | None:
     )
 
 
-def _valor_cobrado(aviso: dict[str, Any]) -> int | None:
-    """Pesos enteros que dice la pasarela, o None si no los dice o no se entienden. Nunca se supone el valor."""
-    valor = aviso.get("monto")
+def valor_entero(valor: Any) -> int | None:
+    """Pesos enteros que dice la pasarela o el banco, o None si no los dice o no se entienden. Nunca se supone."""
     if isinstance(valor, str) and valor.strip().isdigit():
         valor = int(valor.strip())
     if isinstance(valor, bool) or not isinstance(valor, int) or valor <= 0:
@@ -321,7 +320,7 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
     if pago is None:
         raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
 
-    cobrado = _valor_cobrado(aviso)
+    cobrado = valor_entero(aviso.get("monto"))
     if resultado == "aprobado" and cobrado is None:
         auditoria.registrar(db, "pago.aviso_sin_valor", "pago", referencia, None, {"evento_id": evento_id})
         db.commit()

@@ -4,6 +4,7 @@
     ordenar_devolucion(db, dest) -> str             igual, para un destinatario
     resultado(db, referencia, bien)                 el proveedor confirmó cómo terminó
     enviar(db) -> int                               trabajo: manda las que falten
+    preguntar(db) -> int                            trabajo: averigua cómo terminaron las que el banco no avisó
 
 La orden se guarda en la misma transacción que la aprobación y sale DESPUÉS, desde un trabajo. Si algo se corta en
 cualquier punto, se repite con la MISMA referencia y el proveedor no paga dos veces. Una referencia nueva solo nace
@@ -19,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.externos import OrdenRechazada
+from app.core.externos import Aviso, OrdenRechazada
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
@@ -37,6 +38,7 @@ from app.modulos.rifadores.modelos import CuentaBancaria
 
 INTENTOS_PARA_AVISAR = 5
 _ESPERA_MAXIMA = timedelta(hours=1)
+ESPERA_DEL_AVISO = timedelta(hours=1)  # si el banco no avisa cómo terminó, se le pregunta, y así cada hora
 _POR_VUELTA = 50
 
 log = structlog.get_logger("clover.dinero")
@@ -125,6 +127,7 @@ def _enviar_una(db: Session, id_: uuid.UUID) -> bool:
     orden = _bloquear(db, id_)
     if orden is not None:  # si no, el aviso llegó antes que la respuesta
         orden.referencia_externa, orden.enviada_en, orden.ultimo_error = externa[:64], reloj.ahora(), None
+        orden.proximo_intento_en = reloj.ahora() + ESPERA_DEL_AVISO  # desde aquí: cuándo preguntar
         _cambiar(db, orden, EstadoOrden.ENVIADA)
     db.commit()
     return True
@@ -169,6 +172,52 @@ def _sin_respuesta(db: Session, id_: uuid.UUID, error: Exception) -> None:
     log.warning("orden_dinero_sin_respuesta", **datos)
     if orden.intentos == INTENTOS_PARA_AVISAR:
         auditoria.registrar(db, "orden_dinero.sin_salir", "orden_dinero", orden.referencia, None, datos)
+
+
+# ---- Preguntar cómo terminó -------------------------------------------------------------------------------------
+
+
+def preguntar(db: Session) -> int:
+    """Transferencias que el banco recibió y de las que no ha avisado. La respuesta entra por el mismo camino que el
+    aviso, así que da igual cuál llegue primero. Hace su propio commit, uno por orden."""
+    from app.modulos.dinero_entrega import avisos
+
+    ahora = reloj.ahora()
+    esperando = db.scalars(
+        select(OrdenDinero)
+        .join(Desembolso, Desembolso.id == OrdenDinero.desembolso_id)
+        .where(
+            OrdenDinero.tipo == TipoOrden.TRANSFERENCIA,
+            OrdenDinero.estado == EstadoOrden.ENVIADA,
+            (OrdenDinero.proximo_intento_en.is_(None)) | (OrdenDinero.proximo_intento_en <= ahora),
+            Desembolso.banco_dijo_valor.is_(None),  # esas ya las mira una persona
+        )
+        .order_by(OrdenDinero.enviada_en)
+        .limit(_POR_VUELTA)
+    ).all()
+    ordenes = [(o.referencia, o.referencia_externa) for o in esperando]
+    for o in esperando:
+        o.proximo_intento_en = ahora + ESPERA_DEL_AVISO
+    db.commit()  # no se le habla a nadie por red con una transacción abierta
+    hechas = 0
+    for referencia, externa in ordenes:
+        try:
+            dice = banco().consultar_transferencia(referencia, externa)
+            if dice.resultado not in ("pagada", "devuelta"):
+                continue
+            datos = {
+                "referencia": referencia,
+                "resultado": dice.resultado,
+                "valor": dice.valor,
+                "motivo": dice.motivo,
+                "origen": "consulta",
+            }
+            aviso = Aviso(f"CONSULTA-{referencia}-{dice.resultado}", "transferencia", datos)
+            hechas += not avisos.aplicar(db, "banco", aviso)["duplicado"]
+        except Exception as error:
+            db.rollback()
+            log.warning("consulta_de_transferencia_fallida", referencia=referencia, error=type(error).__name__)
+    return hechas
 
 
 # ---- Cómo terminó -----------------------------------------------------------------------------------------------

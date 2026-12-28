@@ -24,6 +24,7 @@ def _trabajo(nombre: str):  # type: ignore[no-untyped-def]
             "programar_pagos_solos": desembolsos_automaticos.programar_pendientes,
             "sacar_pagos_solos": desembolsos_automaticos.sacar,
             "enviar_ordenes": ordenes.enviar,
+            "preguntar_transferencias": ordenes.preguntar,
         }[nombre](db)
 
     return correr
@@ -134,6 +135,7 @@ MODULO = Modulo(
         "dinero_entrega.programar_pagos_solos": _trabajo("programar_pagos_solos"),
         "dinero_entrega.sacar_pagos_solos": _trabajo("sacar_pagos_solos"),
         "dinero_entrega.enviar_ordenes": _trabajo("enviar_ordenes"),
+        "dinero_entrega.preguntar_transferencias": _trabajo("preguntar_transferencias"),
     },
     al_iniciar=_al_iniciar,
     plan_contrato=_plan_contrato(),

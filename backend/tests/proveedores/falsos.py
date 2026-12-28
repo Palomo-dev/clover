@@ -6,8 +6,10 @@ import hmac
 import json
 from datetime import datetime
 from typing import Any, ClassVar
+from urllib.parse import parse_qsl, urlencode
 
 from app.core.externos import Aviso, AvisoIlegible, FirmaInvalida, OrdenRechazada
+from app.modulos.dinero_entrega import proveedores as b
 from app.modulos.pagos import pasarela as p
 
 LLAVE = b"llave-de-la-pasarela-inventada"
@@ -98,3 +100,53 @@ class PasarelaDePrueba:
     def aviso(cls, evento: str, tipo: str, **datos: Any) -> tuple[bytes, dict[str, str]]:
         cuerpo = json.dumps({"id": evento, "type": tipo, "data": datos}).encode()
         return cuerpo, {"X-Prueba-Signature": cls.firmar(cuerpo)}
+
+
+class BancoDePrueba:
+    """Otro banco que tampoco se parece al simulado: manda formularios, no JSON, y firma con otra cabecera."""
+
+    nombre = "prueba"
+    real = True
+    falla: ClassVar[BaseException | None] = None
+    ordenes: ClassVar[list[b.OrdenTransferencia]] = []
+    estados: ClassVar[dict[str, b.EstadoTransferencia]] = {}
+
+    @classmethod
+    def limpiar(cls) -> None:
+        cls.falla = None
+        cls.ordenes.clear()
+        cls.estados.clear()
+
+    def _fallar(self) -> None:
+        if type(self).falla is not None:
+            raise type(self).falla
+
+    def exigir_listo(self) -> None:
+        return None
+
+    def transferir(self, orden: b.OrdenTransferencia) -> str:
+        self._fallar()
+        self.ordenes.append(orden)
+        return f"B-{orden.referencia}"
+
+    def consultar_transferencia(self, referencia: str, referencia_banco: str | None) -> b.EstadoTransferencia:
+        self._fallar()
+        return self.estados.get(referencia, b.EstadoTransferencia("pendiente"))
+
+    def leer_aviso(self, cuerpo: bytes, cabeceras: Any) -> Aviso:
+        if not hmac.compare_digest(PasarelaDePrueba.firmar(cuerpo), str(cabeceras.get("x-banco-sello") or "")):
+            raise FirmaInvalida
+        campos = dict(parse_qsl(cuerpo.decode()))
+        if not {"mov", "ref", "codigo"} <= set(campos):
+            raise AvisoIlegible
+        resultado = {"00": "pagada", "91": "devuelta"}.get(campos["codigo"])
+        if resultado is None:
+            return Aviso(campos["mov"], "ignorado")
+        valor = campos.get("valor", "").removesuffix(".00")
+        datos = {"referencia": campos["ref"], "resultado": resultado, "valor": int(valor) if valor.isdigit() else None}
+        return Aviso(campos["mov"], "transferencia", {**datos, "motivo": campos.get("causa")})
+
+    @classmethod
+    def aviso(cls, evento: str, codigo: str, **datos: Any) -> tuple[bytes, dict[str, str]]:
+        cuerpo = urlencode({"mov": evento, "codigo": codigo, **datos}).encode()
+        return cuerpo, {"X-Banco-Sello": PasarelaDePrueba.firmar(cuerpo)}

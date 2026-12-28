@@ -1113,6 +1113,7 @@ def banco_simulado(
             "tipo": "transferencia",
             "referencia": d.referencia_banco,
             "resultado": cuerpo.resultado,
+            "valor": d.valor,
             "motivo": cuerpo.motivo,
         },
         cuerpo.evento_id,

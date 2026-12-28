@@ -12,14 +12,15 @@ El backend nunca ve datos de tarjeta. Las fotos de la cédula y el rostro solo l
 
 import json
 import uuid
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
-from app.core.externos import OrdenRechazada
+from app.core.externos import Aviso, OrdenRechazada, elegir, leer_firmado
 from app.core.seguridad import codigo_alfanumerico, firmar
 from app.modulos.identidad.comparar import Fotos
 
@@ -148,8 +149,16 @@ class OrdenTransferencia:
     cuenta_boveda_ref: str | None  # referencia de la bóveda donde está el número completo (nunca el número)
 
 
+@dataclass(frozen=True)
+class EstadoTransferencia:
+    resultado: str  # pendiente | pagada | devuelta
+    valor: int | None = None  # pesos que de verdad pagó; obligatorio si está pagada
+    motivo: str | None = None
+
+
 class Banco(Protocol):
     nombre: str
+    real: bool  # False: no mueve dinero
 
     def exigir_listo(self) -> None:
         """Lanza 503 si no hay banco con quién pagar. Se pregunta antes de aprobar."""
@@ -158,9 +167,20 @@ class Banco(Protocol):
         """Acepta la orden y devuelve la referencia del banco. El resultado llega luego por aviso firmado. Con una
         `referencia` que ya recibió, no paga de nuevo. Lanza `OrdenRechazada` solo si es seguro que no pagará."""
 
+    def consultar_transferencia(self, referencia: str, referencia_banco: str | None) -> EstadoTransferencia:
+        """Cómo terminó una orden, con nuestra referencia y la suya. Lanza si no se pudo preguntar."""
+
+    def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
+        """Comprueba la firma y traduce. Lanza `FirmaInvalida` o `AvisoIlegible`. Tipo `transferencia` (o `ignorado`),
+        con `datos`: referencia, resultado (pagada | devuelta), valor, motivo."""
+
 
 class BancoSimulado:
+    """Acepta todo y se queda esperando a que alguien decida el resultado (o a que una prueba lo ponga aquí)."""
+
     nombre = "simulado"
+    real = False
+    estados: ClassVar[dict[str, EstadoTransferencia]] = {}
 
     def exigir_listo(self) -> None:
         return None
@@ -170,9 +190,17 @@ class BancoSimulado:
             raise OrdenRechazada("El valor a transferir no es válido.")
         return f"BAN-SIM-{codigo_alfanumerico(10)}"
 
+    def consultar_transferencia(self, referencia: str, referencia_banco: str | None) -> EstadoTransferencia:
+        return self.estados.get(referencia, EstadoTransferencia("pendiente"))
+
+    def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
+        datos = leer_firmado(cuerpo, cabeceras.get("x-firma"), _secreto_banco())
+        return Aviso(datos["evento_id"], str(datos.get("tipo") or ""), datos)
+
 
 class BancoNoConfigurado:
     nombre = "no_configurado"
+    real = False
 
     def exigir_listo(self) -> None:
         raise ErrorClover(
@@ -181,22 +209,30 @@ class BancoNoConfigurado:
             503,
         )
 
-    def transferir(self, orden: OrdenTransferencia) -> str:
+    def _no_hay(self, *_: Any, **__: Any) -> Any:
         self.exigir_listo()
-        raise AssertionError("sin banco")
+
+    transferir = consultar_transferencia = leer_aviso = _no_hay
+
+
+# Agregar uno: su clase aquí y su banco de pruebas en `tests/proveedores/` (sin él, la suite falla).
+BANCOS: dict[str, Callable[[], Banco]] = {"simulado": BancoSimulado}
 
 
 def banco() -> Banco:
-    if obtener_settings().es_produccion:
-        return BancoNoConfigurado()
-    return BancoSimulado()
+    return elegir(obtener_settings().banco, BANCOS, BancoNoConfigurado)
 
 
 # ---- Avisos firmados simulados (ensayo y pruebas) ----------------------------------------------------
 
 
+def _secreto_banco() -> str:
+    s = obtener_settings()
+    return s.banco_secreto or s.pasarela_secreto
+
+
 def aviso_firmado(datos: dict[str, Any], evento_id: str | None = None) -> tuple[bytes, str]:
-    """Arma el aviso firmado con el secreto de la pasarela (el banco simulado usa el mismo en ensayo)."""
+    """Arma el aviso firmado que mandaría la pasarela o el banco (los de tipo «transferencia»)."""
 
     def _texto(v: Any) -> Any:
         return v.isoformat() if isinstance(v, datetime) else v
@@ -206,4 +242,5 @@ def aviso_firmado(datos: dict[str, Any], evento_id: str | None = None) -> tuple[
         separators=(",", ":"),
         ensure_ascii=False,
     ).encode("utf-8")
-    return cuerpo, firmar(cuerpo, obtener_settings().pasarela_secreto)
+    del_banco = datos.get("tipo") == "transferencia"
+    return cuerpo, firmar(cuerpo, _secreto_banco() if del_banco else obtener_settings().pasarela_secreto)
