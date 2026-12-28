@@ -770,6 +770,28 @@ class OrdenDinero(Base):
     enviada_en: Mapped[datetime | None]
 
 
+class DeudaRifador(Base):
+    """Lo que un rifador le debe a Clover y se descuenta de su próximo pago (ver `deudas.py`)."""
+
+    __tablename__ = "de_deudas_rifador"
+    __table_args__ = (
+        CheckConstraint("valor > 0", name="valor_positivo"),
+        CheckConstraint("saldo BETWEEN 0 AND valor", name="saldo_valido"),
+        Index("ix_de_deudas_rifador_pendientes", "rifador_id", postgresql_where=text("saldo > 0")),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
+    rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False)  # de dónde nació
+    clave: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    concepto: Mapped[str] = mapped_column(String(200), nullable=False)
+    valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    saldo: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    saldada_en: Mapped[datetime | None]
+
+
 # ---- Ganador no vendido ------------------------------------------------------------------------------
 
 

@@ -31,6 +31,7 @@ from app.modulos.dinero_entrega import (
     contracargos,
     desembolsos,
     desembolsos_automaticos,
+    deudas,
     devoluciones,
     entregas,
     finanzas,
@@ -930,6 +931,21 @@ def pagos_por_revisar(
     db: Session = Depends(obtener_db),
 ) -> Json:
     salida = finanzas.pagos_por_revisar(db, pag)
+    return pag.armar(salida["filas"], salida["total"]).model_dump()
+
+
+@router.get(
+    "/admin/finanzas/deudas-rifadores",
+    tags=["Panel · Finanzas"],
+    summary="Saldos a cargo de rifadores, que se descuentan de su próximo pago",
+)
+def listar_deudas(
+    pendientes: bool = Query(default=False, description="Solo las que tienen saldo"),
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_finanzas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = deudas.listar(db, pag, pendientes)
     return pag.armar(salida["filas"], salida["total"]).model_dump()
 
 

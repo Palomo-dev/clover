@@ -28,7 +28,7 @@ from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.dinero_entrega import comun, libro, ordenes, por_premio
+from app.modulos.dinero_entrega import comun, deudas, libro, ordenes, por_premio
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
@@ -53,10 +53,13 @@ D = EstadoDesembolso
 ACCION_MAYOR = "desembolso.aprobar_mayor"
 FORMULA = (
     "vendido − pasarela + diferencia de derechos + diferencia de comisión "
-    "− contracargos cargados al rifador − premio que compró Clover"
+    "− contracargos cargados al rifador − premio que compró Clover − saldos de otras rifas"
 )
 # Sin derechos y con la comisión cobrada al liquidar.
-FORMULA_VERIFICADA = "vendido − pasarela − comisión − contracargos cargados al rifador − premio que compró Clover"
+FORMULA_VERIFICADA = (
+    "vendido − pasarela − comisión − contracargos cargados al rifador − premio que compró Clover "
+    "− saldos de otras rifas"
+)
 ANTES_DE_TRANSFERIR = {D.RETENIDO_ENTREGA, D.POR_PEDIR, D.POR_APROBAR, D.APROBACION_1, D.DEVUELTO_BANCO}
 
 
@@ -128,6 +131,7 @@ def asegurar(db: Session, rifa: Rifa) -> Desembolso | None:
     from app.modulos.dinero_entrega import contracargos
 
     contracargos.aplicar_pendientes_a_desembolso(db, rifa, d)
+    deudas.aplicar(db, d)
     _pedir_solo(db, rifa, d)
     return d
 
@@ -162,6 +166,8 @@ def _cambiar(
         {"rifa": rifa.codigo if rifa else None, "desde": desde, "hacia": str(hacia), "valor": d.valor, **(datos or {})},
     )
     db.flush()
+    if hacia in (D.POR_PEDIR, D.POR_APROBAR):  # ya se entregó el premio, o el banco lo devolvió y se vuelve a pedir
+        deudas.aplicar(db, d)
 
 
 def _sincronizar(db: Session, d: Desembolso) -> None:
@@ -187,28 +193,39 @@ def al_cerrar_entrega(db: Session, rifa: Rifa, actor: Any) -> None:
 
 
 def descontar(db: Session, rifa: Rifa, clave: str, valor: int, concepto: str) -> bool:
-    """Descuenta del desembolso (aún no transferido) un valor cargado al rifador. Idempotente por `clave`."""
+    """Descuenta del desembolso un valor cargado al rifador. Lo que no alcance, o todo si ya se le pagó, queda como
+    saldo a su cargo para el próximo pago (`deudas`). Idempotente por `clave`."""
     if asegurar(db, rifa) is None:
         return False
     d = db.scalar(select(Desembolso).where(Desembolso.rifa_id == rifa.id).with_for_update())
-    if d is None or d.estado not in ANTES_DE_TRANSFERIR:
+    if d is None:
         return False
-    if any(a.get("clave") == clave for a in d.ajustes or []):
+    if any(a.get("clave") == clave for a in d.ajustes or []) or deudas.existe(db, clave):
         return True
-    d.ajustes = [
-        *(d.ajustes or []),
-        {"clave": clave, "valor": valor, "concepto": concepto, "cuando": iso(reloj.ahora())},
-    ]
-    d.valor = max(0, d.valor_liquidado - sum(int(a["valor"]) for a in d.ajustes))
-    auditoria.registrar(
-        db,
-        "desembolso.ajustado",
-        "desembolso",
-        d.codigo,
-        None,
-        {"rifa": rifa.codigo, "descuento": valor, "concepto": concepto, "valor": d.valor},
-    )
-    db.flush()
+    alcanza = min(valor, d.valor) if d.estado in ANTES_DE_TRANSFERIR else 0
+    if alcanza:
+        d.ajustes = [
+            *(d.ajustes or []),
+            {"clave": clave, "valor": alcanza, "concepto": concepto, "cuando": iso(reloj.ahora())},
+        ]
+        d.valor -= alcanza
+        auditoria.registrar(
+            db,
+            "desembolso.ajustado",
+            "desembolso",
+            d.codigo,
+            None,
+            {"rifa": rifa.codigo, "descuento": alcanza, "concepto": concepto, "valor": d.valor},
+        )
+        db.flush()
+    if valor > alcanza:
+        deudas.anotar(db, rifa, clave, valor - alcanza, concepto)
+        _avisar_rifador(
+            db,
+            rifa,
+            "Tienes un saldo por descontar",
+            f"{concepto}: {formato_pesos(valor - alcanza)} se descuentan de tu próximo pago.",
+        )
     return True
 
 
@@ -769,7 +786,8 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
     )
     # Lo que Clover pagó por el premio que el rifador no entregó va aparte de los contracargos.
     premio_comprado = sum(int(a["valor"]) for a in d.ajustes or [] if str(a.get("clave")).startswith("respaldo:"))
-    contracargos_valor = sum(int(a["valor"]) for a in d.ajustes or []) - premio_comprado
+    otras_rifas = sum(int(a["valor"]) for a in d.ajustes or [] if str(a.get("clave")).startswith("deuda:"))
+    contracargos_valor = sum(int(a["valor"]) for a in d.ajustes or []) - premio_comprado - otras_rifas
     params_pct = (
         {p["clave"]: p for p in (liq.parametros or {}).get("porcentajes", {}).values()}
         if isinstance((liq.parametros or {}).get("porcentajes"), dict)
@@ -816,6 +834,7 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
             "devolucion_comision": liq.devolucion_comision,
             "contracargos_y_devoluciones": contracargos_valor,
             "premio_que_compro_clover": premio_comprado,
+            "saldos_de_otras_rifas": otras_rifas,
             "desembolso_liquidado": d.valor_liquidado,
             "neto": d.valor,
             "conciliado": any(c["codigo"] == "conciliacion" and c["cumplido"] for c in chequeos(db, rifa)),

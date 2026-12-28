@@ -12,6 +12,7 @@ Cuentas que agrega este módulo (las demás son de pagos, rifas y sorteos):
     contracargos_en_disputa   lo que la pasarela retuvo por un contracargo mientras se resuelve
     cobros_por_identificar    cobros de la pasarela sin pago en Clover (cobro duplicado)
     perdidas_contracargos     contracargo perdido cuando ya se le pagó al rifador
+    deudas_de_rifadores       lo que un rifador le debe a Clover y se descuenta de su próximo pago
 """
 
 import uuid
@@ -30,6 +31,7 @@ BANCO = "banco_clover"
 CONTRACARGOS = "contracargos_en_disputa"
 POR_IDENTIFICAR = "cobros_por_identificar"
 PERDIDAS_CONTRACARGOS = "perdidas_contracargos"
+DEUDAS_RIFADORES = "deudas_de_rifadores"
 PASARELA_POR_COBRAR = "pasarela_por_cobrar"
 PASARELA_COSTOS = "pasarela_costos"
 CUSTODIA = "custodia_compradores"
