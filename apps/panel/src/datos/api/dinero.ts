@@ -16,11 +16,11 @@ import type {
   FilaCaso, FilaConciliacion, FilaContracargo, FilaDesembolso, FilaDevolucion, FilaEntrega, Liquidacion, Partida,
   PestanaEntregas, Retencion, RevisionEntrega, RifaBreve, UsuarioBreve,
 } from "../tipos/dinero";
-import type { RepositorioDinero, RevisionContracargo } from "../tipos/dinero";
+import type { EnvioRespuesta, RepositorioDinero, RevisionContracargo } from "../tipos/dinero";
 import { EQUIPO } from "../ejemplo/equipo";
 import type { RepositorioEntregasServidor } from "../tipos/servidor";
 import type { OpcionesPedido } from "./cliente";
-import { hecho, imagenesDe, sinRuta, type Nucleo } from "./comun";
+import { hecho, imagenesDe, si, sinRuta, type Nucleo } from "./comun";
 import { accionLegible, aBogota, fechaDe, loteriaDe, porcentajeDe } from "./mapeo";
 
 /** Cómo va la identidad de quien ganó mientras no está verificada. */
@@ -498,8 +498,9 @@ export function detalleContracargo(x: J): DetalleContracargo {
     motivoBanco: texto(x.motivo_banco) ?? "",
     evidencias: lista(x.evidencias).map((e) => ({ codigo: e.codigo as DetalleContracargo["evidencias"][number]["codigo"], texto: texto(e.texto) ?? "", disponible: e.disponible === true })),
     respuesta: resp
-      ? { quien: claveDe(resp.quien), cuando: fechaHora(resp.cuando) ?? "", evidencias: (Array.isArray(resp.evidencias) ? resp.evidencias : []) as DetalleContracargo["evidencias"][number]["codigo"][] }
+      ? { quien: claveDe(resp.quien), cuando: fechaHora(resp.cuando) ?? "", evidencias: (Array.isArray(resp.evidencias) ? resp.evidencias : []) as DetalleContracargo["evidencias"][number]["codigo"][], envio: (texto(resp.envio) ?? "guardada") as EnvioRespuesta, ...si("enviadaEn", fechaHora(resp.enviada_en)) }
       : undefined,
+    respuestaLlegaAlBanco: x.respuesta_llega_al_banco === true,
     aceptado: acep ? { quien: claveDe(acep.quien), cuando: fechaHora(acep.cuando) ?? "", motivo: motivo(acep.motivo) } : undefined,
     historial: historial(x.historial),
     acciones: { responder: accion(acciones.responder), aceptar: accion(acciones.aceptar) },
@@ -742,7 +743,7 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
     async responderContracargo(token, id, evidencias) {
       return d.escribir(token, async () => {
         const x = await d.pedir<J>("POST", `/admin/finanzas/contracargos/${r(id)}/respuesta`, token, { cuerpo: { evidencias } });
-        return { ok: true, valor: filaContracargo(x), mensaje: "Respuesta enviada al banco. Queda en la bitácora." };
+        return { ok: true, valor: filaContracargo(x), mensaje: texto(x.mensaje) ?? "Respuesta guardada. Queda en la bitácora." };
       });
     },
 

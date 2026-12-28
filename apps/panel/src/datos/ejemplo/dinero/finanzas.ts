@@ -538,6 +538,7 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
       const sinPermiso = bloqueoPorSesion(s.sesion, "finanzas.aprobar");
       const det: DetalleContracargo = {
         ...filaContracargo(id), pago: { ...c.pago }, motivoBanco: c.motivoBanco, evidencias: c.evidencias.map((e) => ({ ...e })),
+        respuestaLlegaAlBanco: true,
         historial: historialDe(ctx, est.extras, [id]),
         acciones: {
           responder: sinPermiso ?? (c.estado === "por_responder" ? true : { razon: "estado" }),
@@ -875,7 +876,7 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
         detalle: `${c.id} · ${evidencias.length} evidencias`, extra: { tipo: "compra", objetos: [c.id], historial: { "*": "Respondió con evidencia" } },
       });
       c.estado = "respondido";
-      c.respuesta = { quien: yo(s.sesion), cuando: r.cuando, evidencias: [...evidencias] };
+      c.respuesta = { quien: yo(s.sesion), cuando: r.cuando, evidencias: [...evidencias], envio: "por_enviar" };
       return exito(filaContracargo(id), "Contracargo respondido. Queda en la bitácora.");
     },
 

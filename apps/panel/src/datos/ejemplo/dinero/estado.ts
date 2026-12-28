@@ -8,7 +8,7 @@ import type {
   Rol, Sugerencia,
 } from "../../tipos/comun";
 import type {
-  Ajuste, CambioConfiguracion, ClaseAlerta, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DocumentoEntrega,
+  Ajuste, CambioConfiguracion, ClaseAlerta, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DetalleContracargo, DocumentoEntrega,
   EstadoCaso, EstadoContracargo, EstadoDerechos, EstadoDesembolso, EstadoDevolucion, EstadoEntrega, FilaMatrizPermisos,
   LoteriaConfigurada, MensajeChat, OrigenCaso, PasoSeguimiento, ResolucionSoporte, RevisionEntrega, TamanoConfigurado,
   TipoCaso, TipoPartida,
@@ -104,7 +104,7 @@ export interface ContracargoInterno {
   motivoBanco: string;
   evidencias: { codigo: CodigoEvidencia; texto: string; disponible: boolean }[];
   alerta?: IdCaso;
-  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[] };
+  respuesta?: DetalleContracargo["respuesta"];
   aceptado?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
 }
 

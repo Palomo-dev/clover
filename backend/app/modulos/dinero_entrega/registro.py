@@ -12,7 +12,14 @@ from app.modulos.dinero_entrega import comun, rutas, semilla
 
 def _trabajo(nombre: str):  # type: ignore[no-untyped-def]
     def correr(db):  # type: ignore[no-untyped-def]
-        from app.modulos.dinero_entrega import conciliacion, desembolsos, desembolsos_automaticos, entregas, ordenes
+        from app.modulos.dinero_entrega import (
+            conciliacion,
+            contracargos,
+            desembolsos,
+            desembolsos_automaticos,
+            entregas,
+            ordenes,
+        )
 
         return {
             "comparar_corte": conciliacion.trabajo_comparar,
@@ -24,6 +31,7 @@ def _trabajo(nombre: str):  # type: ignore[no-untyped-def]
             "programar_pagos_solos": desembolsos_automaticos.programar_pendientes,
             "sacar_pagos_solos": desembolsos_automaticos.sacar,
             "enviar_ordenes": ordenes.enviar,
+            "responder_contracargos": contracargos.enviar_respuestas,
             "preguntar_transferencias": ordenes.preguntar,
         }[nombre](db)
 
@@ -135,6 +143,7 @@ MODULO = Modulo(
         "dinero_entrega.programar_pagos_solos": _trabajo("programar_pagos_solos"),
         "dinero_entrega.sacar_pagos_solos": _trabajo("sacar_pagos_solos"),
         "dinero_entrega.enviar_ordenes": _trabajo("enviar_ordenes"),
+        "dinero_entrega.responder_contracargos": _trabajo("responder_contracargos"),
         "dinero_entrega.preguntar_transferencias": _trabajo("preguntar_transferencias"),
     },
     al_iniciar=_al_iniciar,
