@@ -150,3 +150,26 @@ class BancoDePrueba:
     def aviso(cls, evento: str, codigo: str, **datos: Any) -> tuple[bytes, dict[str, str]]:
         cuerpo = urlencode({"mov": evento, "codigo": codigo, **datos}).encode()
         return cuerpo, {"X-Banco-Sello": PasarelaDePrueba.firmar(cuerpo)}
+
+
+class CanalDePrueba:
+    nombre = "prueba"
+    real = True
+    errores: ClassVar[list[Exception]] = []
+    enviados: ClassVar[list[tuple[str, str]]] = []
+
+    def _anotar(self, destino: str, clave: str) -> str:
+        if self.errores:
+            raise self.errores.pop(0)
+        self.enviados.append((destino, clave))
+        return f"id-{clave}"
+
+
+class PushDePrueba(CanalDePrueba):
+    def enviar(self, db: Any, token: str, plataforma: str, titulo: str, cuerpo: str, datos: Any, clave: str) -> str:
+        return self._anotar(token, clave)
+
+
+class SmsDePrueba(CanalDePrueba):
+    def enviar(self, db: Any, celular: str, texto: str, clave: str) -> str:
+        return self._anotar(celular, clave)
