@@ -654,6 +654,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SENAL_INVALIDA` | Señal «principal» o «alterna»; estado «caida» u «ok». | transparencia |  |
 | `SENAL_YA_ACTIVA` | Esa señal ya está al aire. | transparencia |  |
 | `SEPARACION_DE_FUNCIONES` | Esta rifa es tuya: la aprueba otra persona. | aprobaciones, rifas, social_mensajes, sorteos |  |
+| `SERVICIO_OCUPADO` | No pudimos atenderte en este momento. Inténtalo de nuevo en unos segundos. | core |  |
 | `SESION_REEMPLAZADA` | Abriste Clover en otro dispositivo y cerramos esta sesión. Ingresa de nuevo para seguir aquí. | acceso | en, pt |
 | `SE_REPROGRAMA_EN_TRANSPARENCIA` | Esta rifa se sortea con número aleatorio: la nueva fecha se registra en el sorteo, con dos personas. | dinero_entrega |  |
 | `SIN_APROBACION_PENDIENTE` | Esta sanción no espera una segunda aprobación. | social_mensajes |  |
