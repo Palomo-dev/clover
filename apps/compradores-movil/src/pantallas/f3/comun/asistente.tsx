@@ -128,7 +128,8 @@ export function FranjaPasarela({ texto }: { texto: string }) {
   );
 }
 
-export const textoAprobado = (total: number, cuando: Date, moneda?: string) => `Pago aprobado · ${pesos(total, moneda)} · ${fecha(cuando)} · ${hora(cuando)} · Ref. 000000`;
+export const textoAprobado = (total: number, cuando: Date, moneda?: string, referencia?: string) =>
+  `Pago aprobado · ${pesos(total, moneda)} · ${fecha(cuando)} · ${hora(cuando)}${referencia ? ` · Ref. ${referencia}` : ""}`;
 
 /** La pasarela dentro del hilo: el medio elegido, sus campos y el botón con el total. */
 export function PasarelaChat({
@@ -136,7 +137,7 @@ export function PasarelaChat({
   moneda,
   medio,
   pagando,
-  rechazado,
+  sinConfirmar,
   onCambiarMedio,
   onPagar,
 }: {
@@ -144,9 +145,10 @@ export function PasarelaChat({
   moneda?: string;
   medio: MedioPago;
   pagando: boolean;
-  rechazado: boolean;
+  /** Falló la conexión al pagar: la reserva sigue y se puede intentar otra vez. */
+  sinConfirmar: boolean;
   onCambiarMedio: () => void;
-  onPagar: () => void;
+  onPagar: (rechaza: boolean) => void;
 }) {
   return (
     <Tarjeta testID="pasarela-chat" style={{ gap: espacio[4] }}>
@@ -159,15 +161,15 @@ export function PasarelaChat({
           Cambiar
         </Boton>
       </View>
-      {rechazado ? (
-        <Aviso tono="alerta" titulo="El pago no pasó">
-          No se hizo ningún cobro y tu número sigue reservado.
+      {sinConfirmar ? (
+        <Aviso tono="alerta" titulo="No pudimos confirmar el pago">
+          Tu número sigue reservado. Revisa tu conexión e inténtalo otra vez.
         </Aviso>
       ) : null}
       <View pointerEvents={pagando ? "none" : "auto"}>
-        <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={onPagar} textoBoton={rechazado ? "Intentar otra vez" : "Confirmar y pagar"} />
+        <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={onPagar} textoBoton={sinConfirmar ? "Intentar otra vez" : "Confirmar y pagar"} />
       </View>
-      {rechazado ? (
+      {sinConfirmar ? (
         <Boton bloque variante="secundario" onPress={onCambiarMedio}>
           Usar otro medio
         </Boton>

@@ -87,7 +87,7 @@ describe('C31 · Compra guiada en el chat', () => {
       const ubicacion = { latitud: 6.2442, longitud: -75.5812, precision: 30 };
       expect(reservar).toHaveBeenCalledWith(expect.any(String), expect.any(Array), { ubicacion });
 
-      fireEvent.change(screen.getByLabelText('Número de la tarjeta'), { target: { value: '4111 1111 1111 1111' } });
+      fireEvent.change(screen.getByLabelText('Número de la tarjeta'), { target: { value: '4242 4242 4242 4242' } });
       fireEvent.change(screen.getByLabelText('Vence'), { target: { value: '12/30' } });
       fireEvent.change(screen.getByLabelText('CVV'), { target: { value: '123' } });
       fireEvent.change(screen.getByLabelText('Nombre como aparece en la tarjeta'), { target: { value: 'Laura Restrepo' } });

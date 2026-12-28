@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Animated, Keyboard, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, Keyboard, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { espacio, medida, radio, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
@@ -78,6 +78,8 @@ export function HojaInferior({
           { backgroundColor: tema.fondo, transform: [{ translateY: y }] },
         ]}
       >
+        {/* El teclado de iPhone tiene las esquinas redondas y deja ver detrás: la hoja sigue por debajo de él. */}
+        {Platform.OS === "ios" ? <View pointerEvents="none" testID="hoja-bajo-teclado" style={[estilos.bajoTeclado, { backgroundColor: tema.fondo }]} /> : null}
         <View {...arrastre} style={estilos.agarre}>
           <View style={[estilos.asa, { backgroundColor: tema.texto }]} />
         </View>
@@ -117,6 +119,7 @@ const estilos = StyleSheet.create({
     borderTopLeftRadius: radio.hoja,
     borderTopRightRadius: radio.hoja,
   },
+  bajoTeclado: { position: "absolute", top: "100%", left: 0, right: 0, height: 600 },
   teclado: { flex: 1, justifyContent: "flex-end" },
   // La manija se ve pequeña y se agarra en 28 de alto.
   agarre: { height: 28, marginBottom: -espacio[3], alignItems: "center", paddingTop: espacio[2] },

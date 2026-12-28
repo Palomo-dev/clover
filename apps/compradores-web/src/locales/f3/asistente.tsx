@@ -87,11 +87,16 @@ type Item =
   | { k: 'freno'; id: string; fecha: string; texto: string; ir: { texto: string; ruta: string }; otra?: { texto: string; rifaId: string; numeros: string[] } }
   | { k: 'pasarela'; id: string; fecha: string };
 
-type EstadoCompra = 'confirmar' | 'reservando' | 'pago' | 'procesando' | 'rechazado' | 'aprobado' | 'vencida';
+type EstadoCompra = 'confirmar' | 'reservando' | 'pago' | 'procesando' | 'sin_confirmar' | 'aprobado' | 'vencida';
 interface Compra {
   rifaId: string;
   numeros: string[];
+  /** `sin_confirmar`: falló la conexión al pagar y la reserva sigue. */
   estado: EstadoCompra;
+  /** `vencida` porque la pasarela rechazó el pago, no por el tiempo. */
+  porRechazo?: boolean;
+  /** La del pago aprobado, para reclamos. */
+  referencia?: string;
   reserva?: Reserva;
 }
 
@@ -260,19 +265,19 @@ export function Asistente() {
     }
   };
 
-  const pagar = async (medio: MedioPago) => {
+  const pagar = async (medio: MedioPago, rechaza: boolean) => {
     if (!compra?.reserva) return;
     setMedioUsado(medio);
     setCompra({ ...compra, estado: 'procesando' });
     setRechazo(false);
     try {
       const { ubicacion } = await ubicacionParaCompra();
-      const r = await repo.pagar(compra.reserva.id, medio, ubicacion ? { ubicacion } : undefined);
+      const r = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) });
       if (r.estado === 'aprobado') {
         const cuando = ahoraIso();
         setPagadoEn(cuando);
         setBoletosNuevos(r.boletos);
-        setCompra({ ...compra, estado: 'aprobado' });
+        setCompra({ ...compra, estado: 'aprobado', referencia: r.referencia });
         agregar({
           k: 'ia',
           id: nuevoId(),
@@ -288,10 +293,7 @@ export function Asistente() {
           },
         });
         misBoletos.recargar();
-      } else if (r.estado === 'rechazado') {
-        setCompra({ ...compra, estado: 'rechazado' });
-        setRechazo(true);
-      } else vencer();
+      } else vencer(r.estado === 'rechazado');
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {
@@ -302,17 +304,18 @@ export function Asistente() {
       }
       const enPausa = pausaDeError(e);
       if (enPausa) {
-        setCompra({ ...compra, estado: 'rechazado' });
+        setCompra({ ...compra, estado: 'sin_confirmar' });
         agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, true) } });
         return;
       }
-      setCompra({ ...compra, estado: 'rechazado' });
+      setCompra({ ...compra, estado: 'sin_confirmar' });
       setRechazo(true);
     }
   };
 
-  const vencer = useCallback(() => {
-    setCompra((c) => (c && c.estado !== 'aprobado' ? { ...c, estado: 'vencida' } : c));
+  /** Se acabó el tiempo o la pasarela rechazó el pago: los números quedaron libres. */
+  const vencer = useCallback((porRechazo = false) => {
+    setCompra((c) => (c && c.estado !== 'aprobado' ? { ...c, estado: 'vencida', porRechazo } : c));
     setItems((l) => [
       ...(l ?? []),
       {
@@ -333,7 +336,7 @@ export function Asistente() {
   }, [compra?.reserva, compra?.estado]);
   const segundos = compra?.reserva ? segundosRestantes(compra.reserva.vence, ahora) : 600;
   useEffect(() => {
-    if (compra?.reserva && segundos === 0 && (compra.estado === 'pago' || compra.estado === 'rechazado')) vencer();
+    if (compra?.reserva && segundos === 0 && (compra.estado === 'pago' || compra.estado === 'sin_confirmar')) vencer();
   }, [segundos, compra, vencer]);
 
   const nueva = () => {
@@ -359,7 +362,7 @@ export function Asistente() {
   const ultima = lista[lista.length - 1];
   const ultimaIa = [...lista].reverse().find((i) => i.k === 'ia');
 
-  const reservaViva = compra?.estado === 'pago' || compra?.estado === 'procesando' || compra?.estado === 'rechazado';
+  const reservaViva = compra?.estado === 'pago' || compra?.estado === 'procesando' || compra?.estado === 'sin_confirmar';
 
   return (
     <>
@@ -469,7 +472,7 @@ export function Asistente() {
                       rechazo={rechazo}
                       enLinea={enLinea}
                       pagadoEn={pagadoEn}
-                      alPagar={(m) => void pagar(m)}
+                      alPagar={(m, rechaza) => void pagar(m, rechaza)}
                     />
                   );
                 case 'ia': {
@@ -955,20 +958,19 @@ function PasoPasarela({
   rechazo: boolean;
   enLinea: boolean;
   pagadoEn: string | null;
-  alPagar: (m: MedioPago) => void;
+  alPagar: (m: MedioPago, rechaza: boolean) => void;
 }) {
   const f = useFicha(compra?.rifaId);
   if (!compra?.reserva || !f.datos) return null;
   const { reserva } = compra;
   const numero = reserva.numeros.join(', ');
   if (compra.estado === 'aprobado' && pagadoEn) {
-    const ref = reserva.id.replace(/\D/g, '').padStart(6, '0');
-    return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total, reserva.moneda)} · ${fechaHora(pagadoEn)} · Ref. ${ref}`} />;
+    return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total, reserva.moneda)} · ${fechaHora(pagadoEn)}${compra.referencia ? ` · Ref. ${compra.referencia}` : ''}`} />;
   }
   if (compra.estado === 'vencida') {
     return (
       <Respuesta>
-        <p>Se acabó el tiempo y {reserva.numeros.length > 1 ? 'tus números quedaron libres' : `el ${numero} quedó libre`}. No se cobró nada.</p>
+        <p role="status">{compra.porRechazo ? 'El pago no pasó' : 'Se acabó el tiempo'} y {reserva.numeros.length > 1 ? 'tus números quedaron libres' : `el ${numero} quedó libre`}. No se cobró nada.</p>
       </Respuesta>
     );
   }
@@ -1000,7 +1002,7 @@ function PasoPasarela({
           procesando={procesando}
           sinConexion={!enLinea}
           alConfirmar={alPagar}
-          rechazo={rechazo ? <p role="alert">El banco no aprobó el pago. No se hizo ningún cobro y {reserva.numeros.length > 1 ? 'tus números siguen reservados' : `el ${numero} sigue reservado`}.</p> : undefined}
+          rechazo={rechazo ? <p role="alert">No pudimos confirmar el pago. Revisa tu conexión e inténtalo otra vez: {reserva.numeros.length > 1 ? 'tus números siguen reservados' : `el ${numero} sigue reservado`}.</p> : undefined}
         />
         <Responsable />
       </div>

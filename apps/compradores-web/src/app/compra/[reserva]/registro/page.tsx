@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorDatos, type DatosJugador, type EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { ensayo, useRepositorio, useSesion } from '@/datos/proveedor';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto } from '@/locales/kit';
 import { Aviso } from '@/locales/f1/comun';
 import { MarcoCompraF1, ResumenCargando, ResumenCompra, useSegundos } from '@/locales/f1/compra';
@@ -36,7 +36,7 @@ export default function PaginaRegistroCompra() {
   const contactoCuenta = cuentaNueva?.contacto ?? (sinDatos ? comprador?.correo || comprador?.celular : undefined);
   const vista = params.get('vista') as VistaRegistro | null;
   const pasoManual = Number(params.get('paso')) || undefined;
-  const verEnsayo = ensayo || demo === 'ensayo';
+  const verEnsayo = demo === 'ensayo';
   const [menor, setMenor] = useState(false);
   const [errorReserva, setErrorReserva] = useState(false);
 

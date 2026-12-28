@@ -18,7 +18,7 @@ type Motivo = "pago" | "vencida" | "sin_confirmar";
 const ETIQUETA: Record<EstadoNumero, string> = { disponible: "Disponible", reservado: "Ya lo reservaron", vendido: "Ya se vendió", tuyo: "En revisión" };
 
 export default function C8Fallo() {
-  const { reserva: reservaId, motivo: motivoParam } = useLocalSearchParams<{ reserva: string; motivo?: string }>();
+  const { reserva: reservaId, motivo: motivoParam, referencia } = useLocalSearchParams<{ reserva: string; motivo?: string; referencia?: string }>();
   const motivo: Motivo = motivoParam === "vencida" ? "vencida" : motivoParam === "sin_confirmar" ? "sin_confirmar" : "pago";
   const carga = useCarga(
     async (r) => {
@@ -80,7 +80,7 @@ export default function C8Fallo() {
         </Seccion>
 
         {motivo === "vencida" ? null : <Enlace onPress={() => router.push("/reclamo/nuevo")}>{duda ? "Abrir un reclamo" : "¿Ves un cobro en tu cuenta? Abre un reclamo"}</Enlace>}
-        {motivo === "pago" ? <Texto nivel="datoPie" tono="2">{`Referencia del intento: 000000 · ${fecha(new Date())}`}</Texto> : null}
+        {motivo === "pago" && referencia ? <Texto nivel="datoPie" tono="2">{`Referencia del intento: ${referencia} · ${fecha(new Date())}`}</Texto> : null}
         <LineaResponsable />
       </Desplazable>
       <Dock>

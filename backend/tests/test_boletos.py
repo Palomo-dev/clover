@@ -451,8 +451,15 @@ def test_pago_aprobado_despues_de_vencer_la_reserva_se_devuelve(cliente, db):
     _, _, rifa, _, token = _preparar(db)
     rid = _reservar(cliente, rifa, [427], token).json()["id"]
     ref = _pagar(cliente, rid, token).json()["referencia"]
-    ir_a(reloj.ahora() + timedelta(minutes=11))
+    ir_a(reloj.ahora() + timedelta(minutes=21))
     assert numeros.trabajo_liberar_reservas(db) == 1
+
+    # Mientras la pasarela no responde, no se promete que no hubo cobro.
+    out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
+    assert out["textos"][0] == (
+        "El tiempo se acabó antes de que se confirmara el pago. Si llega a hacerse el cobro, te devolvemos todo."
+    )
+    assert out["hubo_cobro"] is False and out["reclamo"]
 
     a = _avisar(cliente, db, ref, "aprobado")
     assert a.status_code == 200
@@ -476,9 +483,25 @@ def test_pago_aprobado_sin_correr_el_trabajo_tambien_se_devuelve(cliente, db):
     _, _, rifa, _, token = _preparar(db)
     rid = _reservar(cliente, rifa, [427], token).json()["id"]
     ref = _pagar(cliente, rid, token).json()["referencia"]
-    ir_a(reloj.ahora() + timedelta(minutes=11))
+    ir_a(reloj.ahora() + timedelta(minutes=21))
     assert _avisar(cliente, db, ref, "aprobado").json()["efecto"] == "por_devolver"
     assert db.scalar(select(func.count()).select_from(Boleto)) == 0
+
+
+def test_con_el_pago_en_curso_el_numero_sigue_apartado(cliente, db):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    ir_a(reloj.ahora() + timedelta(minutes=9))
+    ref = _pagar(cliente, rid, token).json()["referencia"]
+    ir_a(reloj.ahora() + timedelta(minutes=15))  # 24 minutos después de reservar: el banco aún no responde
+    assert numeros.trabajo_liberar_reservas(db) == 0
+    _otro, token_otro = crear_usuario(db, nombres="Otro", apellidos="Comprador")
+    assert _reservar(cliente, rifa, [427], token_otro).status_code == 409
+    out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
+    assert out["tipo"] == "confirmando_pago"
+
+    assert _avisar(cliente, db, ref, "aprobado").json()["efecto"] == "boletos_emitidos"
+    assert _estado_numero(db, rifa, 427) == "vendido"
 
 
 def test_reserva_vencida_resultado_c8(cliente, db):

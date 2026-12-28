@@ -246,7 +246,7 @@ export default function PaginaPago() {
     setPasarela(false);
     setProcesando(true);
     try {
-      // «Simular pago rechazado» (ensayo): la pasarela simulada rechaza este pago. Con permiso, va la ubicación.
+      // Con el dato de prueba que rechaza, la pasarela simulada rechaza este pago. Con permiso, va la ubicación.
       const { ubicacion } = await ubicacionParaCompra();
       const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) };
       const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);

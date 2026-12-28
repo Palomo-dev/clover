@@ -35,9 +35,15 @@ describe("teclado en iOS", () => {
       <>
         <Entrada valor="" keyboardType="number-pad" testID="cedula" />
         <Entrada valor="" tipo="telefono" testID="celular" />
+        <Entrada valor="" tipo="numero" keyboardType="number-pad" returnKeyType="search" testID="buscar" />
         <Entrada valor="" testID="nombre" />
       </>,
     );
-    for (const id of ["cedula", "celular", "nombre"]) expect(screen.getByTestId(id).props.inputAccessoryViewButtonLabel).toBeUndefined();
+    // iOS agrega la barra con «Done» si hay teclado de números y una tecla final o un texto para ella.
+    for (const id of ["cedula", "celular", "buscar"]) {
+      expect(screen.getByTestId(id).props.returnKeyType).toBeUndefined();
+      expect(screen.getByTestId(id).props.inputAccessoryViewButtonLabel).toBeUndefined();
+    }
+    expect(screen.getByTestId("nombre").props.returnKeyType).toBe("done");
   });
 });

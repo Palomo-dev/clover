@@ -131,7 +131,7 @@ def test_conciliacion_con_cobro_duplicado_y_pago_sin_boleto(cliente, db):
     # Un pago tardío (la reserva venció): la pasarela lo cobró pero no hay boleto.
     r = cliente.post(f"/rifas/{esc.rifa.codigo}/reservas", json={"numeros": [600]}, headers=esc.laura.h)
     p = cliente.post(f"/reservas/{r.json()['id']}/pagos", json={"medio": "pse"}, headers=esc.laura.h).json()
-    a.ir_a(a.reloj.ahora() + timedelta(minutes=11))
+    a.ir_a(a.reloj.ahora() + timedelta(minutes=21))
     from app.modulos.pagos import servicio as pagos
 
     db.expire_all()

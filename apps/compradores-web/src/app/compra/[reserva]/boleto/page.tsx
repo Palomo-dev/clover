@@ -13,8 +13,8 @@ import { MEDIOS_PAGO, faltan, fecha, nombreLoteria, pesos, type BoletoConRifa, t
 import { BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import { Marco, Pagina } from '@/locales';
 import { AvisoFlotante, Dialogo, EstadoCentrado, Esqueleto } from '@/locales/kit';
-import { useConsulta, useDemo } from '@/datos/consulta';
-import { ensayo, useRepositorio, useSesion } from '@/datos/proveedor';
+import { useConsulta } from '@/datos/consulta';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { useCompartir } from '@/locales/f1/capas';
 import { BoletoTalon, descargarBoleto } from '@/locales/f2/boleto';
 import { HuellaBoleto } from '@/locales/huella';
@@ -42,11 +42,9 @@ function usePermisoNotificaciones(): NotificationPermission | 'servidor' | 'sin-
 export default function PaginaBoleto() {
   const { reserva: id } = useParams<{ reserva: string }>();
   const params = useSearchParams();
-  const demo = useDemo();
   const { comprador } = useSesion();
   const { modo } = useRepositorio();
   const { descargar } = useDescargar();
-  const verEnsayo = ensayo || demo === 'ensayo';
   const [cual, setCual] = useState(0);
   const [qr, setQr] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -300,9 +298,7 @@ export default function PaginaBoleto() {
             </Link>
           </div>
           <small>
-            {verEnsayo
-              ? 'No se hizo ningún cobro.'
-              : `Pagaste ${pesos(total, primero.boleto.moneda)}${medio ? ` con ${MEDIOS_PAGO[medio]}` : ''} el ${fecha(pago?.fecha ?? primero.boleto.compradoEn)}.${comprador ? ` Te enviamos el comprobante a ${comprador.correo}.` : ''}`}
+            {`Pagaste ${pesos(total, primero.boleto.moneda)}${medio ? ` con ${MEDIOS_PAGO[medio]}` : ''} el ${fecha(pago?.fecha ?? primero.boleto.compradoEn)}.${comprador ? ` Te enviamos el comprobante a ${comprador.correo}.` : ''}`}
           </small>
         </div>
       </div>

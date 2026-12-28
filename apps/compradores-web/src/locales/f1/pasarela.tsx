@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * Formulario de la pasarela de pagos (C6), simulado y dicho en pantalla (tableros PagoNequi, PagoPse y PagoTarjeta).
- * Los campos no tienen nombre ni se leen: la app solo recibe el resultado.
+ * Formulario de la pasarela de pagos (C6), simulado (tableros PagoNequi, PagoPse y PagoTarjeta).
+ * Lo escrito no sale del formulario: solo se compara con el dato de prueba que rechaza y la app recibe el resultado.
  */
-import { useId, useState } from 'react';
-import { MEDIOS_PAGO, pesos, type MedioPago } from '@clover/datos-compradores';
+import { useId, useState, type ChangeEvent } from 'react';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago } from '@clover/datos-compradores';
 import { Campo, Entrada, Icono } from '@clover/ui-web';
+import { BANCOS_PSE } from '@/locales/bancos';
 import { Dialogo } from '@/locales/kit';
 
 export type ResultadoPasarela = 'aprobar' | 'rechazar';
@@ -30,7 +31,9 @@ export function Pasarela({
   alCancelar: () => void;
 }) {
   const [confirmar, setConfirmar] = useState(false);
+  const [rechaza, setRechaza] = useState<MedioPago | null>(null);
   const id = useId();
+  const alEscribir = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setRechaza(rechazaEnPrueba(medio, e.target.value) ? medio : null);
   const monto = pesos(total, moneda);
   const app = medio === 'nequi' || medio === 'daviplata';
   const cuotas = [1, 2, 3];
@@ -64,13 +67,13 @@ export function Pasarela({
           autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault();
-            alResultado('aprobar');
+            alResultado(rechaza === medio ? 'rechazar' : 'aprobar');
           }}
         >
           {medio === 'tarjeta' ? (
             <>
               <Campo etiqueta="Número de la tarjeta">
-                <Entrada mono inputMode="numeric" placeholder="0000 0000 0000 0000" autoComplete="off" />
+                <Entrada mono inputMode="numeric" placeholder="0000 0000 0000 0000" autoComplete="off" onChange={alEscribir} />
               </Campo>
               <div className="cw-pasarela__dos">
                 <Campo etiqueta="Vence">
@@ -99,29 +102,23 @@ export function Pasarela({
           ) : medio === 'pse' ? (
             <Campo etiqueta="Banco" ayuda="Seguimos en la página de tu banco y vuelves aquí al terminar.">
               <span className="cl-entrada cw-selector">
-                <select defaultValue="" aria-label="Banco">
+                <select defaultValue="" aria-label="Banco" onChange={alEscribir}>
                   <option value="" disabled>
                     Elige tu banco
                   </option>
-                  <option value="a">Banco de ejemplo A</option>
-                  <option value="b">Banco de ejemplo B</option>
-                  <option value="c">Banco de ejemplo C</option>
+                  {BANCOS_PSE.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
                 </select>
                 <Icono nombre="abajo" tamano={20} />
               </span>
             </Campo>
           ) : (
             <Campo etiqueta={`Celular ${MEDIOS_PAGO[medio]}`} ayuda="Te llega una notificación para aprobar el pago.">
-              <Entrada mono inputMode="tel" placeholder="300 000 0000" autoComplete="off" />
+              <Entrada key={medio} mono inputMode="tel" placeholder="300 000 0000" autoComplete="off" onChange={alEscribir} />
             </Campo>
           )}
         </form>
-        <p className="cw-pasarela__nota" role="note">
-          Pasarela simulada: no se cobra nada y Clover no recibe estos datos.{' '}
-          <button type="button" className="cl-enlace" onClick={() => alResultado('rechazar')}>
-            Simular pago rechazado
-          </button>
-        </p>
       </Dialogo>
       <Dialogo
         abierto={abierto && confirmar}
@@ -135,6 +132,7 @@ export function Pasarela({
               className="cl-btn cl-btn--secundario"
               onClick={() => {
                 setConfirmar(false);
+                setRechaza(null);
                 alCancelar();
               }}
             >

@@ -61,14 +61,15 @@ type Item =
   | { tipo: "franja"; id: string; texto: string }
   | { tipo: "reserva"; id: string; compraId: string }
   | { tipo: "aprobado"; id: string; compraId: string }
-  | { tipo: "vencida"; id: string; compraId: string }
+  | { tipo: "vencida"; id: string; compraId: string; rechazo: boolean }
   | { tipo: "cuenta"; id: string }
   /** Lo que contestó el servidor al reservar o pagar: mínimo, lugar, ventas en pausa, registro… */
   | { tipo: "razon"; id: string; texto: string; ir?: { texto: string; ruta: string }; otra?: { texto: string; compra: Compra } }
   | { tipo: "pensando"; id: string }
   | { tipo: "error"; id: string; pregunta?: string; reserva?: { compra: Compra; eco: string } };
 
-type Fase = "propuesta" | "reservando" | "reservada" | "pagando" | "rechazada" | "aprobada" | "vencida";
+/** `sin_confirmar`: falló la conexión al pagar y la reserva sigue. `rechazada` y `vencida`: los números quedaron libres. */
+type Fase = "propuesta" | "reservando" | "reservada" | "pagando" | "sin_confirmar" | "rechazada" | "aprobada" | "vencida";
 interface Compra {
   id: string;
   resumenId: string;
@@ -79,6 +80,7 @@ interface Compra {
   reserva?: Reserva;
   boletos?: Boleto[];
   aprobadoEn?: Date;
+  referencia?: string;
 }
 
 let contador = 0;
@@ -171,13 +173,14 @@ export default function C30Asistente() {
 
   /* ---------- Temporizador de la reserva ---------- */
 
-  const marcarVencida = useCallback((c: Compra) => {
-    setCompra((x) => (x && x.id === c.id ? { ...x, fase: "vencida" } : x));
-    setItems((l) => (l.some((i) => i.tipo === "vencida" && i.compraId === c.id) ? l : [...l, { tipo: "vencida", id: nuevoId("vencida"), compraId: c.id }]));
+  /** Se acabó el tiempo o la pasarela rechazó el pago: los números quedaron libres y se ofrece volver a reservar. */
+  const marcarVencida = useCallback((c: Compra, rechazo = false) => {
+    setCompra((x) => (x && x.id === c.id ? { ...x, fase: rechazo ? "rechazada" : "vencida" } : x));
+    setItems((l) => (l.some((i) => i.tipo === "vencida" && i.compraId === c.id) ? l : [...l, { tipo: "vencida", id: nuevoId("vencida"), compraId: c.id, rechazo }]));
   }, []);
 
   const vence = compra?.reserva?.vence;
-  const reservaActiva = compra !== null && (compra.fase === "reservada" || compra.fase === "rechazada" || compra.fase === "pagando");
+  const reservaActiva = compra !== null && (compra.fase === "reservada" || compra.fase === "sin_confirmar" || compra.fase === "pagando");
   useEffect(() => {
     if (!vence || !reservaActiva || !compra) return;
     const c = compra;
@@ -282,22 +285,20 @@ export default function C30Asistente() {
     }
   };
 
-  const pagar = async () => {
+  const pagar = async (rechaza: boolean) => {
     if (!compra?.reserva) return;
     const c = compra;
     const reserva = compra.reserva;
     setCompra({ ...c, fase: "pagando" });
     try {
       const ubicacion = await ubicacionConLimite(3000);
-      const r = await (ubicacion ? repo.pagar(reserva.id, c.medio, { ubicacion }) : repo.pagar(reserva.id, c.medio));
+      const r = await repo.pagar(reserva.id, c.medio, { ...(ubicacion ? { ubicacion } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
       if (r.estado === "aprobado") {
-        setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date() });
+        setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
         setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
         void cargarBoletos();
-      } else if (r.estado === "rechazado") {
-        setCompra({ ...c, fase: "rechazada" });
       } else {
-        marcarVencida(c);
+        marcarVencida(c, r.estado === "rechazado");
       }
     } catch (e) {
       const freno = frenoDe(e);
@@ -319,7 +320,7 @@ export default function C30Asistente() {
         setCompra({ ...c, fase: "reservada" });
         decir(e.message);
       } else {
-        setCompra({ ...c, fase: "rechazada" });
+        setCompra({ ...c, fase: "sin_confirmar" });
       }
     }
   };
@@ -463,10 +464,12 @@ export default function C30Asistente() {
         return (
           <Respuesta>
             <Texto>{`Listo, ${varios ? `los ${numeros.length} números están reservados` : `el ${numeros[0] ?? "número"} está reservado`} a tu nombre. Paga en el formulario de la pasarela: yo no veo los datos de tu tarjeta.`}</Texto>
-            {c && (c.fase === "reservada" || c.fase === "pagando" || c.fase === "rechazada") ? <TemporizadorReserva numeros={numeros} segundos={segundos} /> : null}
+            {c && (c.fase === "reservada" || c.fase === "pagando" || c.fase === "sin_confirmar") ? <TemporizadorReserva numeros={numeros} segundos={segundos} /> : null}
             {c && ficha && c.reserva ? (
               c.fase === "aprobada" && c.aprobadoEn ? (
-                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn, c.reserva.moneda)} />
+                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn, c.reserva.moneda, c.referencia)} />
+              ) : c.fase === "rechazada" ? (
+                <FranjaPasarela texto="La pasarela rechazó el pago. No se hizo ningún cobro." />
               ) : c.fase === "vencida" ? (
                 <FranjaPasarela texto={`Tu reserva venció y ${varios ? "los números quedaron libres" : `el ${numeros[0]} quedó libre`}. No se cobró nada.`} />
               ) : (
@@ -476,9 +479,9 @@ export default function C30Asistente() {
                     moneda={c.reserva.moneda}
                     medio={c.medio}
                     pagando={c.fase === "pagando"}
-                    rechazado={c.fase === "rechazada"}
+                    sinConfirmar={c.fase === "sin_confirmar"}
                     onCambiarMedio={() => setMedios(true)}
-                    onPagar={() => void pagar()}
+                    onPagar={(rechaza) => void pagar(rechaza)}
                   />
                   <LineaResponsable />
                 </>
@@ -533,8 +536,8 @@ export default function C30Asistente() {
         const c = compra?.id === item.compraId ? compra : null;
         return (
           <Respuesta>
-            <Texto>{`Se acabó el tiempo y ${(c?.numeros.length ?? 1) > 1 ? "los números quedaron libres" : `el ${c?.numeros[0] ?? "número"} quedó libre`}. No se cobró nada.`}</Texto>
-            <Boton bloque deshabilitado={!c || c.fase !== "vencida"} onPress={() => c && volverAReservar(c)}>
+            <Texto>{`${item.rechazo ? "El pago no pasó" : "Se acabó el tiempo"} y ${(c?.numeros.length ?? 1) > 1 ? "los números quedaron libres" : `el ${c?.numeros[0] ?? "número"} quedó libre`}. No se cobró nada.`}</Texto>
+            <Boton bloque deshabilitado={!c || (c.fase !== "vencida" && c.fase !== "rechazada")} onPress={() => c && volverAReservar(c)}>
               Volver a reservar
             </Boton>
             <Boton bloque variante="secundario" onPress={() => c && router.push(`/numeros/${c.rifaId}`)}>
@@ -679,7 +682,7 @@ export default function C30Asistente() {
           medio={compra?.medio ?? "tarjeta"}
           onUsar={(m) => {
             setMedios(false);
-            setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "rechazada" ? "reservada" : c.fase } : c));
+            setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "sin_confirmar" ? "reservada" : c.fase } : c));
           }}
         />
       </Hoja>

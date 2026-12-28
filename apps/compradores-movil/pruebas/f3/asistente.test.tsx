@@ -75,14 +75,16 @@ describe("C31 · Compra guiada", () => {
     expect((await repo.boletos()).some((b) => b.boleto.numero === "0426")).toBe(true);
   });
 
-  it("si la pasarela rechaza, la reserva sigue activa", async () => {
+  it("si la pasarela rechaza, dice que el número quedó libre y deja reservarlo otra vez", async () => {
     await pintar({ pagoRechazado: true });
     await screen.findByText(/Tu boleto 0058 ganó la nevera/);
     await preguntar("¿Está libre el 0430?");
     await fireEvent.press(await screen.findByRole("button", { name: "Sí, reservar" }));
     await fireEvent.press(await screen.findByRole("button", { name: /Confirmar y pagar/ }));
-    expect(await screen.findByText(/No se hizo ningún cobro y tu número sigue reservado\./)).toBeTruthy();
-    expect(screen.getByText("Usar otro medio")).toBeTruthy();
+    expect(await screen.findByText("El pago no pasó y el 0430 quedó libre. No se cobró nada.")).toBeTruthy();
+    expect(screen.queryByTestId("pasarela-chat")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Volver a reservar" }));
+    expect(await screen.findByTestId("pasarela-chat")).toBeTruthy();
   });
 
   it("si el número no está libre, ofrece otros", async () => {

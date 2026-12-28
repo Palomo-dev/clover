@@ -6,12 +6,12 @@
  * Enter en los campos no paga ni envía el chat: el pago sale solo con «Confirmar y pagar».
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { MEDIOS_PAGO, pesos, type MedioPago, type Rifa } from '@clover/datos-compradores';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { BANCOS_PSE } from '@/locales/bancos';
 
 const ORDEN: MedioPago[] = ['pse', 'tarjeta', 'nequi', 'daviplata'];
 const CUOTAS = ['1 cuota', '2 cuotas', '3 cuotas', '6 cuotas', '12 cuotas'];
-const BANCOS = ['Banco de ejemplo 1', 'Banco de ejemplo 2', 'Banco de ejemplo 3', 'Banco de ejemplo 4'];
 
 type Errores = Partial<Record<'numero' | 'vence' | 'cvv' | 'nombre' | 'celular' | 'banco', string>>;
 
@@ -63,7 +63,8 @@ export function Pasarela({
   sinConexion: boolean;
   /** Aviso de pago rechazado (va sobre el bloque). */
   rechazo?: ReactNode;
-  alConfirmar: (medio: MedioPago) => void;
+  /** `rechaza`: se escribió el dato de prueba con el que el pago no pasa. */
+  alConfirmar: (medio: MedioPago, rechaza: boolean) => void;
 }) {
   const id = useId();
   const [medio, setMedio] = useState<MedioPago>('tarjeta');
@@ -98,9 +99,10 @@ export function Pasarela({
       return;
     }
     // Los datos de la tarjeta no salen de este formulario.
+    const rechaza = rechazaEnPrueba(medio, medio === 'tarjeta' ? numeroTarjeta : medio === 'pse' ? banco : celular);
     setNumeroTarjeta('');
     setCvv('');
-    alConfirmar(medio);
+    alConfirmar(medio, rechaza);
   };
 
   const campo = (clave: keyof Errores, etiqueta: string, control: ReactNode, ayuda?: string) => (
@@ -322,7 +324,7 @@ export function Pasarela({
                     aria-describedby={desc('banco')}
                   />
                   <datalist id={`${id}-bancos`}>
-                    {BANCOS.map((b) => (
+                    {BANCOS_PSE.map((b) => (
                       <option key={b} value={b} />
                     ))}
                   </datalist>

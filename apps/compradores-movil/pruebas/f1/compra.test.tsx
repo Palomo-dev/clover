@@ -156,7 +156,21 @@ describe("C6 · Resumen y pago", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
     const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
     await fireEvent.press(botones[botones.length - 1]!);
-    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/fallo?motivo=pago`));
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(expect.stringMatching(`^/compra/${reserva.id}/fallo\\?motivo=pago&referencia=.+`)));
+  });
+
+  it("con el dato de prueba que rechaza, el pago no pasa; con otro sí", async () => {
+    const { repo, reserva } = await conReserva();
+    const pagar = jest.spyOn(repo, "pagar");
+    await pintar(<C6Pago />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
+    await fireEvent.changeText(await screen.findByPlaceholderText("Busca tu banco"), "banco que rechaza");
+    const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
+    await fireEvent.press(botones[botones.length - 1]!);
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(expect.stringMatching(`^/compra/${reserva.id}/fallo\\?motivo=pago&referencia=.+`)));
+    expect(screen.queryByText(/de prueba|no cobra|tarjeta real/i)).toBeNull();
+    /* Lo escrito no sale del formulario: solo el resultado que se pidió. */
+    expect(pagar).toHaveBeenCalledWith(reserva.id, "pse", { simularRechazo: true });
   });
 });
 

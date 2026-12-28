@@ -9,7 +9,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import type { EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { ensayo } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { AvisoFlotante, Cargando, EstadoErrorCarga, Esqueleto } from '@/locales/kit';
 import { useExigirSesion } from '@/locales/f3/sesion';
@@ -37,7 +36,7 @@ export default function PaginaRegistroPerfil() {
             contexto="perfil"
             comprador={comprador}
             estado={registro.datos}
-            ensayo={ensayo || demo === 'ensayo'}
+            ensayo={demo === 'ensayo'}
             vista={vista}
             pasoManual={pasoManual}
             alTerminar={(e) => {

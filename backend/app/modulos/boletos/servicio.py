@@ -69,6 +69,10 @@ from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa, TipoSorteo
 from app.modulos.sorteos.modelos import EstadoSorteo, ResultadoSorteo, Sorteo
 
+# Con el pago empezado, los números siguen apartados este tiempo aunque se acaben los minutos de la reserva: un banco
+# (PSE) puede tardar en responder. Si responde después, el dinero se devuelve.
+ESPERA_DEL_PAGO = timedelta(minutes=20)
+
 LINEA_RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones"
 _RE_CODIGO = re.compile(r"^(ENSAYO-)?CLV-\d{4,9}-[A-Z0-9]{4}$")
 
@@ -1496,6 +1500,7 @@ def pagar_reserva(
             **({} if registrado else {"sin_registro_jugador": True}),
         },
     )
+    reserva.expira_en = max(reserva.expira_en, reloj.ahora() + ESPERA_DEL_PAGO)
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
     return {
@@ -1746,12 +1751,17 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         aviso = f"Los números {_enumerar_corto(ocupados)} ya no están disponibles. Puedes elegir otros."
 
     hubo_cobro = pago is not None and pago.estado in (EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO)
-    cobro_texto = (
-        f"La pasarela aprobó tu pago cuando la reserva ya había terminado. "
-        f"Te devolvemos {formato_pesos(pago.monto, rifa.moneda)} completos."
-        if hubo_cobro and pago is not None
-        else "No se hizo ningún cobro."
-    )
+    # Sin respuesta de la pasarela no se puede decir que no hubo cobro.
+    sin_respuesta = pago is not None and pago.estado == EstadoPago.PENDIENTE
+    if hubo_cobro and pago is not None:
+        cobro_texto = (
+            f"La pasarela aprobó tu pago cuando la reserva ya había terminado. "
+            f"Te devolvemos {formato_pesos(pago.monto, rifa.moneda)} completos."
+        )
+    elif sin_respuesta:
+        cobro_texto = "Si llega a hacerse el cobro, te devolvemos todo."
+    else:
+        cobro_texto = "No se hizo ningún cobro."
     rechazado = pago is not None and pago.estado == EstadoPago.RECHAZADO
     if rechazado:
         tipo, titulo = "pago_fallido", "El pago no se completó"
@@ -1762,9 +1772,9 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
     elif reserva.estado == EstadoReserva.VENCIDA:
         tipo, titulo = "reserva_vencida", "Tu reserva venció"
         inicio = (
-            f"Pasaron los {params.reserva_minutos} minutos y no recibimos el pago."
-            if not hubo_cobro
-            else f"Pasaron los {params.reserva_minutos} minutos antes de que se confirmara el pago."
+            "El tiempo se acabó antes de que se confirmara el pago."
+            if hubo_cobro or sin_respuesta
+            else f"Pasaron los {params.reserva_minutos} minutos y no recibimos el pago."
         )
         textos = [f"{inicio} {cobro_texto}", "Tus números quedaron libres para otras personas."]
     else:
@@ -1782,7 +1792,9 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         "referencia_texto": (f"Referencia del intento: {pago.referencia} · {_fecha(pago.creado_en)}" if pago else None),
         "hubo_cobro": hubo_cobro,
         "cobro_texto": cobro_texto,
-        "reclamo": "¿Ves un cobro en tu cuenta? Abre un reclamo" if (rechazado or hubo_cobro) else None,
+        "reclamo": (
+            "¿Ves un cobro en tu cuenta? Abre un reclamo" if (rechazado or hubo_cobro or sin_respuesta) else None
+        ),
         "accion": "Volver a elegir",
     }
 

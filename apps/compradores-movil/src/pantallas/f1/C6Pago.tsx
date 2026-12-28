@@ -93,11 +93,11 @@ export default function C6Pago() {
   const anunciado = useRef(false);
   const saliendo = useRef(false);
 
-  const irAFallo = (motivo: "pago" | "vencida") => {
+  const irAFallo = (motivo: "pago" | "vencida", referencia?: string) => {
     if (saliendo.current) return;
     saliendo.current = true;
     setPasarela(false);
-    router.replace(`/compra/${reservaId}/fallo?motivo=${motivo}`);
+    router.replace(`/compra/${reservaId}/fallo?motivo=${motivo}${referencia ? `&referencia=${encodeURIComponent(referencia)}` : ""}`);
   };
 
   /* La reserva ya venció al llegar. */
@@ -204,7 +204,7 @@ export default function C6Pago() {
     setPasarela(true);
   };
 
-  const pagar = async () => {
+  const pagar = async (rechaza: boolean) => {
     if (!medio || carga.estado !== "listo") return;
     setPagando(true);
     setErrorPasarela(null);
@@ -215,7 +215,7 @@ export default function C6Pago() {
     try {
       /* La ubicación va solo si ya dio el permiso; en una rifa de un lugar es la que se acaba de confirmar. */
       const donde = ubicacion.current ?? (permiso.estado === "concedido" ? await ubicacionConLimite(3000) : null);
-      const resultado = await (donde ? repo.pagar(reservaId, medio, { ubicacion: donde }) : repo.pagar(reservaId, medio));
+      const resultado = await repo.pagar(reservaId, medio, { ...(donde ? { ubicacion: donde } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
       clearTimeout(espera);
       compra.setMedio(medio);
       if (resultado.estado === "aprobado") {
@@ -225,7 +225,8 @@ export default function C6Pago() {
         void recargarControl();
         router.replace(`/compra/${reservaId}/boleto`);
       } else {
-        irAFallo(resultado.estado === "rechazado" ? "pago" : "vencida");
+        if (resultado.estado === "rechazado") irAFallo("pago", resultado.referencia);
+        else irAFallo("vencida");
       }
     } catch (e) {
       clearTimeout(espera);
@@ -389,7 +390,7 @@ export default function C6Pago() {
         titulo={ROTULO_PASARELA}
         bloqueada={pagando}
       >
-        {medio ? <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={() => void pagar()} /> : null}
+        {medio ? <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={(rechaza) => void pagar(rechaza)} /> : null}
       </Hoja>
 
       <Dialogo

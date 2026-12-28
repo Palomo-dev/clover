@@ -58,6 +58,17 @@ const PORTIPO: Record<TipoEntrada, Partial<TextInputProps>> = {
   buscar: { inputMode: "search", returnKeyType: "search", autoCorrect: false },
 };
 
+const TECLADOS_DE_NUMEROS = ["number-pad", "phone-pad", "decimal-pad", "numeric", "ascii-capable-number-pad", "tel", "decimal"];
+
+/**
+ * La tecla de abajo del teclado. El de números de iPhone no la tiene: si se pide una, iOS pone encima una barra propia
+ * con «Done», que separa el teclado de la pantalla. Por eso ahí no se pide nunca. Se guarda al tocar fuera.
+ */
+export function teclaFinal(p: Pick<TextInputProps, "inputMode" | "keyboardType" | "returnKeyType">): TextInputProps["returnKeyType"] {
+  if (Platform.OS === "ios" && TECLADOS_DE_NUMEROS.includes(p.inputMode ?? p.keyboardType ?? "")) return undefined;
+  return p.returnKeyType ?? "done";
+}
+
 /** Entrada de texto (equivale a cl-entrada). Va sola o dentro de un Campo. */
 export function Entrada({
   tipo = "texto",
@@ -123,10 +134,10 @@ export function Entrada({
           onBlur?.(e);
         }}
         style={estiloEscritura(tema, mono, deshabilitado, pildora)}
-        returnKeyType="done"
         {...PORTIPO[tipo]}
         {...ariaWeb(campo, conError, Platform.OS === "web")}
         {...resto}
+        returnKeyType={teclaFinal({ ...PORTIPO[tipo], ...resto })}
       />
       {sufijo ? (
         <Texto nivel="dato" tono="secundario">

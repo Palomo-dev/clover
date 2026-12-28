@@ -326,7 +326,7 @@ export interface PropsRegistro {
   cuentaNueva?: boolean;
   /** El correo o el celular con el que acaba de confirmar el código: no se vuelve a escribir. */
   contacto?: string | undefined;
-  /** Muestra «Simular lectura» (solo con la banda de ensayo). */
+  /** Muestra «Simular lectura» (solo en las vistas de diseño, `?demo=ensayo`). */
   ensayo?: boolean;
   /** Pantalla para revisar el diseño (`?vista=`). */
   vista?: VistaRegistro | null;

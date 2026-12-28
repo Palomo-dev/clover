@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Con el pago en curso, los números siguen apartados (CM, CW)
+
+Sin campos nuevos.
+
+- `POST /reservas/{id}/pagos` alarga `expira_en`: desde ahí quedan al menos 20 minutos para que responda la pasarela (PSE puede tardar). Si
+  responde después, el pago queda por devolver, como antes.
+- `GET /reservas/{id}/resultado`: si el tiempo se acabó sin respuesta de la pasarela, el texto ya no dice «No se hizo ningún cobro» sino «Si
+  llega a hacerse el cobro, te devolvemos todo», y trae el enlace para abrir un reclamo.
+- Un pago rechazado libera los números, también en el Asistente: hay que ofrecer volver a reservar, no volver a pagar.
+- `rechazaEnPrueba` y `DATO_QUE_RECHAZA` (`@clover/datos-compradores`): datos con los que la pasarela simulada rechaza, los mismos de Wompi.
+
 ## 28/12/2026 · Quien revisa una identidad ve las fotos de verdad (P)
 
 Aditivo. Migración `0046`.
