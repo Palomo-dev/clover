@@ -11,12 +11,13 @@ import uuid
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
+from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion, paginacion
@@ -1033,10 +1034,12 @@ def ver_libro(rifa: str | None = None, _: Usuario = Depends(ver_finanzas), db: S
     tags=["Avisos"],
     summary="Aviso firmado del banco: resultado de una transferencia (idempotente)",
 )
-async def aviso_banco(
-    request: Request, x_firma: str | None = Header(default=None), db: Session = Depends(obtener_db)
+def aviso_banco(
+    cuerpo: bytes = Depends(cuerpo_crudo),
+    x_firma: str | None = Header(default=None),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "banco", await request.body(), x_firma)
+    return avisos.procesar(db, "banco", cuerpo, x_firma)
 
 
 @router.post(
@@ -1044,10 +1047,12 @@ async def aviso_banco(
     tags=["Avisos"],
     summary="Aviso firmado de la pasarela: devoluciones y contracargos (idempotente)",
 )
-async def aviso_pasarela(
-    request: Request, x_firma: str | None = Header(default=None), db: Session = Depends(obtener_db)
+def aviso_pasarela(
+    cuerpo: bytes = Depends(cuerpo_crudo),
+    x_firma: str | None = Header(default=None),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "pasarela", await request.body(), x_firma)
+    return avisos.procesar(db, "pasarela", cuerpo, x_firma)
 
 
 # ---- Ensayo -----------------------------------------------------------------------------------------

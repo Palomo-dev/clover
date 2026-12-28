@@ -3,11 +3,12 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
+from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.errores import NoEncontrado, SinPermiso
 from app.modulos.acceso import permisos
@@ -57,12 +58,11 @@ class ResultadoNotificacion(BaseModel):
     response_model=ResultadoNotificacion,
     summary="Aviso firmado de la pasarela (idempotente). Único camino para confirmar un pago.",
 )
-async def notificacion(
-    request: Request,
+def notificacion(
+    cuerpo: bytes = Depends(cuerpo_crudo),
     x_firma_pasarela: str = Header(default=""),
     db: Session = Depends(obtener_db),
 ) -> ResultadoNotificacion:
-    cuerpo = await request.body()
     return ResultadoNotificacion(**servicio.procesar_notificacion(db, cuerpo, x_firma_pasarela))
 
 

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -84,7 +85,7 @@ async def verificar_pdf(request: Request, db: Session = Depends(obtener_db)) -> 
         nombre = request.headers.get("x-nombre-archivo")
     if len(datos) > MAX_PDF:
         raise ErrorClover("ARCHIVO_MUY_GRANDE", "El PDF de un boleto pesa menos de 5 MB.", 413)
-    return verificador.verificar_pdf(db, datos, nombre)
+    return await run_in_threadpool(verificador.verificar_pdf, db, datos, nombre)
 
 
 class CuerpoReporte(BaseModel):
