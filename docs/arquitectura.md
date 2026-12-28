@@ -16,7 +16,7 @@ backend/            (el código; la documentación vive en docs/ de la raíz)
                      herramientas de ensayo
       auditoria/     bitácora solo-agrega con huellas encadenadas
       acceso/        usuarios, roles, códigos de un solo uso, sesiones, notificador simulado
-      rifadores/     perfil del rifador, verificación de identidad (proveedor simulado), cuenta bancaria
+      rifadores/     perfil del rifador, verificación de identidad (con el módulo `identidad`), cuenta bancaria
       rifas/         rifa por pasos, simulador, pago previo, revisión, autorización, publicación, catálogo público
       operador/      capa de operador: interfaz + modos simulado / aliado / propio
       pagos/         pasarela simulada, aviso firmado idempotente, libro de doble partida

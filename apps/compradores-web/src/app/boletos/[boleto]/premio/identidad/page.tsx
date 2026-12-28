@@ -3,7 +3,8 @@
 /**
  * C13 · Verificar la identidad de quien ganó (tableros Verificacion…, Camara…, Selfie y los de tableta).
  * En computador y tableta se elige entre seguir en el celular, con un QR de un solo uso, o la cámara del equipo; en
- * celular se toman las fotos ahí mismo. Las fotos se quedan en el navegador hasta enviarlas.
+ * celular se toman las fotos ahí mismo. Cada foto llega aquí ya revisada por el servidor; la autorización de los datos
+ * biométricos se pide antes de la selfie.
  * Revisión: `?reclamo=inicial|revision|rechazado|declaracion`, `?celular=qr|frente|conectado|vencido`,
  * `?fotos=listas|error`, `?dialogo=camara|persona`.
  */
@@ -11,7 +12,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { fecha, hora, type Comprador } from '@clover/datos-compradores';
+import { falloDeFoto, fecha, hora, type Comprador, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
 import { Casilla, Etiqueta, InsigniaVerificado, QrMarcador } from '@clover/ui-web';
 import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -44,8 +45,22 @@ const CAPTURAS: { id: Captura; titulo: string; texto: string; icono: NombreIcono
 ];
 /** Nombres de la API para la foto que hay que repetir. */
 const DE_LA_API: Record<string, Captura> = { cedula_frente: 'frente', cedula_reverso: 'respaldo', selfie: 'selfie' };
-/** Foto que ya está guardada pero no se puede mostrar aquí (la recibió Clover desde el celular o en un envío anterior). */
-const GUARDADA = 'guardada';
+const LADOS = CAPTURAS.map((c) => c.id);
+interface Foto {
+  /** Para mostrarla. Sin imagen: la recibió Clover desde el celular (solo en revisión). */
+  imagen?: string;
+  ref: string;
+}
+const GUARDADA: Foto = { ref: '' };
+const AUTORIZACION =
+  'Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no tengo obligación de autorizarlo.';
+
+/** Las fotos que toca tomar otra vez después de un rechazo. Si no se sabe cuáles, todas. */
+function porRepetir(rechazo: Reclamo['rechazo']): Captura[] {
+  const claves = rechazo?.fotosARepetir ?? (rechazo?.fotoARepetir ? [rechazo.fotoARepetir] : []);
+  const lados = claves.map((c) => DE_LA_API[c]).filter((c) => c !== undefined);
+  return lados.length > 0 ? lados : LADOS;
+}
 
 export default function PaginaIdentidad() {
   return (
@@ -65,9 +80,9 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
   const base = `/boletos/${boleto.id}/premio`;
   const estado = reclamo.pasos.identidad;
   const rechazada = estado === 'rechazado';
-  // Se repite solo la foto que falló; sin esa pista (la cédula no coincide) se toman todas de nuevo.
+  // Se repite solo lo que falló; las demás las guarda el servidor.
   const rechazo = reclamo.rechazo;
-  const mala: Captura | undefined = !rechazada ? undefined : rechazo ? DE_LA_API[rechazo.fotoARepetir ?? ''] : 'respaldo';
+  const aRepetir = rechazada ? porRepetir(rechazo) : LADOS;
   const enCelular = useMedia('(max-width: 767px)');
   const enTableta = useMedia('(max-width: 1023px)');
   const demoCelular = params.get('celular');
@@ -75,29 +90,31 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
   const demoCamara = params.get('dialogo') === 'camara';
 
   const [elegida, setElegida] = useState<'opciones' | 'celular' | 'fotos'>(demoCelular ? 'celular' : demoCamara || demoFotos || rechazada ? 'fotos' : 'opciones');
-  const [fotos, setFotos] = useState<Partial<Record<Captura, string>>>(() =>
+  const [fotos, setFotos] = useState<Partial<Record<Captura, Foto>>>(() =>
     demoFotos
       ? { frente: GUARDADA, respaldo: GUARDADA, selfie: GUARDADA }
-      : mala
-        ? Object.fromEntries(CAPTURAS.filter((c) => c.id !== mala).map((c) => [c.id, GUARDADA]))
-        : demoCelular === 'conectado'
-          ? { frente: GUARDADA, respaldo: GUARDADA }
-          : demoCelular === 'frente'
-            ? { frente: GUARDADA }
-            : {},
+      : demoCelular === 'conectado'
+        ? { frente: GUARDADA, respaldo: GUARDADA }
+        : demoCelular === 'frente'
+          ? { frente: GUARDADA }
+          : {},
   );
   const [autoriza, setAutoriza] = useState(false);
   const [visor, setVisor] = useState<ModoCamara | null>(demoCamara ? 'frente' : null);
   const [persona, setPersona] = useState(params.get('dialogo') === 'persona');
   const [pidiendo, setPidiendo] = useState<'no' | 'si' | 'error'>('no');
-  const [envio, setEnvio] = useState<{ estado: 'nada' | 'enviando' | 'error'; pct: number }>({ estado: demoFotos === 'error' ? 'error' : 'nada', pct: 0 });
+  const [autorizando, setAutorizando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState<FalloFoto | null>(demoFotos === 'error' ? { motivo: 'conexion', titulo: 'No pudimos enviar tus fotos', texto: 'Revisa tu conexión: tus fotos siguen aquí.' } : null);
   const [enviadasEn, setEnviadasEn] = useState<Date | null>(null);
   const [vence, setVence] = useState(() => (demoCelular === 'vencido' ? 0 : 600));
   const { mostrar, aviso } = useAviso();
   // Cuánto se guardan las fotos (`identidad_ganador_retencion_meses`), de los parámetros.
   const retencion = useParametros()?.textos.retencionIdentidad;
 
-  const completas = CAPTURAS.every((c) => fotos[c.id]);
+  const guardada = (c: Captura) => rechazada && !aRepetir.includes(c);
+  const lista = (c: Captura) => Boolean(fotos[c]) || guardada(c);
+  const completas = LADOS.every(lista);
   const pantalla = enCelular || (elegida === 'celular' && completas) ? 'fotos' : elegida;
   const conectado = demoCelular === 'conectado' || demoCelular === 'frente';
 
@@ -109,19 +126,20 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
   }, [pantalla, demoCelular, conectado, vence]);
 
   const enviar = async () => {
-    setEnvio({ estado: 'enviando', pct: 0 });
-    for (const pct of [20, 40, 60, 80]) {
-      await new Promise((r) => window.setTimeout(r, 180));
-      setEnvio({ estado: 'enviando', pct });
-    }
+    setEnviando(true);
+    setFallo(null);
     try {
-      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [fotos.frente ?? '', fotos.respaldo ?? ''], selfie: fotos.selfie ?? '' });
+      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [fotos.frente?.ref, fotos.respaldo?.ref], selfie: fotos.selfie?.ref });
       setEnviadasEn(new Date());
-      setEnvio({ estado: 'nada', pct: 100 });
+      // Si toca repetir, se toman otra vez.
+      setFotos({});
       if (params.get('reclamo')) router.replace(`${base}/identidad`);
       poner({ actual: datos.actual, reclamo: nuevo });
-    } catch {
-      setEnvio({ estado: 'error', pct: 0 });
+    } catch (e) {
+      const f = falloDeFoto(e);
+      setFallo(f.motivo === 'conexion' ? { ...f, titulo: 'No pudimos enviar tus fotos', texto: 'Revisa tu conexión: tus fotos siguen aquí.' } : f);
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -129,7 +147,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
   const verificarEnPersona = async () => {
     setPidiendo('si');
     try {
-      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [], selfie: '' }, { biometriaAutorizada: false });
+      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [] }, { biometriaAutorizada: false });
       setPersona(false);
       setPidiendo('no');
       if (params.get('reclamo')) router.replace(`${base}/identidad`);
@@ -193,9 +211,11 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       </Pagina>
     );
 
-  const enviando = envio.estado === 'enviando';
-  const repetir = mala && !fotos[mala];
-  const faltan = [...CAPTURAS.filter((c) => !fotos[c.id]).map((c) => c.falta), ...(autoriza ? [] : ['autorización'])];
+  /** La cámara para una foto. La selfie, solo después de autorizar. */
+  const abrir = (c: Captura) => (c === 'selfie' && !autoriza ? setAutorizando(true) : setVisor(c));
+  const siguiente = (tengo: Partial<Record<Captura, Foto>>) => LADOS.find((c) => !tengo[c] && !guardada(c));
+  const repetir = rechazada ? siguiente(fotos) : undefined;
+  const faltan = [...CAPTURAS.filter((c) => !lista(c.id)).map((c) => c.falta), ...(autoriza ? [] : ['autorización'])];
   const listo = faltan.length === 0;
   const textoFaltan = faltan.length > 1 ? `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}` : faltan[0];
   const guardado = `Guardamos tus fotos cifradas y las borramos ${retencion ? `${retencion} ` : ''}después de entregado el premio.`;
@@ -207,7 +227,8 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
   };
   const usarCamara = () => {
     setElegida('fotos');
-    setVisor(CAPTURAS.find((c) => !fotos[c.id])?.id ?? null);
+    const falta = siguiente(fotos);
+    if (falta) abrir(falta);
   };
 
   const migas = <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: premioDe(rifa), href: base }, { texto: 'Tu identidad' }]} />;
@@ -221,20 +242,20 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
     <ul className="cw-capturas" aria-label="Tus fotos">
       {CAPTURAS.map((c) => {
         const foto = fotos[c.id];
-        const falla = c.id === mala && !foto;
+        const falla = rechazada && !lista(c.id);
         return (
-          <li key={c.id} className={falla ? 'is-mala' : foto ? 'is-lista' : undefined}>
+          <li key={c.id} className={falla ? 'is-mala' : lista(c.id) ? 'is-lista' : undefined}>
             <div className="cw-captura__foto">
-              {foto && foto !== GUARDADA ? (
+              {foto?.imagen ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={foto} alt={`Tu foto: ${c.titulo}`} />
+                <img src={foto.imagen} alt={`Tu foto: ${c.titulo}`} />
               ) : (
                 <Icono nombre={falla ? 'alerta' : c.icono} tam={48} />
               )}
             </div>
             <h2>{c.titulo}</h2>
             <div className="cw-captura__pie">
-              <span>{falla ? 'Salió borrosa' : foto ? 'Lista' : c.texto}</span>
+              <span>{falla ? 'Repítela' : lista(c.id) ? 'Lista' : c.texto}</span>
               {(foto || falla) && (
                 <button
                   type="button"
@@ -243,14 +264,14 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
                   aria-label={`Repetir: ${c.titulo}`}
                   onClick={() => {
                     setFotos((f) => ({ ...f, [c.id]: undefined }));
-                    if (conCamara) setVisor(c.id);
+                    if (conCamara) abrir(c.id);
                   }}
                 >
                   Repetir
                 </button>
               )}
-              {!foto && !falla && conCamara && (
-                <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" aria-label={`${c.boton}: ${c.titulo}`} onClick={() => setVisor(c.id)}>
+              {!lista(c.id) && !falla && conCamara && (
+                <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" aria-label={`${c.boton}: ${c.titulo}`} onClick={() => abrir(c.id)}>
                   {c.boton}
                 </button>
               )}
@@ -406,10 +427,10 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
         {pantalla === 'fotos' && (
           <Columnas ancho={320} className="cw-verifica__columnas" etiquetaLateral="A nombre de quién está el boleto" lateral={datosTitular}>
             <Encabezado
-              titulo={mala ? 'Falta una foto clara' : rechazada ? 'No pudimos verificarte' : 'Dos fotos de tu cédula y una selfie'}
+              titulo={rechazada && aRepetir.length === 1 ? 'Falta una foto clara' : rechazada ? 'No pudimos verificarte' : 'Dos fotos de tu cédula y una selfie'}
               apoyo={
-                mala
-                  ? `${rechazo ? conPunto(rechazo.motivo) : 'El respaldo de tu cédula salió borroso y no se leen los datos.'} Repite solo esa foto; las demás quedaron guardadas.`
+                rechazada && aRepetir.length < LADOS.length
+                  ? `${conPunto(rechazo?.motivo ?? '')} ${aRepetir.length === 1 ? 'Repite solo esa foto' : 'Repite solo las marcadas'}; lo demás quedó guardado.`
                   : rechazada
                     ? `${conPunto(rechazo?.motivo ?? '')} Toma las fotos de nuevo, o abre un reclamo si los datos del boleto están mal.`
                   : 'Toma menos de 2 minutos. Revisamos en menos de 24 horas.'
@@ -419,22 +440,20 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
             {enviando && (
               <Tarjeta className="cw-verifica__enviando">
                 <div>
-                  <b>Enviando tus fotos</b>
-                  <b>{envio.pct} %</b>
+                  <b role="status">Mirando que seas tú</b>
                 </div>
-                <progress max={100} value={envio.pct} aria-label="Enviando tus fotos" />
-                <p className="cw-apoyo">No cierres esta página hasta que termine.</p>
+                <span className="cw-verifica__barra" aria-hidden="true" />
+                <p className="cw-apoyo">Comparamos tu selfie con la foto de tu cédula. No cierres esta página.</p>
               </Tarjeta>
             )}
-            {envio.estado === 'error' && (
+            {fallo && (
               <Franja icono="alerta" tono="ambar" className="cw-verifica__error">
-                No pudimos enviar tus fotos. Revisa tu conexión: tus fotos siguen aquí.
+                {conPunto(fallo.titulo)} {fallo.texto}
               </Franja>
             )}
             <div className="cw-verifica__autoriza">
               <Casilla marcada={autoriza} alCambiar={setAutoriza} deshabilitado={enviando}>
-                Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son
-                datos sensibles y que no tengo obligación de autorizarlo.
+                {AUTORIZACION}
               </Casilla>
               <div className="cw-enlaces">
                 <Link className="cw-enlace" href="/perfil/cuenta#datos">
@@ -444,12 +463,12 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
               </div>
             </div>
             {repetir ? (
-              <button type="button" className="cl-btn cl-btn--bloque" onClick={() => setVisor(mala)}>
-                Repetir la foto
+              <button type="button" className="cl-btn cl-btn--bloque" onClick={() => abrir(repetir)}>
+                {aRepetir.length === 1 ? 'Repetir la foto' : 'Repetir las fotos'}
               </button>
             ) : (
               <button type="button" className="cl-btn cl-btn--bloque" disabled={!listo || enviando} onClick={() => void enviar()} aria-describedby={listo ? undefined : 'faltan-c13'}>
-                {enviando ? 'Enviando…' : envio.estado === 'error' ? 'Enviar de nuevo' : 'Enviar'}
+                {enviando ? 'Enviando…' : fallo ? 'Enviar de nuevo' : 'Enviar'}
               </button>
             )}
             <div className="cw-verifica__notas">
@@ -472,14 +491,50 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
           else setElegida('celular');
           setVisor(null);
         }}
-        alCapturar={(foto) => {
+        alCapturar={(imagen, ref) => {
           if (!visor || visor === 'qr') return;
-          const nuevas = { ...fotos, [visor]: foto };
+          const nuevas = { ...fotos, [visor]: { imagen, ref } };
           setFotos(nuevas);
+          setVisor(null);
           // De una foto pasa a la siguiente que falte.
-          setVisor(CAPTURAS.find((c) => !nuevas[c.id])?.id ?? null);
+          const falta = siguiente(nuevas);
+          if (falta) abrir(falta);
         }}
       />
+
+      <Dialogo
+        abierto={autorizando}
+        alCerrar={() => setAutorizando(false)}
+        titulo="Antes de tu selfie"
+        className="cw-dialogo--460 cw-verifica__persona"
+        pie={
+          <>
+            <button
+              type="button"
+              className="cl-btn cl-btn--secundario"
+              onClick={() => {
+                setAutorizando(false);
+                setPersona(true);
+              }}
+            >
+              Prefiero en persona
+            </button>
+            <button
+              type="button"
+              className="cl-btn"
+              onClick={() => {
+                setAutoriza(true);
+                setAutorizando(false);
+                setVisor('selfie');
+              }}
+            >
+              Autorizo y sigo
+            </button>
+          </>
+        }
+      >
+        <p>{AUTORIZACION}</p>
+      </Dialogo>
 
       <Dialogo
         abierto={persona}

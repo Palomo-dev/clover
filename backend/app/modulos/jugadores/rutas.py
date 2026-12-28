@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
+from app.core.limites import limitar
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import usuario_actual
 from app.modulos.acceso.modelos import Usuario
@@ -189,6 +190,7 @@ def ver(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtene
     status_code=201,
     tags=CUENTA,
     summary="Leer el documento: devuelve los campos con su confianza y fuente (no guarda nada como dato)",
+    dependencies=[Depends(limitar("documento", 20))],
 )
 def leer(
     cuerpo: FotosDocumento, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)

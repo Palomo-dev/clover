@@ -21,3 +21,4 @@ export { Boton, type BotonProps, type VarianteBoton } from "./Boton";
 export { BotonIcono, type BotonIconoProps, type VarianteBotonIcono } from "./BotonIcono";
 export { LineaPunteada } from "./LineaPunteada";
 export { Ilustracion, type IlustracionProps } from "./Ilustracion";
+export { usePruebaVida } from "./usePruebaVida";

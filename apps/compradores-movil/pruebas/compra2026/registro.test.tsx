@@ -77,13 +77,13 @@ describe("leer la cédula", () => {
     await pintar(<PantallaRegistro />, { repositorio: repo });
     await subirLasDos();
     expect(await screen.findByLabelText(/^Nombres/)).toBeTruthy();
-    expect(leer.mock.calls[0]?.[0]).toMatchObject({ frente: { uri: "file:///cedula.jpg" }, reverso: { uri: "file:///cedula.jpg" } });
+    expect(leer.mock.calls[0]?.[0]).toEqual({ frente: "ARC-EJEMPLO-FRENTE", reverso: "ARC-EJEMPLO-RESPALDO" });
   });
 
   it("si no se alcanza a leer, deja intentar de nuevo o escribirlos", async () => {
     await pintar(<PantallaRegistro />, { repositorio: repoCon({ estadoRegistro: async () => SIN_REGISTRO }, { lecturaDocumento: "ilegible" }) });
-    await subirLasDos();
-    expect(await screen.findByText("No se alcanza a leer")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Subir una foto" }));
+    expect(await screen.findByRole("button", { name: "Escanear de nuevo" })).toBeTruthy();
     await fireEvent.press(screen.getByText("Prefiero escribirlos"));
     expect(await screen.findByLabelText(/^Nombres/)).toBeTruthy();
   });
@@ -91,7 +91,8 @@ describe("leer la cédula", () => {
   it("sin conexión no dice que la foto salió mal", async () => {
     await pintar(<PantallaRegistro />, { repositorio: repoCon({ estadoRegistro: async () => SIN_REGISTRO, leerDocumento: sinConexion }) });
     await subirLasDos();
-    expect(await screen.findByText("Revisa tu conexión e intenta de nuevo.")).toBeTruthy();
+    expect(await screen.findByText(/^Revisa tu conexión e intenta otra vez\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Intentar otra vez" })).toBeTruthy();
   });
 
   it("si la cédula es de un menor, se cierra ahí y no deja escribirlos", async () => {
@@ -117,40 +118,78 @@ describe("escanear con la cámara de Clover", () => {
   const abrir = async () => {
     const repo = repoCon({ estadoRegistro: async () => SIN_REGISTRO });
     const leer = jest.spyOn(repo, "leerDocumento");
+    const revisar = jest.spyOn(repo, "revisarCedula");
+    mockTomar.mockClear();
     await pintar(<PantallaRegistro />, { repositorio: repo });
     await fireEvent.press(await screen.findByRole("button", { name: "Escanear cédula" }));
     expect(await screen.findByText("Encuadra el frente de tu cédula")).toBeTruthy();
-    return leer;
+    return { leer, revisar };
   };
   const encender = () => act(async () => mockVisor.onCameraReady?.());
   const tomar = async () => {
     await encender();
     await fireEvent.press(screen.getByRole("button", { name: "Tomar la foto" }));
-    expect(await screen.findByText("¿Se lee todo?")).toBeTruthy();
   };
+  const noSirve = (motivo: string, titulo: string, texto: string) =>
+    new ErrorDatos("documento_ilegible", `${titulo}. ${texto}`, { codigoApi: "DOCUMENTO_NO_SIRVE", detalles: { motivo, titulo } });
 
-  it("toma el frente y el respaldo sin salir de la cámara, y los lee", async () => {
-    const leer = await abrir();
+  it("revisa cada foto, pasa solo al respaldo y lee las dos", async () => {
+    const { leer, revisar } = await abrir();
     await tomar();
-    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
-    expect(await screen.findByText("Ahora, dale la vuelta")).toBeTruthy();
+    expect(await screen.findByText("Ahora, dale la vuelta", undefined, { timeout: 3000 })).toBeTruthy();
     expect(leer).not.toHaveBeenCalled();
     await tomar();
-    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
-    expect(await screen.findByLabelText(/^Nombres/)).toBeTruthy();
-    expect(leer.mock.calls[0]?.[0]).toMatchObject({ frente: { uri: "file:///toma.jpg", nombre: "cedula-frente.jpg" }, reverso: { uri: "file:///toma.jpg", nombre: "cedula-respaldo.jpg" } });
+    expect(await screen.findByLabelText(/^Nombres/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(revisar.mock.calls).toEqual([
+      ["frente", { uri: "file:///toma.jpg", nombre: "cedula-frente.jpg", tipo: "image/jpeg" }, "registro"],
+      ["respaldo", { uri: "file:///toma.jpg", nombre: "cedula-respaldo.jpg", tipo: "image/jpeg" }, "registro"],
+    ]);
+    expect(leer).toHaveBeenCalledWith({ frente: "ARC-EJEMPLO-FRENTE", reverso: "ARC-EJEMPLO-RESPALDO" });
+  });
+
+  it("si la foto no es de una cédula lo dice y no deja seguir", async () => {
+    const { leer, revisar } = await abrir();
+    revisar.mockRejectedValueOnce(noSirve("no_es_cedula", "No vemos una cédula", "Pon tu cédula dentro del marco."));
+    await tomar();
+    expect(await screen.findByText("No vemos una cédula")).toBeTruthy();
+    expect(screen.getByText("Pon tu cédula dentro del marco.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Repetir la foto" }));
+    expect(await screen.findByText("Encuadra el frente de tu cédula")).toBeTruthy();
+    expect(leer).not.toHaveBeenCalled();
+  });
+
+  it("sin conexión se revisa la misma foto otra vez", async () => {
+    const { revisar } = await abrir();
+    revisar.mockRejectedValueOnce(new ErrorDatos("sin_conexion"));
+    await tomar();
+    expect(await screen.findByText("No pudimos revisar la foto")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Revisar otra vez" }));
+    expect(await screen.findByText("Ahora, dale la vuelta", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(mockTomar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si al leer las dos no son de la misma persona, empieza por el frente", async () => {
+    const { leer } = await abrir();
+    leer.mockRejectedValueOnce(noSirve("lados_distintos", "Los dos lados no son de la misma cédula", "Toma las dos fotos otra vez."));
+    await tomar();
+    await screen.findByText("Ahora, dale la vuelta", undefined, { timeout: 3000 });
+    await tomar();
+    expect(await screen.findByText("Los dos lados no son de la misma cédula", undefined, { timeout: 3000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Escanear de nuevo" }));
+    expect(await screen.findByText("Encuadra el frente de tu cédula")).toBeTruthy();
   });
 
   it("el respaldo se toma solo al reconocer el código de barras; si se repite, ya no", async () => {
-    await abrir();
+    const { revisar } = await abrir();
     await tomar();
     expect(mockVisor.onBarcodeScanned).toBeUndefined();
-    await fireEvent.press(screen.getByRole("button", { name: "Usar esta" }));
+    await screen.findByText("Ahora, dale la vuelta", undefined, { timeout: 3000 });
+    revisar.mockRejectedValueOnce(noSirve("reflejo", "Hay un reflejo", "Mueve un poco la cédula."));
     await encender();
     await act(async () => mockVisor.onBarcodeScanned?.({ type: "pdf417" }));
     expect(screen.getByText("Quieto, ya casi…")).toBeTruthy();
-    expect(await screen.findByText("¿Se lee todo?", undefined, { timeout: 3000 })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Repetir" }));
+    expect(await screen.findByText("Hay un reflejo", undefined, { timeout: 3000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Repetir la foto" }));
     await encender();
     expect(mockVisor.onBarcodeScanned).toBeUndefined();
   });

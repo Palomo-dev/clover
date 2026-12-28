@@ -57,6 +57,33 @@ def test_verificacion_rechazada_y_reintento(cliente, db):
     assert "selfie.jpg" not in cliente.get(f"/premios/{boleto}", headers=esc.laura.h).text
 
 
+def test_tras_un_rechazo_basta_con_la_foto_que_fallo(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    # La primera vez hacen falta las tres.
+    r = a.verificar(cliente, esc, boleto, selfie_ref=None)
+    assert r.status_code == 422 and r.json()["error"]["detalles"]["faltan"] == ["selfie"]
+    r = a.verificar(cliente, esc, boleto, "rechazada", motivo_codigo="respaldo_borroso")
+    assert r.json()["verificacion"]["rechazo"]["fotos_a_repetir"] == ["cedula_reverso"]
+    # Sin la que falló no se puede; con ella, las demás salen del envío anterior.
+    solo = {"cedula_frente_ref": None, "selfie_ref": None}
+    r = a.verificar(cliente, esc, boleto, **solo, cedula_reverso_ref=None)
+    assert r.status_code == 422 and r.json()["error"]["detalles"]["faltan"] == ["respaldo de la cédula"]
+    r = a.verificar(cliente, esc, boleto, **solo, cedula_reverso_ref="reverso-2.jpg")
+    assert r.status_code == 200 and r.json()["pasos"]["identidad"] == "hecho"
+    ultima = db.scalars(select(VerificacionGanador).order_by(VerificacionGanador.intento.desc())).first()
+    assert (ultima.cedula_frente_ref, ultima.cedula_reverso_ref, ultima.selfie_ref) == (
+        "frente.jpg",
+        "reverso-2.jpg",
+        "selfie.jpg",
+    )
+
+
+def test_si_la_cedula_no_coincide_se_repiten_sus_dos_lados(cliente, db):
+    esc, boleto = _listo(cliente, db)
+    r = a.verificar(cliente, esc, boleto, "no_coincide")
+    assert r.json()["verificacion"]["rechazo"]["fotos_a_repetir"] == ["cedula_frente", "cedula_reverso"]
+
+
 def test_revision_manual_la_decide_el_panel(cliente, db):
     esc, boleto = _listo(cliente, db)
     r = a.verificar(cliente, esc, boleto, "en_revision")

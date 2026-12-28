@@ -4,6 +4,8 @@
  */
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { imagenDe } from "@/datos/imagen";
+import { useRepositorio } from "@/datos/repositorio";
 import { Pantalla } from "@/locales";
 import { PermisoNegado } from "@/permisos/permisos";
 import { ConCamara, type TextosCamara } from "./comun/ConCamara";
@@ -30,25 +32,28 @@ export function textosCamaraVerificacion(cerrar: () => void): TextosCamara {
 }
 
 export default function C13Camara() {
-  const { boletoId, lado } = useLocalSearchParams<{ boletoId: string; lado?: string }>();
+  const { boletoId, lado, sola } = useLocalSearchParams<{ boletoId: string; lado?: string; sola?: string }>();
   const ladoFoto = lado === "reverso" ? "reverso" : "frente";
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(`/verificacion/${boletoId}`));
   const textos = textosCamaraVerificacion(cerrar);
   return (
     <ConCamara textos={textos} onCerrar={cerrar} onAhoraNo={cerrar}>
-      <Visor key={ladoFoto} boletoId={boletoId} lado={ladoFoto} onCerrar={cerrar} textos={textos} />
+      <Visor key={ladoFoto} boletoId={boletoId} lado={ladoFoto} soloEsta={sola === "1"} onCerrar={cerrar} textos={textos} />
     </ConCamara>
   );
 }
 
-function Visor({ boletoId, lado, onCerrar, textos }: { boletoId: string; lado: "frente" | "reverso"; onCerrar: () => void; textos: TextosCamara }) {
+function Visor({ boletoId, lado, soloEsta, onCerrar, textos }: { boletoId: string; lado: "frente" | "reverso"; /** Tras un rechazo, el respaldo puede no hacer falta. */ soloEsta: boolean; onCerrar: () => void; textos: TextosCamara }) {
+  const repo = useRepositorio();
   const capturas = useCapturas(boletoId);
   const [fallo, setFallo] = useState(false);
   const frente = lado === "frente";
+  const nombre = frente ? "frente" : "respaldo";
+  const revisar = async (uri: string) => repo.revisarCedula(nombre, await imagenDe(uri, `cedula-${nombre}.jpg`), "identidad");
 
-  function usar(uri: string) {
-    guardarCaptura(boletoId, lado, { uri });
-    if (frente && !capturas.reverso) {
+  function guardar(ref: string, uri: string) {
+    guardarCaptura(boletoId, lado, { uri, ref });
+    if (frente && !capturas.reverso && !soloEsta) {
       router.replace({ pathname: "/verificacion/[boletoId]/camara", params: { boletoId, lado: "reverso" } });
     } else {
       onCerrar();
@@ -66,7 +71,7 @@ function Visor({ boletoId, lado, onCerrar, textos }: { boletoId: string; lado: "
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <VisorCedula lado={frente ? "frente" : "respaldo"} onCerrar={onCerrar} onUsar={usar} onFallo={() => setFallo(true)} />
+      <VisorCedula lado={nombre} onCerrar={onCerrar} revisar={revisar} onLista={guardar} onFallo={() => setFallo(true)} />
     </>
   );
 }

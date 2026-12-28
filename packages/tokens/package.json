@@ -14,6 +14,7 @@
     "./insignia": "./src/insignia.ts",
     "./patron": "./src/patron.ts",
     "./categorias": "./src/categorias.ts",
+    "./prueba-vida": "./src/prueba-vida.ts",
     "./css/tokens.css": "./css/tokens.css",
     "./css/fuentes.css": "./css/fuentes.css",
     "./fuentes/Geist-VariableFont_wght.ttf": "./fuentes/movil/Inter-Regular.ttf",

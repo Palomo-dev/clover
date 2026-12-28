@@ -3,11 +3,16 @@
 /**
  * Cámara a pantalla completa (tableros Camara, CamaraRevisar, Selfie, Escaner, CamaraPermiso y CamaraNegada). La usan
  * la verificación de quien ganó, el escáner de boletos y el registro.
- * Si el navegador todavía no tiene permiso, primero explica para qué es y después lo pide. Las fotos se quedan en el
- * navegador (data URL): quien la abre decide qué hacer con ellas. Estilos en `src/estilos/premio.css`.
+ * Si el navegador todavía no tiene permiso, primero explica para qué es y después lo pide. El servidor revisa cada foto
+ * apenas se toma y aquí mismo se dice qué falló: quien la abre solo recibe fotos que sirven, con su referencia.
+ * Estilos en `src/estilos/premio.css`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { falloDeFoto, type FalloFoto } from '@clover/datos-compradores';
+import { GUIA_VIDA } from '@clover/tokens/prueba-vida';
+import { usePruebaVida } from '@clover/ui-web';
+import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '@/locales';
 import { EstadoCentrado } from '@/locales/kit';
 import { useCapa } from './modal';
@@ -27,10 +32,16 @@ const GUIAS: Record<ModoCamara, string> = {
   qr: 'Apunta al QR del boleto',
 };
 const SIN_LECTOR = 'Este navegador no lee códigos QR. Escribe el código del talón';
-const PRUEBA_VIDA = ['Centra tu rostro en el marco', 'Gira despacio a la izquierda', 'Ahora a la derecha', 'Parpadea dos veces', 'Listo'];
-const ULTIMO = PRUEBA_VIDA.length - 1;
 
 type Estado = 'mirando' | 'permiso' | 'pidiendo' | 'visor' | 'revision' | 'negado';
+
+type Revision = { fase: 'revisando' } | { fase: 'lista'; ref: string } | { fase: 'fallo'; fallo: FalloFoto };
+
+/** Imagen de la cámara (data URL) como Blob, para mandarla. */
+function blobDe(dataUrl: string): Blob {
+  const binario = atob(dataUrl.split(',')[1] ?? '');
+  return new Blob([Uint8Array.from(binario, (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+}
 
 interface Detector {
   detect(fuente: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -49,6 +60,7 @@ async function faltaPermiso(): Promise<boolean> {
 export function VisorCamara({
   abierto,
   modo,
+  para = 'identidad',
   cuenta,
   alCerrar,
   alCapturar,
@@ -59,10 +71,13 @@ export function VisorCamara({
 }: {
   abierto: boolean;
   modo: ModoCamara;
+  /** Para qué es la foto de la cédula. */
+  para?: 'registro' | 'identidad';
   /** «Foto 1 de 3». Por defecto cuenta las dos caras de la cédula. */
   cuenta?: string | undefined;
   alCerrar: () => void;
-  alCapturar?: (foto: string) => void;
+  /** Una foto que el servidor ya aceptó: la imagen para mostrarla y su referencia. */
+  alCapturar?: (foto: string, ref: string) => void;
   /** Modo QR: devuelve el texto leído. Si devuelve un mensaje, se muestra como aviso (QR ajeno). */
   alLeerQr?: (texto: string) => string | null;
   /** Otra forma de hacerlo, siempre a la vista: «Escribir el código», «Seguir en el celular», «Lo hago en persona». */
@@ -77,7 +92,9 @@ export function VisorCamara({
   const [estado, setEstado] = useState<Estado>('mirando');
   const [intento, setIntento] = useState(0);
   const [foto, setFoto] = useState<string | null>(null);
-  const [paso, setPaso] = useState(0);
+  const repo = useRepositorio();
+  const [revision, setRevision] = useState<Revision>({ fase: 'revisando' });
+  const turno = useRef(0);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const apagar = useCallback(() => {
@@ -96,10 +113,13 @@ export function VisorCamara({
       if (!vigente) return;
       setEstado('pidiendo');
       try {
-        const s = await medios.getUserMedia({ video: { facingMode: modo === 'selfie' ? 'user' : 'environment' }, audio: false });
+        const s = await medios.getUserMedia({
+          // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
+          video: { facingMode: modo === 'selfie' ? 'user' : 'environment', width: { ideal: modo === 'selfie' ? 1280 : 1920 }, height: { ideal: modo === 'selfie' ? 720 : 1080 } },
+          audio: false,
+        });
         if (!vigente) return s.getTracks().forEach((t) => t.stop());
         flujo.current = s;
-        setPaso(0);
         setEstado('visor');
       } catch {
         if (vigente) setEstado('negado');
@@ -112,35 +132,62 @@ export function VisorCamara({
     };
   }, [abierto, modo, intento, apagar]);
 
+  /** Lo que ve la cámara ahora, sin espejo. */
+  const tomar = useCallback(() => {
+    const v = video.current;
+    if (!v?.videoWidth) return null;
+    const lienzo = document.createElement('canvas');
+    lienzo.width = v.videoWidth;
+    lienzo.height = v.videoHeight;
+    lienzo.getContext('2d')?.drawImage(v, 0, 0);
+    return lienzo.toDataURL('image/jpeg', 0.9);
+  }, []);
+
+  // Selfie: el servidor pide los movimientos, en un orden que cambia cada vez, y revisa cada foto.
+  const { estado: vida, repetir: repetirVida } = usePruebaVida<string>(abierto && modo === 'selfie' && estado === 'visor', {
+    empezar: () => repo.empezarPruebaVida(),
+    darPaso: (id, paso, imagen) => repo.pasoPruebaVida(id, paso, blobDe(imagen)),
+    tomar: async () => {
+      const imagen = tomar();
+      if (imagen) setFoto(imagen);
+      return imagen;
+    },
+    falloDe: falloDeFoto,
+  });
+  const selfieQuieta = modo === 'selfie' && estado === 'visor' && (vida.fase === 'lista' || vida.fase === 'detenida');
+
   // Enlaza la señal al video cuando el elemento aparece.
   useEffect(() => {
     if (estado === 'visor' && video.current && flujo.current && video.current.srcObject !== flujo.current) {
       video.current.srcObject = flujo.current;
       void video.current.play()?.catch(() => undefined);
     }
-  }, [estado]);
+  }, [estado, selfieQuieta]);
+
+  /** Si se repite o se cierra antes de la respuesta, ya no cuenta. */
+  const revisar = useCallback(
+    async (imagen: string) => {
+      if (modo !== 'frente' && modo !== 'respaldo') return;
+      const vez = (turno.current += 1);
+      setRevision({ fase: 'revisando' });
+      try {
+        const ref = await repo.revisarCedula(modo, blobDe(imagen), para);
+        if (turno.current === vez) setRevision({ fase: 'lista', ref });
+      } catch (e) {
+        if (turno.current === vez) setRevision({ fase: 'fallo', fallo: falloDeFoto(e) });
+      }
+    },
+    [modo, para, repo],
+  );
 
   const capturar = useCallback(() => {
-    const v = video.current;
-    if (!v || !v.videoWidth) {
-      setAviso(modo === 'selfie' ? 'No vemos tu rostro. Ubícalo dentro del marco.' : 'No encontramos una cédula en la foto. Ubícala dentro del marco.');
-      return;
-    }
-    const lienzo = document.createElement('canvas');
-    lienzo.width = v.videoWidth;
-    lienzo.height = v.videoHeight;
-    lienzo.getContext('2d')?.drawImage(v, 0, 0);
-    setFoto(lienzo.toDataURL('image/jpeg', 0.85));
+    const imagen = tomar();
+    if (!imagen) return setAviso('La cámara todavía no está lista. Espera un segundo.');
+    setFoto(imagen);
     setAviso(null);
     setEstado('revision');
-  }, [modo]);
-
-  // Prueba de vida: una instrucción a la vez, y la foto se toma sola al terminar.
-  useEffect(() => {
-    if (!abierto || modo !== 'selfie' || estado !== 'visor') return;
-    const t = window.setTimeout(paso >= ULTIMO ? capturar : () => setPaso((p) => p + 1), paso >= ULTIMO ? 700 : 1600);
-    return () => window.clearTimeout(t);
-  }, [abierto, modo, estado, paso, capturar]);
+    void revisar(imagen);
+  }, [tomar, revisar]);
 
   // Lector de QR del navegador (BarcodeDetector) cuando existe.
   useEffect(() => {
@@ -166,10 +213,10 @@ export function VisorCamara({
 
   const reiniciar = () => {
     apagar();
+    turno.current += 1;
     setEstado('mirando');
     setIntento(0);
     setFoto(null);
-    setPaso(0);
     setAviso(null);
   };
   const cerrar = () => {
@@ -185,13 +232,19 @@ export function VisorCamara({
     setIntento((n) => n + 1);
   };
   const otra = () => {
+    turno.current += 1;
     setFoto(null);
-    setPaso(0);
-    setEstado('visor');
+    if (modo === 'selfie') repetirVida();
+    else setEstado('visor');
   };
 
   const deCedula = modo === 'frente' || modo === 'respaldo';
-  const revisando = estado === 'revision' && foto !== null;
+  const quieta = estado === 'revision' || selfieQuieta;
+  const fallo = !quieta ? undefined : deCedula ? (revision.fase === 'fallo' ? revision.fallo : undefined) : vida.fase === 'detenida' ? vida.fallo : undefined;
+  const ref = !quieta ? undefined : deCedula ? (revision.fase === 'lista' ? revision.ref : undefined) : vida.fase === 'lista' ? vida.selfie : undefined;
+  // La foto puede estar bien: lo que falló fue mandarla.
+  const sinRevisar = deCedula && foto !== null && (fallo?.motivo === 'conexion' || fallo?.motivo === 'otro');
+  const paso = vida.fase === 'paso' ? vida : null;
 
   // La barra espaciadora toma la foto desde cualquier parte, salvo sobre otro botón.
   useEffect(() => {
@@ -264,27 +317,53 @@ export function VisorCamara({
       </Capa>
     );
 
-  const subtitulo = deCedula ? (cuenta ?? (modo === 'frente' ? 'Foto 1 de 2' : 'Foto 2 de 2')) : modo === 'selfie' ? `Paso ${Math.min(paso + 1, ULTIMO)} de ${ULTIMO} · Se toma sola` : 'Se lee solo';
+  const subtitulo = deCedula
+    ? (cuenta ?? (modo === 'frente' ? 'Foto 1 de 2' : 'Foto 2 de 2'))
+    : modo === 'qr'
+      ? 'Se lee solo'
+      : paso
+        ? `Paso ${paso.hechos + 1} de ${paso.total} · Se toma sola`
+        : 'Se toma sola';
+  const titulo = fallo ? 'Falta una foto clara' : !quieta || modo === 'selfie' ? TITULOS[modo] : ref ? 'Se lee bien' : 'Revisando la foto';
+  /** Lo que se dice sobre la imagen: qué hacer ahora o por qué no sirvió la foto. */
+  const guia: [string, string?] = fallo
+    ? [fallo.titulo, fallo.texto]
+    : aviso
+      ? [aviso]
+      : quieta
+        ? deCedula
+          ? ref
+            ? [modo === 'frente' ? 'Es tu cédula y se leen tus datos' : 'Leímos el respaldo completo']
+            : ['Miramos que sea tu cédula y que se lea todo']
+          : ['Ya tenemos tu selfie']
+        : modo !== 'selfie'
+          ? [GUIAS[modo]]
+          : !paso
+            ? ['Un momento…']
+            : paso.fallo
+              ? [paso.fallo.titulo, paso.fallo.texto]
+              : [GUIA_VIDA[paso.paso].pide, paso.revisando ? 'Quédate así, estamos mirando' : GUIA_VIDA[paso.paso].detalle];
 
   const vista = (
     <div className={`cw-camara__vista cw-camara__vista--${modo}`}>
-      {!revisando && <video ref={video} muted playsInline aria-hidden="true" />}
+      {!quieta && <video ref={video} muted playsInline aria-hidden="true" />}
       <div className="cw-camara__marco">
-        {revisando ? (
+        {quieta && foto ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={foto} alt={modo === 'selfie' ? 'Tu selfie' : `Foto tomada: ${TITULOS[modo].toLowerCase()}`} />
         ) : (
           estado !== 'visor' && <Icono nombre={modo === 'qr' ? 'qr' : modo === 'selfie' ? 'perfil' : 'cedula'} tam={48} />
         )}
-        {modo === 'selfie' && !revisando && (
+        {modo === 'selfie' && !quieta && (
           <svg className="cw-camara__anillo" viewBox="0 0 380 480" aria-hidden="true">
             <rect x="3" y="3" width="374" height="474" rx="187" />
-            <rect x="3" y="3" width="374" height="474" rx="187" pathLength={100} strokeDasharray={`${(paso / ULTIMO) * 100} 100`} />
+            <rect x="3" y="3" width="374" height="474" rx="187" pathLength={100} strokeDasharray={`${paso ? ((paso.hechos + 0.4) / paso.total) * 100 : 0} 100`} />
           </svg>
         )}
       </div>
-      <p className={`cw-camara__guia cl-vidrio cl-vidrio--oscuro${aviso ? ' is-aviso' : ''}`} aria-live="polite">
-        {aviso ?? (revisando ? (modo === 'selfie' ? 'Que se vea tu rostro completo y sin sombras' : 'Revisa que se lean los datos. Si está borrosa, tómala otra vez') : modo === 'selfie' ? PRUEBA_VIDA[paso] : GUIAS[modo])}
+      <p className={`cw-camara__guia cl-vidrio cl-vidrio--oscuro${fallo || aviso || (!quieta && paso?.fallo) ? ' is-aviso' : ''}`} aria-live="polite">
+        {guia[0]}
+        {guia[1] && <span>{guia[1]}</span>}
       </p>
     </div>
   );
@@ -297,30 +376,42 @@ export function VisorCamara({
           <Icono nombre="cerrar" />
         </button>
         <p id={idTitulo}>
-          <b>{revisando && deCedula ? '¿Se lee bien?' : TITULOS[modo]}</b>
-          <span>{revisando && modo === 'selfie' ? 'Revisa cómo quedó' : subtitulo}</span>
+          <b>{titulo}</b>
+          <span>{subtitulo}</span>
         </p>
       </header>
 
       {vista}
 
       <footer className="cw-camara__pie">
-        {revisando ? (
+        {quieta ? (
           <div className="cw-camara__botones">
-            <button type="button" className="cl-btn cw-camara__repetir" onClick={otra}>
-              Repetir
+            <button type="button" className={`cl-btn ${fallo && !sinRevisar ? 'cl-btn--compra' : 'cw-camara__repetir'}`} onClick={otra}>
+              {fallo ? 'Tomar otra' : 'Repetir'}
             </button>
-            <button
-              type="button"
-              className="cl-btn cl-btn--compra"
-              onClick={() => {
-                reiniciar();
-                alCapturar?.(foto);
-              }}
-            >
-              <Icono nombre="check" />
-              Usar esta
-            </button>
+            {sinRevisar && (
+              <button type="button" className="cl-btn cl-btn--compra" onClick={() => void revisar(foto)}>
+                Revisar otra vez
+              </button>
+            )}
+            {ref && foto && (
+              <button
+                type="button"
+                className="cl-btn cl-btn--compra"
+                onClick={() => {
+                  reiniciar();
+                  alCapturar?.(foto, ref);
+                }}
+              >
+                <Icono nombre="check" />
+                Usar esta
+              </button>
+            )}
+            {fallo && botonSalida && (
+              <button type="button" className="cw-camara__salida" onClick={salir}>
+                {textoSalida}
+              </button>
+            )}
           </div>
         ) : (
           <>

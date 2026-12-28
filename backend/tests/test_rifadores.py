@@ -447,7 +447,9 @@ def test_cola_del_panel_paginada(cliente, db):
 
 
 def test_proveedor_en_produccion_no_esta_configurado(monkeypatch):
-    monkeypatch.setattr(proveedores, "obtener_settings", lambda: SimpleNamespace(es_produccion=True))
+    monkeypatch.setattr(
+        proveedores, "obtener_settings", lambda: SimpleNamespace(es_produccion=True, identidad="simulado")
+    )
     prov = proveedores.proveedor_identidad()
     with pytest.raises(ErrorClover) as exc:
         prov.verificar(proveedores.SolicitudVerificacion("f", "r", "s", True))

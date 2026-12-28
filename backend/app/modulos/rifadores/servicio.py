@@ -53,6 +53,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
+from app.modulos.identidad import comparar
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
 from app.modulos.rifadores import cifras, previa, videollamadas
@@ -595,6 +596,8 @@ def enviar_verificacion(
                 biometria_autorizada=biometria,
                 escenario=escenario,
                 motivo_codigo=motivo.codigo if motivo else None,
+                documento=perfil.documento_numero,
+                fotos=comparar.juntar(db, usuario, frente, reverso, selfie) if prov.pide_fotos else None,
             )
         )
     ahora = reloj.ahora()

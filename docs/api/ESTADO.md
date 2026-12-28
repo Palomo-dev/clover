@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**635 de 635 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**638 de 638 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -643,6 +643,9 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | Juego responsable (panel) | `GET` | `/admin/juego/intentos/{intento_id}` | Las dos cuentas, una al lado de la otra | listo |
 | Juego responsable (panel) | `POST` | `/admin/juego/intentos/{intento_id}/verificacion` | Pedirle a la cuenta nueva que confirme quién es | listo |
 | Juego responsable (panel) | `POST` | `/admin/juego/intentos/{intento_id}/decision` | Decidir si es otra persona o la misma | listo |
+| Registro · C13 · R3 | `POST` | `/identidad/documento/lado` | ¿Sirve esta foto de la cédula? | listo |
+| C13 · R3 | `POST` | `/identidad/rostro` | Empezar la prueba de vida | listo |
+| C13 · R3 | `POST` | `/identidad/rostro/{prueba_id}/pasos` | Mandar la foto de un paso | listo |
 
 Además, implementados fuera del plan:
 

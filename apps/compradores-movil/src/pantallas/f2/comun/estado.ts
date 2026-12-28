@@ -31,6 +31,8 @@ function crearAlmacen<T>(inicial: T) {
 export type LadoFoto = "frente" | "reverso" | "selfie";
 export interface Captura {
   uri: string;
+  /** La foto ya revisada en el servidor. */
+  ref: string;
 }
 export type Capturas = Partial<Record<LadoFoto, Captura>>;
 
@@ -44,7 +46,13 @@ export function guardarCaptura(boletoId: string, lado: LadoFoto, captura: Captur
 export function borrarCapturas(boletoId: string) {
   const { [boletoId]: _borradas, ...resto } = capturas.leer();
   capturas.escribir(resto);
+  autorizados.escribir({ ...autorizados.leer(), [boletoId]: false });
 }
+
+/** Autorizó tratar sus datos biométricos: hace falta antes de tomar la selfie, no solo al enviar. */
+const autorizados = crearAlmacen<Record<string, boolean>>({});
+export const autorizar = (boletoId: string, si: boolean) => autorizados.escribir({ ...autorizados.leer(), [boletoId]: si });
+export const useAutorizado = (boletoId: string) => useSyncExternalStore(autorizados.suscribir, autorizados.leer, autorizados.leer)[boletoId] ?? false;
 
 const SIN_CAPTURAS: Capturas = {};
 

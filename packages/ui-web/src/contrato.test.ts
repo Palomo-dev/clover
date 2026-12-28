@@ -38,6 +38,8 @@ const DIFERENCIAS: Record<string, { web?: string[]; movil?: string[] }> = {
   Calendario: { movil: ["ayudaHora", "horas", "mesInicial"] },
   MarcoCamara: { movil: ["alAbrirAjustes", "alto"] },
   Redactar: { movil: ["alDetener"] },
+  // En el celular abre el teclado al llegar.
+  CodigoVerificacion: { movil: ["autoFocus"] },
   // En la web el tamaño va por estilos; en el celular el dibujo se exporta como imagen.
   Qr: { movil: ["dibujo", "tamano"] },
 };
@@ -47,7 +49,7 @@ const COMPONENTES_WEB = [
   "AreaPanel", "Acciones", "BarraLote", "BarraSitio", "BotonComoBoton", "BotonComoEnlace", "CabeceraPanel", "Cifra", "ColaPanel", "Datos", "Detalle",
   "Documentos", "FilaCola", "MenuLateral", "MenuSitio", "MesaPanel", "Paginacion", "PestanasPanel", "Pliegue", "SeccionDetalle", "SoloLectura", "SugerenciaAsistente", "Tabla",
 ];
-const COMPONENTES_MOVIL = ["BloqueCombo", "CajaIcono", "CeldaNumero", "Giro", "ProveedorClover", "ProveedorTema", "QrMarcador"];
+const COMPONENTES_MOVIL = ["BloqueCombo", "CajaIcono", "CeldaNumero", "DesplazableTeclado", "Giro", "ProveedorClover", "ProveedorTema", "QrMarcador", "SobreTeclado"];
 
 type Firmas = Record<string, string[]>;
 

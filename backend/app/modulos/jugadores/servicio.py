@@ -29,6 +29,7 @@ from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.identidad.lados import anotar_rechazo
 from app.modulos.jugadores import lector as lectores
 from app.modulos.jugadores import municipios
 from app.modulos.jugadores.modelos import DatosJugador, Genero, LecturaDocumento, OrigenDato, UbicacionCompra
@@ -148,20 +149,29 @@ def salida(db: Session, usuario: Usuario) -> dict[str, Any]:
 # ---- Lectura del documento -----------------------------------------------------------------------------------
 
 
+def _foto_del_documento(db: Session, usuario: Usuario, referencia: str) -> bytes:
+    archivo = archivos.validar_referencia(db, referencia, usuario.id, {PropositoArchivo.DOCUMENTO_REGISTRO})
+    if archivo is None:
+        raise ErrorClover("ARCHIVOS_INVALIDOS", "Sube las fotos del documento antes de leerlas.", 422)
+    _, contenido = archivos.abrir_contenido(db, usuario, referencia)
+    with contenido:
+        return contenido.read()
+
+
 def leer_documento(db: Session, usuario: Usuario, referencias: list[str]) -> dict[str, Any]:
     if not 1 <= len(referencias) <= 2:
         raise ErrorClover("ARCHIVOS_INVALIDOS", "Manda una o dos fotos del documento (frente y reverso).", 422)
-    imagenes = []
-    for ref in referencias:
-        archivo = archivos.validar_referencia(db, ref, usuario.id, {PropositoArchivo.DOCUMENTO_REGISTRO})
-        if archivo is None:
-            raise ErrorClover("ARCHIVOS_INVALIDOS", "Sube las fotos del documento antes de leerlas.", 422)
-        _, contenido = archivos.abrir_contenido(db, usuario, ref)
-        with contenido:
-            imagenes.append(contenido.read())
+    imagenes = [_foto_del_documento(db, usuario, ref) for ref in referencias]
     lector = lectores.lector_actual()
     hoy = reloj.hoy_bogota()
-    campos = lector.leer(imagenes, hoy)
+    db.commit()
+    try:
+        campos = lector.leer(imagenes, hoy)
+    except ErrorClover as e:
+        anotar_rechazo(db, usuario, e)
+        _borrar_fotos(db, referencias)
+        db.commit()
+        raise
     edad_minima = int(_parametro(db, "edad_minima", 18))
     nacimiento = next((c.valor for c in campos if c.campo == "fecha_nacimiento" and c.valor), None)
     menor = bool(nacimiento and edad(date.fromisoformat(nacimiento), hoy) < edad_minima)
@@ -209,8 +219,14 @@ def _purgar(db: Session, lectura: LecturaDocumento) -> None:
     """Borra las fotos (contenido y registro) y lo leído. No hace commit."""
     if lectura.purgada_en is not None:
         return
+    _borrar_fotos(db, lectura.archivos)
+    lectura.campos = None
+    lectura.purgada_en = reloj.ahora()
+
+
+def _borrar_fotos(db: Session, referencias: list[str]) -> None:
     almacen = almacen_actual()
-    for ref in lectura.archivos:
+    for ref in referencias:
         archivo = db.scalar(select(Archivo).where(Archivo.referencia == ref, Archivo.eliminado_en.is_(None)))
         if archivo is None:
             continue
@@ -219,8 +235,24 @@ def _purgar(db: Session, lectura: LecturaDocumento) -> None:
             almacen.borrar(archivo.ruta_interna)
         except Exception:  # un huérfano en el almacén es mejor que conservar el registro
             structlog.get_logger("clover.jugadores").warning("foto_no_borrada", referencia=ref)
-    lectura.campos = None
-    lectura.purgada_en = reloj.ahora()
+
+
+def _purgar_sin_leer(db: Session) -> int:
+    """Fotos que se subieron y nunca se leyeron (la persona cerró la app): también se borran."""
+    minutos = int(_parametro(db, "documento_imagen_retencion_minutos", 30))
+    olvidadas = db.scalars(
+        select(Archivo.referencia)
+        .where(
+            Archivo.proposito == PropositoArchivo.DOCUMENTO_REGISTRO,
+            Archivo.eliminado_en.is_(None),
+            Archivo.creado_en <= reloj.ahora() - timedelta(minutes=2 * minutos),
+        )
+        .limit(100)
+    ).all()
+    if olvidadas:
+        _borrar_fotos(db, list(olvidadas))
+        db.commit()
+    return len(olvidadas)
 
 
 def trabajo_purgar_lecturas(db: Session) -> int:
@@ -234,7 +266,7 @@ def trabajo_purgar_lecturas(db: Session) -> int:
         _purgar(db, lectura)
     if vencidas:
         db.commit()
-    return len(vencidas)
+    return len(vencidas) + _purgar_sin_leer(db)
 
 
 # ---- Guardar y confirmar -------------------------------------------------------------------------------------

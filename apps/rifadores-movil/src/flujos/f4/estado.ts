@@ -40,8 +40,10 @@ export interface EstadoAlta {
   /** «Si ya tienes cuenta, el código te lleva a ella.»: lo dice el servidor al revisar el registro. */
   avisoRegistro: string | null;
   pasos: Record<IdPaso, EstadoPaso>;
-  /** URI local de cada captura (se sube al enviar la verificación). */
+  /** Dirección local de cada captura, para mostrarla. */
   fotos: Partial<Record<"frente" | "reverso" | "selfie", string>>;
+  /** Referencia en el servidor de cada foto que él ya revisó: es lo que se envía. */
+  revisadas: Partial<Record<"frente" | "reverso" | "selfie", string>>;
   /** Eligió verificarse por videollamada (sin biometría). */
   videollamada: boolean;
   /** Salió a medias de R3 con «Terminar después». */
@@ -62,6 +64,7 @@ const inicial = (): EstadoAlta => ({
   avisoRegistro: null,
   pasos: { frente: "pendiente", reverso: "pendiente", biometria: "pendiente", selfie: "pendiente" },
   fotos: {},
+  revisadas: {},
   videollamada: false,
   verificacionAMedias: false,
   cuentaPendiente: false,

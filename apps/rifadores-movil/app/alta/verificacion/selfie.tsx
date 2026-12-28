@@ -1,15 +1,20 @@
 /**
  * R3.4 · Selfie con prueba de vida: antes → captura en negro con óvalo, anillo de progreso por tramos e
- * instrucciones en secuencia → lista o error. La prueba de vida es simulada.
+ * instrucciones en secuencia → lista o error. Con el servidor, él manda los pasos en un orden que cambia cada vez y
+ * revisa cada foto; en el ejemplo la prueba de vida es simulada.
  * `?variante=` antes (por defecto) · capturando · error · lista
  * `?paso=1..4` fija la instrucción en «capturando» · `?motivo=` vivo · caras · tapada · oscuro · `?intentos=3`
  */
+import { falloDeFoto, type FalloFoto } from "@clover/datos-rifadores";
+import { GUIA_VIDA } from "@clover/tokens/prueba-vida";
+import { haptica, usePruebaVida } from "@clover/ui-movil";
 import type { CameraView } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Bloque, Boton, Pantalla, ProveedorTema, Texto, TituloGrande } from "@/locales";
 import { useRepositorio } from "@/datos/repositorio";
+import { contenidoParaSubir } from "@/datos/subir";
 import { usePermiso } from "@/permisos";
 import { tomarFoto, useHayCamara, VistaCamara } from "@/flujos/f4/camara";
 import { Consejos, OvaloSelfie, PanelError, PantallaCamara, Silueta } from "@/flujos/f4/componentes";
@@ -28,7 +33,7 @@ const MOTIVOS: Record<string, { titulo: string; texto: string }> = {
   oscuro: { titulo: "Está muy oscuro", texto: "Ponte frente a una ventana o una lámpara." },
 };
 
-const SIN_FOTO = { titulo: "No pudimos tomar la selfie", texto: "Revisa que la cámara esté libre y vuelve a intentar." };
+const SIN_CAMARA: FalloFoto = { motivo: "otro", titulo: "No pudimos abrir la cámara", texto: "Revisa que esté libre y vuelve a intentar." };
 
 export default function Selfie() {
   const p = useLocalSearchParams<{ variante?: string; paso?: string; motivo?: string; intentos?: string }>();
@@ -37,12 +42,32 @@ export default function Selfie() {
   const [fallidos, setFallidos] = useState(Number(p.intentos) || (inicial === "error" ? 1 : 0));
   const camara = usePermiso("camara");
   const { fotos } = useAlta();
+  const [fallo, setFallo] = useState<FalloFoto | null>(null);
   const enServidor = useRepositorio().origen === "api";
 
   const empezar = () => {
     if (camara.estado === "concedido") setFase("capturando");
     else router.push(`/alta/verificacion/permiso?destino=selfie${camara.estado === "negado" ? "&variante=negado" : ""}`);
   };
+
+  if (fase === "capturando" && enServidor) {
+    return (
+      <CapturaEnVivo
+        onCerrar={volverAlResumen}
+        onLista={(uri, ref) => {
+          cambiarAlta((e) => ({ fotos: { ...e.fotos, selfie: uri }, revisadas: { ...e.revisadas, selfie: ref } }));
+          setFallo(null);
+          setFallidos(0);
+          setFase("lista");
+        }}
+        onFallo={(f) => {
+          setFallo(f);
+          setFallidos((n) => n + 1);
+          setFase("error");
+        }}
+      />
+    );
+  }
 
   if (fase === "capturando") {
     return (
@@ -51,10 +76,6 @@ export default function Selfie() {
         onCerrar={volverAlResumen}
         onTerminar={(uri) => {
           if (uri) cambiarAlta((e) => ({ fotos: { ...e.fotos, selfie: uri } }));
-          else if (enServidor) {
-            setFallidos((n) => n + 1);
-            return setFase("error");
-          }
           // Prueba de vida simulada: con `?motivo=` falla; si no, queda lista.
           if (p.motivo) {
             setFallidos((n) => n + 1);
@@ -99,7 +120,7 @@ export default function Selfie() {
   }
 
   if (fase === "error") {
-    const m = enServidor && !p.motivo ? SIN_FOTO : (MOTIVOS[p.motivo ?? "vivo"] ?? VIVO);
+    const m = fallo ?? MOTIVOS[p.motivo ?? "vivo"] ?? VIVO;
     const muchas = fallidos >= 3;
     return (
       <PantallaCamara
@@ -151,6 +172,63 @@ export default function Selfie() {
         ]}
       />
     </Pantalla>
+  );
+}
+
+/** La prueba de vida de verdad: un movimiento a la vez, con lo que el servidor vio en cada foto. */
+function CapturaEnVivo({ onCerrar, onLista, onFallo }: { onCerrar: () => void; onLista: (uri: string, referencia: string) => void; onFallo: (f: FalloFoto) => void }) {
+  const repo = useRepositorio();
+  const hayCamara = useHayCamara();
+  const [viendo, setViendo] = useState(false);
+  const ref = useRef<CameraView>(null);
+  const foto = useRef("");
+  const { estado } = usePruebaVida<string>(viendo, {
+    empezar: () => repo.empezarPruebaVida(),
+    darPaso: async (id, paso, uri) => repo.pasoPruebaVida(id, paso, await contenidoParaSubir({ uri, nombre: `rostro-${paso}.jpg`, tipo: "image/jpeg" })),
+    tomar: async () => {
+      const uri = await tomarFoto(ref, { quality: 0.5, shutterSound: false });
+      if (uri) foto.current = uri;
+      return uri;
+    },
+    falloDe: falloDeFoto,
+    alAcertar: haptica.confirmacion,
+  });
+
+  const avisos = useRef({ onLista, onFallo });
+  useEffect(() => {
+    avisos.current = { onLista, onFallo };
+  });
+  useEffect(() => {
+    if (estado.fase === "lista") avisos.current.onLista(foto.current, estado.selfie);
+    if (estado.fase === "detenida") avisos.current.onFallo(estado.fallo);
+  }, [estado]);
+  useEffect(() => {
+    if (hayCamara === false) avisos.current.onFallo(SIN_CAMARA);
+  }, [hayCamara]);
+
+  const enPaso = estado.fase === "paso" ? estado : null;
+  const guia = enPaso ? GUIA_VIDA[enPaso.paso] : null;
+  return (
+    <PantallaCamara
+      titulo="Selfie"
+      onCerrar={onCerrar}
+      guia={
+        <OvaloSelfie avance={enPaso ? enPaso.hechos / enPaso.total + 0.1 : 0}>
+          {hayCamara ? (
+            <View style={[StyleSheet.absoluteFill, viendo ? null : { opacity: 0 }]}>
+              <VistaCamara real facing="front" camaraRef={ref} onError={() => onFallo(SIN_CAMARA)} onLista={() => setViendo(true)} />
+            </View>
+          ) : null}
+        </OvaloSelfie>
+      }
+      mensaje={enPaso?.fallo?.titulo ?? guia?.pide ?? "Un momento…"}
+      detalle={enPaso?.revisando ? "Quédate así, estamos mirando" : (enPaso?.fallo?.texto ?? guia?.detalle ?? "Abriendo la cámara")}
+      pie={
+        <Texto nivel="rotulo" centrado style={{ opacity: 0.7 }}>
+          {enPaso ? `Paso ${enPaso.hechos + 1} de ${enPaso.total}. La cámara avanza sola` : "La cámara avanza sola"}
+        </Texto>
+      }
+    />
   );
 }
 

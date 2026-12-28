@@ -12,3 +12,4 @@ export { CifraMonumental, type CifraMonumentalProps } from "./CifraMonumental";
 export { cx } from "../utilidades/cx";
 export { formatearEntero, porcentaje, iniciales } from "../utilidades/formato";
 export { Ilustracion, type IlustracionProps } from "./Ilustracion";
+export { usePruebaVida } from "./usePruebaVida";

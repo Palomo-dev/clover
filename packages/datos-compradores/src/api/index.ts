@@ -17,6 +17,7 @@
  * - Disponibilidad en vivo: `conteos` con ETag (`304` reutiliza el último) y `suscribirConteos` con
  *   Server-Sent Events, que degrada a consultar `conteos` cada 15 s si no hay `EventSource` o la conexión falla.
  */
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import {
   ErrorDatos,
   MAXIMO_NUMEROS_POR_CONSULTA,
@@ -212,6 +213,11 @@ const CODIGOS_API: Record<string, CodigoError> = {
   DOCUMENTO_EN_USO: 'documento_en_uso',
   DOCUMENTO_DISTINTO: 'documento_distinto',
   LECTOR_NO_CONFIGURADO: 'documento_ilegible',
+  DOCUMENTO_NO_SIRVE: 'documento_ilegible',
+  FOTO_NO_ABRE: 'documento_ilegible',
+  ROSTRO_NO_SIRVE: 'rostro_no_sirve',
+  PRUEBA_CERRADA: 'rostro_no_sirve',
+  PASO_EQUIVOCADO: 'rostro_no_sirve',
   ARCHIVOS_INVALIDOS: 'documento_ilegible',
   VENTAS_SUSPENDIDAS: 'ventas_suspendidas',
   UBICACION_REQUERIDA: 'ubicacion_requerida',
@@ -383,6 +389,14 @@ export function errorHttp(estado: number, cuerpo: unknown): ErrorDatos {
 
 const MENSAJE_SESION_REEMPLAZADA =
   'Abriste Clover en otro dispositivo y cerramos esta sesión. Ingresa de nuevo para seguir aquí.';
+
+const pruebaVidaDe = (p: { id: string; pasos: PasoVida[]; hechos: number; siguiente: PasoVida | null; selfie_ref: string | null }): PruebaVida => ({
+  id: p.id,
+  pasos: p.pasos,
+  hechos: p.hechos,
+  siguiente: p.siguiente,
+  selfie: p.selfie_ref,
+});
 
 /** Error de `guardarDatosJugador` con `detalle.campos` (el texto de la API bajo el campo que corresponde). */
 function conCampos(e: unknown): unknown {
@@ -1185,13 +1199,30 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       exigirSesion();
       if (!imagenes?.frente) throw new ErrorDatos('documento_ilegible', 'Falta la foto del frente de tu cédula.');
       // Las fotos se suben con el propósito del registro; la API las borra al confirmar o a los 30 minutos.
-      const archivos = [await subirArchivo('documento_registro', imagenes.frente, 'documento-frente.jpg')];
-      if (imagenes.reverso) archivos.push(await subirArchivo('documento_registro', imagenes.reverso, 'documento-reverso.jpg'));
+      const archivos = [await referenciaDe(imagenes.frente, 'documento_registro', 'documento-frente.jpg')];
+      if (imagenes.reverso) archivos.push(await referenciaDe(imagenes.reverso, 'documento_registro', 'documento-reverso.jpg'));
       const l = await llamar('POST /cuenta/jugador/lecturas', { cuerpo: { archivos } });
       const valores = new Map(l.campos.map((c) => [c.campo, c.valor]));
       const municipios = await municipiosDe(M.codigosMunicipio(valores.get('nacimiento_municipio'), valores.get('expedicion_municipio')));
       registro.lecturaId = l.id;
       return M.lecturaDe(l, municipios, archivos[0]);
+    },
+
+    async revisarCedula(lado, foto, para) {
+      exigirSesion();
+      const archivo = await subirArchivo(para === 'registro' ? 'documento_registro' : 'identidad', foto, `cedula-${lado}.jpg`);
+      return (await llamar('POST /identidad/documento/lado', { cuerpo: { archivo, lado } })).archivo;
+    },
+
+    async empezarPruebaVida() {
+      exigirSesion();
+      return pruebaVidaDe(await llamar('POST /identidad/rostro', { cuerpo: { biometria_autorizada: true } }));
+    },
+
+    async pasoPruebaVida(id, paso, foto) {
+      exigirSesion();
+      const archivo = await subirArchivo('identidad', foto, `rostro-${paso}.jpg`);
+      return pruebaVidaDe(await llamar('POST /identidad/rostro/{prueba_id}/pasos', { ruta: { prueba_id: id }, cuerpo: { paso, archivo } }));
     },
 
     async municipioPorUbicacion(ubicacion) {
@@ -1302,12 +1333,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const cuerpo: Operaciones['POST /premios/{boleto_id}/verificacion']['cuerpo'] = { biometria_autorizada: biometria };
       if (biometria) {
         const [frente, reverso] = archivos.cedula;
-        if (!frente || !reverso || !archivos.selfie) {
-          throw new ErrorDatos('desconocido', 'Faltan fotos: la cédula por ambas caras y la selfie.');
-        }
-        cuerpo.cedula_frente_ref = await referenciaDe(frente, 'identidad', 'cedula-frente.jpg');
-        cuerpo.cedula_reverso_ref = await referenciaDe(reverso, 'identidad', 'cedula-reverso.jpg');
-        cuerpo.selfie_ref = await referenciaDe(archivos.selfie, 'identidad', 'selfie.jpg');
+        // Las que falten las toma la API del envío anterior; si no hay, dice cuáles faltan.
+        if (frente) cuerpo.cedula_frente_ref = await referenciaDe(frente, 'identidad', 'cedula-frente.jpg');
+        if (reverso) cuerpo.cedula_reverso_ref = await referenciaDe(reverso, 'identidad', 'cedula-reverso.jpg');
+        if (archivos.selfie) cuerpo.selfie_ref = await referenciaDe(archivos.selfie, 'identidad', 'selfie.jpg');
       }
       if (opcionesVerificacion.simular) cuerpo.escenario = opcionesVerificacion.simular;
       const r = await llamar('POST /premios/{boleto_id}/verificacion', { ruta: { boleto_id: boletoId }, cuerpo });

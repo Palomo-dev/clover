@@ -80,6 +80,10 @@
 
 .cw-verifica__enviando{margin-top:20px;padding:18px 20px}
 .cw-verifica__enviando > div{display:flex;justify-content:space-between;font-family:var(--cl-familia-marca);line-height:1.375rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cw-verifica__barra{position:relative;display:block;height:6px;margin-top:10px;overflow:hidden;border-radius:3px;background:var(--cl-numero-vendido-fondo)}
+.cw-verifica__barra::after{content:"";position:absolute;inset:0;width:40%;border-radius:3px;background:var(--cl-protagonista);animation:cw-barra 1.4s ease-in-out infinite alternate}
+@keyframes cw-barra{to{transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce){.cw-verifica__barra::after{width:100%;animation:none}}
 .cw-verifica__enviando .cw-apoyo{margin-top:8px}
 .cw-verifica progress,.cw-documento progress{appearance:none;display:block;width:100%;height:6px;margin-top:10px;border:0;border-radius:3px;overflow:hidden;background:var(--cl-numero-vendido-fondo)}
 :is(.cw-verifica,.cw-documento) progress::-webkit-progress-bar{background:var(--cl-numero-vendido-fondo)}
@@ -122,6 +126,7 @@
 .cw-camara__anillo{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:rgba(255,255,255,.28);stroke-width:6}
 .cw-camara__anillo rect + rect{stroke:var(--cl-protagonista);transition:stroke-dasharray var(--cl-mov-lento,.4s) var(--cl-mov-curva)}
 .cw-camara__guia{position:absolute;bottom:24px;left:50%;max-width:calc(100% - 32px);width:max-content;padding:12px 22px;border-radius:26px;transform:translateX(-50%);font-size:.9375rem;line-height:1.375rem;font-weight:700;text-align:center}
+.cw-camara__guia span{display:block;font-size:.875rem;line-height:1.25rem;font-weight:500}
 .cw-camara__guia.is-aviso{background:var(--cl-reserva);color:var(--cl-sobre-reserva)}
 .cw-camara__pie{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;padding:0 24px}
 .cw-camara__salida{justify-self:end;min-height:44px;padding:0;border:0;background:none;color:#fff;font:inherit;font-size:.875rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
@@ -131,7 +136,7 @@
 .cw-camara__disparo:active::after{transform:scale(.92)}
 .cw-camara__disparo:disabled{opacity:.45;cursor:default}
 .cw-camara__ayuda{max-width:160px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:rgba(255,255,255,.72)}
-.cw-camara__botones{display:flex;gap:20px}
+.cw-camara__botones{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 20px}
 .cw-camara__repetir{background:#fff;color:#000}
 .cw-camara :is(button):focus-visible{outline:2px solid #fff;outline-offset:3px}
 

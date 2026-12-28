@@ -7,7 +7,8 @@ error claro (503) hasta que haya un proveedor contratado.
 
 Los resultados del banco y de la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso
 firmado (HMAC) a `/dinero/avisos/banco` o `/dinero/avisos/pasarela`, que es idempotente.
-El backend nunca ve imágenes de la cédula ni datos de tarjeta: solo referencias opacas.
+El backend nunca ve datos de tarjeta. Las fotos de la cédula y el rostro solo las abre el comparador propio (módulo
+`identidad`), en memoria y dentro de este servidor.
 """
 
 import json
@@ -16,9 +17,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
+from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 from app.core.seguridad import codigo_alfanumerico, firmar
+from app.modulos.identidad.comparar import Fotos
 
 # ---- Identidad del ganador ---------------------------------------------------------------------------
 
@@ -43,6 +46,7 @@ class SolicitudIdentidad:
     documento_titular: str | None  # documento del titular del boleto (para comparar; no sale del servidor)
     escenario: str | None = None  # solo el simulado
     motivo_codigo: str | None = None
+    fotos: Fotos | None = field(default=None, repr=False)  # solo si el proveedor las pide
 
 
 @dataclass(frozen=True)
@@ -58,14 +62,42 @@ class RespuestaIdentidad:
 
 class IdentidadGanador(Protocol):
     nombre: str
+    pide_fotos: bool
 
     def verificar(self, solicitud: SolicitudIdentidad) -> RespuestaIdentidad: ...
+
+
+class IdentidadGanadorPropia:
+    """Lee la cédula, compara el número con el del titular y el rostro con el de la cédula, aquí mismo."""
+
+    nombre = "propio"
+    pide_fotos = True
+
+    def verificar(self, s: SolicitudIdentidad) -> RespuestaIdentidad:
+        from app.modulos.identidad import comparar
+
+        assert s.fotos is not None  # quien llama las junta cuando `pide_fotos`
+        hoy = reloj.hoy_bogota()
+        r = comparar.verificar(s.fotos, s.documento_titular, hoy)
+        nacio = r.cedula.nacimiento
+        # Sin documento del titular con qué comparar, la aprueba una persona.
+        resultado = "en_revision" if r.resultado == "aprobada" and r.numero_coincide is None else r.resultado
+        return RespuestaIdentidad(
+            resultado,
+            f"IDG-{codigo_alfanumerico(12)}",
+            r.numero_coincide,
+            r.cedula.numero[-4:],
+            (hoy.year - nacio.year - ((hoy.month, hoy.day) < (nacio.month, nacio.day))) >= 18 if nacio else None,
+            r.motivo,
+            {"rostro_pb": r.rostro_pb, "vida_pb": r.vida_pb, "documento_pb": r.cedula.documento_pb},
+        )
 
 
 class IdentidadGanadorSimulada:
     """Responde según el escenario (por omisión, aprobada). «no_coincide» rechaza por documento distinto."""
 
     nombre = "simulado"
+    pide_fotos = False
 
     def verificar(self, s: SolicitudIdentidad) -> RespuestaIdentidad:
         ref = f"IDG-SIM-{codigo_alfanumerico(12)}"
@@ -84,6 +116,7 @@ class IdentidadGanadorSimulada:
 
 class IdentidadGanadorNoConfigurada:
     nombre = "no_configurado"
+    pide_fotos = False
 
     def verificar(self, s: SolicitudIdentidad) -> RespuestaIdentidad:
         raise ErrorClover(
@@ -94,7 +127,11 @@ class IdentidadGanadorNoConfigurada:
 
 
 def identidad_ganador() -> IdentidadGanador:
-    if obtener_settings().es_produccion:
+    """`CLOVER_IDENTIDAD`: `propio` (por omisión), `simulado` (solo pruebas) o `proveedor` (sin contratar)."""
+    s = obtener_settings()
+    if s.identidad == "propio":
+        return IdentidadGanadorPropia()
+    if s.es_produccion or s.identidad == "proveedor":
         return IdentidadGanadorNoConfigurada()
     return IdentidadGanadorSimulada()
 

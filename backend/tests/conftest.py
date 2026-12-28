@@ -16,6 +16,9 @@ os.environ["CLOVER_TRABAJOS_INTERVALO_SEGUNDOS"] = "0"
 os.environ["CLOVER_LIMITE_CONSULTAS_MINUTO"] = "0"
 os.environ["CLOVER_LOG_NIVEL"] = "WARNING"
 os.environ["CLOVER_OTP_REENVIO_SEGUNDOS"] = "0"
+# Las pruebas de negocio usan documentos inventados; el lector y el rostro de verdad se prueban en tests/identidad.
+os.environ["CLOVER_LECTOR_DOCUMENTO"] = "simulado"
+os.environ["CLOVER_IDENTIDAD"] = "simulado"
 
 from collections.abc import Iterator
 from datetime import timedelta

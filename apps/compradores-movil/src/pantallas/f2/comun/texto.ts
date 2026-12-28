@@ -25,8 +25,8 @@ export const ETIQUETA_BOLETO: Record<EstadoBoleto, { texto: string; tono: TonoEt
   no_ganador: { texto: "No ganador", tono: "neutra" },
 };
 
-/** Motivo de rechazo de ejemplo (el repositorio aún no lo trae; ver informe). */
-export const MOTIVO_RECHAZO = "La foto del respaldo de la cédula está borrosa y no se leen los datos.";
+/** Rechazo sin motivo: no se inventa cuál foto falló. */
+export const MOTIVO_RECHAZO = "No pudimos confirmar que eres tú con esas fotos.";
 
 /** Cierra una frase con punto sin duplicarlo («… Cali S.A.S.»). */
 export const conPunto = (t: string) => (t.endsWith(".") ? t : `${t}.`);

@@ -41,10 +41,10 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `APROBACION_NO_ENCONTRADA` | No encontramos esa aprobación. | aprobaciones, rifas |  |
 | `APROBACION_PENDIENTE` | Ya hay un pedido pendiente sobre esto ({ya.codigo}). Resuélvelo o retíralo antes de pedir otro. | aprobaciones |  |
 | `APROBO_LA_RIFA` | Quien aprobó esta rifa no puede armar su sorteo. Pídeselo a otra persona del equipo. | transparencia |  |
-| `ARCHIVOS_INVALIDOS` | Manda una o dos fotos del documento (frente y reverso). | jugadores | en, pt |
+| `ARCHIVOS_INVALIDOS` | Sube las fotos del documento antes de leerlas. | jugadores | en, pt |
 | `ARCHIVO_DEMASIADO_GRANDE` | El archivo pesa más de {texto} MB. Sube uno más liviano. | archivos | en, pt |
 | `ARCHIVO_EN_USO` | Este archivo ya hace parte de una rifa enviada a revisión o de una entrega y no se puede borrar. | archivos | en, pt |
-| `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, social_contenido, social_mensajes | en, pt |
+| `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, identidad, social_contenido, social_mensajes | en, pt |
 | `ARCHIVO_MUY_GRANDE` | El PDF de un boleto pesa menos de 5 MB. | transparencia |  |
 | `ARCHIVO_NO_ENCONTRADO` | No encontramos ese archivo. | regalos |  |
 | `ARCHIVO_NO_ES_BOLETO` | Este archivo no es un boleto de Clover o le faltan los datos de verificación. | transparencia |  |
@@ -68,6 +68,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `AVISO_NO_ENCONTRADO` | No encontramos ese aviso. | avisos |  |
 | `BANCO_NO_CONFIGURADO` | Los desembolsos reales todavía no están disponibles. Falta integrar el banco. | dinero_entrega |  |
 | `BANCO_REQUERIDO` | Elige el banco. | rifadores | en, pt |
+| `BIOMETRIA_SIN_AUTORIZAR` | Autoriza comparar tu rostro con la cédula para seguir. También puedes hacerlo con una persona. | identidad |  |
 | `BLOQUEADO_EN_CORRECCION` |  | rifas |  |
 | `BLOQUEO_NO_ENCONTRADO` | Esa cuenta no tiene un bloqueo vigente. | soporte_control |  |
 | `BLOQUES_DEMASIADOS` | Pide como máximo {_miles(MAX_BLOQUES)} bloques: usa un tamaño de bloque mayor. | boletos |  |
@@ -242,6 +243,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DOCUMENTO_EN_USO` | Ese documento ya está registrado en otra cuenta. | jugadores | en, pt |
 | `DOCUMENTO_INVALIDO` | Escribe solo números, sin puntos ni espacios. | acceso | en, pt |
 | `DOCUMENTO_NO_EDITABLE` | Tu documento ya está registrado y no se puede cambiar desde aquí. Escríbenos a soporte. | acceso | en, pt |
+| `DOCUMENTO_NO_SIRVE` | {titulo}. {detalle or que_hacer} | identidad |  |
 | `DOCUMENTO_VENCIDO` | Tu documento está vencido. Renuévalo para jugar. | jugadores | en, pt |
 | `DOCUMENTO_YA_REGISTRADO` | Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta. | acceso | en, pt |
 | `DURACION_INVALIDA` | Elige una duración de la lista:  | social_mensajes |  |
@@ -303,7 +305,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FORMATO_NO_DISPONIBLE` | Por ahora la bitácora se exporta solo en CSV | auditoria, soporte_control |  |
 | `FOTO_ILEGIBLE` | No pudimos abrir la foto. Toma otra o sube un PDF. | archivos |  |
 | `FOTO_INVALIDA` | La referencia de una foto es demasiado larga. | rifas |  |
-| `FOTO_MUY_GRANDE` | La foto es demasiado grande. Toma otra o sube un PDF. | archivos |  |
+| `FOTO_MUY_GRANDE` | La foto es demasiado grande. Toma otra o sube un PDF. | archivos, identidad |  |
+| `FOTO_NO_ABRE` | No pudimos abrir la foto. Toma otra. | identidad |  |
 | `FOTO_NO_ENCONTRADA` | Este perfil no tiene foto. | social_contenido, social_mensajes |  |
 | `FOTO_YA_DECIDIDA` | Esta foto ya no está en revisión. | social_mensajes |  |
 | `FRANJA_INVALIDA` | Elige una de las franjas disponibles. | dinero_entrega, respaldo | en, pt |
@@ -464,6 +467,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARTIDAS_ABIERTAS` | Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver. | dinero_entrega |  |
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
 | `PASARELA_NO_CONFIGURADA` | No pudimos leer el corte: no hay pasarela real configurada. | dinero_entrega, pagos |  |
+| `PASO_EQUIVOCADO` | Ese no es el paso que sigue. | identidad |  |
 | `PASO_INCOMPLETO` |  | rifas |  |
 | `PAUSA_INVALIDA` | Elige una de las pausas. | juego_responsable |  |
 | `PAUSA_MAXIMA` | Una pausa llega hasta {maximo} días. Si necesitas más tiempo, mira la autoexclusión. | juego_responsable |  |
@@ -510,7 +514,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PRORROGA_NO_APLICA` | Esta entrega ya no espera la escritura ni el registro. | dinero_entrega |  |
 | `PRORROGA_TARDE` | Ni con más días alcanza el plazo. Abre un caso de incumplimiento. | dinero_entrega |  |
 | `PRORROGA_YA_DADA` | Este premio ya tuvo más plazo. Se da una sola vez. | dinero_entrega |  |
-| `PROVEEDOR_IDENTIDAD_NO_CONFIGURADO` | La verificación de identidad todavía no está disponible. Falta contratar el proveedor de identidad. | dinero_entrega, rifadores |  |
+| `PROVEEDOR_IDENTIDAD_NO_CONFIGURADO` | La verificación de identidad todavía no está disponible. Falta contratar el proveedor de identidad. | dinero_entrega, identidad, rifadores |  |
+| `PRUEBA_CERRADA` | Se acabó el tiempo. Empieza de nuevo. | identidad |  |
 | `PRUEBA_INVALIDA` | Puntos desconocidos: {', '.join(sorted(desconocidos))}. | transparencia |  |
 | `PRUEBA_REQUERIDA` | Sube una foto, un video o el comprobante. | regalos |  |
 | `PRUEBA_SIN_REVISAR` | No hay una prueba por revisar en este regalo. | regalos |  |
@@ -619,6 +624,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RIFA_YA_ENVIADA` | Esta rifa ya se envió a revisión. | rifas | en, pt |
 | `RIFA_YA_PUBLICADA` | El tope se decide antes de publicar la rifa. | respaldo |  |
 | `ROL_INVALIDO` | El rol puede ser «administrador» o «miembro». | social_mensajes, soporte_control |  |
+| `ROSTRO_NO_SIRVE` | {titulo}. {que_hacer} | identidad |  |
 | `SANCION_INVALIDA` | Elige advertencia o suspender 7 días. | regalos, social_mensajes |  |
 | `SANCION_NO_APELABLE` | Esta sanción ya no está vigente: no hace falta apelarla. | social_mensajes |  |
 | `SANCION_NO_ENCONTRADA` | No encontramos esa sanción. | social_mensajes |  |

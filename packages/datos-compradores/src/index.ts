@@ -19,6 +19,7 @@ export * from './logica/validaciones';
 export * from './logica/reserva';
 export * from './logica/chat';
 export * from './logica/registro';
+export * from './logica/identidad';
 export * from './logica/parametros';
 export * from './logica/hash';
 export * from './logica/transparencia';

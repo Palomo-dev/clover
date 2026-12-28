@@ -1,21 +1,22 @@
 /**
  * C13 · Verificación del ganador (pantalla principal). Foto de la cédula por ambas caras y selfie
  * con prueba de vida (rutas `camara?lado=` y `selfie`, con Permiso previo propio), autorización
- * expresa de datos biométricos y envío con `enviarVerificacion`. Mientras se envía, el atrás de
- * Android no hace nada. Estados: en revisión, aprobada y rechazada (con la tarjeta a repetir).
+ * expresa de datos biométricos y envío con `enviarVerificacion`. Cada foto llega aquí ya revisada por el servidor.
+ * Mientras se compara, el atrás de Android no hace nada. Estados: en revisión, aprobada, en persona y rechazada (con
+ * las fotos que toca repetir; las demás las guarda el servidor).
  */
-import { type Reclamo, fechaHora, numeroBoleto } from "@clover/datos-compradores";
+import { type FalloFoto, type Reclamo, falloDeFoto, fechaHora, numeroBoleto } from "@clover/datos-compradores";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Image, View } from "react-native";
 import { useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { useApp } from "@/estado/app";
-import { Aviso, Boton, Cabecera, CajaIcono, Casilla, Desplazable, Dock, Enlace, Esqueleto, Estado, Grupo, Hoja, Icono, Pantalla, Progreso, Texto, TituloGrande, useAtrasAndroid, useTema, type NombreIcono } from "@/locales";
-import { esquina, espacio, margen, mono } from "@/tema";
+import { Aviso, Boton, Cabecera, CajaIcono, Casilla, Desplazable, Dock, Enlace, Esqueleto, Estado, Grupo, Hoja, Icono, Pantalla, Texto, TituloGrande, useAtrasAndroid, useTema, type NombreIcono } from "@/locales";
+import { SimboloGirando } from "@/pantallas/f1/comun/piezas";
+import { esquina, espacio, margen } from "@/tema";
 import { ListaDatos, MensajePaso } from "./comun/componentes";
-import { type Capturas, type LadoFoto, borrarCapturas, guardarCaptura, pedirEnPersona, useCapturas, usePedidoEnPersona } from "./comun/estado";
-import { MOTIVO_RECHAZO, conPunto, textoFaltan } from "./comun/texto";
+import { type LadoFoto, autorizar, borrarCapturas, guardarCaptura, pedirEnPersona, useAutorizado, useCapturas, usePedidoEnPersona } from "./comun/estado";
+import { conPunto, textoFaltan } from "./comun/texto";
 
 const TARJETAS: { lado: LadoFoto; icono: NombreIcono; titulo: string; texto: string; boton: string; falta: string }[] = [
   { lado: "frente", icono: "cedula", titulo: "Cédula, frente", texto: "Con buena luz", boton: "Tomar foto", falta: "frente de la cédula" },
@@ -23,13 +24,25 @@ const TARJETAS: { lado: LadoFoto; icono: NombreIcono; titulo: string; texto: str
   { lado: "selfie", icono: "prueba-vida", titulo: "Selfie con prueba de vida", texto: "Sin gafas ni gorra", boton: "Empezar", falta: "selfie" },
 ];
 
-/** En una verificación rechazada, las fotos que no hay que repetir quedan guardadas en el servidor. */
-const GUARDADA = "guardada";
+const AUTORIZACION =
+  "Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no tengo obligación de autorizarlo.";
+
+const NOMBRE_FOTO: Record<LadoFoto, string> = { frente: "el frente", reverso: "el respaldo", selfie: "la selfie" };
+const enumerar = (x: string[]) => (x.length > 1 ? `${x.slice(0, -1).join(", ")} y ${x.at(-1)}` : (x[0] ?? ""));
+
+const LADO_DE: Record<string, LadoFoto> = { cedula_frente: "frente", cedula_reverso: "reverso", selfie: "selfie" };
+const LADOS = TARJETAS.map((t) => t.lado);
+
+/** Las fotos que toca tomar otra vez después de un rechazo. Si no se sabe cuáles, todas. */
+function porRepetir(rechazo: Reclamo["rechazo"]): LadoFoto[] {
+  const claves = rechazo?.fotosARepetir ?? (rechazo?.fotoARepetir ? [rechazo.fotoARepetir] : []);
+  const lados = claves.map((c) => LADO_DE[c]).filter((l) => l !== undefined);
+  return lados.length > 0 ? lados : LADOS;
+}
 
 export default function C13Verificacion() {
   const { boletoId } = useLocalSearchParams<{ boletoId: string }>();
   const repo = useRepositorio();
-  const { avisar } = useApp();
   const abrirDocumento = useDocumento();
   const capturas = useCapturas(boletoId);
   const pedidoEnPersona = usePedidoEnPersona();
@@ -40,13 +53,16 @@ export default function C13Verificacion() {
     },
     [boletoId],
   );
-  const [autoriza, setAutoriza] = useState(false);
+  const autoriza = useAutorizado(boletoId);
+  const setAutoriza = (si: boolean) => autorizar(boletoId, si);
+  const [pideAutorizar, setPideAutorizar] = useState(false);
   const [enPersona, setEnPersona] = useState(false);
-  const [envio, setEnvio] = useState<{ fase: "nada" | "enviando" | "error"; avance: number }>({ fase: "nada", avance: 0 });
+  const [envio, setEnvio] = useState<"nada" | "comparando" | "en_persona">("nada");
+  const [fallo, setFallo] = useState<FalloFoto | null>(null);
   const [enviado, setEnviado] = useState<{ reclamo: Reclamo; en: Date } | null>(null);
   const [corrigiendo, setCorrigiendo] = useState(false);
 
-  const enviando = envio.fase === "enviando";
+  const enviando = envio !== "nada";
   useAtrasAndroid(() => true, enviando);
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace(`/premio/${boletoId}`));
@@ -79,29 +95,24 @@ export default function C13Verificacion() {
   const identidad = reclamo.pasos.identidad;
   const rechazada = identidad === "rechazado";
 
-  // Rechazada: solo se repite la foto del motivo; las demás quedan guardadas.
-  const aRepetir: LadoFoto = "reverso";
-  const efectivas: Capturas = rechazada
-    ? { frente: { uri: GUARDADA }, selfie: { uri: GUARDADA }, ...capturas, [aRepetir]: capturas[aRepetir] }
-    : capturas;
+  const aRepetir = rechazada ? porRepetir(reclamo.rechazo) : LADOS;
+  const guardada = (lado: LadoFoto) => rechazada && !aRepetir.includes(lado);
+  const lista = (lado: LadoFoto) => Boolean(capturas[lado]) || guardada(lado);
 
-  async function enviar() {
-    const frente = efectivas.frente?.uri;
-    const reverso = efectivas.reverso?.uri;
-    const selfie = efectivas.selfie?.uri;
-    if (!frente || !reverso || !selfie) return;
-    setEnvio({ fase: "enviando", avance: 0 });
-    const t = setInterval(() => setEnvio((e) => (e.fase === "enviando" ? { ...e, avance: Math.min(90, e.avance + 15) } : e)), 300);
+  async function enviar(conFotos: boolean) {
+    setFallo(null);
+    setEnvio(conFotos ? "comparando" : "en_persona");
     try {
-      const nuevo = await repo.enviarVerificacion(boletoId, { cedula: [frente, reverso], selfie });
-      clearInterval(t);
-      setEnvio({ fase: "nada", avance: 100 });
+      const nuevo = conFotos
+        ? await repo.enviarVerificacion(boletoId, { cedula: [capturas.frente?.ref, capturas.reverso?.ref], selfie: capturas.selfie?.ref })
+        : await repo.enviarVerificacion(boletoId, { cedula: [] }, { biometriaAutorizada: false });
       setEnviado({ reclamo: nuevo, en: new Date() });
       setCorrigiendo(false);
       borrarCapturas(boletoId);
-    } catch {
-      clearInterval(t);
-      setEnvio({ fase: "error", avance: 0 });
+    } catch (e) {
+      setFallo(falloDeFoto(e));
+    } finally {
+      setEnvio("nada");
     }
   }
 
@@ -110,13 +121,9 @@ export default function C13Verificacion() {
     return (
       <Pantalla>
         <Stack.Screen options={{ gestureEnabled: false }} />
-        <View style={{ flex: 1, justifyContent: "center", padding: margen, gap: espacio[4] }} accessibilityLiveRegion="polite">
-          <Progreso valor={envio.avance} etiqueta={`Enviando tus fotos, ${envio.avance} %`} />
-          <Texto nivel="h3">
-            Enviando tus fotos…{" "}
-            <Texto nivel="h3" style={{ ...mono }}>{`${envio.avance} %`}</Texto>
-          </Texto>
-          <Texto tono="2">No cierres la app hasta que termine.</Texto>
+        <View style={{ flex: 1, justifyContent: "center", padding: margen, gap: espacio[5] }} accessibilityLiveRegion="polite">
+          <SimboloGirando tamano={72} />
+          {envio === "comparando" ? <TituloGrande detalle="Comparamos tu selfie con la foto de tu cédula. Toma unos segundos: no cierres la app.">Mirando que seas tú</TituloGrande> : <TituloGrande>Un momento…</TituloGrande>}
         </View>
       </Pantalla>
     );
@@ -125,15 +132,18 @@ export default function C13Verificacion() {
   /* ---------- Resultado de la verificación ---------- */
   if (!corrigiendo && (identidad === "en_revision" || identidad === "hecho")) {
     const aprobada = identidad === "hecho";
+    const presencial = reclamo.modalidadIdentidad === "en_persona";
     return (
       <Pantalla>
         <Cabecera onAtras={volver} />
         <Desplazable>
           <MensajePaso
             icono={aprobada ? "verificado" : "reloj"}
-            titulo={aprobada ? "Sí, eres tú" : "Recibimos tus fotos"}
+            titulo={presencial ? "Te verificas en persona" : aprobada ? "Sí, eres tú" : "Recibimos tus fotos"}
             texto={
-              aprobada
+              presencial
+                ? `El día de la entrega muestras tu cédula original. ${conPunto(`Ya puedes acordarla con ${rifador.nombre}`)}`
+                : aprobada
                 ? `Tu identidad quedó verificada. ${conPunto(`Ya puedes acordar la entrega con ${rifador.nombre}`)}`
                 : `Las revisamos en menos de 24 horas. Te avisamos por notificación${comprador ? ` y a ${comprador.correo}` : ""}.`
             }
@@ -159,8 +169,7 @@ export default function C13Verificacion() {
             bloque
             onPress={() => {
               cerrarEnPersona();
-              avisar("Te verificarás en persona el día de la entrega.");
-              volver();
+              void enviar(false);
             }}
           >
             Verificarme en persona
@@ -180,9 +189,10 @@ export default function C13Verificacion() {
       <Pantalla>
         <Cabecera onAtras={volver} />
         <Desplazable>
-          <MensajePaso icono="camara" tono="gris" titulo="Falta una foto clara" texto={`${conPunto(reclamo.rechazo?.motivo ?? MOTIVO_RECHAZO)} Repite solo esa foto; las demás quedaron guardadas.`}>
+          <MensajePaso icono="camara" tono="gris" titulo="No pudimos confirmar que eres tú" texto={[conPunto(reclamo.rechazo?.motivo ?? "Las fotos no nos alcanzaron"), aRepetir.length < LADOS.length ? `Repite solo ${enumerar(aRepetir.map((l) => NOMBRE_FOTO[l]))}; lo demás quedó guardado.` : "Toma las fotos otra vez, con buena luz."].join(" ")}>
+            {fallo ? <Aviso tono="alerta">{`${fallo.titulo}. ${fallo.texto}`}</Aviso> : null}
             <Boton bloque onPress={() => setCorrigiendo(true)}>
-              Repetir la foto
+              {aRepetir.length === 1 ? "Repetir la foto" : "Repetir las fotos"}
             </Boton>
             <Boton bloque variante="secundario" onPress={() => setEnPersona(true)}>
               Prefiero hacerlo en persona
@@ -199,14 +209,18 @@ export default function C13Verificacion() {
 
   /* ---------- Formulario ---------- */
   const faltan = [
-    ...TARJETAS.filter((t) => !efectivas[t.lado]).map((t) => t.falta),
+    ...TARJETAS.filter((t) => !lista(t.lado)).map((t) => t.falta),
     ...(autoriza ? [] : ["autorización"]),
   ];
   const listo = faltan.length === 0;
-  const tomar = (lado: LadoFoto) =>
-    router.push(lado === "selfie" ? `/verificacion/${boletoId}/selfie` : { pathname: "/verificacion/[boletoId]/camara", params: { boletoId, lado } });
+  const abrir = (lado: LadoFoto) =>
+    router.push(
+      lado === "selfie" ? `/verificacion/${boletoId}/selfie` : { pathname: "/verificacion/[boletoId]/camara", params: { boletoId, lado, ...(guardada("reverso") ? { sola: "1" } : {}) } },
+    );
+  // Para mirar el rostro hace falta la autorización antes de la primera foto, no solo al enviar.
+  const tomar = (lado: LadoFoto) => (lado === "selfie" && !autoriza ? setPideAutorizar(true) : abrir(lado));
 
-  const siguiente = TARJETAS.find((x) => !efectivas[x.lado]);
+  const siguiente = TARJETAS.find((x) => !lista(x.lado));
 
   return (
     <Pantalla sinZonaInferior>
@@ -215,7 +229,7 @@ export default function C13Verificacion() {
         <TituloGrande detalle="Toma menos de 2 minutos. Revisamos en menos de 24 horas.">Dos fotos de tu cédula y una selfie</TituloGrande>
 
         <View style={{ gap: espacio[3] }}>
-          {envio.fase === "error" ? <Aviso tono="alerta">No pudimos enviar tus fotos. Revisa tu conexión e intenta de nuevo. Tus fotos siguen aquí.</Aviso> : null}
+          {fallo ? <Aviso tono="alerta">{fallo.motivo === "conexion" ? "No pudimos enviarlo. Revisa tu conexión e intenta de nuevo. Tus fotos siguen aquí." : `${fallo.titulo}. ${fallo.texto}`.trim()}</Aviso> : null}
           <Grupo>
             {TARJETAS.map((x, i) => (
               <FilaCaptura
@@ -224,8 +238,9 @@ export default function C13Verificacion() {
                 texto={x.texto}
                 icono={x.icono}
                 boton={x.boton}
-                uri={efectivas[x.lado]?.uri}
-                repetir={rechazada && x.lado === aRepetir && !capturas[aRepetir]}
+                uri={capturas[x.lado]?.uri}
+                lista={lista(x.lado)}
+                repetir={rechazada && !lista(x.lado)}
                 linea={i < TARJETAS.length - 1}
                 onTomar={() => tomar(x.lado)}
                 onQuitar={() => {
@@ -258,7 +273,7 @@ export default function C13Verificacion() {
 
         <View style={{ gap: espacio[4] }}>
           <Casilla marcada={autoriza} onCambio={setAutoriza} testID="autorizo">
-            Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no tengo obligación de autorizarlo.
+            {AUTORIZACION}
           </Casilla>
           <Enlace onPress={() => void abrirDocumento("/legales/politica-datos.pdf")}>Leer la política de datos</Enlace>
           <Enlace onPress={() => setEnPersona(true)}>Prefiero verificarme en persona</Enlace>
@@ -275,12 +290,43 @@ export default function C13Verificacion() {
             {siguiente.lado === "frente" ? "Tomar las fotos" : "Seguir con las fotos"}
           </Boton>
         ) : (
-          <Boton variante="compra" deshabilitado={!listo} onPress={() => void enviar()} testID="enviar">
+          <Boton variante="compra" deshabilitado={!listo} onPress={() => void enviar(true)} testID="enviar">
             Enviar
           </Boton>
         )}
       </Dock>
       {hojaEnPersona}
+      <Hoja
+        visible={pideAutorizar}
+        onCerrar={() => setPideAutorizar(false)}
+        titulo="Antes de mirar tu rostro"
+        acciones={
+          <>
+            <Boton
+              bloque
+              onPress={() => {
+                setPideAutorizar(false);
+                setAutoriza(true);
+                abrir("selfie");
+              }}
+            >
+              Autorizar y seguir
+            </Boton>
+            <Boton
+              bloque
+              variante="secundario"
+              onPress={() => {
+                setPideAutorizar(false);
+                setEnPersona(true);
+              }}
+            >
+              Prefiero en persona
+            </Boton>
+          </>
+        }
+      >
+        <Texto>{AUTORIZACION}</Texto>
+      </Hoja>
     </Pantalla>
   );
 }
@@ -292,6 +338,7 @@ function FilaCaptura({
   icono,
   boton,
   uri,
+  lista,
   repetir,
   linea,
   onTomar,
@@ -302,16 +349,17 @@ function FilaCaptura({
   icono: NombreIcono;
   boton: string;
   uri?: string;
+  /** Tomada ahora o guardada del envío anterior. */
+  lista: boolean;
   repetir?: boolean;
   linea: boolean;
   onTomar: () => void;
   onQuitar: () => void;
 }) {
   const tema = useTema();
-  const lista = Boolean(uri);
   return (
     <View testID={`captura-${titulo}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde }}>
-      {uri && uri !== GUARDADA ? <Image source={{ uri }} style={[{ width: 44, height: 44 }, esquina.celda]} accessibilityIgnoresInvertColors /> : <CajaIcono icono={icono} />}
+      {uri ? <Image source={{ uri }} style={[{ width: 44, height: 44 }, esquina.celda]} accessibilityIgnoresInvertColors /> : <CajaIcono icono={icono} />}
       <View style={{ flex: 1, gap: 1 }}>
         <Texto nivel="cuerpoFuerte">{titulo}</Texto>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

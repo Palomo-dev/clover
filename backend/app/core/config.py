@@ -62,9 +62,12 @@ class Settings(BaseSettings):
     almacen: str = Field(default="local", pattern="^(local|s3)$")
     # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
     en_internet: bool = False
-    # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «simulado» (solo fuera de producción) o
+    # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «propio» (módulo `identidad`: lee la cédula
+    # en este mismo servidor), «simulado» (inventa los datos; solo pruebas) o «proveedor» (declarado, sin implementar).
+    lector_documento: str = Field(default="propio", pattern="^(propio|simulado|proveedor)$")
+    # Quién compara el rostro con la cédula (premios y alta de rifadores): «propio», «simulado» (solo pruebas) o
     # «proveedor» (declarado, sin implementar).
-    lector_documento: str = Field(default="simulado", pattern="^(simulado|proveedor)$")
+    identidad: str = Field(default="propio", pattern="^(propio|simulado|proveedor)$")
     # Exigir el registro completo antes de comprar. Falso SOLO para una API de ensayo cuyas apps aún no lo piden:
     # la compra sigue y el pago queda marcado «sin_registro_jugador».
     registro_jugador_exigido: bool = True

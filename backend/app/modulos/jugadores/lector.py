@@ -1,6 +1,8 @@
 """Lectura del documento de identidad detrás de un adaptador.
 
-- `LectorSimulado` (local y ensayo): no lee la imagen de verdad. Devuelve datos ficticios y deterministas a partir de la
+- `LectorPropio`: lee la cédula de verdad en este servidor (módulo `identidad`): código de barras, zona de lectura
+  mecánica y texto impreso. Rechaza con `DOCUMENTO_NO_SIRVE` lo que no es una cédula, está borroso o no cuadra.
+- `LectorSimulado` (solo pruebas): no lee la imagen de verdad. Devuelve datos ficticios y deterministas a partir de la
   huella del archivo, con la fuente y la confianza que tendría un lector real (código de barras PDF417 del reverso de la
   cédula amarilla, zona de lectura mecánica de la cédula digital o de extranjería, texto impreso). Para probar casos,
   si el contenido incluye `MENOR` la persona tiene 17 años; con `ILEGIBLE` no se lee nada; con `EXTRANJERIA` es una
@@ -49,14 +51,41 @@ class LectorDocumento(Protocol):
 
     def leer(self, imagenes: list[bytes], hoy: date) -> list[CampoLeido]: ...
 
+    def revisar(self, imagen: bytes, lado: str, hoy: date) -> None:
+        """Dice si un lado sirve, apenas se toma la foto. Lanza `DOCUMENTO_NO_SIRVE` con el motivo si no."""
+
 
 _NOMBRES = (("LAURA", "MARCELA"), ("ANDRES", "FELIPE"), ("CAMILA", None), ("JUAN", "DAVID"), ("VALENTINA", "SOFIA"))
 _APELLIDOS = (("RESTREPO", "GOMEZ"), ("TORRES", "RIOS"), ("MEJIA", None), ("ORTIZ", "CARDENAS"), ("GARCIA", "LOPEZ"))
 _MUNICIPIOS = ("05001", "76001", "11001", "08001", "68001")  # Medellín, Cali, Bogotá, Barranquilla, Bucaramanga
 
 
+class LectorPropio:
+    nombre = "propio"
+
+    def leer(self, imagenes: list[bytes], hoy: date) -> list[CampoLeido]:
+        from app.modulos.identidad import lectura
+
+        cedula = lectura.leer(imagenes, hoy)
+        datos = {
+            "tipo_documento": ("ce" if cedula.clase == "extranjeria" else "cc", 99, F.TEXTO_IMPRESO),
+            **{c: (d.valor, d.seguridad, F(d.origen)) for c, d in cedula.datos.items()},
+        }
+        if cedula.clase != "extranjeria":
+            datos.pop("vencimiento_documento", None)  # el registro solo lo pide para la de extranjería
+        return [CampoLeido(c, *datos.get(c, (None, 0, F.NO_LEIDO))) for c in CAMPOS_LEIBLES]
+
+    def revisar(self, imagen: bytes, lado: str, hoy: date) -> None:
+        from app.modulos.identidad import lectura
+
+        lectura.revisar(imagen, lado, hoy)
+
+
 class LectorSimulado:
     nombre = "simulado"
+
+    def revisar(self, imagen: bytes, lado: str, hoy: date) -> None:
+        return None
 
     def leer(self, imagenes: list[bytes], hoy: date) -> list[CampoLeido]:
         todo = b"".join(imagenes)
@@ -107,6 +136,9 @@ class LectorSimulado:
 class LectorNoConfigurado:
     nombre = "proveedor"
 
+    def revisar(self, imagen: bytes, lado: str, hoy: date) -> None:
+        self.leer([imagen], hoy)
+
     def leer(self, imagenes: list[bytes], hoy: date) -> list[CampoLeido]:
         raise ErrorClover(
             "LECTOR_NO_CONFIGURADO",
@@ -116,8 +148,10 @@ class LectorNoConfigurado:
 
 
 def lector_actual() -> LectorDocumento:
-    """`CLOVER_LECTOR_DOCUMENTO=simulado` (por omisión, fuera de producción) o `proveedor` (declarado, sin hacer)."""
+    """`CLOVER_LECTOR_DOCUMENTO`: `propio` (por omisión), `simulado` (solo pruebas) o `proveedor` (sin hacer)."""
     s = obtener_settings()
+    if s.lector_documento == "propio":
+        return LectorPropio()
     if s.lector_documento == "simulado" and s.permite_herramientas_de_ensayo:
         return LectorSimulado()
     return LectorNoConfigurado()

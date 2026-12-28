@@ -8,6 +8,7 @@
  * - En el entorno de ensayo, si no hay sesión y se pasó `correoEnsayo`, entra solo con el código del
  *   buzón simulado (`/ensayo/buzon`), para poder recorrer la app contra la API.
  */
+import type { PruebaVida } from '@clover/tokens/prueba-vida';
 import { REGLAS } from '../ejemplo/datos';
 import { cifrasBoleto, nombreMes } from '../formato';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
@@ -118,6 +119,9 @@ export const OPERACIONES_API = [
   'reenviarCodigo',
   'ingresoCelular',
   'enviarIdentidad',
+  'revisarCedula',
+  'empezarPruebaVida',
+  'pasoPruebaVida',
   'obtenerVerificacion',
   'guardarCuentaBancaria',
   'obtenerRifador',
@@ -256,6 +260,8 @@ export class ErrorApi extends ErrorRepositorio {
     this.name = 'ErrorApi';
   }
 }
+
+const pruebaVidaDesdeApi = (p: C.PruebaSalida): PruebaVida => ({ id: p.id, pasos: p.pasos, hechos: p.hechos, siguiente: p.siguiente, selfie: p.selfie_ref });
 
 type Pedir = <T>(ruta: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
 type PedirCrudo = (ruta: string, init?: RequestInit & { json?: unknown }) => Promise<Response>;
@@ -1444,6 +1450,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
           },
         }),
       ),
+    revisarCedula: async (lado, foto) => {
+      const { referencia } = await subir('identidad', foto, `cedula-${lado}.jpg`);
+      await conSesion('/identidad/documento/lado', { method: 'POST', json: { archivo: referencia, lado } });
+      return referencia;
+    },
+    empezarPruebaVida: async () => pruebaVidaDesdeApi(await conSesion<C.PruebaSalida>('/identidad/rostro', { method: 'POST', json: { biometria_autorizada: true } })),
+    pasoPruebaVida: async (id, paso, foto) => {
+      const { referencia } = await subir('identidad', foto, `rostro-${paso}.jpg`);
+      return pruebaVidaDesdeApi(await conSesion<C.PruebaSalida>(`/identidad/rostro/${encodeURIComponent(id)}/pasos`, { method: 'POST', json: { paso, archivo: referencia } }));
+    },
     obtenerVerificacion: async () => {
       try {
         return verificacionDesdeApi(await conSesion<C.EstadoVerificacionRespuesta>('/rifador/verificacion'));

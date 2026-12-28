@@ -6,10 +6,9 @@
  * o texto para lugares fuera). Cada campo asocia su error o su «Revisa este dato» con `aria-describedby`.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { lugarDe, textoMunicipio, type Lugar, type Municipio } from '@clover/datos-compradores';
+import { lugarDe, textoMunicipio, type FalloFoto, type Lugar, type Municipio } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { useImagen } from './imagen';
 
 /** Texto del resaltado de los campos que el lector no pudo leer o leyó con poca confianza. */
 export const REVISA = 'Revisa este dato';
@@ -460,12 +459,22 @@ export function CampoLugar({
 }
 
 /** Una cara del documento: clic para elegir la foto o arrastrarla encima. Muestra la foto elegida. */
-export function CampoFoto({ titulo, foto, alElegir, descrita }: { titulo: string; foto: Blob | null; alElegir: (f: File) => void; descrita?: string }) {
+export function CampoFoto({
+  titulo,
+  foto,
+  alElegir,
+  descrita,
+}: {
+  titulo: string;
+  /** Sin `ref` ni `fallo`: el servidor la está revisando. */
+  foto?: { url: string; ref?: string; fallo?: FalloFoto } | undefined;
+  alElegir: (f: File) => void;
+  descrita?: string;
+}) {
   const [encima, setEncima] = useState(false);
-  const url = useImagen(foto);
   return (
     <label
-      className={`cw-reg-foto${encima ? ' is-encima' : ''}${foto ? ' is-lista' : ''}`}
+      className={`cw-reg-foto${encima ? ' is-encima' : ''}${foto ? ' is-lista' : ''}${foto?.fallo ? ' is-mala' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
         setEncima(true);
@@ -478,16 +487,19 @@ export function CampoFoto({ titulo, foto, alElegir, descrita }: { titulo: string
         if (f) alElegir(f);
       }}
     >
-      {url ? (
+      {foto ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" />
+        <img src={foto.url} alt="" />
       ) : (
         <span className="cl-icono-caja">
-          <Icono nombre={foto ? 'check' : 'subir'} />
+          <Icono nombre="subir" />
         </span>
       )}
       <b>{titulo}</b>
-      <span>{foto ? 'Cambiar la foto' : 'JPG o PNG, máximo 10 MB'}</span>
+      <span role="status">
+        {!foto ? 'JPG o PNG, máximo 10 MB' : foto.fallo ? `${foto.fallo.titulo}. ${foto.fallo.texto}` : foto.ref ? 'Se lee bien' : 'Revisando la foto…'}
+      </span>
+      {(foto?.ref || foto?.fallo) && <span className="cw-reg-foto__cambiar">Cambiar la foto</span>}
       <input
         className="cl-oculto"
         type="file"

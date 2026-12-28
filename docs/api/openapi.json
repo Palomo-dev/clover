@@ -87038,6 +87038,373 @@
           }
         }
       }
+    },
+    "/identidad/documento/lado": {
+      "post": {
+        "tags": [
+          "Identidad"
+        ],
+        "summary": "¿Sirve esta foto de la cédula? Se revisa apenas se toma; si no sirve, dice por qué",
+        "operationId": "revisar_lado_identidad_documento_lado_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LadoEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LadoSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identidad/rostro": {
+      "post": {
+        "tags": [
+          "Identidad"
+        ],
+        "summary": "Empezar la prueba de vida: devuelve los pasos en un orden al azar",
+        "operationId": "empezar_identidad_rostro_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruebaEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identidad/rostro/{prueba_id}/pasos": {
+      "post": {
+        "tags": [
+          "Identidad"
+        ],
+        "summary": "Mandar la foto de un paso; si no se ve lo que se pidió, 422 ROSTRO_NO_SIRVE con el motivo",
+        "operationId": "dar_paso_identidad_rostro__prueba_id__pasos_post",
+        "parameters": [
+          {
+            "name": "prueba_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Prueba Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasoEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -99296,6 +99663,58 @@
         ],
         "title": "Invitar"
       },
+      "LadoEntrada": {
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Archivo",
+            "description": "Referencia ARC-… (documento_registro o identidad)"
+          },
+          "lado": {
+            "type": "string",
+            "enum": [
+              "frente",
+              "respaldo"
+            ],
+            "title": "Lado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo",
+          "lado"
+        ],
+        "title": "LadoEntrada"
+      },
+      "LadoSalida": {
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "title": "Archivo"
+          },
+          "lado": {
+            "type": "string",
+            "enum": [
+              "frente",
+              "respaldo"
+            ],
+            "title": "Lado"
+          },
+          "sirve": {
+            "type": "boolean",
+            "title": "Sirve",
+            "description": "Siempre true: si no sirve, responde 422 DOCUMENTO_NO_SIRVE y borra la foto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo",
+          "lado",
+          "sirve"
+        ],
+        "title": "LadoSalida"
+      },
       "Lectura": {
         "properties": {
           "hasta": {
@@ -103135,6 +103554,32 @@
         ],
         "title": "Paso"
       },
+      "PasoEntrada": {
+        "properties": {
+          "paso": {
+            "type": "string",
+            "enum": [
+              "frente",
+              "izquierda",
+              "derecha",
+              "cerca"
+            ],
+            "title": "Paso"
+          },
+          "archivo": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Archivo",
+            "description": "Referencia ARC-… con proposito=identidad, sin espejo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paso",
+          "archivo"
+        ],
+        "title": "PasoEntrada"
+      },
       "PasoLineaTiempo": {
         "properties": {
           "clave": {
@@ -106044,6 +106489,102 @@
           "telefono"
         ],
         "title": "Propuesta"
+      },
+      "PruebaEntrada": {
+        "properties": {
+          "biometria_autorizada": {
+            "type": "boolean",
+            "title": "Biometria Autorizada",
+            "description": "La persona autorizó comparar su rostro con la cédula"
+          }
+        },
+        "type": "object",
+        "required": [
+          "biometria_autorizada"
+        ],
+        "title": "PruebaEntrada"
+      },
+      "PruebaSalida": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "abierta",
+              "completa",
+              "fallida",
+              "vencida"
+            ],
+            "title": "Estado"
+          },
+          "pasos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "frente",
+                "izquierda",
+                "derecha",
+                "cerca"
+              ]
+            },
+            "type": "array",
+            "title": "Pasos",
+            "description": "En el orden en que hay que hacerlos; cambia cada vez"
+          },
+          "hechos": {
+            "type": "integer",
+            "title": "Hechos"
+          },
+          "siguiente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "frente",
+                  "izquierda",
+                  "derecha",
+                  "cerca"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Siguiente"
+          },
+          "selfie_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selfie Ref",
+            "description": "Al completar: la que se manda como selfie en la verificación"
+          },
+          "vence_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Vence En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "pasos",
+          "hechos",
+          "siguiente",
+          "selfie_ref",
+          "vence_en"
+        ],
+        "title": "PruebaSalida"
       },
       "Punto": {
         "properties": {

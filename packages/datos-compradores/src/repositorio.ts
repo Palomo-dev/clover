@@ -2,6 +2,7 @@
  * Interfaz del repositorio de datos del comprador. Las pantallas leen y escriben solo por aquí.
  * Hay dos implementaciones: `ejemplo` (en memoria, con la historia de Laura) y `api` (backend).
  */
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import type {
   ArchivoBoleto,
   OpcionesComprobacion,
@@ -100,6 +101,8 @@ export type CodigoError =
   | 'menor_de_edad'
   /** El lector no pudo leer el documento (foto borrosa, reflejo, no es una cédula). */
   | 'documento_ilegible'
+  /** La foto de la prueba de vida no sirve, o la prueba se cerró. `falloDeFoto` lo pasa a palabras. */
+  | 'rostro_no_sirve'
   /** Falta completar el registro del jugador antes de comprar (norma §3.3.2.1). `detalle.faltan`, `detalle.pantalla`. */
   | 'registro_incompleto'
   /** Pasaron 12 meses desde la última confirmación de los datos: confirmarlos para seguir comprando. */
@@ -423,7 +426,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
    */
   enviarVerificacion(
     boletoId: Id,
-    archivos: { cedula: (string | ImagenDocumento)[]; selfie: string | ImagenDocumento },
+    /** Tras un rechazo, solo las fotos que hay que repetir (`rechazo.fotosARepetir`). */
+    archivos: { cedula: (string | ImagenDocumento | undefined)[]; selfie?: string | ImagenDocumento | undefined },
     opciones?: OpcionesVerificacion,
   ): Promise<Reclamo>;
   aceptarEntrega(boletoId: Id, direccion: string, opciones?: OpcionesPremio): Promise<Reclamo>;
@@ -532,7 +536,16 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   /** Si ya completó los datos de la norma y si toca confirmarlos (cada 12 meses). */
   estadoRegistro(): Promise<EstadoRegistro>;
   /** Lee la cédula (frente y, si hay, reverso). No guarda nada: devuelve lo leído con su confianza. */
-  leerDocumento(imagenes: { frente: ImagenDocumento; reverso?: ImagenDocumento }, opciones?: OpcionesLectura): Promise<LecturaDocumento>;
+  leerDocumento(imagenes: { frente: string | ImagenDocumento; reverso?: string | ImagenDocumento }, opciones?: OpcionesLectura): Promise<LecturaDocumento>;
+  /**
+   * Revisa un lado de la cédula apenas se toma y devuelve su referencia, para `leerDocumento` («registro») o para
+   * `enviarVerificacion` («identidad»). Si no sirve, `documento_ilegible`: `falloDeFoto` dice por qué y qué hacer.
+   */
+  revisarCedula(lado: 'frente' | 'respaldo', foto: ImagenDocumento, para: 'registro' | 'identidad'): Promise<string>;
+  /** Empieza la prueba de vida: la persona ya autorizó comparar su rostro. Los pasos cambian cada vez. */
+  empezarPruebaVida(): Promise<PruebaVida>;
+  /** La foto de un paso, sin espejo. Si no se ve lo que se pidió, `rostro_no_sirve`. */
+  pasoPruebaVida(id: string, paso: PasoVida, foto: ImagenDocumento): Promise<PruebaVida>;
   /** Municipio (con código DANE) más cercano a unas coordenadas, o null si está fuera de Colombia. */
   municipioPorUbicacion(ubicacion: Ubicacion): Promise<Municipio | null>;
   /** Buscador de municipios por nombre (sin tildes ni mayúsculas), con su departamento. */

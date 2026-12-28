@@ -47,6 +47,7 @@ from app.modulos.dinero_entrega.modelos import (
     VerificacionGanador,
 )
 from app.modulos.dinero_entrega.proveedores import FOTO_POR_MOTIVO, SolicitudIdentidad, identidad_ganador
+from app.modulos.identidad import comparar, vida
 from app.modulos.jugadores import municipios
 from app.modulos.operador import servicio as operador
 from app.modulos.rifas import ciclo, garantias
@@ -417,6 +418,11 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
         db.commit()
         return reclamo(db, usuario, boleto_id)
 
+    # Tras un rechazo se manda solo lo que hay que repetir; lo demás es lo del envío anterior.
+    previa = _ultima_verificacion(db, entrega)
+    if previa is not None and previa.resultado == V.RECHAZADA:
+        repetir = {f"{foto}_ref" for foto in _fotos_a_repetir(db, usuario, previa)}
+        refs = {k: v or (None if k in repetir else getattr(previa, k)) for k, v in refs.items()}
     faltan = [
         n
         for n, k in (
@@ -437,11 +443,12 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
         archivos.validar_referencia(db, ref, usuario.id, PROPOSITOS_IDENTIDAD)
     boleto = db.get(Boleto, entrega.boleto_id)
     titular = db.get(Usuario, boleto.titular_id) if boleto else None
-    respuesta = identidad_ganador().verificar(
+    prov = identidad_ganador()
+    trio = [str(refs[k]) for k in ("cedula_frente_ref", "cedula_reverso_ref", "selfie_ref")]
+    respuesta = prov.verificar(
         SolicitudIdentidad(
-            cedula_frente_ref=str(refs["cedula_frente_ref"]),
-            cedula_reverso_ref=str(refs["cedula_reverso_ref"]),
-            selfie_ref=str(refs["selfie_ref"]),
+            *trio,
+            fotos=comparar.juntar(db, usuario, *trio) if prov.pide_fotos else None,
             documento_titular=titular.numero_documento if titular else None,
             escenario=datos.get("escenario"),
             motivo_codigo=datos.get("motivo_codigo"),
@@ -454,7 +461,7 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
         entrega_id=entrega.id,
         intento=intento,
         resultado=resultado,
-        proveedor=identidad_ganador().nombre,
+        proveedor=prov.nombre,
         referencia_proveedor=respuesta.referencia,
         cedula_frente_ref=refs["cedula_frente_ref"],
         cedula_reverso_ref=refs["cedula_reverso_ref"],
@@ -1763,6 +1770,22 @@ def _ultima_verificacion(db: Session, entrega: Entrega) -> VerificacionGanador |
     )
 
 
+def _fotos_a_repetir(db: Session, usuario: Usuario, ver: VerificacionGanador) -> list[str]:
+    """Las que no se pueden volver a usar después de un rechazo. Sin una pista clara, todas."""
+    todas = ["cedula_frente", "cedula_reverso", "selfie"]
+    if ver.motivo_codigo == "cedula_no_coincide":
+        repetir = todas[:2]
+    elif ver.foto_a_repetir in todas:
+        repetir = [ver.foto_a_repetir]
+    else:
+        return todas
+    # La prueba de vida sirve por un rato: pasado ese tiempo hay que hacerla otra vez.
+    vencida = identidad_ganador().pide_fotos and vida.nota_de(db, usuario, ver.selfie_ref or "") is None
+    if vencida and "selfie" not in repetir:
+        repetir.append("selfie")
+    return repetir if all(getattr(ver, f"{f}_ref") for f in todas) else todas
+
+
 def _paso_identidad(entrega: Entrega) -> str:
     if entrega.estado in IDENTIDAD_RESUELTA:
         return "hecho"
@@ -1855,6 +1878,7 @@ def reclamo(db: Session, usuario: Usuario, boleto_id: uuid.UUID, premio_id: uuid
             "motivo_codigo": ver.motivo_codigo,
             "motivo": comun.TEXTO_RECHAZO.get(ver.motivo_codigo or "", ver.motivo_codigo),
             "foto_a_repetir": ver.foto_a_repetir,
+            "fotos_a_repetir": _fotos_a_repetir(db, usuario, ver),
             "intento": ver.intento,
             "contacto_persona": ver.intento >= 2,
         }

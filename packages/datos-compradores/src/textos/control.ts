@@ -517,7 +517,6 @@ const FILAS: readonly Fila[] = [
   ['Agregar límite', 'Add limit', 'Adicionar limite'],
   ['Entendido', 'Got it', 'Entendi'],
   ['Bajó también el {a}.', 'The one {a} went down too.', 'O {a} também baixou.'],
-  ['{a} por {b}', '{a} per {b}', '{a} por {b}'],
   ['Cancelar', 'Cancel', 'Cancelar'],
   ['Hoy es de {a} por {b}', 'Today it is {a} per {b}', 'Hoje é de {a} por {b}'],
   ['Tu límite nuevo por {a}', 'Your new limit per {a}', 'Seu novo limite por {a}'],

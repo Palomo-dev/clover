@@ -17,3 +17,10 @@ openpyxl>=3.1,<4
 pillow>=11
 # Asistente con modelo real (asistente/proveedores.py). Solo la usa CLOVER_ASISTENTE_PROVEEDOR=claude
 anthropic>=2.25,<3
+# Lector propio de la cédula y comparador del rostro (app/modulos/identidad). Los modelos van en modelos_ia/ y dentro de
+# rapidocr: no se descarga nada al arrancar. Solo la versión «headless» de OpenCV: la otra pide librerías de pantalla.
+numpy>=2.2,<3
+opencv-python-headless>=5.0,<6
+onnxruntime>=1.22,<2
+rapidocr>=3.6,<4
+zxing-cpp>=3.0,<4

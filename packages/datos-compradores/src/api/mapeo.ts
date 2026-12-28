@@ -1602,6 +1602,7 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
     reclamo.rechazo = {
       motivo,
       ...(foto ? { fotoARepetir: foto } : {}),
+      ...(Array.isArray(rechazo.fotos_a_repetir) ? { fotosARepetir: rechazo.fotos_a_repetir.map(String) } : {}),
       intento: numeroDeValor(rechazo.intento) ?? 1,
       contactoPersona: rechazo.contacto_persona === true,
     };

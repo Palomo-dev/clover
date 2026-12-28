@@ -1,10 +1,11 @@
 /**
- * R3.1 / R3.2 · Cédula: frente o reverso. Antes de capturar → cámara a pantalla completa con guía y captura
- * automática simulada → error (un motivo a la vez) o «Se lee bien». La lectura es simulada.
+ * R3.1 / R3.2 · Cédula: frente o reverso. Antes de capturar → cámara a pantalla completa con guía → el servidor revisa
+ * la foto → error (un motivo a la vez, con sus palabras) o «Se lee bien». En el ejemplo, la captura y la lectura son simuladas.
  * `?cara=` frente (por defecto) · reverso
  * `?variante=` antes (por defecto) · capturando · detectada · error · lista · no-coincide
  * `?motivo=` borrosa (por defecto en error) · esquinas · reflejo · oscura · cara · no-cedula
  */
+import { falloDeFoto, type FalloFoto } from "@clover/datos-rifadores";
 import type { CameraView } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,14 +14,14 @@ import { Bloque, Boton, BotonIcono, Enlace, Icono, Pantalla, ProveedorTema, Text
 import { useRepositorio } from "@/datos/repositorio";
 import { usePermiso } from "@/permisos";
 import { color, espacio } from "@/tema";
-import { subirCaraDesdeFotos } from "@/flujos/f4/acciones";
+import { revisarCara, subirCaraDesdeFotos } from "@/flujos/f4/acciones";
 import { tomarFoto, useHayCamara, VistaCamara } from "@/flujos/f4/camara";
 import { CedulaDibujada, Consejos, FotoCedula, GuiaCedula, Obturador, PanelError, PantallaCamara } from "@/flujos/f4/componentes";
 import { cambiarAlta, marcarPaso, useAlta } from "@/flujos/f4/estado";
 import { volverAlResumen } from "@/flujos/f4/navegar";
 import { usePerfilAlta } from "@/flujos/f4/perfil";
 
-type Fase = "antes" | "capturando" | "detectada" | "error" | "lista" | "no-coincide";
+type Fase = "antes" | "capturando" | "revisando" | "detectada" | "error" | "lista" | "no-coincide";
 type Cara = "frente" | "reverso";
 
 const FASES: Fase[] = ["capturando", "detectada", "error", "lista", "no-coincide"];
@@ -51,26 +52,51 @@ export default function Cedula() {
   const camara = usePermiso("camara");
   const alta = useAlta();
   const { perfil } = usePerfilAlta();
-  // Con el servidor nadie lee la foto en el celular: la toma la persona y ella misma la revisa.
-  const enServidor = useRepositorio().origen === "api";
+  const repo = useRepositorio();
+  const enServidor = repo.origen === "api";
+  const [fallo, setFallo] = useState<FalloFoto | null>(null);
+  const turno = useRef(0);
+  useEffect(() => () => void (turno.current += 1), []);
   const frente = cara === "frente";
   const titulo = frente ? "Cédula: frente" : "Cédula: reverso";
 
+  /** Si se repite o se cierra antes de la respuesta, ya no cuenta. */
+  const revisar = async (uri: string) => {
+    const vez = (turno.current += 1);
+    setFallo(null);
+    setFase("revisando");
+    try {
+      await revisarCara(repo, cara, uri);
+      if (turno.current === vez) setFase("lista");
+    } catch (e) {
+      if (turno.current !== vez) return;
+      setFallo(falloDeFoto(e));
+      marcarPaso(cara, "error");
+      setFase("error");
+    }
+  };
+
   const empezar = () => {
+    turno.current += 1;
     if (camara.estado === "concedido") setFase("capturando");
     else router.push(`/alta/verificacion/permiso?destino=${cara}${camara.estado === "negado" ? "&variante=negado" : ""}`);
   };
 
   const subir = async () => {
-    if (await subirCaraDesdeFotos(cara)) setFase("lista");
+    const uri = await subirCaraDesdeFotos(cara);
+    if (!uri) return;
+    if (enServidor) return revisar(uri);
+    setFase("lista");
   };
 
   const alCapturar = (uri: string | null) => {
     if (uri) cambiarAlta((e) => ({ fotos: { ...e.fotos, [cara]: uri } }));
     else if (enServidor) {
+      setFallo(null);
       setMotivo("sin-foto");
       return setFase("error");
     }
+    if (uri && enServidor) return void revisar(uri);
     // Lectura simulada: con `?motivo=` se ve el error; si no, la foto se lee bien.
     if (p.motivo) {
       setMotivo(p.motivo);
@@ -96,8 +122,27 @@ export default function Cedula() {
 
   const foto = alta.fotos[cara];
 
+  if (fase === "revisando") {
+    return (
+      <PantallaCamara
+        titulo={titulo}
+        onCerrar={volverAlResumen}
+        guia={foto ? <FotoCedula uri={foto} /> : <CedulaDibujada cara={cara} />}
+        mensaje="Revisando la foto…"
+        detalle="Miramos que sea tu cédula y que se lea todo"
+        pie={
+          <ProveedorTema nombre="claro">
+            <Boton texto="Repetir la foto" variante="secundario" bloque onPress={empezar} />
+          </ProveedorTema>
+        }
+      />
+    );
+  }
+
   if (fase === "error") {
-    const m = motivos(cara)[motivo] ?? BORROSA;
+    const m = fallo ?? motivos(cara)[motivo] ?? BORROSA;
+    // La foto puede estar bien: lo que falló fue mandarla.
+    const sinRevisar = Boolean(foto) && (fallo?.motivo === "conexion" || fallo?.motivo === "otro");
     return (
       <PantallaCamara
         titulo={titulo}
@@ -111,7 +156,8 @@ export default function Cedula() {
         }
         panel={
           <PanelError titulo={m.titulo} texto={m.texto}>
-            <Boton texto="Repetir" variante="compra" bloque onPress={empezar} />
+            {sinRevisar && foto ? <Boton texto="Revisar otra vez" variante="compra" bloque onPress={() => void revisar(foto)} /> : null}
+            <Boton texto="Repetir" variante={sinRevisar ? "secundario" : "compra"} bloque onPress={empezar} />
             <Boton texto="Subir desde Fotos" variante="secundario" bloque onPress={() => void subir()} />
           </PanelError>
         }
@@ -141,12 +187,12 @@ export default function Cedula() {
         titulo={titulo}
         onCerrar={volverAlResumen}
         guia={foto ? <FotoCedula uri={foto} /> : <CedulaDibujada cara={cara} />}
-        mensaje={enServidor ? "¿Se lee bien?" : "Se lee bien"}
+        mensaje="Se lee bien"
         detalle={
           enServidor
             ? frente
-              ? "Que se vean tus datos y las cuatro esquinas"
-              : "Que se vea completo el código de barras"
+              ? "Es tu cédula y se leen tus datos"
+              : "Leímos el respaldo completo"
             : frente
               ? `Leímos: ${perfil.persona} · C.C. ${perfil.cedula}`
               : "Se ve completo el código de barras"

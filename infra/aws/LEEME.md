@@ -27,13 +27,16 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 
 | Pieza | USD |
 | --- | --- |
-| API y tres webs (Fargate ARM) | 36 |
+| API y tres webs (Fargate ARM) | 50 |
 | Cuatro direcciones de salida | 15 |
 | Balanceador | 18 |
 | PostgreSQL `db.t4g.micro`, 20 GB y copias | 14 |
 | Cortafuegos | 9 |
 | Secretos, nombres, imágenes, archivos y registros | 6 |
-| **Total, sin impuestos** | **≈ 98** |
+| **Total, sin impuestos** | **≈ 112** |
+
+La API lleva un procesador y 2 GB porque ella misma lee las cédulas y compara los rostros (unos 14 USD de esos 50).
+Si un proveedor se encarga de eso (`CLOVER_LECTOR_DOCUMENTO` y `CLOVER_IDENTIDAD`), vuelve a medio procesador y 1 GB.
 
 Es una estimación con precios de lista de `us-east-1`; confírmala en la calculadora de AWS antes de crear nada. Sube
 con el tráfico. El correo cuesta 0,10 USD por cada mil. Base en dos zonas: unos 14 USD más. El presupuesto de

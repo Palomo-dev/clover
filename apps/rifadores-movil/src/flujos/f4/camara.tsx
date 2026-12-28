@@ -2,7 +2,7 @@
  * Cámara del alta: `CameraView` de expo-camera cuando hay cámara y permiso; si no (p. ej. web
  * sin cámara durante la revisión), un fondo negro simulado con la cédula dibujada.
  */
-import { CameraView } from "expo-camera";
+import { CameraView, type CameraPictureOptions } from "expo-camera";
 import { useEffect, useState, type RefObject } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { color } from "@/tema";
@@ -65,6 +65,8 @@ export function VistaCamara({
       ref={camaraRef}
       style={StyleSheet.absoluteFill}
       facing={facing}
+      // El servidor mira hacia qué lado se gira de verdad.
+      mirror={false}
       enableTorch={Boolean(linterna)}
       onMountError={onError}
       onCameraReady={onLista}
@@ -73,9 +75,9 @@ export function VistaCamara({
 }
 
 /** Toma la foto si hay cámara real; si no, devuelve null (captura simulada). */
-export async function tomarFoto(camaraRef: RefObject<CameraView | null>): Promise<string | null> {
+export async function tomarFoto(camaraRef: RefObject<CameraView | null>, opciones: CameraPictureOptions = { quality: 0.7 }): Promise<string | null> {
   try {
-    const foto = await camaraRef.current?.takePictureAsync({ quality: 0.7 });
+    const foto = await camaraRef.current?.takePictureAsync(opciones);
     return foto?.uri ?? null;
   } catch {
     return null;

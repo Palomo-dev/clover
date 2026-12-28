@@ -20,6 +20,7 @@ archivo que no es suyo**: lo pide en su `INTEGRAR.md`.
 | 10 | `regalos` | Regalos del rifador a quienes le compraron: elección al azar, entrega y prueba | `reg_` | 8020 | — | — |
 | 23 | `juego_responsable` | Límites de gasto, pausa, autoexclusión y su sección del panel | `jue_` | 8023 | — | — |
 | 12 | `respaldo` | Respaldo de entrega Clover: compromiso, casos, compra entre dos personas y fondo | `res_` | 8022 | — | — |
+| 24 | `identidad` | Lector propio de la cédula, prueba de vida y comparación del rostro, con modelos que corren en el servidor. Los usan el registro del jugador, la entrega del premio y el alta de rifadores; lo dudoso lo mira una persona | `ide_` | 8024 | — | — |
 
 Las diez bases ya existen. La API del **8000** y las bases `clover`, `clover_test` y `clover_recorrido` son de
 la integradora: el código se niega a usarlas si hay un módulo en construcción activo.

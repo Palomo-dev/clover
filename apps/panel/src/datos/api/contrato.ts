@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 511 · Rutas: 602
+ * Esquemas: 516 · Rutas: 605
  */
 
 export interface AbrirConversacion {
@@ -2528,6 +2528,19 @@ export interface Invitar {
   usuarios: string[];
 }
 
+export interface LadoEntrada {
+  /** Referencia ARC-… (documento_registro o identidad) */
+  archivo: string;
+  lado: "frente" | "respaldo";
+}
+
+export interface LadoSalida {
+  archivo: string;
+  lado: "frente" | "respaldo";
+  /** Siempre true: si no sirve, responde 422 DOCUMENTO_NO_SIRVE y borra la foto */
+  sirve: boolean;
+}
+
 export interface Lectura {
   /** Secuencia hasta la que leyó; vacío = todo */
   hasta?: number | null;
@@ -3333,6 +3346,12 @@ export interface Paso {
   cuando: string | null;
 }
 
+export interface PasoEntrada {
+  paso: "frente" | "izquierda" | "derecha" | "cerca";
+  /** Referencia ARC-… con proposito=identidad, sin espejo */
+  archivo: string;
+}
+
 export interface PasoLineaTiempo {
   clave: string;
   titulo: string;
@@ -3840,6 +3859,23 @@ export interface Propuesta {
   quien_entrega: string;
   telefono: string;
   comentario?: string | null;
+}
+
+export interface PruebaEntrada {
+  /** La persona autorizó comparar su rostro con la cédula */
+  biometria_autorizada: boolean;
+}
+
+export interface PruebaSalida {
+  id: string;
+  estado: "abierta" | "completa" | "fallida" | "vencida";
+  /** En el orden en que hay que hacerlos; cambia cada vez */
+  pasos: ("frente" | "izquierda" | "derecha" | "cerca")[];
+  hechos: number;
+  siguiente: "frente" | "izquierda" | "derecha" | "cerca" | null;
+  /** Al completar: la que se manda como selfie en la verificación */
+  selfie_ref: string | null;
+  vence_en: string;
 }
 
 export interface Punto {
@@ -5697,6 +5733,8 @@ export interface Esquemas {
   InsigniaPublica: InsigniaPublica;
   Invitado: Invitado;
   Invitar: Invitar;
+  LadoEntrada: LadoEntrada;
+  LadoSalida: LadoSalida;
   Lectura: Lectura;
   LecturaCorte: LecturaCorte;
   LecturaSalida: LecturaSalida;
@@ -5786,6 +5824,7 @@ export interface Esquemas {
   PartePremio: PartePremio;
   PasarCaso: PasarCaso;
   Paso: Paso;
+  PasoEntrada: PasoEntrada;
   PasoLineaTiempo: PasoLineaTiempo;
   PasoSalida: PasoSalida;
   PasoSegunda: PasoSegunda;
@@ -5830,6 +5869,8 @@ export interface Esquemas {
   Presentacion: Presentacion;
   Progreso: Progreso;
   Propuesta: Propuesta;
+  PruebaEntrada: PruebaEntrada;
+  PruebaSalida: PruebaSalida;
   Punto: Punto;
   QueCorregir: QueCorregir;
   RadicacionEntrada: RadicacionEntrada;
@@ -6516,6 +6557,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /grupos/{ident}/solicitudes/{persona}/aceptacion",
   "POST /grupos/{ident}/solicitudes/{persona}/rechazo",
   "POST /grupos/{ident}/union",
+  "POST /identidad/documento/lado",
+  "POST /identidad/rostro",
+  "POST /identidad/rostro/{prueba_id}/pasos",
   "POST /mensajes/revision",
   "POST /mensajes/solicitudes/{ident}/aceptacion",
   "POST /mensajes/solicitudes/{ident}/bloqueo",

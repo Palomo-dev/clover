@@ -31,6 +31,7 @@ import type {
   Verificacion,
   Video,
 } from '../tipos';
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import { crearCombosEjemplo } from './combo';
 import { crearEntregasCombo, esComboSorteado, PLANES_COMBO, resultadoCombo, RIFAS_COMBO, VENTAS_COMBO } from './escena-combo';
 import { buscarMunicipiosEjemplo, DEPARTAMENTOS } from './municipios';
@@ -39,6 +40,15 @@ import * as D from './datos';
 import { crearServiciosEjemplo } from './servicios';
 import * as T from './transparencia';
 import type { DiaSorteo } from '../transparencia';
+
+const PASOS_VIDA: PasoVida[] = ['frente', 'derecha', 'izquierda', 'cerca'];
+const pasoDeEjemplo = (hechos: number): PruebaVida => ({
+  id: 'prueba-ejemplo',
+  pasos: PASOS_VIDA,
+  hechos,
+  siguiente: PASOS_VIDA[hechos] ?? null,
+  selfie: hechos >= PASOS_VIDA.length ? 'ARC-EJEMPLO-SELFIE' : null,
+});
 
 export interface OpcionesEjemplo {
   /** La moto como rifa de una empresa autorizada («Cinco garantías») y no «Verificada por Clover». */
@@ -218,6 +228,9 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       rifador.verificado = rifador.verificacion.estado === 'Aprobada';
       return esperar(rifador.verificacion);
     },
+    revisarCedula: (lado) => esperar(`ARC-EJEMPLO-${lado.toUpperCase()}`),
+    empezarPruebaVida: () => esperar(pasoDeEjemplo(0)),
+    pasoPruebaVida: (_id, paso) => esperar(pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1)),
     obtenerVerificacion: () => esperar(rifador.verificacion ?? null),
     guardarCuentaBancaria: (cuenta) => {
       if (completo) {

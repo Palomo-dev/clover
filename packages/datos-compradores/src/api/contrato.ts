@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 511 esquemas · 666 operaciones (634 «listo») · 0 rutas pendientes
+ * 516 esquemas · 669 operaciones (637 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2389,6 +2389,19 @@ export interface Invitar {
   usuarios: string[];
 }
 
+export interface LadoEntrada {
+  /** Referencia ARC-… (documento_registro o identidad) */
+  archivo: string;
+  lado: 'frente' | 'respaldo';
+}
+
+export interface LadoSalida {
+  archivo: string;
+  lado: 'frente' | 'respaldo';
+  /** Siempre true: si no sirve, responde 422 DOCUMENTO_NO_SIRVE y borra la foto. */
+  sirve: boolean;
+}
+
 export interface Lectura {
   /** Secuencia hasta la que leyó; vacío = todo. */
   hasta?: number | null;
@@ -3192,6 +3205,12 @@ export interface Paso {
   cuando: string | null;
 }
 
+export interface PasoEntrada {
+  paso: 'frente' | 'izquierda' | 'derecha' | 'cerca';
+  /** Referencia ARC-… con proposito=identidad, sin espejo. */
+  archivo: string;
+}
+
 export interface PasoLineaTiempo {
   clave: string;
   titulo: string;
@@ -3714,6 +3733,25 @@ export interface Propuesta {
   quien_entrega: string;
   telefono: string;
   comentario?: string | null;
+}
+
+export interface PruebaEntrada {
+  /** La persona autorizó comparar su rostro con la cédula. */
+  biometria_autorizada: boolean;
+}
+
+export interface PruebaSalida {
+  /** UUID. */
+  id: string;
+  estado: 'abierta' | 'completa' | 'fallida' | 'vencida';
+  /** En el orden en que hay que hacerlos; cambia cada vez. */
+  pasos: ('frente' | 'izquierda' | 'derecha' | 'cerca')[];
+  hechos: number;
+  siguiente: ('frente' | 'izquierda' | 'derecha' | 'cerca') | null;
+  /** Al completar: la que se manda como selfie en la verificación. */
+  selfie_ref: string | null;
+  /** Fecha y hora ISO 8601. */
+  vence_en: string;
 }
 
 export interface Punto {
@@ -14112,6 +14150,39 @@ export interface Operaciones {
     cuerpo: DecisionIntento;
     salida: Record<string, unknown>;
   };
+  /** ¿Sirve esta foto de la cédula? Se revisa apenas se toma; si no sirve, dice por qué · Registro · C13 · R3 · listo */
+  'POST /identidad/documento/lado': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LadoEntrada;
+    salida: LadoSalida;
+  };
+  /** Empezar la prueba de vida: devuelve los pasos en un orden al azar · C13 · R3 · listo */
+  'POST /identidad/rostro': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PruebaEntrada;
+    salida: PruebaSalida;
+  };
+  /** Mandar la foto de un paso; si no se ve lo que se pidió, 422 ROSTRO_NO_SIRVE con el motivo · C13 · R3 · listo */
+  'POST /identidad/rostro/{prueba_id}/pasos': {
+    ruta: {
+      /** UUID. */
+      prueba_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: PasoEntrada;
+    salida: PruebaSalida;
+  };
 }
 
 export type ClaveOperacion = keyof Operaciones;
@@ -14795,6 +14866,9 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /admin/juego/intentos/{intento_id}': { metodo: 'GET', ruta: '/admin/juego/intentos/{intento_id}', operacion: 'intento_admin_juego_intentos__intento_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/juego/intentos/{intento_id}/verificacion': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/verificacion', operacion: 'pedir_verificacion_admin_juego_intentos__intento_id__verificacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/juego/intentos/{intento_id}/decision': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/decision', operacion: 'decidir_intento_admin_juego_intentos__intento_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /identidad/documento/lado': { metodo: 'POST', ruta: '/identidad/documento/lado', operacion: 'revisar_lado_identidad_documento_lado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /identidad/rostro': { metodo: 'POST', ruta: '/identidad/rostro', operacion: 'empezar_identidad_rostro_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /identidad/rostro/{prueba_id}/pasos': { metodo: 'POST', ruta: '/identidad/rostro/{prueba_id}/pasos', operacion: 'dar_paso_identidad_rostro__prueba_id__pasos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
 };
 
 /** Rutas que ESTADO.md anuncia como pendientes y que todavía no están en el contrato. */

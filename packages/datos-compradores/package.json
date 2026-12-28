@@ -19,6 +19,9 @@
     "prueba": "vitest run",
     "contrato": "node herramientas/generar-contrato.mjs"
   },
+  "dependencies": {
+    "@clover/tokens": "0.1.0"
+  },
   "devDependencies": {
     "@clover/config": "0.1.0"
   }

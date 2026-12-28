@@ -8,6 +8,7 @@ import {
   camposPorRevisar,
   datosDesdeLectura,
   documentoQueVence,
+  falloDeFoto,
   edadEn,
   ErrorDatos,
   GENEROS,
@@ -22,14 +23,15 @@ import {
   type Comprador,
   type DatosJugador,
   type EstadoRegistro,
-  type ImagenDocumento,
+  type FalloFoto,
   type Lugar,
   type Municipio,
 } from "@clover/datos-compradores";
 import { Bloque, Buscador, Campo as CampoBase, esperarCapas, Icono as IconoBase, Selector } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Platform, Pressable, View, type ScrollView } from "react-native";
+import { Pressable, View, type ScrollView } from "react-native";
+import { imagenDe } from "@/datos/imagen";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, BarraPasos, Boton, Cabecera, CajaIcono, Campo, Datos, Desplazable, Enlace, ErrorCarga, Esqueleto, Hoja, Icono, Pantalla, PieFijo, Seccion, Tarjeta, Texto, TituloGrande, useAtrasAndroid, useTema } from "@/locales";
@@ -45,7 +47,7 @@ import { ubicacionConLimite } from "./ubicacion";
 import { VisorCedula } from "../f2/comun/VisorCedula";
 import { abrirGaleria } from "@/datos/selector";
 
-type Vista = "en-uso" | "elegir" | "escaner" | "respaldo" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
+type Vista = "en-uso" | "elegir" | "escaner" | "respaldo" | "revisando" | "leyendo" | "ilegible" | "revisar" | "menor" | "siguen";
 type Errores = Record<string, string>;
 
 /** Lo que va lleno, solo en memoria: si se vence la reserva o se cierra la sesión, no hay que empezar de cero. */
@@ -61,12 +63,6 @@ const deLaCuenta = (c: Comprador): BorradorJugador => ({
   ...(c.correo ? { correo: c.correo } : {}),
   ...(c.celular ? { celular: c.celular } : {}),
 });
-
-/** En la web la foto se manda como Blob; en el teléfono, con su dirección. */
-async function imagenDe(a: ArchivoElegido): Promise<ImagenDocumento> {
-  if (Platform.OS === "web") return (await fetch(a.uri)).blob();
-  return { uri: a.uri, ...(a.fileName ? { nombre: a.fileName } : {}), ...(a.mimeType ? { tipo: a.mimeType } : {}) };
-}
 
 export default function PantallaRegistro() {
   const { reserva } = useLocalSearchParams<{ reserva?: string }>();
@@ -116,11 +112,14 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
   const [errores, setErrores] = useState<Errores>({});
   const [fallo, setFallo] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [frente, setFrente] = useState<ArchivoElegido | null>(null);
+  /** La foto del frente, ya revisada en el servidor. */
+  const [frente, setFrente] = useState<string | null>(null);
+  /** Las dos fotos sirven y solo falta leerlas: si se cae la conexión no hay que tomarlas otra vez. */
+  const [porLeer, setPorLeer] = useState<[string, string] | null>(null);
+  const [falloFoto, setFalloFoto] = useState<FalloFoto | null>(null);
   const [previaCamara, setPreviaCamara] = useState(false);
   const [sinPermiso, setSinPermiso] = useState<"camara" | "fotos" | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
-  const [sinConexion, setSinConexion] = useState(false);
   const [buscando, setBuscando] = useState<"municipio" | "lugarExpedicion" | "lugarNacimiento" | null>(null);
   const [propuesto, setPropuesto] = useState<string | null>(null);
   const lista = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -174,22 +173,26 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
     else volverAtras("/perfil/cuenta");
   };
   useAtrasAndroid(() => {
-    if (vista === "leyendo" || ocupado) return true;
+    if (vista === "leyendo" || vista === "revisando" || ocupado) return true;
     if (vista === "menor") router.navigate("/descubrir");
     else atras();
     return true;
   });
 
   /* --- Leer la cédula --- */
-  const leer = async (a: ArchivoElegido, b?: ArchivoElegido) => {
+  const lado = frente ? "respaldo" : "frente";
+  const revisarFoto = async (uri: string, tipo?: string | null) => repo.revisarCedula(lado, await imagenDe(uri, `cedula-${lado}.jpg`, tipo ?? undefined), "registro");
+  const alFallar = (e: unknown) => {
+    setFalloFoto(falloDeFoto(e));
+    setVista("ilegible");
+  };
+  const leer = async (a: string, b: string) => {
     setVista("leyendo");
-    setSinConexion(false);
     try {
-      const lectura = await repo.leerDocumento({ frente: await imagenDe(a), ...(b ? { reverso: await imagenDe(b) } : {}) });
+      const lectura = await repo.leerDocumento({ frente: a, reverso: b });
       const { correo, celular, municipio, direccion } = datos;
       const leidos = datosDesdeLectura(lectura, { correo, celular, municipio, direccion });
       const dudas = camposPorRevisar(lectura);
-      if (!leidos.numeroIdentificacion && !leidos.primerNombre) return setVista("ilegible");
       setDatos(leidos);
       setEscrito(formularioDe(leidos));
       setRevisar(porRevisarDe(dudas));
@@ -198,45 +201,54 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
       setVista("revisar");
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === "menor_de_edad") return irAMenor();
-      /* Sin lector disponible, el servidor dice que se escriban a mano. */
-      if (e instanceof ErrorDatos && e.codigo !== "documento_ilegible" && e.codigo !== "sin_conexion" && e.message) setFallo(e.message);
-      setSinConexion(e instanceof ErrorDatos && e.codigo === "sin_conexion");
-      setVista("ilegible");
+      /* Cuando no se puede leer, el servidor borra las dos fotos: se empieza por el frente. */
+      const sinConexion = falloDeFoto(e).motivo === "conexion";
+      setPorLeer(sinConexion ? [a, b] : null);
+      if (!sinConexion) setFrente(null);
+      alFallar(e);
     }
   };
-  /** Lo que tomó la cámara propia: del frente se pasa derecho al respaldo. */
-  const alEscanear = (uri: string) => {
-    const foto: ArchivoElegido = { uri, mimeType: "image/jpeg", fileName: frente ? "cedula-respaldo.jpg" : "cedula-frente.jpg" };
-    if (frente) return void leer(frente, foto);
-    setFrente(foto);
+  /** Una foto que ya pasó la revisión: del frente se sigue con el respaldo. */
+  const alServir = (referencia: string) => {
+    if (frente) return void leer(frente, referencia);
+    setFrente(referencia);
   };
-  const alElegirFoto = (a: ArchivoElegido) => {
-    const error = errorArchivo(a, { formato: "Sube una foto en JPG o PNG.", peso: "Sube una foto de 10 MB o menos." });
-    setErrorFoto(error);
-    if (error) return vista === "escaner" ? cerrarEscaner() : undefined;
-    setFallo(null);
-    if ((vista === "respaldo" || vista === "escaner") && frente) return void leer(frente, a);
-    setFrente(a);
-    setVista("respaldo");
-  };
-  const abrirFotos = async () => {
+  const elegirFoto = async (): Promise<ArchivoElegido | null> => {
     setErrorFoto(null);
     setSinPermiso(null);
     try {
       const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       const foto = r.canceled ? undefined : r.assets[0];
-      if (foto) alElegirFoto(foto);
+      if (!foto) return null;
+      const error = errorArchivo(foto, { formato: "Sube una foto en JPG o PNG.", peso: "Sube una foto de 10 MB o menos." });
+      if (!error) return foto;
+      setErrorFoto(error);
     } catch {
-      if (vista === "escaner") cerrarEscaner();
       setSinPermiso("fotos");
+    }
+    if (vista === "escaner") cerrarEscaner();
+    return null;
+  };
+  /** «Subir una foto», sin pasar por la cámara. */
+  const subirFoto = async () => {
+    const foto = await elegirFoto();
+    if (!foto) return;
+    setVista("revisando");
+    try {
+      const referencia = await revisarFoto(foto.uri, foto.mimeType);
+      if (!frente) setVista("respaldo");
+      alServir(referencia);
+    } catch (e) {
+      alFallar(e);
     }
   };
   const abrirEscaner = () => {
     setErrorFoto(null);
     setSinPermiso(null);
     setFallo(null);
-    // Desde «Ahora, el respaldo» se sigue con ese lado; desde cualquier otra parte se empieza por el frente.
-    if (vista !== "respaldo") setFrente(null);
+    // Con el frente listo se sigue por el respaldo; desde el principio, por el frente.
+    if (vista === "elegir") setFrente(null);
+    setPorLeer(null);
     setVista("escaner");
   };
   const escanear = () => {
@@ -372,8 +384,9 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
         lado={frente ? "respaldo" : "frente"}
         nota={reserva && segundos !== null ? `quedan ${temporizador(segundos)}` : undefined}
         onCerrar={cerrarEscaner}
-        onUsar={alEscanear}
-        onFotos={() => void abrirFotos()}
+        revisar={revisarFoto}
+        onLista={alServir}
+        onFotos={async () => (await elegirFoto())?.uri ?? null}
         onFallo={() => {
           cerrarEscaner();
           setSinPermiso("camara");
@@ -381,12 +394,12 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
       />
     );
 
-  if (vista === "leyendo")
+  if (vista === "leyendo" || vista === "revisando")
     return (
       <Pantalla testID="registro-leyendo">
         <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: margen, gap: espacio[5] }} accessibilityLiveRegion="polite">
           <SimboloGirando tamano={72} />
-          <TituloGrande detalle="Toma unos segundos.">Leyendo tus datos</TituloGrande>
+          <TituloGrande detalle={vista === "revisando" ? "Miramos que sea tu cédula y que se lea todo." : "Toma unos segundos."}>{vista === "revisando" ? "Revisando la foto" : "Leyendo tus datos"}</TituloGrande>
         </View>
       </Pantalla>
     );
@@ -443,11 +456,11 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
               respaldo
                 ? "Atrás están la fecha y el lugar de nacimiento y de expedición."
                 : mal
-                  ? (fallo ?? (sinConexion ? "Revisa tu conexión e intenta de nuevo." : "Puede ser la luz, un reflejo o que la foto quedó movida."))
+                  ? [falloFoto?.texto, frente ? "El frente ya quedó." : ""].filter(Boolean).join(" ")
                   : "La leemos y tú solo confirmas. Se hace una vez."
             }
           >
-            {respaldo ? "Ahora, el respaldo" : mal ? (sinConexion || fallo ? "No pudimos leer tu cédula" : "No se alcanza a leer") : "Escanea tu cédula"}
+            {respaldo ? "Ahora, el respaldo" : mal ? (falloFoto?.titulo ?? "No pudimos leer tu cédula") : "Escanea tu cédula"}
           </TituloGrande>
           <Bloque tono="pino" style={{ height: 200, alignItems: "center", justifyContent: "center" }}>
             <IconoBase nombre={respaldo ? "documento" : mal ? "alerta" : "tarjeta"} tamano={96} color={color.energia} />
@@ -462,22 +475,21 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
             </Aviso>
           ) : null}
           <View style={{ gap: 10 }}>
-            <Boton bloque icono="camara" onPress={escanear}>
-              {respaldo ? "Escanear el respaldo" : mal ? "Escanear de nuevo" : "Escanear cédula"}
+            {mal && porLeer ? (
+              <Boton bloque onPress={() => void leer(...porLeer)}>
+                Intentar otra vez
+              </Boton>
+            ) : null}
+            <Boton bloque icono="camara" variante={mal && porLeer ? "secundario" : undefined} onPress={escanear}>
+              {respaldo || (mal && frente) ? "Escanear el respaldo" : mal ? "Escanear de nuevo" : "Escanear cédula"}
             </Boton>
-            <Boton bloque variante="secundario" icono="imagen" onPress={() => void abrirFotos()}>
+            <Boton bloque variante="secundario" icono="imagen" onPress={() => void subirFoto()}>
               Subir una foto
             </Boton>
           </View>
-          {respaldo && frente ? (
-            <Enlace centrado onPress={() => void leer(frente)}>
-              Seguir solo con el frente
-            </Enlace>
-          ) : (
           <Enlace centrado onPress={aMano}>
             Prefiero escribirlos
           </Enlace>
-          )}
           <Texto nivel="datoPie" tono="2" alineacion="center">
             Usamos las fotos solo para leer tus datos y verificar que eres tú.
           </Texto>

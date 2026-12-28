@@ -6,6 +6,7 @@
  * Todo lo que depende de servicios reales (identidad, pasarela, póliza, subida de archivos,
  * chat, asistente) está SIMULADO en la implementación de ejemplo y así se dice en pantalla.
  */
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import type {
   ActaEntrega,
   ArchivoDescargado,
@@ -177,7 +178,14 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Si no vale, `codigoApi` y `mensaje` dicen por qué (no coincide, venció, no hay ninguno) e `intentosRestantes` cuántos quedan. */
   verificarCodigo(codigo: string): Promise<{ valido: boolean; codigoApi?: string; mensaje?: string; intentosRestantes?: number }>;
   reenviarCodigo(): Promise<{ segundosParaReenviar: number }>;
+  /** `frente`, `reverso` y `selfie` son referencias: las de `revisarCedula` y la que entrega la prueba de vida. */
   enviarIdentidad(documentos: DocumentosIdentidad): Promise<Verificacion>;
+  /** Revisa un lado de la cédula apenas se toma y devuelve su referencia. Si no sirve, `falloDeFoto` dice por qué. */
+  revisarCedula(lado: 'frente' | 'respaldo', foto: ArchivoParaSubir): Promise<string>;
+  /** Empieza la prueba de vida: la persona ya autorizó comparar su rostro. Los pasos cambian cada vez. */
+  empezarPruebaVida(): Promise<PruebaVida>;
+  /** La foto de un paso, sin espejo. */
+  pasoPruebaVida(id: string, paso: PasoVida, foto: ArchivoParaSubir): Promise<PruebaVida>;
   obtenerVerificacion(): Promise<Verificacion | null>;
   /** `codigo`: el de `pedirCodigoCuenta`, atado a estos mismos datos. La API lo exige; el ejemplo, solo con `completo`. */
   guardarCuentaBancaria(cuenta: DatosCuenta & { codigo?: string }): Promise<CuentaBancaria>;

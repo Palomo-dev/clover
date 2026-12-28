@@ -710,6 +710,8 @@ export interface RechazoVerificacion {
   motivo: string;
   /** Foto que hay que repetir: `cedula_frente`, `cedula_reverso` o `selfie`. */
   fotoARepetir?: string;
+  /** Todas las que hay que tomar otra vez; las demás se toman del envío anterior. */
+  fotosARepetir?: string[];
   intento: number;
   /** Al segundo rechazo, «una persona de Clover te escribe». */
   contactoPersona: boolean;

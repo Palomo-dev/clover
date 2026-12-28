@@ -16,21 +16,23 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import {
   CAMPOS_LECTURA,
   documentoQueVence,
-  ErrorDatos,
   GENEROS,
   TIPOS_IDENTIFICACION,
   camposPorRevisar,
   datosDesdeLectura,
   esMayorDeEdad,
+  falloDeFoto,
   formatoCelular,
   limpiarCelular,
   validarDatosJugador,
+  ErrorDatos,
   type BorradorJugador,
   type CampoLectura,
   type Comprador,
   type DatosJugador,
   type ErroresJugador,
   type EstadoRegistro,
+  type FalloFoto,
   type ParametrosCompra,
   type Genero,
   type LecturaDocumento,
@@ -42,7 +44,6 @@ import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { useParametros } from '@/datos/parametros';
 import { Aviso } from '@/locales/f1/comun';
 import { VisorCamara } from '@/locales/f2/camara';
-import { useImagen } from './imagen';
 import { CampoFecha, CampoFoto, CampoLista, CampoLugar, CampoTexto, fechaCorta } from './campos';
 import { SeccionMunicipio } from './municipio';
 import { guardarBorrador, leerBorrador } from '@/locales/borrador';
@@ -156,15 +157,14 @@ export function camposVacios(d: BorradorJugador, terminos?: boolean): (keyof Dat
   return faltan;
 }
 
-/** Imagen de la cámara (data URL) como Blob para el lector. */
-function blobDe(dataUrl: string): Blob {
-  const [cabeza = '', cuerpo = ''] = dataUrl.split(',');
-  const tipo = /data:([^;]+)/.exec(cabeza)?.[1] ?? 'image/jpeg';
-  const binario = atob(cuerpo);
-  const bytes = new Uint8Array(binario.length);
-  for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
-  return new Blob([bytes], { type: tipo });
+type Lado = 'frente' | 'respaldo';
+/** Un lado de la cédula: la foto elegida, y su referencia cuando el servidor ya dijo que sirve. */
+interface FotoLado {
+  url: string;
+  ref?: string;
+  fallo?: FalloFoto;
 }
+type Fotos = Partial<Record<Lado, FotoLado>>;
 
 /** Imagen de prueba para revisar con `?vista=` (la API exige una imagen real): un JPEG pequeño hecho en un lienzo. */
 function imagenDeRevision(): Promise<Blob> {
@@ -406,12 +406,11 @@ export function RegistroJugador({
   const [errores, setErrores] = useState<ErroresJugador>({});
   const [paso, setPaso] = useState(borrador?.paso ?? Math.min(4, Math.max(1, pasoManual ?? 1)));
   const [simular, setSimular] = useState<Simulacion>(vista === 'parcial' ? 'parcial' : vista === 'ilegible' ? 'ilegible' : 'completa');
-  const [frente, setFrente] = useState<Blob | null>(null);
-  const [respaldo, setRespaldo] = useState<Blob | null>(null);
-  const vistaFrente = useImagen(frente);
-  const [visor, setVisor] = useState<'frente' | 'respaldo' | null>(null);
+  const [fotos, setFotos] = useState<Fotos>({});
+  const vistaFrente = fotos.frente?.url;
+  const [visor, setVisor] = useState<Lado | null>(null);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
-  const [errorLectura, setErrorLectura] = useState(false);
+  const [fallo, setFallo] = useState<FalloFoto | null>(null);
   const [terminos, setTerminos] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState(false);
@@ -449,13 +448,10 @@ export function RegistroJugador({
   );
 
   // Revisión con `?vista=`: las pantallas que dependen de una lectura la hacen al entrar.
-  const leerRef = useRef<(f: Blob, r?: Blob) => Promise<void>>(async () => undefined);
+  const leerRef = useRef<(f: string | Blob, r?: string) => Promise<void>>(async () => undefined);
   useEffect(() => {
     if (vista === 'confirmacion' || vista === 'parcial' || vista === 'ilegible') {
-      void imagenDeRevision().then((imagen) => {
-        setFrente(imagen);
-        return leerRef.current(imagen);
-      });
+      void imagenDeRevision().then((imagen) => leerRef.current(imagen));
     }
   }, [vista]);
   useEffect(() => {
@@ -464,9 +460,10 @@ export function RegistroJugador({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const leer = async (f: Blob, r?: Blob) => {
+  /** Las dos fotos ya las aceptó el servidor: aquí se sacan los datos. */
+  const leer = async (f: string | Blob, r?: string) => {
     setPantalla('leyendo');
-    setErrorLectura(false);
+    setFallo(null);
     try {
       const lectura = await repo.leerDocumento({ frente: f, ...(r ? { reverso: r } : {}) }, ensayo || vista ? { simular } : undefined);
       if (lecturaVacia(lectura)) {
@@ -487,7 +484,7 @@ export function RegistroJugador({
       setErrores({});
       setPantalla('confirmacion');
     } catch (e) {
-      if (!(e instanceof ErrorDatos && e.codigo === 'documento_ilegible')) setErrorLectura(true);
+      setFallo(falloDeFoto(e));
       setPantalla('ilegible');
     }
   };
@@ -821,15 +818,32 @@ export function RegistroJugador({
   };
   const aSubir = () => {
     setErrorArchivo(null);
-    setFrente(null);
-    setRespaldo(null);
+    setFotos({});
     irA('subir');
+  };
+  const urls = useRef<string[]>([]);
+  useEffect(() => {
+    const abiertas = urls.current;
+    return () => abiertas.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+  /** El servidor mira la foto apenas se elige. */
+  const revisar = async (lado: Lado, archivo: File) => {
+    const url = URL.createObjectURL(archivo);
+    urls.current.push(url);
+    // Si se cambió la foto antes de la respuesta, ya no cuenta.
+    const poner = (con: Partial<FotoLado>) => setFotos((f) => (f[lado]?.url === url ? { ...f, [lado]: { url, ...con } } : f));
+    setFotos((f) => ({ ...f, [lado]: { url } }));
+    try {
+      poner({ ref: await repo.revisarCedula(lado, archivo, 'registro') });
+    } catch (e) {
+      poner({ fallo: falloDeFoto(e) });
+    }
   };
   const actualizar = () => {
     setDatos({ ...(guardados ?? base) });
     setPorRevisar(new Set());
     setLeido(false);
-    setFrente(null);
+    setFotos({});
     irA('confirmacion');
   };
   const encabezado = (texto: string, apoyo?: ReactNode, sobre?: string) => (
@@ -962,7 +976,7 @@ export function RegistroJugador({
     case 'reverso':
       cuerpo = (
         <>
-          {encabezado('Ahora, el respaldo', 'Atrás están la fecha y el lugar de nacimiento y de expedición.', PASO_1)}
+          {encabezado('Ahora, el respaldo', 'Con el código de barras comprobamos los datos del frente.', PASO_1)}
           <p className="cw-reg-listo">
             <Icono nombre="check-circulo" tamano={20} />
             Frente listo
@@ -971,8 +985,8 @@ export function RegistroJugador({
             <button type="button" className="cl-btn" onClick={() => setVisor('respaldo')}>
               Escanear el respaldo
             </button>
-            <button type="button" className="cl-enlace" onClick={() => frente && void leer(frente)}>
-              Mi documento no tiene reverso
+            <button type="button" className="cl-enlace" onClick={aMano}>
+              {T.escribir}
             </button>
           </div>
         </>
@@ -980,19 +994,20 @@ export function RegistroJugador({
       break;
 
     case 'subir': {
-      const elegir = (poner: (f: Blob) => void) => (f: File) => {
+      const elegir = (lado: Lado, f: File) => {
         if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) return setErrorArchivo(T.formato);
         if (f.size > 10 * 1024 * 1024) return setErrorArchivo(T.peso);
         setErrorArchivo(null);
-        poner(f);
+        void revisar(lado, f);
       };
+      const { frente, respaldo } = fotos;
       const nota = errorArchivo ? { descrita: id('archivo-nota') } : {};
       cuerpo = (
         <>
           {encabezado('Sube las dos caras', 'Una foto del frente y otra del respaldo.', PASO_1)}
           <div className="cw-reg-modos">
-            <CampoFoto titulo="Frente" foto={frente} alElegir={elegir(setFrente)} {...nota} />
-            <CampoFoto titulo="Respaldo" foto={respaldo} alElegir={elegir(setRespaldo)} {...nota} />
+            <CampoFoto titulo="Frente" foto={frente} alElegir={(f) => elegir('frente', f)} {...nota} />
+            <CampoFoto titulo="Respaldo" foto={respaldo} alElegir={(f) => elegir('respaldo', f)} {...nota} />
           </div>
           {errorArchivo && (
             <p className="cl-campo__error" id={id('archivo-nota')} role="alert">
@@ -1001,14 +1016,9 @@ export function RegistroJugador({
             </p>
           )}
           <div className="cw-com__acciones">
-            <button type="button" className="cl-btn" disabled={!frente || !respaldo} onClick={() => frente && respaldo && void leer(frente, respaldo)}>
+            <button type="button" className="cl-btn" disabled={!frente?.ref || !respaldo?.ref} onClick={() => frente?.ref && respaldo?.ref && void leer(frente.ref, respaldo.ref)}>
               Continuar
             </button>
-            {frente && !respaldo && (
-              <button type="button" className="cl-btn cl-btn--secundario" onClick={() => void leer(frente)}>
-                Mi documento no tiene reverso
-              </button>
-            )}
             <button type="button" className="cl-enlace" onClick={() => irA('elegir')}>
               Volver
             </button>
@@ -1048,12 +1058,23 @@ export function RegistroJugador({
             <span className="cw-fallo__icono">
               <Icono nombre="alerta" tamano={32} />
             </span>
-            {errorLectura
+            {fallo?.motivo === 'conexion'
               ? encabezado('No pudimos leer tu documento', 'Revisa tu conexión e inténtalo de nuevo.')
-              : encabezado('No se alcanza a leer', 'Puede ser la luz, un reflejo o que la foto quedó movida.')}
+              : fallo && fallo.motivo !== 'otro'
+                ? encabezado(fallo.titulo, fallo.texto)
+                : encabezado('No se alcanza a leer', 'Puede ser la luz, un reflejo o que la foto quedó movida.')}
           </div>
           <div className="cw-com__acciones">
-            <button type="button" className="cl-btn" onClick={() => irA('elegir')}>
+            <button
+              type="button"
+              className="cl-btn"
+              onClick={() => {
+                // Si lo que falló fue la conexión, las fotos siguen sirviendo.
+                const { frente, respaldo } = fotos;
+                if (fallo?.motivo === 'conexion' && frente?.ref && respaldo?.ref) void leer(frente.ref, respaldo.ref);
+                else irA('elegir');
+              }}
+            >
               Intentar otra vez
             </button>
             <button type="button" className="cl-btn cl-btn--secundario" onClick={aSubir}>
@@ -1238,15 +1259,17 @@ export function RegistroJugador({
       <VisorCamara
         abierto={visor !== null}
         modo={visor ?? 'frente'}
+        para="registro"
         alCerrar={() => setVisor(null)}
-        alCapturar={(foto) => {
-          const blob = blobDe(foto);
-          const cara = visor;
+        alCapturar={(url, ref) => {
           setVisor(null);
-          if (cara === 'frente') {
-            setFrente(blob);
+          if (visor === 'frente') {
+            setFotos({ frente: { url, ref } });
             irA('reverso');
-          } else if (frente) void leer(frente, blob);
+          } else {
+            setFotos((f) => ({ ...f, respaldo: { url, ref } }));
+            if (fotos.frente?.ref) void leer(fotos.frente.ref, ref);
+          }
         }}
         textoSalida="Subir una foto"
         alSalida={() => {

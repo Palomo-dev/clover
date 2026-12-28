@@ -1,8 +1,11 @@
 /**
  * La cámara de Clover para la cédula: marco con la proporción del documento, silueta del lado que toca, linterna,
  * obturador y revisión. La usan el registro (`/registro`) y la verificación del premio (C13). El respaldo con código
- * de barras se toma solo cuando la cámara lo reconoce; el frente siempre lo toma la persona.
+ * de barras se toma solo cuando la cámara lo reconoce; el frente siempre lo toma la persona. Cada foto la revisa el
+ * servidor apenas se toma: si sirve, sigue sola; si no, dice qué pasó y se repite ahí mismo.
  */
+import { falloDeFoto, type FalloFoto } from "@clover/datos-compradores";
+import { haptica } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View, type DimensionValue } from "react-native";
@@ -23,21 +26,29 @@ interface Toma {
   uri: string;
   ancho: number;
   alto: number;
+  /** De la galería: se muestra completa, porque no se encuadró con el marco. */
+  galeria?: boolean;
 }
+type Revision = "revisando" | "lista" | FalloFoto;
+/** Lo que se ve «Listo» antes de seguir. */
+const LISTO_MS = 700;
 
 export interface VisorCedulaProps {
   lado: LadoCedula;
   onCerrar: () => void;
-  onUsar: (uri: string) => void;
+  /** Manda la foto a revisar y devuelve su referencia. Si no sirve, falla con el motivo. */
+  revisar: (uri: string) => Promise<string>;
+  /** La foto sirve. */
+  onLista: (referencia: string, uri: string) => void;
   /** La cámara no abrió o dejó de responder. */
   onFallo: () => void;
-  /** Elegir la foto de la galería; sin esto no sale «Fotos». */
-  onFotos?: () => void;
+  /** Elegir la foto de la galería (`null` si no eligió ninguna); sin esto no sale «Fotos». */
+  onFotos?: () => Promise<string | null>;
   /** Al lado de «1 de 2»: por ejemplo, lo que queda de la reserva. */
   nota?: string;
 }
 
-export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: VisorCedulaProps) {
+export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos, nota }: VisorCedulaProps) {
   const { width } = useWindowDimensions();
   const camara = useRef<CameraView>(null);
   const tomando = useRef(false);
@@ -47,10 +58,35 @@ export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: 
   const [detectada, setDetectada] = useState(false);
   const [sola, setSola] = useState(true);
   const [toma, setToma] = useState<Toma | null>(null);
+  const [revision, setRevision] = useState<Revision>("revisando");
   const [area, setArea] = useState({ ancho: 0, alto: 0 });
   const ancho = Math.min(360, width - margen * 2);
   const alto = Math.round(ancho * PROPORCION_CEDULA);
   const frente = lado === "frente";
+
+  const ultimo = useRef({ revisar, onLista });
+  const turno = useRef(0);
+  useEffect(() => {
+    ultimo.current = { revisar, onLista };
+  });
+  useEffect(() => () => void (turno.current += 1), []);
+
+  /** Muestra la foto mientras se revisa. Si se repite o se cierra antes, la respuesta ya no cuenta. */
+  const mirar = (t: Toma) => {
+    const vez = (turno.current += 1);
+    const vigente = () => turno.current === vez;
+    setToma(t);
+    setRevision("revisando");
+    ultimo.current.revisar(t.uri).then(
+      (referencia) => {
+        if (!vigente()) return;
+        haptica.confirmacion();
+        setRevision("lista");
+        setTimeout(() => vigente() && ultimo.current.onLista(referencia, t.uri), LISTO_MS);
+      },
+      (e: unknown) => vigente() && setRevision(falloDeFoto(e)),
+    );
+  };
 
   const capturar = async () => {
     if (!camara.current || tomando.current) return;
@@ -59,8 +95,8 @@ export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: 
     try {
       const r = await camara.current.takePictureAsync({ quality: 0.8 });
       if (!r?.uri) throw new Error("sin foto");
-      setToma({ uri: r.uri, ancho: r.width, alto: r.height });
       setLinterna(false);
+      mirar({ uri: r.uri, ancho: r.width, alto: r.height });
     } catch {
       onFallo();
     } finally {
@@ -79,7 +115,13 @@ export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: 
     return () => clearTimeout(reloj);
   }, [detectada, toma]);
 
+  const elegir = async () => {
+    const uri = await onFotos?.();
+    if (uri) mirar({ uri, ancho: 0, alto: 0, galeria: true });
+  };
+
   const repetir = () => {
+    turno.current += 1;
     setLista(false);
     setDetectada(false);
     // Si la que se tomó sola no sirvió, la siguiente la toma la persona.
@@ -87,8 +129,9 @@ export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: 
     setToma(null);
   };
 
-  const mensaje = toma ? "¿Se lee todo?" : detectada ? "Quieto, ya casi…" : frente ? "Encuadra el frente de tu cédula" : "Ahora, dale la vuelta";
-  const detalle = toma ? "Que no esté borrosa ni tenga reflejos" : detectada ? "La foto se toma sola" : "Que se vean las cuatro esquinas";
+  const fallo = toma && typeof revision === "object" ? revision : null;
+  const mensaje = toma ? (fallo ? fallo.titulo : revision === "lista" ? "Se lee bien" : "Revisando la foto…") : detectada ? "Quieto, ya casi…" : frente ? "Encuadra el frente de tu cédula" : "Ahora, dale la vuelta";
+  const detalle = toma ? (fallo ? fallo.texto : revision === "lista" ? (frente ? "Ahora, el respaldo" : "Ya casi terminamos") : "Miramos que sea tu cédula y que se lea todo") : detectada ? "La foto se toma sola" : "Que se vean las cuatro esquinas";
 
   return (
     <Pantalla negativa testID="visor-cedula">
@@ -121,28 +164,41 @@ export function VisorCedula({ lado, onCerrar, onUsar, onFallo, onFotos, nota }: 
           }
         >
           {toma ? <FotoEncuadrada toma={toma} area={area} ancho={ancho} alto={alto} /> : <Silueta frente={frente} visible={lista} />}
-          <Marco ancho={ancho} alto={alto} activo={detectada || toma !== null} />
+          <Marco ancho={ancho} alto={alto} tono={fallo ? "mal" : detectada || (toma && revision === "lista") ? "bien" : "neutro"} />
         </MarcoVisor>
       </View>
       <View style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: espacio[5], backgroundColor: color.estructura }}>
         {toma ? (
           <View style={{ minHeight: ALTO_PIE, flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Boton bloque variante="secundario" onPress={repetir}>
-                Repetir
-              </Boton>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Boton bloque variante="compra" onPress={() => onUsar(toma.uri)}>
-                Usar esta
-              </Boton>
-            </View>
+            {fallo ? (
+              <>
+                {/* La foto puede estar bien: lo que falló fue mandarla. */}
+                {fallo.motivo === "conexion" || fallo.motivo === "otro" ? (
+                  <View style={{ flex: 1 }}>
+                    <Boton bloque variante="secundario" onPress={() => mirar(toma)}>
+                      Revisar otra vez
+                    </Boton>
+                  </View>
+                ) : null}
+                <View style={{ flex: 1 }}>
+                  <Boton bloque variante="compra" onPress={repetir}>
+                    Repetir la foto
+                  </Boton>
+                </View>
+              </>
+            ) : revision === "revisando" ? (
+              <View style={{ flex: 1 }}>
+                <Boton bloque variante="secundario" onPress={repetir}>
+                  Repetir la foto
+                </Boton>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View style={{ minHeight: ALTO_PIE, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <View style={{ width: 72, alignItems: "center" }}>
               {onFotos ? (
-                <Pressable onPress={onFotos} accessibilityRole="button" accessibilityLabel="Elegir de tus fotos" style={{ width: 72, minHeight: 48, alignItems: "center", justifyContent: "center", gap: espacio[1] }}>
+                <Pressable onPress={() => void elegir()} accessibilityRole="button" accessibilityLabel="Elegir de tus fotos" style={{ width: 72, minHeight: 48, alignItems: "center", justifyContent: "center", gap: espacio[1] }}>
                   <Icono nombre="imagen" tamano={24} color={color.lienzo} />
                   <Texto nivel="datoPie">Fotos</Texto>
                 </Pressable>
@@ -171,16 +227,16 @@ function FotoEncuadrada({ toma, area, ancho, alto }: { toma: Toma; area: { ancho
     <View style={[StyleSheet.absoluteFill, esquina.tarjeta, { overflow: "hidden" }]}>
       <Image
         source={{ uri: toma.uri }}
-        resizeMode="cover"
-        accessibilityLabel="Foto tomada de tu cédula"
+        resizeMode={toma.galeria ? "contain" : "cover"}
+        accessibilityLabel="Foto de tu cédula"
         style={exacta ? { position: "absolute", width: w, height: h, left: (ancho - w) / 2, top: (area.alto - h) / 2 - arriba } : StyleSheet.absoluteFill}
       />
     </View>
   );
 }
 
-/** Borde del marco: blanco mientras busca, Trébol cuando reconoce la cédula o ya hay foto. */
-function Marco({ ancho, alto, activo }: { ancho: number; alto: number; activo: boolean }) {
+/** Borde del marco: blanco mientras busca, Trébol cuando la foto sirve y rojo cuando hay que repetirla. */
+function Marco({ ancho, alto, tono }: { ancho: number; alto: number; tono: "neutro" | "bien" | "mal" }) {
   const r = esquina.tarjeta.borderTopLeftRadius;
   // Oscurece lo que sobra por fuera de las tres esquinas redondas; la de arriba a la derecha es recta.
   const esquinas = `M0 0H${r}A${r} ${r} 0 0 0 0 ${r}ZM0 ${alto}V${alto - r}A${r} ${r} 0 0 0 ${r} ${alto}ZM${ancho} ${alto}H${ancho - r}A${r} ${r} 0 0 0 ${ancho} ${alto - r}Z`;
@@ -189,7 +245,7 @@ function Marco({ ancho, alto, activo }: { ancho: number; alto: number; activo: b
       <Svg width={ancho} height={alto} style={StyleSheet.absoluteFill}>
         <Path d={esquinas} fill={VELO} />
       </Svg>
-      <View style={[StyleSheet.absoluteFill, esquina.tarjeta, { borderWidth: 3, borderColor: activo ? color.protagonista : color.lienzo }]} />
+      <View style={[StyleSheet.absoluteFill, esquina.tarjeta, { borderWidth: 3, borderColor: { neutro: color.lienzo, bien: color.protagonista, mal: color.alerta }[tono] }]} />
     </View>
   );
 }

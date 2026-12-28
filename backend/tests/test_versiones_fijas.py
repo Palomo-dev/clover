@@ -1,12 +1,14 @@
 """La imagen de producción instala `requirements.lock`: todo lo pedido en `requirements.txt` tiene que estar ahí."""
 
-from importlib.metadata import distribution
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 RAIZ = Path(__file__).resolve().parents[1]
+# La imagen es Linux: lo que una librería pide solo en Windows no va en el archivo.
+IMAGEN = {"sys_platform": "linux", "platform_system": "Linux", "os_name": "posix"}
 
 
 def _leer(archivo: str) -> dict[str, Requirement]:
@@ -27,9 +29,13 @@ def test_lo_pedido_y_sus_dependencias_estan_fijadas() -> None:
         vistos.add((nombre, extra))
         if nombre not in fijo:
             faltan.add(nombre)
-        for texto in distribution(nombre).requires or []:
+        try:
+            pide = distribution(nombre).requires or []
+        except PackageNotFoundError:  # uvloop no se instala en Windows
+            continue
+        for texto in pide:
             r = Requirement(texto)
-            if r.marker is None or r.marker.evaluate({"extra": extra}):
+            if r.marker is None or r.marker.evaluate({**IMAGEN, "extra": extra}):
                 por_ver += [(canonicalize_name(r.name), e) for e in ("", *r.extras)]
     assert not faltan, f"Falta fijar en requirements.lock: {sorted(faltan)}"
 

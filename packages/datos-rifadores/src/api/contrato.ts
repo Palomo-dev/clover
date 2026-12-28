@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 602 rutas · 511 esquemas
+// Clover API 0.1.0 · 605 rutas · 516 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -2382,6 +2382,19 @@ export interface Invitar {
   usuarios: string[];
 }
 
+export interface LadoEntrada {
+  /** Referencia ARC-… (documento_registro o identidad) */
+  archivo: string;
+  lado: "frente" | "respaldo";
+}
+
+export interface LadoSalida {
+  archivo: string;
+  lado: "frente" | "respaldo";
+  /** Siempre true: si no sirve, responde 422 DOCUMENTO_NO_SIRVE y borra la foto */
+  sirve: boolean;
+}
+
 export interface Lectura {
   /** Secuencia hasta la que leyó; vacío = todo */
   hasta?: number | null;
@@ -3212,6 +3225,12 @@ export interface Paso {
   cuando: string | null;
 }
 
+export interface PasoEntrada {
+  paso: "frente" | "izquierda" | "derecha" | "cerca";
+  /** Referencia ARC-… con proposito=identidad, sin espejo */
+  archivo: string;
+}
+
 export interface PasoLineaTiempo {
   clave: string;
   titulo: string;
@@ -3747,6 +3766,23 @@ export interface Propuesta {
   quien_entrega: string;
   telefono: string;
   comentario?: string | null;
+}
+
+export interface PruebaEntrada {
+  /** La persona autorizó comparar su rostro con la cédula */
+  biometria_autorizada: boolean;
+}
+
+export interface PruebaSalida {
+  id: string;
+  estado: "abierta" | "completa" | "fallida" | "vencida";
+  /** En el orden en que hay que hacerlos; cambia cada vez */
+  pasos: ("frente" | "izquierda" | "derecha" | "cerca")[];
+  hechos: number;
+  siguiente: "frente" | "izquierda" | "derecha" | "cerca" | null;
+  /** Al completar: la que se manda como selfie en la verificación */
+  selfie_ref: string | null;
+  vence_en: string;
 }
 
 export interface Punto {
@@ -6034,6 +6070,9 @@ export const RUTAS = {
   "GET /admin/juego/intentos/{intento_id}": "Record<string, unknown>",
   "POST /admin/juego/intentos/{intento_id}/verificacion": "Record<string, unknown>",
   "POST /admin/juego/intentos/{intento_id}/decision": "Record<string, unknown>",
+  "POST /identidad/documento/lado": "LadoSalida",
+  "POST /identidad/rostro": "PruebaSalida",
+  "POST /identidad/rostro/{prueba_id}/pasos": "PruebaSalida",
 } as const;
 
 export type Ruta = keyof typeof RUTAS;

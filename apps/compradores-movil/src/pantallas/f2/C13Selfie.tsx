@@ -1,33 +1,35 @@
 /**
- * C13 · Selfie con prueba de vida (`/verificacion/[boletoId]/selfie`). Cámara frontal, marco
- * vertical de 240 × 300 con anillo de avance; instrucciones una a la vez (al menos 3 s cada una,
- * leídas por el lector de pantalla y con vibración corta). Al terminar vuelve con la selfie «Lista».
+ * C13 · Selfie con prueba de vida (`/verificacion/[boletoId]/selfie`). Cámara frontal y marco vertical con anillo de
+ * avance. Se pide un movimiento a la vez, en un orden que manda el servidor y que cambia cada vez; él revisa cada foto
+ * y dice por qué no sirvió. Al terminar vuelve con la selfie «Lista».
  */
+import { falloDeFoto } from "@clover/datos-compradores";
+import { GUIA_VIDA } from "@clover/tokens/prueba-vida";
+import { haptica, usePruebaVida } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Vibration, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { imagenDe } from "@/datos/imagen";
+import { useRepositorio } from "@/datos/repositorio";
 import { Boton, Pantalla, Texto } from "@/locales";
 import { PermisoNegado } from "@/permisos/permisos";
 import { color, esquina, espacio, margen } from "@/tema";
 import { AnilloAvance, EncabezadoCamara, MarcoVisor } from "./comun/componentes";
 import { ConCamara } from "./comun/ConCamara";
-import { guardarCaptura } from "./comun/estado";
+import { guardarCaptura, useAutorizado } from "./comun/estado";
 import { textosCamaraVerificacion } from "./C13Camara";
-
-export const INSTRUCCIONES = [
-  "Centra tu rostro en el marco",
-  "Gira despacio la cabeza a la izquierda",
-  "Ahora a la derecha",
-  "Parpadea dos veces",
-  "Listo",
-] as const;
-const DURACION_PASO_MS = 3000;
 
 export default function C13Selfie() {
   const { boletoId } = useLocalSearchParams<{ boletoId: string }>();
+  const autorizado = useAutorizado(boletoId);
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(`/verificacion/${boletoId}`));
   const textos = textosCamaraVerificacion(cerrar);
+  // Sin autorización no se toma ni una foto del rostro: se vuelve a la pantalla que la pide.
+  useEffect(() => {
+    if (!autorizado) router.replace(`/verificacion/${boletoId}`);
+  }, [autorizado, boletoId]);
+  if (!autorizado) return null;
   return (
     <ConCamara textos={textos} onCerrar={cerrar} onAhoraNo={cerrar}>
       <VisorSelfie boletoId={boletoId} onCerrar={cerrar} negado={textos.negado} />
@@ -36,44 +38,35 @@ export default function C13Selfie() {
 }
 
 function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerrar: () => void; negado: ReturnType<typeof textosCamaraVerificacion>["negado"] }) {
+  const repo = useRepositorio();
   const camara = useRef<CameraView>(null);
-  const [lista, setLista] = useState(false);
-  const [paso, setPaso] = useState(0);
-  const [fallo, setFallo] = useState(false);
+  const foto = useRef("");
+  const [abierta, setAbierta] = useState(false);
   const [sinCamara, setSinCamara] = useState(false);
-  const ultimo = INSTRUCCIONES.length - 1;
+  const { estado, repetir } = usePruebaVida<string>(abierta && !sinCamara, {
+    empezar: () => repo.empezarPruebaVida(),
+    darPaso: async (id, paso, uri) => repo.pasoPruebaVida(id, paso, await imagenDe(uri, `rostro-${paso}.jpg`)),
+    // Sin espejo: el servidor mira hacia qué lado gira de verdad.
+    tomar: async () => {
+      const r = await camara.current?.takePictureAsync({ quality: 0.5, shutterSound: false }).catch(() => undefined);
+      if (r?.uri) foto.current = r.uri;
+      return r?.uri ?? null;
+    },
+    falloDe: falloDeFoto,
+    alAcertar: haptica.confirmacion,
+  });
+
   const alCerrar = useRef(onCerrar);
   useEffect(() => {
     alCerrar.current = onCerrar;
   });
-
+  const selfie = estado.fase === "lista" ? estado.selfie : null;
   useEffect(() => {
-    if (!lista || fallo || paso >= ultimo) return;
-    const t = setTimeout(() => {
-      Vibration.vibrate(30);
-      setPaso((p) => p + 1);
-    }, DURACION_PASO_MS);
+    if (!selfie) return;
+    guardarCaptura(boletoId, "selfie", { uri: foto.current, ref: selfie });
+    const t = setTimeout(() => alCerrar.current(), 900);
     return () => clearTimeout(t);
-  }, [lista, fallo, paso, ultimo]);
-
-  useEffect(() => {
-    if (paso !== ultimo || fallo) return;
-    let vivo = true;
-    camara.current
-      ?.takePictureAsync({ quality: 0.7 })
-      .then((r) => {
-        if (!vivo) return;
-        if (!r?.uri) throw new Error("sin foto");
-        guardarCaptura(boletoId, "selfie", { uri: r.uri });
-        setTimeout(() => alCerrar.current(), 800);
-      })
-      .catch(() => {
-        if (vivo) setFallo(true);
-      });
-    return () => {
-      vivo = false;
-    };
-  }, [paso, ultimo, fallo, boletoId]);
+  }, [selfie, boletoId]);
 
   if (sinCamara) {
     return (
@@ -83,37 +76,40 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
     );
   }
 
-  const instruccion = fallo ? "No te vemos bien. Busca más luz y vuelve a intentarlo." : INSTRUCCIONES[paso];
+  const enPaso = estado.fase === "paso" ? estado : null;
+  const fallo = estado.fase === "detenida" ? estado.fallo : enPaso?.fallo;
+  const guia = enPaso ? GUIA_VIDA[enPaso.paso] : null;
+  const titulo = fallo?.titulo ?? guia?.pide ?? (selfie ? "Listo" : "Un momento…");
+  const detalle = enPaso?.revisando ? "Quédate así, estamos mirando" : (fallo?.texto ?? guia?.detalle ?? (selfie ? "Ya tenemos tu selfie" : "Sin gafas oscuras ni gorra"));
   return (
-    <Pantalla negativa>
+    <Pantalla negativa testID="visor-selfie">
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <EncabezadoCamara titulo="Selfie" subtitulo={paso < ultimo ? `Paso ${paso + 1} de ${ultimo}` : undefined} onCerrar={onCerrar} />
+      <EncabezadoCamara titulo="Selfie" subtitulo={enPaso ? `Paso ${enPaso.hechos + 1} de ${enPaso.total}` : undefined} onCerrar={onCerrar} />
       <View style={{ flex: 1 }}>
-        <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" onCameraReady={() => setLista(true)} onMountError={() => setSinCamara(true)} />
+        <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={() => setAbierta(true)} onMountError={() => setSinCamara(true)} />
         <MarcoVisor
           ancho={240}
           alto={300}
           abajo={
             <View style={{ gap: espacio[3], alignItems: "center" }}>
-              <Texto nivel="h2" alineacion="center" accessibilityLiveRegion="assertive" accessibilityRole="text">
-                {instruccion}
-              </Texto>
-              {fallo ? (
-                <Boton
-                  variante="texto"
-                  onPress={() => {
-                    setFallo(false);
-                    setPaso(0);
-                  }}
-                >
-                  Empezar de nuevo
+              <View style={{ gap: 2 }} accessibilityLiveRegion="assertive">
+                <Texto nivel="h2" alineacion="center">
+                  {titulo}
+                </Texto>
+                <Texto alineacion="center" tono="2">
+                  {detalle}
+                </Texto>
+              </View>
+              {estado.fase === "detenida" ? (
+                <Boton variante="compra" onPress={repetir}>
+                  Intentar otra vez
                 </Boton>
               ) : null}
             </View>
           }
         >
           <View style={[StyleSheet.absoluteFill, { ...esquina.bloque, overflow: "visible" }]} pointerEvents="none">
-            <AnilloAvance ancho={240} alto={300} hechos={paso} />
+            <AnilloAvance ancho={240} alto={300} hechos={selfie ? 1 : (enPaso?.hechos ?? 0)} total={selfie ? 1 : enPaso?.total} />
           </View>
         </MarcoVisor>
       </View>

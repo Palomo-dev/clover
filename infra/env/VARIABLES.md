@@ -30,6 +30,8 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SES_TEMA_AVISOS` | no | ARN del tema de SNS | Rebotes y quejas de Amazon SES. El tema debe firmar con `SignatureVersion` 2 y mandar a `POST /avisos/correo/ses`. Vacío: no se reciben |
 | `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
 | `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
+| `CLOVER_LECTOR_DOCUMENTO` | no | `propio` | Quién lee la cédula: `propio` (en el mismo servidor, sin mandarla a nadie), `proveedor` (contratado; todavía responde 503) o `simulado` (solo pruebas) |
+| `CLOVER_IDENTIDAD` | no | `propio` | Quién compara el rostro y hace la prueba de vida: los mismos tres valores. Con `propio` la API necesita 1 procesador y 2 GB |
 | `CLOVER_ALMACEN` | no | `s3` | Archivos fuera del disco del contenedor |
 | `CLOVER_BD_SERVIDOR`, `_PUERTO`, `_NOMBRE`, `_USUARIO`, `_CLAVE`, `_SSL` | la clave, **sí** | solo en AWS | La base por partes, en vez de `CLOVER_DATABASE_URL` |
 | `CLOVER_SES_CONJUNTO` | no | `clover` en AWS | Conjunto de configuración de SES: por ahí llegan rebotes y quejas |

@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import C12Ganaste from "@/pantallas/f2/C12Ganaste";
 import C13Verificacion from "@/pantallas/f2/C13Verificacion";
 import C14Entrega from "@/pantallas/f2/C14Entrega";
-import { borrarCapturas, guardarCaptura } from "@/pantallas/f2/comun/estado";
+import { autorizar, borrarCapturas, guardarCaptura } from "@/pantallas/f2/comun/estado";
 import { ProveedorDePrueba } from "../utilidades";
 import { parametros, relojDeLaHistoria, repoCon, routerMock } from "./ayuda";
 
@@ -63,7 +63,8 @@ describe("C13 · Verificación del ganador", () => {
     let enviado = false;
     const repo = repoCon({
       reclamo: async () => inicial,
-      enviarVerificacion: async () => {
+      enviarVerificacion: async (_id, archivos) => {
+        expect(archivos).toEqual({ cedula: ["ARC-F", "ARC-R"], selfie: "ARC-S" });
         enviado = true;
         return { ...inicial, pasos: { ...inicial.pasos, identidad: "en_revision" } };
       },
@@ -75,9 +76,9 @@ describe("C13 · Verificación del ganador", () => {
     );
     expect(await screen.findByText("Faltan: frente de la cédula, respaldo de la cédula, selfie y autorización.")).toBeTruthy();
     await act(async () => {
-      guardarCaptura("b-0058", "frente", { uri: "file://frente.jpg" });
-      guardarCaptura("b-0058", "reverso", { uri: "file://reverso.jpg" });
-      guardarCaptura("b-0058", "selfie", { uri: "file://selfie.jpg" });
+      guardarCaptura("b-0058", "frente", { uri: "file://frente.jpg", ref: "ARC-F" });
+      guardarCaptura("b-0058", "reverso", { uri: "file://reverso.jpg", ref: "ARC-R" });
+      guardarCaptura("b-0058", "selfie", { uri: "file://selfie.jpg", ref: "ARC-S" });
     });
     expect(screen.getByText("Falta: autorización.")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("autorizo"));
@@ -94,6 +95,73 @@ describe("C13 · Verificación del ganador", () => {
     );
     await fireEvent.press((await screen.findAllByText("Tomar foto"))[0]!);
     expect(routerMock().push).toHaveBeenCalledWith({ pathname: "/verificacion/[boletoId]/camara", params: { boletoId: "b-0058", lado: "frente" } });
+  });
+
+  it("la selfie pide la autorización antes de abrir la cámara", async () => {
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => inicial })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("Empezar"));
+    expect(routerMock().push).not.toHaveBeenCalled();
+    await fireEvent.press(await screen.findByText("Autorizar y seguir"));
+    expect(routerMock().push).toHaveBeenCalledWith("/verificacion/b-0058/selfie");
+  });
+
+  it("tras un rechazo se repite solo lo que falló y se manda solo eso", async () => {
+    const enviarVerificacion = jest.fn(async () => ({ ...inicial, pasos: { ...inicial.pasos, identidad: "hecho" } }) as Reclamo);
+    const rechazado: Reclamo = {
+      ...inicial,
+      pasos: { ...inicial.pasos, identidad: "rechazado" },
+      rechazo: { motivo: "La cédula no coincide con la titular del boleto.", fotosARepetir: ["cedula_frente", "cedula_reverso"], intento: 1, contactoPersona: false },
+    };
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => rechazado, enviarVerificacion: enviarVerificacion as never })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText(/Repite solo el frente y el respaldo; lo demás quedó guardado\./)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Repetir las fotos"));
+    expect(screen.getAllByText("Tómala de nuevo")).toHaveLength(2);
+    await act(async () => {
+      guardarCaptura("b-0058", "frente", { uri: "file://frente.jpg", ref: "ARC-F2" });
+      guardarCaptura("b-0058", "reverso", { uri: "file://reverso.jpg", ref: "ARC-R2" });
+    });
+    await fireEvent.press(screen.getByTestId("autorizo"));
+    await fireEvent.press(screen.getByTestId("enviar"));
+    expect(await screen.findByText("Sí, eres tú")).toBeTruthy();
+    expect(enviarVerificacion).toHaveBeenCalledWith("b-0058", { cedula: ["ARC-F2", "ARC-R2"], selfie: undefined });
+  });
+
+  it("si lo que se manda no sirve, dice por qué con las palabras del servidor", async () => {
+    const enviarVerificacion = async () => {
+      throw new ErrorDatos("documento_ilegible", "La cédula está vencida. Usa una vigente.", { codigoApi: "DOCUMENTO_NO_SIRVE", detalles: { motivo: "vencida", titulo: "La cédula está vencida" } });
+    };
+    await act(async () => {
+      for (const l of ["frente", "reverso", "selfie"] as const) guardarCaptura("b-0058", l, { uri: "file://x.jpg", ref: "ARC-X" });
+      autorizar("b-0058", true);
+    });
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => inicial, enviarVerificacion })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByTestId("enviar"));
+    expect(await screen.findByText("La cédula está vencida. Usa una vigente.")).toBeTruthy();
+  });
+
+  it("en persona: lo registra en el servidor, sin fotos", async () => {
+    const enviarVerificacion = jest.fn(async () => ({ ...inicial, pasos: { ...inicial.pasos, identidad: "hecho" }, modalidadIdentidad: "en_persona" }) as Reclamo);
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => inicial, enviarVerificacion: enviarVerificacion as never })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("Prefiero verificarme en persona"));
+    await fireEvent.press(await screen.findByText("Verificarme en persona"));
+    expect(await screen.findByText("Te verificas en persona")).toBeTruthy();
+    expect(enviarVerificacion).toHaveBeenCalledWith("b-0058", { cedula: [] }, { biometriaAutorizada: false });
   });
 
   it("identidad ya verificada: «Coordinar la entrega»", async () => {

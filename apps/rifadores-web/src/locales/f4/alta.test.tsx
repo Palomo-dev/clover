@@ -165,13 +165,32 @@ describe('R2 · Registro', () => {
 });
 
 describe('R3 · Verificación de identidad', () => {
-  it('una imagen local de la cédula se lee y muestra los datos del representante', async () => {
-    montar(<VerificacionIdentidad />);
+  it('una foto que no es de una cédula se rechaza con el motivo, y no se puede usar', async () => {
+    const repo = crearRepositorioEjemplo();
+    repo.revisarCedula = () =>
+      Promise.reject(new ErrorRepositorio('invalido', 'No vemos una cédula. Pon tu cédula dentro del marco.', 'DOCUMENTO_NO_SIRVE', { motivo: 'no_es_cedula', titulo: 'No vemos una cédula' }));
+    montar(<VerificacionIdentidad />, repo);
+    fireEvent.change(await screen.findByLabelText('Elegir la foto de la cédula'), { target: { files: [new File(['x'], 'gato.png', { type: 'image/png' })] } });
+    expect(await screen.findByRole('heading', { name: 'No vemos una cédula' })).toBeTruthy();
+    expect(screen.getByText('Pon tu cédula dentro del marco.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Usar esta foto' })).toBeNull();
+  });
+
+  it('con el servidor, corregir una foto pide todas de nuevo: nunca se manda una inventada', async () => {
+    nav.params = new URLSearchParams('paso=reverso');
+    montar(<VerificacionIdentidad />, { ...crearRepositorioEjemplo(), origen: 'api' });
+    expect(await screen.findByText('0 de 4 listos')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+  });
+
+  it('el servidor revisa la foto subida antes de dejar usarla', async () => {
+    const { repo } = montar(<VerificacionIdentidad />);
+    const revisar = vi.spyOn(repo, 'revisarCedula');
     const entrada = await screen.findByLabelText('Elegir la foto de la cédula');
     const foto = new File(['x'], 'cedula-frente.png', { type: 'image/png' });
     fireEvent.change(entrada, { target: { files: [foto] } });
     expect(await screen.findByText('Se lee bien')).toBeTruthy();
-    expect(screen.getByText(/Leímos: Andrés Gómez · C.C./).textContent).toContain('0.000.000.000');
+    expect(revisar).toHaveBeenCalledWith('frente', foto);
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta foto' }));
     expect(await screen.findByText('Sube las dos caras')).toBeTruthy();
     expect(screen.getByText(/cedula-frente.png · se lee bien/)).toBeTruthy();

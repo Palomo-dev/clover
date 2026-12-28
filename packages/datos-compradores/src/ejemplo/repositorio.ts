@@ -20,6 +20,7 @@ import {
   type TamanoRifa,
   type RepositorioCompradores,
 } from '../repositorio';
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import type {
   ArchivoSubido,
   Boleto,
@@ -229,6 +230,15 @@ function datosLaura(): DatosJugador {
 /** Confirmación de los datos de Laura: el 30/11/2026, antes de su primera compra; vencida, el 20/11/2025. */
 const CONFIRMADO_LAURA = '2026-11-30T10:05:00-05:00';
 const CONFIRMADO_VENCIDO = '2025-11-20T10:05:00-05:00';
+
+const PASOS_VIDA: PasoVida[] = ['frente', 'derecha', 'izquierda', 'cerca'];
+const pasoDeEjemplo = (hechos: number): PruebaVida => ({
+  id: 'prueba-ejemplo',
+  pasos: PASOS_VIDA,
+  hechos,
+  siguiente: PASOS_VIDA[hechos] ?? null,
+  selfie: hechos >= PASOS_VIDA.length ? 'ARC-EJEMPLO-SELFIE' : null,
+});
 
 const MENSAJE_ILEGIBLE =
   'No pudimos leer tu cédula. Toma la foto con buena luz, sin reflejos y con la cédula completa dentro del marco.';
@@ -1865,7 +1875,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
         return clonar(r);
       }
-      if (archivos.cedula.length < 2 || !archivos.selfie) {
+      if (!r.rechazo && (!archivos.cedula[0] || !archivos.cedula[1] || !archivos.selfie)) {
         throw new ErrorDatos('desconocido', 'Faltan fotos: la cédula por ambas caras y la selfie.');
       }
       const escenario = opcionesVerificacion.simular ?? 'en_revision';
@@ -1875,6 +1885,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         r.rechazo = {
           motivo: escenario === 'rechazada' ? 'La foto del respaldo de la cédula salió borrosa.' : 'La cédula no coincide con el titular del boleto.',
           ...(escenario === 'rechazada' ? { fotoARepetir: 'cedula_reverso' } : {}),
+          fotosARepetir: escenario === 'rechazada' ? ['cedula_reverso'] : ['cedula_frente', 'cedula_reverso'],
           intento,
           contactoPersona: intento >= 2,
         };
@@ -2541,6 +2552,22 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const modo = opcionesLectura.simular ?? opciones.lecturaDocumento ?? 'completa';
       if (modo === 'ilegible') throw new ErrorDatos('documento_ilegible', MENSAJE_ILEGIBLE);
       return lecturaSimulada(personaDeLaCedula(), modo);
+    },
+
+    async revisarCedula(lado) {
+      await pausa();
+      if (opciones.lecturaDocumento === 'ilegible') throw new ErrorDatos('documento_ilegible', MENSAJE_ILEGIBLE);
+      return `ARC-EJEMPLO-${lado.toUpperCase()}`;
+    },
+
+    async empezarPruebaVida() {
+      await pausa();
+      return pasoDeEjemplo(0);
+    },
+
+    async pasoPruebaVida(_id, paso) {
+      await pausa();
+      return pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1);
     },
 
     async departamentos(): Promise<Departamento[]> {

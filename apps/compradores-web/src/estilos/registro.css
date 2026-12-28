@@ -28,6 +28,8 @@
 .cw-reg-foto img{width:100%;height:112px;object-fit:cover;border-radius:16px 0 16px 16px}
 .cw-reg-foto:hover,.cw-reg-foto.is-encima{border-color:var(--cl-accion);background:var(--cl-superficie-elevada)}
 .cw-reg-foto.is-lista{border-style:solid;border-color:var(--cl-borde-control);background:var(--cl-superficie-elevada)}
+.cw-reg-foto.is-mala{border-color:var(--cl-reserva)}
+.cw-reg-foto > .cw-reg-foto__cambiar:not(.cl-icono-caja){font-weight:700;color:var(--cl-texto);text-decoration:underline;text-underline-offset:4px}
 .cw-reg-foto:focus-within{outline:3px solid var(--cl-foco);outline-offset:2px}
 .cw-reg-modos + .cl-campo__error{margin-top:12px}
 .cw-reg-simular{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:20px 0 0;padding:0;border:0;font-size:.875rem;color:var(--cl-texto-terciario)}
