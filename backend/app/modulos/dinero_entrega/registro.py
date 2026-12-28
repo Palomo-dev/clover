@@ -16,6 +16,7 @@ def _trabajo(nombre: str):  # type: ignore[no-untyped-def]
 
         return {
             "comparar_corte": conciliacion.trabajo_comparar,
+            "leer_cortes": conciliacion.trabajo_leer_cortes,
             "crear_entregas": entregas.trabajo_crear_entregas,
             "vencer_entregas": entregas.trabajo_vencer_entregas,
             "purgar_identidad_ganador": entregas.trabajo_purgar_identidad,
@@ -129,6 +130,7 @@ MODULO = Modulo(
         "dinero_entrega.purgar_identidad_ganador": _trabajo("purgar_identidad_ganador"),
         "dinero_entrega.sincronizar_desembolsos": _trabajo("sincronizar_desembolsos"),
         "dinero_entrega.comparar_corte": _trabajo("comparar_corte"),
+        "dinero_entrega.leer_cortes": _trabajo("leer_cortes"),
         "dinero_entrega.programar_pagos_solos": _trabajo("programar_pagos_solos"),
         "dinero_entrega.sacar_pagos_solos": _trabajo("sacar_pagos_solos"),
         "dinero_entrega.enviar_ordenes": _trabajo("enviar_ordenes"),

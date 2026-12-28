@@ -496,6 +496,7 @@ class LineaCorte(Base):
         check_enum("tipo", TipoLineaCorte),
         UniqueConstraint("corte_id", "referencia_pasarela", name="uq_de_lineas_corte_ref"),
         Index("ix_de_lineas_corte_pago", "referencia_pago"),
+        Index("ix_de_lineas_corte_pasarela", "referencia_pasarela"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -539,6 +540,7 @@ class TipoPartida(StrEnum):
     BOLETO_SIN_PAGO = "boleto_sin_pago"
     COBRO_DUPLICADO = "cobro_duplicado"
     CONTRACARGO = "contracargo"
+    VALOR_DISTINTO = "valor_distinto"  # la pasarela reporta otro valor para ese pago
 
 
 class EstadoPartida(StrEnum):
