@@ -1003,6 +1003,14 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
     )
 
 
+def _error_pocos_libres(cercanos: list[int]) -> Conflicto:
+    return Conflicto(
+        "NUMEROS_NO_DISPONIBLES",
+        "No quedan suficientes números disponibles en esta rifa.",
+        detalles={"no_disponibles": [], "cercanos_disponibles": cercanos},
+    )
+
+
 def _disponibles(db: Session, rifa: Rifa) -> int:
     return (
         db.scalar(
@@ -1104,7 +1112,12 @@ def reservar(
         if usuario is not None:
             # Una compra a la vez por persona: dos celulares no pasan juntos el límite de gasto.
             control.tomar_turno(db, usuario.id)
-        apartados.exigir_cupo(db, params, rifa, total, maximo, usuario.id if usuario else None, huella_dir)
+        try:
+            apartados.exigir_cupo(db, params, rifa, total, maximo, usuario.id if usuario else None, huella_dir)
+        except Conflicto:
+            if _disponibles(db, rifa) < al_azar:  # ni soltando los suyos alcanzaría
+                raise _error_pocos_libres([]) from None
+            raise
         # Candado compartido sobre la rifa: un cierre de ventas simultáneo espera a que esta reserva
         # termine (y entonces la ve y la cierra), y aquí se lee el estado vigente.
         rifa = db.scalar(
@@ -1133,11 +1146,7 @@ def reservar(
         if al_azar:
             elegidos = _sortear_libres(db, rifa, al_azar, set(pedidos), apartar=True)
             if len(elegidos) < al_azar:
-                raise Conflicto(
-                    "NUMEROS_NO_DISPONIBLES",
-                    "No quedan suficientes números disponibles en esta rifa.",
-                    detalles={"no_disponibles": [], "cercanos_disponibles": elegidos},
-                )
+                raise _error_pocos_libres(elegidos)
         todos = sorted(pedidos + elegidos)
 
         ahora = reloj.ahora()
