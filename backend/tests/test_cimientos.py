@@ -1,5 +1,7 @@
 """Cimientos: entorno, parámetros, reglas de dinero, bitácora y máquinas de estados."""
 
+import base64
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -133,6 +135,7 @@ def test_tamanos_por_validar_solo_fuera_de_produccion(db, monkeypatch):
         pasarela_secreto="x" * 32,
         secreto_app="y" * 32,
         banco_secreto="z" * 32,
+        boveda_claves="uno:" + base64.b64encode(b"1" * 32).decode(),
     )
     monkeypatch.setattr(catalogo, "obtener_settings", lambda: prod)
     with pytest.raises(Exception, match=r"100, 1\.000 o|100, 1\.000, 10\.000"):

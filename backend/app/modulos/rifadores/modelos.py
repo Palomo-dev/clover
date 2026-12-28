@@ -10,7 +10,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, SmallInteger, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -201,6 +201,20 @@ class CuentaBancaria(Base):
     @property
     def estado(self) -> str:
         return "confirmada" if self.confirmada else "devuelta" if self.devuelta_en else "por_confirmar"
+
+
+class CuentaEnBoveda(Base):
+    """El número completo de una cuenta, cifrado. Solo lo abre `boveda.abrir`, para el envío al banco."""
+
+    __tablename__ = "cuentas_boveda"
+
+    ref: Mapped[str] = mapped_column(String(64), primary_key=True)
+    rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("perfiles_rifador.usuario_id"), index=True)
+    clave_id: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    nonce: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    cifrado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, info=SENSIBLE)
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    rotada_en: Mapped[datetime | None]
 
 
 class EstadoVideollamada(StrEnum):

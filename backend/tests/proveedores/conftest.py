@@ -1,11 +1,14 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.modulos.dinero_entrega import proveedores
 from app.modulos.pagos import pasarela
+from app.modulos.rifadores import boveda
+from app.modulos.rifadores.modelos import CuentaBancaria
 from tests.dinero_entrega import ayudas as a
 from tests.proveedores.falsos import BancoDePrueba, PasarelaDePrueba
 
@@ -31,6 +34,9 @@ def otra_pasarela(esc, monkeypatch):
 def por_pagar(cliente, db):
     """Un pago a un rifador, pedido y listo para que alguien lo apruebe."""
     esc = a.escenario(cliente, db, vendidos_extra=10)
+    cuenta = db.scalar(select(CuentaBancaria).where(CuentaBancaria.rifador_id == esc.rifador.u.id))
+    cuenta.boveda_ref = boveda.guardar(db, esc.rifador.u.id, "000000004321")
+    db.commit()
     a.sortear(cliente, db, esc)
     a.hasta_acta(cliente, db, esc)
     a.cerrar_entrega(cliente, esc)

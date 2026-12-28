@@ -45,6 +45,7 @@ from app.modulos.dinero_entrega.modelos import (
 )
 from app.modulos.dinero_entrega.proveedores import banco
 from app.modulos.pagos.servicio import valor_entero
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador
 from app.modulos.rifas import ciclo, garantias
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -520,7 +521,10 @@ def _transferir(db: Session, rifa: Rifa, d: Desembolso, actor: Any) -> None:
         _liquidada(db, rifa, d)
         return
     # Aquí solo se guarda; la manda al banco el trabajo de `ordenes`, después del commit.
-    banco().exigir_listo()
+    quien = banco()
+    quien.exigir_listo()
+    if quien.real:
+        boveda.exigir_numero(cuenta)
     referencia = ordenes.ordenar_transferencia(db, d, cuenta)
     d.referencia_banco = referencia
     d.cuenta_destino = {

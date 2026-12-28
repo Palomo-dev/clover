@@ -22,6 +22,9 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SECRETO_APP` | **sí** | 48+ caracteres aleatorios | Firma de las huellas de códigos de un solo uso y de los destinos en el registro de envíos |
 | `CLOVER_PASARELA_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos de la pasarela simulada |
 | `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
+| `CLOVER_PASARELA` | no | `simulada` | Quién cobra y devuelve: un nombre de `pagos/pasarela.py`. En producción `simulada` no vale: responde 503 |
+| `CLOVER_BANCO` | no | `simulado` | Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py`. En producción `simulado` no vale: responde 503 |
+| `CLOVER_BOVEDA_CLAVES` | **sí** | 32 bytes al azar en base64 | Cifra los números de las cuentas bancarias. **Guardar una copia fuera de línea:** si se pierde, no se recuperan. En producción, sin ella la API no arranca |
 | `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Amazon SES (con `simulado` los códigos van al buzón: prohibido en internet) |
 | `CLOVER_CORREO_PROVEEDOR` | no | `ses` (por defecto) | Proveedor. No usar `resend` en internet: su política prohíbe los juegos de azar |
 | `CLOVER_SES_REGION` | no | `us-east-1` (donde se verificó el dominio) | Enviar correos. No lleva llave: usa el rol de la tarea en AWS |
@@ -114,4 +117,6 @@ Solo variables públicas (quedan dentro de la app): `EXPO_PUBLIC_CLOVER_API_URL=
 3. `CLOVER_SECRETO_APP`: al cambiarlo, los códigos pendientes dejan de servir (vencen en 10 min de todos modos) y
    las huellas viejas del registro de envíos ya no se pueden comparar. Las sesiones NO dependen de él.
 4. `CLOVER_PASARELA_SECRETO` / `CLOVER_BANCO_SECRETO`: los avisos simulados en vuelo fallan la firma; se repiten.
-5. Base: *Regenerate password* en Railway → la referencia `${{Postgres.PGPASSWORD}}` se actualiza sola → redesplegar.
+5. `CLOVER_BOVEDA_CLAVES`: poner la nueva ADELANTE de la vieja (`nueva,vieja`) → desplegar → `cli rotar-boveda` → cuando
+   diga que no queda ninguna con otra clave, quitar la vieja → desplegar. Nunca reemplazarla de una.
+6. Base: *Regenerate password* en Railway → la referencia `${{Postgres.PGPASSWORD}}` se actualiza sola → redesplegar.

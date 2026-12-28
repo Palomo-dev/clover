@@ -6,6 +6,7 @@
     python -m app.modulos.piloto.cli crear-admin --correo tu@correo.com --nombres Ana --apellidos Pérez
     python -m app.modulos.piloto.cli contrasena --correo tu@correo.com --usuario-panel ana   # la pide sin mostrarla
     python -m app.modulos.piloto.cli verificar          # ¿la configuración sirve para internet?
+    python -m app.modulos.piloto.cli rotar-boveda       # cuentas bancarias: pasa todo a la clave nueva
     python -m app.modulos.piloto.cli probar-correo tu@correo.com   # envía UN correo de prueba (gasta cupo)
 
 Todo queda en la bitácora con actor «sistema» y origen «comando». Nunca imprime secretos.
@@ -144,6 +145,7 @@ def main() -> None:
     k.add_argument("--correo", required=True)
     k.add_argument("--usuario-panel")
     sub.add_parser("verificar")
+    sub.add_parser("rotar-boveda")
     sub.add_parser("probar-correo").add_argument("correo")
     args = p.parse_args()
     if "piloto" not in modulos.nombres_activos():
@@ -164,6 +166,10 @@ def main() -> None:
         contrasena_panel.main(["--correo", args.correo, *extra])
     elif args.orden == "verificar":
         sys.exit(verificar())
+    elif args.orden == "rotar-boveda":
+        from scripts import rotar_boveda
+
+        sys.exit(rotar_boveda.main())
     elif args.orden == "probar-correo":
         sys.exit(probar_correo(args.correo))
 

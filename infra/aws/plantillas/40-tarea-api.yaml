@@ -129,6 +129,7 @@ Resources:
             - { Name: CLOVER_SECRETO_APP, ValueFrom: !ImportValue clover-secreto-app }
             - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
             - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
+            - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
             - !If
               - ConAsistente
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }

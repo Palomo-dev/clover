@@ -26,6 +26,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import (
     CuentaBancaria,
     EstadoVerificacion,
@@ -105,7 +106,7 @@ def _moroso(db: Session, base: Usuario) -> Usuario:
             banco="Banco Ejemplo",
             tipo="corriente",
             ultimos4="9012",
-            boveda_ref="BOV-SIM-AURORA",
+            boveda_ref=boveda.guardar(db, u.id, "000000009012"),
             titular=MOROSO,
             certificacion_ref="certificacion-bancaria.pdf",
             confirmada=True,

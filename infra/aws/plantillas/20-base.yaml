@@ -227,6 +227,15 @@ Resources:
       Name: clover/banco
       Description: CLOVER_BANCO_SECRETO - firma de los avisos del banco (hoy simulado)
       GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+  # Si se pierde, los numeros de cuenta no se recuperan. 43 letras y numeros son 32 bytes en base64.
+  SecretoBoveda:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/boveda
+      Description: CLOVER_BOVEDA_CLAVES - cifra las cuentas bancarias. Para rotar - nueva,vieja y cli rotar-boveda
+      GenerateSecretString: { PasswordLength: 43, ExcludePunctuation: true }
   SecretoResend:
     Type: AWS::SecretsManager::Secret
     Condition: ConResend
@@ -442,6 +451,7 @@ Outputs:
   SecretoBaseArn: { Value: !Ref SecretoBase, Export: { Name: clover-secreto-base } }
   SecretoAppArn: { Value: !Ref SecretoApp, Export: { Name: clover-secreto-app } }
   SecretoPasarelaArn: { Value: !Ref SecretoPasarela, Export: { Name: clover-secreto-pasarela } }
+  SecretoBovedaArn: { Value: !Ref SecretoBoveda, Export: { Name: clover-secreto-boveda } }
   SecretoBancoArn: { Value: !Ref SecretoBanco, Export: { Name: clover-secreto-banco } }
   SecretoResendArn:
     Condition: ConResend

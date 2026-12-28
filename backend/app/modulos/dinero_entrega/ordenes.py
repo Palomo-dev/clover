@@ -13,6 +13,7 @@ cuando el proveedor confirmó que la anterior falló y una persona vuelve a pedi
 
 import uuid
 from datetime import timedelta
+from functools import partial
 from typing import Any
 
 import structlog
@@ -20,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
+from app.core.errores import Conflicto, ErrorClover
 from app.core.externos import Aviso, OrdenRechazada
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega.comun import iso
@@ -34,6 +36,7 @@ from app.modulos.dinero_entrega.modelos import (
 from app.modulos.dinero_entrega.proveedores import OrdenTransferencia, banco
 from app.modulos.pagos import pasarela
 from app.modulos.pagos.modelos import Pago
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import CuentaBancaria
 
 INTENTOS_PARA_AVISAR = 5
@@ -138,10 +141,27 @@ def _preparar(db: Session, orden: OrdenDinero) -> Any:
         # La cuenta es la que se aprobó, aunque después el rifador la haya cambiado.
         cuenta = db.get(CuentaBancaria, orden.cuenta_id)
         assert cuenta is not None
+        quien_paga = banco()
+        numero = None
+        if quien_paga.real:  # el simulado no necesita el número: ni se abre
+            try:
+                boveda.exigir_numero(cuenta)
+                numero = boveda.abrir(db, cuenta, orden.referencia)
+            except Conflicto as sin_numero:  # seguro que no se pagó: vuelve como si el banco la hubiera devuelto
+                return partial(_lanzar, OrdenRechazada(sin_numero.mensaje))
+            except ErrorClover as no_abre:  # cuenta como un intento, y se ve si se repite
+                return partial(_lanzar, no_abre)
         transferencia = OrdenTransferencia(
-            orden.referencia, orden.valor, cuenta.titular, cuenta.ultimos4, cuenta.boveda_ref
+            orden.referencia,
+            orden.valor,
+            cuenta.titular,
+            cuenta.ultimos4,
+            cuenta.boveda_ref,
+            cuenta.banco,
+            cuenta.tipo,
+            numero,
         )
-        return lambda: banco().transferir(transferencia)
+        return lambda: quien_paga.transferir(transferencia)
     dest = db.get(DestinatarioDevolucion, orden.destinatario_id)
     pago = db.get(Pago, dest.pago_id) if dest is not None and dest.pago_id else None
     # Solo puede devolverla la pasarela que la cobró, aunque Clover ya use otra.
@@ -150,6 +170,10 @@ def _preparar(db: Session, orden: OrdenDinero) -> Any:
         orden.referencia, pago.referencia if pago else None, orden.valor, pago.referencia_pasarela if pago else None
     )
     return lambda: quien.devolver(devolucion)
+
+
+def _lanzar(error: Exception) -> str:
+    raise error
 
 
 def _rechazada(db: Session, tipo: str, referencia: str, motivo: str) -> None:

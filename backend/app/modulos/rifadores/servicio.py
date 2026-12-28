@@ -26,7 +26,7 @@ referencia del proveedor) va a la bitácora ni sale por la API: como mucho los �
 import re
 import unicodedata
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -56,7 +56,7 @@ from app.modulos.catalogo.modelos import Loteria
 from app.modulos.identidad import comparar, fotos
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
-from app.modulos.rifadores import cifras, lecturas, previa, videollamadas
+from app.modulos.rifadores import boveda, cifras, lecturas, previa, videollamadas
 from app.modulos.rifadores import proveedor as proveedores
 from app.modulos.rifadores.modelos import (
     MAQUINA_VERIFICACION,
@@ -820,17 +820,13 @@ def cuenta_activa(db: Session, rifador_id: uuid.UUID) -> CuentaBancaria | None:
     )
 
 
-def _boveda_simulada() -> str:
-    """En ensayo no hay bóveda: el número completo se descarta y queda solo una referencia opaca."""
-    return f"BOV-SIM-{codigo_alfanumerico(16)}"
-
-
 @dataclass(frozen=True)
 class _CuentaValida:
     banco: str
     tipo: str
     ultimos4: str
     huella_numero: str
+    numero: str = field(repr=False)  # completo: de aquí solo va a la bóveda
     certificacion: str
     lectura: list[dict[str, Any]] | None = None
 
@@ -869,7 +865,9 @@ def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos:
     ultimos4 = numero[-4:]
     lectura = lecturas.revisar_certificacion(db, usuario, perfil, certificacion, banco, str(tipo), numero)
     if lectura is not None:
-        return _CuentaValida(banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), certificacion, lectura)
+        return _CuentaValida(
+            banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), numero, certificacion, lectura
+        )
     # Con el lector simulado, lo que «dice» el papel lo manda la prueba.
     titular_leido = (datos.get("titular_certificacion") or "").strip()
     if titular_leido and _comparable(titular_leido) != _comparable(perfil.nombre_titular):
@@ -897,7 +895,7 @@ def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos:
             f"{ultimos4}. Revisa los dos.",
             "numero",
         )
-    return _CuentaValida(banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), certificacion)
+    return _CuentaValida(banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), numero, certificacion)
 
 
 def pedir_codigo_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
@@ -924,8 +922,8 @@ def pedir_codigo_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
 
 
 def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> CuentaBancaria:
-    """R5: registra (o reemplaza) la cuenta donde se desembolsa, con el código que la autorizó. Solo guarda los
-    últimos 4 dígitos."""
+    """R5: registra (o reemplaza) la cuenta donde se desembolsa, con el código que la autorizó. Aquí quedan los
+    últimos 4 dígitos; el número completo va cifrado a la bóveda."""
     nueva = _validar_cuenta(db, usuario, perfil_de(db, usuario.id), datos)
     # Desde aquí con la fila del perfil: dos cambios a la vez entran en orden y el segundo encuentra el código gastado.
     # Leer la certificación va antes, porque toma unos segundos y cierra la transacción.
@@ -945,7 +943,7 @@ def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Cuen
         banco=nueva.banco,
         tipo=nueva.tipo,
         ultimos4=nueva.ultimos4,
-        boveda_ref=_boveda_simulada(),
+        boveda_ref=boveda.guardar(db, perfil.usuario_id, nueva.numero),
         huella_numero=nueva.huella_numero,
         titular=perfil.nombre_titular,
         certificacion_ref=nueva.certificacion,

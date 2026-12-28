@@ -27,6 +27,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio as pagos
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import (
     CuentaBancaria,
     EstadoVerificacion,
@@ -105,13 +106,14 @@ def _rifador_verificado(db: Session) -> Usuario:
         )
     )
     db.flush()
+    ultimos4 = f"{_azar.randint(0, 9999):04d}"
     db.add(
         CuentaBancaria(
             rifador_id=u.id,
             banco="Banco Ejemplo",
             tipo="corriente",
-            ultimos4=f"{_azar.randint(0, 9999):04d}",
-            boveda_ref=f"BOV-SIM-{codigo_alfanumerico(10)}",
+            ultimos4=ultimos4,
+            boveda_ref=boveda.guardar(db, u.id, f"00000000{ultimos4}"),
             titular=empresa,
             certificacion_ref="certificacion-bancaria.pdf",
             confirmada=True,

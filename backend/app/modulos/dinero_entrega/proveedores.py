@@ -146,7 +146,10 @@ class OrdenTransferencia:
     valor: int
     titular: str
     cuenta_ultimos4: str
-    cuenta_boveda_ref: str | None  # referencia de la bóveda donde está el número completo (nunca el número)
+    cuenta_boveda_ref: str | None  # referencia de la bóveda, no el número
+    banco: str = ""
+    tipo: str = ""  # ahorros | corriente
+    numero: str | None = field(default=None, repr=False)  # completo; solo si el banco es `real`. Nunca se registra
 
 
 @dataclass(frozen=True)

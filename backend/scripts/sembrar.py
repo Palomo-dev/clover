@@ -43,6 +43,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio as pagos
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import (
     CuentaBancaria,
     EstadoVerificacion,
@@ -160,7 +161,7 @@ def _rifador(
             banco="Banco Ejemplo",
             tipo="corriente",
             ultimos4=ultimos4,
-            boveda_ref=f"BOV-SIM-{codigo_alfanumerico(10)}",
+            boveda_ref=boveda.guardar(db, u.id, f"00000000{ultimos4}"),
             titular=titular,
             certificacion_ref="certificacion-bancaria.pdf",
             confirmada=True,

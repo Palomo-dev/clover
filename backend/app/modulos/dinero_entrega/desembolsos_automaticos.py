@@ -31,6 +31,8 @@ from app.modulos.catalogo.modelos import Parametro
 from app.modulos.dinero_entrega import comun, desembolsos, libro, por_premio
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import Desembolso, EstadoDesembolso, EstadoEntrega
+from app.modulos.dinero_entrega.proveedores import banco
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas.modelos import Rifa
 
@@ -131,6 +133,7 @@ def evaluar(db: Session, rifa: Rifa, d: Desembolso) -> Evaluacion:
         "Cuenta verificada a nombre del rifador",
         cuenta is not None
         and cuenta.confirmada
+        and (boveda.tiene_numero(cuenta.boveda_ref) or not banco().real)
         and perfil is not None
         and _igual(cuenta.titular, perfil.nombre_titular),
         "La cuenta no está verificada o está a otro nombre",
