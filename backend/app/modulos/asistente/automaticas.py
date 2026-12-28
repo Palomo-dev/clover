@@ -681,6 +681,39 @@ _SEGURIDAD = [
     "Puedes ver la autorización y la póliza en la ficha de la rifa.",
 ]
 _FICHA_VERIFICADA = "En la ficha de la rifa ves sus garantías y las que todavía no tiene."
+_MISMA_PROBABILIDAD = "Todos los números tienen la misma probabilidad. Elige el que quieras en la ficha de la rifa."
+
+
+def sugerencia_pregunta(db: Session, rifador: Usuario, pregunta_codigo: str) -> dict[str, Any]:
+    """R26 · Una propuesta para contestar una pregunta pública, con los datos de la rifa. Nunca se publica sola.
+
+    Si no la entiende, le falta el dato o es algo que solo sabe quien rifa, no propone nada: mejor nada que un texto
+    de relleno que cualquiera va a leer en la ficha."""
+    texto, rifa_id = interfaces.obtener("preguntas").texto_para_responder(db, rifador, pregunta_codigo)
+    rifa = db.get(Rifa, rifa_id)
+    if rifa is None:
+        raise NoEncontrado("No encontramos esa pregunta.", "PREGUNTA_NO_ENCONTRADA")
+    from .servicio import verificar_limites
+
+    verificar_limites(db, rifador)
+    pregunta = filtros.ocultar_tarjetas(texto)
+    tema, nunca = clasificar(pregunta)
+    if nunca == "pago_por_fuera":
+        propuesta: str | None = _SEGURIDAD[0]
+    elif nunca == "promesa":
+        propuesta = _MISMA_PROBABILIDAD
+    else:
+        propuesta = respuesta_de_tema(db, rifa, tema) if tema else None
+    if propuesta and _no_puede_salir(rifa, propuesta):
+        propuesta = None
+    sumar_consumo(db, rifador.id, estimar_tokens(pregunta) + 200, estimar_tokens(propuesta or ""))
+    db.commit()
+    return {
+        "etiqueta": textos.ETIQUETA_SUGERIDA,
+        "aviso": "Texto sugerido por el asistente. Revísalo y edítalo antes de publicar.",
+        "sugerencia": propuesta,
+        "tema": tema,
+    }
 
 
 def sugerencias(
@@ -719,9 +752,7 @@ def sugerencias(
             if base:
                 propuestas.append(base)
         if nunca == "promesa":
-            propuestas.append(
-                "Todos los números tienen la misma probabilidad. Elige el que quieras en la ficha de la rifa."
-            )
+            propuestas.append(_MISMA_PROBABILIDAD)
         if nunca == "queja":
             propuestas.append(
                 "Lamento lo que pasó. Cuéntame qué ocurrió y lo revisamos; también puedes escribir a soporte de Clover."

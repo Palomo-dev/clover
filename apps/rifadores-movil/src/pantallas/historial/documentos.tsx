@@ -1,11 +1,12 @@
 /** Historial · Documentos: los de tu empresa y los de tus rifas; ver uno, bajarlo y mandar un certificado nuevo. */
-import { formatearFecha, type Documento } from "@clover/datos-rifadores";
+import { ErrorRepositorio, formatearFecha, type Documento } from "@clover/datos-rifadores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { FilaArchivo, pesoArchivo } from "@/datos/adjuntos";
 import { useBajar } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { contenidoParaSubir } from "@/datos/subir";
 import { AvisoBreve, Enlace, FilasEsqueleto, useAvisoBreve } from "@/flujos/f7/comun";
 import { FilaRifa, tonoPremio } from "@/flujos/f7/perfil";
 import { ahoraBogota } from "@/datos/reloj";
@@ -13,7 +14,7 @@ import { ESCENA } from "@/flujos/f6/complementos";
 import { Boton, Datos, ErrorCarga, Fila, Grupo, Icono, Pantalla, Seccion, Tarjeta, Texto, TituloGrande, Vacio } from "@/locales";
 import { color } from "@/tema";
 import { validarArchivo } from "@clover/datos-rifadores";
-import { abrir, cambiar, carpetasDe, detalleDocumento, esCertificado, esDeRifas, iconoDocumento, leerHistorial, nombreDocumento, porVencer, sesion, volverA, type DatosHistorial } from "./datos";
+import { abrir, cambiar, carpetasDe, detalleDocumento, esCertificado, esDeRifas, iconoDocumento, leerHistorial, nombreDocumento, porVencer, seRevisa, sesion, volverA, type DatosHistorial } from "./datos";
 import { abrirArchivos } from "@/datos/selector";
 
 const HOY_EJEMPLO = ESCENA.hoy;
@@ -21,24 +22,25 @@ const HOY_EJEMPLO = ESCENA.hoy;
 export function SeccionDocumentos({ d }: { d: DatosHistorial }) {
   const certificado = d.documentos.find(esCertificado);
   const vence = porVencer(certificado, d.api ? ahoraBogota().slice(0, 10) : HOY_EJEMPLO);
-  const enRevision = certificado ? sesion.enRevision.includes(certificado.id) : false;
+  const enRevision = certificado ? seRevisa(certificado) : false;
+  const devuelto = certificado?.renovacion?.estado === "devuelto" ? certificado.renovacion : undefined;
   const deEmpresa = d.documentos.filter((x) => !esDeRifas(x));
   const deRifas = d.documentos.filter(esDeRifas);
   const carpetas = carpetasDe(d);
   const fila = (x: Documento) => {
-    const estado = sesion.enRevision.includes(x.id) ? "En revisión" : x.estado;
+    const estado = seRevisa(x) ? "En revisión" : x.estado;
     return <Fila key={`${x.id}-${x.rifaId ?? ""}`} icono={iconoDocumento(x)} titulo={nombreDocumento(x)} detalle={detalleDocumento(x)} etiqueta={[nombreDocumento(x), detalleDocumento(x), estado].filter(Boolean).join(". ")} onPress={() => abrir("visor", { doc: x.id })} />;
   };
   return (
     <>
-      {enRevision || vence ? (
+      {enRevision || devuelto || vence ? (
         <Tarjeta style={{ padding: 18, gap: 14 }}>
           <View style={{ flexDirection: "row", gap: 12 }}>
             <Icono nombre={enRevision ? "reloj" : "alerta"} tamano={24} color={enRevision ? color.autoridad : color.alertaTexto} />
             <View style={{ flex: 1 }}>
-              <Texto nivel="h3">{enRevision ? "Estamos revisando tu certificado" : `Tu certificado vence el ${formatearFecha(vence ?? "")}`}</Texto>
+              <Texto nivel="h3">{enRevision ? "Estamos revisando tu certificado" : devuelto ? "Manda otra vez tu certificado" : `Tu certificado vence el ${formatearFecha(vence ?? "")}`}</Texto>
               <Texto nivel="pie" tono="secundario">
-                {enRevision ? "Mientras tanto sigue vigente el anterior." : "Súbelo de nuevo antes de crear tu próxima rifa."}
+                {enRevision ? "Mientras tanto sigue vigente el anterior." : devuelto ? (devuelto.motivo ?? "El que mandaste no sirvió.") : "Súbelo de nuevo antes de crear tu próxima rifa."}
               </Texto>
             </View>
           </View>
@@ -126,7 +128,7 @@ export function Visor() {
   const suya = carpeta?.rifas.find((r) => r.id === rifa);
   const nombre = documento ? nombreDocumento(documento) : carpeta && suya ? `${carpeta.suelto} · ${suya.titulo}` : "Documento";
   const clave = SE_BAJA[tipo];
-  const estado = documento && sesion.enRevision.includes(documento.id) ? "En revisión" : documento?.estado;
+  const estado = documento && seRevisa(documento) ? "En revisión" : documento?.estado;
   const pares = documento
     ? [
         ...(documento.detalle ? [{ rotulo: "Detalle", valor: documento.detalle }] : []),
@@ -165,7 +167,7 @@ export function Visor() {
           <Boton texto="Escribir a Soporte" variante="secundario" bloque onPress={() => abrir("escribir", { tema: "Mis documentos" })} />
         </>
       )}
-      {documento && esCertificado(documento) && repo.origen !== "api" ? <Boton texto="Subir otra" icono="subir" variante="secundario" bloque onPress={() => cambiar("subir")} /> : null}
+      {documento && esCertificado(documento) && !seRevisa(documento) ? <Boton texto="Subir otra" icono="subir" variante="secundario" bloque onPress={() => cambiar("subir")} /> : null}
     </Pantalla>
   );
 }
@@ -182,8 +184,7 @@ export function SubirCertificado() {
   const repo = useRepositorio();
   const [archivo, setArchivo] = useState<Archivo | null>(variante === "elegido" ? { uri: "", nombre: "certificado-diciembre.pdf", bytes: 410 * 1024 } : null);
   const [error, setError] = useState<string | null>(null);
-  // El servidor todavía no recibe la renovación de un documento ya aceptado: se dice antes de pedir el archivo.
-  const noSeRecibe = repo.origen === "api";
+  const [enviando, setEnviando] = useState(false);
   const elegir = async () => {
     setError(null);
     try {
@@ -198,34 +199,39 @@ export function SubirCertificado() {
     }
   };
   const enviar = async () => {
-    const certificado = (await leerHistorial(repo)).documentos.find(esCertificado);
-    if (certificado) sesion.enRevision.push(certificado.id);
-    cambiar("revision");
+    if (!archivo || enviando) return;
+    setError(null);
+    setEnviando(true);
+    try {
+      if (repo.origen === "api") await repo.renovarCertificado(await contenidoParaSubir(archivo), archivo.nombre);
+      else {
+        const certificado = (await leerHistorial(repo)).documentos.find(esCertificado);
+        if (certificado) sesion.enRevision.push(certificado.id);
+      }
+      cambiar("revision");
+    } catch (e) {
+      setError(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos enviarlo. Revisa tu conexión y vuelve a intentar.");
+    } finally {
+      setEnviando(false);
+    }
   };
   return (
-    <Pantalla cabecera={{ atras: () => volverA("documentos") }} accion={noSeRecibe ? undefined : <Boton texto="Enviar a revisión" variante="compra" deshabilitado={!archivo} bloque onPress={() => void enviar()} />}>
+    <Pantalla cabecera={{ atras: () => volverA("documentos") }} accion={<Boton texto="Enviar a revisión" variante="compra" deshabilitado={!archivo} cargando={enviando} bloque onPress={() => void enviar()} />}>
       <TituloGrande detalle="Debe tener menos de 30 días y verse completo.">Certificado de existencia</TituloGrande>
-      {noSeRecibe ? null : <FilaArchivo
+      <FilaArchivo
         listo={archivo !== null}
         nombre={archivo?.nombre ?? "Elige el certificado"}
         detalle={archivo ? (archivo.bytes ? pesoArchivo(archivo.bytes) : "Listo") : "PDF, JPG o PNG hasta 10 MB"}
         accion={<Enlace texto={archivo ? "Cambiar" : "Elegir"} onPress={() => void elegir()} />}
-      />}
+      />
       {error ? (
         <Texto nivel="pie" tono="error" accessibilityLiveRegion="polite">
           {error}
         </Texto>
       ) : null}
-      {noSeRecibe ? (
-        <Tarjeta style={{ gap: 12, alignItems: "flex-start" }}>
-          <Texto accessibilityLiveRegion="polite">Todavía no recibimos documentos por aquí. Escríbele a Soporte y te decimos cómo enviarlo.</Texto>
-          <Boton texto="Escribir a Soporte" compacto onPress={() => cambiar("escribir", { tema: "Mis documentos" })} />
-        </Tarjeta>
-      ) : (
-        <Texto nivel="pie" tono="secundario">
-          Mientras lo revisamos sigue vigente el anterior.
-        </Texto>
-      )}
+      <Texto nivel="pie" tono="secundario">
+        Mientras lo revisamos sigue vigente el anterior.
+      </Texto>
     </Pantalla>
   );
 }

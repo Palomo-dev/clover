@@ -17,7 +17,6 @@ Lo que falta para la app móvil. Los fallos y brechas del servidor son los mismo
 | C2 y C4 | Disponibilidad en vivo: el servidor la ofrece por SSE, que React Native no trae. C4 revisa cada 15 s |
 | C6 y C31 | En producción, `abrirPasarela` con la vista web de la pasarela. Nequi y Daviplata necesitan volver a la app por enlace profundo |
 | C9 y C10 | «Resultado nuevo sin ver» para la marca en la lista y en la pestaña Boletos |
-| C16 | Preguntas frecuentes: no hay contenido, así que la fila no se muestra |
 | C24 a C28 | Mensajes en tiempo real: hoy se leen al abrir la conversación y al enviar |
 | Notificaciones | Registrar el teléfono en el servidor para avisos fuera de la app. Hoy solo hay avisos locales |
 | Enlaces `/g/…`, `/perfil/regalos/…` y `/avisos` | El sitio web debe publicar `/.well-known/assetlinks.json` y `/.well-known/apple-app-site-association`. Sin eso, el teléfono abre la web y no la app |

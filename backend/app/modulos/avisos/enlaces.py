@@ -47,6 +47,7 @@ RUTAS: dict[str, str] = {
     "mis_videos": "/videos",
     "mi_identidad": "/identidad/estado",
     "mi_banco": "/cuenta/banco",
+    "mis_documentos": "/historial?seccion=documentos",
 }
 
 

@@ -89,11 +89,17 @@ def test_alias_valido_y_unico(cliente, db) -> None:
     assert _perfil(cliente, t2)["alias"] == "laura.r.2"  # derivado sin chocar
     r = cliente.patch("/cuenta/perfil-social", headers=cabeceras(t2), json={"alias": "Laura.R"})
     assert r.status_code == 409 and r.json()["error"]["mensaje"] == "Ese alias ya existe. Prueba con otro."
-    for malo in ("ab", "con espacio", "x" * 21, "ñandú"):
+    for malo in ("ab", "   ", "x" * 21, "<script>", "lau@ruiz", "Лаура"):
         r = cliente.patch("/cuenta/perfil-social", headers=cabeceras(t2), json={"alias": malo})
         assert r.status_code == 422 and r.json()["error"]["codigo"] == "ALIAS_INVALIDO", malo
     r = cliente.patch("/cuenta/perfil-social", headers=cabeceras(t2), json={"alias": "lau_ruiz.88"})
     assert r.status_code == 200 and r.json()["alias"] == "lau_ruiz.88" and r.json()["mensaje"] == "Guardamos tu perfil."
+    # Como un nombre: espacios, mayúsculas, tildes y ñ. Y sigue siendo único sin mirar mayúsculas.
+    r = cliente.patch("/cuenta/perfil-social", headers=cabeceras(t2), json={"alias": "  Laura   Núñez "})
+    assert r.status_code == 200 and r.json()["alias"] == "Laura Núñez"
+    assert cliente.get("/compradores/laura núñez", headers=cabeceras(t1)).json()["alias"] == "Laura Núñez"
+    r = cliente.patch("/cuenta/perfil-social", headers=cabeceras(t1), json={"alias": "LAURA NÚÑEZ"})
+    assert r.status_code == 409
     # Foto de otro propósito o ajena: no.
     _, t3 = crear_usuario(db)
     ajena = subir_archivo(cliente, t3, PNG, proposito="foto_perfil", nombre="a.png")

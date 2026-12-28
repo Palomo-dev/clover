@@ -1,5 +1,6 @@
 export { TarjetaRifa, type TarjetaRifaProps } from "./TarjetaRifa";
 export { FotoPremio, type FotoPremioProps, type ProporcionFoto } from "./FotoPremio";
+export { VisorMedios, type VisorMediosProps, type MedioVisor } from "./VisorMedios";
 export { Etiqueta, type EtiquetaProps, type TonoEtiqueta } from "./Etiqueta";
 export { Verificado, type VerificadoProps } from "./Verificado";
 export { SelloGarantias, TEXTO_NIVEL, FRASE_SIN_AUTORIZACION, type SelloGarantiasProps, type NivelGarantias } from "./SelloGarantias";

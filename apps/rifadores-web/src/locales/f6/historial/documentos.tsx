@@ -11,7 +11,7 @@ import { descargar } from '@/datos/descargas';
 import { useRepositorio } from '@/datos/proveedor';
 import { AvisoFlotante, EstadoCentrado, MiniaturaPremio, type TonoMiniatura } from '@/locales/kit';
 import { CERTIFICADO_POR_VENCER } from '../datos-locales';
-import { esCertificado, esDeRifas, fechasDocumento, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, PROPOSITO, rutaVista, TIPOS_ARCHIVO, visita, type DatosHistorial } from './datos';
+import { esCertificado, esDeRifas, fechasDocumento, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, PROPOSITO, rutaVista, seRevisa, TIPOS_ARCHIVO, visita, type DatosHistorial } from './datos';
 
 /** El certificado y cuándo vence: el de la API si lo trae; en la escena, el marcador. */
 function useCertificado(d: DatosHistorial): { doc: Documento | undefined; vence: string | null } {
@@ -22,14 +22,15 @@ function useCertificado(d: DatosHistorial): { doc: Documento | undefined; vence:
 
 export function AvisoCertificado({ d }: { d: DatosHistorial }) {
   const { doc, vence } = useCertificado(d);
-  const enRevision = doc && visita.enRevision.includes(doc.id);
-  if (!enRevision && !vence) return null;
+  const enRevision = doc && seRevisa(doc);
+  const devuelto = doc?.renovacion?.estado === 'devuelto' ? doc.renovacion : undefined;
+  if (!enRevision && !devuelto && !vence) return null;
   return (
     <section className={`rw-tarjeta rw-his-cert${enRevision ? ' rw-his-cert--espera' : ''}`} aria-label="Tu certificado">
       <Icono nombre={enRevision ? 'reloj' : 'alerta'} />
       <div>
-        <h2>{enRevision ? 'Estamos revisando tu certificado' : `Tu certificado vence el ${formatearFecha(vence ?? '')}`}</h2>
-        <p>{enRevision ? 'Mientras tanto sigue vigente el anterior.' : 'Súbelo de nuevo antes de crear tu próxima rifa.'}</p>
+        <h2>{enRevision ? 'Estamos revisando tu certificado' : devuelto ? 'Manda otra vez tu certificado' : `Tu certificado vence el ${formatearFecha(vence ?? '')}`}</h2>
+        <p>{enRevision ? 'Mientras tanto sigue vigente el anterior.' : devuelto ? (devuelto.motivo ?? 'El que mandaste no sirvió.') : 'Súbelo de nuevo antes de crear tu próxima rifa.'}</p>
       </div>
       {!enRevision && doc && (
         <Boton icono="subir" bloque href={rutaVista('subir', { doc: doc.id })} comoEnlace={Link}>
@@ -41,7 +42,7 @@ export function AvisoCertificado({ d }: { d: DatosHistorial }) {
 }
 
 function FilaDocumento({ doc }: { doc: Documento }) {
-  const estado = visita.enRevision.includes(doc.id) ? 'En revisión' : doc.estado;
+  const estado = seRevisa(doc) ? 'En revisión' : doc.estado;
   return (
     <li>
       <Link className="rw-his-fila rw-his-fila--doc" href={rutaVista('visor', { doc: doc.id })}>
@@ -176,7 +177,7 @@ export function Visor({ doc, nombre, rifaId }: { doc: Documento | undefined; nom
     const r = await descargar(repo, { clave: 'liquidacion', rifaId }, () => false);
     setAviso(r.ok ? 'Liquidación descargada.' : r.mensaje);
   };
-  const estado = doc && visita.enRevision.includes(doc.id) ? 'En revisión' : doc?.estado;
+  const estado = doc && seRevisa(doc) ? 'En revisión' : doc?.estado;
   const datos: [string, string][] = [];
   if (doc?.fecha) datos.push(['Actualizado', formatearFecha(doc.fecha)]);
   if (doc?.vence) datos.push(['Vence', formatearFecha(doc.vence)]);
@@ -209,7 +210,7 @@ export function Visor({ doc, nombre, rifaId }: { doc: Documento | undefined; nom
         <Boton icono="descargar" bloque onClick={() => void bajar()} aria-label={`Descargar ${nombre}`}>
           Descargar
         </Boton>
-        {doc && !esDeRifas(doc) && (
+        {doc && !esDeRifas(doc) && !seRevisa(doc) && (repo.origen === 'ejemplo' || esCertificado(doc)) && (
           <Boton variante="secundario" bloque href={rutaVista('subir', { doc: doc.id })} comoEnlace={Link}>
             Subir una versión nueva
           </Boton>
@@ -246,16 +247,14 @@ export function SubirDocumento({ doc, muestra }: { doc: Documento | undefined; m
   };
   const enviar = async () => {
     if (!elegido) return;
-    if (repo.origen === 'api') {
-      // El servidor todavía no recibe la renovación de un documento ya aceptado: no se dice que llegó.
-      setError('Todavía no recibimos documentos por aquí. Escríbele a Soporte y te decimos cómo enviarlo.');
-      return;
-    }
     setSubiendo(true);
     setError(null);
     try {
-      if (elegido.archivo) await repo.subirArchivo(PROPOSITO[doc?.tipo ?? 'certificado_camara'], elegido.archivo, elegido.nombre);
-      if (doc) visita.enRevision.push(doc.id);
+      if (repo.origen === 'api') {
+        if (!elegido.archivo) return;
+        await repo.renovarCertificado(elegido.archivo, elegido.nombre);
+      } else if (elegido.archivo) await repo.subirArchivo(PROPOSITO[doc?.tipo ?? 'certificado_camara'], elegido.archivo, elegido.nombre);
+      if (doc && repo.origen === 'ejemplo') visita.enRevision.push(doc.id);
       router.replace(rutaVista('revision', certificado ? {} : { doc: doc?.id ?? '' }));
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No pudimos subir el archivo. Vuelve a intentar.');

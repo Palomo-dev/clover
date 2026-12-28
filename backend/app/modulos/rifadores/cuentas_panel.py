@@ -59,6 +59,7 @@ def _fila(db: Session, c: CuentaBancaria) -> dict[str, Any]:
         "titular": c.titular,
         "certificacion_ref": c.certificacion_ref,
         "certificacion_url": f"/archivos/{c.certificacion_ref}/contenido" if en_archivo else None,
+        "lectura": c.certificacion_lectura,
         "registrada_en": reloj.en_zona(c.creada_en),
         "verificada_en": reloj.en_zona(c.verificada_en),
         "devuelta_en": reloj.en_zona(c.devuelta_en),

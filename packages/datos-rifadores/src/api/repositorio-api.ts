@@ -123,6 +123,7 @@ export const OPERACIONES_API = [
   'empezarPruebaVida',
   'pasoPruebaVida',
   'obtenerVerificacion',
+  'leerCertificacion',
   'guardarCuentaBancaria',
   'obtenerRifador',
   'actualizarPerfil',
@@ -130,6 +131,7 @@ export const OPERACIONES_API = [
   'listarRifas',
   'listarHistorial',
   'listarDocumentos',
+  'renovarCertificado',
   'obtenerBorrador',
   'guardarBorrador',
   'descartarBorrador',
@@ -851,6 +853,8 @@ export function rifadorDesdeApi(
     celular: usuario?.celular ?? '',
   };
   if (publico?.foto_ref) r.fotoRef = publico.foto_ref;
+  if (publico?.entregas_a_tiempo) r.entregasATiempo = { cuantos: publico.entregas_a_tiempo.cuantos, total: publico.entregas_a_tiempo.total };
+  if (publico?.reclamos_resueltos) r.reclamosResueltos = { cuantos: publico.reclamos_resueltos.cuantos, total: publico.reclamos_resueltos.total };
   if (p.nit_visible) r.nit = p.nit_visible;
   if (p.representante_nombre) r.representante = { nombre: p.representante_nombre, cedula: p.documento };
   if (cuenta) r.cuentaBancaria = cuentaDesdeApi(cuenta);
@@ -1101,6 +1105,8 @@ export function documentoDesdeApi(d: C.DocumentoRifador): Documento {
   if (d.detalle) doc.detalle = d.detalle;
   if (d.vence) doc.vence = d.vence.slice(0, 10);
   if (d.rifa_codigo) doc.rifaId = d.rifa_codigo;
+  const nueva = d.renovacion;
+  if (nueva) doc.renovacion = { estado: nueva.estado === 'devuelta' ? 'devuelto' : 'en revisión', enviada: soloFecha(nueva.enviada_en) ?? '', ...(nueva.motivo ? { motivo: nueva.motivo } : {}) };
   return doc;
 }
 
@@ -1395,6 +1401,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     listarBancos: () => conSesion<string[]>('/rifador/cuenta-bancaria/bancos'),
     subirArchivo: (proposito, archivo, nombre) => subir(proposito, archivo, nombre),
+    leerCertificacion: async (referencia) => {
+      const l = await conSesion<C.LecturaCertificacion>('/rifador/cuenta-bancaria/certificacion', { method: 'POST', json: { certificacion_ref: referencia } });
+      return {
+        leida: l.leida,
+        ...(l.banco ? { banco: l.banco } : {}),
+        ...(l.tipo ? { tipo: l.tipo === 'ahorros' ? ('Ahorros' as const) : ('Corriente' as const) } : {}),
+        ...(l.numero ? { numero: l.numero } : {}),
+        ...(l.expedida ? { expedida: l.expedida.split('-').reverse().join('/') } : {}),
+      };
+    },
 
     // ---- Alta
     registrar: async (datos) => {
@@ -1536,6 +1552,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     listarDocumentos: async () => {
       const r = await conSesion<{ items: C.DocumentoRifador[] } | C.DocumentoRifador[]>('/rifador/documentos');
       return (Array.isArray(r) ? r : r.items).map(documentoDesdeApi);
+    },
+    renovarCertificado: async (archivo, nombre) => {
+      const { referencia } = await subir('certificado_camara', archivo, nombre);
+      return (await conSesion<{ items: C.DocumentoRifador[] }>('/rifador/documentos/certificado', { method: 'POST', json: { archivo_ref: referencia } })).items.map(documentoDesdeApi);
     },
 
     // ---- Crear rifa
@@ -1739,8 +1759,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     obtenerNumero: async (rifaId, n) => {
       const total = (await numeros(rifaId)).conteos.emitidos;
       if (!Number.isInteger(n) || n < 0 || n >= total) throw new ErrorRepositorio('invalido', 'Ese número no existe en esta rifa.');
-      const r = await pedir<C.BusquedaNumero>(`/rifas/${encodeURIComponent(rifaId)}/numeros/${String(n).padStart(cifrasBoleto(total), '0')}`);
-      return { numero: r.numero, estado: ESTADO_NUMERO[r.estado] ?? 'Disponible' };
+      const r = await conSesion<C.NumeroVendido>(`${rutaRifa(rifaId)}/numeros/${n}`);
+      return { numero: r.numero, estado: ESTADO_NUMERO[r.estado] ?? 'Disponible', ...(r.alias ? { comprador: r.alias } : {}), ...(r.comprado_en ? { comprado: enBogota(r.comprado_en).instante } : {}) };
     },
     obtenerResultado: async (rifaId) => {
       const r = resultadoDesdeApi(await conSesion<C.SorteoRifador>(`${rutaRifa(rifaId)}/sorteo`));
@@ -1853,6 +1873,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
             alto: v.alto,
             archivo_ref: archivo.referencia,
             ...(portada ? { portada_ref: portada.referencia } : { portada_segundo: Math.round(v.portadaSegundo) }),
+            ...(v.premios ? { premios: v.premios } : {}),
           },
         }),
       );
@@ -1944,7 +1965,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
 
     // ---- Asistente y respuestas automáticas
     sugerenciasAsistente: async (contexto, referencia) => {
-      // El servidor solo sugiere respuestas para una conversación de una rifa.
+      if (contexto === 'pregunta' && referencia) {
+        const p = await conSesion<{ sugerencia: string | null }>(`/asistente/preguntas/${encodeURIComponent(referencia)}/sugerencia`, { method: 'POST' });
+        return p.sugerencia ? [{ id: `${referencia}-1`, titulo: 'Respuesta sugerida', texto: p.sugerencia, aplicable: true }] : [];
+      }
       if (contexto !== 'chat' || !referencia) return [];
       const c = await conversacion(referencia);
       if (!c.rifa || c.tipo !== 'rifador') return [];

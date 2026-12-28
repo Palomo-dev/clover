@@ -28,7 +28,7 @@ from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
-from app.modulos.rifas import garantias, lugares
+from app.modulos.rifas import garantias, lugares, premios
 from app.modulos.rifas.modelos import EstadoRifa, Rifa, TipoLugar
 from app.modulos.social_contenido import comun, tarjetas
 from app.modulos.social_contenido.adaptador_video import PROPOSITO_PORTADA, servicio_video
@@ -621,6 +621,15 @@ def revision_previa(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dic
     }
 
 
+def _premios_dichos(db: Session, rifa: Rifa, dichos: list[uuid.UUID] | None) -> list[uuid.UUID] | None:
+    if dichos is None:
+        return None
+    de_la_rifa = {p.id for p in premios.de_rifa(db, rifa.id)}
+    if any(x not in de_la_rifa for x in dichos):
+        raise NoEncontrado("Ese premio no es de esta rifa.", "PREMIO_NO_ENCONTRADO")
+    return list(dict.fromkeys(dichos))
+
+
 def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
     acceso.exigir_sin_suspension(db, rifador)  # A15: suspendido no publica videos (integradora)
     rifa = _rifa_propia(db, rifador, datos.get("rifa_codigo", ""))
@@ -647,6 +656,7 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
         select(Video.id).where(Video.archivo_ref == preparado.archivo_ref, Video.estado != EstadoVideo.RECHAZADO)
     ):
         raise Conflicto("VIDEO_YA_ENVIADO", "Ya enviaste este archivo. Sube otro o revisa Mis videos.")
+    premios_dichos = _premios_dichos(db, rifa, datos.get("premios"))
     chequeos = calcular_chequeos(db, rifa, f"{titulo or ''}\n{texto}", ancho, alto, duracion)
     ahora = comun.ahora()
     horas = int(comun.parametro(db, "soc_video_revision_horas"))
@@ -665,6 +675,7 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
         ancho=ancho,
         alto=alto,
         fuente=preparado.fuente,
+        premios_dichos=premios_dichos,
         chequeos=chequeos,
         riesgo=riesgo_de(chequeos, _rechazos_90(db, rifador.id)),
         recibido_en=ahora,

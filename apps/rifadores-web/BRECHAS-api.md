@@ -41,14 +41,12 @@ Lo que se dejó por fuera a propósito:
 - `/rifador/videos/reglas`: los límites los valida el servidor al enviar; las reglas que se leen en la web son las del diseño.
 - `/asistente/mensajes/{id}/valoracion` y `/reporte`: sin tablero.
 - **Pagos** (`/pagos`) se arma con la liquidación de cada rifa. Una ruta que ya la sume (`GET /rifador/pagos`) evitaría una consulta por rifa.
-- Los subtítulos de un video se copian: no hay ruta para ponerlos.
+- Los subtítulos de un video se copian: para ponerlos hace falta un servicio que transcriba de verdad.
 - El respaldo «En uso» no trae fecha límite.
 
 ## No hay ruta, o la ruta no recibe el dato
 
-- Entregas a tiempo y reclamos resueltos del rifador (R18 muestra «sin dato»).
 - `avisarSorteoAleatorio`: avisar cuando el sorteo con número aleatorio esté disponible.
-- Respuesta sugerida por el asistente para una pregunta pública.
 - PDF del acta de entrega para el rifador.
 - Ciudad del comprador en `ventas/recientes`.
 - Selfie desde el celular con código QR (R3).

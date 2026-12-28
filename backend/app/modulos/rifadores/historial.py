@@ -23,7 +23,14 @@ from app.modulos.archivos.modelos import Archivo
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador, TipoPersona, VerificacionIdentidad
+from app.modulos.rifadores import certificados
+from app.modulos.rifadores.modelos import (
+    EstadoRenovacion,
+    EstadoVerificacion,
+    PerfilRifador,
+    TipoPersona,
+    VerificacionIdentidad,
+)
 from app.modulos.rifadores.servicio import cuenta_activa, perfil_de
 from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, ModoPoliza, Rifa
@@ -181,6 +188,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
 
     if perfil.certificado_camara_ref:
         fecha = _fecha_archivo(db, perfil.certificado_camara_ref, perfil.creado_en)
+        nueva = certificados.ultima(db, perfil.usuario_id)
         salida.append(
             _documento(
                 "certificado_camara",
@@ -190,6 +198,15 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 fecha,
                 f"Subido {_fecha(fecha)}" if fecha else None,
             )
+            | {
+                "renovacion": {
+                    "estado": nueva.estado,
+                    "enviada_en": _bog(nueva.enviada_en),
+                    "motivo": certificados.motivo_de(nueva),
+                }
+                if nueva is not None and nueva.estado != EstadoRenovacion.APROBADA
+                else None
+            }
         )
 
     ultima = db.scalar(

@@ -340,6 +340,19 @@ export async function noAsistioVideollamada(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/perfiles/videollamadas", (r, t) => r.resolverVideollamada(t, id(fd), { resultado: "no_asistio" }));
 }
 
+// ───────────────────────────── A3 · Certificados de empresa ─────────────────────────────
+
+export async function aprobarCertificado(_: EstadoAccion, fd: FormData) {
+  return (
+    sinCasilla(fd, "revisado", "Marca que revisaste el certificado.") ??
+    correr(fd, "/perfiles/certificados", (r, t) => r.decidirCertificado(t, id(fd), { aprobar: true }))
+  );
+}
+
+export async function devolverCertificado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/perfiles/certificados", (r, t) => r.decidirCertificado(t, id(fd), { aprobar: false, motivo: motivo(fd) }));
+}
+
 // ───────────────────────────── A7 · Cuentas bancarias y A13 · Fotos ─────────────────────────────
 
 export async function confirmarCuentaBancaria(_: EstadoAccion, fd: FormData) {

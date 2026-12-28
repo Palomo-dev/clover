@@ -36,6 +36,7 @@ export function SeccionPremiosVideo({ premios, href, editable = true }: { premio
             <div>
               <b>{p.nombre}</b>
               <p>{cuandoSale(p)}</p>
+              {p.diceElRifador !== undefined && <p className="pn-tenue">{p.diceElRifador ? "Quien rifa dice que sale" : "Quien rifa dice que no sale"}</p>}
             </div>
             <div className="pn-premios__lado">
               <Etiq texto={ESTADO[p.estado].texto} tono={ESTADO[p.estado].tono} />

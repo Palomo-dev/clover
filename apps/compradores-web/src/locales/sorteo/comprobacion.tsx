@@ -321,6 +321,9 @@ export function BoletoAnulado({ v }: { v: VerificacionValida }) {
   );
 }
 
+/** Une con « · » lo que haya: un paso puede llegar sin fecha. */
+const unir = (...partes: (string | undefined)[]) => partes.filter(Boolean).join(' · ');
+
 /** Lo que ya pasó con la rifa y lo que falta. */
 function HistoriaRifa({ v }: { v: VerificacionValida }) {
   const { historial, rifa } = v;
@@ -333,13 +336,15 @@ function HistoriaRifa({ v }: { v: VerificacionValida }) {
   const texto = (titulo: string, en: string, hecho: boolean): string => {
     switch (titulo) {
       case 'Rifa autorizada':
-        return aprobada ? fecha(en) : `${fecha(en)} · ${rifa.garantias.autorizacion}`;
+        return unir(fecha(en), aprobada ? '' : rifa.garantias.autorizacion);
+      case 'Revisada y aprobada por Clover':
+        return unir(fecha(en), 'Rifador y premio verificados');
       case 'En venta':
-        return `Desde el ${fecha(en)} · ${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`;
+        return unir(en && `Desde el ${fecha(en)}`, `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`);
       case 'Cierre de ventas':
         return fechaHora(en);
       case 'Sorteo':
-        return `${fechaHora(en)} · ${nombreLoteria(rifa.loteria)}`;
+        return unir(fechaHora(en), nombreLoteria(rifa.loteria));
       case 'Resultado':
         return hecho && rifa.resultado
           ? `Premio mayor ${rifa.resultado.premioMayor}${rifa.resultado.serie ? `, serie ${rifa.resultado.serie}` : ''}. Ganó el ${rifa.resultado.numeroGanador}`

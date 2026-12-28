@@ -96,11 +96,28 @@ function useFormularioBanco({ rifador, inicial, titularError, sinRed, subiendo }
     setTitular(false);
     setF((v) => ({ ...v, certificado: { nombre: a.nombre, nota: pesoArchivo(a.bytes) } }));
     quitarError('certificado');
-    if (!a.archivo) return;
+    const contenido = a.archivo;
+    if (!contenido) return;
     setLeyendo(true);
-    repo.subirArchivo('certificacion_bancaria', a.archivo, a.nombre).then(
-      (s) => {
-        setF((v) => (v.certificado?.nombre === a.nombre ? { ...v, certificado: { ...v.certificado, ref: s.referencia } } : v));
+    const subirYLeer = async () => {
+      const { referencia } = await repo.subirArchivo('certificacion_bancaria', contenido, a.nombre);
+      return { referencia, l: await repo.leerCertificacion(referencia) };
+    };
+    subirYLeer().then(
+      ({ referencia, l }) => {
+        // Se llena solo lo que está vacío: nunca se cambia lo que la persona ya escribió.
+        setF((v) =>
+          v.certificado?.nombre === a.nombre
+            ? {
+                ...v,
+                certificado: { ...v.certificado, ref: referencia, ...(l.expedida ? { nota: `Expedida el ${l.expedida}` } : {}) },
+                banco: v.banco || (l.banco ?? ''),
+                tipo: v.tipo ?? l.tipo ?? null,
+                numero: v.numero || (l.numero ?? ''),
+              }
+            : v,
+        );
+        setErrores({});
         setLeyendo(false);
       },
       (err: unknown) => {
@@ -299,7 +316,7 @@ function CamposBanco({ rifador, b, salida }: { rifador: Rifador; b: Banco; salid
           <div className={`rw-al-suelta${archivo.encima ? ' is-encima' : ''}`} {...archivo.soltar}>
             {leyendo && f.certificado ? (
               <div role="status">
-                <TarjetaArchivo titulo={f.certificado.nombre} detalle="Subiendo la certificación…" avance />
+                <TarjetaArchivo titulo={f.certificado.nombre} detalle="Leyendo la certificación…" avance />
               </div>
             ) : titular ? (
               <TarjetaArchivo

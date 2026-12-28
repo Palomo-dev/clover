@@ -511,6 +511,9 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
       return (await llamar('GET /usuarios/yo/avisos-de-paises')).paises;
     },
     usarIdioma: ctx.usarIdioma,
+    async preguntasFrecuentes() {
+      return (await llamar('GET /ayuda/preguntas', { consulta: { app: 'compradores' } })).secciones;
+    },
     async textoLegal(clave, { idioma } = {}): Promise<TextoLegal> {
       const t = await llamar('GET /textos-legales/{clave}', { ruta: { clave }, consulta: { pais: 'CO', ...(idioma ? { idioma } : {}) } });
       return {

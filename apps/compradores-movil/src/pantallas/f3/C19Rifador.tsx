@@ -18,7 +18,8 @@ interface DatosC19 {
   rifador: Rifador;
   activas: Rifa[];
   pasadas: RifaPasada[];
-  entregas: EntregaRifador[];
+  /** `null` si no cargaron: no es lo mismo que no tener. */
+  entregas: EntregaRifador[] | null;
   videos: Video[];
   siguiendo: boolean;
   bloqueado: boolean;
@@ -35,7 +36,7 @@ export default function C19Rifador() {
       r.rifasDeRifador(id),
       r.videosDeRifador(id),
       r.privacidad().catch(() => null),
-      r.entregasDeRifador(id).catch(() => []),
+      r.entregasDeRifador(id).catch(() => null),
     ]);
     return {
       rifador,
@@ -122,7 +123,7 @@ export default function C19Rifador() {
 
   const { rifador } = d;
   const { entregas } = d;
-  const sinEntregas = rifador.premiosEntregados === 0 || entregas.length === 0;
+  const sinEntregas = entregas !== null && entregas.length === 0;
 
   const verPasadas = () => router.push({ pathname: "/rifas", params: { rifador: id } });
   const deLaRifa = (rifaId: string) => d.activas.find((r) => r.id === rifaId);
@@ -147,6 +148,8 @@ export default function C19Rifador() {
                 cifras={[
                   { valor: miles(rifador.rifasRealizadas), texto: "Rifas realizadas" },
                   { valor: miles(rifador.premiosEntregados), texto: "Premios entregados" },
+                  ...(rifador.entregasATiempo ? [{ valor: `${miles(rifador.entregasATiempo.cuantos)} de ${miles(rifador.entregasATiempo.total)}`, texto: "Entregas a tiempo" }] : []),
+                  ...(rifador.reclamosResueltos ? [{ valor: `${miles(rifador.reclamosResueltos.cuantos)} de ${miles(rifador.reclamosResueltos.total)}`, texto: "Reclamos resueltos" }] : []),
                   { valor: miles(rifador.seguidores), texto: "Seguidores" },
                   { valor: rifador.enCloverDesde.slice(-4), texto: "En Clover desde" },
                 ]}
@@ -249,6 +252,8 @@ export default function C19Rifador() {
                   })}
                 </View>
               )
+            ) : entregas === null ? (
+              <ErrorCarga onReintentar={carga.reintentar} />
             ) : sinEntregas ? (
               <Estado icono="entregas" titulo="Todavía no hay entregas" texto="Aquí verás cada premio entregado, con su acta." />
             ) : (
@@ -257,7 +262,6 @@ export default function C19Rifador() {
                   <TarjetaEntrega key={p.rifaId} entrega={p} onActa={() => setActa(p)} onResultado={() => router.push(`/rifa/${p.rifaId}/resultado`)} />
                 ))}
                 <Nota>Mostramos el número ganador, no el nombre de quien ganó.</Nota>
-                <Enlace onPress={verPasadas}>{`Ver las ${miles(rifador.premiosEntregados)} entregas`}</Enlace>
               </>
             )}
             <LineaResponsable />

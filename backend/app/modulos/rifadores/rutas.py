@@ -17,8 +17,10 @@ from app.modulos.acceso.dependencias import idioma_pedido, requiere_permiso, sol
 from app.modulos.acceso.esquemas import CasoAsignado, PasarCaso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.rifadores import (
+    certificados,
     cuentas_panel,
     historial,
+    lecturas,
     perfil_publico,
     previa,
     recordatorio_banco,
@@ -28,9 +30,12 @@ from app.modulos.rifadores import (
 )
 from app.modulos.rifadores.esquemas import (
     AgendaVideollamada,
+    CertificadoPanel,
     CodigoCuentaEnviado,
     CuentaBancariaPanel,
     CuentaBancariaRespuesta,
+    DecisionCertificado,
+    DecisionCertificadoRespuesta,
     DecisionCuenta,
     DecisionCuentaRespuesta,
     DecisionRespuesta,
@@ -40,12 +45,16 @@ from app.modulos.rifadores.esquemas import (
     EstadoVerificacionRespuesta,
     HistorialFila,
     InicioRespuesta,
+    LecturaCertificacion,
+    NumeroVendido,
     PerfilPublicoRespuesta,
     PerfilRifadorRespuesta,
     RecordatorioBanco,
     ResultadoVideollamada,
+    SolicitudCertificado,
     SolicitudCodigoCuenta,
     SolicitudCuentaBancaria,
+    SolicitudLectura,
     SolicitudPerfilPublico,
     SolicitudRegistro,
     SolicitudValidacion,
@@ -152,6 +161,19 @@ def pedir_codigo_cuenta(
 
 
 @router.post(
+    "/rifador/cuenta-bancaria/certificacion",
+    response_model=LecturaCertificacion,
+    summary="Leer la certificación recién subida: si no sirve, dice por qué; si sirve, qué cuenta es (R5)",
+    dependencies=[Depends(limitar("certificacion", 20))],
+)
+def leer_certificacion(
+    cuerpo: SolicitudLectura, usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+) -> LecturaCertificacion:
+    perfil = servicio.perfil_de(db, usuario.id)
+    return LecturaCertificacion(**lecturas.leer_certificacion(db, usuario, perfil, cuerpo.certificacion_ref))
+
+
+@router.post(
     "/rifador/cuenta-bancaria/recordatorio",
     response_model=RecordatorioBanco,
     summary="«Lo hago después»: enviar el enlace para registrar la cuenta y recordarlo (R5)",
@@ -234,6 +256,17 @@ def ventas_recientes(
     return pag.armar([VentaReciente(**v) for v in pagina.items], pagina.total)
 
 
+@router.get(
+    "/rifador/rifas/{codigo}/numeros/{numero}",
+    response_model=NumeroVendido,
+    summary="Un número de mi rifa: su estado y, si se vendió, el alias de quien lo compró (R14)",
+)
+def numero_de_mi_rifa(
+    codigo: str, numero: int, usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+) -> NumeroVendido:
+    return NumeroVendido(**ventas.numero(db, rifas.rifa_del_rifador(db, codigo, usuario), numero))
+
+
 # ---- R18 · Historial y documentos ------------------------------------------------------------------
 
 
@@ -257,6 +290,19 @@ def ver_historial(
     summary="Documentos: certificado de Cámara, identidad, certificación bancaria y pólizas (R18)",
 )
 def ver_documentos(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> DocumentosRespuesta:
+    return DocumentosRespuesta(**historial.documentos(db, usuario))
+
+
+@router.post(
+    "/rifador/documentos/certificado",
+    response_model=DocumentosRespuesta,
+    status_code=201,
+    summary="Mandar un certificado de Cámara de Comercio nuevo. El vigente sigue sirviendo mientras se revisa (R18)",
+)
+def enviar_certificado(
+    cuerpo: SolicitudCertificado, usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+) -> DocumentosRespuesta:
+    certificados.enviar(db, usuario, cuerpo.archivo_ref)
     return DocumentosRespuesta(**historial.documentos(db, usuario))
 
 
@@ -372,6 +418,37 @@ def decidir(
         confirma_revision=cuerpo.confirma_revision,
     )
     return DecisionRespuesta(**resultado)
+
+
+@panel.get(
+    "/admin/certificados",
+    response_model=Pagina[CertificadoPanel],
+    summary="Certificados de Cámara de Comercio nuevos por revisar, el más antiguo primero (A3)",
+)
+def listar_certificados(
+    estado: Literal["en_revision", "aprobada", "devuelta", "todas"] = Query(default="en_revision"),
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(requiere_permiso("perfiles.ver", lectura=True)),
+    db: Session = Depends(obtener_db),
+) -> Pagina[CertificadoPanel]:
+    filas, total = certificados.listar(db, pag, estado)
+    return pag.armar([CertificadoPanel(**f) for f in filas], total)
+
+
+@panel.post(
+    "/admin/certificados/{renovacion_id}/decision",
+    response_model=DecisionCertificadoRespuesta,
+    summary="Aprobar el certificado nuevo de una empresa o devolverlo con motivo (A3)",
+)
+def decidir_certificado(
+    renovacion_id: uuid.UUID,
+    cuerpo: DecisionCertificado,
+    actor: Usuario = Depends(requiere_permiso("perfiles.decidir")),
+    db: Session = Depends(obtener_db),
+) -> DecisionCertificadoRespuesta:
+    return DecisionCertificadoRespuesta(
+        **certificados.decidir(db, actor, renovacion_id, cuerpo.decision, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+    )
 
 
 _VER_CUENTAS = requiere_permiso("cuentas.confirmar", "finanzas.ver", lectura=True)

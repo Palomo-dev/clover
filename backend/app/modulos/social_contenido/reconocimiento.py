@@ -105,6 +105,7 @@ def del_video(db: Session, video: Video) -> list[dict[str, Any]]:
                 "hasta": f.hasta if f else None,
                 "seguridad_pb": f.seguridad_pb if f else None,
                 "estado": f.estado if f else "sin_analizar",
+                "dice_el_rifador": None if video.premios_dichos is None else p.id in video.premios_dichos,
             }
         )
     return salida

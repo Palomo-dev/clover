@@ -425,7 +425,7 @@ def mi_perfil(db: Session, usuario: Usuario) -> dict[str, Any]:
         else None,
         "privacidad": relaciones.privacidad(perfil),
         "editar": {
-            "alias_ayuda": "Entre 3 y 20 caracteres: letras, números, punto o guion bajo.",
+            "alias_ayuda": relaciones.TEXTO_ALIAS,
             "ciudad": "La ciudad se guarda con PATCH /usuarios/yo.",
         },
     }

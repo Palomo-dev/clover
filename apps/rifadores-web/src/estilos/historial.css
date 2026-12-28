@@ -44,6 +44,7 @@
 .rw-his-fila--doc .cl-etiqueta{flex:none}
 @media (hover:hover){.rw-his-fila:hover b{text-decoration:underline;text-underline-offset:3px}}
 .rw-his-menu.rw-tarjeta{padding:4px 16px}
+.rw-preguntas{display:flex;flex-direction:column;gap:28px;max-width:760px}
 .rw-his-menu .cl-lista__fila{min-height:66px}
 
 /* Aviso del certificado */

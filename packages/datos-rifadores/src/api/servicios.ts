@@ -1,4 +1,4 @@
-import type { ServiciosRifador } from '../servicios';
+import type { SeccionAyuda, ServiciosRifador } from '../servicios';
 import type { Verificacion } from '../tipos';
 import type { ContextoApi } from './contexto';
 import { crearAsistenteApi } from './asistente';
@@ -15,6 +15,7 @@ export const crearServiciosApi = (ctx: ContextoApi, verificacion: (v: never) => 
   ...crearAsistenteApi(ctx),
   ...crearAtencionApi(ctx),
   ...crearAvisosApi(ctx),
+  preguntasFrecuentes: async () => (await ctx.pedir<{ secciones: SeccionAyuda[] }>('/ayuda/preguntas?app=rifadores')).secciones,
   ...crearInternacionalApi(ctx, verificacion),
   ...crearRegalosApi(ctx),
   ...crearRespaldoApi(ctx),
@@ -25,6 +26,7 @@ export const crearServiciosApi = (ctx: ContextoApi, verificacion: (v: never) => 
 
 /** Operaciones de `ServiciosRifador` que salen de la API. */
 export const OPERACIONES_SERVICIOS = [
+  'preguntasFrecuentes',
   'listarIdiomas',
   'listarPaises',
   'obtenerPreferenciasRegion',

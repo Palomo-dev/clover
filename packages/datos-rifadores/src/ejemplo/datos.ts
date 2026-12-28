@@ -126,6 +126,8 @@ export const RIFADOR: Rifador = {
   verificado: true,
   rifasRealizadas: 12,
   premiosEntregados: 12,
+  entregasATiempo: { cuantos: 12, total: 12 },
+  reclamosResueltos: { cuantos: 3, total: 3 },
   seguidores: 3400,
   enCloverDesde: '2025-03',
   correo: 'rifas@motosdelvalle.ejemplo.co',

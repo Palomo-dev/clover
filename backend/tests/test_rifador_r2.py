@@ -263,6 +263,36 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     assert r.json()["items"][0]["alias"] == "Comprador" and r.json()["paginas"] == 2
 
 
+def test_un_numero_dice_el_alias_de_quien_lo_compro(cliente, db):
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    laura, _ = _laura(db)
+    carlos, _ = crear_usuario(db, nombres="Carlos", apellidos="Pérez")  # sin alias
+    vender(db, rifa, [427], laura)
+    vender(db, rifa, [5], carlos)
+    base = f"/rifador/rifas/{rifa.codigo}/numeros"
+    h = cabeceras(token)
+
+    r = cliente.get(f"{base}/427", headers=h)
+    assert r.status_code == 200, r.text
+    visto = r.json()
+    assert set(visto) == {"numero", "texto", "estado", "alias", "comprado_en"}
+    assert visto["texto"] == "0427" and visto["estado"] == "vendido" and visto["alias"] == "laura.r"
+    assert visto["comprado_en"].endswith("-05:00")
+    assert "Restrepo" not in r.text
+    _texto_sin_datos_sensibles(r.text)
+
+    assert cliente.get(f"{base}/5", headers=h).json()["alias"] == "Comprador"
+    libre = cliente.get(f"{base}/428", headers=h).json()
+    assert libre["estado"] == "disponible" and libre["alias"] is None and libre["comprado_en"] is None
+    assert cliente.get(f"{base}/{rifa.cantidad_boletos}", headers=h).status_code in (404, 422)
+
+    # Nadie más lo ve: ni otro rifador ni quien compra.
+    _, ajeno = crear_rifador(db)
+    assert cliente.get(f"{base}/427", headers=cabeceras(ajeno)).status_code == 404
+    assert "alias" not in cliente.get(f"/rifas/{rifa.codigo}/numeros/427").json()
+
+
 def test_enlace_para_compartir_en_el_detalle(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)

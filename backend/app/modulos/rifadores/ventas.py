@@ -3,6 +3,7 @@
 Contrato:
     ventas(db, rifa) -> dict              # hoy, total, compradores, compras, departamentos, últimos 7 días, reservas
     ventas_recientes(db, rifa, pag) -> Pagina[dict]   # una fila por compra, sin documento ni contacto
+    numero(db, rifa, n) -> dict           # estado de un número y, si se vendió, el alias y cuándo
 
 Una «compra» es un pago (los boletos que emitió). Los boletos sin pago (cargados a mano en ensayo) cuentan
 cada uno como una compra. Los días se cuentan en hora de Bogotá. Nada de esto escribe en la base.
@@ -20,6 +21,7 @@ from app.core.dinero import formato_pesos
 from app.core.paginacion import Pagina, Paginacion
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import numeros
+from app.modulos.boletos import servicio as boletos
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoReserva, Reserva
 from app.modulos.jugadores import municipios
 from app.modulos.jugadores.modelos import DatosJugador, Municipio, UbicacionCompra
@@ -187,3 +189,21 @@ def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[st
             }
         )
     return pag.armar(items, total)
+
+
+def numero(db: Session, rifa: Rifa, n: int) -> dict[str, Any]:
+    """Un número de mi rifa. De quien lo compró, solo el alias: lo mismo que ya dicen las compras recientes."""
+    visto = boletos.buscar_numero(db, rifa.codigo, n)
+    fila = db.execute(
+        select(Usuario.alias, Boleto.emitido_en)
+        .select_from(Boleto)
+        .outerjoin(Usuario, Usuario.id == Boleto.titular_id)
+        .where(*_vigentes(rifa.id), Boleto.numero == n)
+    ).first()
+    return {
+        "numero": n,
+        "texto": visto["texto"],
+        "estado": visto["estado"],
+        "alias": (fila.alias or ALIAS_SIN_ALIAS) if fila else None,
+        "comprado_en": fila.emitido_en.astimezone(reloj.ZONA_NEGOCIO) if fila else None,
+    }

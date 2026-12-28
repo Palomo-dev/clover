@@ -49,7 +49,7 @@ export function rutaDeWeb(ruta: string): string | null {
     case "cuenta":
       return b === "banco" ? "/cuenta/datos-bancarios" : "/perfil";
     case "historial":
-      return "/cuenta/historial";
+      return /[?&]seccion=documentos\b/.test(ruta) ? "/cuenta/historial?segmento=documentos" : "/cuenta/historial";
     case "perfil":
       return b === "notificaciones" ? "/cuenta/notificaciones" : b === "publico" ? "/cuenta/perfil-publico" : "/perfil";
     default:

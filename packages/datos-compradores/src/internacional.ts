@@ -4,6 +4,7 @@
  * El idioma se elige y se guarda: los avisos y los textos legales salen en él. Las pantallas que todavía no están
  * traducidas lo dicen. El país dice dónde participa; hoy Clover solo vende en Colombia.
  */
+import type { SeccionAyuda } from './ayuda';
 import type { FechaISO } from './tipos';
 
 export type CodigoIdioma = 'es' | 'en' | 'pt';
@@ -70,6 +71,8 @@ export interface MetodosInternacional {
   avisosDePaises(): Promise<string[]>;
   /** En qué idioma pedir los textos del servidor desde ahora (también sin sesión). */
   usarIdioma(idioma: CodigoIdioma): void;
+  /** Se pueden leer sin sesión. */
+  preguntasFrecuentes(): Promise<SeccionAyuda[]>;
   textoLegal(clave: ClaveLegal, opciones?: { idioma?: CodigoIdioma }): Promise<TextoLegal>;
   /** Textos vigentes que la persona no ha aceptado. */
   textosPorAceptar(): Promise<{ clave: ClaveLegal; titulo: string; version: string }[]>;

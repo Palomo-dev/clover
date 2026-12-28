@@ -73,18 +73,23 @@ type Resultado =
   | { tipo: "limite" }
   | { tipo: "error" };
 
+/** Une con « · » lo que haya: un paso puede llegar sin fecha. */
+const unir = (...partes: (string | null | undefined)[]) => partes.filter(Boolean).join(" · ");
+
 /** Historial de la rifa (línea de tiempo) con los textos de C15. */
 export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendidos" | "cantidadBoletos" | "loteria" | "cifras" | "resultado" | "garantias"> | null, loteria: string, autorizacion?: string): PasoVisual[] {
   const textos = (e: EventoLinea): string => {
     switch (e.titulo) {
       case "Rifa autorizada":
-        return autorizacion ? `${fecha(e.fecha)} · ${autorizacion}` : fecha(e.fecha);
+        return unir(fecha(e.fecha), autorizacion);
+      case "Revisada y aprobada por Clover":
+        return unir(fecha(e.fecha), "Rifador y premio verificados");
       case "En venta":
-        return rifa ? `Desde el ${fecha(e.fecha)} · ${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos` : `Desde el ${fecha(e.fecha)}`;
+        return unir(e.fecha && `Desde el ${fecha(e.fecha)}`, rifa && `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`);
       case "Cierre de ventas":
         return fechaHora(e.fecha);
       case "Sorteo":
-        return `${fechaHora(e.fecha)} · ${nombreLoteria(loteria)}`;
+        return unir(fechaHora(e.fecha), nombreLoteria(loteria));
       case "Resultado": {
         const r = rifa?.resultado;
         if (!e.hecho || !r) return "Se publica aquí después del sorteo";

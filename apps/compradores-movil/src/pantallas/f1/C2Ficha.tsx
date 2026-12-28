@@ -25,7 +25,7 @@ import {
   type Rifador,
   type Video,
 } from "@clover/datos-compradores";
-import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, ModalCapa } from "@clover/ui-movil";
+import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, VisorMedios, type MedioVisor } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -140,7 +140,6 @@ function Ficha() {
 
   const [ahora] = useState(() => Date.now());
   const [scrollY, setScrollY] = useState(0);
-  const [videoAbierto, setVideoAbierto] = useState(false);
   const [reglamento, setReglamento] = useState(false);
   const hueco = useHuecoInferior();
   const { ciudad } = useLugar();
@@ -241,7 +240,7 @@ function Ficha() {
         refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}
         contentContainerStyle={{ paddingBottom: hueco + espacio[6] }}
       >
-        <Galeria rifa={rifa} video={video} onVerVideo={() => setVideoAbierto(true)} />
+        <Galeria rifa={rifa} video={video} rifador={rifador} />
 
         <View style={{ paddingHorizontal: margen, paddingTop: espacio[5], gap: espacio[7] }}>
           <View style={{ gap: espacio[4] }}>
@@ -450,10 +449,6 @@ function Ficha() {
         </Dock>
       )}
 
-      <ModalCapa visible={videoAbierto} animationType="fade" onRequestClose={() => setVideoAbierto(false)} statusBarTranslucent>
-        <VideoCompleto video={video} rifa={rifa} rifador={rifador} onCerrar={() => setVideoAbierto(false)} />
-      </ModalCapa>
-
       <Hoja visible={reglamento} onCerrar={() => setReglamento(false)} titulo="Reglamento completo" acciones={<Boton bloque onPress={() => setReglamento(false)}>Entendido</Boton>}>
         {rifa.reglas.map((r, i) => (
           <View key={i} style={{ flexDirection: "row", gap: espacio[3] }}>
@@ -546,9 +541,12 @@ function Losa({ tono, rotulo, valor, detalle, etiqueta }: { tono: "negro" | "men
   );
 }
 
-/** Fotos del rifador a sangre. Sin fotos, el marcador de Clover: nunca una foto de archivo. */
-function Galeria({ rifa, video, onVerVideo }: { rifa: Rifa; video: Video | null; onVerVideo: () => void }) {
+/** Fotos del rifador a sangre. Sin fotos, el marcador de Clover: nunca una foto de archivo. Al tocarlas se abren en grande. */
+function Galeria({ rifa, video, rifador }: { rifa: Rifa; video: Video | null; rifador: Rifador }) {
   const ventana = useWindowDimensions();
+  const zonas = useSafeAreaInsets();
+  /** Con qué página está abierto el visor; `null` si está cerrado. */
+  const [abierto, setAbierto] = useState<number | null>(null);
   const [anchoMedido, setAncho] = useState(0);
   const width = anchoMedido || ventana.width;
   const [pagina, setPagina] = useState(0);
@@ -556,17 +554,38 @@ function Galeria({ rifa, video, onVerVideo }: { rifa: Rifa; video: Video | null;
   /* En un combo, primero el mosaico y luego las fotos de cada premio. */
   const deLaRifa: (string | undefined)[] = rifa.fotos?.length ? rifa.fotos : [rifa.portada];
   const clave = deLaRifa[0] ? undefined : dibujoDe(rifa.nombre);
-  const paginas: { clave: string; nodo: ReactNode }[] = combo
+  const paginas: { clave: string; nodo: ReactNode; etiqueta: string; imagen?: string }[] = combo
     ? [
-        { clave: "mosaico", nodo: <MosaicoCombo rifa={rifa} /> },
-        ...(rifa.premios ?? []).flatMap((p) => (p.fotos?.length ? p.fotos : p.portada ? [p.portada] : []).map((f) => ({ clave: f, nodo: <FotoDePremio premio={{ nombre: p.nombre, portada: f }} alt={`Foto de ${p.nombre}`} /> }))),
+        { clave: "mosaico", nodo: <MosaicoCombo rifa={rifa} />, etiqueta: `Los premios de ${rifa.nombre}` },
+        ...(rifa.premios ?? []).flatMap((p) => (p.fotos?.length ? p.fotos : p.portada ? [p.portada] : []).map((f) => ({ clave: f, imagen: f, etiqueta: `Foto de ${p.nombre}`, nodo: <FotoDePremio premio={{ nombre: p.nombre, portada: f }} alt={`Foto de ${p.nombre}`} /> }))),
       ]
     : clave
-      ? [{ clave, nodo: <DibujoPremio clave={clave} /> }]
+      ? [{ clave, nodo: <DibujoPremio clave={clave} />, etiqueta: rifa.nombre }]
       : deLaRifa.map((f, i, todas) => ({
           clave: `${i}`,
+          etiqueta: f ? `Foto ${i + 1} de ${todas.length} de ${rifa.nombre}` : `${rifa.nombre}, sin fotos todavía`,
+          ...(f ? { imagen: f } : {}),
           nodo: <FotoPremio imagen={f} alt={f ? `Foto ${i + 1} de ${todas.length} de ${rifa.nombre}` : `${rifa.nombre}, sin fotos todavía`} categoria={dibujoCategoria(rifa)} style={{ width, height: ALTO_GALERIA, aspectRatio: undefined, borderRadius: 0 }} />,
         }));
+  const delVideo: MedioVisor[] = video
+    ? [{ clave: "video", etiqueta: `Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`, nodo: (visible) => <VideoEnGrande video={video} visible={visible} etiqueta={`Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`} /> }]
+    : [];
+  const medios: MedioVisor[] = [
+    ...delVideo,
+    ...paginas.map((p) => ({
+      clave: p.clave,
+      etiqueta: p.etiqueta,
+      ...(p.imagen
+        ? { imagen: p.imagen }
+        : {
+            nodo: () => (
+              <View style={{ flex: 1, justifyContent: "center" }}>
+                <View style={{ width: "100%", height: ALTO_GALERIA, overflow: "hidden" }}>{p.nodo}</View>
+              </View>
+            ),
+          }),
+    })),
+  ];
   return (
     <View style={{ height: ALTO_GALERIA }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
       <ScrollView
@@ -576,15 +595,21 @@ function Galeria({ rifa, video, onVerVideo }: { rifa: Rifa; video: Video | null;
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setPagina(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)))}
       >
-        {paginas.map((p) => (
-          <View key={p.clave} style={{ width, height: ALTO_GALERIA, overflow: "hidden" }}>
+        {paginas.map((p, i) => (
+          <Pressable
+            key={p.clave}
+            onPress={() => setAbierto(delVideo.length + i)}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`Ver en grande: ${p.etiqueta}`}
+            style={{ width, height: ALTO_GALERIA, overflow: "hidden" }}
+          >
             {p.nodo}
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
       <View pointerEvents="box-none" style={{ position: "absolute", left: margen, right: margen, bottom: espacio[4], flexDirection: "row", justifyContent: "space-between" }}>
         {video ? (
-          <Pressable onPress={onVerVideo} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Ver video, ${duracion(video.duracion)}`}>
+          <Pressable onPress={() => setAbierto(0)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Ver video, ${duracion(video.duracion)}`}>
             <Vidrio modo="oscuro" forma="pildora" style={ESTILO_PILDORA}>
               <Icono nombre="reproducir" tamano={16} color={color.lienzo} />
               <Texto nivel="pieFuerte" style={{ color: color.lienzo }}>
@@ -601,6 +626,7 @@ function Galeria({ rifa, video, onVerVideo }: { rifa: Rifa; video: Video | null;
           </Vidrio>
         ) : null}
       </View>
+      <VisorMedios visible={abierto !== null} medios={medios} inicial={abierto ?? 0} onCerrar={() => setAbierto(null)} margenSuperior={zonas.top} margenInferior={zonas.bottom} />
     </View>
   );
 }
@@ -665,15 +691,17 @@ function Desplegable({ titulo, children, abiertoInicial, ultimo }: { titulo: str
   );
 }
 
-function VideoCompleto({ video, rifa, rifador, onCerrar }: { video: Video | null; rifa: Rifa; rifador: Rifador; onCerrar: () => void }) {
-  const zonas = useSafeAreaInsets();
+function VideoEnGrande({ video, visible, etiqueta }: { video: Video; visible: boolean; etiqueta: string }) {
+  const [pausado, setPausado] = useState(false);
   return (
-    <View style={{ flex: 1, backgroundColor: color.estructura }}>
-      <VideoRifa fuente={video?.fuente} activo etiqueta={`Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`} nota={video ? `Video del premio · ${duracion(video.duracion)}` : undefined} />
-      <View style={[StyleSheet.absoluteFill, { paddingTop: zonas.top + espacio[2], paddingHorizontal: margen }]} pointerEvents="box-none">
-        <BotonIcono variante="sobre-video" icono="cerrar" etiqueta="Cerrar" onPress={onCerrar} />
-      </View>
-    </View>
+    <Pressable style={{ flex: 1 }} onPress={() => setPausado(!pausado)} accessibilityRole="button" accessibilityLabel={pausado ? "Reproducir" : "Pausar"}>
+      <VideoRifa fuente={video.fuente} activo={visible} pausado={pausado} duracion={video.duracion} etiqueta={etiqueta} nota={`Video del premio · ${duracion(video.duracion)}`} />
+      {pausado ? (
+        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="none">
+          <Icono nombre="reproducir" tamano={48} color={color.lienzo} />
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 

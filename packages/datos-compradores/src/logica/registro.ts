@@ -82,6 +82,21 @@ export function edadEn(fechaNacimiento: string, hoy: Date | string = new Date())
   return e;
 }
 
+/** El alias se escribe como un nombre: «Valeria Peñalosa». La misma regla del servidor. */
+const LETRA = '0-9A-Za-zÀ-ÖØ-öø-ɏ';
+const ALIAS = new RegExp(`^[${LETRA}][${LETRA} ._-]{1,18}[${LETRA}._]$`);
+export const AYUDA_ALIAS = 'De 3 a 20: letras, números, espacios, punto o guion.';
+
+/** Sin espacios a los lados ni repetidos. */
+export function limpiarAlias(alias: string): string {
+  return alias.normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+/** Texto del error, o `null` si el alias sirve. */
+export function validarAlias(alias: string): string | null {
+  return ALIAS.test(limpiarAlias(alias)) ? null : 'Usa entre 3 y 20 caracteres: letras, números, espacios, punto o guion.';
+}
+
 /** Tiene 18 años cumplidos en `hoy`. Una fecha no válida no es mayor de edad. */
 export function esMayorDeEdad(fechaNacimiento: string, hoy: Date | string = new Date()): boolean {
   return edadEn(fechaNacimiento, hoy) >= EDAD_MINIMA;

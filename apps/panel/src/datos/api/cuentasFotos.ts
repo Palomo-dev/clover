@@ -1,9 +1,19 @@
-/** A7 · confirmar la cuenta bancaria de quien rifa, y A13 · las fotos que esperan antes de publicarse. */
+/** A3 · el certificado nuevo de una empresa, A7 · confirmar la cuenta bancaria de quien rifa, y A13 · las fotos que esperan antes de publicarse. */
 import type { IdRifa, IdUsuario } from "../tipos/comun";
-import type { CuentaBancariaRifador, FotoPorRevisar, RepositorioCuentasFotos } from "../tipos/servidor";
+import type { CertificadoPorRevisar, CuentaBancariaRifador, FotoPorRevisar, LineaLeida, RepositorioCuentasFotos } from "../tipos/servidor";
 import { falla, fechaHora, hecho, leido, motivoApi, obj, r, revisionDe, si, texto, type J, type Nucleo } from "./comun";
 
-const refDe = (url: unknown): string | undefined => /^\/archivos\/([^/]+)\/contenido$/.exec(texto(url) ?? "")?.[1];
+export const refDe = (url: unknown): string | undefined => /^\/archivos\/([^/]+)\/contenido$/.exec(texto(url) ?? "")?.[1];
+
+/** Lo que el servidor leyó del papel frente a lo que escribió el rifador. */
+export function lecturaDe(x: unknown): LineaLeida[] | undefined {
+  if (!Array.isArray(x) || x.length === 0) return undefined;
+  return x.map((l: J) => ({
+    texto: texto(l.texto) ?? "",
+    estado: l.estado === "coincide" || l.estado === "no_coincide" ? l.estado : "sin_leer",
+    ...si("dice", texto(l.dice)),
+  }));
+}
 
 export function cuentaDe(x: J): CuentaBancariaRifador {
   const estado = texto(x.estado);
@@ -19,9 +29,31 @@ export function cuentaDe(x: J): CuentaBancariaRifador {
     tipo: texto(x.tipo_visible) ?? "",
     ultimos4: texto(x.ultimos4) ?? "",
     ...si("certificacion", refDe(x.certificacion_url)),
+    ...si("lectura", lecturaDe(x.lectura)),
     registrada: fechaHora(x.registrada_en) ?? "",
     ...si("confirmada", fechaHora(x.verificada_en)),
     ...si("devuelta", fechaHora(x.devuelta_en)),
+    ...si("motivo", texto(x.motivo)),
+    ...si("motivoDetalle", texto(x.motivo_detalle)),
+    ...si("reviso", texto(x.revisada_por)),
+  };
+}
+
+export function certificadoDe(x: J): CertificadoPorRevisar {
+  const estado = texto(x.estado);
+  return {
+    id: texto(x.id) ?? "",
+    estado: estado === "aprobada" || estado === "devuelta" ? estado : "en_revision",
+    estadoTexto: texto(x.estado_visible) ?? "",
+    ...si("usuario", texto(x.usuario_codigo) as IdUsuario | undefined),
+    empresa: texto(x.nombre_titular) ?? "",
+    ...si("nit", texto(x.nit)),
+    ...si("representante", texto(x.representante_nombre)),
+    ...si("nuevo", refDe(x.certificado_url)),
+    ...si("vigente", refDe(x.certificado_actual_url)),
+    ...si("lectura", lecturaDe(x.lectura)),
+    enviado: fechaHora(x.enviada_en) ?? "",
+    ...si("resuelto", fechaHora(x.resuelta_en)),
     ...si("motivo", texto(x.motivo)),
     ...si("motivoDetalle", texto(x.motivo_detalle)),
     ...si("reviso", texto(x.revisada_por)),
@@ -51,6 +83,22 @@ export function fotoDe(x: J): FotoPorRevisar {
 
 export function operacionesCuentasFotos(n: Nucleo): RepositorioCuentasFotos {
   return {
+    async certificados(token, estado) {
+      const s = await n.lectura(token, "perfiles.ver");
+      if (!s) return falla("sin_permiso", "Tu rol no puede ver los certificados.");
+      return leido(async () => ({
+        filas: (await n.todas(token, "/admin/certificados", { estado })).map(certificadoDe),
+        puede: s.permisos.includes("perfiles.decidir") && !s.soloLectura,
+      }));
+    },
+    decidirCertificado: (token, id, e) =>
+      n.escribir(token, async () =>
+        hecho(
+          undefined,
+          await n.pedir("POST", `/admin/certificados/${r(id)}/decision`, token, { cuerpo: { decision: e.aprobar ? "aprobar" : "devolver", ...(e.motivo ? motivoApi(e.motivo) : {}) } }),
+          e.aprobar ? "Aprobaste el certificado. Ya reemplaza al anterior." : "Devolviste el certificado. Ya le avisamos qué debe corregir.",
+        ),
+      ),
     async cuentasBancarias(token, estado) {
       const s = await n.lectura(token, "cuentas.confirmar", "finanzas.ver");
       if (!s) return falla("sin_permiso", "Tu rol no puede ver las cuentas bancarias.");

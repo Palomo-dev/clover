@@ -18,7 +18,8 @@ import type {
 } from "../tipos/operacion";
 import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
 import type { CodigoEventoUsuario, CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
-import { imagenesDe, revisionDe } from "./comun";
+import { imagenesDe, revisionDe, si } from "./comun";
+import { lecturaDe, refDe } from "./cuentasFotos";
 import type * as C from "./contrato";
 import { claveDeNombre, personaDe } from "./equipo";
 import { fechaHora } from "../../locales/formato";
@@ -296,6 +297,8 @@ export function detallePerfil(
     ...fila,
     alias: v.usuario_codigo ?? "",
     imagenes: imagenesDe((v as unknown as { imagenes?: unknown }).imagenes),
+    ...si("certificado", refDe((v as unknown as { certificado_url?: unknown }).certificado_url)),
+    ...si("lecturaCertificado", lecturaDe((v as unknown as { certificado_lectura?: unknown }).certificado_lectura)),
     consulta: { id: v.id, cuando: fila.recibido, proveedor: `Proveedor de identidad · ${v.modalidad}` },
     pruebas: (revisionDe(v.revision_automatica)?.puntajes ?? []).flatMap(({ clave, valor, minimo, cumple }) =>
       clave === "rostro" || clave === "vida" || clave === "documento"

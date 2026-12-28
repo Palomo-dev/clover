@@ -6,6 +6,44 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Los certificados se leen de verdad (RM, RW, P)
+
+- `POST /rifador/cuenta-bancaria/certificacion` `{certificacion_ref}` lee la certificación bancaria apenas se sube y devuelve lo que dice (`banco`, `tipo`, `numero`,
+  `expedida`; lo que no se leyó con seguridad va en `null`) para llenar el formulario. Al guardar la cuenta se compara con lo escrito: 422
+  `TITULAR_NO_COINCIDE`, `BANCO_NO_COINCIDE`, `TIPO_NO_COINCIDE` y similares.
+- El certificado de Cámara de Comercio se compara con la razón social, el NIT y el representante. Solo PDF, hasta 10 MB; sirve escaneado.
+- Panel: las cuentas, los perfiles y las renovaciones traen `lectura`, dato por dato: coincide, no coincide o no se leyó. Migración `0050`.
+- Leer el papel no prueba que sea auténtico: no se consulta al banco ni a la Cámara.
+
+## 28/12/2026 · El alias es un nombre (CM, CW)
+
+- `alias` acepta espacios, mayúsculas y tildes («Valeria Peñalosa»). Migración `0049`.
+
+## 28/12/2026 · Preguntas frecuentes (CM, CW, RM, RW)
+
+- `GET /ayuda/preguntas?app=compradores|rifadores` (sin sesión) → `{secciones: [{titulo, preguntas: [{clave, pregunta, respuesta}]}]}`. Los plazos y
+  porcentajes salen de los parámetros: si cambia una regla, cambia la respuesta. Solo en español.
+
+## 28/12/2026 · Renovar el certificado de Cámara de Comercio (RM, RW, P)
+
+- `POST /rifador/documentos/certificado` `{archivo_ref}` (de `POST /archivos`, propósito `certificado_camara`). El vigente sigue valiendo hasta que se apruebe
+  el nuevo. Cada documento de `GET /rifador/documentos` trae `renovacion` (`en_revision` o `devuelta`, con el motivo) o `null`.
+- Panel: `GET /admin/certificados?estado=` y `POST /admin/certificados/{id}/decision` `{decision: aprobar|devolver, motivo_codigo, motivo_detalle}`. Motivos: lista
+  `devolver_certificado`. Los avisos abren la pantalla nueva `mis_documentos`. Migración `0048`.
+
+## 28/12/2026 · Qué premios de un combo salen en un video (RM, RW, P)
+
+- `POST /rifador/videos` acepta `premios: [id]` (opcional). `GET /admin/videos/{codigo}/premios` dice por cada premio `dice_el_rifador`. Un premio de otra rifa: 404
+  `PREMIO_NO_ENCONTRADO`. Migración `0047`.
+
+## 28/12/2026 · Respuesta sugerida a una pregunta pública (RM, RW)
+
+- `POST /asistente/preguntas/{codigo}/sugerencia` → `{sugerencia}` o `null`. Es para editarla y enviarla: nunca se publica sola.
+
+## 28/12/2026 · Quién compró un número (RM, RW)
+
+- `GET /rifador/rifas/{codigo}/numeros/{numero}` → `{numero, texto, estado, alias, comprado_en}`. Nunca trae nombre, documento ni contacto.
+
 ## 28/12/2026 · El número ganador se escribe como en el boleto (todas)
 
 - En las rutas del sorteo con número al azar y en `loteria` de `GET /rifas/{codigo}/sorteo-en-vivo`, `numero_ganador` y `tus_boletos` llevan el ancho del

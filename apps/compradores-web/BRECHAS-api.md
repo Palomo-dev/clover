@@ -53,7 +53,6 @@ Los de comprar y recibir están en la sección 8.
 | Qué | Qué falta |
 | --- | --- |
 | ~~Código para recibir el premio~~ | Hecho: `/boletos/{id}/premio/entrega` y la entrega de un combo (sección 8) |
-| Preguntas frecuentes (C16) | El contenido |
 
 ### Dónde se enchufa lo que otras personas están agregando
 

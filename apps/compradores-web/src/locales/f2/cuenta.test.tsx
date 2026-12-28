@@ -46,6 +46,7 @@ vi.mock('@/locales/f2/piezas', async (original) => ({
 
 import { CuentaYSoporte } from './cuenta';
 import { PaginaEliminarCuenta } from './cuenta-paginas';
+import { PaginaPreguntas } from './preguntas';
 import { PaginaReclamo, PaginaReclamoDetalle, PaginaReclamos } from './reclamos';
 
 /** El repositorio de ejemplo (sin latencia) con las operaciones de C16 en manos de la prueba. */
@@ -289,4 +290,10 @@ describe('C16 · Reclamos', () => {
     expect(await screen.findByText(/No pudimos enviar tu mensaje/)).toBeTruthy();
     expect(caja.value).toBe('Llegan por la tarde.');
   });
+});
+
+it('las preguntas frecuentes salen por secciones, cada una con su respuesta', async () => {
+  await preparar({}, <PaginaPreguntas />, 'Preguntas frecuentes');
+  expect(await screen.findByRole('heading', { name: 'El sorteo' })).toBeTruthy();
+  expect(screen.getByText('¿Cómo compro un boleto?').closest('details')?.textContent).toContain('Apartamos tus números');
 });

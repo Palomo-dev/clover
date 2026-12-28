@@ -27,13 +27,16 @@ def test_la_ficha_y_el_perfil_cuentan_las_rifas_de_verdad(cliente, db) -> None:
     assert cliente.get("/rifador/historial", headers=h).json()["total"] == 2
 
 
-def test_lo_que_traia_antes_de_clover_no_se_suma_dos_veces(db) -> None:
+def test_solo_se_publica_lo_que_se_puede_abrir(cliente, db) -> None:
+    """La cifra y la lista dicen lo mismo: lo que el rifador hizo antes de Clover no se cuenta."""
     rifador, _ = crear_rifador(db)
     perfil = db.get(PerfilRifador, rifador.id)
-    perfil.rifas_realizadas = 5
+    perfil.rifas_realizadas = perfil.premios_entregados = 5
     db.commit()
     crear_rifa(db, rifador, estado=EstadoRifa.SORTEADA)
-    assert cifras.realizadas(db, perfil) == 5
+    crear_rifa(db, rifador, estado=EstadoRifa.PREMIO_ENTREGADO)
+    assert (cifras.realizadas(db, perfil), cifras.entregados(db, perfil)) == (2, 1)
+    assert len(cliente.get(f"/rifadores/{rifador.codigo}/entregas").json()["items"]) == 1
 
 
 def test_recien_registrado_puede_crear_un_grupo(cliente, db) -> None:

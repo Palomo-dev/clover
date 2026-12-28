@@ -267,6 +267,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     },
     obtenerCategorias: () => esperar(D.CATEGORIAS),
     listarBancos: () => esperar([...D.BANCOS]),
+    leerCertificacion: () => esperar({ leida: false }),
     // Subida SIMULADA: revisa tipo y tamaño con los mismos mensajes de la API; el archivo no sale del dispositivo.
     subirArchivo: (proposito, archivo, nombre) => {
       const n = nombre ?? ('name' in archivo && typeof archivo.name === 'string' ? archivo.name : 'archivo');
@@ -304,6 +305,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return esperar(caso);
     },
     listarDocumentos: () => esperar(D.DOCUMENTOS),
+    renovarCertificado: () =>
+      esperar(D.DOCUMENTOS.map((d) => (d.tipo === 'certificado_camara' ? { ...d, renovacion: { estado: 'en revisión' as const, enviada: '2026-11-30' } } : d))),
 
     // ---- Crear rifa
     obtenerBorrador: () => esperar(borrador),

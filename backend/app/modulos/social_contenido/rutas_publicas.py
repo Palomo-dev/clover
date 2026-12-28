@@ -47,7 +47,7 @@ class CuerpoVista(BaseModel):
 
 
 class CuerpoPerfil(BaseModel):
-    alias: str | None = Field(None, description="3 a 20 caracteres: letras, números, punto o guion bajo; único")
+    alias: str | None = Field(None, description="3 a 20 caracteres: letras, números, espacios, punto o guion; único")
     foto_ref: str | None = Field(
         None, description="Referencia ARC-… de POST /archivos (propósito foto_perfil); vacío quita"
     )

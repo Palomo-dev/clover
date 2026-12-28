@@ -239,6 +239,7 @@ export default function C16Cuenta() {
         <Seccion titulo="Ayuda">
           <Grupo>
             <Fila icono="asistente" titulo="Preguntarle al Asistente" detalle="Responde a cualquier hora" onPress={() => router.push("/asistente")} />
+            <Fila icono="preguntar" titulo="Preguntas frecuentes" onPress={() => router.push("/perfil/preguntas")} />
             <Fila icono="reportar" titulo="Abrir un reclamo" detalle="Pagos, boletos, premios o rifadores" onPress={() => router.push("/reclamo/nuevo")} />
             <Fila icono="documento" titulo="Mis reclamos" detalle={reclamos.length ? `${reclamos.length} en total` : "No tienes reclamos"} onPress={() => router.push("/reclamo")} />
             <Fila icono="qr" titulo="Verificar un boleto" onPress={() => router.push("/verificar")} linea={false} />

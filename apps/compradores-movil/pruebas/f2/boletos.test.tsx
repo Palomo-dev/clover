@@ -96,6 +96,53 @@ describe("C10 · Detalle de boleto", () => {
   });
 });
 
+describe("C9 y C10 · Varios boletos en la misma rifa", () => {
+  const conVarios = async (n: number) => {
+    const base = repoCon();
+    const uno = await base.boleto("b-0427");
+    const lista = Array.from({ length: n }, (_, i) => ({ ...uno, boleto: { ...uno.boleto, id: `v-${i}`, numero: String(100 + i).padStart(4, "0"), codigo: `CLV-${100 + i}` } }));
+    return repoCon({ boletos: async () => lista, boleto: async (id: string) => lista.find((b) => b.boleto.id === id) ?? uno });
+  };
+
+  it("la lista abre los que no caben con «+4 más»", async () => {
+    await render(
+      <ProveedorDePrueba repositorio={await conVarios(10)}>
+        <C9Boletos />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("+4 más"));
+    await fireEvent.press(screen.getByLabelText("Abrir el boleto 0109"));
+    expect(routerMock().push).toHaveBeenCalledWith("/boleto/v-9");
+  });
+
+  it("el detalle muestra todos los números y cambia de boleto al tocar uno o deslizar", async () => {
+    parametros({ id: "v-0" });
+    await render(
+      <ProveedorDePrueba repositorio={await conVarios(10)}>
+        <C10DetalleBoleto />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Boleto 1 de 10")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Ver el boleto 0107"));
+    expect(screen.getByText("Boleto 8 de 10")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Verificar"));
+    expect(routerMock().push).toHaveBeenCalledWith("/verificar/CLV-107");
+    await fireEvent(screen.getByTestId("mis-boletos"), "momentumScrollEnd", { nativeEvent: { contentOffset: { x: 750 * 2, y: 0 } } });
+    expect(screen.getByText("Boleto 3 de 10")).toBeTruthy();
+  });
+
+  it("con muchos boletos, el resto de los números se abre con «Ver los 30»", async () => {
+    parametros({ id: "v-0" });
+    await render(
+      <ProveedorDePrueba repositorio={await conVarios(30)}>
+        <C10DetalleBoleto />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("Ver los 30"));
+    expect(screen.getByLabelText("Ver el boleto 0129")).toBeTruthy();
+  });
+});
+
 describe("C11 · Resultado del sorteo", () => {
   it("Laura gana con el 0058 y puede reclamar", async () => {
     parametros({ id: "nevera-samsung-400" });

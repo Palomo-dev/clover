@@ -120,9 +120,6 @@ export const ANTERIORES: RifaAnterior[] = [
   { titulo: "Moto Yamaha NMAX 155 2026", boletos: 1000, precio: 50_000, vendidos: 910, loteria: "medellin", fechaSorteo: "2026-06-12", boletoGanador: 736, entregado: "2026-06-19" },
 ];
 
-/** Reputación: lo que el tipo `Rifador` no trae. */
-export const REPUTACION = { aTiempo: 12, reclamos: 3, reclamosResueltos: 3 };
-
 export interface DocumentoEmpresa {
   nombre: string;
   detalle: string;

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 518 · Rutas: 605
+ * Esquemas: 531 · Rutas: 612
  */
 
 export interface AbrirConversacion {
@@ -781,6 +781,28 @@ export interface CategoriaSalida {
   referencia: string;
 }
 
+/** El certificado nuevo de una empresa, junto al vigente, para quien lo revisa. */
+export interface CertificadoPanel {
+  id: string;
+  estado: "en_revision" | "aprobada" | "devuelta";
+  estado_visible: string;
+  usuario_codigo: string | null;
+  nombre_titular: string;
+  nit: string | null;
+  representante_nombre: string | null;
+  /** null si no es un archivo subido */
+  certificado_url: string | null;
+  /** El vigente del perfil; null si es este o no hay archivo */
+  certificado_actual_url: string | null;
+  /** null: este certificado no se leyó */
+  lectura?: LecturaPapel[] | null;
+  enviada_en: string;
+  resuelta_en: string | null;
+  motivo: string | null;
+  motivo_detalle: string | null;
+  revisada_por: string | null;
+}
+
 export interface CierreRifador {
   ventas_cerradas_en: string;
   emitidos: number;
@@ -1218,6 +1240,8 @@ export interface CuentaBancariaPanel {
   certificacion_ref: string;
   /** null si no es un archivo subido (datos de ensayo) */
   certificacion_url: string | null;
+  /** null: esta certificación no se leyó */
+  lectura?: LecturaPapel[] | null;
   registrada_en: string;
   verificada_en: string | null;
   devuelta_en: string | null;
@@ -1390,7 +1414,7 @@ export interface CuerpoOcultar {
 }
 
 export interface CuerpoPerfil {
-  /** 3 a 20 caracteres: letras, números, punto o guion bajo; único */
+  /** 3 a 20 caracteres: letras, números, espacios, punto o guion; único */
   alias?: string | null;
   /** Referencia ARC-… de POST /archivos (propósito foto_perfil); vacío quita */
   foto_ref?: string | null;
@@ -1527,6 +1551,8 @@ export interface CuerpoVideo {
   portada_ref?: string | null;
   /** Segundo del video elegido como portada (opcional) */
   portada_segundo?: number | null;
+  /** En un combo, los premios que salen (`plan_premios.premios[].id`). Vacía: sale otra cosa de la rifa. Lo confirma quien revisa el video */
+  premios?: string[] | null;
 }
 
 export interface CuerpoVista {
@@ -1700,6 +1726,19 @@ export interface Decision {
   /** Código US-… de la alerta. En un chat, sin él va a quien escribió el mensaje */
   advertencia_para?: string | null;
   nota?: string | null;
+}
+
+/** Aprobar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_certificado`. */
+export interface DecisionCertificado {
+  decision: "aprobar" | "devolver";
+  motivo_codigo?: string | null;
+  /** Lo lee el rifador */
+  motivo_detalle?: string | null;
+}
+
+export interface DecisionCertificadoRespuesta {
+  mensaje: string;
+  certificado: CertificadoPanel;
 }
 
 /** Confirmar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_cuenta_bancaria`. */
@@ -1890,6 +1929,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado */
+  renovacion?: RenovacionDocumento | null;
 }
 
 export interface DocumentoSalida {
@@ -2555,8 +2596,29 @@ export interface Lectura {
   hasta?: number | null;
 }
 
+/** Lo que dice la certificación, para llenar el formulario. Lo que no se leyó con seguridad va en null. */
+export interface LecturaCertificacion {
+  /** Falso si el servidor no lee documentos (entorno de pruebas) */
+  leida: boolean;
+  /** Tal como está en la lista de bancos */
+  banco: string | null;
+  tipo: "ahorros" | "corriente" | null;
+  /** Completo: lo acaba de subir su dueño. No se guarda */
+  numero: string | null;
+  expedida: string | null;
+}
+
 export interface LecturaCorte {
   fecha?: string | null;
+}
+
+/** Una línea de lo que se leyó del certificado frente a lo que escribió el rifador. */
+export interface LecturaPapel {
+  clave: string;
+  texto: string;
+  estado: "coincide" | "no_coincide" | "sin_leer";
+  /** Lo que dice el papel, si hace falta mostrarlo */
+  dice?: string | null;
 }
 
 export interface LecturaSalida {
@@ -3018,6 +3080,18 @@ export interface NumerosSalida {
   compra_minima_detalle: CompraMinimaSalida;
 }
 
+/** Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró. */
+export interface NumeroVendido {
+  numero: number;
+  /** «0427», con el ancho del tamaño de la rifa */
+  texto: string;
+  /** disponible | reservado | vendido */
+  estado: string;
+  /** Alias de quien lo compró, o «Comprador» si no tiene. null si no se vendió */
+  alias: string | null;
+  comprado_en: string | null;
+}
+
 export interface OcultoSalida {
   motivo: "pausa" | "autoexclusion";
   /** Vacío: sin fecha */
@@ -3078,6 +3152,15 @@ export interface Pagina_AprobacionSalida_ {
 /** Pagina[AvisoSalida] */
 export interface Pagina_AvisoSalida_ {
   items: AvisoSalida[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+/** Pagina[CertificadoPanel] */
+export interface Pagina_CertificadoPanel_ {
+  items: CertificadoPanel[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3721,8 +3804,18 @@ export interface PreferenciasEntrada {
   resumen_ventas?: boolean | null;
 }
 
+export interface PreguntaFrecuente {
+  clave: string;
+  pregunta: string;
+  respuesta: string;
+}
+
 export interface PreguntaSalida {
   gastado: number;
+}
+
+export interface PreguntasFrecuentes {
+  secciones: SeccionAyuda[];
 }
 
 /** Un premio en una lista: ficha, tarjeta, boleto, pago y resultado. */
@@ -4089,6 +4182,13 @@ export interface Reloj {
   hora_real: string;
   hora_sistema: string;
   desplazamiento_segundos: number;
+}
+
+export interface RenovacionDocumento {
+  estado: "en_revision" | "devuelta";
+  enviada_en: string;
+  /** Por qué se devolvió y qué corregir */
+  motivo: string | null;
 }
 
 export interface Reporte {
@@ -4626,6 +4726,11 @@ export interface Sancionar {
   cerrar_grupo?: boolean;
 }
 
+export interface SeccionAyuda {
+  titulo: string;
+  preguntas: PreguntaFrecuente[];
+}
+
 /** SegundaAprobacion */
 export interface SegundaAprobacion_Input {
   nota?: string | null;
@@ -4765,6 +4870,11 @@ export interface SolicitudCaptura {
   fecha_sorteo_loteria?: string | null;
 }
 
+export interface SolicitudCertificado {
+  /** De `POST /archivos` con propósito `certificado_camara` */
+  archivo_ref: string;
+}
+
 export interface SolicitudCodigo {
   canal: "correo" | "celular";
   destino: string;
@@ -4808,6 +4918,11 @@ export interface SolicitudIngreso {
   destino: string;
   codigo: string;
   app?: "compradores" | "rifadores" | "panel";
+}
+
+export interface SolicitudLectura {
+  /** ARC-… con proposito=certificacion_bancaria */
+  certificacion_ref: string;
 }
 
 /** C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar». */
@@ -5425,6 +5540,10 @@ export interface VerificacionDetalle {
   reportes: ReportesPersona;
   puedes_ver_documento: boolean;
   imagenes: ImagenVerificacion[];
+  /** El de Cámara de Comercio; solo empresas */
+  certificado_url?: string | null;
+  /** null: no se leyó */
+  certificado_lectura?: LecturaPapel[] | null;
 }
 
 export interface VerificacionPanel {
@@ -5582,6 +5701,7 @@ export interface Esquemas {
   CatalogoCategorias: CatalogoCategorias;
   CatalogoSalida: CatalogoSalida;
   CategoriaSalida: CategoriaSalida;
+  CertificadoPanel: CertificadoPanel;
   CierreRifador: CierreRifador;
   CierreSalida: CierreSalida;
   Cita: Cita;
@@ -5673,6 +5793,8 @@ export interface Esquemas {
   DatosJugadorSalida: DatosJugadorSalida;
   DatosPremioEntrada: DatosPremioEntrada;
   Decision: Decision;
+  DecisionCertificado: DecisionCertificado;
+  DecisionCertificadoRespuesta: DecisionCertificadoRespuesta;
   DecisionCuenta: DecisionCuenta;
   DecisionCuentaRespuesta: DecisionCuentaRespuesta;
   DecisionEntrada: DecisionEntrada;
@@ -5757,7 +5879,9 @@ export interface Esquemas {
   LadoEntrada: LadoEntrada;
   LadoSalida: LadoSalida;
   Lectura: Lectura;
+  LecturaCertificacion: LecturaCertificacion;
   LecturaCorte: LecturaCorte;
+  LecturaPapel: LecturaPapel;
   LecturaSalida: LecturaSalida;
   LimitePuesto: LimitePuesto;
   LimiteSalida: LimiteSalida;
@@ -5808,6 +5932,7 @@ export interface Esquemas {
   NumerosEntrada: NumerosEntrada;
   NumerosRifa: NumerosRifa;
   NumerosSalida: NumerosSalida;
+  NumeroVendido: NumeroVendido;
   OcultoSalida: OcultoSalida;
   OpcionesSalida: OpcionesSalida;
   OpcionPausa: OpcionPausa;
@@ -5817,6 +5942,7 @@ export interface Esquemas {
   OrigenCampo: OrigenCampo;
   Pagina_AprobacionSalida_: Pagina_AprobacionSalida_;
   Pagina_AvisoSalida_: Pagina_AvisoSalida_;
+  Pagina_CertificadoPanel_: Pagina_CertificadoPanel_;
   Pagina_CuentaBancariaPanel_: Pagina_CuentaBancariaPanel_;
   Pagina_dict_str__Any__: Pagina_dict_str__Any__;
   Pagina_EventoPanel_: Pagina_EventoPanel_;
@@ -5880,7 +6006,9 @@ export interface Esquemas {
   PorcentajeUsado: PorcentajeUsado;
   Preferencias: Preferencias;
   PreferenciasEntrada: PreferenciasEntrada;
+  PreguntaFrecuente: PreguntaFrecuente;
   PreguntaSalida: PreguntaSalida;
+  PreguntasFrecuentes: PreguntasFrecuentes;
   PremioBreve: PremioBreve;
   PremioEntrada: PremioEntrada;
   PremioPlan: PremioPlan;
@@ -5914,6 +6042,7 @@ export interface Esquemas {
   Regreso: Regreso;
   RegresoSalida: RegresoSalida;
   Reloj: Reloj;
+  RenovacionDocumento: RenovacionDocumento;
   Reporte: Reporte;
   ReporteAutomatica: ReporteAutomatica;
   ReportePrevioRifador: ReportePrevioRifador;
@@ -5954,6 +6083,7 @@ export interface Esquemas {
   RifaPanelFila: RifaPanelFila;
   Sancion: Sancion;
   Sancionar: Sancionar;
+  SeccionAyuda: SeccionAyuda;
   "SegundaAprobacion-Input": SegundaAprobacion_Input;
   "SegundaAprobacion-Output": SegundaAprobacion_Output;
   SegundoFactor: SegundoFactor;
@@ -5967,11 +6097,13 @@ export interface Esquemas {
   SimulacionEntrada: SimulacionEntrada;
   SimulacionSalida: SimulacionSalida;
   SolicitudCaptura: SolicitudCaptura;
+  SolicitudCertificado: SolicitudCertificado;
   SolicitudCodigo: SolicitudCodigo;
   SolicitudCodigoCuenta: SolicitudCodigoCuenta;
   SolicitudContacto: SolicitudContacto;
   SolicitudCuentaBancaria: SolicitudCuentaBancaria;
   SolicitudIngreso: SolicitudIngreso;
+  SolicitudLectura: SolicitudLectura;
   SolicitudPago: SolicitudPago;
   SolicitudPerfilPublico: SolicitudPerfilPublico;
   SolicitudRegistro: SolicitudRegistro;
@@ -6070,6 +6202,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/casos",
   "GET /admin/casos/resumen",
   "GET /admin/casos/{codigo}",
+  "GET /admin/certificados",
   "GET /admin/configuracion",
   "GET /admin/configuracion/historial",
   "GET /admin/configuracion/paises",
@@ -6178,6 +6311,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /asistente/presentacion",
   "GET /avisos",
   "GET /avisos/no-leidos",
+  "GET /ayuda/preguntas",
   "GET /boletos",
   "GET /boletos/{boleto_id}",
   "GET /boletos/{boleto_id}/comprobante.pdf",
@@ -6303,6 +6437,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/rifas/{codigo}/liquidacion",
   "GET /rifador/rifas/{codigo}/liquidacion.pdf",
   "GET /rifador/rifas/{codigo}/numeros-disponibles.pdf",
+  "GET /rifador/rifas/{codigo}/numeros/{numero}",
   "GET /rifador/rifas/{codigo}/regalos",
   "GET /rifador/rifas/{codigo}/reglamento.pdf",
   "GET /rifador/rifas/{codigo}/reporte-previo.{formato}",
@@ -6404,6 +6539,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/casos/{codigo}/escalamiento",
   "POST /admin/casos/{codigo}/mensajes",
   "POST /admin/casos/{codigo}/resolucion",
+  "POST /admin/certificados/{renovacion_id}/decision",
   "POST /admin/configuracion/cambios",
   "POST /admin/cuentas-bancarias/{cuenta_id}/decision",
   "POST /admin/descubrir/ejemplo",
@@ -6535,6 +6671,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /asistente/mensajes/{mensaje_id}/reporte",
   "POST /asistente/mensajes/{mensaje_id}/valoracion",
   "POST /asistente/pausa",
+  "POST /asistente/preguntas/{codigo}/sugerencia",
   "POST /asistente/respuestas-automaticas/reporte",
   "POST /asistente/sugerencias-respuesta",
   "POST /avisos/correo/ses",
@@ -6602,8 +6739,10 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /reportes",
   "POST /reservas/{reserva_id}/asociacion",
   "POST /reservas/{reserva_id}/pagos",
+  "POST /rifador/cuenta-bancaria/certificacion",
   "POST /rifador/cuenta-bancaria/codigo",
   "POST /rifador/cuenta-bancaria/recordatorio",
+  "POST /rifador/documentos/certificado",
   "POST /rifador/preguntas/{codigo}/ocultamiento",
   "POST /rifador/regalos/{codigo}/cancelacion",
   "POST /rifador/regalos/{codigo}/eleccion",

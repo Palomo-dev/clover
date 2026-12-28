@@ -69,6 +69,13 @@ describe('Solo con correo', () => {
 });
 
 describe('R2 · Registro', () => {
+  it('con el servidor, una persona nueva ve el formulario vacío: no se le pide ningún perfil', async () => {
+    const obtenerRifador = vi.fn(async () => Promise.reject(new Error('401')));
+    montar(<Registro paso={null} />, { ...crearRepositorioEjemplo(), origen: 'api', obtenerRifador });
+    expect(((await screen.findByLabelText('Correo')) as HTMLInputElement).value).toBe('');
+    expect(obtenerRifador).not.toHaveBeenCalled();
+  });
+
   it('el formulario lleno pasa por sus tres partes, envía todo y sigue al código', async () => {
     const { repo } = montar(<Registro paso={null} />);
     const registrar = vi.spyOn(repo, 'registrar');
@@ -300,7 +307,7 @@ describe('R5 · Datos bancarios', () => {
     const entrada = (await screen.findByLabelText('Certificación bancaria', { selector: 'input' })) as HTMLInputElement;
     fireEvent.change(entrada, { target: { files: [new File(['%PDF-1.4'], 'certificacion.pdf', { type: 'application/pdf' })] } });
     await waitFor(() => expect(subir).toHaveBeenCalledWith('certificacion_bancaria', expect.any(File), 'certificacion.pdf'));
-    await waitFor(() => expect(screen.queryByText('Subiendo la certificación…')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Leyendo la certificación…')).toBeNull());
     fireEvent.change(screen.getByLabelText('Banco'), { target: { value: 'Banco Ejemplo' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Ahorros' }));
     fireEvent.change(screen.getByLabelText('Número de cuenta'), { target: { value: '0011223344' } });
@@ -308,6 +315,31 @@ describe('R5 · Datos bancarios', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(guardar).toHaveBeenCalled());
     expect(guardar.mock.calls[0]?.[0].certificacion).toBe('ARC-EJEMPLO0001');
+  });
+
+  it('lo que se lee de la certificación llena el formulario, sin cambiar lo ya escrito ni la confirmación', async () => {
+    nav.params = new URLSearchParams('estado=formulario');
+    const { repo } = montar(<DatosBancariosMenu />);
+    vi.spyOn(repo, 'leerCertificacion').mockResolvedValue({ leida: true, banco: 'Banco Ejemplo', tipo: 'Corriente', numero: '00112233445', expedida: '20/12/2026' });
+    const entrada = (await screen.findByLabelText('Certificación bancaria', { selector: 'input' })) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText('Número de cuenta'), { target: { value: '999888777' } });
+    fireEvent.change(entrada, { target: { files: [new File(['%PDF-1.4'], 'certificacion.pdf', { type: 'application/pdf' })] } });
+    expect(await screen.findByText(/Expedida el 20\/12\/2026/)).toBeTruthy();
+    expect((screen.getByLabelText('Banco') as HTMLSelectElement).value).toBe('Banco Ejemplo');
+    expect((screen.getByRole('radio', { name: 'Corriente' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Número de cuenta') as HTMLInputElement).value).toBe('999888777');
+    expect((screen.getByLabelText('Confirma el número de cuenta') as HTMLInputElement).value).toBe('');
+  });
+
+  it('una certificación de otra persona se rechaza al subirla, con el motivo del servidor', async () => {
+    nav.params = new URLSearchParams('estado=formulario');
+    const { repo } = montar(<DatosBancariosMenu />);
+    const motivo = 'La certificación está a nombre de otra persona.';
+    vi.spyOn(repo, 'leerCertificacion').mockRejectedValue(new ErrorRepositorio('invalido', motivo, 'TITULAR_NO_COINCIDE'));
+    const entrada = (await screen.findByLabelText('Certificación bancaria', { selector: 'input' })) as HTMLInputElement;
+    fireEvent.change(entrada, { target: { files: [new File(['%PDF-1.4'], 'certificacion.pdf', { type: 'application/pdf' })] } });
+    expect(await screen.findByText(motivo)).toBeTruthy();
+    expect(screen.queryByText('certificacion.pdf')).toBeNull();
   });
 
   it('un archivo que no sirve muestra el mensaje de la API y no se sube', async () => {

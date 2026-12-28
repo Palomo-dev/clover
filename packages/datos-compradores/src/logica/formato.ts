@@ -79,23 +79,28 @@ const dos = (n: number) => n.toString().padStart(2, '0');
 
 /** «15/01/2027» */
 export function fecha(valor: FechaISO | Date): string {
+  // Hay pasos sin fecha todavía (el resultado de una rifa en venta): se dejan en blanco en vez de tumbar la pantalla.
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.dia)}/${dos(p.mes)}/${p.anio}`;
 }
 
 /** «23:00» */
 export function hora(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.hora)}:${dos(p.minuto)}`;
 }
 
 /** «15/01/2027 · 23:00» */
 export function fechaHora(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   return `${fecha(valor)} · ${hora(valor)}`;
 }
 
 /** «03/2025» */
 export function mesAnio(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.mes)}/${p.anio}`;
 }

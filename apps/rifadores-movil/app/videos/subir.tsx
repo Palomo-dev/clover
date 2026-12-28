@@ -106,6 +106,9 @@ export default function SubirVideo() {
   const [salir, setSalir] = useState(variante === "salir");
   const [saltarA, setSaltarA] = useState<number | undefined>();
   const [enviando, setEnviando] = useState(false);
+  /** En un combo: qué premios salen. `null` mientras no lo diga. */
+  const [salen, setSalen] = useState<string[] | null>(null);
+  const [otraCosa, setOtraCosa] = useState(false);
   const toast = useAvisoBreve();
   /** Con la API el video sube al enviarlo; mientras tanto, la revisión previa la hace el servidor con el texto y las medidas. */
   const api = repo.origen === "api";
@@ -120,6 +123,8 @@ export default function SubirVideo() {
 
   // Preseleccionada: la que llega por `?rifa=`, o la primera en venta.
   const rifa = enVenta.find((r) => r.id === (rifaId ?? rifaParam)) ?? enVenta[0];
+  const delCombo = api ? (rifa?.combo?.premios ?? []) : [];
+  const dijoQueSale = delCombo.length === 0 || otraCosa || Boolean(salen?.length);
   const premio = { imagen: undefined, categoria: rifa?.premio.categoria ?? "motos" };
 
   // Subida simulada: 0 → 100 % y luego la revisión previa del asistente.
@@ -152,7 +157,7 @@ export default function SubirVideo() {
   const pendientes = api ? (revision?.observaciones.length ?? 0) : filas.filter((f) => !f.cumple).length;
   const hayAlgo = Boolean(archivo) || Boolean(texto.trim());
   const sinRifas = (variante === "sin-rifas" || rifas.estado === "listo") && enVenta.length === 0;
-  const puedeEnviar = etapa === "revisado" && Boolean(rifa) && Boolean(texto.trim()) && !errorTexto && texto.length <= MAX_TEXTO_VIDEO;
+  const puedeEnviar = etapa === "revisado" && Boolean(rifa) && Boolean(texto.trim()) && !errorTexto && texto.length <= MAX_TEXTO_VIDEO && dijoQueSale;
 
   const cargar = (a: Cargado) => {
     const e = errorDeVideo(a);
@@ -259,6 +264,7 @@ export default function SubirVideo() {
         portadaSegundo: segundoDe(portada),
         ...(archivo?.uri ? { archivoVideo: await contenidoParaSubir({ ...archivo, uri: archivo.uri }), duracionSegundos: segundos, ancho: archivo.ancho, alto: archivo.alto } : {}),
         ...(portadaImagen ? { portadaImagen } : {}),
+        ...(delCombo.length ? { premios: salen ?? [] } : {}),
       });
       setEnviado(nuevo);
       setHoraEnvio(ahoraBogota().slice(11, 16));
@@ -443,7 +449,9 @@ export default function SubirVideo() {
             ? "Corrige el texto del video"
             : !texto.trim()
               ? "Falta el texto del video"
-              : null;
+              : dijoQueSale
+                ? null
+                : "Marca qué sale en tu video";
   const avance = avanceSubida(archivo, progreso);
   const incompleto = etapa === "subiendo" || etapa === "fallida";
 
@@ -570,6 +578,21 @@ export default function SubirVideo() {
         error={errorTexto ?? (texto.length > MAX_TEXTO_VIDEO ? `Te pasaste por ${texto.length - MAX_TEXTO_VIDEO} ${texto.length - MAX_TEXTO_VIDEO === 1 ? "letra" : "letras"}.` : null)}
       />
 
+      {delCombo.length ? (
+        <Seccion titulo="¿Qué sale en tu video?">
+          <Lista>
+            {delCombo.map((p) => {
+              const marcada = salen?.includes(p.id) ?? false;
+              return <FilaMarca key={p.id} tipo="casilla" marcada={marcada} titulo={p.nombre} onPress={() => setSalen((xs) => (marcada ? (xs ?? []).filter((x) => x !== p.id) : [...(xs ?? []), p.id]))} />;
+            })}
+            <FilaMarca tipo="casilla" marcada={otraCosa} titulo="Otra cosa de la rifa" onPress={() => setOtraCosa((v) => !v)} />
+          </Lista>
+          <Texto nivel="pie" tono="secundario">
+            Así se lo mostramos a quien le gusta cada premio. Lo confirma quien revisa tu video.
+          </Texto>
+        </Seccion>
+      ) : null}
+
       <Seccion
         titulo="Portada"
         accion={
@@ -622,7 +645,11 @@ export default function SubirVideo() {
               titulo={r.titulo}
               detalle={`Sorteo ${formatearFecha(r.fechaSorteo)} · ${formatearPesos(r.precio)}`}
               izquierda={<MiniaturaPremio categoria={r.premio.categoria} tono="pino" lado={48} />}
-              onPress={() => setRifaId(r.id)}
+              onPress={() => {
+                setRifaId(r.id);
+                setSalen(null);
+                setOtraCosa(false);
+              }}
             />
           ))}
         </Lista>

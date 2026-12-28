@@ -290,6 +290,9 @@ class Preguntas(Protocol):
     def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
         """Para el asistente (R28): respuesta marcada «Respuesta automática». No hace commit."""
 
+    def texto_para_responder(self, db: Session, rifador: Any, pregunta_codigo: str) -> tuple[str, uuid.UUID]:
+        """Para el asistente (R26): lo que preguntaron y el id de la rifa. 404 si la rifa no es de ese rifador."""
+
 
 class PreguntasSustituto:
     """Sin capa de preguntas: 0 en la ficha, null en los contadores del rifador, responder → 503."""
@@ -301,6 +304,9 @@ class PreguntasSustituto:
         return None
 
     def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
+        raise ErrorClover("MODULO_NO_DISPONIBLE", "Las preguntas de las rifas todavía no están disponibles.", 503)
+
+    def texto_para_responder(self, db: Session, rifador: Any, pregunta_codigo: str) -> tuple[str, uuid.UUID]:
         raise ErrorClover("MODULO_NO_DISPONIBLE", "Las preguntas de las rifas todavía no están disponibles.", 503)
 
 

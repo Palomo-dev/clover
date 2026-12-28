@@ -29,6 +29,7 @@ export function premiosVideoDe(x: J, puede: boolean): PremiosVideo {
       ...si("hasta", numero(p.hasta)),
       ...si("seguridadPb", numero(p.seguridad_pb)),
       estado: ESTADO_PREMIO.find((e) => e === p.estado) ?? "sin_analizar",
+      ...(typeof p.dice_el_rifador === "boolean" ? { diceElRifador: p.dice_el_rifador } : {}),
     })),
   };
 }

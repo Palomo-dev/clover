@@ -2,7 +2,7 @@
 
 /**
  * R20 en un combo: qué premios se ven en el video, para mostrárselo a quien le gusta cada uno. Tableros ComboVideo*.
- * Solo con los datos de ejemplo: el servidor todavía no reconoce los premios.
+ * `PremiosDelVideo` los muestra ya reconocidos (datos de ejemplo). Con el servidor se pregunta: `QueSaleEnElVideo`.
  */
 import { useState } from 'react';
 import type { PremioCombo } from '@clover/datos-rifadores';
@@ -186,6 +186,48 @@ export function PremiosDelVideo({
           </button>
         )}
       </aside>
+    </MarcoEnfocado>
+  );
+}
+
+/** Con el servidor no se finge un reconocimiento: lo dice quien rifa y lo confirma quien revisa el video. */
+export function QueSaleEnElVideo({
+  premios,
+  enviando,
+  capas,
+  alCerrar,
+  alEnviar,
+}: {
+  premios: readonly PremioCombo[];
+  enviando: boolean;
+  capas?: React.ReactNode;
+  alCerrar: () => void;
+  alEnviar: (ids: string[]) => void;
+}) {
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [otra, setOtra] = useState(false);
+  return (
+    <MarcoEnfocado titulo="Nuevo video" alCerrar={alCerrar} className="rw-vp" capas={capas}>
+      <div className="rw-vp__principal">
+        <h1 className="rw-titulo-video">¿Qué sale en tu video?</h1>
+        <p className="rw-vp__apoyo">Con esto le mostramos tu video a quien le gusta cada premio.</p>
+        <div className="rw-c-tarjeta rw-c-casillas" role="group" aria-label="Qué sale en tu video">
+          {premios.map((p) => (
+            <Casilla key={p.id} marcada={marcados.includes(p.id)} alCambiar={(si) => setMarcados((xs) => (si ? [...xs, p.id] : xs.filter((x) => x !== p.id)))}>
+              {enMayuscula(nombreCorto(p))}
+            </Casilla>
+          ))}
+          <Casilla marcada={otra} alCambiar={setOtra}>
+            Otra cosa de la rifa
+          </Casilla>
+        </div>
+        <p className="rw-nota rw-aire-12">Lo confirma quien revisa tu video.</p>
+        <div className="rw-vp__botones">
+          <Boton variante="compra" cargando={enviando} deshabilitado={!marcados.length && !otra} onClick={() => alEnviar(marcados)}>
+            Enviar a revisión
+          </Boton>
+        </div>
+      </div>
     </MarcoEnfocado>
   );
 }

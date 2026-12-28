@@ -56,7 +56,7 @@ from app.modulos.catalogo.modelos import Loteria
 from app.modulos.identidad import comparar, fotos
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
-from app.modulos.rifadores import cifras, previa, videollamadas
+from app.modulos.rifadores import cifras, lecturas, previa, videollamadas
 from app.modulos.rifadores import proveedor as proveedores
 from app.modulos.rifadores.modelos import (
     MAQUINA_VERIFICACION,
@@ -403,6 +403,9 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str 
     )
     if nit and db.scalar(select(PerfilRifador.usuario_id).where(PerfilRifador.nit == nit)):
         raise nit_duplicado
+    lectura = None
+    if certificado and nit:
+        lectura = lecturas.revisar_camara(db, usuario, certificado, nombre, nit, representante, documento)
     ciudad = re.sub(r"\s+", " ", datos.get("ciudad") or "").strip() or None
     perfil = PerfilRifador(
         usuario_id=usuario.id,
@@ -412,6 +415,7 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str 
         representante_nombre=representante,
         documento_numero=documento,
         certificado_camara_ref=certificado,
+        certificado_lectura=lectura,
         ciudad=ciudad,
         estado_verificacion=EstadoVerificacion.SIN_ENVIAR,
     )
@@ -828,6 +832,7 @@ class _CuentaValida:
     ultimos4: str
     huella_numero: str
     certificacion: str
+    lectura: list[dict[str, Any]] | None = None
 
     @property
     def ligado_a(self) -> str:
@@ -862,6 +867,10 @@ def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos:
         raise _error_campo("CERTIFICACION_REQUERIDA", "Sube la certificación bancaria.", "certificacion_ref")
     archivos.validar_referencia(db, certificacion, usuario.id, {PropositoArchivo.CERTIFICACION_BANCARIA})
     ultimos4 = numero[-4:]
+    lectura = lecturas.revisar_certificacion(db, usuario, perfil, certificacion, banco, str(tipo), numero)
+    if lectura is not None:
+        return _CuentaValida(banco, str(tipo), ultimos4, huella_de_cuenta(banco, numero), certificacion, lectura)
+    # Con el lector simulado, lo que «dice» el papel lo manda la prueba.
     titular_leido = (datos.get("titular_certificacion") or "").strip()
     if titular_leido and _comparable(titular_leido) != _comparable(perfil.nombre_titular):
         if juridica:
@@ -893,8 +902,8 @@ def _validar_cuenta(db: Session, usuario: Usuario, perfil: PerfilRifador, datos:
 
 def pedir_codigo_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any]:
     """R5: revisa toda la cuenta y, si está bien, manda el código que la autoriza. Todavía no guarda nada."""
+    nueva = _validar_cuenta(db, usuario, perfil_de(db, usuario.id), datos)
     perfil = perfil_de(db, usuario.id, bloquear=True)
-    nueva = _validar_cuenta(db, usuario, perfil, datos)
     salida = confirmaciones.enviar(
         db,
         usuario,
@@ -917,9 +926,10 @@ def pedir_codigo_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) ->
 def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> CuentaBancaria:
     """R5: registra (o reemplaza) la cuenta donde se desembolsa, con el código que la autorizó. Solo guarda los
     últimos 4 dígitos."""
-    # La fila del perfil va primero: dos cambios a la vez entran en orden y el segundo encuentra el código gastado.
+    nueva = _validar_cuenta(db, usuario, perfil_de(db, usuario.id), datos)
+    # Desde aquí con la fila del perfil: dos cambios a la vez entran en orden y el segundo encuentra el código gastado.
+    # Leer la certificación va antes, porque toma unos segundos y cierra la transacción.
     perfil = perfil_de(db, usuario.id, bloquear=True)
-    nueva = _validar_cuenta(db, usuario, perfil, datos)
     if not (datos.get("codigo") or "").strip():
         raise _error_campo("CODIGO_REQUERIDO", "Escribe el código que te enviamos.", "codigo")
     usado = confirmaciones.verificar(db, usuario, Proposito.CUENTA_BANCARIA, nueva.ligado_a, datos["codigo"])
@@ -939,6 +949,7 @@ def guardar_cuenta(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Cuen
         huella_numero=nueva.huella_numero,
         titular=perfil.nombre_titular,
         certificacion_ref=nueva.certificacion,
+        certificacion_lectura=nueva.lectura,
         # Supuesto: en ensayo queda confirmada; en producción la confirma una persona (máx. 1 día hábil).
         confirmada=not obtener_settings().es_produccion,
         activa=True,
@@ -1418,6 +1429,10 @@ def detalle_verificacion(db: Session, lector: Usuario, verificacion_id: uuid.UUI
         "compras": {"cantidad": compras, "boletos": boletos, "valor": int(valor)},
         "reportes": obtener_interfaz("sanciones").reportes_de(db, v.rifador_id),
         "puedes_ver_documento": v.rifador_id != lector.id and permisos.puede(db, lector, PERMISO_DOCUMENTO),
+        "certificado_url": f"/archivos/{certificado}/contenido"
+        if (certificado := perfil.certificado_camara_ref or "").startswith(archivos.PREFIJO_REFERENCIA)
+        else None,
+        "certificado_lectura": perfil.certificado_lectura,
         "imagenes": fotos.para_revisar(db, lector, {v.rifador_id}, v, v.fotos_borradas_en),
     }
     auditoria.registrar(db, "panel.verificacion_consultada", "verificacion_identidad", str(v.id), lector, {})

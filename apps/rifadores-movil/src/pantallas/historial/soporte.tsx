@@ -55,6 +55,7 @@ export function SeccionSoporte({ d, alPreguntar }: { d: DatosHistorial; alPregun
           {RESPUESTAS.map((r) => (
             <Fila key={r.pregunta} icono={r.icono} titulo={r.pregunta} onPress={() => alPreguntar(r)} />
           ))}
+          <Fila icono="info" titulo="Preguntas frecuentes" onPress={() => router.push("/cuenta/preguntas-frecuentes")} />
         </Grupo>
       </Seccion>
       <Seccion titulo="Textos legales">

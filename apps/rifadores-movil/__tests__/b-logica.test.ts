@@ -100,6 +100,8 @@ describe("avisos", () => {
     expect(rutaDeWeb("/rifas/RF-00142/regalos/RG-1?x=1")).toBe("/rifa/RF-00142/regalos/RG-1");
     expect(rutaDeWeb("/rifas/RF-00142/otra")).toBe("/rifa/RF-00142/panel");
     expect(rutaDeWeb("/mensajes/CV-000001")).toBe("/mensajes/CV-000001");
+    expect(rutaDeWeb("/historial?seccion=documentos")).toBe("/cuenta/historial?segmento=documentos");
+    expect(rutaDeWeb("/historial")).toBe("/cuenta/historial");
     for (const mala of ["https://otro.example/x", "//otro.example", "/\\otro.example", "/%E0%A4%A", "/nada"]) expect(rutaDeWeb(mala)).toBeNull();
   });
   it("un caso de Soporte abre el caso", () => {

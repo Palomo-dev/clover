@@ -78,6 +78,7 @@ TarjetaRifa   { titulo; precio: string; fechaSorteo: string; faltan?: string /* 
                 vendidos?: number; total?: number; rifador?: string; verificado?: boolean; loteria?: string; premio?: string;
                 minimo?: string /* "Desde 5: $ 10.000" */; alcance?: string /* "Solo Medellín" */; formato?: "vertical"|"fila";
                 destacada?: boolean; nivel?: "verificada"|"cinco"; sello?: ReactNode|null; etiqueta?: ReactNode; href?/alPresionar? }
+VisorMedios   { visible; medios: { clave; etiqueta; imagen?; nodo? }[]; inicial?; onCerrar; margenSuperior?; margenInferior? }   // solo móvil: fotos y video a pantalla completa, con acercar
 FotoPremio    { proporcion?: "4:3"|"1:1"|"16:9"; etiqueta?: string; imagen?; alt?; categoria?: NombreCategoria|NombreIcono }   // sin foto: marcador Menta con el dibujo de la categoría
 Ilustracion   { categoria: NombreCategoria; tamano?: number; sobreTrebol?: boolean; sobreOscuro?: boolean }   // dibujos en @clover/tokens/categorias
 TarjetaInteres{ categoria: NombreCategoria; texto: string; elegida: boolean; alAlternar() }   // role=checkbox
@@ -131,6 +132,7 @@ LineaResponsable { children? = "Juega con responsabilidad · +18 · Aplican cond
 Dialogo       { abierto; alCerrar(); titulo; descripcion?; children; acciones? }  // role=dialog, foco atrapado, Escape
 HojaInferior  { abierta; alCerrar(); titulo; children; acciones? }
 Lista / ElementoLista { titulo; detalle?; dato?; icono?; final?: ReactNode; href?/alPresionar? }
+Preguntas { preguntas: { clave; pregunta; respuesta }[] }   // se abren para leer la respuesta
 Resumen       { filas: {etiqueta; valor; fuerte?: boolean}[]; total?: {etiqueta; valor} }
 Video         { titulo; rifador; precio; fechaSorteo; vendidos; total; seguido?; alSeguir?; children? (medio) }
 ```

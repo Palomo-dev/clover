@@ -18,6 +18,7 @@ Ninguna de esas lecturas escribe ni hace commit. Las operaciones (seguir, bloque
 """
 
 import re
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Any
@@ -33,8 +34,10 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.social_contenido import comun
 from app.modulos.social_contenido.modelos import Bloqueo, PerfilSocial, QuienEscribe, Seguimiento
 
-_RE_ALIAS = re.compile(r"^[a-z0-9._]{3,20}$")
-TEXTO_ALIAS = "Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo."
+# Como un nombre: letras latinas (con tildes y ñ), números y, en medio, espacio, punto, guion o guion bajo.
+_LETRA = "0-9A-Za-zÀ-ÖØ-öø-ɏ"
+_RE_ALIAS = re.compile(rf"^[{_LETRA}][{_LETRA} ._-]{{1,18}}[{_LETRA}._]$")
+TEXTO_ALIAS = "Usa entre 3 y 20 caracteres: letras, números, espacios, punto o guion."
 
 
 def frase(texto: str) -> str:
@@ -136,7 +139,7 @@ def _compradores_seguidos(usuario_id: uuid.UUID, q: str | None, siguiendo: bool)
         patron = f"%{comun.escapar_like(termino)}%"
         consulta = consulta.where(
             or_(
-                PerfilSocial.alias.like(patron, escape="\\"),
+                func.lower(PerfilSocial.alias).like(patron, escape="\\"),
                 and_(PerfilSocial.usuario_id.is_(None), func.lower(Usuario.alias).like(patron, escape="\\")),
             )
         )
@@ -303,17 +306,22 @@ def al_actualizar_cuenta(db: Session, datos: dict[str, Any]) -> None:
         return
     usuario = db.get(Usuario, uuid.UUID(str(datos["usuario_id"])))
     perfil = db.get(PerfilSocial, usuario.id) if usuario else None
-    alias = (usuario.alias or "").strip().lower() if usuario else ""
+    alias = limpiar_alias(usuario.alias) if usuario else ""
     if perfil is None or not _RE_ALIAS.match(alias):
         return
     otro = perfil_por_alias(db, alias)
-    if otro is None:
+    if otro is None or otro.usuario_id == perfil.usuario_id:
         perfil.alias = alias
         perfil.actualizado_en = comun.ahora()
 
 
+def limpiar_alias(alias: Any) -> str:
+    """Sin espacios a los lados ni repetidos, y con cada tilde en su letra."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(alias or ""))).strip()
+
+
 def validar_alias(db: Session, alias: Any, usuario_id: uuid.UUID) -> str:
-    valor = str(alias or "").strip().lower()
+    valor = limpiar_alias(alias)
     if not _RE_ALIAS.match(valor):
         raise ErrorClover("ALIAS_INVALIDO", TEXTO_ALIAS, 422, detalles={"campo": "alias"})
     otro = perfil_por_alias(db, valor)

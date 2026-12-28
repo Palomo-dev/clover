@@ -9,6 +9,7 @@ import GrupoEnlace from "@/pantallas/cuenta/GrupoEnlace";
 import Gustos from "@/pantallas/cuenta/Gustos";
 import Pais from "@/pantallas/cuenta/Pais";
 import ParaTi from "@/pantallas/cuenta/ParaTi";
+import PreguntasFrecuentes from "@/pantallas/cuenta/PreguntasFrecuentes";
 import Regalo from "@/pantallas/cuenta/Regalo";
 import RegaloDatos from "@/pantallas/cuenta/RegaloDatos";
 import RegaloPrueba from "@/pantallas/cuenta/RegaloPrueba";
@@ -48,6 +49,7 @@ describe("si no carga, lo dice y deja reintentar", () => {
     ["Tu gente", TuGente, "amigos", "No cargó tu gente", { ver: "amigos" }],
     ["Comunidad", Comunidad, "comunidad", "No cargó tu gente"],
     ["Solicitudes", Solicitudes, "solicitudesMensajes", "No cargaron tus solicitudes"],
+    ["Preguntas frecuentes", PreguntasFrecuentes, "preguntasFrecuentes", "No pudimos cargar las preguntas"],
     ["Enlace de grupo", GrupoEnlace, "grupoPorEnlace", "No cargó el grupo", { codigo: "M3D4L" }],
   ])("%s", async (_, Pantalla, metodo, titulo, params = {}) => {
     const pedir = jest.fn(SIN_RED);
@@ -57,6 +59,12 @@ describe("si no carga, lo dice y deja reintentar", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Intentar de nuevo" }));
     await waitFor(() => expect(pedir.mock.calls.length).toBeGreaterThan(antes));
   });
+});
+
+it("una pregunta frecuente se abre para leer la respuesta", async () => {
+  await abrir(PreguntasFrecuentes);
+  await fireEvent.press(await screen.findByRole("button", { name: "¿Cómo compro un boleto?" }));
+  expect(screen.getByText(/Apartamos tus números/)).toBeTruthy();
 });
 
 describe("vacíos", () => {

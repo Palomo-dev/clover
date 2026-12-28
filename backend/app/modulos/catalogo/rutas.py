@@ -2,7 +2,7 @@
 ensayo (reloj y buzón simulado)."""
 
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -18,7 +18,7 @@ from app.core.idiomas import IDIOMAS
 from app.modulos.acceso.dependencias import idioma_pedido, requiere_permiso
 from app.modulos.acceso.modelos import MensajeSimulado, Usuario
 from app.modulos.acceso.servicio import normalizar_destino
-from app.modulos.catalogo import niveles, servicio, ventas
+from app.modulos.catalogo import ayuda, niveles, servicio, ventas
 
 router = APIRouter()
 
@@ -83,6 +83,33 @@ def entorno(request: Request, db: Session = Depends(obtener_db)) -> InfoEntorno:
         ventas_suspendidas=suspendidas,
         aviso_ventas=idiomas.mensaje(ventas.TEXTO_PUBLICO, idiomas.de_peticion(request))[0] if suspendidas else None,
     )
+
+
+class PreguntaFrecuente(BaseModel):
+    clave: str
+    pregunta: str
+    respuesta: str
+
+
+class SeccionAyuda(BaseModel):
+    titulo: str
+    preguntas: list[PreguntaFrecuente]
+
+
+class PreguntasFrecuentes(BaseModel):
+    secciones: list[SeccionAyuda]
+
+
+@router.get(
+    "/ayuda/preguntas",
+    response_model=PreguntasFrecuentes,
+    tags=["Plataforma"],
+    summary="Preguntas frecuentes de cada app, con los plazos y porcentajes vigentes",
+)
+def preguntas_frecuentes(
+    app: Literal["compradores", "rifadores"], db: Session = Depends(obtener_db)
+) -> PreguntasFrecuentes:
+    return PreguntasFrecuentes(secciones=[SeccionAyuda(**s) for s in ayuda.preguntas(db, app)])
 
 
 class ParametroSalida(BaseModel):

@@ -546,7 +546,8 @@ class ProveedorClaude:
             ) from e
         a = ajustes()
         try:
-            self._cliente = anthropic.Anthropic(timeout=a.tiempo_espera_segundos, max_retries=2)
+            llave = {"api_key": a.llave.get_secret_value().strip()} if a.llave else {}  # sin ella, la busca el SDK
+            self._cliente = anthropic.Anthropic(timeout=a.tiempo_espera_segundos, max_retries=2, **llave)
         except Exception as e:  # sin credenciales en el entorno
             raise ErrorClover(
                 "ASISTENTE_NO_DISPONIBLE",

@@ -438,7 +438,8 @@ export function DialogoNumero({ m, reglas, conversaciones, alCerrar, alCompartir
   const vendido = estado === 'Vendido' || estado === 'Ganador';
   const chat = vendido && alias ? chatDe(conversaciones, alias) : null;
   const minutos = reglas.reservaMinutos;
-  const cuando = venta ? `${formatearFecha(venta.instante)} · ${formatearHora(venta.instante)}` : null;
+  const instante = venta?.instante ?? datos?.comprado;
+  const cuando = instante ? `${formatearFecha(instante)} · ${formatearHora(instante)}` : null;
   const apoyo =
     carga.estado === 'error'
       ? 'Revisa tu conexión e intenta de nuevo.'

@@ -304,3 +304,18 @@ describe('de la entrega al pago, con lo que manda el servidor', () => {
     expect(rutaDescarga({ clave: 'acta_entrega', rifaId: 'RF-1', premioId: 'p-2' })).toBe('/rifador/rifas/RF-1/acta-entrega.pdf?premio=p-2');
   });
 });
+
+describe('documentos y ayuda', () => {
+  const camara = { id: 'certificado_camara', titulo: 'Certificado', estado: 'verificado' };
+  it('renovar el certificado manda el archivo nuevo y dice en qué va', async () => {
+    const items = [{ ...camara, renovacion: { estado: 'en_revision', estado_visible: 'En revisión', enviada_en: '2026-12-28T10:00:00-05:00', motivo: null } }];
+    const a = api({ 'POST /archivos': { referencia: 'ARC-9' }, 'POST /rifador/documentos/certificado': { items } });
+    const [d] = await a.repo.renovarCertificado(new Blob(['%PDF'], { type: 'application/pdf' }), 'camara.pdf');
+    expect(a.de('POST /rifador/documentos/certificado')).toEqual([{ archivo_ref: 'ARC-9' }]);
+    expect(d?.renovacion).toEqual({ estado: 'en revisión', enviada: '2026-12-28' });
+  });
+  it('las preguntas frecuentes son las del servidor', async () => {
+    const secciones = [{ titulo: 'Tu plata', preguntas: [{ clave: 'cobro', pregunta: '¿Cuánto cobra Clover?', respuesta: 'El 8 %.' }] }];
+    expect(await api({ 'GET /ayuda/preguntas': { secciones } }).repo.preguntasFrecuentes()).toEqual(secciones);
+  });
+});

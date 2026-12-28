@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { areaDe } from "./automatica";
 import { revisionDe } from "./comun";
-import { cuentaDe, fotoDe } from "./cuentasFotos";
+import { certificadoDe, cuentaDe, fotoDe } from "./cuentasFotos";
 import { crearRepositorioApi, type RepositorioApi } from "./index";
 
 interface Llamada {
@@ -38,6 +38,26 @@ beforeEach(() => {
       const x = rutas.get(`${l.metodo} ${l.ruta}`)?.(l) ?? { estado: 404, cuerpo: { error: { codigo: "NO_ENCONTRADO", mensaje: "No encontramos lo que buscas.", detalles: {} } } };
       return new Response(JSON.stringify(x.cuerpo), { status: x.estado ?? 200, headers: { "Content-Type": "application/json" } });
     },
+  });
+});
+
+describe("certificados de empresa por revisar", () => {
+  const cert = {
+    id: "k-1", estado: "en_revision", estado_visible: "En revisión", usuario_codigo: "US-200005", nombre_titular: "Motos del Valle S.A.S.", nit: "900123456",
+    certificado_url: "/archivos/AR-9/contenido", certificado_actual_url: "/archivos/AR-3/contenido", enviada_en: "2026-12-28T07:00:00-05:00",
+  };
+
+  it("se ven el nuevo y el vigente, para compararlos", () => {
+    expect(certificadoDe(cert)).toMatchObject({ estado: "en_revision", empresa: "Motos del Valle S.A.S.", nuevo: "AR-9", vigente: "AR-3" });
+  });
+
+  it("devolver manda el motivo; aprobar no", async () => {
+    con(["perfiles.ver", "perfiles.decidir"]);
+    rutas.set("POST /admin/certificados/k-1/decision", () => ({ cuerpo: {} }));
+    expect(await repo.decidirCertificado(T, "k-1", { aprobar: false, motivo: { codigo: "otra_empresa", detalle: " Es de otro NIT. " } })).toMatchObject({ ok: true });
+    expect(ultima()?.cuerpo).toEqual({ decision: "devolver", motivo_codigo: "otra_empresa", motivo_detalle: "Es de otro NIT." });
+    await repo.decidirCertificado(T, "k-1", { aprobar: true });
+    expect(ultima()?.cuerpo).toEqual({ decision: "aprobar" });
   });
 });
 

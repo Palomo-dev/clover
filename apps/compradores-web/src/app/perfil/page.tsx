@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Campo, Entrada } from '@clover/ui-web';
-import { ErrorDatos, miles, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
+import { AYUDA_ALIAS, ErrorDatos, limpiarAlias, miles, validarAlias, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { useExcluida } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -32,7 +32,6 @@ interface DatosMiPerfil {
   siguiendo: Seguido[];
 }
 
-const ALIAS_VALIDO = /^[A-Za-z0-9._]{3,20}$/;
 const cuantos = (n: number, uno: string, varios: string) => `${miles(n)} ${n === 1 ? uno : varios}`;
 const corto = (nombre: string) => nombre.replace(/ S\.A\.S\.?$/i, '');
 
@@ -293,9 +292,10 @@ function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; foto
   };
 
   const guardar = async () => {
-    const limpio = alias.trim();
-    if (!ALIAS_VALIDO.test(limpio)) {
-      setError('Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo.');
+    const limpio = limpiarAlias(alias);
+    const falla = validarAlias(limpio);
+    if (falla) {
+      setError(falla);
       return;
     }
     setError(null);
@@ -354,8 +354,8 @@ function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; foto
           }}
         />
       </div>
-      <Campo etiqueta="Alias" ayuda="De 3 a 20: letras, números, punto o guion bajo." {...(error ? { error } : {})}>
-        <Entrada ref={campoAlias} valor={alias} alCambiar={setAlias} maxLength={20} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <Campo etiqueta="Alias" ayuda={AYUDA_ALIAS} {...(error ? { error } : {})}>
+        <Entrada ref={campoAlias} valor={alias} alCambiar={setAlias} maxLength={20} autoCapitalize="words" autoCorrect="off" spellCheck={false} />
       </Campo>
       <Campo etiqueta="Ciudad" ayuda="Es la de tu perfil. No cambia las rifas que ves.">
         <Entrada valor={ciudad} alCambiar={setCiudad} autoComplete="address-level2" />

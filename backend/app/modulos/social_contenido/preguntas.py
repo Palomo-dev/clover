@@ -464,3 +464,7 @@ class PreguntasClover:
 
     def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
         return responder_automatico(db, pregunta_codigo, texto)
+
+    def texto_para_responder(self, db: Session, rifador: Usuario, pregunta_codigo: str) -> tuple[str, uuid.UUID]:
+        p, rifa = _propia(db, rifador, pregunta_codigo, bloquear=False)
+        return p.texto, rifa.id

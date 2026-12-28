@@ -1,9 +1,8 @@
 /** Historial · Rifas: tu reputación hecha de hechos, lo que está en venta y lo que ya terminó. */
-import { formatearCantidad, formatearFecha, formatearPesos, loteria, type ReglasRifa, type RifaPasada } from "@clover/datos-rifadores";
+import { formatearCantidad, formatearFecha, formatearPesos, loteria, type Cumplimiento, type ReglasRifa, type RifaPasada } from "@clover/datos-rifadores";
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { REPUTACION } from "@/flujos/f6/complementos";
 import { FilasEsqueleto } from "@/flujos/f7/comun";
 import { FilaRifa, tonoPremio } from "@/flujos/f7/perfil";
 import { useCarga } from "@/datos/repositorio";
@@ -11,8 +10,10 @@ import { Boton, Chip, Datos, ErrorCarga, FilaChips, Grupo, Hoja, Pantalla, Secci
 import { espacio } from "@/tema";
 import { abrir, estadoPasada, leerHistorial, porAnio, textoGanador, volverA, type DatosHistorial } from "./datos";
 
+const deCuantos = (c: Cumplimiento) => `${formatearCantidad(c.cuantos)} de ${formatearCantidad(c.total)}`;
+
 export function SeccionRifas({ d, alAbrir }: { d: DatosHistorial; alAbrir: (r: RifaPasada) => void }) {
-  const { api, rifador, anteriores, reglas } = d;
+  const { rifador, anteriores, reglas } = d;
   const enVenta = d.rifas.filter((r) => r.estado === "En venta");
   if (!enVenta.length && !anteriores.length && !rifador.rifasRealizadas)
     return (
@@ -30,18 +31,14 @@ export function SeccionRifas({ d, alAbrir }: { d: DatosHistorial; alAbrir: (r: R
         <Datos
           pares={[
             { rotulo: "Rifas realizadas", valor: formatearCantidad(rifador.rifasRealizadas) },
-            // El servidor todavía no cuenta las entregas a tiempo ni los reclamos.
-            ...(api
-              ? []
-              : [
-                  { rotulo: "Entregas a tiempo", valor: `${REPUTACION.aTiempo} de ${rifador.premiosEntregados}` },
-                  { rotulo: "Reclamos resueltos", valor: `${REPUTACION.reclamosResueltos} de ${REPUTACION.reclamos}` },
-                ]),
+            // Solo cuando hay algo que contar: «0 de 0» no dice nada de quien apenas empieza.
+            ...(rifador.entregasATiempo ? [{ rotulo: "Entregas a tiempo", valor: deCuantos(rifador.entregasATiempo) }] : []),
+            ...(rifador.reclamosResueltos ? [{ rotulo: "Reclamos resueltos", valor: deCuantos(rifador.reclamosResueltos) }] : []),
             rifador.seguidores === null ? { rotulo: "Premios entregados", valor: formatearCantidad(rifador.premiosEntregados) } : { rotulo: "Seguidores", valor: formatearCantidad(rifador.seguidores) },
           ]}
         />
         <Texto nivel="pie" tono="secundario">
-          Son hechos que Clover comprueba.{!api && reglas.plazoEntregaDias ? ` A tiempo es entregar en los ${reglas.plazoEntregaDias} días siguientes al sorteo.` : ""} No hay calificaciones con estrellas.
+          Son hechos que Clover comprueba.{rifador.entregasATiempo && reglas.plazoEntregaDias ? ` A tiempo es entregar en los ${reglas.plazoEntregaDias} días siguientes al sorteo.` : ""} No hay calificaciones con estrellas.
         </Texto>
       </Tarjeta>
       <Seccion titulo="En venta">

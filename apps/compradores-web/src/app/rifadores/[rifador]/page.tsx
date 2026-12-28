@@ -158,6 +158,8 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
             cifras={[
               { valor: cifra(rifador.rifasRealizadas), texto: 'Rifas realizadas' },
               { valor: cifra(rifador.premiosEntregados), texto: 'Premios entregados' },
+              ...(rifador.entregasATiempo ? [{ valor: `${miles(rifador.entregasATiempo.cuantos)} de ${miles(rifador.entregasATiempo.total)}`, texto: 'Entregas a tiempo' }] : []),
+              ...(rifador.reclamosResueltos ? [{ valor: `${miles(rifador.reclamosResueltos.cuantos)} de ${miles(rifador.reclamosResueltos.total)}`, texto: 'Reclamos resueltos' }] : []),
               { valor: miles(seguidores), texto: 'Seguidores' },
               { valor: rifador.enCloverDesde, texto: 'En Clover desde' },
             ]}

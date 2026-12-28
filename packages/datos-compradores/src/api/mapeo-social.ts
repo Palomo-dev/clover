@@ -230,10 +230,18 @@ export function privacidadApi(p: Privacidad): Record<string, boolean | string> {
 
 // ---- Rifador, sus rifas y Descubrir -----------------------------------------------------------------
 
+const cumplimientoDe = (x: unknown): { cuantos: number; total: number } | undefined => {
+  const o = abierto(x);
+  const [cuantos, total] = [entero(o.cuantos), entero(o.total)];
+  return cuantos !== undefined && total ? { cuantos, total } : undefined;
+};
+
 /** `GET /rifadores/{codigo}/perfil`. */
 export function rifadorDePerfil(r: unknown): Rifador {
   const o = abierto(r);
   const nombre = texto(o.nombre_publico) ?? texto(o.nombre) ?? '';
+  const aTiempo = cumplimientoDe(o.entregas_a_tiempo);
+  const resueltos = cumplimientoDe(o.reclamos_resueltos);
   return {
     id: texto(o.codigo) ?? '',
     nombre,
@@ -245,6 +253,8 @@ export function rifadorDePerfil(r: unknown): Rifador {
     descripcion: texto(o.descripcion) ?? '',
     rifasRealizadas: entero(o.rifas_realizadas) ?? 0,
     premiosEntregados: entero(o.premios_entregados) ?? 0,
+    ...(aTiempo ? { entregasATiempo: aTiempo } : {}),
+    ...(resueltos ? { reclamosResueltos: resueltos } : {}),
     seguidores: entero(o.seguidores) ?? 0,
     ...(o.lo_sigo === true ? { loSigo: true } : {}),
   };

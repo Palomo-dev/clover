@@ -23,7 +23,14 @@ from tests.fabricas import (
     crear_usuario,
     vender,
 )
-from tests.social_contenido.ayudas import moderador, rifa_en_venta, video_directo
+from tests.social_contenido.ayudas import (
+    datos_video,
+    enviar_video,
+    moderador,
+    rifa_en_venta,
+    subir_archivo,
+    video_directo,
+)
 
 
 def _video(db: Any, categoria: str = "Motos", dias: int = 60, rifador: Any = None, **k: Any) -> Any:
@@ -293,3 +300,28 @@ def test_con_aprender_apagado_no_se_guarda_el_porque(cliente, db) -> None:
     r = cliente.put(_ruta(v), headers=h, params={"motivo": "precio"}).json()
     assert r["motivo"] is None and r["mensaje"] == "Listo. Ya no te mostramos este video."
     assert gustos.de(db, u).precio_desde is None and _feed(cliente, token) == []
+
+
+def test_el_rifador_dice_que_premios_salen_y_lo_ve_quien_revisa(cliente, db) -> None:
+    rifador, token = crear_rifador(db)
+    combo = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000)
+    carro, celular = db.scalars(select(PremioRifa).where(PremioRifa.rifa_id == combo.id).order_by(PremioRifa.orden))
+    _, t = moderador(db)
+
+    def dice(codigo: str) -> list[bool | None]:
+        r = cliente.get(f"/admin/videos/{codigo}/premios", headers=cabeceras(t))
+        assert r.status_code == 200, r.text
+        return [p["dice_el_rifador"] for p in r.json()["premios"]]
+
+    assert dice(enviar_video(cliente, token, combo, premios=[str(carro.id)])["codigo"]) == [True, False]
+    assert dice(enviar_video(cliente, token, combo, premios=[])["codigo"]) == [False, False]
+    assert dice(enviar_video(cliente, token, combo)["codigo"]) == [None, None]
+    # Decirlo no lo da por reconocido.
+    assert db.scalar(select(func.count()).select_from(VideoPremio).where(VideoPremio.estado == "confirmado")) == 0
+
+    otra = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000)
+    ref = subir_archivo(cliente, token)
+    r = cliente.post(
+        "/rifador/videos", headers=cabeceras(token), json=datos_video(otra, ref, premios=[str(celular.id)])
+    )
+    assert r.status_code == 404 and r.json()["error"]["codigo"] == "PREMIO_NO_ENCONTRADO"

@@ -120,6 +120,7 @@ MODULO = Modulo(
         ("C31", "POST", "/asistente/acciones/{accion_id}/cancelacion", "Cambiar número / Cancelar"),
         ("R27", "POST", "/asistente/acciones/{accion_id}/deshacer", "Deshacer la descripción"),
         ("R23", "POST", "/asistente/sugerencias-respuesta", "Respuestas sugeridas"),
+        ("R26", "POST", "/asistente/preguntas/{codigo}/sugerencia", "Respuesta sugerida a una pregunta pública"),
         ("R28", "POST", "/asistente/respuestas-automaticas/reporte", "Reportar una respuesta automática"),
         ("R28", "GET", "/rifador/respuestas-automaticas", "Rifas en venta con automáticas"),
         ("R28", "GET", "/rifador/respuestas-automaticas/registro", "Registro de todas mis rifas"),

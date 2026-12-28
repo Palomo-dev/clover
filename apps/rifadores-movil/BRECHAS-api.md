@@ -14,9 +14,8 @@ Con `EXPO_PUBLIC_DATOS=api` una pantalla nunca muestra datos del ejemplo: si fal
 
 - Avisar cuando se pueda sortear con número aleatorio.
 - Avisar cuando Clover llegue a otro país.
-- Renovar un documento ya aceptado, y bajar la póliza, la resolución o los documentos de la empresa.
-- Sugerir la respuesta de una pregunta pública.
-- Poner subtítulos a un video (la app deja copiarlos) y marcar qué premios de un combo salen en él.
+- Bajar la póliza, la resolución o los documentos de la empresa.
+- Poner subtítulos a un video: hace falta un servicio que transcriba de verdad.
 
 ## La ruta no trae el dato
 
@@ -24,13 +23,11 @@ Con `EXPO_PUBLIC_DATOS=api` una pantalla nunca muestra datos del ejemplo: si fal
 | --- | --- | --- |
 | Qué premio de un combo atrae más | Resumen de ventas | No muestra esa cifra |
 | Foto del premio | Rifa propia | Muestra el dibujo de la categoría |
-| Alias de quien compró un número | Número vendido | Dice «Vendido», sin alias |
 | Cuáles son las dos fuentes del resultado y cuál ya está | Resultado | Dice «Primera fuente» y «Segunda fuente» |
 | Si quien ganó ya confirmó su boleto | Sorteo | No muestra ese paso |
 | En qué etapa va la revisión de un video | Subir video | Dice «En revisión», sin los tres pasos |
 | Quién preguntó | Registro de respuestas automáticas | Muestra la pregunta sin alias |
 | Que hay un bloqueo | `GET /conversaciones/{id}` | Lo deduce del 404 `PERFIL_NO_DISPONIBLE` de la ficha |
-| Entregas a tiempo y reclamos resueltos | Perfil público | No muestra esas cifras |
 
 ## Conviene saberlo
 

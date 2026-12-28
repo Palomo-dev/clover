@@ -24,6 +24,8 @@ import { DialogoDocumento, DialogoRechazarPerfil } from "@/locales/operacion/per
 import { frenada } from "@/datos/tipos/automatica";
 import { bloquearCuenta } from "@/acciones/servidor";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
+import { hrefArchivo } from "@/locales/servidor/enlaces";
+import { Lectura } from "@/locales/servidor/Lectura";
 import { listaDe, paraPasar } from "@/locales/servidor/lista";
 import { SemaforoRevision } from "@/locales/servidor/Semaforo";
 
@@ -215,6 +217,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
             { codigo: "rechazados", texto: "Rechazados" },
             { codigo: "todos", texto: "Todos" },
             ...(conApi ? [{ codigo: "videollamadas", texto: "Videollamadas", href: "/perfiles/videollamadas" }] : []),
+            ...(conApi ? [{ codigo: "certificados", texto: "Certificados", href: "/perfiles/certificados" }] : []),
             ...(conApi && tienePermiso(sesion, "reclamos.ver") ? [{ codigo: "bloqueos", texto: "Bloqueadas", href: "/perfiles/bloqueos" }] : []),
           ]}
         />
@@ -329,6 +332,14 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
           >
             <ImagenesIdentidad imagenes={d.imagenes} />
           </SeccionDetalle>
+          {d.certificado && (
+            <SeccionDetalle titulo="Certificado de Cámara de Comercio">
+              <a className="cl-enlace" href={hrefArchivo(d.certificado)} target="_blank" rel="noopener noreferrer">
+                Abrir el archivo
+              </a>
+            </SeccionDetalle>
+          )}
+          <Lectura lineas={d.lecturaCertificado} />
           {d.sugerencia && (
             <SeccionDetalle>
               <Sugerencia sugerencia={d.sugerencia} />

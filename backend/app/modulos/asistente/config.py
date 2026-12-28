@@ -2,13 +2,13 @@
 
 Los límites del negocio (consumo, retención, espera de las respuestas automáticas) NO viven aquí: son parámetros
 con fuente en la tabla `parametros` (ver `registro.py`). Aquí solo va lo técnico: qué proveedor de modelo usar y
-cómo llamarlo. No hay llaves: el proveedor `claude` deja que el SDK oficial las lea del entorno de su servidor.
+cómo llamarlo. La llave `ANTHROPIC_API_KEY` se lee del entorno o de `backend/.env`, y nunca se escribe en registros.
 """
 
 from enum import StrEnum
 from functools import lru_cache
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.config import Entorno, obtener_settings
@@ -22,7 +22,10 @@ class NombreProveedor(StrEnum):
 class AjustesAsistente(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CLOVER_ASISTENTE_", env_file=".env", extra="ignore")
 
-    # Apagado por omisión: en local y ensayo el asistente es simulado y determinista.
+    # `ANTHROPIC_API_KEY` (sin prefijo, el nombre que usa Anthropic). El SDK solo mira las variables del sistema, así
+    # que la del `.env` hay que entregársela.
+    llave: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    # Si no se dice nada: con llave responde Claude; sin llave, el simulado, que es determinista.
     proveedor: NombreProveedor = NombreProveedor.SIMULADO
     # Modelo de Anthropic para el proveedor `claude` (identificador tomado de la habilidad claude-api, 2026-11).
     modelo: str = "claude-opus-5-5"
@@ -37,6 +40,10 @@ class AjustesAsistente(BaseSettings):
 
     @model_validator(mode="after")
     def _coherencia(self) -> "AjustesAsistente":
+        if self.llave is not None and not self.llave.get_secret_value().strip():
+            self.llave = None
+        if self.llave is not None and "proveedor" not in self.model_fields_set:
+            self.proveedor = NombreProveedor.CLAUDE
         entorno = obtener_settings().entorno
         if entorno == Entorno.PRODUCCION and self.proveedor == NombreProveedor.SIMULADO:
             raise ValueError(

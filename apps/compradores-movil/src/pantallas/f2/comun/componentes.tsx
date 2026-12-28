@@ -82,12 +82,12 @@ export const verificadoExtra = (verificado: boolean) => (verificado ? <Verificad
 /* ---------- Número de un boleto en una ficha ---------- */
 
 /** Ficha chica con el número: Pino si juega, Trébol si ganó, gris si ya no. */
-export function FichaNumero({ numero, tono = "normal", onPress, etiqueta }: { numero: string; tono?: "normal" | "ganador" | "apagado"; onPress?: () => void; etiqueta?: string }) {
+export function FichaNumero({ numero, tono = "normal", onPress, etiqueta, elegido }: { numero: string; tono?: "normal" | "ganador" | "apagado" | "claro"; elegido?: boolean; onPress?: () => void; etiqueta?: string }) {
   const tema = useTema();
   const [fondo, tinta] =
-    tono === "ganador" ? [color.protagonista, color.sobreProtagonista] : tono === "apagado" ? [tema.superficieHundida, tema.textoTerciario] : [color.autoridad, color.energia];
+    tono === "ganador" ? [color.protagonista, color.sobreProtagonista] : tono === "claro" ? [tema.superficie, tema.texto] : tono === "apagado" ? [tema.superficieHundida, tema.textoTerciario] : [color.autoridad, color.energia];
   const contenido = (
-    <View style={[{ height: 32, paddingHorizontal: 10, justifyContent: "center", backgroundColor: fondo }, esquina.celda]}>
+    <View style={[{ height: 32, paddingHorizontal: 10, justifyContent: "center", backgroundColor: fondo }, tono === "claro" && { borderWidth: 1, borderColor: tema.borde }, esquina.celda]}>
       <Texto nivel="dato" style={{ color: tinta, fontSize: 15, lineHeight: 20 }}>
         {numero}
       </Texto>
@@ -95,7 +95,7 @@ export function FichaNumero({ numero, tono = "normal", onPress, etiqueta }: { nu
   );
   if (!onPress) return <View style={{ alignSelf: "flex-start" }}>{contenido}</View>;
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={etiqueta ?? `Boleto ${numero}`} style={({ pressed }) => ({ alignSelf: "flex-start", opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={etiqueta ?? `Boleto ${numero}`} accessibilityState={elegido === undefined ? undefined : { selected: elegido }} style={({ pressed }) => ({ alignSelf: "flex-start", opacity: pressed ? 0.7 : 1 })}>
       {contenido}
     </Pressable>
   );

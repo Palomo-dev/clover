@@ -15,6 +15,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
 }));
 
+import { PaginaPreguntas } from '../preguntas-frecuentes';
 import { HistorialCuenta } from '.';
 
 const montar = (nodo: ReactNode, repo: RepositorioRifadores = crearRepositorioEjemplo()) => render(<ProveedorDatos repo={repo}>{nodo}</ProveedorDatos>);
@@ -123,7 +124,8 @@ describe('R18 · con datos de la API', () => {
   });
 
   it('sin entregas a tiempo ni reclamos calculados, lo dice', async () => {
-    montar(<HistorialCuenta />, comoApi({}));
+    const { entregasATiempo: _e, reclamosResueltos: _r, ...rifador } = await crearRepositorioEjemplo().obtenerRifador();
+    montar(<HistorialCuenta />, comoApi({ obtenerRifador: async () => rifador }));
     expect(await screen.findByRole('img', { name: 'Entregas a tiempo: sin dato' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Reclamos resueltos: sin dato' })).toBeTruthy();
   });
@@ -179,4 +181,10 @@ describe('R18 · con datos de la API', () => {
     expect((screen.getByLabelText('Cuéntanos qué pasó') as HTMLTextAreaElement).value).toBe('Hola, no me carga la rifa');
     expect(router.replace).not.toHaveBeenCalled();
   });
+});
+
+it('las preguntas frecuentes salen por secciones, cada una con su respuesta', async () => {
+  montar(<PaginaPreguntas />);
+  expect(await screen.findByRole('heading', { name: 'Tu plata' })).toBeTruthy();
+  expect(screen.getByText('¿Cuánto cobra Clover?').closest('details')?.textContent).toContain('La comisión de Clover es');
 });

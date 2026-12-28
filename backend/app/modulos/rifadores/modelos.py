@@ -8,8 +8,10 @@ los últimos 4 dígitos y una referencia de bóveda simulada, nunca el número c
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -81,6 +83,8 @@ class PerfilRifador(Base):
     representante_nombre: Mapped[str | None] = mapped_column(String(120))
     documento_numero: Mapped[str] = mapped_column(String(20), nullable=False, info=SENSIBLE)
     certificado_camara_ref: Mapped[str | None] = mapped_column(String(120))
+    # Lo que dijo el papel frente a lo que se escribió (`lecturas`). None: no se leyó.
+    certificado_lectura: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     ciudad: Mapped[str | None] = mapped_column(String(80))
     estado_verificacion: Mapped[str] = mapped_column(String(24), nullable=False, default=EstadoVerificacion.SIN_ENVIAR)
     verificado_en: Mapped[datetime | None]
@@ -127,6 +131,41 @@ class VerificacionIdentidad(Base):
     fotos_borradas_en: Mapped[datetime | None]
 
 
+class EstadoRenovacion(StrEnum):
+    EN_REVISION = "en_revision"
+    APROBADA = "aprobada"
+    DEVUELTA = "devuelta"
+
+
+class RenovacionCertificado(Base):
+    """Un certificado de Cámara de Comercio nuevo. El vigente es el del perfil hasta que se apruebe este."""
+
+    __tablename__ = "renovaciones_certificado"
+    __table_args__ = (
+        check_enum("estado", EstadoRenovacion),
+        CheckConstraint("(estado = 'en_revision') = (resuelta_en IS NULL)", name="resuelta_con_fecha"),
+        CheckConstraint("estado <> 'devuelta' OR motivo IS NOT NULL", name="devuelta_con_motivo"),
+        Index(
+            "uq_renovaciones_certificado_en_revision",
+            "rifador_id",
+            unique=True,
+            postgresql_where=text("estado = 'en_revision'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("perfiles_rifador.usuario_id"), index=True)
+    archivo_ref: Mapped[str] = mapped_column(String(120), nullable=False)
+    lectura: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoRenovacion.EN_REVISION)
+    enviada_en: Mapped[datetime] = mapped_column(nullable=False)
+    resuelta_en: Mapped[datetime | None]
+    resuelta_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    motivo_codigo: Mapped[str | None] = mapped_column(String(48))
+    motivo: Mapped[str | None] = mapped_column(Text)
+    motivo_detalle: Mapped[str | None] = mapped_column(Text)
+
+
 class CuentaBancaria(Base):
     __tablename__ = "cuentas_bancarias"
     __table_args__ = (
@@ -146,6 +185,7 @@ class CuentaBancaria(Base):
     huella_numero: Mapped[str | None] = mapped_column(String(64), index=True, info=SENSIBLE)
     titular: Mapped[str] = mapped_column(String(160), nullable=False)
     certificacion_ref: Mapped[str] = mapped_column(String(120), nullable=False)
+    certificacion_lectura: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     confirmada: Mapped[bool] = mapped_column(nullable=False, default=False)
     activa: Mapped[bool] = mapped_column(nullable=False, default=True)
     # Desde aquí corren los días de espera de los pagos automáticos (`pago_solo_dias_cuenta`).

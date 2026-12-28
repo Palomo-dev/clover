@@ -3,6 +3,7 @@ import type { ContextoEjemplo } from './contexto';
 import { crearAsistenteEjemplo } from './asistente';
 import { crearAtencionEjemplo } from './atencion';
 import { crearAvisosEjemplo } from './avisos';
+import { PREGUNTAS } from './ayuda';
 import { crearContenidoEjemplo } from './contenido';
 import { crearInternacionalEjemplo } from './internacional';
 import { crearRegalosEjemplo } from './regalos';
@@ -12,6 +13,7 @@ export const crearServiciosEjemplo = (ctx: ContextoEjemplo): ServiciosRifador =>
   ...crearAsistenteEjemplo(ctx),
   ...crearAtencionEjemplo(ctx),
   ...crearAvisosEjemplo(ctx),
+  preguntasFrecuentes: async () => PREGUNTAS,
   ...crearInternacionalEjemplo(ctx),
   ...crearRegalosEjemplo(ctx),
   ...crearRespaldoDespuesEjemplo(ctx),

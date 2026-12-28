@@ -288,6 +288,17 @@ def sugerencias(
 
 
 @router.post(
+    "/asistente/preguntas/{codigo}/sugerencia",
+    tags=[TAG_APP],
+    summary="R26 · Una respuesta sugerida para una pregunta pública de mi rifa, o null. Nunca se publica sola",
+)
+def sugerencia_pregunta(
+    codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db), _l: None = _limite
+) -> dict[str, Any]:
+    return automaticas.sugerencia_pregunta(db, rifador, codigo)
+
+
+@router.post(
     "/asistente/respuestas-automaticas/reporte",
     tags=[TAG_APP],
     summary="Reportar una respuesta automática (R28 desde el registro, o el comprador que la recibió)",

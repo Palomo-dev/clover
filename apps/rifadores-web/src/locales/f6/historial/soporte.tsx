@@ -98,7 +98,7 @@ export function LadoSoporte({ d, abrirPrimera }: { d: DatosHistorial; abrirPrime
           ))}
           <ElementoLista icono="documento" titulo="Reglas de las rifas" href="/reglas" comoEnlace={Link} />
           <ElementoLista icono="tarjeta" titulo="Cómo se calcula tu liquidación" href="/asistente" comoEnlace={Link} />
-          <ElementoLista icono="info" titulo="Preguntas frecuentes" href="/asistente" comoEnlace={Link} />
+          <ElementoLista icono="info" titulo="Preguntas frecuentes" href="/preguntas-frecuentes" comoEnlace={Link} />
         </Lista>
       </section>
       <section aria-labelledby="his-cuenta">

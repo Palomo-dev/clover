@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 518 esquemas · 669 operaciones (637 «listo») · 0 rutas pendientes
+ * 531 esquemas · 676 operaciones (643 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -568,6 +568,31 @@ export interface CategoriaSalida {
   referencia: string;
 }
 
+/** El certificado nuevo de una empresa, junto al vigente, para quien lo revisa. */
+export interface CertificadoPanel {
+  /** UUID. */
+  id: string;
+  estado: 'en_revision' | 'aprobada' | 'devuelta';
+  estado_visible: string;
+  usuario_codigo: string | null;
+  nombre_titular: string;
+  nit: string | null;
+  representante_nombre: string | null;
+  /** null si no es un archivo subido. */
+  certificado_url: string | null;
+  /** El vigente del perfil; null si es este o no hay archivo. */
+  certificado_actual_url: string | null;
+  /** null: este certificado no se leyó. */
+  lectura?: LecturaPapel[] | null;
+  /** Fecha y hora ISO 8601. */
+  enviada_en: string;
+  /** Fecha y hora ISO 8601. */
+  resuelta_en: string | null;
+  motivo: string | null;
+  motivo_detalle: string | null;
+  revisada_por: string | null;
+}
+
 export interface CierreRifador {
   /** Fecha y hora ISO 8601. */
   ventas_cerradas_en: string;
@@ -1026,6 +1051,8 @@ export interface CuentaBancariaPanel {
   certificacion_ref: string;
   /** null si no es un archivo subido (datos de ensayo) */
   certificacion_url: string | null;
+  /** null: esta certificación no se leyó. */
+  lectura?: LecturaPapel[] | null;
   /** Fecha y hora ISO 8601. */
   registrada_en: string;
   /** Fecha y hora ISO 8601. */
@@ -1208,7 +1235,7 @@ export interface CuerpoOcultar {
 }
 
 export interface CuerpoPerfil {
-  /** 3 a 20 caracteres: letras, números, punto o guion bajo; único. */
+  /** 3 a 20 caracteres: letras, números, espacios, punto o guion; único. */
   alias?: string | null;
   /** Referencia ARC-… de POST /archivos (propósito foto_perfil); vacío quita. */
   foto_ref?: string | null;
@@ -1345,6 +1372,8 @@ export interface CuerpoVideo {
   portada_ref?: string | null;
   /** Segundo del video elegido como portada (opcional) */
   portada_segundo?: number | null;
+  /** En un combo, los premios que salen (`plan_premios.premios[].id`). Vacía: sale otra cosa de la rifa. Lo confirma quien revisa el video. */
+  premios?: string[] | null;
 }
 
 export interface CuerpoVista {
@@ -1524,6 +1553,19 @@ export interface Decision {
   /** Código US-… de la alerta. En un chat, sin él va a quien escribió el mensaje. */
   advertencia_para?: string | null;
   nota?: string | null;
+}
+
+/** Aprobar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_certificado`. */
+export interface DecisionCertificado {
+  decision: 'aprobar' | 'devolver';
+  motivo_codigo?: string | null;
+  /** Lo lee el rifador. */
+  motivo_detalle?: string | null;
+}
+
+export interface DecisionCertificadoRespuesta {
+  mensaje: string;
+  certificado: CertificadoPanel;
 }
 
 /** Confirmar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_cuenta_bancaria`. */
@@ -1722,6 +1764,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado. */
+  renovacion?: RenovacionDocumento | null;
 }
 
 export interface DocumentoSalida {
@@ -2417,9 +2461,31 @@ export interface Lectura {
   hasta?: number | null;
 }
 
+/** Lo que dice la certificación, para llenar el formulario. Lo que no se leyó con seguridad va en null. */
+export interface LecturaCertificacion {
+  /** Falso si el servidor no lee documentos (entorno de pruebas) */
+  leida: boolean;
+  /** Tal como está en la lista de bancos. */
+  banco: string | null;
+  tipo: ('ahorros' | 'corriente') | null;
+  /** Completo: lo acaba de subir su dueño. No se guarda. */
+  numero: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  expedida: string | null;
+}
+
 export interface LecturaCorte {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha?: string | null;
+}
+
+/** Una línea de lo que se leyó del certificado frente a lo que escribió el rifador. */
+export interface LecturaPapel {
+  clave: string;
+  texto: string;
+  estado: 'coincide' | 'no_coincide' | 'sin_leer';
+  /** Lo que dice el papel, si hace falta mostrarlo. */
+  dice?: string | null;
 }
 
 export interface LecturaSalida {
@@ -2808,6 +2874,19 @@ export interface NumeroPropio {
   estado: string;
 }
 
+/** Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró. */
+export interface NumeroVendido {
+  numero: number;
+  /** «0427», con el ancho del tamaño de la rifa. */
+  texto: string;
+  /** disponible | reservado | vendido. */
+  estado: string;
+  /** Alias de quien lo compró, o «Comprador» si no tiene. null si no se vendió. */
+  alias: string | null;
+  /** Fecha y hora ISO 8601. */
+  comprado_en: string | null;
+}
+
 /** C4 · «Elegir al azar»: números libres al azar. NO los reserva: se reservan con POST …/reservas. */
 export interface NumerosAlAzar {
   rifa_codigo: string;
@@ -2943,6 +3022,14 @@ export interface Pagina_AprobacionSalida_ {
 
 export interface Pagina_AvisoSalida_ {
   items: AvisoSalida[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_CertificadoPanel_ {
+  items: CertificadoPanel[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3594,8 +3681,18 @@ export interface PreferenciasEntrada {
   resumen_ventas?: boolean | null;
 }
 
+export interface PreguntaFrecuente {
+  clave: string;
+  pregunta: string;
+  respuesta: string;
+}
+
 export interface PreguntaSalida {
   gastado: number;
+}
+
+export interface PreguntasFrecuentes {
+  secciones: SeccionAyuda[];
 }
 
 /** Un premio en una lista: ficha, tarjeta, boleto, pago y resultado. */
@@ -3970,6 +4067,14 @@ export interface Reloj {
   /** Fecha y hora ISO 8601. */
   hora_sistema: string;
   desplazamiento_segundos: number;
+}
+
+export interface RenovacionDocumento {
+  estado: 'en_revision' | 'devuelta';
+  /** Fecha y hora ISO 8601. */
+  enviada_en: string;
+  /** Por qué se devolvió y qué corregir. */
+  motivo: string | null;
 }
 
 export interface Reporte {
@@ -4535,6 +4640,11 @@ export interface Sancionar {
   cerrar_grupo?: boolean;
 }
 
+export interface SeccionAyuda {
+  titulo: string;
+  preguntas: PreguntaFrecuente[];
+}
+
 export interface SegundaAprobacion_Input {
   nota?: string | null;
 }
@@ -4676,6 +4786,11 @@ export interface SolicitudCaptura {
   fecha_sorteo_loteria?: string | null;
 }
 
+export interface SolicitudCertificado {
+  /** De `POST /archivos` con propósito `certificado_camara`. */
+  archivo_ref: string;
+}
+
 export interface SolicitudCodigo {
   canal: 'correo' | 'celular';
   destino: string;
@@ -4719,6 +4834,11 @@ export interface SolicitudIngreso {
   destino: string;
   codigo: string;
   app?: 'compradores' | 'rifadores' | 'panel';
+}
+
+export interface SolicitudLectura {
+  /** ARC-… con proposito=certificacion_bancaria. */
+  certificacion_ref: string;
 }
 
 /** C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar». */
@@ -5370,6 +5490,10 @@ export interface VerificacionDetalle {
   reportes: ReportesPersona;
   puedes_ver_documento: boolean;
   imagenes: ImagenVerificacion[];
+  /** El de Cámara de Comercio; solo empresas. */
+  certificado_url?: string | null;
+  /** null: no se leyó. */
+  certificado_lectura?: LecturaPapel[] | null;
 }
 
 export interface VerificacionPanel {
@@ -5690,6 +5814,16 @@ export interface Operaciones {
     encabezados: never;
     cuerpo: never;
     salida: InfoEntorno;
+  };
+  /** Preguntas frecuentes de cada app, con los plazos y porcentajes vigentes · C16 · R18 · listo */
+  'GET /ayuda/preguntas': {
+    ruta: never;
+    consulta: {
+      app: 'compradores' | 'rifadores';
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: PreguntasFrecuentes;
   };
   /** Porcentajes, límites legales, supuestos y catálogo de tamaños, con su fuente (para que las pantallas no los repitan) · Todas · listo */
   'GET /parametros': {
@@ -6160,6 +6294,16 @@ export interface Operaciones {
     cuerpo: SolicitudCodigoCuenta;
     salida: CodigoCuentaEnviado;
   };
+  /** Leer la certificación recién subida: si no sirve, dice por qué; si sirve, qué cuenta es (R5) · fuera_del_plan */
+  'POST /rifador/cuenta-bancaria/certificacion': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudLectura;
+    salida: LecturaCertificacion;
+  };
   /** «Lo hago después»: enviar el enlace para registrar la cuenta y recordarlo (R5) · R5 · listo */
   'POST /rifador/cuenta-bancaria/recordatorio': {
     ruta: never;
@@ -6239,6 +6383,19 @@ export interface Operaciones {
     cuerpo: never;
     salida: Pagina_VentaReciente_;
   };
+  /** Un número de mi rifa: su estado y, si se vendió, el alias de quien lo compró (R14) · R14 · listo */
+  'GET /rifador/rifas/{codigo}/numeros/{numero}': {
+    ruta: {
+      codigo: string;
+      numero: number;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: NumeroVendido;
+  };
   /** Rifas anteriores: sorteadas, con premio entregado o liquidadas (R18, paginado) · R18 · listo */
   'GET /rifador/historial': {
     ruta: never;
@@ -6262,6 +6419,16 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: never;
+    salida: DocumentosRespuesta;
+  };
+  /** Mandar un certificado de Cámara de Comercio nuevo. El vigente sigue sirviendo mientras se revisa (R18) · R18 · listo */
+  'POST /rifador/documentos/certificado': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudCertificado;
     salida: DocumentosRespuesta;
   };
   /** Mi perfil público: descripción, foto, ciudad, insignia y cifras (R19) · R19 · listo */
@@ -6351,6 +6518,35 @@ export interface Operaciones {
     };
     cuerpo: app__modulos__rifadores__esquemas__DecisionVerificacion;
     salida: DecisionRespuesta;
+  };
+  /** Certificados de Cámara de Comercio nuevos por revisar, el más antiguo primero (A3) · A3 · listo */
+  'GET /admin/certificados': {
+    ruta: never;
+    consulta: {
+      estado?: 'en_revision' | 'aprobada' | 'devuelta' | 'todas';
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_CertificadoPanel_;
+  };
+  /** Aprobar el certificado nuevo de una empresa o devolverlo con motivo (A3) · A3 · listo */
+  'POST /admin/certificados/{renovacion_id}/decision': {
+    ruta: {
+      /** UUID. */
+      renovacion_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: DecisionCertificado;
+    salida: DecisionCertificadoRespuesta;
   };
   /** Cuentas bancarias de rifadores por confirmar, la más antigua primero · fuera_del_plan */
   'GET /admin/cuentas-bancarias': {
@@ -11395,6 +11591,18 @@ export interface Operaciones {
     cuerpo: PedidoSugerencias;
     salida: Record<string, unknown>;
   };
+  /** R26 · Una respuesta sugerida para una pregunta pública de mi rifa, o null. Nunca se publica sola · R26 · listo */
+  'POST /asistente/preguntas/{codigo}/sugerencia': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
   /** Reportar una respuesta automática (R28 desde el registro, o el comprador que la recibió) · R28 · listo */
   'POST /asistente/respuestas-automaticas/reporte': {
     ruta: never;
@@ -14223,6 +14431,7 @@ export interface InfoOperacion {
 export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /salud': { metodo: 'GET', ruta: '/salud', operacion: 'salud_salud_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /entorno': { metodo: 'GET', ruta: '/entorno', operacion: 'entorno_entorno_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /ayuda/preguntas': { metodo: 'GET', ruta: '/ayuda/preguntas', operacion: 'preguntas_frecuentes_ayuda_preguntas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /parametros': { metodo: 'GET', ruta: '/parametros', operacion: 'parametros_parametros_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /tamanos-rifa': { metodo: 'GET', ruta: '/tamanos-rifa', operacion: 'tamanos_rifa_tamanos_rifa_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /loterias': { metodo: 'GET', ruta: '/loterias', operacion: 'loterias_loterias_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -14269,6 +14478,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/registro/validacion': { metodo: 'POST', ruta: '/rifador/registro/validacion', operacion: 'validar_registro_rifador_registro_validacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/verificacion/videollamada': { metodo: 'POST', ruta: '/rifador/verificacion/videollamada', operacion: 'pedir_videollamada_rifador_verificacion_videollamada_post', estado: 'listo', exitos: [201], cuerpoRequerido: false },
   'POST /rifador/cuenta-bancaria/codigo': { metodo: 'POST', ruta: '/rifador/cuenta-bancaria/codigo', operacion: 'pedir_codigo_cuenta_rifador_cuenta_bancaria_codigo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /rifador/cuenta-bancaria/certificacion': { metodo: 'POST', ruta: '/rifador/cuenta-bancaria/certificacion', operacion: 'leer_certificacion_rifador_cuenta_bancaria_certificacion_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/cuenta-bancaria/recordatorio': { metodo: 'POST', ruta: '/rifador/cuenta-bancaria/recordatorio', operacion: 'recordar_cuenta_rifador_cuenta_bancaria_recordatorio_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/cuenta-bancaria/bancos': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria/bancos', operacion: 'bancos_rifador_cuenta_bancaria_bancos_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/cuenta-bancaria': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria', operacion: 'ver_cuenta_rifador_cuenta_bancaria_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -14276,8 +14486,10 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifador/inicio': { metodo: 'GET', ruta: '/rifador/inicio', operacion: 'inicio_rifador_inicio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas', operacion: 'ventas_rifa_rifador_rifas__codigo__ventas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas/recientes': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas/recientes', operacion: 'ventas_recientes_rifador_rifas__codigo__ventas_recientes_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/rifas/{codigo}/numeros/{numero}': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/numeros/{numero}', operacion: 'numero_de_mi_rifa_rifador_rifas__codigo__numeros__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/historial': { metodo: 'GET', ruta: '/rifador/historial', operacion: 'ver_historial_rifador_historial_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/documentos': { metodo: 'GET', ruta: '/rifador/documentos', operacion: 'ver_documentos_rifador_documentos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/documentos/certificado': { metodo: 'POST', ruta: '/rifador/documentos/certificado', operacion: 'enviar_certificado_rifador_documentos_certificado_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'GET /rifador/perfil-publico': { metodo: 'GET', ruta: '/rifador/perfil-publico', operacion: 'ver_perfil_publico_rifador_perfil_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PATCH /rifador/perfil-publico': { metodo: 'PATCH', ruta: '/rifador/perfil-publico', operacion: 'editar_perfil_publico_rifador_perfil_publico_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/verificaciones': { metodo: 'GET', ruta: '/admin/verificaciones', operacion: 'cola_verificaciones_admin_verificaciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -14285,6 +14497,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/verificaciones/{verificacion_id}/documento': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/documento', operacion: 'ver_documento_admin_verificaciones__verificacion_id__documento_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'POST /admin/verificaciones/{verificacion_id}/asignacion': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/asignacion', operacion: 'pasar_verificacion_admin_verificaciones__verificacion_id__asignacion_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'POST /admin/verificaciones/{verificacion_id}/decision': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/decision', operacion: 'decidir_admin_verificaciones__verificacion_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/certificados': { metodo: 'GET', ruta: '/admin/certificados', operacion: 'listar_certificados_admin_certificados_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/certificados/{renovacion_id}/decision': { metodo: 'POST', ruta: '/admin/certificados/{renovacion_id}/decision', operacion: 'decidir_certificado_admin_certificados__renovacion_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/cuentas-bancarias': { metodo: 'GET', ruta: '/admin/cuentas-bancarias', operacion: 'listar_cuentas_admin_cuentas_bancarias_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /admin/cuentas-bancarias/{cuenta_id}': { metodo: 'GET', ruta: '/admin/cuentas-bancarias/{cuenta_id}', operacion: 'ver_cuenta_panel_admin_cuentas_bancarias__cuenta_id__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /admin/cuentas-bancarias/{cuenta_id}/decision': { metodo: 'POST', ruta: '/admin/cuentas-bancarias/{cuenta_id}/decision', operacion: 'decidir_cuenta_admin_cuentas_bancarias__cuenta_id__decision_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
@@ -14669,6 +14883,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /asistente/acciones/{accion_id}/cancelacion': { metodo: 'POST', ruta: '/asistente/acciones/{accion_id}/cancelacion', operacion: 'cancelar_asistente_acciones__accion_id__cancelacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /asistente/acciones/{accion_id}/deshacer': { metodo: 'POST', ruta: '/asistente/acciones/{accion_id}/deshacer', operacion: 'deshacer_asistente_acciones__accion_id__deshacer_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /asistente/sugerencias-respuesta': { metodo: 'POST', ruta: '/asistente/sugerencias-respuesta', operacion: 'sugerencias_asistente_sugerencias_respuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /asistente/preguntas/{codigo}/sugerencia': { metodo: 'POST', ruta: '/asistente/preguntas/{codigo}/sugerencia', operacion: 'sugerencia_pregunta_asistente_preguntas__codigo__sugerencia_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /asistente/respuestas-automaticas/reporte': { metodo: 'POST', ruta: '/asistente/respuestas-automaticas/reporte', operacion: 'reportar_automatica_asistente_respuestas_automaticas_reporte_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/respuestas-automaticas': { metodo: 'GET', ruta: '/rifador/respuestas-automaticas', operacion: 'mis_automaticas_rifador_respuestas_automaticas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/respuestas-automaticas/registro': { metodo: 'GET', ruta: '/rifador/respuestas-automaticas/registro', operacion: 'registro_de_todas_rifador_respuestas_automaticas_registro_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

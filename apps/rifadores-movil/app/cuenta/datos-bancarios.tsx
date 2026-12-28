@@ -198,6 +198,8 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   const [hojaDespues, setHojaDespues] = useState(variante === "despues" || variante === "despues-enviado");
   const [hojaSalir, setHojaSalir] = useState(variante === "salir");
   const salida = useRef<null | (() => void)>(null);
+  /** «Ahorros» viene marcado: mientras no lo toque, vale lo que diga la certificación. */
+  const tipoElegido = useRef(false);
   const permitirSalir = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const { marcar, y } = useAnclas<CampoCuenta>();
@@ -226,17 +228,27 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       let vivo = true;
       const avance = setInterval(() => setProgreso((p) => Math.min(90, p + 15)), 250);
       subirAlServidor(repo, "certificacion_bancaria", { uri: subiendo.uri ?? "", nombre: subiendo.nombre, tipo: subiendo.tipo ?? null })
-        .then(
-          (referencia) => {
-            if (!vivo) return;
-            setArchivo({ ...subiendo, referencia });
-          },
-          (e: unknown) => {
-            if (!vivo) return;
-            setMensajeCert(mensajeServidor(e) ?? "No pudimos subir el archivo. Revisa tu conexión e intenta de nuevo.");
-            setErrorCert("archivo");
-          },
-        )
+        .then(async (referencia) => {
+          if (!vivo) return;
+          clearInterval(avance);
+          setProgreso(100); // desde aquí, el servidor la está leyendo
+          const l = await repo.leerCertificacion(referencia);
+          if (!vivo) return;
+          setArchivo({ ...subiendo, referencia, ...(l.expedida ? { expedido: l.expedida } : {}) });
+          // Se llena solo lo que está vacío: nunca se cambia lo que la persona ya escribió.
+          setF((v) => ({
+            ...v,
+            banco: v.banco || (l.banco ?? ""),
+            tipo: tipoElegido.current ? v.tipo : (l.tipo ?? v.tipo),
+            numero: v.numero || formatearCuenta(l.numero ?? ""),
+          }));
+          setErrores({});
+        })
+        .catch((e: unknown) => {
+          if (!vivo) return;
+          setMensajeCert(mensajeServidor(e) ?? "No pudimos subir el archivo. Revisa tu conexión e intenta de nuevo.");
+          setErrorCert(codigoServidor(e) === "TITULAR_NO_COINCIDE" ? "titular" : "archivo");
+        })
         .finally(() => {
           clearInterval(avance);
           if (vivo) setSubiendo(null);
@@ -265,7 +277,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   };
 
   const ponerArchivo = (elegido: ArchivoCargado) => {
-    // Nadie lee el archivo en el celular: la fecha de expedición solo sale en el ejemplo.
+    // En el ejemplo la fecha es fija; con el servidor, la que se lee del papel.
     const a = enServidor ? elegido : { ...elegido, expedido: EXPEDICION.certificacionBancaria };
     setErrorCert(null);
     setMensajeCert(null);
@@ -496,7 +508,10 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
             { valor: "Corriente", texto: "Corriente" },
           ]}
           valor={f.tipo}
-          onCambiar={(t) => cambiar({ tipo: t })}
+          onCambiar={(t) => {
+            tipoElegido.current = true;
+            cambiar({ tipo: t });
+          }}
         />
         {errores.tipo ? <ErrorLinea>{errores.tipo}</ErrorLinea> : null}
       </View>

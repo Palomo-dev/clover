@@ -146,7 +146,7 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
           <SeccionCuenta titulo="Ayuda" id="ayuda">
             <div className="cw-ajustes-lista">
               <FilaAjuste icono="asistente" titulo="Preguntarle al Asistente" detalle="Inteligencia artificial, a cualquier hora" href="/mensajes/asistente" />
-              <FilaAjuste icono="preguntar" titulo="Preguntas frecuentes" href="/mensajes/asistente" />
+              <FilaAjuste icono="preguntar" titulo="Preguntas frecuentes" href="/perfil/cuenta/preguntas" />
               <FilaAjuste icono="reportar" titulo="Abrir un reclamo" detalle="Pagos, boletos, premios o rifadores" href="/perfil/cuenta/reclamo" />
               <FilaAjuste icono="documento" titulo="Mis reclamos" detalle={reclamos ? `${reclamos} en total` : 'No tienes reclamos'} href="/perfil/cuenta/reclamos" />
               <FilaAjuste icono="verificado" titulo="Verificar un boleto" href="/verificar" />

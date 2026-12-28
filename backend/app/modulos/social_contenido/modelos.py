@@ -20,6 +20,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    Uuid,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -83,7 +84,7 @@ class PerfilSocial(Base):
     __tablename__ = "soc_perfiles"
     __table_args__ = (
         check_enum("quien_escribe", QuienEscribe),
-        CheckConstraint("alias ~ '^[a-z0-9._]{3,20}$'", name="alias_formato"),
+        CheckConstraint("char_length(alias) BETWEEN 3 AND 20 AND alias = btrim(alias)", name="alias_formato"),
         Index("uq_soc_perfiles_alias", text("lower(alias)"), unique=True),
     )
 
@@ -162,6 +163,8 @@ class Video(Base):
     ancho: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     alto: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     fuente: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # lo que devuelve el adaptador
+    # Los premios que el rifador dijo que salen. null: no lo dijo; vacía: muestra otra cosa de la rifa.
+    premios_dichos: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(Uuid()))
     chequeos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     riesgo: Mapped[str] = mapped_column(String(8), nullable=False, default=Riesgo.BAJO)
     recibido_en: Mapped[datetime] = mapped_column(nullable=False)

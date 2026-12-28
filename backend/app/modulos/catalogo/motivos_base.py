@@ -1973,6 +1973,29 @@ MOTIVOS_BASE.extend(
     )
 )
 
+# Certificado de Cámara de Comercio nuevo que no sirvió (R18). El rifador lee el texto y el detalle.
+MOTIVOS_BASE.extend(
+    {
+        "lista": "devolver_certificado",
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": codigo != "otro",
+        "orden": orden,
+        "activo": True,
+    }
+    for orden, (codigo, texto) in enumerate(
+        (
+            ("vencido", "El certificado tiene más de 30 días"),
+            ("ilegible", "El certificado no se lee completo"),
+            ("otra_empresa", "El certificado es de otra empresa"),
+            ("cambio_representante", "El representante legal ya no es el mismo"),
+            ("documento_equivocado", "El archivo no es un certificado de Cámara de Comercio"),
+            ("otro", "Hay algo por corregir"),
+        )
+    )
+)
+
 # Pasarle un caso a otra persona (A3, A4, A5) y ver el documento completo de un perfil (A3).
 MOTIVOS_BASE.extend(
     {

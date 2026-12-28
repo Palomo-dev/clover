@@ -574,7 +574,11 @@ function preparar(variante: string, base: Formulario, r: Rifador): { inicial: Fo
 }
 
 function PasoFormulario() {
-  const repo = useRepositorio();
+  // Quien se registra todavía no tiene cuenta: con el servidor no se pide ningún perfil.
+  return useRepositorio().origen === 'ejemplo' ? <FormularioDeEjemplo /> : <FormularioRegistro inicial={vacio()} parteInicial={1} conErrores={false} sinRed={false} noDisponible={false} />;
+}
+
+function FormularioDeEjemplo() {
   const variante = useVariante();
   const rifador = useDatos((r) => r.obtenerRifador(), []);
 
@@ -585,7 +589,7 @@ function PasoFormulario() {
       </MarcoPasos>
     );
   }
-  const { inicial, parte, conErrores } = preparar(variante, repo.origen === 'ejemplo' ? lleno(rifador.datos) : vacio(), rifador.datos);
+  const { inicial, parte, conErrores } = preparar(variante, lleno(rifador.datos), rifador.datos);
   return <FormularioRegistro inicial={inicial} parteInicial={parte} conErrores={conErrores} sinRed={variante === 'sin-red'} noDisponible={variante === 'no-disponible'} />;
 }
 

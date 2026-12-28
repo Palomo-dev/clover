@@ -7,6 +7,7 @@ import { ProveedorApp } from "@/estado/app";
 import { TEXTO_FALTA } from "@/flujos/f6/logica";
 import MisRifas from "../app/(pestanas)/mis-rifas";
 import Historial from "../app/cuenta/historial";
+import PreguntasFrecuentes from "../app/cuenta/preguntas-frecuentes";
 import Entrega from "../app/rifa/[id]/entrega";
 import PantallaLiquidacion from "../app/rifa/[id]/liquidacion";
 import Panel from "../app/rifa/[id]/panel";
@@ -290,4 +291,10 @@ describe("flujo 6 · pantallas", () => {
     });
     expect(screen.getByLabelText(/^Caso (N\.º )?SP-2207/)).toBeTruthy();
   });
+});
+
+it("una pregunta frecuente se abre para leer la respuesta", async () => {
+  await montar(<PreguntasFrecuentes />);
+  await fireEvent.press(await screen.findByRole("button", { name: "¿Cuánto cobra Clover?" }));
+  expect(screen.getByText(/La comisión de Clover es/)).toBeTruthy();
 });

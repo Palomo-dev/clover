@@ -204,6 +204,12 @@ export interface RecordatorioCuenta {
   texto: string;
 }
 
+/** «5 de 6». */
+export interface Cumplimiento {
+  cuantos: number;
+  total: number;
+}
+
 export interface Rifador {
   id: string;
   nombre: string;
@@ -215,6 +221,10 @@ export interface Rifador {
   verificado: boolean;
   rifasRealizadas: number;
   premiosEntregados: number;
+  /** Premios entregados dentro del plazo. Falta si aún no ha entregado ninguno. */
+  entregasATiempo?: Cumplimiento;
+  /** Reclamos de quienes compraron que ya tienen respuesta. Falta si no ha tenido. */
+  reclamosResueltos?: Cumplimiento;
   /** `null`: la capa social aún no existe en la API (se muestra «—»). */
   seguidores: number | null;
   /** Referencia de la foto del perfil público (`ARC-…`). */
@@ -996,6 +1006,8 @@ export interface Documento {
   /** Vencimiento, si se conoce. */
   vence?: FechaISO;
   rifaId?: string;
+  /** Lo último que se mandó para reemplazarlo: en revisión, o devuelto con lo que hay que corregir. */
+  renovacion?: { estado: 'en revisión' | 'devuelto'; enviada: FechaISO; motivo?: string };
 }
 
 // ---------------------------------------------------------------- Videos
@@ -1032,6 +1044,8 @@ export interface NuevoVideo {
   duracionSegundos?: number;
   ancho?: number;
   alto?: number;
+  /** En un combo, los premios que salen (`PremioCombo.id`). Vacía: muestra otra cosa de la rifa. */
+  premios?: string[];
 }
 
 // ---------------------------------------------------------------- Mensajes

@@ -21,7 +21,7 @@ import type {
   OpcionMotivo, Pagina, Pantalla, PantallaCola, Pesos, PremioMayor, Resultado, Riesgo, Sugerencia,
 } from "./comun";
 import type { RevisionAutomatica } from "./automatica";
-import type { ArchivoSubido, RifaServidor } from "./servidor";
+import type { ArchivoSubido, LineaLeida, RifaServidor } from "./servidor";
 import type { RazonBloqueo } from "../../reglas/aprobacion";
 
 // ───────────────────────────── Piezas compartidas por A2–A6 ─────────────────────────────
@@ -386,6 +386,9 @@ export interface DetallePerfil extends FilaPerfil {
   alias: string;
   sugerencia?: Sugerencia;
   imagenes: ImagenVerificacion[];
+  /** Solo empresas: referencia del certificado de Cámara de Comercio y lo que se leyó de él. */
+  certificado?: string;
+  lecturaCertificado?: LineaLeida[];
   consulta: { id: string; cuando: FechaHora; proveedor: string };
   pruebas: PruebaIdentidad[];
   /** true si algún puntaje está bajo el umbral: aprobar pide casilla y nota (≥ 20 caracteres). */

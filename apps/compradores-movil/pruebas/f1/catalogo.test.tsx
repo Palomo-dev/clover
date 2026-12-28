@@ -54,6 +54,15 @@ describe("C2 · Ficha de la rifa", () => {
     expect(rutas.push).toHaveBeenCalledWith(`/numeros/${MOTO}`);
   });
 
+  it("al tocar la foto se abre en grande y se cierra", async () => {
+    conParametros({ id: MOTO });
+    await pintar(<C2Ficha />);
+    await fireEvent.press((await screen.findAllByRole("imagebutton", { name: /^Ver en grande: / }))[0]!);
+    expect(screen.getByTestId("visor-paginas")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Cerrar"));
+    expect(screen.queryByTestId("visor-paginas")).toBeNull();
+  });
+
   it("con ventas cerradas y boleto comprado, lleva a tu boleto", async () => {
     conParametros({ id: "iphone-17-pro" });
     await pintar(<C2Ficha />);

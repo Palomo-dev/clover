@@ -12,6 +12,7 @@ export * from './repositorio';
 export * from './regalos';
 export * from './gustos';
 export * from './avisos';
+export * from './ayuda';
 export * from './internacional';
 export * from './control';
 export * from './logica/formato';

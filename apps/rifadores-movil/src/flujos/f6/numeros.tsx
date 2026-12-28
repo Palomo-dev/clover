@@ -7,7 +7,7 @@
  * eso la navegación vive aquí. Las celdas y sus estados sí son los compartidos (`CeldaNumero`, `estadosNumero`).
  */
 import type { BloqueNumeros, EstadoNumero } from "@clover/datos-rifadores";
-import { formatearCantidad, formatearFecha, numeroBoleto } from "@clover/datos-rifadores";
+import { formatearCantidad, formatearFecha, formatearHora, numeroBoleto } from "@clover/datos-rifadores";
 import { estadosNumero, type EstadoNumeroToken } from "@clover/tokens";
 import { CeldaNumero, Entrada, useReducirMovimiento, type EstadoNumero as EstadoCelda } from "@clover/ui-movil";
 import { router } from "expo-router";
@@ -476,7 +476,7 @@ function HojaNumero({ d, numero, estado, onCerrar }: { d: DatosNumeros; numero: 
     async (repo) => {
       if (numero === null || d.vacio || !vendido) return null;
       const [n, charlas] = await Promise.all([repo.obtenerNumero(d.rifaId, numero), repo.listarConversaciones().catch(() => [])]);
-      return { comprador: n.comprador, charla: charlas.find((c) => c.tipo === "comprador" && c.rifaId === d.rifaId && c.titulo === n.comprador)?.id };
+      return { comprador: n.comprador, comprado: n.comprado, charla: charlas.find((c) => c.tipo === "comprador" && c.rifaId === d.rifaId && c.titulo === n.comprador)?.id };
     },
     [d.rifaId, numero, vendido, d.vacio],
   );
@@ -493,7 +493,7 @@ function HojaNumero({ d, numero, estado, onCerrar }: { d: DatosNumeros; numero: 
     libre: "Todavía está a la venta",
     "no-vendido": "No participa en el sorteo",
     reservado: "Lo están pagando",
-    vendido: compra ? (compra.cuando ?? `${formatearFecha(d.fechaEscena)} · ${compra.hora}`) : alias ? undefined : "Participa en el sorteo",
+    vendido: compra ? (compra.cuando ?? `${formatearFecha(d.fechaEscena)} · ${compra.hora}`) : listo?.comprado ? `${formatearFecha(listo.comprado)} · ${formatearHora(listo.comprado)}` : alias ? undefined : "Participa en el sorteo",
     ganador: "Salió en el sorteo",
   };
   const charla = listo?.charla;

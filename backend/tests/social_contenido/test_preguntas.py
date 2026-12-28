@@ -245,3 +245,24 @@ def test_lo_que_oculto_clover_no_lo_muestra_el_rifador(cliente, db) -> None:
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "OCULTA_POR_CLOVER"
     [p] = cliente.get("/rifador/preguntas?estado=ocultas", headers=cabeceras(t_rif)).json()["items"]
     assert p["puedes_mostrarla"] is False
+
+
+def test_el_asistente_propone_solo_lo_que_sabe(cliente, db):
+    rifador, t_rif = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    _, t_comp = crear_usuario(db)
+
+    def proponer(texto, token=t_rif):  # type: ignore[no-untyped-def]
+        codigo = _preguntar(cliente, t_comp, rifa, texto).json()["codigo"]
+        return cliente.post(f"/asistente/preguntas/{codigo}/sugerencia", headers=cabeceras(token))
+
+    r = proponer("¿Cuándo es el sorteo?")
+    assert r.status_code == 200, r.text
+    assert r.json()["sugerencia"].startswith("El sorteo es el ") and "antes de publicar" in r.json()["aviso"]
+    assert "misma probabilidad" in proponer("¿Qué número me recomiendas?").json()["sugerencia"]
+    # Lo que no entiende o solo sabe quien rifa: nada, en vez de un texto de relleno.
+    assert proponer("¿Trae los dos cascos y la alarma puesta?").json()["sugerencia"] is None
+    # Proponer no publica.
+    assert cliente.get("/rifador/preguntas", headers=cabeceras(t_rif)).json()["items"][0]["respuesta"] is None
+    _, ajeno = crear_rifador(db)
+    assert proponer("¿Cuánto vale el boleto?", ajeno).status_code == 404

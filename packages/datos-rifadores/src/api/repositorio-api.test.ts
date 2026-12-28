@@ -43,7 +43,7 @@ const GRABADAS: Record<string, string> = {
   'GET /rifador/rifas/RF-00142/liquidacion': 'liquidacion',
   'GET /rifas/RF-00142/numeros': 'numeros',
   'GET /rifas/RF-00142/numeros/rango': 'rango',
-  'GET /rifas/RF-00142/numeros/0427': 'numero',
+  'GET /rifador/rifas/RF-00142/numeros/427': 'numero',
   'GET /rifador/rifas/RF-00142/ventas': 'ventas',
   'GET /rifador/rifas/RF-00142/ventas/recientes': 'ventas-recientes',
   'GET /rifador/perfil-publico': 'perfil-publico',
@@ -266,6 +266,11 @@ describe('parámetros y catálogo de tamaños desde la API', () => {
     expect(r.descripcion).toBe('');
     expect(r.ciudad).toBe('Cali');
     expect([r.rifasRealizadas, r.premiosEntregados]).toEqual([12, 12]);
+    // Sin entregas ni reclamos el servidor manda null y la pantalla no pinta «0 de 0».
+    expect([r.entregasATiempo, r.reclamosResueltos]).toEqual([undefined, undefined]);
+    const con = { ...leer<C.PerfilPublicoRespuesta>('perfil-publico'), entregas_a_tiempo: { cuantos: 5, total: 6, texto: '5 de 6 a tiempo' }, reclamos_resueltos: { cuantos: 1, total: 1, texto: '1 de 1 resueltos' } };
+    const c = rifadorDesdeApi(leer<C.PerfilRifadorRespuesta>('perfil'), null, con, null);
+    expect([c.entregasATiempo, c.reclamosResueltos]).toEqual([{ cuantos: 5, total: 6 }, { cuantos: 1, total: 1 }]);
     // Sin `GET /usuarios/yo` no se inventa el contacto (antes salía el del ejemplo).
     expect([r.correo, r.celular]).toEqual(['', '']);
   });
@@ -341,7 +346,7 @@ describe('repositorio de la API (respuestas grabadas)', () => {
     const tramo = await repo.obtenerMapa('RF-00142', { desde: 400, hasta: 499 });
     expect(tramo.estados).toHaveLength(100);
     expect(tramo.estados[27]).toBe('Vendido');
-    expect(await repo.obtenerNumero('RF-00142', 427)).toEqual({ numero: 427, estado: 'Vendido' });
+    expect(await repo.obtenerNumero('RF-00142', 427)).toEqual({ numero: 427, estado: 'Vendido', comprador: 'laura.r', comprado: '2026-12-01T10:15:00-05:00' });
     await expect(repo.obtenerNumero('RF-00142', 1000)).rejects.toMatchObject({ codigo: 'invalido' });
   });
 

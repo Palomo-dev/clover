@@ -12,6 +12,7 @@ import type {
   ArchivoDescargado,
   ArchivoParaSubir,
   ArchivoSubido,
+  InstanteISO,
   BorradorRifa,
   CanalCodigo,
   Categoria,
@@ -122,6 +123,15 @@ export interface DocumentosIdentidad {
 }
 
 /** Lo que se escribe de una cuenta bancaria (R5). */
+/** `leida: false`: este servidor no lee documentos y no hay nada que llenar. `expedida`: `DD/MM/AAAA`. */
+export interface CertificacionLeida {
+  leida: boolean;
+  banco?: string;
+  tipo?: 'Ahorros' | 'Corriente';
+  numero?: string;
+  expedida?: string;
+}
+
 export type DatosCuenta = Omit<CuentaBancaria, 'verificada' | 'terminaEn'> & { numero: string; certificacion?: string };
 
 export interface MapaNumeros {
@@ -170,6 +180,11 @@ export interface RepositorioRifadores extends ServiciosRifador {
    * Errores con el mensaje de la API: tipo (`TIPO_NO_PERMITIDO`) y tamaño (`ARCHIVO_DEMASIADO_GRANDE`).
    */
   subirArchivo(proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string): Promise<ArchivoSubido>;
+  /**
+   * Lee la certificación bancaria ya subida (`referencia` de `subirArchivo`). Si no sirve o es de otra persona, falla con el
+   * motivo; si sirve, lo que dice, para llenar el formulario. Lo que no se leyó con seguridad no viene.
+   */
+  leerCertificacion(referencia: string): Promise<CertificacionLeida>;
   /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
   revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
   /** Si se puede entrar con celular. Mientras no haya quien mande los SMS, solo se entra con correo. */
@@ -205,6 +220,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Escribe a Soporte. `tema` es el que se eligió en pantalla; la descripción va de 20 a 1.000 caracteres. */
   abrirCasoSoporte(datos: { tema: string; texto: string; rifaId?: string }): Promise<CasoSoporte>;
   listarDocumentos(): Promise<Documento[]>;
+  /** Manda un certificado de Cámara de Comercio nuevo. El vigente sigue sirviendo mientras se revisa. */
+  renovarCertificado(archivo: ArchivoParaSubir, nombre: string): Promise<Documento[]>;
 
   // ---- Crear rifa (R7 a R13)
   obtenerBorrador(): Promise<BorradorRifa | null>;
@@ -259,7 +276,7 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Conteo por bloques de `tamanoBloque` números (por defecto, el total entre 10). */
   obtenerBloques(rifaId: string, tamanoBloque?: number): Promise<BloqueNumeros[]>;
   /** Estado de un número (buscar en el mapa). */
-  obtenerNumero(rifaId: string, numero: number): Promise<{ numero: number; estado: EstadoNumero; comprador?: string }>;
+  obtenerNumero(rifaId: string, numero: number): Promise<{ numero: number; estado: EstadoNumero; comprador?: string; comprado?: InstanteISO }>;
   obtenerResultado(rifaId: string): Promise<ResultadoSorteo | null>;
   /** En un combo hay una entrega por premio: sin `premioId`, la del que sigue. */
   obtenerEntrega(rifaId: string, premioId?: string): Promise<Entrega>;

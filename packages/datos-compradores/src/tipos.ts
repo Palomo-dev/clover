@@ -180,6 +180,10 @@ export interface Rifador {
   descripcion: string;
   rifasRealizadas: number;
   premiosEntregados: number;
+  /** Premios que entregó dentro del plazo. Falta si aún no ha entregado ninguno. */
+  entregasATiempo?: { cuantos: number; total: number };
+  /** Reclamos de quienes compraron que ya tienen respuesta. Falta si no ha tenido. */
+  reclamosResueltos?: { cuantos: number; total: number };
   seguidores: number;
   /** Quien mira ya lo sigue. Viene en el perfil del rifador. */
   loSigo?: boolean;

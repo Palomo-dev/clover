@@ -44,7 +44,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ARCHIVOS_INVALIDOS` | Sube las fotos del documento antes de leerlas. | jugadores | en, pt |
 | `ARCHIVO_DEMASIADO_GRANDE` | El archivo pesa más de {texto} MB. Sube uno más liviano. | archivos | en, pt |
 | `ARCHIVO_EN_USO` | Este archivo ya hace parte de algo que enviaste a revisión o de una entrega y no se puede borrar. | archivos | en, pt |
-| `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, identidad, social_contenido, social_mensajes | en, pt |
+| `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, identidad, rifadores, social_contenido, social_mensajes | en, pt |
 | `ARCHIVO_MUY_GRANDE` | El PDF de un boleto pesa menos de 5 MB. | transparencia |  |
 | `ARCHIVO_NO_ENCONTRADO` | No encontramos ese archivo. | regalos |  |
 | `ARCHIVO_NO_ES_BOLETO` | Este archivo no es un boleto de Clover o le faltan los datos de verificación. | transparencia |  |
@@ -66,6 +66,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `AUTORIZACION_REQUERIDA` | Necesitamos tu autorización para crear la cuenta. | acceso | en, pt |
 | `AVISO_INVALIDO` | El aviso está incompleto. | dinero_entrega, transparencia |  |
 | `AVISO_NO_ENCONTRADO` | No encontramos ese aviso. | avisos |  |
+| `BANCO_NO_COINCIDE` | Ese no es el banco. | rifadores |  |
 | `BANCO_NO_CONFIGURADO` | Los desembolsos reales todavía no están disponibles. Falta integrar el banco. | dinero_entrega |  |
 | `BANCO_REQUERIDO` | Elige el banco. | rifadores | en, pt |
 | `BIOMETRIA_SIN_AUTORIZAR` | Autoriza comparar tu rostro con la cédula para seguir. También puedes hacerlo con una persona. | identidad |  |
@@ -90,7 +91,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CASO_EN_OTRO_PASO` |  | respaldo |  |
 | `CASO_NO_ENCONTRADO` | No encontramos ese caso. | asistente, respaldo, soporte_control |  |
 | `CASO_RESUELTO` | Este caso ya se resolvió. | asistente |  |
-| `CASO_YA_RESUELTO` | Esta verificación ya se decidió. | rifadores, rifas |  |
+| `CASO_YA_RESUELTO` | Este certificado ya se revisó. | rifadores, rifas |  |
 | `CATEGORIA_INCOMPLETA` | Para agregar una categoría escribe su nombre, su grupo (código) y el nombre del grupo. | soporte_control |  |
 | `CATEGORIA_INVALIDA` | Elige una categoría de la lista. | social_mensajes |  |
 | `CATEGORIA_NO_PERMITIDA` | Elige una categoría de la lista: {opciones}. | catalogo | en, pt |
@@ -100,7 +101,12 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CEDULA_YA_REGISTRADA` | Esta cédula ya tiene una cuenta de rifador. Ingresa con esa cuenta o escríbenos. | rifadores | en, pt |
 | `CELULAR_INVALIDO` | Escribe un celular de 10 cifras que empiece por 3. | acceso | en, pt |
 | `CERTIFICACION_REQUERIDA` | Sube la certificación bancaria. | rifadores | en, pt |
+| `CERTIFICADO_EN_REVISION` | Ya estamos revisando el certificado que mandaste. | rifadores |  |
+| `CERTIFICADO_NO_ENCONTRADO` | No encontramos ese certificado. | rifadores |  |
+| `CERTIFICADO_NO_SIRVE` | {titulo}. {que_hacer} | identidad |  |
+| `CERTIFICADO_REPETIDO` | Ese archivo ya lo habías mandado. Sube el nuevo. | rifadores |  |
 | `CERTIFICADO_REQUERIDO` | Sube el certificado de Cámara de Comercio. | rifadores | en, pt |
+| `CERTIFICADO_SOLO_EMPRESAS` | Este certificado solo lo mandan las empresas. | rifadores |  |
 | `CIERRE_ANTICIPADO` | Todavía no puedes cerrar las ventas. Cierran {texto}. | sorteos |  |
 | `CIERRE_VENTAS_PASADO` | Ya pasó el cierre de ventas de esta rifa. No se puede publicar. | rifas | en, pt |
 | `CIUDAD_LARGA` | Máximo {CIUDAD_MAXIMO} caracteres. | rifadores | en, pt |
@@ -395,6 +401,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
 | `NIT_DIGITO_INVALIDO` |  | rifadores |  |
 | `NIT_INVALIDO` |  | rifadores |  |
+| `NIT_NO_COINCIDE` | El certificado es de otro NIT. | rifadores |  |
 | `NIT_YA_REGISTRADO` | Este NIT ya tiene una cuenta de rifador. Si es tu empresa, escríbenos. | rifadores | en, pt |
 | `NIVEL_YA_FIJADO` | El nivel de garantías se fija al enviar la rifa y no cambia después. | rifas |  |
 | `NOMBRE_CON_CONTACTO` | El nombre no puede tener teléfonos, correos ni enlaces. | social_mensajes |  |
@@ -430,7 +437,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `NUMEROS_REPETIDOS` | Elegiste el {_enumerar_corto([_f(n, rifa) for n in repetidos])} más de una vez. | boletos | en, pt |
 | `NUMERO_CUENTA_INVALIDO` | Escribe el número de cuenta completo. | rifadores | en, pt |
 | `NUMERO_FUERA_DE_RANGO` | Esta rifa va de {_f(0, rifa)} a {_f(ultimo, rifa)}. | boletos | en, pt |
-| `NUMERO_NO_COINCIDE_CERTIFICACION` | El número de la certificación termina en {ultimos_leidos} y el que escribiste termina en  | rifadores | en, pt |
+| `NUMERO_NO_COINCIDE_CERTIFICACION` | El número no es el de la certificación. | rifadores |  |
 | `NUMERO_REQUERIDO` | Escribe el número de autorización tal como aparece en la resolución. | rifas |  |
 | `NUMERO_YA_RECIBIDO` | Este sorteo ya tiene su número: no se cambia ni se repite. | transparencia |  |
 | `OBJETIVO_NO_ENCONTRADO` | No encontramos lo que quieres reportar. | social_mensajes |  |
@@ -478,6 +485,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PEDIDO_NO_PERMITIDO` | La segunda aprobación de un desembolso se abre al dar la primera en Finanzas. | dinero_entrega, respaldo |  |
 | `PEDIDO_YA_ABIERTO` | Ya hay un pedido abierto de esa persona. | juego_responsable |  |
 | `PERFIL_NO_DISPONIBLE` | No encontramos a esta persona. | social_mensajes |  |
+| `PERFIL_SIN_VERIFICAR` | Primero termina la verificación de tu cuenta. | rifadores |  |
 | `PERIODO_INVALIDO` | El periodo va como AAAA-MM. | asistente |  |
 | `PERIODO_MUY_LARGO` | Elige máximo {MESES_MAXIMO} meses. | documentos |  |
 | `PERMISO_DESCONOCIDO` | Ese permiso no existe en la matriz. | soporte_control |  |
@@ -500,7 +508,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PRECIO_INVALIDO` | El precio debe ser mayor que $ 0. | rifas | en, pt |
 | `PREGUNTAS_CERRADAS` | Las preguntas se cerraron con las ventas. | social_contenido |  |
 | `PREGUNTA_NO_DISPONIBLE` | Esta pregunta ya tiene respuesta del rifador o está oculta. | social_contenido |  |
-| `PREGUNTA_NO_ENCONTRADA` | No encontramos esa pregunta. | social_contenido |  |
+| `PREGUNTA_NO_ENCONTRADA` | No encontramos esa pregunta. | asistente, social_contenido |  |
 | `PREGUNTA_OCULTA` | Esta pregunta está oculta: no se puede responder. | social_contenido |  |
 | `PREMIO_EN_DINERO` | Un combo no lleva dinero, ni como parte ni a cambio. | rifas | en, pt |
 | `PREMIO_NO_CUMPLE` | {premio.nombre} no cumple: {fallan[0]['regla']}. Devuélvelo o pide que se acepte el papel. | rifas |  |
@@ -523,6 +531,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RANGO_INCOMPLETO` | Indica desde y hasta para bajar de nivel. | boletos |  |
 | `RANGO_INVALIDO` | La fecha inicial va antes de la final. | dinero_entrega, documentos, soporte_control |  |
 | `RANGO_MUY_LARGO` | El extracto cubre máximo un año. Elige un rango más corto. | documentos, soporte_control |  |
+| `RAZON_SOCIAL_NO_COINCIDE` | La razón social no es la del certificado. | rifadores |  |
 | `REBOTES_NO_CONFIGURADOS` | Todavía no recibimos rebotes de correo. | avisos |  |
 | `RECLAMO_SIN_RESPUESTA` | Este reclamo todavía no tiene una respuesta final. | documentos |  |
 | `REFERENCIA_REPETIDA` | Esa referencia del banco ya está en el giro de otra rifa. | dinero_entrega, respaldo |  |
@@ -566,6 +575,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `REPORTE_PROPIO` | No puedes reportar algo tuyo. | social_mensajes |  |
 | `REPORTE_RESUELTO` | Este reporte ya se resolvió. | social_mensajes |  |
 | `REPORTE_YA_ENVIADO` | El reporte previo ya está en el operador. | sorteos |  |
+| `REPRESENTANTE_NO_COINCIDE` | La cédula del representante legal no sale en el certificado. | rifadores |  |
 | `REPROGRAMACION_ABIERTA` | Ya enviaste la solicitud de reprogramación. | transparencia |  |
 | `REPROGRAMACION_NO_ENCONTRADA` | No hay una reprogramación registrada con ese número. | transparencia |  |
 | `RESERVA_NO_ACTIVA` | Esta reserva ya no está activa. | boletos | en, pt |
@@ -711,13 +721,14 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TEXTO_NO_ENCONTRADO` | No encontramos ese texto. | internacional | en, pt |
 | `TIPO_CUENTA_REQUERIDO` | Elige si es de ahorros o corriente. | rifadores | en, pt |
 | `TIPO_INVALIDO` | Ese tipo de devolución no se pide a mano. | dinero_entrega, soporte_control |  |
+| `TIPO_NO_COINCIDE` | Ese no es el tipo de cuenta. | rifadores |  |
 | `TIPO_NO_PERMITIDO` | Este archivo no es {lista}. Sube un archivo {lista}. | archivos | en, pt |
 | `TIPO_NO_REPORTABLE` | Eso no se puede reportar desde aquí. | social_mensajes |  |
 | `TIPO_PERSONA_REQUERIDO` | Elige si rifas como persona natural o jurídica. | rifadores | en, pt |
 | `TIPO_RECLAMO_REQUERIDO` | Elige el tipo de reclamo. | soporte_control |  |
 | `TIPO_RESPUESTA_INVALIDO` | Elige la respuesta: autorizada, con observaciones o negada. | rifas |  |
 | `TIPO_SORTEO_INVALIDO` | El tipo de sorteo es «loteria» o «gna». | transparencia |  |
-| `TITULAR_NO_COINCIDE` | {titulo} {cuerpo} | rifadores |  |
+| `TITULAR_NO_COINCIDE` | La cuenta no está {de_quien}. | rifadores |  |
 | `TITULO_MUY_LARGO` | El título puede tener hasta 80 caracteres. | social_mensajes |  |
 | `TODAVIA_EN_ESPERA` | Puedes confirmarlo desde el {comun.fecha(cambio.confirmar_desde)}. | juego_responsable |  |
 | `TOKEN_RESERVA_REQUERIDO` | Falta el código de la reserva (cabecera X-Token-Reserva). | boletos |  |

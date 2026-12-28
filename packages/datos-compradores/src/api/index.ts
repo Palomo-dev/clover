@@ -53,7 +53,7 @@ import type {
 } from '../tipos';
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
-import { EDAD_MINIMA, edadEn, hayErrores, validarDatosJugador } from '../logica/registro';
+import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
 import { municipios as listaMunicipios } from '../ejemplo/municipios';
 import { franjaApi } from '../logica/parametros';
 import {
@@ -1573,16 +1573,19 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         throw contactoConCodigo('celular');
       }
       const cuerpo = {
-        ...(datos.alias !== undefined ? { alias: datos.alias.trim() } : {}),
+        ...(datos.alias !== undefined ? { alias: limpiarAlias(datos.alias) } : {}),
         ...(datos.nombre !== undefined ? { nombres: datos.nombre.trim() } : {}),
         ...(datos.apellido !== undefined ? { apellidos: datos.apellido.trim() } : {}),
         ...(datos.ciudad !== undefined ? { ciudad: datos.ciudad.trim() } : {}),
       };
       if (Object.keys(cuerpo).length === 0 && datos.foto === undefined) return actual ?? (await cuentaApi()).comprador;
       exigirSesion();
-      if (datos.foto !== undefined) {
-        const foto_ref = datos.foto === null ? null : await referenciaDe(datos.foto, 'foto_perfil', 'perfil.jpg');
-        await llamar('PATCH /cuenta/perfil-social', { cuerpo: { foto_ref } });
+      if (datos.foto !== undefined || cuerpo.alias !== undefined) {
+        // El alias pasa por el perfil público, que es quien avisa si ya lo tiene otra persona.
+        const foto_ref = datos.foto == null ? datos.foto : await referenciaDe(datos.foto, 'foto_perfil', 'perfil.jpg');
+        await llamar('PATCH /cuenta/perfil-social', {
+          cuerpo: { ...(cuerpo.alias !== undefined ? { alias: cuerpo.alias } : {}), ...(foto_ref !== undefined ? { foto_ref } : {}) },
+        });
         if (Object.keys(cuerpo).length === 0) return actual ?? (await cuentaApi()).comprador;
       }
       return compradorDeSalida(() => llamar('PATCH /usuarios/yo', { cuerpo }));

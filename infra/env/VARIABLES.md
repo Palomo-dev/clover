@@ -36,7 +36,8 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_BD_SERVIDOR`, `_PUERTO`, `_NOMBRE`, `_USUARIO`, `_CLAVE`, `_SSL` | la clave, **sí** | solo en AWS | La base por partes, en vez de `CLOVER_DATABASE_URL` |
 | `CLOVER_SES_CONJUNTO` | no | `clover` en AWS | Conjunto de configuración de SES: por ahí llegan rebotes y quejas |
 | `CLOVER_KEEPALIVE_SEGUNDOS`, `CLOVER_APAGADO_SEGUNDOS` | no | `130` y `20` en AWS | Más que la espera del balanceador (120), y tiempo para terminar lo que se está atendiendo |
-| `CLOVER_ASISTENTE_PROVEEDOR` | no | `simulado`; `claude` con `ANTHROPIC_API_KEY` (**secreta**) | Asistente real. En producción, con `simulado` la API no arranca |
+| `ANTHROPIC_API_KEY` | en producción | **secreta** | Llave del asistente. Con ella, el proveedor pasa solo a `claude`. En el computador va en `backend/.env`; se prueba con `python -m scripts.probar_asistente` |
+| `CLOVER_ASISTENTE_PROVEEDOR` | no | `simulado` o `claude` | Solo para forzar uno. En producción, con `simulado` la API no arranca |
 | `CLOVER_S3_ENDPOINT` | no | `https://<cuenta>.r2.cloudflarestorage.com` (R2) · `https://s3.<región>.amazonaws.com` (AWS) · `https://<proyecto>.supabase.co/storage/v1/s3` | Servicio S3 |
 | `CLOVER_S3_REGION` | no | `auto` (R2) o la región | Firma V4 |
 | `CLOVER_S3_BUCKET` | no | `clover-piloto` | Balde **privado** (sin acceso público) |

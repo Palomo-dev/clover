@@ -353,8 +353,13 @@ function Responder({
   /** Con preguntas de varias rifas, de cuál es esta. */
   rifaTitulo?: string;
 }) {
-  const propuesta = pregunta.sugerencia;
-  /** El servidor no propone respuestas a preguntas: sin propuesta no hay tarjeta del asistente. */
+  const repo = useRepositorio();
+  const api = repo.origen === "api";
+  /** La del servidor: `undefined` mientras la escribe, vacía si no sabe qué proponer. */
+  const [delServidor, setDelServidor] = useState<string | undefined>(undefined);
+  const propuesta = api ? (delServidor ?? "") : pregunta.sugerencia;
+  const escribiendo = api && delServidor === undefined;
+  /** Sin propuesta no hay tarjeta del asistente. */
   const sinPropuesta = !propuesta;
   const yaDecia = pregunta.respuesta ?? "";
   const conPropuesta = variante === "sugerencia" || variante === "confirmar";
@@ -368,6 +373,18 @@ function Responder({
   const [publicando, setPublicando] = useState(false);
   const { aviso, mostrar, cerrar } = useAviso();
 
+  useEffect(() => {
+    if (!api) return;
+    let vivo = true;
+    repo
+      .sugerenciasAsistente("pregunta", pregunta.repoId)
+      .then(([s]) => s?.texto ?? "")
+      .catch(() => "")
+      .then((t) => vivo && setDelServidor(t));
+    return () => {
+      vivo = false;
+    };
+  }, [api, repo, pregunta.repoId]);
   useEffect(() => {
     if (!cargando || variante === "sugerencia-cargando") return;
     const t = setTimeout(() => setCargando(false), 1200);
@@ -457,7 +474,7 @@ function Responder({
             setDeSugerencia(false);
           }}
         />
-      ) : sinPropuesta ? null : vacia && cargando ? (
+      ) : vacia && (escribiendo || (cargando && !sinPropuesta)) ? (
         <Tarjeta style={{ padding: 18 }}>
           <FirmaAsistente tamano={26} texto="Escribiendo una propuesta…" />
           <View style={{ gap: 10 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -466,7 +483,7 @@ function Responder({
             <Esqueleto alto={14} ancho="60%" />
           </View>
         </Tarjeta>
-      ) : vacia ? (
+      ) : vacia && !sinPropuesta ? (
         <TarjetaAsistente titulo="Propuesta del asistente · Inteligencia artificial">
           <Texto style={estiloFamilia(500)}>{propuesta}</Texto>
           <Texto nivel="pie" tono="secundario">

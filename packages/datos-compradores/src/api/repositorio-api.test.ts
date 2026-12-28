@@ -1142,6 +1142,11 @@ describe('cuenta (C16)', () => {
       {
         ...rutasRifa,
         'GET /usuarios/yo/cuenta': (l) => (autenticado(l) && !eliminada ? { cuerpo: actual } : sinSesion),
+        'PATCH /cuenta/perfil-social': (l) => {
+          const { alias } = l.cuerpo as { alias?: string };
+          if (alias === 'ocupado') return { estado: 409, cuerpo: error('ALIAS_NO_DISPONIBLE', 'Ese alias ya lo tiene otra persona.') };
+          return { cuerpo: {} };
+        },
         'PATCH /usuarios/yo': (l) => {
           if (!autenticado(l)) return sinSesion;
           const c = l.cuerpo as C.CambiosCuenta;
@@ -1274,6 +1279,9 @@ describe('cuenta (C16)', () => {
     const { repo, llamadas } = cuenta({ boletos: true });
     expect(await repo.actualizarCuenta({ alias: 'lau.r ', ciudad: 'Envigado' })).toMatchObject({ alias: 'lau.r', ciudad: 'Envigado' });
     expect(llamadas.at(-1)).toMatchObject({ metodo: 'PATCH', ruta: '/usuarios/yo', cuerpo: { alias: 'lau.r', ciudad: 'Envigado' } });
+    const antes = llamadas.length;
+    await expect(repo.actualizarCuenta({ alias: 'ocupado', ciudad: 'Cali' })).rejects.toMatchObject({ message: 'Ese alias ya lo tiene otra persona.' });
+    expect(llamadas.slice(antes).map((l) => l.ruta)).toEqual(['/cuenta/perfil-social']); // no guarda nada a medias
     const e = await repo.actualizarCuenta({ nombre: 'Laura María' }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErrorDatos);
     expect(e).toMatchObject({ codigo: 'datos_nominativos' });

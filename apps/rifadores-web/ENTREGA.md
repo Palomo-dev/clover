@@ -60,7 +60,7 @@ npm run dev -w @clover/rifadores-web
 ```
 
 - Por defecto usa los **datos de ejemplo** (la historia de Motos del Valle S.A.S. y la Moto Yamaha MT-03 2027).
-- Con la API: `NEXT_PUBLIC_CLOVER_DATOS=api`. La web llama por el proxy `/api-clover/*` → `CLOVER_API_INTERNA` (por defecto `http://127.0.0.1:8000`). En ensayo entra sola como el rifador sembrado (`NEXT_PUBLIC_CLOVER_CORREO_ENSAYO`, por defecto `andres.gomez@ejemplo.com`) con el código del buzón simulado.
+- Con la API: `NEXT_PUBLIC_CLOVER_DATOS=api`. La web llama por el proxy `/api-clover/*` → `CLOVER_API_INTERNA` (por defecto `http://127.0.0.1:8000`). Con `NEXT_PUBLIC_CLOVER_CORREO_ENSAYO=<correo>` (y solo si la API es de ensayo) entra sola con esa cuenta; sin esa variable se ingresa como siempre.
 - `NEXT_PUBLIC_CLOVER_ENSAYO=1` muestra la banda «Entorno de ensayo · Ninguna compra es real» con los datos de ejemplo (y lista la rifa de 100.000 boletos `RF-00150`).
 - Cada mesa del diseño se revisa con su ruta y `?estado=<sufijo de la mesa>`; la tabla está en `PLAN.md`. Capturas lado a lado: `python apps/rifadores-web/herramientas/captura.py R14-1440-compartir="rifas/RF-00142?estado=compartir"` → `capturas/<MESA>-par.png`.
 

@@ -1,7 +1,8 @@
 """Cuántas rifas hizo y cuántos premios entregó un rifador: una sola cuenta para la ficha, el perfil y la revisión.
 
-Las columnas del perfil guardan lo que traía antes de Clover; las rifas de Clover se cuentan aquí. Se toma el mayor
-de los dos para no contar dos veces."""
+Solo cuentan las rifas hechas en Clover, que son las que se pueden abrir con su resultado y su acta. Lo que el rifador
+haya hecho antes (`perfil.rifas_realizadas`, `perfil.premios_entregados`) no se publica: nadie lo comprobó y la cifra
+no coincidiría con la lista."""
 
 import uuid
 
@@ -23,8 +24,8 @@ def _contar(db: Session, rifador_id: uuid.UUID, estados: tuple[EstadoRifa, ...])
 
 
 def realizadas(db: Session, perfil: PerfilRifador) -> int:
-    return max(perfil.rifas_realizadas or 0, _contar(db, perfil.usuario_id, _REALIZADAS))
+    return _contar(db, perfil.usuario_id, _REALIZADAS)
 
 
 def entregados(db: Session, perfil: PerfilRifador) -> int:
-    return max(perfil.premios_entregados or 0, _contar(db, perfil.usuario_id, _ENTREGADAS))
+    return _contar(db, perfil.usuario_id, _ENTREGADAS)

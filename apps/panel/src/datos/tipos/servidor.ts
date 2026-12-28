@@ -561,6 +561,13 @@ export interface RepositorioVideollamadas {
 
 // ───────────────────────────── A7 · Cuentas bancarias y A13 · Fotos ─────────────────────────────
 
+/** Una línea de lo que el servidor leyó de un certificado. `sin_leer`: hay que mirarlo en el papel. */
+export interface LineaLeida {
+  texto: string;
+  estado: "coincide" | "no_coincide" | "sin_leer";
+  dice?: string;
+}
+
 export interface CuentaBancariaRifador {
   id: string;
   estado: "por_confirmar" | "confirmada" | "devuelta";
@@ -576,6 +583,8 @@ export interface CuentaBancariaRifador {
   ultimos4: string;
   /** Referencia del archivo de la certificación, si se puede abrir. */
   certificacion?: string;
+  /** Falta si el servidor no la leyó. */
+  lectura?: LineaLeida[];
   registrada: FechaHora;
   confirmada?: FechaHora;
   devuelta?: FechaHora;
@@ -602,7 +611,30 @@ export interface FotoPorRevisar {
   revision?: RevisionAutomatica;
 }
 
+/** El certificado de Cámara de Comercio nuevo de una empresa, junto al vigente. */
+export interface CertificadoPorRevisar {
+  id: string;
+  estado: "en_revision" | "aprobada" | "devuelta";
+  estadoTexto: string;
+  usuario?: IdUsuario;
+  empresa: string;
+  nit?: string;
+  representante?: string;
+  /** Referencias de los archivos que se pueden abrir. */
+  nuevo?: string;
+  vigente?: string;
+  /** Falta si el servidor no lo leyó. */
+  lectura?: LineaLeida[];
+  enviado: FechaHora;
+  resuelto?: FechaHora;
+  motivo?: string;
+  motivoDetalle?: string;
+  reviso?: string;
+}
+
 export interface RepositorioCuentasFotos {
+  certificados(token: string, estado: "en_revision" | "aprobada" | "devuelta" | "todas"): R<{ filas: CertificadoPorRevisar[]; puede: boolean }>;
+  decidirCertificado(token: string, id: string, entrada: { aprobar: boolean; motivo?: Motivo }): R;
   cuentasBancarias(token: string, estado: "por_confirmar" | "confirmada" | "devuelta" | "todas"): R<{ filas: CuentaBancariaRifador[]; puede: boolean }>;
   decidirCuentaBancaria(token: string, id: string, entrada: { confirmar: boolean; motivo?: Motivo }): R;
   fotosPorRevisar(token: string, estado: "en_revision" | "publicada" | "rechazada" | "todas"): R<{ filas: FotoPorRevisar[]; puede: boolean }>;
@@ -730,7 +762,7 @@ export interface PremiosVideo {
   faltan: number;
   texto: string;
   puede: boolean;
-  premios: { id: string; nombre: string; desde?: number; hasta?: number; seguridadPb?: number; estado: EstadoPremioVideo }[];
+  premios: { id: string; nombre: string; desde?: number; hasta?: number; seguridadPb?: number; estado: EstadoPremioVideo; /** Lo que marcó quien rifa al enviarlo. Falta si no lo dijo. */ diceElRifador?: boolean }[];
 }
 
 /** La señal del asistente sobre una rifa o un texto. Nunca decide. */
@@ -971,7 +1003,7 @@ export const OPERACIONES_SERVIDOR = [
   "resumenJuego", "autoexclusiones", "autoexclusion", "verDatosExclusion", "pedidosExclusion", "anotarPedidoExclusion", "codigoPedidoExclusion", "aplicarPedidoExclusion",
   "descartarPedidoExclusion", "cobrosTarde", "intentosCuenta", "intentoCuenta", "verificarIntento", "decidirIntento", "constanciaExclusion", "informeJuego", "reglasJuego",
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
-  "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
+  "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
   "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",

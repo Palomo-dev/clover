@@ -50,6 +50,7 @@ pydantic-settings==2.16.3
 python-bitcoinlib==0.12.2
 python-dotenv==1.2.4
 python-multipart==0.0.34
+pypdfium2==5.16.1
 PyYAML==6.0.4
 rapidocr==3.10.1
 reportlab==5.2.0

@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**638 de 638 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**644 de 644 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -61,6 +61,8 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C10 | `GET` | `/boletos/{boleto_id}` | Detalle de boleto con QR | listo |
 | C15 | `GET` | `/verificador/{codigo}` | Verificador público | listo |
 | C11 | `GET` | `/rifas/{codigo}/resultado` | Resultado del sorteo | listo |
+| A3 | `GET` | `/admin/certificados` | Certificados de empresa nuevos por revisar (paginado) | listo |
+| A3 | `POST` | `/admin/certificados/{renovacion_id}/decision` | Aprobar o devolver un certificado | listo |
 | A3 | `GET` | `/admin/verificaciones` | Cola de verificaciones (paginado) | listo |
 | A3 | `POST` | `/admin/verificaciones/{verificacion_id}/decision` | Aprobar o rechazar verificación | listo |
 | A4 | `GET` | `/admin/rifas` | Cola de rifas (paginado) | listo |
@@ -119,9 +121,12 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | A5 · A7 · R4 | `GET` | `/calendario/festivos` | Festivos de Colombia | listo |
 | R14 | `GET` | `/rifador/rifas/{codigo}/ventas` | Ventas por día y compradores distintos | listo |
 | R14 | `GET` | `/rifador/rifas/{codigo}/ventas/recientes` | Ventas recientes (paginado) | listo |
+| R14 | `GET` | `/rifador/rifas/{codigo}/numeros/{numero}` | Un número y el alias de quien lo compró | listo |
 | R7–R12 | `DELETE` | `/rifador/rifas/{codigo}` | Descartar un borrador | listo |
 | R18 | `GET` | `/rifador/historial` | Rifas anteriores (paginado) | listo |
+| C16 · R18 | `GET` | `/ayuda/preguntas` | Preguntas frecuentes de cada app | listo |
 | R18 | `GET` | `/rifador/documentos` | Documentos y su estado | listo |
+| R18 | `POST` | `/rifador/documentos/certificado` | Mandar un certificado nuevo | listo |
 | R19 | `GET` | `/rifador/perfil-publico` | Perfil público | listo |
 | R19 | `PATCH` | `/rifador/perfil-publico` | Editar el perfil público | listo |
 | C2 · C4 | `GET` | `/rifas/{codigo}/conteos` | Conteos livianos con ETag | listo |
@@ -425,6 +430,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C31 | `POST` | `/asistente/acciones/{accion_id}/cancelacion` | Cambiar número / Cancelar | listo |
 | R27 | `POST` | `/asistente/acciones/{accion_id}/deshacer` | Deshacer la descripción | listo |
 | R23 | `POST` | `/asistente/sugerencias-respuesta` | Respuestas sugeridas | listo |
+| R26 | `POST` | `/asistente/preguntas/{codigo}/sugerencia` | Respuesta sugerida a una pregunta pública | listo |
 | R28 | `POST` | `/asistente/respuestas-automaticas/reporte` | Reportar una respuesta automática | listo |
 | R28 | `GET` | `/rifador/respuestas-automaticas` | Rifas en venta con automáticas | listo |
 | R28 | `GET` | `/rifador/respuestas-automaticas/registro` | Registro de todas mis rifas | listo |
@@ -671,6 +677,7 @@ Además, implementados fuera del plan:
 - `POST /admin/tramites/{codigo}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/documento`
+- `POST /rifador/cuenta-bancaria/certificacion`
 - `POST /rifador/rifas/{codigo}/envio`
 - `POST /rifador/rifas/{codigo}/premios`
 - `POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias`

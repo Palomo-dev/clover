@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as DocumentPicker from "expo-document-picker";
 import type { ReactNode } from "react";
 import { crearRepositorioEjemplo, ErrorRepositorio, REGLAS, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { ProveedorRepositorio } from "@/datos/repositorio";
@@ -24,6 +25,9 @@ jest.mock("react-native-safe-area-context", () => require("react-native-safe-are
 
 // La máquina de revisión va cargada: el primer render arma todo el árbol de módulos.
 jest.setTimeout(60_000);
+
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
+jest.mock("@/datos/subir", () => ({ ...jest.requireActual("@/datos/subir"), contenidoParaSubir: jest.fn(), subirAlServidor: jest.fn(() => Promise.resolve("ARC-PRUEBA00001")) }));
 
 const mockParams: { current: Record<string, string> } = { current: {} };
 const mockRouter = {
@@ -296,6 +300,30 @@ describe("R5 · Datos bancarios", () => {
     expect(await screen.findByText(/No pudimos guardar tu cuenta\./)).toBeTruthy();
     expect(screen.getAllByDisplayValue("0000 0000 4321")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+  });
+
+  const elegirPdf = async (cambios: Partial<RepositorioRifadores>) => {
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ name: "certificacion.pdf", uri: "file:///c.pdf", size: 9000, mimeType: "application/pdf" }] });
+    await pintar(<DatosBancarios />, { desde: "alta" }, { origen: "api", ...cambios });
+    await fireEvent.press(await screen.findByText("Subir la certificación"));
+    const archivo = screen.queryByText("Elegir un archivo");
+    if (archivo) await fireEvent.press(archivo);
+  };
+
+  it("lo que se lee de la certificación llena el formulario; la confirmación la escribe la persona", async () => {
+    const leerCertificacion = jest.fn(() => Promise.resolve({ leida: true, banco: "Banco Ejemplo", tipo: "Corriente" as const, numero: "001122334455", expedida: "20/12/2026" }));
+    await elegirPdf({ leerCertificacion });
+    expect(await screen.findByDisplayValue("0011 2233 4455")).toBeTruthy();
+    expect(leerCertificacion).toHaveBeenCalledWith("ARC-PRUEBA00001");
+    expect(screen.getAllByDisplayValue("0011 2233 4455")).toHaveLength(1);
+    expect(screen.getByText("Banco Ejemplo")).toBeTruthy();
+    expect(screen.getByText(/20\/12\/2026/)).toBeTruthy();
+  });
+
+  it("si la certificación es de otra persona, lo dice al subirla", async () => {
+    await elegirPdf({ leerCertificacion: () => Promise.reject(new ErrorRepositorio("invalido", "La certificación está a nombre de otra persona.", "TITULAR_NO_COINCIDE")) });
+    expect(await screen.findByText("La certificación está a nombre de otra persona.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Subir otra certificación" })).toBeTruthy();
   });
 
   it("desde Perfil muestra la cuenta registrada y deja cambiarla", async () => {

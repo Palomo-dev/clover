@@ -111,6 +111,8 @@ export const rifadores: Rifador[] = [
       'Concesionario de motos en Cali. Rifamos motos nuevas, con factura a nombre nuestro, matrícula y SOAT incluidos.',
     rifasRealizadas: 12,
     premiosEntregados: 12,
+    entregasATiempo: { cuantos: 12, total: 12 },
+    reclamosResueltos: { cuantos: 3, total: 3 },
     seguidores: 3400,
   },
   {

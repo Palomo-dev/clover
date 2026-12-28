@@ -52,6 +52,7 @@ export async function leerHistorial(r: RepositorioRifadores): Promise<DatosHisto
 
 /** Documentos mandados a revisión en esta sesión (solo con datos de ejemplo: el servidor todavía no los recibe). */
 export const sesion: { enRevision: string[] } = { enRevision: [] };
+export const seRevisa = (d: Documento) => d.renovacion?.estado === "en revisión" || sesion.enRevision.includes(d.id);
 
 // ---------------------------------------------------------------- Direcciones
 

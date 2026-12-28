@@ -1,6 +1,6 @@
 import { ErrorDatos } from "@clover/datos-compradores";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import C15Verificador from "@/pantallas/f2/C15Verificador";
+import C15Verificador, { historialPasos } from "@/pantallas/f2/C15Verificador";
 import C16Cuenta from "@/pantallas/f2/C16Cuenta";
 import C16Permiso from "@/pantallas/f2/C16Permiso";
 import C16Reclamo from "@/pantallas/f2/C16Reclamo";
@@ -65,6 +65,20 @@ describe("C15 · Verificador público", () => {
     expect(screen.getByText("Premio mayor 4058, serie 117 · ganó el 0058")).toBeTruthy();
   });
 
+  it("un paso sin fecha no tumba la pantalla", () => {
+    const pasos = historialPasos(
+      [
+        { titulo: "Revisada y aprobada por Clover", fecha: "", hecho: true },
+        { titulo: "En venta", fecha: "2026-12-01T08:00:00-05:00", hecho: true, enCurso: true },
+        { titulo: "Cierre de ventas", fecha: "", hecho: false },
+        { titulo: "Otro paso", fecha: "", hecho: false },
+      ],
+      null,
+      "Medellín",
+    );
+    expect(pasos.map((p) => p.texto)).toEqual(["Rifador y premio verificados", "Desde el 01/12/2026", "", ""]);
+  });
+
   it("«Escanear» abre el escáner", async () => {
     await render(
       <ProveedorDePrueba repositorio={repoCon()}>
@@ -87,7 +101,7 @@ describe("C16 · Cuenta y soporte", () => {
     expect(screen.getByText("C.C. terminada en 4821")).toBeTruthy();
     expect(screen.getByText("Resultados de mis boletos")).toBeTruthy();
     expect(screen.getByText("Idioma y país")).toBeTruthy();
-    expect(screen.queryByText("Preguntas frecuentes")).toBeNull();
+    expect(screen.getByText("Preguntas frecuentes")).toBeTruthy();
     await fireEvent.press(screen.getByText("Mis reclamos"));
     expect(routerMock().push).toHaveBeenCalledWith("/reclamo");
   });

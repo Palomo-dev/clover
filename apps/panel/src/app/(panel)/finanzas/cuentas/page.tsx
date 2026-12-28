@@ -14,6 +14,7 @@ import { Etiq } from "@/locales/operacion/piezas";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
+import { Lectura } from "@/locales/servidor/Lectura";
 import { hrefArchivo } from "@/locales/servidor/rifas";
 import { exigirPantalla } from "@/locales/sesion";
 import { tienePermiso } from "@/reglas/permisos";
@@ -141,6 +142,7 @@ export default async function CuentasBancarias({ searchParams }: { searchParams:
                 ]}
               />
             </SeccionDetalle>
+            <Lectura lineas={c.lectura} />
             <SeccionDetalle titulo="La revisión">
               <Datos
                 filas={[

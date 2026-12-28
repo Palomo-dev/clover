@@ -261,7 +261,8 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
     : rifa.resultado
       ? `Ganó el ${num(rifa.resultado.numeroGanador)} · ${rifa.loteria || "Número aleatorio"}`
       : `${cuenta?.texto ?? `Sorteo ${fecha(rifa.fechaSorteo)}`} · ${rifa.loteria || "Número aleatorio"}`;
-  const ocultos = boletos.length - MAX_VISIBLES;
+  const [todos, setTodos] = useState(false);
+  const ocultos = todos ? 0 : boletos.length - MAX_VISIBLES;
   return (
     <View testID={`grupo-${rifa.id}`} style={{ paddingVertical: 14, gap: 10, borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde }}>
       <Pressable
@@ -282,7 +283,7 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
         <Icono nombre="adelante" tamano={20} />
       </Pressable>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, paddingLeft: 58 }}>
-        {boletos.slice(0, MAX_VISIBLES).map((b) => (
+        {(todos ? boletos : boletos.slice(0, MAX_VISIBLES)).map((b) => (
           <FichaNumero
             key={b.id}
             numero={num(b.numero)}
@@ -291,7 +292,11 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
             etiqueta={`Abrir el boleto ${num(b.numero)}`}
           />
         ))}
-        {ocultos > 0 ? <Texto nivel="datoPie" tono="2">{`+${ocultos} más`}</Texto> : null}
+        {ocultos > 0 ? (
+          <Pressable onPress={() => setTodos(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Ver ${ocultos} ${ocultos === 1 ? "boleto" : "boletos"} más`} style={{ height: 32, justifyContent: "center", paddingHorizontal: 4 }}>
+            <Texto nivel="datoPie" style={{ textDecorationLine: "underline" }}>{`+${ocultos} más`}</Texto>
+          </Pressable>
+        ) : null}
         {rifa.resultado ? (
           <View style={{ marginLeft: "auto" }}>
             <Enlace onPress={() => router.push(`/rifa/${rifa.id}/resultado`)} etiqueta={`Ver el resultado de ${rifa.nombre}`}>

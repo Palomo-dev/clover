@@ -192,6 +192,112 @@
         }
       }
     },
+    "/ayuda/preguntas": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "summary": "Preguntas frecuentes de cada app, con los plazos y porcentajes vigentes",
+        "operationId": "preguntas_frecuentes_ayuda_preguntas_get",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "compradores",
+                "rifadores"
+              ],
+              "type": "string",
+              "title": "App"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreguntasFrecuentes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/parametros": {
       "get": {
         "tags": [
@@ -5384,6 +5490,125 @@
         }
       }
     },
+    "/rifador/cuenta-bancaria/certificacion": {
+      "post": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "Leer la certificación recién subida: si no sirve, dice por qué; si sirve, qué cuenta es (R5)",
+        "operationId": "leer_certificacion_rifador_cuenta_bancaria_certificacion_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudLectura"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LecturaCertificacion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/cuenta-bancaria/recordatorio": {
       "post": {
         "tags": [
@@ -6204,6 +6429,133 @@
         }
       }
     },
+    "/rifador/rifas/{codigo}/numeros/{numero}": {
+      "get": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "Un número de mi rifa: su estado y, si se vendió, el alias de quien lo compró (R14)",
+        "operationId": "numero_de_mi_rifa_rifador_rifas__codigo__numeros__numero__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "numero",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Numero"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumeroVendido"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/historial": {
       "get": {
         "tags": [
@@ -6367,6 +6719,125 @@
         ],
         "responses": {
           "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentosRespuesta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rifador/documentos/certificado": {
+      "post": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "Mandar un certificado de Cámara de Comercio nuevo. El vigente sigue sirviendo mientras se revisa (R18)",
+        "operationId": "enviar_certificado_rifador_documentos_certificado_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCertificado"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json; charset=utf-8": {
@@ -7261,6 +7732,289 @@
               "application/json; charset=utf-8": {
                 "schema": {
                   "$ref": "#/components/schemas/DecisionRespuesta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/certificados": {
+      "get": {
+        "tags": [
+          "Rifadores",
+          "Panel · Perfiles"
+        ],
+        "summary": "Certificados de Cámara de Comercio nuevos por revisar, el más antiguo primero (A3)",
+        "operationId": "listar_certificados_admin_certificados_get",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "en_revision",
+                "aprobada",
+                "devuelta",
+                "todas"
+              ],
+              "type": "string",
+              "default": "en_revision",
+              "title": "Estado"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pagina_CertificadoPanel_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/certificados/{renovacion_id}/decision": {
+      "post": {
+        "tags": [
+          "Rifadores",
+          "Panel · Perfiles"
+        ],
+        "summary": "Aprobar el certificado nuevo de una empresa o devolverlo con motivo (A3)",
+        "operationId": "decidir_certificado_admin_certificados__renovacion_id__decision_post",
+        "parameters": [
+          {
+            "name": "renovacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Renovacion Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionCertificado"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionCertificadoRespuesta"
                 }
               }
             }
@@ -58775,6 +59529,126 @@
         }
       }
     },
+    "/asistente/preguntas/{codigo}/sugerencia": {
+      "post": {
+        "tags": [
+          "Asistente · C30 C31 R23 R27"
+        ],
+        "summary": "R26 · Una respuesta sugerida para una pregunta pública de mi rifa, o null. Nunca se publica sola",
+        "operationId": "sugerencia_pregunta_asistente_preguntas__codigo__sugerencia_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Sugerencia Pregunta Asistente Preguntas  Codigo  Sugerencia Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/asistente/respuestas-automaticas/reporte": {
       "post": {
         "tags": [
@@ -90315,6 +91189,173 @@
         ],
         "title": "CategoriaSalida"
       },
+      "CertificadoPanel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_revision",
+              "aprobada",
+              "devuelta"
+            ],
+            "title": "Estado"
+          },
+          "estado_visible": {
+            "type": "string",
+            "title": "Estado Visible"
+          },
+          "usuario_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usuario Codigo"
+          },
+          "nombre_titular": {
+            "type": "string",
+            "title": "Nombre Titular"
+          },
+          "nit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nit"
+          },
+          "representante_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Representante Nombre"
+          },
+          "certificado_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificado Url",
+            "description": "null si no es un archivo subido"
+          },
+          "certificado_actual_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificado Actual Url",
+            "description": "El vigente del perfil; null si es este o no hay archivo"
+          },
+          "lectura": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LecturaPapel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lectura",
+            "description": "null: este certificado no se leyó"
+          },
+          "enviada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Enviada En"
+          },
+          "resuelta_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resuelta En"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "motivo_detalle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Detalle"
+          },
+          "revisada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisada Por"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "estado_visible",
+          "usuario_codigo",
+          "nombre_titular",
+          "nit",
+          "representante_nombre",
+          "certificado_url",
+          "certificado_actual_url",
+          "enviada_en",
+          "resuelta_en",
+          "motivo",
+          "motivo_detalle",
+          "revisada_por"
+        ],
+        "title": "CertificadoPanel",
+        "description": "El certificado nuevo de una empresa, junto al vigente, para quien lo revisa."
+      },
       "CierreRifador": {
         "properties": {
           "ventas_cerradas_en": {
@@ -92480,6 +93521,21 @@
             "title": "Certificacion Url",
             "description": "null si no es un archivo subido (datos de ensayo)"
           },
+          "lectura": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LecturaPapel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lectura",
+            "description": "null: esta certificación no se leyó"
+          },
           "registrada_en": {
             "type": "string",
             "format": "date-time",
@@ -93411,7 +94467,7 @@
               }
             ],
             "title": "Alias",
-            "description": "3 a 20 caracteres: letras, números, punto o guion bajo; único"
+            "description": "3 a 20 caracteres: letras, números, espacios, punto o guion; único"
           },
           "foto_ref": {
             "anyOf": [
@@ -94070,6 +95126,23 @@
             ],
             "title": "Portada Segundo",
             "description": "Segundo del video elegido como portada (opcional)"
+          },
+          "premios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premios",
+            "description": "En un combo, los premios que salen (`plan_premios.premios[].id`). Vacía: sale otra cosa de la rifa. Lo confirma quien revisa el video"
           }
         },
         "type": "object",
@@ -95251,6 +96324,69 @@
         ],
         "title": "Decision"
       },
+      "DecisionCertificado": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "aprobar",
+              "devolver"
+            ],
+            "title": "Decision"
+          },
+          "motivo_codigo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 48
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Codigo",
+            "examples": [
+              "ilegible"
+            ]
+          },
+          "motivo_detalle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Detalle",
+            "description": "Lo lee el rifador"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "DecisionCertificado",
+        "description": "Aprobar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_certificado`."
+      },
+      "DecisionCertificadoRespuesta": {
+        "properties": {
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje"
+          },
+          "certificado": {
+            "$ref": "#/components/schemas/CertificadoPanel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mensaje",
+          "certificado"
+        ],
+        "title": "DecisionCertificadoRespuesta"
+      },
       "DecisionCuenta": {
         "properties": {
           "decision": {
@@ -96209,6 +97345,17 @@
               }
             ],
             "title": "Rifa Nombre"
+          },
+          "renovacion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RenovacionDocumento"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado"
           }
         },
         "type": "object",
@@ -99790,6 +100937,76 @@
         "type": "object",
         "title": "Lectura"
       },
+      "LecturaCertificacion": {
+        "properties": {
+          "leida": {
+            "type": "boolean",
+            "title": "Leida",
+            "description": "Falso si el servidor no lee documentos (entorno de pruebas)"
+          },
+          "banco": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banco",
+            "description": "Tal como está en la lista de bancos"
+          },
+          "tipo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ahorros",
+                  "corriente"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero",
+            "description": "Completo: lo acaba de subir su dueño. No se guarda"
+          },
+          "expedida": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expedida"
+          }
+        },
+        "type": "object",
+        "required": [
+          "leida",
+          "banco",
+          "tipo",
+          "numero",
+          "expedida"
+        ],
+        "title": "LecturaCertificacion",
+        "description": "Lo que dice la certificación, para llenar el formulario. Lo que no se leyó con seguridad va en null."
+      },
       "LecturaCorte": {
         "properties": {
           "fecha": {
@@ -99807,6 +101024,47 @@
         },
         "type": "object",
         "title": "LecturaCorte"
+      },
+      "LecturaPapel": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "coincide",
+              "no_coincide",
+              "sin_leer"
+            ],
+            "title": "Estado"
+          },
+          "dice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dice",
+            "description": "Lo que dice el papel, si hace falta mostrarlo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "texto",
+          "estado"
+        ],
+        "title": "LecturaPapel",
+        "description": "Una línea de lo que se leyó del certificado frente a lo que escribió el rifador."
       },
       "LecturaSalida": {
         "properties": {
@@ -101660,6 +102918,58 @@
         ],
         "title": "NumeroPropio"
       },
+      "NumeroVendido": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "description": "«0427», con el ancho del tamaño de la rifa"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "disponible | reservado | vendido"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias",
+            "description": "Alias de quien lo compró, o «Comprador» si no tiene. null si no se vendió"
+          },
+          "comprado_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comprado En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "texto",
+          "estado",
+          "alias",
+          "comprado_en"
+        ],
+        "title": "NumeroVendido",
+        "description": "Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró."
+      },
       "NumerosAlAzar": {
         "properties": {
           "rifa_codigo": {
@@ -102341,6 +103651,42 @@
           "paginas"
         ],
         "title": "Pagina[AvisoSalida]"
+      },
+      "Pagina_CertificadoPanel_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CertificadoPanel"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[CertificadoPanel]"
       },
       "Pagina_CuentaBancariaPanel_": {
         "properties": {
@@ -105593,6 +106939,29 @@
         "title": "PreferenciasEntrada",
         "description": "Lo que no llega no cambia."
       },
+      "PreguntaFrecuente": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "pregunta": {
+            "type": "string",
+            "title": "Pregunta"
+          },
+          "respuesta": {
+            "type": "string",
+            "title": "Respuesta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "pregunta",
+          "respuesta"
+        ],
+        "title": "PreguntaFrecuente"
+      },
       "PreguntaSalida": {
         "properties": {
           "gastado": {
@@ -105605,6 +106974,22 @@
           "gastado"
         ],
         "title": "PreguntaSalida"
+      },
+      "PreguntasFrecuentes": {
+        "properties": {
+          "secciones": {
+            "items": {
+              "$ref": "#/components/schemas/SeccionAyuda"
+            },
+            "type": "array",
+            "title": "Secciones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "secciones"
+        ],
+        "title": "PreguntasFrecuentes"
       },
       "PremioBreve": {
         "properties": {
@@ -107634,6 +109019,42 @@
           "desplazamiento_segundos"
         ],
         "title": "Reloj"
+      },
+      "RenovacionDocumento": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_revision",
+              "devuelta"
+            ],
+            "title": "Estado"
+          },
+          "enviada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Enviada En"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "Por qué se devolvió y qué corregir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "enviada_en",
+          "motivo"
+        ],
+        "title": "RenovacionDocumento"
       },
       "Reporte": {
         "properties": {
@@ -110963,6 +112384,27 @@
         ],
         "title": "Sancionar"
       },
+      "SeccionAyuda": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "preguntas": {
+            "items": {
+              "$ref": "#/components/schemas/PreguntaFrecuente"
+            },
+            "type": "array",
+            "title": "Preguntas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "preguntas"
+        ],
+        "title": "SeccionAyuda"
+      },
       "SegundaAprobacion-Input": {
         "properties": {
           "nota": {
@@ -111672,6 +113114,22 @@
         "title": "SolicitudCaptura",
         "description": "Resultado oficial copiado de una fuente (A6). La fuente 1 y la 2 las capturan personas distintas."
       },
+      "SolicitudCertificado": {
+        "properties": {
+          "archivo_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Archivo Ref",
+            "description": "De `POST /archivos` con propósito `certificado_camara`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo_ref"
+        ],
+        "title": "SolicitudCertificado"
+      },
       "SolicitudCodigo": {
         "properties": {
           "canal": {
@@ -112009,6 +113467,21 @@
           "codigo"
         ],
         "title": "SolicitudIngreso"
+      },
+      "SolicitudLectura": {
+        "properties": {
+          "certificacion_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Certificacion Ref",
+            "description": "ARC-… con proposito=certificacion_bancaria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certificacion_ref"
+        ],
+        "title": "SolicitudLectura"
       },
       "SolicitudPago": {
         "properties": {
@@ -115652,6 +117125,33 @@
             },
             "type": "array",
             "title": "Imagenes"
+          },
+          "certificado_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificado Url",
+            "description": "El de Cámara de Comercio; solo empresas"
+          },
+          "certificado_lectura": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LecturaPapel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificado Lectura",
+            "description": "null: no se leyó"
           }
         },
         "type": "object",

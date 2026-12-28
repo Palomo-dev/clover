@@ -80,6 +80,8 @@ import { documentoQueVence,
   municipioMasCercano,
   soloMunicipio,
   validarDatosJugador,
+  limpiarAlias,
+  validarAlias,
 } from '../logica/registro';
 import { municipioPorCodigo, municipios as municipiosEjemplo } from './municipios';
 import { crearTransparenciaEjemplo, type OpcionesTransparenciaEjemplo } from './transparencia';
@@ -1298,8 +1300,9 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         cambios[campo] = valor.trim();
       }
       if (datos.alias !== undefined) {
-        const alias = datos.alias.trim();
-        if (alias.length < 3) throw new ErrorDatos('desconocido', 'El alias debe tener al menos 3 caracteres.', { campo: 'alias' });
+        const alias = limpiarAlias(datos.alias);
+        const error = validarAlias(alias);
+        if (error) throw new ErrorDatos('desconocido', error, { campo: 'alias' });
         cambios.alias = alias;
       }
       // Como en la API: el correo y el celular solo cambian con código (`pedirCambioContacto`).

@@ -160,6 +160,29 @@ class EstadoVerificacionRespuesta(BaseModel):
 # ---- R5 · Cuenta bancaria ------------------------------------------------------------------------
 
 
+class LecturaPapel(BaseModel):
+    """Una línea de lo que se leyó del certificado frente a lo que escribió el rifador."""
+
+    clave: str
+    texto: str
+    estado: Literal["coincide", "no_coincide", "sin_leer"]
+    dice: str | None = Field(default=None, description="Lo que dice el papel, si hace falta mostrarlo")
+
+
+class SolicitudLectura(BaseModel):
+    certificacion_ref: str = Field(max_length=120, description="ARC-… con proposito=certificacion_bancaria")
+
+
+class LecturaCertificacion(BaseModel):
+    """Lo que dice la certificación, para llenar el formulario. Lo que no se leyó con seguridad va en null."""
+
+    leida: bool = Field(description="Falso si el servidor no lee documentos (entorno de pruebas)")
+    banco: str | None = Field(description="Tal como está en la lista de bancos")
+    tipo: Literal["ahorros", "corriente"] | None
+    numero: str | None = Field(description="Completo: lo acaba de subir su dueño. No se guarda")
+    expedida: date | None
+
+
 class SolicitudCuentaBancaria(BaseModel):
     """R5 · Datos bancarios. El número completo nunca se guarda ni se devuelve."""
 
@@ -381,6 +404,8 @@ class VerificacionDetalle(VerificacionPanel):
     reportes: ReportesPersona
     puedes_ver_documento: bool
     imagenes: list[ImagenVerificacion]
+    certificado_url: str | None = Field(default=None, description="El de Cámara de Comercio; solo empresas")
+    certificado_lectura: list[LecturaPapel] | None = Field(default=None, description="null: no se leyó")
 
 
 class VerDocumento(BaseModel):
@@ -436,6 +461,7 @@ class CuentaBancariaPanel(BaseModel):
     titular: str
     certificacion_ref: str
     certificacion_url: str | None = Field(description="null si no es un archivo subido (datos de ensayo)")
+    lectura: list[LecturaPapel] | None = Field(default=None, description="null: esta certificación no se leyó")
     registrada_en: datetime
     verificada_en: datetime | None
     devuelta_en: datetime | None
@@ -563,6 +589,16 @@ class VentaReciente(BaseModel):
     hora: datetime
 
 
+class NumeroVendido(BaseModel):
+    """Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró."""
+
+    numero: int
+    texto: str = Field(description="«0427», con el ancho del tamaño de la rifa")
+    estado: str = Field(description="disponible | reservado | vendido")
+    alias: str | None = Field(description="Alias de quien lo compró, o «Comprador» si no tiene. null si no se vendió")
+    comprado_en: datetime | None
+
+
 # ---- R18 · Historial y documentos -----------------------------------------------------------------
 
 
@@ -584,6 +620,51 @@ class HistorialFila(BaseModel):
     ganador_texto: str | None = Field(description="«Ganó el N.º 0427 · Premio entregado 22/01/2027»")
 
 
+class RenovacionDocumento(BaseModel):
+    estado: Literal["en_revision", "devuelta"]
+    enviada_en: datetime
+    motivo: str | None = Field(description="Por qué se devolvió y qué corregir")
+
+
+class SolicitudCertificado(BaseModel):
+    archivo_ref: str = Field(
+        min_length=1, max_length=120, description="De `POST /archivos` con propósito `certificado_camara`"
+    )
+
+
+class CertificadoPanel(BaseModel):
+    """El certificado nuevo de una empresa, junto al vigente, para quien lo revisa."""
+
+    id: uuid.UUID
+    estado: Literal["en_revision", "aprobada", "devuelta"]
+    estado_visible: str
+    usuario_codigo: str | None
+    nombre_titular: str
+    nit: str | None
+    representante_nombre: str | None
+    certificado_url: str | None = Field(description="null si no es un archivo subido")
+    certificado_actual_url: str | None = Field(description="El vigente del perfil; null si es este o no hay archivo")
+    lectura: list[LecturaPapel] | None = Field(default=None, description="null: este certificado no se leyó")
+    enviada_en: datetime
+    resuelta_en: datetime | None
+    motivo: str | None
+    motivo_detalle: str | None
+    revisada_por: str | None
+
+
+class DecisionCertificado(BaseModel):
+    """Aprobar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_certificado`."""
+
+    decision: Literal["aprobar", "devolver"]
+    motivo_codigo: str | None = Field(default=None, max_length=48, examples=["ilegible"])
+    motivo_detalle: str | None = Field(default=None, max_length=500, description="Lo lee el rifador")
+
+
+class DecisionCertificadoRespuesta(BaseModel):
+    mensaje: str
+    certificado: CertificadoPanel
+
+
 class DocumentoRifador(BaseModel):
     tipo: Literal["certificado_camara", "verificacion_identidad", "certificacion_bancaria", "poliza"]
     nombre: str
@@ -595,6 +676,9 @@ class DocumentoRifador(BaseModel):
     detalle: str | None
     rifa_codigo: str | None
     rifa_nombre: str | None
+    renovacion: RenovacionDocumento | None = Field(
+        default=None, description="Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado"
+    )
 
 
 class DocumentosRespuesta(BaseModel):

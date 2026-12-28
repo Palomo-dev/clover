@@ -2,7 +2,7 @@ import { mockRouter, reiniciar } from "./simulaciones";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import C19Rifador from "@/pantallas/f3/C19Rifador";
 import C20Preguntas from "@/pantallas/f3/C20Preguntas";
-import C21Editar from "@/pantallas/f3/C21Editar";
+import C21Editar, { validarAlias } from "@/pantallas/f3/C21Editar";
 import C21MiPerfil from "@/pantallas/f3/C21MiPerfil";
 import C22OtroComprador from "@/pantallas/f3/C22OtroComprador";
 import C23Privacidad from "@/pantallas/f3/C23Privacidad";
@@ -132,7 +132,8 @@ describe("C21 · Mi perfil", () => {
     expect(await screen.findByText("Ese alias ya existe. Prueba con otro.")).toBeTruthy();
     await fireEvent.changeText(alias, "l!");
     await fireEvent.press(screen.getByText("Guardar"));
-    expect(await screen.findByText("Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo.")).toBeTruthy();
+    expect(await screen.findByText("Usa entre 3 y 20 caracteres: letras, números, espacios, punto o guion.")).toBeTruthy();
+    expect(validarAlias("Valeria Peñalosa", "")).toBeNull();
     await fireEvent.press(screen.getByLabelText("Cerrar"));
     expect(screen.getByText("¿Descartar los cambios?")).toBeTruthy();
   });

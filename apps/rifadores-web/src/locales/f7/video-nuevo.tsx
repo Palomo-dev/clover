@@ -23,7 +23,7 @@ import { useSalirSinGuardar } from './comun';
 import { agregarFrase, cuadroDeVideo, MAX_TEXTO_VIDEO, megas, mmss, tituloDesdeTexto } from './logica';
 import { errorDeArchivo, errorDeMedidas, errorTextoVideo, fraseFechaYPrecio, NO_SE_LEE, revisar, type ErrorVideo, type Revision } from './reglas-video';
 import { CamaraVideo, type EscenaCamara, type Toma } from './video-camara';
-import { PremiosDelVideo } from './video-premios';
+import { PremiosDelVideo, QueSaleEnElVideo } from './video-premios';
 import { MarcoEnfocado, ReglasCompletas, ReglasCortas, Reproductor, selloVideo } from './video-piezas';
 
 interface ArchivoVideo {
@@ -232,8 +232,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   const nota =
     fase === 'subiendo' ? 'Espera a que termine de subir.' : fase === 'fallo' ? 'Falta subir el video.' : revisandoAhora ? 'Primero termina la revisión previa.' : errorTexto ? 'Corrige el texto del video.' : !texto.trim() ? 'Falta el texto del video.' : '';
 
-  // El reconocimiento de premios solo existe con los datos de ejemplo.
-  const premios = repo.origen === 'ejemplo' ? rifa?.combo?.premios : undefined;
+  const premios = rifa?.combo?.premios;
   const seguir = () => {
     if (!premios) return void enviar();
     setDialogo(null);
@@ -241,7 +240,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
     window.scrollTo?.(0, 0);
   };
 
-  const enviar = async () => {
+  const enviar = async (salen?: string[]) => {
     if (!rifa || !archivo || enviando) return;
     setDialogo(null);
     if (repo.origen === 'api' && !archivo.url) {
@@ -263,6 +262,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
         portadaSegundo: segundoDe(portada),
         ...(real ? { archivoVideo: real, duracionSegundos: archivo.segundos, ancho: archivo.ancho, alto: archivo.alto } : {}),
         ...(portadaImagen ? { portadaImagen } : {}),
+        ...(salen ? { premios: salen } : {}),
       });
       setEnviado({ video: nuevo, hora: horaAhora() });
       setViendoPremios(false);
@@ -629,6 +629,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   }
 
   // ---- Los premios que salen (combos)
+  if (viendoPremios && premios && repo.origen === 'api') return <QueSaleEnElVideo premios={premios} enviando={enviando} capas={capas} alCerrar={() => setViendoPremios(false)} alEnviar={(ids) => void enviar(ids)} />;
   if (viendoPremios && premios)
     return (
       <PremiosDelVideo

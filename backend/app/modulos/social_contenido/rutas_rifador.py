@@ -1,5 +1,6 @@
 """Rutas del rifador: subir video (R20), mis videos (R21) y preguntas de sus rifas (R26)."""
 
+import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -28,6 +29,12 @@ class CuerpoVideo(CuerpoMedidas):
     archivo_ref: str = Field(..., description="Referencia ARC-… de POST /archivos con propósito video_contenido")
     portada_ref: str | None = Field(None, description="ARC-… con propósito portada_video (opcional)")
     portada_segundo: int | None = Field(None, description="Segundo del video elegido como portada (opcional)")
+    premios: list[uuid.UUID] | None = Field(
+        None,
+        max_length=50,
+        description="En un combo, los premios que salen (`plan_premios.premios[].id`). Vacía: sale otra cosa de la "
+        "rifa. Lo confirma quien revisa el video",
+    )
 
 
 class CuerpoRespuesta(BaseModel):

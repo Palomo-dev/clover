@@ -65,7 +65,7 @@ export type Vista = 'todas' | 'carpeta' | 'visor' | 'subir' | 'revision' | 'escr
 export const VISTAS: readonly Vista[] = ['todas', 'carpeta', 'visor', 'subir', 'revision', 'escribir', 'enviado', 'caso'];
 export const ES_SOPORTE = new Set<string>(['soporte', 'sin-casos', 'ayuda', 'escribir', 'enviado', 'caso']);
 
-export function rutaVista(vista: Vista, params: Record<string, string> = {}): string {
+export function rutaVista(vista: Vista | 'soporte', params: Record<string, string> = {}): string {
   return `/historial?${new URLSearchParams({ vista, ...params }).toString()}`;
 }
 
@@ -161,6 +161,7 @@ export const MAX_MENSAJE = 1000;
 
 /** Documentos enviados a revisión en esta visita. */
 export const visita: { enRevision: string[] } = { enRevision: [] };
+export const seRevisa = (d: Documento) => d.renovacion?.estado === 'en revisión' || visita.enRevision.includes(d.id);
 
 export interface Respuesta {
   pregunta: string;

@@ -2,7 +2,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
-import { ErrorDatos } from "@clover/datos-compradores";
+import { AYUDA_ALIAS, ErrorDatos, limpiarAlias, validarAlias as reglaDeAlias } from "@clover/datos-compradores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, Boton, Cabecera, Campo, Desplazable, Dialogo, Dock, Enlace, ErrorCarga, Esqueleto, Icono, Interruptor, Pantalla, Tarjeta, Texto, useAtrasAndroid } from "@/locales";
@@ -14,11 +14,10 @@ import { SelectorFoto } from "./comun/foto";
 import { archivoDeFoto } from "./comun/hilo";
 import { AvatarF3 } from "./comun/piezas";
 
-const AYUDA_ALIAS = "De 3 a 20: letras, números, punto o guion bajo.";
-
 export function validarAlias(alias: string, actual: string, ocupados: readonly string[] = ALIAS_OCUPADOS): string | null {
-  const a = alias.trim();
-  if (!/^[A-Za-z0-9._]{3,20}$/.test(a)) return "Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo.";
+  const a = limpiarAlias(alias);
+  const error = reglaDeAlias(a);
+  if (error) return error;
   if (a.toLowerCase() !== actual.toLowerCase() && ocupados.includes(a.toLowerCase())) return "Ese alias ya existe. Prueba con otro.";
   return null;
 }
@@ -79,7 +78,7 @@ export default function C21Editar() {
     setGuardando(true);
     try {
       const guardado = await repo.actualizarCuenta({
-        alias: aliasActual.trim(),
+        alias: limpiarAlias(aliasActual),
         ciudad: ciudadActual.trim(),
         ...(foto !== undefined ? { foto: foto === null ? null : archivoDeFoto(foto) } : {}),
       });
@@ -144,7 +143,7 @@ export default function C21Editar() {
               setAlias(t);
               setError(null);
             }}
-            autoCapitalize="none"
+            autoCapitalize="words"
             autoCorrect={false}
             maxLength={20}
             ayuda={AYUDA_ALIAS}

@@ -8,6 +8,7 @@
 import type { AvisoBandeja, MetodosAvisos } from '../avisos';
 import type { AjusteGusto, Gusto, Gustos, MetodosGustos, MotivoNoInteresa, NivelGusto, PedidoNoInteresa, PorQueVideo } from '../gustos';
 import { unirNombres } from '../gustos';
+import { PREGUNTAS } from './ayuda';
 import type { MetodosInternacional, Pais, Region } from '../internacional';
 import { IDIOMAS, NOMBRE_MONEDA } from '../internacional';
 import type { CampoRegalo, DatosRegalo, MetodosRegalos, MiRegalo, PruebaRegalo, Regalo } from '../regalos';
@@ -601,6 +602,10 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
       return [...estado.paisesPorAvisar];
     },
     usarIdioma() {},
+    async preguntasFrecuentes() {
+      await d.pausa();
+      return PREGUNTAS;
+    },
     async textoLegal(clave, { idioma = 'es' } = {}) {
       await d.pausa();
       const titulo = clave === 'terminos' ? 'Términos y condiciones' : 'Política de tratamiento de datos';

@@ -3,24 +3,25 @@
 /** Historial · Rifas: tu reputación, lo que está en venta y las anteriores, con todo lo de cada una en un diálogo. */
 import Link from 'next/link';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { formatearCantidad, formatearFecha, loteria, type Rifa, type RifaPasada, type Rifador } from '@clover/datos-rifadores';
+import { formatearCantidad, formatearFecha, loteria, type Cumplimiento, type Rifa, type RifaPasada, type Rifador } from '@clover/datos-rifadores';
 import { Boton, Buscador, Chip, Chips, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { Dialogo, EstadoCentrado, MiniaturaPremio, type TonoMiniatura } from '@/locales/kit';
-import { REPUTACION_ESCENA } from '../datos-locales';
 import { porcentajeVendido, resumenPasada, rutaVista, textoBoletos, textoGanador, ventasDe, type DatosHistorial } from './datos';
 
 const TONOS: readonly TonoMiniatura[] = ['trebol', 'tinta', 'pino', 'menta'];
 
+const deCuantos = (c: Cumplimiento | undefined, extra = 0) => (c ? `${formatearCantidad(c.cuantos + extra)} de ${formatearCantidad(c.total + extra)}` : null);
+
 export function Reputacion({ rifador, extra }: { rifador: Rifador; extra: number }) {
-  // Entregas a tiempo y reclamos: el repositorio aún no los calcula. Fuera de la escena se muestran «—».
+  // Sin entregas ni reclamos no hay nada que contar: «—», nunca «0 de 0».
   const escena = useRepositorio().origen === 'ejemplo';
   const nuevo = rifador.rifasRealizadas === 0;
   const cifras: { nombre: string; valor: string | null }[] = [
     { nombre: 'Rifas realizadas', valor: formatearCantidad(rifador.rifasRealizadas) },
     { nombre: 'Premios entregados', valor: formatearCantidad(rifador.premiosEntregados) },
-    { nombre: 'Entregas a tiempo', valor: escena && !nuevo ? `${formatearCantidad(REPUTACION_ESCENA.aTiempo + extra)} de ${formatearCantidad(rifador.premiosEntregados)}` : null },
-    { nombre: 'Reclamos resueltos', valor: escena && !nuevo ? `${REPUTACION_ESCENA.reclamosResueltos} de ${REPUTACION_ESCENA.reclamos}` : null },
+    { nombre: 'Entregas a tiempo', valor: nuevo ? null : deCuantos(rifador.entregasATiempo, escena ? extra : 0) },
+    { nombre: 'Reclamos resueltos', valor: nuevo ? null : deCuantos(rifador.reclamosResueltos) },
   ];
   return (
     <section className="rw-tarjeta rw-his-rep" aria-label="Tu reputación">
