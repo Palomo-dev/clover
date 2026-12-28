@@ -24,7 +24,7 @@ from app.core.paginacion import Paginacion
 from app.modulos.boletos import numeros
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.niveles import NivelGarantias
-from app.modulos.dinero_entrega import comun, conciliacion, desembolsos, giros
+from app.modulos.dinero_entrega import comun, conciliacion, desembolsos, giros, ordenes
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
@@ -92,6 +92,7 @@ def resumen(db: Session) -> dict[str, Any]:
         },
         "segmentos": segmentos,
         "pagos_por_revisar": pagos_pendientes.cuantos_por_revisar(db),
+        "ordenes_sin_salir": ordenes.sin_salir(db),
     }
     db.commit()
     return salida

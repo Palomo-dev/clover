@@ -710,6 +710,64 @@ class AsientoIdempotente(Base):
     creado_en: Mapped[datetime] = creado_en()
 
 
+# ---- Órdenes que salen (al banco y a la pasarela) ----------------------------------------------------
+
+
+class TipoOrden(StrEnum):
+    TRANSFERENCIA = "transferencia"
+    DEVOLUCION = "devolucion"
+
+
+class EstadoOrden(StrEnum):
+    POR_ENVIAR = "por_enviar"  # guardada; no se sabe si el proveedor la recibió
+    ENVIADA = "enviada"  # el proveedor la aceptó; falta su aviso
+    CONFIRMADA = "confirmada"
+    FALLIDA = "fallida"
+
+
+_O = EstadoOrden
+MAQUINA_ORDEN = MaquinaEstados[EstadoOrden](
+    "la orden de dinero",
+    {
+        # El aviso del proveedor puede llegar antes de que alcancemos a anotar que la recibió.
+        _O.POR_ENVIAR: [_O.ENVIADA, _O.CONFIRMADA, _O.FALLIDA],
+        _O.ENVIADA: [_O.CONFIRMADA, _O.FALLIDA],
+        _O.CONFIRMADA: [],
+        _O.FALLIDA: [],
+    },
+)
+
+
+class OrdenDinero(Base):
+    """Un intento de pago. Su referencia no cambia: repetir la orden no paga dos veces (ver `ordenes.py`)."""
+
+    __tablename__ = "de_ordenes"
+    __table_args__ = (
+        check_enum("tipo", TipoOrden),
+        check_enum("estado", EstadoOrden),
+        CheckConstraint("valor > 0", name="valor_positivo"),
+        CheckConstraint("(desembolso_id IS NULL) <> (destinatario_id IS NULL)", name="un_destino"),
+        Index("ix_de_ordenes_por_enviar", "creada_en", postgresql_where=text("estado = 'por_enviar'")),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    tipo: Mapped[str] = mapped_column(String(16), nullable=False)
+    referencia: Mapped[str] = mapped_column(String(48), unique=True, nullable=False)
+    valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    desembolso_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("de_desembolsos.id"), index=True)
+    cuenta_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cuentas_bancarias.id"))
+    destinatario_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("de_devoluciones_destinatarios.id"), index=True
+    )
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoOrden.POR_ENVIAR)
+    intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    proximo_intento_en: Mapped[datetime | None]
+    ultimo_error: Mapped[str | None] = mapped_column(String(80))
+    referencia_externa: Mapped[str | None] = mapped_column(String(64))
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    enviada_en: Mapped[datetime | None]
+
+
 # ---- Ganador no vendido ------------------------------------------------------------------------------
 
 

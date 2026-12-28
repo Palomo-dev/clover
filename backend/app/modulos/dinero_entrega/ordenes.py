@@ -1,0 +1,219 @@
+"""Órdenes de dinero que salen de Clover: transferencias al rifador y devoluciones a quien compró.
+
+    ordenar_transferencia(db, d, cuenta) -> str     deja la orden guardada; devuelve su referencia
+    ordenar_devolucion(db, dest) -> str             igual, para un destinatario
+    resultado(db, referencia, bien)                 el proveedor confirmó cómo terminó
+    enviar(db) -> int                               trabajo: manda las que falten
+
+La orden se guarda en la misma transacción que la aprobación y sale DESPUÉS, desde un trabajo. Si algo se corta en
+cualquier punto, se repite con la MISMA referencia y el proveedor no paga dos veces. Una referencia nueva solo nace
+cuando el proveedor confirmó que la anterior falló y una persona vuelve a pedir el pago: no saber no es fallar.
+"""
+
+import uuid
+from datetime import timedelta
+from typing import Any
+
+import structlog
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core import reloj
+from app.modulos.auditoria import servicio as auditoria
+from app.modulos.dinero_entrega.comun import iso
+from app.modulos.dinero_entrega.modelos import (
+    MAQUINA_ORDEN,
+    Desembolso,
+    DestinatarioDevolucion,
+    EstadoOrden,
+    OrdenDinero,
+    TipoOrden,
+)
+from app.modulos.dinero_entrega.proveedores import (
+    OrdenDevolucion,
+    OrdenRechazada,
+    OrdenTransferencia,
+    banco,
+    pasarela,
+)
+from app.modulos.pagos.modelos import Pago
+from app.modulos.rifadores.modelos import CuentaBancaria
+
+INTENTOS_PARA_AVISAR = 5
+_ESPERA_MAXIMA = timedelta(hours=1)
+_POR_VUELTA = 50
+
+log = structlog.get_logger("clover.dinero")
+
+
+# ---- Dejarla lista (dentro de la transacción de quien aprueba) --------------------------------------------------
+
+
+def ordenar_transferencia(db: Session, d: Desembolso, cuenta: CuentaBancaria) -> str:
+    d.intentos_transferencia += 1
+    referencia = f"TR-{d.codigo.removeprefix('MV-')}-{d.intentos_transferencia}"
+    _crear(db, TipoOrden.TRANSFERENCIA, referencia, d.valor, desembolso_id=d.id, cuenta_id=cuenta.id)
+    return referencia
+
+
+def ordenar_devolucion(db: Session, dest: DestinatarioDevolucion) -> str:
+    previas = select(func.count()).select_from(OrdenDinero).where(OrdenDinero.destinatario_id == dest.id)
+    referencia = f"DV-{dest.id.hex[:16].upper()}-{(db.scalar(previas) or 0) + 1}"
+    _crear(db, TipoOrden.DEVOLUCION, referencia, dest.valor, destinatario_id=dest.id)
+    return referencia
+
+
+def _crear(db: Session, tipo: TipoOrden, referencia: str, valor: int, **de: Any) -> None:
+    db.add(OrdenDinero(tipo=tipo, referencia=referencia, valor=valor, creada_en=reloj.ahora(), **de))
+    db.flush()
+
+
+# ---- Mandarla ---------------------------------------------------------------------------------------------------
+
+
+def enviar(db: Session) -> int:
+    """Hace su propio commit: la orden queda anotada antes de hablarle al proveedor, y sin transacción abierta."""
+    ahora = reloj.ahora()
+    ids = db.scalars(
+        select(OrdenDinero.id)
+        .where(
+            OrdenDinero.estado == EstadoOrden.POR_ENVIAR,
+            (OrdenDinero.proximo_intento_en.is_(None)) | (OrdenDinero.proximo_intento_en <= ahora),
+        )
+        .order_by(OrdenDinero.creada_en)
+        .limit(_POR_VUELTA)
+    ).all()
+    db.commit()
+    hechas = 0
+    for id_ in ids:
+        try:
+            hechas += _enviar_una(db, id_)
+        except Exception:
+            db.rollback()
+            log.exception("orden_dinero_fallida", orden=str(id_))
+    return hechas
+
+
+def _bloquear(db: Session, id_: uuid.UUID) -> OrdenDinero | None:
+    """La orden, si todavía falta mandarla."""
+    orden = db.scalar(
+        select(OrdenDinero)
+        .where(OrdenDinero.id == id_)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return orden if orden is not None and orden.estado == EstadoOrden.POR_ENVIAR else None
+
+
+def _enviar_una(db: Session, id_: uuid.UUID) -> bool:
+    orden = _bloquear(db, id_)
+    if orden is None:
+        db.commit()
+        return False
+    referencia, tipo = orden.referencia, orden.tipo
+    mandar = _preparar(db, orden)
+    # Primero se anota el intento: si el proceso se muere hablando con el proveedor, no lo repite sin parar.
+    orden.intentos += 1
+    orden.proximo_intento_en = reloj.ahora() + min(timedelta(minutes=2 ** min(orden.intentos, 10)), _ESPERA_MAXIMA)
+    db.commit()
+    try:
+        externa = mandar()
+    except OrdenRechazada as rechazo:
+        _rechazada(db, tipo, referencia, rechazo.motivo)
+        db.commit()
+        return True
+    except Exception as error:  # no contestó o contestó raro: no se sabe si pagó, así que se repite la misma
+        _sin_respuesta(db, id_, error)
+        db.commit()
+        return False
+    orden = _bloquear(db, id_)
+    if orden is not None:  # si no, el aviso llegó antes que la respuesta
+        orden.referencia_externa, orden.enviada_en, orden.ultimo_error = externa[:64], reloj.ahora(), None
+        _cambiar(db, orden, EstadoOrden.ENVIADA)
+    db.commit()
+    return True
+
+
+def _preparar(db: Session, orden: OrdenDinero) -> Any:
+    if orden.tipo == TipoOrden.TRANSFERENCIA:
+        # La cuenta es la que se aprobó, aunque después el rifador la haya cambiado.
+        cuenta = db.get(CuentaBancaria, orden.cuenta_id)
+        assert cuenta is not None
+        transferencia = OrdenTransferencia(
+            orden.referencia, orden.valor, cuenta.titular, cuenta.ultimos4, cuenta.boveda_ref
+        )
+        return lambda: banco().transferir(transferencia)
+    dest = db.get(DestinatarioDevolucion, orden.destinatario_id)
+    pago = db.get(Pago, dest.pago_id) if dest is not None and dest.pago_id else None
+    devolucion = OrdenDevolucion(orden.referencia, pago.referencia if pago else None, orden.valor)
+    return lambda: pasarela().devolver(devolucion)
+
+
+def _rechazada(db: Session, tipo: str, referencia: str, motivo: str) -> None:
+    """El proveedor dijo que no de una: es lo mismo que si lo avisara después."""
+    from app.modulos.dinero_entrega import desembolsos, devoluciones
+
+    if tipo == TipoOrden.TRANSFERENCIA:
+        desembolsos.aplicar_aviso_banco(db, {"referencia": referencia, "resultado": "devuelta", "motivo": motivo})
+    else:
+        devoluciones.aplicar_aviso(db, {"referencia": referencia, "resultado": "fallida", "motivo": motivo})
+
+
+def _sin_respuesta(db: Session, id_: uuid.UUID, error: Exception) -> None:
+    orden = _bloquear(db, id_)
+    if orden is None:
+        return
+    # Solo el tipo de error: el texto del proveedor podría traer datos de la cuenta.
+    orden.ultimo_error = str(getattr(error, "codigo", None) or type(error).__name__)[:80]
+    datos = {"referencia": orden.referencia, "intentos": orden.intentos, "error": orden.ultimo_error}
+    log.warning("orden_dinero_sin_respuesta", **datos)
+    if orden.intentos == INTENTOS_PARA_AVISAR:
+        auditoria.registrar(db, "orden_dinero.sin_salir", "orden_dinero", orden.referencia, None, datos)
+
+
+# ---- Cómo terminó -----------------------------------------------------------------------------------------------
+
+
+def resultado(db: Session, referencia: str | None, bien: bool) -> None:
+    orden = db.scalar(
+        select(OrdenDinero)
+        .where(OrdenDinero.referencia == referencia)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if orden is not None and orden.estado in (EstadoOrden.POR_ENVIAR, EstadoOrden.ENVIADA):
+        _cambiar(db, orden, EstadoOrden.CONFIRMADA if bien else EstadoOrden.FALLIDA)
+
+
+def _cambiar(db: Session, orden: OrdenDinero, hacia: EstadoOrden) -> None:
+    desde = orden.estado
+    MAQUINA_ORDEN.validar(desde, hacia)
+    orden.estado = hacia
+    datos = {"desde": desde, "hacia": str(hacia), "valor": orden.valor, "tipo": orden.tipo}
+    auditoria.registrar(db, f"orden_dinero.{hacia}", "orden_dinero", orden.referencia, None, datos)
+    db.flush()
+
+
+# ---- Lo que ve Finanzas -----------------------------------------------------------------------------------------
+
+
+def sin_salir(db: Session) -> int:
+    """Las que llevan varios intentos sin que el proveedor conteste."""
+    q = select(func.count()).select_from(OrdenDinero)
+    return (
+        db.scalar(q.where(OrdenDinero.estado == EstadoOrden.POR_ENVIAR, OrdenDinero.intentos >= INTENTOS_PARA_AVISAR))
+        or 0
+    )
+
+
+def bloque(db: Session, referencia: str | None) -> dict[str, Any] | None:
+    orden = db.scalar(select(OrdenDinero).where(OrdenDinero.referencia == referencia)) if referencia else None
+    if orden is None:
+        return None
+    return {
+        "referencia": orden.referencia,
+        "estado": orden.estado,
+        "intentos": orden.intentos,
+        "enviada_en": iso(orden.enviada_en),
+        "sin_salir": orden.estado == EstadoOrden.POR_ENVIAR and orden.intentos >= INTENTOS_PARA_AVISAR,
+    }

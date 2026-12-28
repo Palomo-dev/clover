@@ -33,7 +33,7 @@ from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.dinero_entrega import comun, libro
+from app.modulos.dinero_entrega import comun, libro, ordenes
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     MAQUINA_DEVOLUCION,
@@ -49,7 +49,7 @@ from app.modulos.dinero_entrega.modelos import (
     ResolucionNoVendido,
     TipoDevolucion,
 )
-from app.modulos.dinero_entrega.proveedores import OrdenDevolucion, pasarela
+from app.modulos.dinero_entrega.proveedores import pasarela
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -581,7 +581,7 @@ def aprobar(db: Session, actor: Usuario, codigo: str, nota: str | None = None) -
         assert dev.aprobacion_id is not None
         aprobaciones.aprobar(db, actor, str(dev.aprobacion_id), nota)  # ejecuta al_aprobar y hace commit
         salida = detalle(db, codigo, actor)
-        salida["mensaje"] = "Devolución aprobada (2 de 2). La orden salió a la pasarela. Queda en la bitácora."
+        salida["mensaje"] = "Devolución aprobada (2 de 2). La orden sale a la pasarela. Queda en la bitácora."
         return salida
     if dev.estado != V.POR_APROBAR:
         raise Conflicto(
@@ -695,15 +695,15 @@ def _anular_boletos(db: Session, dev: Devolucion, actor: Any) -> None:
 
 
 def _ordenar(db: Session, dev: Devolucion, actor: Any) -> None:
+    """Deja guardada una orden por destinatario; las manda a la pasarela el trabajo de `ordenes`, tras el commit."""
+    pasarela().exigir_listo()
     for dest in db.scalars(
         select(DestinatarioDevolucion).where(
             DestinatarioDevolucion.devolucion_id == dev.id,
             DestinatarioDevolucion.estado.in_([EstadoDestinatario.PENDIENTE, EstadoDestinatario.FALLIDA]),
         )
     ):
-        pago = db.get(Pago, dest.pago_id) if dest.pago_id else None
-        dest.referencia_pasarela = f"DV-{uuid.uuid4().hex[:12].upper()}"
-        pasarela().devolver(OrdenDevolucion(dest.referencia_pasarela, pago.referencia if pago else None, dest.valor))
+        dest.referencia_pasarela = ordenes.ordenar_devolucion(db, dest)
         dest.estado = EstadoDestinatario.EN_PAGO
         dest.motivo_fallo = None
     _cambiar(db, dev, V.EN_PAGO, actor)
@@ -776,6 +776,8 @@ def aplicar_aviso(db: Session, aviso: dict[str, Any]) -> str:
     if dest.estado != EstadoDestinatario.EN_PAGO:
         return "sin_cambios"
     resultado = aviso.get("resultado")
+    if resultado in ("hecha", "fallida"):
+        ordenes.resultado(db, referencia, resultado == "hecha")
     if resultado == "hecha":
         dest.estado, dest.devuelta_en = EstadoDestinatario.DEVUELTA, reloj.ahora()
         libro.asentar_una_vez(

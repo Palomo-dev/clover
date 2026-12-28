@@ -28,7 +28,7 @@ from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.dinero_entrega import comun, libro, por_premio
+from app.modulos.dinero_entrega import comun, libro, ordenes, por_premio
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
@@ -42,7 +42,7 @@ from app.modulos.dinero_entrega.modelos import (
     EstadoPartida,
     Partida,
 )
-from app.modulos.dinero_entrega.proveedores import OrdenTransferencia, banco
+from app.modulos.dinero_entrega.proveedores import banco
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador
 from app.modulos.rifas import ciclo, garantias
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -393,7 +393,7 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         )  # ejecuta al_aprobar_mayor y hace commit
         salida = detalle(db, codigo, actor)
         salida["mensaje"] = (
-            "Desembolso aprobado (2 de 2). La orden salió al banco y no se puede deshacer desde el panel."
+            "Desembolso aprobado (2 de 2). La orden sale al banco y no se puede deshacer desde el panel."
         )
         return salida
     if d.estado != D.POR_APROBAR:
@@ -419,7 +419,7 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         _transferir(db, rifa, d, actor)
         db.commit()
         salida = detalle(db, codigo, actor)
-        salida["mensaje"] = "Desembolso aprobado. La orden salió al banco y no se puede deshacer desde el panel."
+        salida["mensaje"] = "Desembolso aprobado. La orden sale al banco y no se puede deshacer desde el panel."
         return salida
     codigo_m, detalle_m = comun.validar_motivo(
         db, "aprobar_desembolso", datos.get("motivo_codigo"), datos.get("motivo_detalle")
@@ -500,18 +500,15 @@ def _transferir(db: Session, rifa: Rifa, d: Desembolso, actor: Any) -> None:
         _cambiar(db, d, D.TRANSFERIDO, actor, {"motivo": "sin_saldo"})
         _liquidada(db, rifa, d)
         return
-    d.intentos_transferencia += 1
-    referencia = f"TR-{d.codigo.removeprefix('MV-')}-{d.intentos_transferencia}"
-    externa = banco().transferir(
-        OrdenTransferencia(referencia, d.valor, cuenta.titular, cuenta.ultimos4, cuenta.boveda_ref)
-    )
+    # Aquí solo se guarda; la manda al banco el trabajo de `ordenes`, después del commit.
+    banco().exigir_listo()
+    referencia = ordenes.ordenar_transferencia(db, d, cuenta)
     d.referencia_banco = referencia
     d.cuenta_destino = {
         "banco": cuenta.banco,
         "tipo": cuenta.tipo,
         "terminacion": cuenta.ultimos4,
         "titular": cuenta.titular,
-        "referencia_banco_externa": externa,
     }
     _cambiar(db, d, D.EN_TRANSFERENCIA, actor, {"referencia": referencia})
 
@@ -522,7 +519,7 @@ def retener(
     _exigir_escritura(db, actor, "finanzas.pedir")
     rifa, d = _obtener(db, codigo, bloquear=True)
     if d.estado not in ANTES_DE_TRANSFERIR:
-        raise Conflicto("DESEMBOLSO_YA_ENVIADO", "La orden ya salió al banco: no se puede retener desde el panel.")
+        raise Conflicto("DESEMBOLSO_YA_ENVIADO", "La orden ya va para el banco: no se puede retener desde el panel.")
     if d.retenido_en is not None:
         raise Conflicto("DESEMBOLSO_RETENIDO", "El desembolso ya está retenido.")
     codigo_m, texto = comun.validar_motivo(db, "retener_desembolso", motivo_codigo, detalle_m)
@@ -575,6 +572,8 @@ def aplicar_aviso_banco(db: Session, aviso: dict[str, Any]) -> str:
         return "sin_cambios"
     rifa = db.get(Rifa, d.rifa_id)
     assert rifa is not None
+    if resultado in ("pagada", "devuelta"):
+        ordenes.resultado(db, referencia, resultado == "pagada")
     if resultado == "pagada":
         ahora = reloj.ahora()
         d.transferido_en = ahora
@@ -833,6 +832,7 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
         "aprobaciones_requeridas": requeridas,
         "umbral": umbral,
         "referencia_banco": d.referencia_banco,
+        "orden": ordenes.bloque(db, d.referencia_banco),
         "comprobante": d.comprobante,
         "devuelto_motivo": d.devuelto_motivo,
         "historial": _historial(db, d),

@@ -136,6 +136,18 @@ def identidad_ganador() -> IdentidadGanador:
     return IdentidadGanadorSimulada()
 
 
+# ---- Órdenes de dinero ------------------------------------------------------------------------------
+
+
+class OrdenRechazada(Exception):
+    """El proveedor CONFIRMÓ que no va a pagar esta orden. Cualquier otro error significa «no se sabe»: la orden se
+    repite con la misma referencia, y el proveedor debe reconocerla y no pagar dos veces."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
 # ---- Banco (desembolsos) -----------------------------------------------------------------------------
 
 
@@ -151,28 +163,39 @@ class OrdenTransferencia:
 class Banco(Protocol):
     nombre: str
 
+    def exigir_listo(self) -> None:
+        """Lanza 503 si no hay banco con quién pagar. Se pregunta antes de aprobar."""
+
     def transferir(self, orden: OrdenTransferencia) -> str:
-        """Acepta la orden y devuelve la referencia del banco. El resultado llega luego por aviso firmado."""
+        """Acepta la orden y devuelve la referencia del banco. El resultado llega luego por aviso firmado. Con una
+        `referencia` que ya recibió, no paga de nuevo. Lanza `OrdenRechazada` solo si es seguro que no pagará."""
 
 
 class BancoSimulado:
     nombre = "simulado"
 
+    def exigir_listo(self) -> None:
+        return None
+
     def transferir(self, orden: OrdenTransferencia) -> str:
         if orden.valor <= 0:
-            raise ErrorClover("MONTO_INVALIDO", "El valor a transferir no es válido.", 422)
+            raise OrdenRechazada("El valor a transferir no es válido.")
         return f"BAN-SIM-{codigo_alfanumerico(10)}"
 
 
 class BancoNoConfigurado:
     nombre = "no_configurado"
 
-    def transferir(self, orden: OrdenTransferencia) -> str:
+    def exigir_listo(self) -> None:
         raise ErrorClover(
             "BANCO_NO_CONFIGURADO",
             "Los desembolsos reales todavía no están disponibles. Falta integrar el banco.",
             503,
         )
+
+    def transferir(self, orden: OrdenTransferencia) -> str:
+        self.exigir_listo()
+        raise AssertionError("sin banco")
 
 
 def banco() -> Banco:
@@ -194,12 +217,19 @@ class OrdenDevolucion:
 class PasarelaDinero(Protocol):
     nombre: str
 
+    def exigir_listo(self) -> None:
+        """Lanza 503 si no hay pasarela con quién devolver. Se pregunta antes de aprobar."""
+
     def devolver(self, orden: OrdenDevolucion) -> str:
-        """Pide devolver al mismo medio de pago. El resultado llega luego por aviso firmado."""
+        """Pide devolver al mismo medio de pago. El resultado llega luego por aviso firmado. Con una `referencia` que
+        ya recibió, no devuelve de nuevo. Lanza `OrdenRechazada` solo si es seguro que no lo hará."""
 
 
 class PasarelaDineroSimulada:
     nombre = "simulada"
+
+    def exigir_listo(self) -> None:
+        return None
 
     def devolver(self, orden: OrdenDevolucion) -> str:
         return f"DEV-SIM-{codigo_alfanumerico(10)}"
@@ -208,8 +238,12 @@ class PasarelaDineroSimulada:
 class PasarelaDineroNoConfigurada:
     nombre = "no_configurada"
 
-    def devolver(self, orden: OrdenDevolucion) -> str:
+    def exigir_listo(self) -> None:
         raise ErrorClover("PASARELA_NO_CONFIGURADA", "Todavía no hay pasarela de pagos real configurada.", 503)
+
+    def devolver(self, orden: OrdenDevolucion) -> str:
+        self.exigir_listo()
+        raise AssertionError("sin pasarela")
 
 
 def pasarela() -> PasarelaDinero:
