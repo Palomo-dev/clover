@@ -37,7 +37,6 @@ from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     MAQUINA_PARTIDA,
     Conciliacion,
-    Contracargo,
     CortePasarela,
     EstadoConciliacion,
     EstadoPartida,
@@ -47,7 +46,8 @@ from app.modulos.dinero_entrega.modelos import (
     TipoLineaCorte,
     TipoPartida,
 )
-from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
+from app.modulos.pagos.modelos import Pago, TipoPago
+from app.modulos.pagos.pasarela import MONEDA, LineaReporte, Pasarela, pasarela
 from app.modulos.rifas import ciclo
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
@@ -162,79 +162,68 @@ def trabajo_leer_cortes(db: Session) -> int:
     return hechos
 
 
+def _reporte(db: Session, quien: Pasarela, desde: datetime | None, hasta: datetime) -> list[LineaReporte]:
+    """Lo que dice la pasarela, completo o nada: con una línea que no se entienda, el día entero espera."""
+    try:
+        lineas = quien.leer_reporte(db, desde, hasta)
+    except ErrorClover:
+        raise
+    except Exception as e:
+        log.warning("reporte_sin_respuesta", pasarela=quien.nombre, error=type(e).__name__)
+        raise ErrorClover(
+            "PASARELA_NO_RESPONDE", "La pasarela no entregó el reporte del día. Intenta más tarde.", 503
+        ) from e
+    for x in lineas:
+        entero = isinstance(x.monto, int) and not isinstance(x.monto, bool) and x.monto > 0
+        if x.tipo not in set(TipoLineaCorte) or not entero or x.moneda != MONEDA or not x.referencia_pasarela:
+            raise ErrorClover(
+                "REPORTE_NO_SE_ENTIENDE",
+                "El reporte de la pasarela trae un movimiento que no entendemos. No se guardó nada.",
+                502,
+                detalles={"tipo": str(x.tipo)[:24], "referencia": str(x.referencia_pasarela)[:64]},
+            )
+    return list(lineas)
+
+
 def leer_corte(
     db: Session, actor: Usuario | None, fecha: date | None = None, duplicados: list[str] | None = None
 ) -> CortePasarela:
-    """Corte simulado: cada pago de boletos aprobado (o aprobado sin aplicar) entre el corte anterior y las 06:00 es una
-    línea de cobro; cada contracargo de ese lapso, una línea de contracargo; `duplicados` agrega un segundo cobro del
-    mismo pago."""
-    from app.core.config import obtener_settings
-
-    if obtener_settings().es_produccion:
-        raise ErrorClover("PASARELA_NO_CONFIGURADA", "No pudimos leer el corte: no hay pasarela real configurada.", 503)
+    """Le pide a la pasarela lo que movió entre el corte anterior y las 06:00 de esa fecha. `duplicados` (solo ensayo)
+    agrega un segundo cobro del mismo pago."""
     fecha = fecha or reloj.hoy_bogota()
     corte_en = _hora_del_corte(fecha)
     desde = db.scalar(select(func.max(CortePasarela.corte_en)).where(CortePasarela.fecha < fecha))
+    quien = pasarela()
+    lineas = _reporte(db, quien, desde, corte_en)
     corte = db.scalar(select(CortePasarela).where(CortePasarela.fecha == fecha).with_for_update())
     if corte is None:
-        corte = CortePasarela(
-            id=uuid.uuid4(), fecha=fecha, corte_en=corte_en, origen="simulada", leido_en=reloj.ahora()
-        )
+        corte = CortePasarela(id=uuid.uuid4(), fecha=fecha, corte_en=corte_en, origen="", leido_en=reloj.ahora())
         db.add(corte)
-        db.flush()
     else:
         db.execute(delete(LineaCorte).where(LineaCorte.corte_id == corte.id))
         corte.leido_en = reloj.ahora()
+    corte.origen = quien.nombre[:16]
     corte.leido_por = actor.id if actor else None
-    rifas = {r.id: r.codigo for r in db.scalars(select(Rifa))}
-    cobrados = db.scalars(
-        select(Pago).where(
-            Pago.tipo == TipoPago.COMPRA_BOLETOS,
-            Pago.estado.in_([EstadoPago.APROBADO, EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO]),
-            Pago.resuelto_en < corte_en,
-            *([Pago.resuelto_en >= desde] if desde else []),
-        )
-    ).all()
-    for pago in cobrados:
-        db.add(
-            LineaCorte(
-                corte_id=corte.id,
-                tipo=TipoLineaCorte.COBRO,
-                referencia_pago=pago.referencia,
-                referencia_pasarela=pago.referencia_pasarela or f"SIM-{pago.referencia}",
-                rifa_codigo=rifas.get(pago.rifa_id),
-                monto=devoluciones.cobrado_de(pago),
-                ocurrido_en=pago.resuelto_en or corte_en,
-            )
-        )
-    por_ref = {p.referencia: p for p in cobrados}
+    db.flush()
     for ref in duplicados or []:
-        pago = por_ref.get(ref) or db.scalar(select(Pago).where(Pago.referencia == ref))
+        pago = db.scalar(select(Pago).where(Pago.referencia == ref))
         if pago is None:
             raise NoEncontrado(f"No encontramos el pago {ref}.", "PAGO_NO_ENCONTRADO")
+        lineas.append(LineaReporte("cobro", ref, f"SIM-DUP-{ref}", pago.monto, pago.resuelto_en or corte_en))
+    referencias = {x.referencia_pago for x in lineas}
+    con_rifa = select(Pago.referencia, Rifa.codigo).join(Rifa, Rifa.id == Pago.rifa_id)
+    rifas = dict(db.execute(con_rifa.where(Pago.referencia.in_(referencias))).tuples().all())
+    for x in lineas:
         db.add(
             LineaCorte(
                 corte_id=corte.id,
-                tipo=TipoLineaCorte.COBRO,
-                referencia_pago=pago.referencia,
-                referencia_pasarela=f"SIM-DUP-{pago.referencia}",
-                rifa_codigo=rifas.get(pago.rifa_id),
-                monto=pago.monto,
-                ocurrido_en=pago.resuelto_en or corte_en,
-            )
-        )
-    del_lapso = [Contracargo.recibido_en < corte_en, *([Contracargo.recibido_en >= desde] if desde else [])]
-    for cc in db.scalars(select(Contracargo).where(*del_lapso)):
-        pago = db.get(Pago, cc.pago_id)
-        db.add(
-            LineaCorte(
-                corte_id=corte.id,
-                tipo=TipoLineaCorte.CONTRACARGO,
-                referencia_pago=pago.referencia if pago else "",
-                referencia_pasarela=cc.referencia_contracargo,
-                rifa_codigo=rifas.get(cc.rifa_id),
-                monto=cc.valor,
-                ocurrido_en=cc.recibido_en,
+                tipo=x.tipo,
+                referencia_pago=x.referencia_pago,
+                referencia_pasarela=x.referencia_pasarela,
+                rifa_codigo=rifas.get(x.referencia_pago),
+                monto=x.monto,
+                costo=x.costo,
+                ocurrido_en=x.ocurrido_en,
             )
         )
     db.flush()

@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
+from app.core.externos import OrdenRechazada
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
@@ -29,13 +30,8 @@ from app.modulos.dinero_entrega.modelos import (
     OrdenDinero,
     TipoOrden,
 )
-from app.modulos.dinero_entrega.proveedores import (
-    OrdenDevolucion,
-    OrdenRechazada,
-    OrdenTransferencia,
-    banco,
-    pasarela,
-)
+from app.modulos.dinero_entrega.proveedores import OrdenTransferencia, banco
+from app.modulos.pagos import pasarela
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifadores.modelos import CuentaBancaria
 
@@ -145,8 +141,12 @@ def _preparar(db: Session, orden: OrdenDinero) -> Any:
         return lambda: banco().transferir(transferencia)
     dest = db.get(DestinatarioDevolucion, orden.destinatario_id)
     pago = db.get(Pago, dest.pago_id) if dest is not None and dest.pago_id else None
-    devolucion = OrdenDevolucion(orden.referencia, pago.referencia if pago else None, orden.valor)
-    return lambda: pasarela().devolver(devolucion)
+    # Solo puede devolverla la pasarela que la cobró, aunque Clover ya use otra.
+    quien = pasarela.de(pago.pasarela) if pago else pasarela.pasarela()
+    devolucion = pasarela.OrdenDevolucion(
+        orden.referencia, pago.referencia if pago else None, orden.valor, pago.referencia_pasarela if pago else None
+    )
+    return lambda: quien.devolver(devolucion)
 
 
 def _rechazada(db: Session, tipo: str, referencia: str, motivo: str) -> None:

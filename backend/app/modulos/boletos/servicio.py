@@ -1520,7 +1520,7 @@ def pagar_reserva(
         raise Conflicto(
             "PAGO_EN_CURSO",
             "Ya hay un pago en curso para esta reserva. Espera su resultado.",
-            detalles={"referencia": en_curso.referencia, "url_pasarela": pagos.url_pasarela(en_curso)},
+            detalles={"referencia": en_curso.referencia, "url_pasarela": pagos.abrir(db, en_curso)},
         )
     ventas.exigir_abiertas(db)  # después de lo anterior: un pago que ya empezó termina
     # El límite pudo cambiar, o la persona pudo comprar en otro celular, mientras elegía el medio de pago.
@@ -1542,13 +1542,14 @@ def pagar_reserva(
     reserva.expira_en = max(reserva.expira_en, reloj.ahora() + ESPERA_DEL_PAGO)
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
+    url = pagos.abrir(db, pago)
     return {
         "referencia": pago.referencia,
         "monto": pago.monto,
         "moneda": rifa.moneda,
         "estado": pago.estado,
         "medio": pago.medio,
-        "url_pasarela": pagos.url_pasarela(pago),
+        "url_pasarela": url,
         "resumen": resumen,
     }
 
@@ -1665,7 +1666,10 @@ def al_aprobar(db: Session, pago: Pago) -> str:
 
 
 def al_rechazar(db: Session, pago: Pago) -> str:
-    """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres."""
+    """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres. Si la pasarela ni siquiera
+    alcanzó a abrirse, la conserva para intentar de nuevo."""
+    if (pago.detalle or {}).get("sin_abrir"):
+        return "sin_cambios"
     reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None or reserva.estado != EstadoReserva.ACTIVA:
         return "sin_cambios"

@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     modo_operador: ModoOperador = ModoOperador.SIMULADO
     operador_simulado_escenario: str = Field(default="autoriza", pattern="^(autoriza|rechaza)$")
 
+    # Quién cobra y devuelve: un nombre de `pagos/pasarela.py: PROVEEDORES`. En producción «simulada» no vale (503).
+    pasarela: str = "simulada"
     pasarela_secreto: str = SECRETO_DE_EJEMPLO
     # Firma de los avisos del banco (desembolsos de dinero_entrega). Vacío = el de la pasarela (solo local y ensayo).
     banco_secreto: str = ""

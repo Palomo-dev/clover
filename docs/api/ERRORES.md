@@ -456,6 +456,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAGO_CON_CONTRACARGO` | El banco ya reclamó ese pago en un contracargo: no se devuelve por los dos lados. | dinero_entrega |  |
 | `PAGO_DESCONOCIDO` | No sabemos a quién devolver: abre un caso. | dinero_entrega |  |
 | `PAGO_EN_CURSO` | Ya hay un pago en curso para esta reserva. Espera su resultado. | boletos | en, pt |
+| `PAGO_NO_ABIERTO` | La pasarela no aceptó este pago. No te cobramos nada. Prueba con otro medio. | pagos |  |
 | `PAGO_NO_ENCONTRADO` | No encontramos el pago {ref}. | dinero_entrega, documentos, pagos |  |
 | `PAGO_NO_POR_DEVOLVER` | Ese pago no está pendiente de devolución en Pagos. | dinero_entrega |  |
 | `PAGO_NO_PROGRAMADO` | Este pago no está por salir solo. | dinero_entrega |  |
@@ -477,7 +478,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARAMETRO_NO_SIMULABLE` | Solo se prueban los mínimos en porcentaje de esta área. | revision_automatica |  |
 | `PARTIDAS_ABIERTAS` | Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver. | dinero_entrega |  |
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
-| `PASARELA_NO_CONFIGURADA` | No pudimos leer el corte: no hay pasarela real configurada. | dinero_entrega, pagos |  |
+| `PASARELA_NO_CONFIGURADA` | Todavía no hay pasarela de pagos real configurada. | pagos | en, pt |
+| `PASARELA_NO_RESPONDE` | La pasarela no entregó el reporte del día. Intenta más tarde. | dinero_entrega, pagos |  |
 | `PASO_EQUIVOCADO` | Ese no es el paso que sigue. | identidad |  |
 | `PASO_INCOMPLETO` |  | rifas |  |
 | `PAUSA_INVALIDA` | Elige una de las pausas. | juego_responsable |  |
@@ -576,6 +578,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RELOJ_HACIA_ATRAS` | El reloj de ensayo solo se adelanta (o vuelve a cero). | catalogo |  |
 | `REPORTE_INVALIDO` | Elige un reporte de la lista. | soporte_control |  |
 | `REPORTE_NO_ENCONTRADO` | No encontramos ese reporte. | social_mensajes |  |
+| `REPORTE_NO_SE_ENTIENDE` | El reporte de la pasarela trae un movimiento que no entendemos. No se guardó nada. | dinero_entrega |  |
 | `REPORTE_PROPIO` | No puedes reportar algo tuyo. | social_mensajes |  |
 | `REPORTE_RESUELTO` | Este reporte ya se resolvió. | social_mensajes |  |
 | `REPORTE_YA_ENVIADO` | El reporte previo ya está en el operador. | sorteos |  |

@@ -11,7 +11,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -1036,11 +1036,12 @@ def ver_libro(rifa: str | None = None, _: Usuario = Depends(ver_finanzas), db: S
     summary="Aviso firmado del banco: resultado de una transferencia (idempotente)",
 )
 def aviso_banco(
+    peticion: Request,
     cuerpo: bytes = Depends(cuerpo_crudo),
     x_firma: str | None = Header(default=None),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "banco", cuerpo, x_firma)
+    return avisos.procesar(db, "banco", cuerpo, peticion.headers)
 
 
 @router.post(
@@ -1049,11 +1050,12 @@ def aviso_banco(
     summary="Aviso firmado de la pasarela: devoluciones y contracargos (idempotente)",
 )
 def aviso_pasarela(
+    peticion: Request,
     cuerpo: bytes = Depends(cuerpo_crudo),
     x_firma: str | None = Header(default=None),
     db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "pasarela", cuerpo, x_firma)
+    return avisos.procesar(db, "pasarela", cuerpo, peticion.headers)
 
 
 # ---- Ensayo -----------------------------------------------------------------------------------------

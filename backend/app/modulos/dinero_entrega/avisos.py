@@ -9,7 +9,7 @@ Firma HMAC-SHA256 del cuerpo (cabecera X-Firma). El mismo `evento_id` solo produ
 efecto se protege por estado y por la clave única del asiento.
 """
 
-import json
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -18,10 +18,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
-from app.core.seguridad import firma_valida
+from app.core.externos import IGNORADO, Aviso, AvisoIlegible, FirmaInvalida, leer_firmado
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega import contracargos, desembolsos, devoluciones
 from app.modulos.dinero_entrega.modelos import AvisoExterno
+from app.modulos.pagos.pasarela import pasarela
 
 TIPOS = {
     "banco": {"transferencia"},
@@ -35,15 +36,28 @@ def _secreto(origen: str) -> str:
     return str(getattr(s, "banco_secreto", None) or s.pasarela_secreto) if origen == "banco" else s.pasarela_secreto
 
 
-def procesar(db: Session, origen: str, cuerpo: bytes, firma: str | None) -> dict[str, Any]:
-    if not firma_valida(cuerpo, firma or "", _secreto(origen)):
-        raise ErrorClover("FIRMA_INVALIDA", "El aviso no viene firmado por el banco o la pasarela.", 401)
+def _del_banco(cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
+    datos = leer_firmado(cuerpo, cabeceras.get("x-firma"), _secreto("banco"))
+    return Aviso(datos["evento_id"], str(datos.get("tipo") or ""), datos)
+
+
+def procesar(db: Session, origen: str, cuerpo: bytes, firma: str | Mapping[str, str] | None) -> dict[str, Any]:
+    """`firma`: la del simulado, o las cabeceras del aviso: cada proveedor firma a su manera."""
+    cabeceras = {"x-firma": firma or ""} if firma is None or isinstance(firma, str) else firma
     try:
-        aviso = json.loads(cuerpo)
-        evento_id = str(aviso["evento_id"])
-        tipo = str(aviso["tipo"])
-    except (ValueError, KeyError, TypeError) as e:
+        aviso = pasarela().leer_aviso(cuerpo, cabeceras) if origen == "pasarela" else _del_banco(cuerpo, cabeceras)
+    except FirmaInvalida as e:
+        raise ErrorClover("FIRMA_INVALIDA", "El aviso no viene firmado por el banco o la pasarela.", 401) from e
+    except AvisoIlegible as e:
         raise ErrorClover("AVISO_INVALIDO", "El aviso está incompleto.", 400) from e
+    if aviso.tipo == IGNORADO:
+        return {"evento_id": aviso.evento_id, "duplicado": False, "efecto": IGNORADO}
+    return aplicar(db, origen, aviso)
+
+
+def aplicar(db: Session, origen: str, recibido: Aviso) -> dict[str, Any]:
+    """Un aviso que ya se comprobó y se tradujo. Hace commit."""
+    evento_id, tipo, aviso = recibido.evento_id, recibido.tipo, recibido.datos
     if tipo not in TIPOS.get(origen, set()):
         raise ErrorClover(
             "AVISO_INVALIDO", "Tipo de aviso desconocido.", 400, detalles={"tipos": sorted(TIPOS.get(origen, set()))}

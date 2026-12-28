@@ -49,9 +49,9 @@ from app.modulos.dinero_entrega.modelos import (
     ResolucionNoVendido,
     TipoDevolucion,
 )
-from app.modulos.dinero_entrega.proveedores import pasarela
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
+from app.modulos.pagos.pasarela import pasarela
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.sorteos.modelos import Liquidacion
 

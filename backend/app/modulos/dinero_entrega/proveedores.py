@@ -3,10 +3,9 @@ error claro (503) hasta que haya un proveedor contratado.
 
     identidad_ganador() -> IdentidadGanador    verifica cédula + selfie del ganador contra el titular del boleto
     banco() -> Banco                           transfiere el desembolso a la cuenta del rifador
-    pasarela() -> PasarelaDinero               devuelve un pago al mismo medio y entrega el corte del día
 
-Los resultados del banco y de la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso
-firmado (HMAC) a `/dinero/avisos/banco` o `/dinero/avisos/pasarela`, que es idempotente.
+La pasarela (cobrar, devolver, reporte del día, contracargos) está en `pagos/pasarela.py`. Los resultados del banco y de
+la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso firmado, que es idempotente.
 El backend nunca ve datos de tarjeta. Las fotos de la cédula y el rostro solo las abre el comparador propio (módulo
 `identidad`), en memoria y dentro de este servidor.
 """
@@ -20,6 +19,7 @@ from typing import Any, Protocol
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
+from app.core.externos import OrdenRechazada
 from app.core.seguridad import codigo_alfanumerico, firmar
 from app.modulos.identidad.comparar import Fotos
 
@@ -136,18 +136,6 @@ def identidad_ganador() -> IdentidadGanador:
     return IdentidadGanadorSimulada()
 
 
-# ---- Órdenes de dinero ------------------------------------------------------------------------------
-
-
-class OrdenRechazada(Exception):
-    """El proveedor CONFIRMÓ que no va a pagar esta orden. Cualquier otro error significa «no se sabe»: la orden se
-    repite con la misma referencia, y el proveedor debe reconocerla y no pagar dos veces."""
-
-    def __init__(self, motivo: str) -> None:
-        super().__init__(motivo)
-        self.motivo = motivo
-
-
 # ---- Banco (desembolsos) -----------------------------------------------------------------------------
 
 
@@ -202,54 +190,6 @@ def banco() -> Banco:
     if obtener_settings().es_produccion:
         return BancoNoConfigurado()
     return BancoSimulado()
-
-
-# ---- Pasarela (devoluciones y corte del día) ---------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class OrdenDevolucion:
-    referencia: str  # la nuestra (DV-…)
-    pago_referencia: str | None
-    valor: int
-
-
-class PasarelaDinero(Protocol):
-    nombre: str
-
-    def exigir_listo(self) -> None:
-        """Lanza 503 si no hay pasarela con quién devolver. Se pregunta antes de aprobar."""
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        """Pide devolver al mismo medio de pago. El resultado llega luego por aviso firmado. Con una `referencia` que
-        ya recibió, no devuelve de nuevo. Lanza `OrdenRechazada` solo si es seguro que no lo hará."""
-
-
-class PasarelaDineroSimulada:
-    nombre = "simulada"
-
-    def exigir_listo(self) -> None:
-        return None
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        return f"DEV-SIM-{codigo_alfanumerico(10)}"
-
-
-class PasarelaDineroNoConfigurada:
-    nombre = "no_configurada"
-
-    def exigir_listo(self) -> None:
-        raise ErrorClover("PASARELA_NO_CONFIGURADA", "Todavía no hay pasarela de pagos real configurada.", 503)
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        self.exigir_listo()
-        raise AssertionError("sin pasarela")
-
-
-def pasarela() -> PasarelaDinero:
-    if obtener_settings().es_produccion:
-        return PasarelaDineroNoConfigurada()
-    return PasarelaDineroSimulada()
 
 
 # ---- Avisos firmados simulados (ensayo y pruebas) ----------------------------------------------------
