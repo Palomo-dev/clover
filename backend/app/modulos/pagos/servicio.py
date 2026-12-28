@@ -9,7 +9,10 @@
           al_rechazar(db, pago) -> str
     procesar_notificacion(db, cuerpo: bytes, firma: str) -> dict
         Aviso firmado de la pasarela. IDEMPOTENTE: el mismo evento_id solo produce efectos una vez,
-        y un pago que ya no está PENDIENTE no se vuelve a aplicar.
+        y un pago que ya no está PENDIENTE no se vuelve a aplicar. Si la pasarela cobró otro valor, no se
+        emite nada: queda POR_DEVOLVER por lo que de verdad cobró.
+    aplicar_resultado(db, aviso) -> dict
+        Lo mismo, para un resultado que ya se sabe que viene de la pasarela (p. ej. porque se le preguntó).
     asentar(db, descripcion, lineas, rifa_id=None, pago_id=None)
         Libro de doble partida: lanza error si débitos ≠ créditos.
 
@@ -44,6 +47,7 @@ from app.modulos.pagos.modelos import (
 )
 
 PASARELA_SIMULADA = "simulada"
+MONEDA = "COP"  # la única en que se cobra hoy
 
 
 class PagoNoAplicable(Exception):
@@ -192,16 +196,34 @@ def _cambiar_estado(pago: Pago, nuevo: EstadoPago, motivo: str | None = None) ->
         )
 
 
+def _valor_cobrado(aviso: dict[str, Any]) -> int | None:
+    """Pesos enteros que dice la pasarela, o None si no los dice o no se entienden. Nunca se supone el valor."""
+    valor = aviso.get("monto")
+    if isinstance(valor, str) and valor.strip().isdigit():
+        valor = int(valor.strip())
+    if isinstance(valor, bool) or not isinstance(valor, int) or valor <= 0:
+        return None
+    return valor
+
+
 def procesar_notificacion(db: Session, cuerpo: bytes, firma: str) -> dict[str, Any]:
     if not firma_valida(cuerpo, firma, obtener_settings().pasarela_secreto):
         raise ErrorClover("FIRMA_INVALIDA", "La notificación no viene firmada por la pasarela.", 401)
     try:
         aviso = json.loads(cuerpo)
-        evento_id = str(aviso["evento_id"])
-        referencia = str(aviso["referencia"])
-        resultado = str(aviso["resultado"])
-    except (ValueError, KeyError) as e:
+        str(aviso["evento_id"]), str(aviso["referencia"]), str(aviso["resultado"])
+    except (ValueError, KeyError, TypeError) as e:
         raise ErrorClover("NOTIFICACION_INVALIDA", "La notificación de la pasarela está incompleta.", 400) from e
+    return aplicar_resultado(db, aviso)
+
+
+def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
+    """El ÚNICO camino por el que se resuelve un pago, llegue por el aviso firmado o porque se le preguntó a la
+    pasarela. Quien llama ya comprobó que lo dice la pasarela. Idempotente por `evento_id` y por el estado del pago.
+
+    `aviso`: evento_id, referencia, resultado (aprobado | rechazado), monto (obligatorio al aprobar), moneda, motivo,
+    referencia_pasarela."""
+    evento_id, referencia, resultado = str(aviso["evento_id"]), str(aviso["referencia"]), str(aviso["resultado"])
     if resultado not in ("aprobado", "rechazado"):
         raise ErrorClover("NOTIFICACION_INVALIDA", "Resultado de pago desconocido.", 400)
 
@@ -209,9 +231,17 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str) -> dict[str, A
     if previa is not None:
         return {"evento_id": evento_id, "duplicada": True, "efecto": previa.efecto}
 
-    pago = db.scalar(select(Pago).where(Pago.referencia == referencia).with_for_update())
+    pago = db.scalar(
+        select(Pago).where(Pago.referencia == referencia).with_for_update().execution_options(populate_existing=True)
+    )
     if pago is None:
         raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
+
+    cobrado = _valor_cobrado(aviso)
+    if resultado == "aprobado" and cobrado is None:
+        auditoria.registrar(db, "pago.aviso_sin_valor", "pago", referencia, None, {"evento_id": evento_id})
+        db.commit()
+        raise ErrorClover("NOTIFICACION_INVALIDA", "El aviso de la pasarela no dice cuánto se cobró.", 400)
 
     notif = NotificacionPasarela(evento_id=evento_id, pago_referencia=referencia, resultado=resultado, cuerpo=aviso)
     db.add(notif)
@@ -233,8 +263,19 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str) -> dict[str, A
             "estado_pago": pago.estado,
         }
 
+    moneda = str(aviso.get("moneda") or MONEDA).strip().upper()
+    if resultado == "aprobado" and moneda != MONEDA:
+        # Se cobró en otra moneda: no se sabe cuántos pesos son, así que no se emite ni se inventa la devolución.
+        pago.detalle = {**(pago.detalle or {}), "por_revisar": "moneda_distinta"}
+        _alertar(db, pago, "pago.por_revisar", evento_id, {"motivo": "moneda_distinta", "moneda": moneda[:8]})
+        notif.efecto = "por_revisar"
+        db.commit()
+        return {"evento_id": evento_id, "duplicada": False, "efecto": "por_revisar", "estado_pago": pago.estado}
+
     if aviso.get("referencia_pasarela"):
         pago.referencia_pasarela = str(aviso["referencia_pasarela"])
+    if (pago.detalle or {}).get("por_revisar"):
+        pago.detalle = {k: v for k, v in pago.detalle.items() if k != "por_revisar"}
     manejador = _MANEJADORES.get(pago.tipo)
     if manejador is None:
         raise ErrorClover("PAGO_SIN_MANEJADOR", f"No hay quien aplique pagos de tipo {pago.tipo}.", 500)
@@ -243,22 +284,8 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str) -> dict[str, A
         _cambiar_estado(pago, EstadoPago.RECHAZADO, aviso.get("motivo") or "La pasarela rechazó el pago.")
         efecto = manejador.al_rechazar(db, pago)
     else:
-        punto = db.begin_nested()
-        try:
-            efecto = manejador.al_aprobar(db, pago)
-            _cambiar_estado(pago, EstadoPago.APROBADO)
-            punto.commit()
-        except PagoNoAplicable as e:
-            punto.rollback()
-            _cambiar_estado(pago, EstadoPago.POR_DEVOLVER, e.motivo)
-            asentar(
-                db,
-                f"Pago {pago.referencia} aprobado sin aplicar: se devuelve",
-                [("pasarela_por_cobrar", pago.monto, 0), ("devoluciones_por_pagar", 0, pago.monto)],
-                rifa_id=pago.rifa_id,
-                pago_id=pago.id,
-            )
-            efecto = "por_devolver"
+        assert cobrado is not None
+        efecto = _aplicar_aprobado(db, pago, manejador, cobrado)
     notif.efecto = efecto
     auditoria.registrar(
         db,
@@ -266,10 +293,44 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str) -> dict[str, A
         "pago",
         pago.referencia,
         None,
-        {"evento_id": evento_id, "efecto": efecto, "monto": pago.monto},
+        {"evento_id": evento_id, "efecto": efecto, "monto": pago.monto, "cobrado": cobrado},
     )
     db.commit()
     return {"evento_id": evento_id, "duplicada": False, "efecto": efecto, "estado_pago": pago.estado}
+
+
+def _aplicar_aprobado(db: Session, pago: Pago, manejador: _Manejador, cobrado: int) -> str:
+    if cobrado != pago.monto:
+        manejador.al_rechazar(db, pago)  # suelta los números (o la rifa): esta compra no va a seguir
+        return _dejar_por_devolver(db, pago, cobrado, "La pasarela cobró un valor distinto al de la compra.")
+    punto = db.begin_nested()
+    try:
+        efecto = manejador.al_aprobar(db, pago)
+        _cambiar_estado(pago, EstadoPago.APROBADO)
+        punto.commit()
+        return efecto
+    except PagoNoAplicable as e:
+        punto.rollback()
+        return _dejar_por_devolver(db, pago, cobrado, e.motivo)
+
+
+def _dejar_por_devolver(db: Session, pago: Pago, cobrado: int, motivo: str) -> str:
+    """Se cobró pero no se aplica: se debe devolver lo que de verdad se cobró."""
+    pago.detalle = {**(pago.detalle or {}), "monto_por_devolver": cobrado}  # antes del cambio: lo lee la devolución
+    _cambiar_estado(pago, EstadoPago.POR_DEVOLVER, motivo)
+    asentar(
+        db,
+        f"Pago {pago.referencia} aprobado sin aplicar: se devuelve",
+        [("pasarela_por_cobrar", cobrado, 0), ("devoluciones_por_pagar", 0, cobrado)],
+        rifa_id=pago.rifa_id,
+        pago_id=pago.id,
+    )
+    return "por_devolver"
+
+
+def _alertar(db: Session, pago: Pago, accion: str, evento_id: str, datos: dict[str, Any]) -> None:
+    auditoria.registrar(db, accion, "pago", pago.referencia, None, {"evento_id": evento_id, **datos})
+    structlog.get_logger("clover.pagos").warning(accion, referencia=pago.referencia, evento_id=evento_id)
 
 
 # ---- Pasarela simulada (solo local y ensayo) ------------------------------------------------------
@@ -284,6 +345,7 @@ def aviso_simulado(pago: Pago, resultado: str, evento_id: str | None = None) -> 
             "resultado": resultado,
             "referencia_pasarela": f"SIM-{pago.referencia}",
             "monto": pago.monto,
+            "moneda": MONEDA,
             "motivo": None if resultado == "aprobado" else "Fondos insuficientes (simulado).",
         },
         separators=(",", ":"),
@@ -366,8 +428,8 @@ def marcar_por_devolver(db: Session, pago: Pago, monto: int, motivo: str, actor:
     """
     if monto <= 0 or monto > pago.monto:
         raise ErrorClover("MONTO_INVALIDO", "El monto a devolver no es válido.", 422)
+    pago.detalle = {**(pago.detalle or {}), "monto_por_devolver": monto}  # antes del cambio: lo lee la devolución
     _cambiar_estado(pago, EstadoPago.POR_DEVOLVER, motivo)
-    pago.detalle = {**(pago.detalle or {}), "monto_por_devolver": monto}
     auditoria.registrar(db, "pago.por_devolver", "pago", pago.referencia, actor, {"monto": monto, "motivo": motivo})
 
 
