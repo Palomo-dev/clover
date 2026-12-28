@@ -267,6 +267,9 @@ def _entre(db: Session, de: str, para: str) -> Conversacion | None:
 
 def al_seguir(db: Session, datos: dict[str, Any]) -> None:
     """`seguimiento.creado`: seguir a quien me mandó una solicitud es aceptarla."""
+    seguido, seguidor = uuid.UUID(str(datos["seguido_id"])), uuid.UUID(str(datos["seguidor_id"]))
+    if eventos.es_reintento() and proveedores.obtener("relaciones").esta_bloqueado(db, seguido, seguidor):
+        return
     conv = _entre(db, datos["seguido_id"], datos["seguidor_id"])
     if conv is not None:
         marcar_aceptada(db, conv)

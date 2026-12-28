@@ -44,6 +44,10 @@ def encolar(
     modo = parametros.modo(db, area)
     if modo == Modo.APAGADA:
         return None
+    if eventos.es_reintento():
+        previa = ultima(db, area, objeto_id)
+        if previa is not None and previa.accion == Accion.PENDIENTE:
+            return previa
     db.execute(
         update(Revision)
         .where(Revision.area == area, Revision.objeto_id == objeto_id, Revision.reintentar_en.is_not(None))
@@ -83,9 +87,11 @@ def al_enviar_video(db: Session, datos: dict[str, Any]) -> None:
 
 def al_cambiar_rifa(db: Session, datos: dict[str, Any]) -> None:
     rifa_id = uuid.UUID(str(datos["rifa_id"]))
+    r = db.get(Rifa, rifa_id)
+    assert r is not None
+    if eventos.ya_paso(r.estado, datos.get("hacia")):
+        return
     if datos.get("hacia") == EstadoRifa.EN_REVISION:
-        r = db.get(Rifa, rifa_id)
-        assert r is not None
         for p in premios.de_rifa(db, r.id):
             if p.estado != EstadoPremio.APROBADO:
                 codigo = f"{r.codigo}-{p.orden}" if r.es_combo else r.codigo
@@ -132,7 +138,7 @@ def al_decidir_identidad(db: Session, datos: dict[str, Any]) -> None:
 def anotar_decision(db: Session, area: Area, objeto_id: str, aprobo: bool, actor_id: Any) -> None:
     """Lo que decidió una persona, para comparar. Si el caso esperaba un reintento, ya no hace falta."""
     r = ultima(db, area, objeto_id)
-    if r is None or r.accion == Accion.APROBADA_SOLA:
+    if r is None or r.accion == Accion.APROBADA_SOLA or (eventos.es_reintento() and r.decision_persona is not None):
         return  # si deshizo y decidió otra cosa, vale lo último
     r.decision_persona = DecisionPersona.APROBO if aprobo else DecisionPersona.NO_APROBO
     r.decidida_por = uuid.UUID(str(actor_id)) if actor_id else None

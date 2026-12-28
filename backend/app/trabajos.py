@@ -53,6 +53,7 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "recordar_cuenta_bancaria",
     ),
     "plazos": (
+        "reintentar_eventos",
         "dinero_entrega.crear_entregas",
         "dinero_entrega.vencer_entregas",
         "respaldo.vigilar_respaldos",
