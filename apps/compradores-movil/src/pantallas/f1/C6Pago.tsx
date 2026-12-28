@@ -1,7 +1,7 @@
 /**
  * C6 · Resumen y pago. Temporizador de la reserva, resumen de compra, medio de pago (hoja «Elige cómo pagar»)
  * y la pasarela simulada en una hoja propia (la app nunca ve datos de tarjeta). Aprobado → C7; rechazado o
- * reserva vencida → C8. Con la pasarela abierta, cerrar o atrás de Android preguntan «¿Cancelar el pago?».
+ * reserva vencida → C8. Cerrar la pasarela no cancela nada: los números siguen reservados y se puede elegir otro medio.
  */
 import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
 import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil";
@@ -75,7 +75,6 @@ export default function C6Pago() {
   const medio = medioElegido ?? (carga.estado === "listo" ? carga.datos.anterior : null);
   const [hojaMedios, setHojaMedios] = useState(false);
   const [pasarela, setPasarela] = useState(false);
-  const [cancelar, setCancelar] = useState(false);
   const [salir, setSalir] = useState(false);
   const [borrador, setBorrador] = useState<MedioPago | null>(null);
   const [pagando, setPagando] = useState(false);
@@ -149,7 +148,7 @@ export default function C6Pago() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segundos, enProceso, pagando, pasoUbicacion, freno]);
 
-  /* Atrás de Android: con la pasarela abierta pregunta si cancela el pago; sin ella, si sale de la compra. */
+  /* Atrás de Android: con la pasarela abierta la cierra; sin ella, pregunta si sale de la compra. */
   useAtrasAndroid(() => {
     if (pagando) return true;
     if (freno) {
@@ -161,7 +160,7 @@ export default function C6Pago() {
       else setPasoUbicacion(null);
       return true;
     }
-    if (pasarela) setCancelar(true);
+    if (pasarela) setPasarela(false);
     else setSalir(true);
     return true;
   });
@@ -385,25 +384,12 @@ export default function C6Pago() {
       <Hoja
         visible={pasarela}
         onCerrar={() => {
-          if (!pagando) setCancelar(true);
+          if (!pagando) setPasarela(false);
         }}
         titulo={ROTULO_PASARELA}
         bloqueada={pagando}
       >
         {medio ? <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={() => void pagar()} /> : null}
-        <Dialogo
-          visible={cancelar}
-          titulo="¿Cancelar el pago?"
-          texto="Tus números siguen reservados hasta que se acabe el tiempo."
-          confirmar={{ texto: "Seguir pagando", onPress: () => setCancelar(false) }}
-          cancelar={{
-            texto: "Cancelar el pago",
-            onPress: () => {
-              setCancelar(false);
-              setPasarela(false);
-            },
-          }}
-        />
       </Hoja>
 
       <Dialogo

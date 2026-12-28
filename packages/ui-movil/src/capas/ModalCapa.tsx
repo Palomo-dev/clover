@@ -5,10 +5,17 @@ import { Modal, Platform, type ModalProps } from "react-native";
  * iOS muestra una sola capa a la vez y tarda en cerrarla. Si otra (una hoja, la cámara, la galería) se abre mientras
  * la anterior se va, iOS cancela la nueva y deja la vieja puesta, invisible y tapando los toques. Este registro hace
  * que la siguiente espere a que la anterior termine de irse.
+ *
+ * Lo mismo pasa con un aviso puesto sobre una hoja: si se cierran juntos, iOS cierra solo el aviso y la hoja se queda,
+ * invisible y tapando los toques. Por eso la de abajo se cierra cuando la de encima ya se fue.
  */
 type Capa = object;
 const cerrando = new Map<Capa, ReturnType<typeof setTimeout>>();
 const abiertas: Capa[] = [];
+/** Sobre qué capa está puesta cada una. */
+const debajo = new WeakMap<Capa, Capa | null>();
+/** Capas que quieren cerrarse y esperan a la que tienen encima. */
+const alIrseLaDeEncima = new Set<() => void>();
 const alQuedarQuieto = new Set<() => void>();
 
 /** Si iOS no avisa que una capa se fue (se desmontó), se da por cerrada. */
@@ -19,7 +26,14 @@ function terminarCierre(capa: Capa) {
   if (reloj === undefined) return;
   clearTimeout(reloj);
   cerrando.delete(capa);
-  if (cerrando.size > 0) return;
+  avisarALasDeAbajo();
+  seguirSiQuieto();
+}
+
+const quieto = () => cerrando.size === 0 && alIrseLaDeEncima.size === 0;
+
+function seguirSiQuieto() {
+  if (!quieto()) return;
   const siguientes = [...alQuedarQuieto];
   alQuedarQuieto.clear();
   siguientes.forEach((seguir) => seguir());
@@ -35,7 +49,7 @@ function empezarCierre(capa: Capa, ms = TOPE_CIERRE_MS) {
 
 /** Llama a `seguir` cuando no hay capas cerrándose (ya mismo si no hay). Devuelve cómo cancelarlo. */
 function cuandoQuieto(seguir: () => void): () => void {
-  if (cerrando.size === 0) {
+  if (quieto()) {
     seguir();
     return () => undefined;
   }
@@ -48,7 +62,18 @@ function quitarAbierta(capa: Capa) {
   if (i >= 0) abiertas.splice(i, 1);
 }
 
+const avisarALasDeAbajo = () => [...alIrseLaDeEncima].forEach((mirar) => mirar());
+
+function tieneEncima(capa: Capa): boolean {
+  return [...abiertas, ...cerrando.keys()].some((otra) => {
+    for (let c = debajo.get(otra); c; c = debajo.get(c)) if (c === capa) return true;
+    return false;
+  });
+}
+
 const ContextoCapa = createContext<Capa | null>(null);
+/** La capa de abajo se está yendo: las de encima se van primero. */
+const ContextoSeVa = createContext(false);
 /** La capa donde vive un componente (`null` en la pantalla). */
 export const useCapa = (): Capa | null => useContext(ContextoCapa);
 /** Si esa capa es la que la persona tiene al frente. */
@@ -59,28 +84,41 @@ export function ModalCapa({ visible = true, onShow, onDismiss, children, ...rest
   const [capa] = useState<Capa>(() => ({}));
   const [turno, setTurno] = useState(false);
   const mostrada = useRef(false);
-  const abierta = visible && (Platform.OS !== "ios" || turno);
+  const base = useCapa();
+  const pedida = !useContext(ContextoSeVa) && visible;
+  const abierta = Platform.OS === "ios" ? turno && (pedida || tieneEncima(capa)) : pedida;
 
   // La que se va lo avisa antes (layout effect) de que la que llega pida su turno (effect).
   useLayoutEffect(() => {
     if (!abierta) return;
     abiertas.push(capa);
+    debajo.set(capa, base);
     return () => {
       quitarAbierta(capa);
-      if (Platform.OS !== "ios" || !mostrada.current) return;
-      mostrada.current = false;
-      empezarCierre(capa);
+      if (Platform.OS === "ios" && mostrada.current) {
+        mostrada.current = false;
+        empezarCierre(capa);
+      } else avisarALasDeAbajo();
     };
-  }, [abierta, capa]);
+  }, [abierta, capa, base]);
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== "ios" || pedida || !turno) return;
+    const mirar = () => {
+      if (!tieneEncima(capa)) setTurno(false);
+    };
+    alIrseLaDeEncima.add(mirar);
+    mirar();
+    return () => {
+      alIrseLaDeEncima.delete(mirar);
+      seguirSiQuieto();
+    };
+  }, [pedida, turno, capa]);
 
   useEffect(() => {
-    if (!visible || Platform.OS !== "ios") return;
-    const cancelar = cuandoQuieto(() => setTurno(true));
-    return () => {
-      cancelar();
-      setTurno(false);
-    };
-  }, [visible]);
+    if (!pedida || Platform.OS !== "ios") return;
+    return cuandoQuieto(() => setTurno(true));
+  }, [pedida]);
 
   return (
     <Modal
@@ -95,7 +133,9 @@ export function ModalCapa({ visible = true, onShow, onDismiss, children, ...rest
         onDismiss?.();
       }}
     >
-      <ContextoCapa.Provider value={capa}>{children}</ContextoCapa.Provider>
+      <ContextoCapa.Provider value={capa}>
+        <ContextoSeVa.Provider value={abierta && !pedida}>{children}</ContextoSeVa.Provider>
+      </ContextoCapa.Provider>
     </Modal>
   );
 }

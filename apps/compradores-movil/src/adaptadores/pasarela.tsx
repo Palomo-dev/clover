@@ -7,7 +7,7 @@
  * la hoja de C6 o la tarjeta de C31. Este componente solo pinta los campos y el botón.
  */
 import { type MedioPago } from "@clover/datos-compradores";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
 import { configuracion } from "../config";
 import { Boton, Campo, Chip, FilaChips, Segmentado } from "../locales/controles";
@@ -30,6 +30,22 @@ export interface PropsFormularioPasarela {
   totalEnBoton?: boolean;
 }
 
+const cifras = (t: string, tope: number) => t.replace(/\D/g, "").slice(0, tope);
+const enGrupos = (t: string, cortes: number[]) => cortes.map((c, i) => t.slice(cortes[i - 1] ?? 0, c)).filter(Boolean);
+/** Cómo se ve cada dato mientras se escribe. */
+const FORMATO = {
+  tarjeta: (t: string) => enGrupos(cifras(t, 16), [4, 8, 12, 16]).join(" "),
+  vence: (t: string) => enGrupos(cifras(t, 4), [2, 4]).join("/"),
+  cvv: (t: string) => cifras(t, 4),
+  celular: (t: string) => enGrupos(cifras(t.replace(/^\s*\+57/, ""), 10), [3, 6, 10]).join(" "),
+} as const;
+
+/** Lo escrito se queda en el campo y no sale de él. */
+function CampoPasarela({ formato, ...resto }: ComponentProps<typeof Campo> & { formato?: keyof typeof FORMATO }) {
+  const [valor, setValor] = useState("");
+  return <Campo {...resto} value={valor} onChangeText={(t) => setValor(formato ? FORMATO[formato](t) : t)} />;
+}
+
 /** Campos de muestra de la pasarela: no guardan ni envían lo que se escribe. */
 export function FormularioPasarela({ medio, total, pagando, onPagar, textoBoton = "Pagar", totalEnBoton = true }: PropsFormularioPasarela) {
   const tema = useTema();
@@ -40,12 +56,12 @@ export function FormularioPasarela({ medio, total, pagando, onPagar, textoBoton 
     <View style={{ gap: espacio[4] }} accessibilityLabel={ROTULO_PASARELA}>
       {medio === "tarjeta" ? (
         <>
-          <Campo etiqueta="Número de la tarjeta" placeholder="0000 0000 0000 0000" keyboardType="number-pad" mono {...comunes} />
+          <CampoPasarela formato="tarjeta" etiqueta="Número de la tarjeta" placeholder="0000 0000 0000 0000" keyboardType="number-pad" mono {...comunes} />
           <View style={{ flexDirection: "row", gap: espacio[3] }}>
-            <Campo style={{ flex: 1 }} etiqueta="Vence" placeholder="MM/AA" keyboardType="number-pad" mono {...comunes} />
-            <Campo style={{ flex: 1 }} etiqueta="CVV" placeholder="000" ayuda="Los 3 números del respaldo." keyboardType="number-pad" mono secureTextEntry {...comunes} />
+            <CampoPasarela style={{ flex: 1 }} formato="vence" etiqueta="Vence" placeholder="MM/AA" keyboardType="number-pad" mono {...comunes} />
+            <CampoPasarela style={{ flex: 1 }} formato="cvv" etiqueta="CVV" placeholder="000" ayuda="Los 3 números del respaldo." keyboardType="number-pad" mono secureTextEntry {...comunes} />
           </View>
-          <Campo etiqueta="Nombre como aparece en la tarjeta" autoCapitalize="characters" {...comunes} />
+          <CampoPasarela etiqueta="Nombre como aparece en la tarjeta" autoCapitalize="characters" {...comunes} />
           <View style={{ gap: 6 }}>
             <Texto nivel="pieFuerte">Cuotas</Texto>
             <FilaChips>
@@ -69,10 +85,12 @@ export function FormularioPasarela({ medio, total, pagando, onPagar, textoBoton 
               { valor: "juridica", texto: "Jurídica" },
             ]}
           />
-          <Campo etiqueta="Banco" placeholder="Busca tu banco" ayuda="Te llevamos a tu banco y vuelves aquí al terminar." {...comunes} />
+          <CampoPasarela etiqueta="Banco" placeholder="Busca tu banco" ayuda="Te llevamos a tu banco y vuelves aquí al terminar." {...comunes} />
         </>
       ) : (
-        <Campo
+        <CampoPasarela
+          key={medio}
+          formato="celular"
           etiqueta={medio === "nequi" ? "Celular Nequi" : "Celular Daviplata"}
           placeholder="300 000 0000"
           keyboardType="phone-pad"

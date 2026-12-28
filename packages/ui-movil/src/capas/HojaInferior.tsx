@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Animated, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, Keyboard, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { espacio, medida, radio, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
@@ -81,7 +81,8 @@ export function HojaInferior({
         <View {...arrastre} style={estilos.agarre}>
           <View style={[estilos.asa, { backgroundColor: tema.texto }]} />
         </View>
-        <View style={estilos.cabeza}>
+        {/* Los teclados de números no traen cómo cerrarse: se guardan al tocar fuera del campo. */}
+        <View style={estilos.cabeza} onStartShouldSetResponder={() => true} onResponderRelease={() => Keyboard.dismiss()}>
           <Texto nivel="h2" style={[estiloFamilia(800, "marca"), estilos.titulo]}>
             {titulo}
           </Texto>

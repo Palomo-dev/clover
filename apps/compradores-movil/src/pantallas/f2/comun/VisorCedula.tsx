@@ -1,11 +1,12 @@
 /**
  * La cámara de Clover para la cédula: marco con la proporción del documento, silueta del lado que toca, linterna,
  * obturador y revisión. La usan el registro (`/registro`) y la verificación del premio (C13). El respaldo con código
- * de barras se toma solo cuando la cámara lo reconoce; el frente siempre lo toma la persona. Cada foto la revisa el
+ * de barras se toma solo cuando la cámara lo reconoce; el frente siempre lo toma la persona, y el marco se pone verde
+ * cuando la cédula ya está bien puesta. Cada foto la revisa el
  * servidor apenas se toma: si sirve, sigue sola; si no, dice qué pasó y se repite ahí mismo.
  */
 import { falloDeFoto, type FalloFoto } from "@clover/datos-compradores";
-import { haptica } from "@clover/ui-movil";
+import { haptica, useEncuadre } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View, type DimensionValue } from "react-native";
@@ -63,6 +64,11 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
   const ancho = Math.min(360, width - margen * 2);
   const alto = Math.round(ancho * PROPORCION_CEDULA);
   const frente = lado === "frente";
+  // `MarcoVisor` reparte el alto que sobra en 1 arriba y 1,4 abajo.
+  const { encuadrada, soltar } = useEncuadre({ camara, activo: lista && !toma, area, marco: { x: (area.ancho - ancho) / 2, y: (area.alto - alto) / 2.4, ancho, alto } });
+  useEffect(() => {
+    if (encuadrada) haptica.impacto();
+  }, [encuadrada]);
 
   const ultimo = useRef({ revisar, onLista });
   const turno = useRef(0);
@@ -93,6 +99,9 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
     tomando.current = true;
     setOcupada(true);
     try {
+      await soltar();
+      // Mientras tanto pudo cerrar la cámara o elegir una foto de la galería.
+      if (!camara.current) return;
       const r = await camara.current.takePictureAsync({ quality: 0.8 });
       if (!r?.uri) throw new Error("sin foto");
       setLinterna(false);
@@ -130,8 +139,8 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
   };
 
   const fallo = toma && typeof revision === "object" ? revision : null;
-  const mensaje = toma ? (fallo ? fallo.titulo : revision === "lista" ? "Se lee bien" : "Revisando la foto…") : detectada ? "Quieto, ya casi…" : frente ? "Encuadra el frente de tu cédula" : "Ahora, dale la vuelta";
-  const detalle = toma ? (fallo ? fallo.texto : revision === "lista" ? (frente ? "Ahora, el respaldo" : "Ya casi terminamos") : "Miramos que sea tu cédula y que se lea todo") : detectada ? "La foto se toma sola" : "Que se vean las cuatro esquinas";
+  const mensaje = toma ? (fallo ? fallo.titulo : revision === "lista" ? "Se lee bien" : "Revisando la foto…") : detectada || ocupada ? "Quieto, ya casi…" : encuadrada ? "Así está perfecta" : frente ? "Encuadra el frente de tu cédula" : "Ahora, dale la vuelta";
+  const detalle = toma ? (fallo ? fallo.texto : revision === "lista" ? (frente ? "Ahora, el respaldo" : "Ya casi terminamos") : "Miramos que sea tu cédula y que se lea todo") : detectada ? "La foto se toma sola" : ocupada ? "Estamos tomando la foto" : encuadrada ? "Toma la foto ahora" : "Que se vean las cuatro esquinas";
 
   return (
     <Pantalla negativa testID="visor-cedula">
@@ -143,6 +152,7 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
             style={StyleSheet.absoluteFill}
             facing="back"
             enableTorch={linterna}
+            animateShutter={false}
             onCameraReady={() => setLista(true)}
             onMountError={onFallo}
             {...(!frente && sola && lista && !detectada ? { barcodeScannerSettings: { barcodeTypes: ["pdf417" as const] }, onBarcodeScanned: () => setDetectada(true) } : {})}
@@ -164,7 +174,7 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
           }
         >
           {toma ? <FotoEncuadrada toma={toma} area={area} ancho={ancho} alto={alto} /> : <Silueta frente={frente} visible={lista} />}
-          <Marco ancho={ancho} alto={alto} tono={fallo ? "mal" : detectada || (toma && revision === "lista") ? "bien" : "neutro"} />
+          <Marco ancho={ancho} alto={alto} tono={fallo ? "mal" : detectada || encuadrada || (toma && revision === "lista") ? "bien" : "neutro"} />
         </MarcoVisor>
       </View>
       <View style={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: espacio[5], backgroundColor: color.estructura }}>
@@ -204,7 +214,7 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
                 </Pressable>
               ) : null}
             </View>
-            <BotonCaptura onPress={() => void capturar()} deshabilitado={!lista || ocupada} />
+            <BotonCaptura onPress={() => void capturar()} deshabilitado={!lista || ocupada} listo={encuadrada} />
             <View style={{ width: 72, alignItems: "center" }}>
               <BotonLinterna encendida={linterna} onPress={() => setLinterna((v) => !v)} />
             </View>
@@ -235,7 +245,7 @@ function FotoEncuadrada({ toma, area, ancho, alto }: { toma: Toma; area: { ancho
   );
 }
 
-/** Borde del marco: blanco mientras busca, Trébol cuando la foto sirve y rojo cuando hay que repetirla. */
+/** Borde del marco: blanco mientras busca, Trébol cuando la cédula está bien puesta o la foto sirve, y rojo cuando hay que repetirla. */
 function Marco({ ancho, alto, tono }: { ancho: number; alto: number; tono: "neutro" | "bien" | "mal" }) {
   const r = esquina.tarjeta.borderTopLeftRadius;
   // Oscurece lo que sobra por fuera de las tres esquinas redondas; la de arriba a la derecha es recta.

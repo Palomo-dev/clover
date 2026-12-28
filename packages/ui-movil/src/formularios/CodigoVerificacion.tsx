@@ -4,7 +4,6 @@ import { espacio, esquina } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
 import { useAlEnfocar } from "../teclado/DesplazableTeclado";
-import { useTeclaListo } from "../teclado/listo";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { estiloSuperficie, useColorAlerta } from "./control";
 
@@ -46,7 +45,6 @@ export function CodigoVerificacion({
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
   const alEnfocar = useAlEnfocar();
-  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const [foco, setFoco] = useState(false);
   const conError = error ?? campo?.error ?? false;
@@ -91,7 +89,6 @@ export function CodigoVerificacion({
         accessibilityLabel={etiqueta ?? campo?.etiqueta ?? "Código de verificación"}
         accessibilityHint={campo?.pista ?? `${longitud} cifras`}
         autoFocus={autoFocus}
-        {...teclaListo}
         onFocus={() => {
           setFoco(true);
           alEnfocar(true);

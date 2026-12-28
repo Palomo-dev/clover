@@ -16,7 +16,8 @@
  */
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Modal, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { ModalCapa } from "@clover/ui-movil";
+import { Animated, Easing, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import {
   ErrorRepositorio,
   buscarTamano,
@@ -878,7 +879,7 @@ function Pagando({ visible, total, medio, onAtras }: { visible: boolean; total: 
   }, [visible, giro]);
   const rotate = giro.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "12deg"] });
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onAtras}>
+    <ModalCapa visible={visible} animationType="fade" onRequestClose={onAtras}>
       <View style={estilos.pagando} accessibilityLiveRegion="polite">
         <Animated.View style={{ transform: [{ rotate }] }}>
           <Logo variante="simbolo" negativo ancho={88} />
@@ -900,7 +901,7 @@ function Pagando({ visible, total, medio, onAtras }: { visible: boolean; total: 
           </Texto>
         </View>
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 

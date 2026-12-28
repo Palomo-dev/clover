@@ -1,6 +1,6 @@
 /** Piezas de «Tu control»: la barra del límite, la cifra que se escribe, las frases con una parte en negrita y la línea de ayuda. */
 import { ErrorDatos, leerMonto, lineaDeAyuda, pesos, vaCerca, type LimiteGasto, type TuControl } from "@clover/datos-compradores";
-import { Icono as IconoBase, tamanoQueCabe, useAlEnfocar, useTeclaListo } from "@clover/ui-movil";
+import { Icono as IconoBase, tamanoQueCabe, useAlEnfocar } from "@clover/ui-movil";
 import { router, useFocusEffect } from "expo-router";
 import { Fragment, useCallback, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
 import { Linking, Pressable, TextInput, View } from "react-native";
@@ -138,7 +138,6 @@ export function CampoMonto({ valor, moneda, onCambio, error, etiqueta }: { valor
   const [ancho, setAncho] = useState(0);
   const campo = useRef<ComponentRef<typeof TextInput>>(null);
   const alEnfocar = useAlEnfocar();
-  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   const texto = pegarPesos(pesos(valor, moneda));
   const t0 = tamanoQueCabe(texto, ancho, TOPE, -0.04);
   return (
@@ -153,7 +152,6 @@ export function CampoMonto({ valor, moneda, onCambio, error, etiqueta }: { valor
             onChangeText={(v) => onCambio(leerMonto(v))}
             keyboardType="number-pad"
             inputMode="numeric"
-            {...teclaListo}
             onFocus={() => alEnfocar(true)}
             onBlur={() => alEnfocar(false)}
             accessibilityLabel={t(etiqueta)}

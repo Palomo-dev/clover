@@ -3,9 +3,9 @@
  * el óvalo dibujados, la tarjeta del archivo, la opción con radio y el código con foco propio.
  */
 import type { PropositoArchivo } from "@clover/datos-rifadores";
-import { useAlEnfocar, useTeclaListo } from "@clover/ui-movil";
+import { useAlEnfocar, type Rectangulo } from "@clover/ui-movil";
 import { StatusBar } from "expo-status-bar";
-import { forwardRef, useState, type ComponentRef, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -284,7 +284,6 @@ export const CampoCodigo = forwardRef<
 >(function CampoCodigo({ valor, onCambiar, cifras = 6, etiqueta = "Código de verificación", error, exito, deshabilitado }, ref) {
   const [foco, setFoco] = useState(false);
   const alEnfocar = useAlEnfocar();
-  const teclaListo = useTeclaListo({ inputMode: "numeric" });
   return (
     <View>
       <View style={{ flexDirection: "row", gap: espacio[2] }} importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -322,7 +321,6 @@ export const CampoCodigo = forwardRef<
         autoComplete="sms-otp"
         maxLength={cifras}
         autoFocus
-        {...teclaListo}
         editable={!deshabilitado}
         caretHidden
         accessibilityLabel={etiqueta}
@@ -509,9 +507,10 @@ export function PanelError({ titulo, texto, children }: { titulo: string; texto:
 }
 
 /** Marco de la cédula: aro blanco, o Trébol cuando se ven las cuatro esquinas. */
-export function GuiaCedula({ detectada, children }: { detectada?: boolean; children?: ReactNode }) {
+export function GuiaCedula({ detectada, onMedir, children }: { detectada?: boolean; /** Dónde quedó la guía en la pantalla. */ onMedir?: (r: Rectangulo) => void; children?: ReactNode }) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
   return (
-    <View style={[esquina.tarjeta, estilos.guia, detectada ? { borderColor: color.protagonista } : null]} importantForAccessibility="no-hide-descendants">
+    <View ref={ref} onLayout={onMedir ? () => ref.current?.measureInWindow((x, y, ancho, alto) => onMedir({ x, y, ancho, alto })) : undefined} style={[esquina.tarjeta, estilos.guia, detectada ? { borderColor: color.protagonista } : null]} importantForAccessibility="no-hide-descendants">
       {children}
     </View>
   );
@@ -522,10 +521,11 @@ export function FotoCedula({ uri }: { uri: string }) {
   return <Image source={{ uri }} resizeMode="cover" accessibilityLabel="Foto de tu cédula" style={[esquina.tarjeta, { width: 336, height: 212 }]} />;
 }
 
-export function Obturador({ onPress }: { onPress: () => void }) {
+/** En Trébol cuando ya es momento de tomar la foto. */
+export function Obturador({ onPress, listo }: { onPress: () => void; listo?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Tomar foto" style={({ pressed }) => [estilos.obturador, pressed ? { opacity: 0.7 } : null]}>
-      <View style={estilos.obturadorCentro} />
+      <View style={[estilos.obturadorCentro, listo ? { backgroundColor: color.protagonista } : null]} />
     </Pressable>
   );
 }

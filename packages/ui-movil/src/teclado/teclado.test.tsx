@@ -30,7 +30,7 @@ describe("teclado en iOS", () => {
     expect(screen.getByText("cerrado")).toBeTruthy();
   });
 
-  it("los teclados de números traen «Listo»; los de letras no lo necesitan", async () => {
+  it("los teclados de números no ponen un botón suelto encima", async () => {
     await render(
       <>
         <Entrada valor="" keyboardType="number-pad" testID="cedula" />
@@ -38,8 +38,6 @@ describe("teclado en iOS", () => {
         <Entrada valor="" testID="nombre" />
       </>,
     );
-    expect(screen.getByTestId("cedula").props.inputAccessoryViewButtonLabel).toBe("Listo");
-    expect(screen.getByTestId("celular").props.inputAccessoryViewButtonLabel).toBe("Listo");
-    expect(screen.getByTestId("nombre").props.inputAccessoryViewButtonLabel).toBeUndefined();
+    for (const id of ["cedula", "celular", "nombre"]) expect(screen.getByTestId(id).props.inputAccessoryViewButtonLabel).toBeUndefined();
   });
 });

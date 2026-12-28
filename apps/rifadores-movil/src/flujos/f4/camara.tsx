@@ -68,6 +68,7 @@ export function VistaCamara({
       // El servidor mira hacia qué lado se gira de verdad.
       mirror={false}
       enableTorch={Boolean(linterna)}
+      animateShutter={false}
       onMountError={onError}
       onCameraReady={onLista}
     />

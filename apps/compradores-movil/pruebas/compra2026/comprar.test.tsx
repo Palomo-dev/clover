@@ -194,6 +194,34 @@ describe("ubicación al reservar", () => {
   });
 });
 
+describe("la hoja del medio de pago", () => {
+  const abrir = async () => {
+    const repo = repoCon();
+    const r = await repo.reservar(MOTO, await repo.alAzar(MOTO, 1));
+    conParametros({ reserva: r.id });
+    compra.setMedio("nequi");
+    await pintar(<C6Pago />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: /^Pagar/ }));
+    return screen.findByLabelText(/^Celular/);
+  };
+
+  it("deja escribir el celular y lo separa", async () => {
+    const campo = await abrir();
+    await fireEvent.changeText(campo, "3001234567");
+    expect(screen.getByDisplayValue("300 123 4567")).toBeTruthy();
+    await fireEvent.changeText(screen.getByDisplayValue("300 123 4567"), "300 123 456");
+    expect(screen.getByDisplayValue("300 123 456")).toBeTruthy();
+  });
+
+  it("la X la cierra de una vez, sin preguntar, para elegir otro medio", async () => {
+    await abrir();
+    await fireEvent.press(screen.getByRole("button", { name: /^Cerrar/ }));
+    expect(screen.queryByText("¿Cancelar el pago?")).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText(/^Celular/)).toBeNull());
+    expect(screen.getByRole("button", { name: /^Medio de pago: Nequi/ })).toBeTruthy();
+  });
+});
+
 describe("pagar un combo", () => {
   it("no deja pagar hasta confirmar el lugar y la mayoría de edad", async () => {
     const repo = repoCon();

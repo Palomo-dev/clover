@@ -56,6 +56,66 @@ describe("ModalCapa en iOS", () => {
     expect(screen.getByText("Hoja B")).toBeTruthy();
   });
 
+  it("un aviso y la hoja de abajo se cierran juntos: primero el aviso, después la hoja", async () => {
+    const Hoja = ({ abierta }: { abierta: boolean }) => (
+      <ModalCapa testID="hoja" visible={abierta}>
+        <ModalCapa testID="aviso" visible={abierta}>
+          <Text>Aviso</Text>
+        </ModalCapa>
+      </ModalCapa>
+    );
+    await render(<Hoja abierta />);
+    await mostrada("hoja");
+    await mostrada("aviso");
+    await screen.rerender(<Hoja abierta={false} />);
+    expect(mockModales.aviso!.visible).toBe(false);
+    expect(mockModales.hoja!.visible).toBe(true);
+    await seFue("aviso");
+    expect(mockModales.hoja!.visible).toBe(false);
+  });
+
+  it("otra hoja espera a que se vayan el aviso y la hoja de abajo", async () => {
+    const Tres = ({ cual }: { cual: "a" | "b" }) => (
+      <>
+        <ModalCapa testID="hoja" visible={cual === "a"}>
+          <ModalCapa testID="aviso" visible={cual === "a"} />
+        </ModalCapa>
+        <ModalCapa testID="otra" visible={cual === "b"} />
+      </>
+    );
+    await render(<Tres cual="a" />);
+    await mostrada("hoja");
+    await mostrada("aviso");
+    await screen.rerender(<Tres cual="b" />);
+    expect(mockModales.otra!.visible).toBe(false);
+    await seFue("aviso");
+    expect(mockModales.hoja!.visible).toBe(false);
+    expect(mockModales.otra!.visible).toBe(false);
+    await seFue("hoja");
+    expect(mockModales.otra!.visible).toBe(true);
+  });
+
+  it("si solo se cierra la hoja, el aviso que tiene encima se va primero", async () => {
+    const Hoja = ({ abierta }: { abierta: boolean }) => (
+      <ModalCapa testID="hoja" visible={abierta}>
+        <ModalCapa testID="aviso" visible>
+          <Text>Aviso</Text>
+        </ModalCapa>
+      </ModalCapa>
+    );
+    await render(<Hoja abierta />);
+    await mostrada("hoja");
+    await mostrada("aviso");
+    await screen.rerender(<Hoja abierta={false} />);
+    expect(mockModales.hoja!.visible).toBe(true);
+    // Aunque iOS no avise que el aviso se fue.
+    await esperar(900);
+    expect(mockModales.hoja!.visible).toBe(false);
+    await seFue("hoja");
+    await screen.rerender(<Hoja abierta />);
+    expect(screen.getByText("Aviso")).toBeTruthy();
+  });
+
   it("la cámara no se abre mientras una hoja se cierra", async () => {
     await render(<Dos cual="a" />);
     await mostrada("a");

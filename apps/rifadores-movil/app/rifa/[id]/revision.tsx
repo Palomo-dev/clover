@@ -12,7 +12,8 @@
  */
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Modal, ScrollView, Share, View } from "react-native";
+import { ModalCapa } from "@clover/ui-movil";
+import { ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   aprobados,
@@ -571,7 +572,7 @@ function VistaPrevia({ visible, onCerrar, rifa, rifador }: { visible: boolean; o
     { rotulo: "Boletos", valor: formatearCantidad(rifa.boletos) },
   ];
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onCerrar}>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
       <View style={{ flex: 1, backgroundColor: claro.pagina }}>
         <ScrollView contentContainerStyle={{ paddingBottom: 140 + zona.bottom }}>
           <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} alt={rifa.titulo} tamanoIcono={48} style={{ aspectRatio: undefined, height: 360, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
@@ -618,7 +619,7 @@ function VistaPrevia({ visible, onCerrar, rifa, rifador }: { visible: boolean; o
           </Vidrio>
         </View>
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 

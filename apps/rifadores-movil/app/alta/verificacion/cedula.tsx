@@ -6,10 +6,11 @@
  * `?motivo=` borrosa (por defecto en error) · esquinas · reflejo · oscura · cara · no-cedula
  */
 import { falloDeFoto, type FalloFoto } from "@clover/datos-rifadores";
+import { haptica, useEncuadre, type Rectangulo } from "@clover/ui-movil";
 import type { CameraView } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Vibration, View } from "react-native";
+import { Pressable, useWindowDimensions, Vibration, View } from "react-native";
 import { Bloque, Boton, BotonIcono, Enlace, Icono, Pantalla, ProveedorTema, Texto, TituloGrande } from "@/locales";
 import { useRepositorio } from "@/datos/repositorio";
 import { usePermiso } from "@/permisos";
@@ -300,13 +301,21 @@ function Captura({
   const [linterna, setLinterna] = useState(false);
   const [capturando, setCapturando] = useState(false);
 
+  const pantalla = useWindowDimensions();
+  const [guia, setGuia] = useState<Rectangulo>({ x: 0, y: 0, ancho: 0, alto: 0 });
+  const { encuadrada, soltar } = useEncuadre({ camara: ref, activo: real && viendo && !automatica && guia.ancho > 0, area: { ancho: pantalla.width, alto: pantalla.height }, marco: guia });
+  useEffect(() => {
+    if (encuadrada) haptica.impacto();
+  }, [encuadrada]);
+
   const capturar = useCallback(async () => {
     if (capturando) return;
     setCapturando(true);
     Vibration.vibrate(20);
+    await soltar();
     const uri = real && viendo ? await tomarFoto(ref) : null;
     onCapturar(uri);
-  }, [capturando, real, viendo, onCapturar]);
+  }, [capturando, real, viendo, onCapturar, soltar]);
 
   // Detección y captura automática simuladas: busca, «Quieto, ya casi…», captura.
   useEffect(() => {
@@ -332,17 +341,17 @@ function Captura({
       }
       fondo={real ? <VistaCamara real facing="back" linterna={linterna} camaraRef={ref} onError={() => setFallo(true)} onLista={() => setViendo(true)} /> : undefined}
       guia={
-        <GuiaCedula detectada={detectada}>{simulada && detectada ? <CedulaDibujada cara={cara} ancho={306} /> : null}</GuiaCedula>
+        <GuiaCedula detectada={detectada || encuadrada} onMedir={setGuia}>{simulada && detectada ? <CedulaDibujada cara={cara} ancho={306} /> : null}</GuiaCedula>
       }
-      mensaje={detectada ? "Quieto, ya casi…" : cara === "frente" ? "Encuadra el frente de tu cédula" : "Ahora, el reverso"}
-      detalle={detectada ? "La foto se toma sola" : cara === "reverso" ? "El lado del código de barras" : automatica ? "Buscando las cuatro esquinas…" : "Que se vean las cuatro esquinas"}
+      mensaje={detectada || capturando ? "Quieto, ya casi…" : encuadrada ? "Así está perfecta" : cara === "frente" ? "Encuadra el frente de tu cédula" : "Ahora, el reverso"}
+      detalle={detectada ? "La foto se toma sola" : capturando ? "Estamos tomando la foto" : encuadrada ? "Toma la foto ahora" : cara === "reverso" ? "El lado del código de barras" : automatica ? "Buscando las cuatro esquinas…" : "Que se vean las cuatro esquinas"}
       pie={
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Pressable onPress={onSubir} accessibilityRole="button" accessibilityLabel="Subir desde Fotos" style={{ width: 72, minHeight: 48, alignItems: "center", justifyContent: "center", gap: espacio[1] }}>
             <Icono nombre="imagen" tamano={24} color={color.lienzo} />
             <Texto nivel="rotulo">Fotos</Texto>
           </Pressable>
-          <Obturador onPress={() => void capturar()} />
+          <Obturador onPress={() => void capturar()} listo={encuadrada} />
           <View style={{ width: 72 }} />
         </View>
       }

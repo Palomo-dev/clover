@@ -268,8 +268,8 @@ export function AnilloAvance({ ancho, alto, hechos, total = 4 }: { ancho: number
   );
 }
 
-/** Botón de captura: círculo blanco de 72 px con anillo. */
-export function BotonCaptura({ onPress, deshabilitado }: { onPress: () => void; deshabilitado?: boolean }) {
+/** Botón de captura: círculo blanco de 72 px con anillo. En Trébol cuando ya es momento de tomar la foto. */
+export function BotonCaptura({ onPress, deshabilitado, listo }: { onPress: () => void; deshabilitado?: boolean; listo?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
@@ -279,7 +279,7 @@ export function BotonCaptura({ onPress, deshabilitado }: { onPress: () => void; 
       accessibilityState={{ disabled: Boolean(deshabilitado) }}
       style={{ width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: color.lienzo, alignItems: "center", justifyContent: "center", opacity: deshabilitado ? 0.5 : 1 }}
     >
-      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: color.lienzo }} />
+      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: listo ? color.protagonista : color.lienzo }} />
     </Pressable>
   );
 }
