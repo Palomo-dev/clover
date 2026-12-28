@@ -1042,6 +1042,8 @@ export function ventasDesdeApi(v: C.VentasRifaRespuesta): ResumenVentas {
     recaudo: v.total.recaudo,
     hoy: { boletos: v.hoy.boletos, recaudo: v.hoy.recaudo },
     compradoresDistintos: v.compradores_distintos,
+    ...(typeof v.compras === 'number' ? { compras: v.compras } : {}),
+    ...(v.por_departamento?.length ? { porDepartamento: v.por_departamento.map(({ nombre, boletos }) => ({ nombre, boletos })) } : {}),
     ultimosDias: v.por_dia.map((d) => ({ fecha: d.fecha.slice(0, 10), boletos: d.boletos })),
   };
 }

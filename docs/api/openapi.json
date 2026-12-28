@@ -114793,6 +114793,25 @@
         "title": "VentaReciente",
         "description": "Una compra. Sin documento ni contacto del comprador."
       },
+      "VentasDepartamento": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "«Antioquia»; «Otros o sin dato» junta los de pocos compradores"
+          },
+          "boletos": {
+            "type": "integer",
+            "title": "Boletos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "boletos"
+        ],
+        "title": "VentasDepartamento"
+      },
       "VentasDia": {
         "properties": {
           "fecha": {
@@ -114914,6 +114933,19 @@
             "type": "integer",
             "title": "Compradores Distintos"
           },
+          "compras": {
+            "type": "integer",
+            "title": "Compras",
+            "description": "Cuántas compras, contadas igual que `/ventas/recientes`"
+          },
+          "por_departamento": {
+            "items": {
+              "$ref": "#/components/schemas/VentasDepartamento"
+            },
+            "type": "array",
+            "title": "Por Departamento",
+            "description": "Boletos por departamento, sin la ubicación de nadie: solo se nombra desde 3 compradores"
+          },
           "por_dia": {
             "items": {
               "$ref": "#/components/schemas/VentasDia"
@@ -114949,6 +114981,8 @@
           "hoy",
           "total",
           "compradores_distintos",
+          "compras",
+          "por_departamento",
           "por_dia",
           "reservados_ahora",
           "proxima_reserva_vence"

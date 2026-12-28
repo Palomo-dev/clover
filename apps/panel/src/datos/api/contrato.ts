@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 517 · Rutas: 605
+ * Esquemas: 518 · Rutas: 605
  */
 
 export interface AbrirConversacion {
@@ -5270,6 +5270,12 @@ export interface VentaReciente {
   hora: string;
 }
 
+export interface VentasDepartamento {
+  /** «Antioquia»; «Otros o sin dato» junta los de pocos compradores */
+  nombre: string;
+  boletos: number;
+}
+
 export interface VentasDia {
   /** Día en hora de Bogotá */
   fecha: string;
@@ -5304,6 +5310,10 @@ export interface VentasRifaRespuesta {
   hoy: VentasRifaHoy;
   total: VentasRifaTotal;
   compradores_distintos: number;
+  /** Cuántas compras, contadas igual que `/ventas/recientes` */
+  compras: number;
+  /** Boletos por departamento, sin la ubicación de nadie: solo se nombra desde 3 compradores */
+  por_departamento: VentasDepartamento[];
   /** Los últimos 7 días, del más antiguo a hoy (con ceros) */
   por_dia: VentasDia[];
   reservados_ahora: number;
@@ -5994,6 +6004,7 @@ export interface Esquemas {
   Valoracion: Valoracion;
   ValorLimite: ValorLimite;
   VentaReciente: VentaReciente;
+  VentasDepartamento: VentasDepartamento;
   VentasDia: VentasDia;
   VentasHoy: VentasHoy;
   VentasRifaHoy: VentasRifaHoy;

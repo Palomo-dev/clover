@@ -162,6 +162,62 @@ def test_ventas_por_dia_hoy_total_y_reservas(cliente, db):
     assert cliente.get(f"/rifador/rifas/{rifa.codigo}/ventas", headers=cabeceras(token_otro)).status_code == 404
 
 
+def test_ventas_por_departamento_sin_delatar_a_nadie(cliente, db):
+    """Un departamento solo se nombra desde 3 compradores: con menos se sabría dónde vive una persona."""
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    ruta, h = f"/rifador/rifas/{rifa.codigo}/ventas", cabeceras(token)
+    paisas = [crear_usuario(db, nombres=n, municipio="05001")[0] for n in ("Ana", "Luis")]
+    vender(db, rifa, [1, 2, 3], paisas[0])
+    vender(db, rifa, [4], paisas[1])
+    assert cliente.get(ruta, headers=h).json()["por_departamento"] == []  # dos personas: nada se dice
+    tercera, _ = crear_usuario(db, nombres="Eva", municipio="05001")
+    bogotana, _ = crear_usuario(db, nombres="Paz", municipio="11001")
+    sin_lugar, _ = crear_usuario(db, nombres="Sol", municipio=None)
+    vender(db, rifa, [5], tercera)
+    vender(db, rifa, [6, 7], bogotana)
+    vender(db, rifa, [8], sin_lugar)
+    v = cliente.get(ruta, headers=h).json()
+    assert v["por_departamento"] == [
+        {"nombre": "Antioquia", "boletos": 5},
+        {"nombre": "Otros o sin dato", "boletos": 3},
+    ]
+    assert sum(d["boletos"] for d in v["por_departamento"]) == v["total"]["boletos"]
+    recientes = cliente.get(f"{ruta}/recientes", headers=h).json()
+    assert v["compras"] == recientes["total"] == 8  # la misma cuenta que las compras recientes
+
+
+def test_el_lugar_de_la_compra_pesa_mas_que_el_del_registro(cliente, db):
+    from app.modulos.jugadores.modelos import UbicacionCompra
+
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    for i, nombre in enumerate(("Ana", "Luis", "Eva")):
+        u, _ = crear_usuario(db, nombres=nombre, municipio="05001")
+        [b] = vender(db, rifa, [i], u)
+        r = Reserva(
+            rifa_id=rifa.id,
+            usuario_id=u.id,
+            estado="pagada",
+            numeros=[i],
+            precio_unitario=80_000,
+            monto_total=80_000,
+            expira_en=reloj.ahora(),
+        )
+        db.add(r)
+        db.flush()
+        b.reserva_id = r.id
+        db.add(
+            UbicacionCompra(
+                etapa="reserva", reserva_id=r.id, registrada_en=reloj.ahora(), municipio="11001", sin_ubicacion=True
+            )
+        )
+    db.commit()
+    v = cliente.get(f"/rifador/rifas/{rifa.codigo}/ventas", headers=cabeceras(token)).json()
+    assert [d["boletos"] for d in v["por_departamento"]] == [3]
+    assert v["por_departamento"][0]["nombre"].startswith("Bogotá")
+
+
 def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente, db):
     rifador, token = crear_rifador(db)
     h = cabeceras(token)

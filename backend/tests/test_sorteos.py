@@ -464,7 +464,7 @@ def test_ganador_no_vendido_y_segundo_intento(cliente, db):
     r15 = cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=cabeceras(token_rifador)).json()
     assert r15["estado_visible"] == "Ganador no vendido" and r15["ganador"] is None
     vivo = cliente.get(f"/rifas/{rifa.codigo}/sorteo-en-vivo").json()
-    assert vivo["loteria"]["intento"] == 2 and vivo["loteria"]["anterior"]["numero_ganador"] == "427"
+    assert vivo["loteria"]["intento"] == 2 and vivo["loteria"]["anterior"]["numero_ganador"] == "0427"
     assert vivo["rifa"]["fecha_sorteo"] == vivo["loteria"]["fecha"]
 
     # Intento 2: sale 1234 → gana el 0234, que sí se vendió.

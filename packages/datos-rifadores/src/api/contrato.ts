@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 605 rutas · 517 esquemas
+// Clover API 0.1.0 · 605 rutas · 518 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -5196,6 +5196,12 @@ export interface VentaReciente {
   hora: string;
 }
 
+export interface VentasDepartamento {
+  /** «Antioquia»; «Otros o sin dato» junta los de pocos compradores */
+  nombre: string;
+  boletos: number;
+}
+
 export interface VentasDia {
   /** Día en hora de Bogotá */
   fecha: string;
@@ -5230,6 +5236,10 @@ export interface VentasRifaRespuesta {
   hoy: VentasRifaHoy;
   total: VentasRifaTotal;
   compradores_distintos: number;
+  /** Cuántas compras, contadas igual que `/ventas/recientes` */
+  compras: number;
+  /** Boletos por departamento, sin la ubicación de nadie: solo se nombra desde 3 compradores */
+  por_departamento: VentasDepartamento[];
   /** Los últimos 7 días, del más antiguo a hoy (con ceros) */
   por_dia: VentasDia[];
   reservados_ahora: number;

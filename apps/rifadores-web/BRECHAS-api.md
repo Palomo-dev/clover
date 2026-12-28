@@ -53,7 +53,7 @@ Lo que se dejó por fuera a propósito:
 - Ciudad del comprador en `ventas/recientes`.
 - Selfie desde el celular con código QR (R3).
 - **Compra mínima con la rifa en venta:** no hay ruta para bajarla o quitarla. Con la API, la fila del panel solo la muestra.
-- **Panel (R14):** cuántas compras hubo (`ResumenVentas.compras`), las ventas por departamento y qué premio del combo atrae más. Con la API esas cifras no salen.
+- **Panel (R14):** qué premio del combo atrae más. Las compras y las ventas por departamento ya llegan (28/12/2026); un departamento solo se nombra desde 3 compradores, para no delatar dónde está nadie.
 - **Video de un combo (R20):** qué premios se ven en el video y marcarlos a mano. Con la API, el video se envía sin ese paso.
 - **«Avísame cuando se pueda»** vender en otros países: con la API el botón no sale.
 - **Entrega atrasada de un combo:** no dice si quien ganó ya pidió que responda la aseguradora, ni las fechas de ese proceso.

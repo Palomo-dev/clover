@@ -22,7 +22,7 @@ Con `EXPO_PUBLIC_DATOS=api` una pantalla nunca muestra datos del ejemplo: si fal
 
 | Qué falta | Dónde | Qué hace la app |
 | --- | --- | --- |
-| Cuántas compras, ventas por departamento y qué premio atrae más | Resumen de ventas | No muestra esas cifras |
+| Qué premio de un combo atrae más | Resumen de ventas | No muestra esa cifra |
 | Foto del premio | Rifa propia | Muestra el dibujo de la categoría |
 | Alias de quien compró un número | Número vendido | Dice «Vendido», sin alias |
 | Cuáles son las dos fuentes del resultado y cuál ya está | Resultado | Dice «Primera fuente» y «Segunda fuente» |

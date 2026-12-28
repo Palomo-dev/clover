@@ -525,6 +525,11 @@ class VentasDia(BaseModel):
     recaudo: int
 
 
+class VentasDepartamento(BaseModel):
+    nombre: str = Field(description="«Antioquia»; «Otros o sin dato» junta los de pocos compradores")
+    boletos: int
+
+
 class VentasRifaRespuesta(BaseModel):
     """R14 · Ventas en vivo de una rifa: hoy, total, compradores, últimos 7 días y reservas vivas."""
 
@@ -536,6 +541,10 @@ class VentasRifaRespuesta(BaseModel):
     hoy: VentasRifaHoy
     total: VentasRifaTotal
     compradores_distintos: int
+    compras: int = Field(description="Cuántas compras, contadas igual que `/ventas/recientes`")
+    por_departamento: list[VentasDepartamento] = Field(
+        description="Boletos por departamento, sin la ubicación de nadie: solo se nombra desde 3 compradores"
+    )
     por_dia: list[VentasDia] = Field(description="Los últimos 7 días, del más antiguo a hoy (con ceros)")
     reservados_ahora: int
     proxima_reserva_vence: datetime | None

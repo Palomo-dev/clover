@@ -647,11 +647,11 @@ export interface ResumenVentas {
   recaudo: Pesos;
   hoy: { boletos: number; recaudo: Pesos };
   compradoresDistintos: number;
-  /** Compras pagadas, cada una con su pago. Sin definir: el servidor todavía no las cuenta. */
+  /** Compras pagadas, cada una con su pago. Sin definir: un servidor anterior no las cuenta. */
   compras?: number;
   /** Boletos vendidos por día de los últimos 7 días, del más viejo al más nuevo. */
   ultimosDias: { fecha: FechaISO; boletos: number }[];
-  /** Boletos por departamento, sin la ubicación de nadie. Sin definir: el servidor todavía no lo cuenta. */
+  /** Boletos por departamento, sin la ubicación de nadie. Sin definir: aún hay muy pocos compradores para nombrar un lugar. */
   porDepartamento?: { nombre: string; boletos: number }[];
   /** En un combo, por qué premio llegaron quienes compraron (%). Sin definir: el servidor todavía no lo cuenta. */
   porPremio?: { premioId: string; porcentaje: number }[];

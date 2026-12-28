@@ -210,6 +210,14 @@ describe('parámetros y catálogo de tamaños desde la API', () => {
     expect(v.ultimosDias.at(-1)).toEqual({ fecha: '2026-12-01', boletos: 5 });
   });
 
+  it('ventas: cuántas compras y desde qué departamentos; si no se nombra ninguno, no hay lista', () => {
+    const base = leer<C.VentasRifaRespuesta>('ventas');
+    const v = ventasDesdeApi({ ...base, compras: 90, por_departamento: [{ nombre: 'Antioquia', boletos: 600 }, { nombre: 'Otros o sin dato', boletos: 45 }] });
+    expect(v.compras).toBe(90);
+    expect(v.porDepartamento).toEqual([{ nombre: 'Antioquia', boletos: 600 }, { nombre: 'Otros o sin dato', boletos: 45 }]);
+    expect(ventasDesdeApi({ ...base, compras: 1, por_departamento: [] }).porDepartamento).toBeUndefined();
+  });
+
   it('una venta reciente: números, comprador, medio y hora', () => {
     const v = ventaDesdeApi(leer<C.Pagina_VentaReciente_>('ventas-recientes').items[0]!);
     expect(v.boletos).toEqual([645]);

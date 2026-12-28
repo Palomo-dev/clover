@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · El número ganador se escribe como en el boleto (todas)
+
+- En las rutas del sorteo con número al azar y en `loteria` de `GET /rifas/{codigo}/sorteo-en-vivo`, `numero_ganador` y `tus_boletos` llevan el ancho del
+  boleto: `0427`, no `427`. Antes no coincidían y a quien ganaba le salía que perdió. Lo sellado (huellas, lista de vendidos, acta) no cambia.
+- `ultimas_cifras` sigue con las cifras justas de la regla (`427`): no sirve para comparar con un boleto.
+
+## 28/12/2026 · Cuántas compras y desde dónde (RM, RW)
+
+- `GET /rifador/rifas/{codigo}/ventas` trae `compras` y `por_departamento: [{nombre, boletos}]`. Un departamento solo se nombra desde 3 compradores;
+  el resto va en «Otros o sin dato». Con muy pocos compradores la lista llega vacía y la sección no se muestra.
+
 ## 28/12/2026 · Con el pago en curso, los números siguen apartados (CM, CW)
 
 Sin campos nuevos.
