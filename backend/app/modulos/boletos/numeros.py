@@ -113,7 +113,13 @@ def trabajo_liberar_reservas(db: Session) -> int:
 
 
 def cerrar_reservas_activas(db: Session, rifa_id: uuid.UUID, motivo: str = "cierre_de_ventas") -> int:
-    q = select(Reserva).where(Reserva.rifa_id == rifa_id, Reserva.estado == EstadoReserva.ACTIVA).with_for_update()
+    """Quien llama ya tiene bloqueada la rifa: el orden es siempre rifa → reservas (por id)."""
+    q = (
+        select(Reserva)
+        .where(Reserva.rifa_id == rifa_id, Reserva.estado == EstadoReserva.ACTIVA)
+        .order_by(Reserva.id)
+        .with_for_update()
+    )
     return _vencer(db, list(db.scalars(q)), EstadoReserva.VENCIDA, motivo)
 
 
