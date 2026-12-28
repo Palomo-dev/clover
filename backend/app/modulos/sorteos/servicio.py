@@ -441,6 +441,9 @@ def cerrar_ventas_vencidas(db: Session) -> int:
         except ErrorClover as e:
             db.rollback()
             log.warning("cierre_automatico_fallido", rifa=codigo, codigo=e.codigo)
+        except Exception:  # sea lo que sea, no frena el cierre de las demás: esta se intenta de nuevo en la otra vuelta
+            db.rollback()
+            log.exception("cierre_automatico_con_error", rifa=codigo)
     return cerradas
 
 
