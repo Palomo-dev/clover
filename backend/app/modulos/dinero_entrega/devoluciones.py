@@ -13,6 +13,7 @@ devuelve lo que el banco ya reclamó en un contracargo. Quien toque una devoluci
 pago, la devolución y sus destinatarios.
 """
 
+import hashlib
 import uuid
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -478,8 +479,9 @@ def _pedir_boletos(
     db: Session, actor: Usuario, rifa: Rifa | None, boletos: list[Boleto], motivo: str, detalle_m: str, caso: str | None
 ) -> Devolucion:
     bloquear_pagos(db, [b.pago_id for b in boletos])
+    # La huella cabe en la clave con cualquier cantidad de boletos. Antes se guardaba la lista, y esas siguen valiendo.
     lista = ",".join(sorted(str(b.id) for b in boletos))
-    claves = [f"boletos:{lista}"]
+    claves = ["boletos:" + hashlib.sha256(lista.encode()).hexdigest(), f"boletos:{lista}"]
     previa = db.scalar(select(Devolucion).where(Devolucion.clave.in_(claves), Devolucion.estado != V.ANULADA))
     if previa is not None:
         return previa

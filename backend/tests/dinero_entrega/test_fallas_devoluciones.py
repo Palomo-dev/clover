@@ -275,3 +275,31 @@ def test_devolucion_aprobada_antes_de_liquidar_no_la_cobra_el_rifador(cliente, d
     a.hasta_acta(cliente, db, esc)
     a.cerrar_entrega(cliente, esc)
     assert a.liquidar(cliente, esc)["ventas"] == 11 * 80_000
+
+
+# ---- A2 ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cuantos", [2, 100])
+def test_varios_boletos_en_un_pedido(cliente, db, cuantos):
+    esc = a.escenario(cliente, db, vendidos_extra=cuantos)
+    boletos = list(db.scalars(select(Boleto).where(Boleto.pago_id.is_(None)).order_by(Boleto.numero)))
+    assert len(boletos) == cuantos
+    r = _pedir(cliente, esc, boletos)
+    assert r.status_code == 201, r.text
+    assert r.json()["valor"] == cuantos * 80_000
+    # Repetir el pedido, en otro orden, no abre otra.
+    otra = _pedir(cliente, esc, boletos[::-1])
+    assert otra.status_code == 201 and otra.json()["id"] == r.json()["id"]
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(Devolucion)) == 1
+
+
+def test_reconoce_las_claves_guardadas_antes(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    boletos = _boletos(db, esc.pago)
+    codigo = _pedir(cliente, esc, boletos).json()["id"]
+    db.expire_all()
+    db.scalar(select(Devolucion)).clave = f"boletos:{boletos[0].id}"  # así se guardaban
+    db.commit()
+    assert _pedir(cliente, esc, boletos).json()["id"] == codigo
