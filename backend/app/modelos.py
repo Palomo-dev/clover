@@ -3,6 +3,7 @@
 Los módulos de extensión (app/modulos/<nombre>/modelos.py) se importan solos si están activos: no se editan aquí.
 """
 
+from app.core import limites as limites
 from app.core import modulos as _modulos
 from app.modulos.acceso import modelos as acceso  # noqa: F401
 from app.modulos.aprobaciones import modelos as aprobaciones  # noqa: F401

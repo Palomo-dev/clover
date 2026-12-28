@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import configure_mappers
 
 from app import modelos  # noqa: F401  (registra todas las tablas)
+from app.core import limites
 from app.core import modulos as modulos_extension
 from app.core.config import Entorno, obtener_settings
 from app.core.db import nueva_sesion
@@ -107,6 +108,7 @@ def crear_app() -> FastAPI:
     registrar_trabajo("aprobar_pagos_simulados", pagos_servicio.trabajo_aprobar_simulados)
     registrar_trabajo("preguntar_pagos_pendientes", pagos_pendientes.preguntar)
     registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)
+    registrar_trabajo("limpiar_limites", limites.limpiar)
     registrar_trabajo("recordar_cuenta_bancaria", recordatorio_banco.trabajo_recordar)
     # Orden: el último que se agrega es el de afuera. Afuera CORS y registro; adentro las barreras.
     if not s.permite_herramientas_de_ensayo:

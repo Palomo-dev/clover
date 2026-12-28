@@ -30,9 +30,8 @@ Una sola región: la más cercana a Colombia que ofrezca Railway (hoy `us-east`)
    `postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`
    (usa la red privada: `PGHOST` es `postgres.railway.internal`).
 6. *Networking → Custom Domain*: `api.DOMINIO` (Railway da el CNAME y el registro TXT de verificación).
-7. Réplicas: **1** en el piloto. El límite por IP y los trabajos periódicos viven en memoria del proceso; con dos
-   réplicas el límite se duplica y los trabajos corren dos veces (la cola de correos ya es segura con varias
-   réplicas; los trabajos del núcleo no se revisaron para eso).
+7. Réplicas: **1** en el piloto. Con dos ya no se duplica nada: el límite por IP vive en la base y cada trabajo toma su
+   candado en PostgreSQL. Una basta para el piloto; subirla cuando haga falta.
 
 ## Configuración de `Postgres`
 

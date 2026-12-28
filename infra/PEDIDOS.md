@@ -128,6 +128,9 @@ cabeceras de máximo 16 KB y 200 conexiones simultáneas: `app/modulos/piloto/ar
 
 ### N6 · Límite por cuenta y compartido (antes de producción, no bloquea el piloto)
 
+**Hecho el 2026-12-28:** las ventanas viven en PostgreSQL (`consultas_recientes`) y las compras cuentan además por
+cuenta. Lo de abajo es el pedido original.
+
 `app/core/limites.py` guarda las ventanas en memoria y por IP. Con más de una réplica el cupo se multiplica, y
 detrás del proxy de Vercel (web de rifadores) todas las personas comparten IP. Para producción: almacén
 compartido (Redis o la base) y límite por cuenta/destino además de por IP.
