@@ -178,6 +178,8 @@ opción (aditivo al contrato).
 
 ### D-1 · Rutas de ensayo con permiso
 
+**Hecho el 2026-12-28:** piden `finanzas.pedir`. Lo de abajo es el pedido original.
+
 `app/modulos/dinero_entrega/rutas.py`: `/ensayo/banco/{codigo}/resultado`, `/ensayo/pasarela/devoluciones/…`,
 `/ensayo/pasarela/contracargos…` y `/ensayo/pasarela/corte` usan `usuario_actual`. Cambiar a
 `requiere_permiso("finanzas.pedir")` (o el que corresponda). El middleware de N1 las cubre en internet, pero la
