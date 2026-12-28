@@ -24,6 +24,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
 | `CLOVER_PASARELA` | no | `simulada` | Quién cobra y devuelve: un nombre de `pagos/pasarela.py`. En producción `simulada` no vale: responde 503 |
 | `CLOVER_BANCO` | no | `simulado` | Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py`. En producción `simulado` no vale: responde 503 |
+| `CLOVER_PUSH`, `CLOVER_SMS` | no | `simulado` | Quién manda las notificaciones y los SMS: un nombre de `avisos/canales.py`. En producción `simulado` no vale: el aviso queda solo en la app |
 | `CLOVER_BOVEDA_CLAVES` | **sí** | 32 bytes al azar en base64 | Cifra los números de las cuentas bancarias. **Guardar una copia fuera de línea:** si se pierde, no se recuperan. En producción, sin ella la API no arranca |
 | `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Amazon SES (con `simulado` los códigos van al buzón: prohibido en internet) |
 | `CLOVER_CORREO_PROVEEDOR` | no | `ses` (por defecto) | Proveedor. No usar `resend` en internet: su política prohíbe los juegos de azar |

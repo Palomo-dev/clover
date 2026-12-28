@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # Adaptadores (piloto): notificador «simulado» (buzón) o «correo» (Amazon SES); almacén «local» o «s3».
     notificador: str = Field(default="simulado", pattern="^(simulado|correo)$")
     almacen: str = Field(default="local", pattern="^(local|s3)$")
+    # Avisos al teléfono: un nombre de `avisos/canales.py: PUSH` y `SMS`. Sin uno real, en producción quedan «omitido».
+    push: str = "simulado"
+    sms: str = "simulado"
     # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
     en_internet: bool = False
     # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «propio» (módulo `identidad`: lee la cédula

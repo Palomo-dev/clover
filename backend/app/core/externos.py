@@ -48,7 +48,9 @@ class _Proveedor(Protocol):
     real: bool
 
 
-def elegir[T: _Proveedor](nombre: str, registro: Mapping[str, Callable[[], T]], sin_proveedor: Callable[[], T]) -> T:
+def elegir[T: _Proveedor, N](
+    nombre: str, registro: Mapping[str, Callable[[], T]], sin_proveedor: Callable[[], N]
+) -> T | N:
     """Nunca simula en silencio: un nombre que no existe, o uno simulado en producción, es «no hay proveedor»."""
     crear = registro.get(nombre)
     if crear is None:
