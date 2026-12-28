@@ -449,6 +449,8 @@ class DestinatarioDevolucion(Base):
         check_enum("estado", EstadoDestinatario),
         CheckConstraint("valor > 0", name="valor_positivo"),
         UniqueConstraint("devolucion_id", "pago_id", "boleto_id", name="uq_de_destinatario"),
+        Index("uq_de_destinatario_vigente", "unico", unique=True),
+        Index("ix_de_destinatario_pago", "pago_id"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -458,6 +460,9 @@ class DestinatarioDevolucion(Base):
     boleto_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boletos.id"))
     valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoDestinatario.PENDIENTE)
+    # «boleto:<id>» o «pago:<id>» mientras su devolución no esté anulada: la base no deja devolver lo mismo dos veces.
+    # Vacío en un cobro duplicado, que es otro dinero (su devolución se distingue por la línea de la pasarela).
+    unico: Mapped[str | None] = mapped_column(String(60))
     referencia_pasarela: Mapped[str | None] = mapped_column(String(48), unique=True)
     devuelta_en: Mapped[datetime | None]
     motivo_fallo: Mapped[str | None] = mapped_column(Text)
@@ -631,6 +636,11 @@ class Contracargo(Base):
     resuelto_en: Mapped[datetime | None]
     anulacion_boleto: Mapped[str | None] = mapped_column(String(24))  # hecha | pendiente_integracion
     cargado_a: Mapped[str | None] = mapped_column(String(32))  # cuenta que asumió la pérdida
+    # Lo que debe mirar una persona de Finanzas, y quién lo miró.
+    revision: Mapped[str | None] = mapped_column(String(32))
+    revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    revisado_en: Mapped[datetime | None]
+    revisado_nota: Mapped[str | None] = mapped_column(Text)
 
 
 class GiroDerechos(Base):

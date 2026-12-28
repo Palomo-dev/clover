@@ -12,7 +12,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
@@ -23,15 +23,18 @@ from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto
-from app.modulos.dinero_entrega import comun, libro
+from app.modulos.dinero_entrega import comun, devoluciones, libro
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
     MAQUINA_CONTRACARGO,
     Contracargo,
     Desembolso,
+    DestinatarioDevolucion,
+    Devolucion,
     EstadoContracargo,
     EstadoDesembolso,
+    EstadoDevolucion,
 )
 from app.modulos.pagos.modelos import Pago, TipoPago
 from app.modulos.rifas.modelos import Rifa
@@ -58,13 +61,20 @@ def _cambiar(
     db.flush()
 
 
+def _marcar(db: Session, cc: Contracargo, revision: str) -> None:
+    """Deja el contracargo para que lo mire una persona de Finanzas."""
+    cc.revision = revision
+    auditoria.registrar(db, "contracargo.por_revisar", "contracargo", cc.codigo, None, {"revision": revision})
+    db.flush()
+
+
 def recibir(db: Session, aviso: dict[str, Any]) -> str:
     referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "").strip()
     if not referencia:
         raise ErrorClover("AVISO_INVALIDO", "El contracargo no trae su referencia.", 400)
     if db.scalar(select(Contracargo.id).where(Contracargo.referencia_contracargo == referencia)) is not None:
         return "sin_cambios"
-    pago = db.scalar(select(Pago).where(Pago.referencia == str(aviso.get("pago_referencia") or "")))
+    pago = db.scalar(select(Pago).where(Pago.referencia == str(aviso.get("pago_referencia") or "")).with_for_update())
     if pago is None or pago.tipo != TipoPago.COMPRA_BOLETOS:
         raise NoEncontrado("No encontramos el pago de ese contracargo.", "PAGO_NO_ENCONTRADO")
     valor = int(aviso.get("monto") or pago.monto)
@@ -92,6 +102,9 @@ def recibir(db: Session, aviso: dict[str, Any]) -> str:
     db.add(cc)
     db.flush()
     db.refresh(cc)
+    todo = valor == pago.monto or cc.boleto_id is None
+    if devoluciones.al_llegar_contracargo(db, cc, None if todo else {cc.boleto_id}):  # type: ignore[arg-type]
+        _marcar(db, cc, "ya_devuelto")
     libro.asentar_una_vez(
         db,
         f"contracargo:{cc.referencia_contracargo}:recibido",
@@ -176,6 +189,20 @@ def aceptar(
     return salida
 
 
+def revisar(db: Session, actor: Usuario, codigo: str, nota: str) -> dict[str, Any]:
+    """Una persona de Finanzas miró lo que el sistema dejó marcado. No mueve dinero."""
+    _exigir_escritura(db, actor)
+    cc = _obtener(db, codigo, bloquear=True)
+    if cc.revision is None or cc.revisado_en is not None:
+        raise Conflicto("NADA_POR_REVISAR", "Este contracargo no tiene nada pendiente de revisar.")
+    cc.revisado_por, cc.revisado_en, cc.revisado_nota = actor.id, reloj.ahora(), nota.strip()
+    auditoria.registrar(
+        db, "contracargo.revisado", "contracargo", cc.codigo, actor, {"revision": cc.revision, "nota": nota.strip()}
+    )
+    db.commit()
+    return detalle(db, codigo, actor)
+
+
 def resolver(db: Session, aviso: dict[str, Any]) -> str:
     referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "")
     cc = db.scalar(select(Contracargo).where(Contracargo.referencia_contracargo == referencia).with_for_update())
@@ -197,6 +224,7 @@ def resolver(db: Session, aviso: dict[str, Any]) -> str:
             rifa_id=cc.rifa_id,
             pago_id=cc.pago_id,
         )
+        devoluciones.al_ganar_contracargo(db, cc)
         return "contracargo_ganado"
     if resultado == "perdido":
         _cambiar(db, cc, C.PERDIDO, None)
@@ -218,20 +246,61 @@ def _cargar_perdida(db: Session, cc: Contracargo, actor: Any) -> None:
         cuenta = libro.RIFADOR_POR_PAGAR
     else:
         cuenta = libro.CUSTODIA
+    propio = cc.valor - _pagado_dos_veces(db, cc)
+    if propio == 0:
+        cuenta = libro.PERDIDAS_CONTRACARGOS
     cc.cargado_a = cuenta
     libro.asentar_una_vez(
         db,
         f"contracargo:{cc.referencia_contracargo}:perdido",
         f"Contracargo {cc.codigo} {cc.estado}: lo asume {cuenta}",
-        [(cuenta, cc.valor, 0), (libro.CONTRACARGOS, 0, cc.valor)],
+        [
+            (cuenta, propio, 0),
+            (libro.PERDIDAS_CONTRACARGOS, cc.valor - propio, 0),
+            (libro.CONTRACARGOS, 0, cc.valor),
+        ],
         rifa_id=cc.rifa_id,
         pago_id=cc.pago_id,
     )
     if cuenta == libro.RIFADOR_POR_PAGAR and rifa is not None:
         from app.modulos.dinero_entrega import desembolsos
 
-        desembolsos.descontar(db, rifa, f"contracargo:{cc.codigo}", cc.valor, f"Contracargo {cc.codigo}")
+        desembolsos.descontar(db, rifa, f"contracargo:{cc.codigo}", propio, f"Contracargo {cc.codigo}")
     _anular_boleto(db, cc, actor)
+
+
+def _pagado_dos_veces(db: Session, cc: Contracargo) -> int:
+    """La parte de un contracargo perdido que Clover ya le había devuelto a la persona. Ese dinero ya salió de la
+    custodia (o del rifador) con la devolución: esta segunda salida la asume Clover."""
+    pago = db.get(Pago, cc.pago_id)
+    if pago is None:
+        return 0
+    devuelto = devoluciones.devuelto_de(db, [pago.id], solo_aprobado=True).get(pago.id, 0)
+    if devuelto == 0:
+        return 0
+    otros = db.scalar(
+        select(func.coalesce(func.sum(Contracargo.valor), 0)).where(
+            Contracargo.pago_id == pago.id, Contracargo.id != cc.id, Contracargo.estado.in_([C.ACEPTADO, C.PERDIDO])
+        )
+    )
+    sobra = cc.valor - max(0, pago.monto - devuelto - int(otros or 0))
+    if cc.boleto_id is not None and cc.valor < pago.monto and _boleto_devuelto(db, cc.boleto_id):
+        sobra = cc.valor
+    return min(cc.valor, max(0, sobra))
+
+
+def _boleto_devuelto(db: Session, boleto_id: uuid.UUID) -> bool:
+    return (
+        db.scalar(
+            select(DestinatarioDevolucion.id)
+            .join(Devolucion, Devolucion.id == DestinatarioDevolucion.devolucion_id)
+            .where(
+                DestinatarioDevolucion.unico == f"boleto:{boleto_id}",
+                Devolucion.estado.in_((EstadoDevolucion.EN_PAGO, EstadoDevolucion.DEVUELTA, EstadoDevolucion.FALLIDA)),
+            )
+        )
+        is not None
+    )
 
 
 def aplicar_pendientes_a_desembolso(db: Session, rifa: Rifa, d: Desembolso) -> None:
@@ -301,6 +370,7 @@ def fila(db: Session, cc: Contracargo) -> dict[str, Any]:
         "estado": cc.estado,
         "recibido": iso(cc.recibido_en),
         "vence": iso(cc.vence),
+        "revision": cc.revision if cc.revisado_en is None else None,
     }
 
 
@@ -345,7 +415,16 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
         "resuelto_en": iso(cc.resuelto_en),
         "cargado_a": cc.cargado_a,
         "anulacion_boleto": cc.anulacion_boleto,
+        "revisado": {
+            "que": cc.revision,
+            "quien": comun.persona(db, cc.revisado_por),
+            "cuando": iso(cc.revisado_en),
+            "nota": cc.revisado_nota,
+        }
+        if cc.revisado_en
+        else None,
         "acciones": {
+            "revisar": accion(cc.revision is not None and cc.revisado_en is None),
             "responder": accion(cc.estado == C.POR_RESPONDER),
             "aceptar": accion(cc.estado == C.POR_RESPONDER),
         },
@@ -378,6 +457,8 @@ def listar(
         )
     if estado == "abiertos":
         consulta = consulta.where(Contracargo.estado.in_(CONTRACARGOS_ABIERTOS))
+    elif estado == "por_revisar":
+        consulta = consulta.where(Contracargo.revision.is_not(None), Contracargo.revisado_en.is_(None))
     elif estado and estado != "todos":
         consulta = consulta.where(Contracargo.estado == estado)
     filas = db.scalars(consulta).all()

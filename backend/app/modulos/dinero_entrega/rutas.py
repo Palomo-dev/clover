@@ -970,6 +970,24 @@ def aceptar_contracargo(
     return contracargos.aceptar(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
 
 
+class NotaRevision(BaseModel):
+    nota: str = Field(min_length=5, max_length=500)
+
+
+@router.post(
+    "/admin/finanzas/contracargos/{codigo}/revision",
+    tags=["Panel · Finanzas"],
+    summary="Dejar constancia de que una persona revisó lo marcado",
+)
+def revisar_contracargo(
+    codigo: str,
+    cuerpo: NotaRevision,
+    actor: Usuario = Depends(requiere_permiso("finanzas.aprobar")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return contracargos.revisar(db, actor, codigo, cuerpo.nota)
+
+
 @router.get("/admin/finanzas/libro", tags=["Panel · Finanzas"], summary="Saldos del libro y si cuadra (A7, A12)")
 def ver_libro(rifa: str | None = None, _: Usuario = Depends(ver_finanzas), db: Session = Depends(obtener_db)) -> Json:
     rifa_id = ciclo.obtener(db, rifa).id if rifa else None
