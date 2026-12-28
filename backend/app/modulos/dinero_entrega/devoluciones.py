@@ -37,6 +37,7 @@ from app.modulos.dinero_entrega import comun, libro
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     MAQUINA_DEVOLUCION,
+    AlcanceContracargo,
     Contracargo,
     DestinatarioDevolucion,
     Devolucion,
@@ -77,6 +78,11 @@ def bloquear_pagos(db: Session, pago_ids: Iterable[uuid.UUID | None]) -> dict[uu
     return {p.id: p for p in db.scalars(q.execution_options(populate_existing=True))}
 
 
+def cobrado_de(pago: Pago) -> int:
+    """Lo que de verdad se le cobró a la persona (puede no ser el valor de la compra)."""
+    return int((pago.detalle or {}).get("monto_por_devolver") or pago.monto)
+
+
 def _vigente(db: Session, marca: str | None) -> Devolucion | None:
     if marca is None:
         return None
@@ -111,10 +117,7 @@ def _por_devolver(
     )
     ids = {p for _, p, _, _ in pedidos if p is not None}
     ya = devuelto_de(db, ids)
-    disponible = {
-        p.id: int((p.detalle or {}).get("monto_por_devolver") or p.monto) - ya.get(p.id, 0)
-        for p in db.scalars(select(Pago).where(Pago.id.in_(ids)))
-    }
+    disponible = {p.id: cobrado_de(p) - ya.get(p.id, 0) for p in db.scalars(select(Pago).where(Pago.id.in_(ids)))}
     reclamados = set()
     for cc in db.scalars(
         select(Contracargo).where(Contracargo.pago_id.in_(ids), Contracargo.estado != EstadoContracargo.GANADO)
@@ -279,7 +282,7 @@ def para_pago_por_devolver(
     if previa is not None:
         return previa
     bloquear_pagos(db, [pago.id])
-    valor = int((pago.detalle or {}).get("monto_por_devolver") or pago.monto)
+    valor = cobrado_de(pago)
     lista = _por_devolver(db, [(pago.pagador_id, pago.id, None, valor)])
     if not lista:
         return None  # el banco ya se lo está devolviendo (contracargo)
@@ -349,40 +352,52 @@ def _anular(db: Session, dev: Devolucion, motivo: str) -> None:
     _cambiar(db, dev, V.ANULADA, None, {"motivo": motivo})
 
 
-def al_llegar_contracargo(db: Session, cc: Contracargo, boletos: set[uuid.UUID] | None) -> bool:
+def al_llegar_contracargo(db: Session, cc: Contracargo) -> bool:
     """El banco le devuelve ese dinero a la persona: sale de las devoluciones que aún no se han aprobado, para no
-    pagarle dos veces. True si una parte ya estaba aprobada o pagada. `boletos`: None = todo el pago.
+    pagarle dos veces. True si una parte ya estaba aprobada o pagada.
 
     El pago ya viene bloqueado. No hace commit."""
-    candidatos = select(DestinatarioDevolucion.devolucion_id).where(
+    pago = db.get(Pago, cc.pago_id)
+    assert pago is not None
+    sobra: int | None = None
+    if cc.alcance == AlcanceContracargo.PARCIAL:
+        # No se sabe cuál boleto: solo sale lo que, sumado a lo que devuelve el banco, pasaría de lo que pagó.
+        reclamado = db.scalar(
+            select(func.sum(Contracargo.valor)).where(
+                Contracargo.pago_id == pago.id, Contracargo.estado != EstadoContracargo.GANADO
+            )
+        )
+        sobra = devuelto_de(db, [pago.id]).get(pago.id, 0) + int(reclamado or 0) - cobrado_de(pago)
+        if sobra <= 0:
+            return False
+    marcados = select(DestinatarioDevolucion).where(
         DestinatarioDevolucion.pago_id == cc.pago_id, DestinatarioDevolucion.unico.is_not(None)
     )
+    if cc.alcance == AlcanceContracargo.BOLETO:
+        marcados = marcados.where(DestinatarioDevolucion.boleto_id == cc.boleto_id)
     ya_devuelto = False
-    for dev in db.scalars(
-        select(Devolucion).where(Devolucion.id.in_(candidatos)).order_by(Devolucion.id).with_for_update()
-    ).all():
-        suyos = [
-            d
-            for d in db.scalars(
-                select(DestinatarioDevolucion).where(
-                    DestinatarioDevolucion.devolucion_id == dev.id,
-                    DestinatarioDevolucion.pago_id == cc.pago_id,
-                    DestinatarioDevolucion.unico.is_not(None),
-                )
-            )
-            if boletos is None or d.boleto_id is None or d.boleto_id in boletos
-        ]
-        if not suyos:
-            continue
+    ids = {d.devolucion_id for d in db.scalars(marcados)}
+    for dev in db.scalars(select(Devolucion).where(Devolucion.id.in_(ids)).order_by(Devolucion.id).with_for_update()):
         if dev.estado not in (V.POR_APROBAR, V.APROBACION_1):
             ya_devuelto = True
             continue
-        menos = sum(d.valor for d in suyos)
+        quitar: list[tuple[DestinatarioDevolucion, int]] = []
+        for d in db.scalars(
+            marcados.where(DestinatarioDevolucion.devolucion_id == dev.id).order_by(DestinatarioDevolucion.id.desc())
+        ):
+            valor = d.valor if sobra is None else min(d.valor, sobra)
+            if valor > 0:
+                quitar.append((d, valor))
+                sobra = None if sobra is None else sobra - valor
+        menos = sum(valor for _, valor in quitar)
         if menos >= dev.valor:
             _anular(db, dev, f"contracargo {cc.codigo}")
             continue
-        for d in suyos:
-            db.delete(d)
+        for d, valor in quitar:
+            if valor == d.valor:
+                db.delete(d)
+            else:
+                d.valor -= valor
         dev.valor -= menos
         auditoria.registrar(
             db,
@@ -390,22 +405,36 @@ def al_llegar_contracargo(db: Session, cc: Contracargo, boletos: set[uuid.UUID] 
             "devolucion",
             dev.codigo,
             None,
-            {"motivo": f"contracargo {cc.codigo}", "descuento": menos, "destinatarios": len(suyos), "valor": dev.valor},
+            {
+                "motivo": f"contracargo {cc.codigo}",
+                "descuento": menos,
+                "destinatarios": len(quitar),
+                "valor": dev.valor,
+            },
         )
         db.flush()
-    return ya_devuelto
+    return ya_devuelto and (sobra is None or sobra > 0)
 
 
-def al_ganar_contracargo(db: Session, cc: Contracargo) -> Devolucion | None:
-    """El banco no le devolvió nada a la persona: si la rifa se canceló o su pago no tenía boleto, le toca a Clover."""
+def al_ganar_contracargo(db: Session, cc: Contracargo) -> bool:
+    """El banco no le devolvió nada a la persona: si la rifa se canceló o su pago no tenía boleto, le toca a Clover.
+    False si, aun así, a la persona le falta una parte y alguien debe revisarlo."""
     pago = db.get(Pago, cc.pago_id)
-    if pago is not None and pago.estado == EstadoPago.POR_DEVOLVER:
-        return para_pago_por_devolver(db, pago)
+    assert pago is not None
     rifa = db.get(Rifa, cc.rifa_id) if cc.rifa_id else None
-    if rifa is None or not _se_devuelve_toda(db, rifa):
-        return None
-    texto = f"La rifa {rifa.codigo} no sigue y el banco cerró el contracargo {cc.codigo} a favor de Clover."
-    return para_rifa_cancelada(db, rifa, None, detalle=texto, clave=f"rifa:{rifa.codigo}:{cc.codigo}")
+    if pago.estado == EstadoPago.POR_DEVOLVER:
+        para_pago_por_devolver(db, pago)
+    elif rifa is not None and _se_devuelve_toda(db, rifa):
+        texto = f"La rifa {rifa.codigo} no sigue y el banco cerró el contracargo {cc.codigo} a favor de Clover."
+        para_rifa_cancelada(db, rifa, None, detalle=texto, clave=f"rifa:{rifa.codigo}:{cc.codigo}")
+    else:
+        return True
+    reclamado = db.scalar(
+        select(func.sum(Contracargo.valor)).where(
+            Contracargo.pago_id == pago.id, Contracargo.estado != EstadoContracargo.GANADO
+        )
+    )
+    return devuelto_de(db, [pago.id]).get(pago.id, 0) + int(reclamado or 0) >= cobrado_de(pago)
 
 
 def _se_devuelve_toda(db: Session, rifa: Rifa) -> bool:

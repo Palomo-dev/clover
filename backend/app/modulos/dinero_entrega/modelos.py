@@ -610,9 +610,19 @@ MAQUINA_CONTRACARGO = MaquinaEstados[EstadoContracargo](
 CONTRACARGOS_ABIERTOS = {_C.POR_RESPONDER, _C.RESPONDIDO}
 
 
+class AlcanceContracargo(StrEnum):
+    PAGO = "pago"  # toda la compra
+    BOLETO = "boleto"  # un boleto que el banco nombró
+    PARCIAL = "parcial"  # una parte, sin decir cuál boleto
+
+
 class Contracargo(Base):
     __tablename__ = "de_contracargos"
-    __table_args__ = (check_enum("estado", EstadoContracargo), CheckConstraint("valor > 0", name="valor_positivo"))
+    __table_args__ = (
+        check_enum("estado", EstadoContracargo),
+        check_enum("alcance", AlcanceContracargo),
+        CheckConstraint("valor > 0", name="valor_positivo"),
+    )
 
     id: Mapped[uuid.UUID] = id_uuid()
     codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
@@ -636,6 +646,12 @@ class Contracargo(Base):
     resuelto_en: Mapped[datetime | None]
     anulacion_boleto: Mapped[str | None] = mapped_column(String(24))  # hecha | pendiente_integracion
     cargado_a: Mapped[str | None] = mapped_column(String(32))  # cuenta que asumió la pérdida
+    alcance: Mapped[str] = mapped_column(
+        String(8), nullable=False, default=AlcanceContracargo.PAGO, server_default="pago"
+    )
+    # De lo perdido, cuánto fue a `cargado_a` y cuánto de eso cubrieron los boletos anulados (que ya no se liquidan).
+    valor_cargado: Mapped[int | None] = mapped_column(BigInteger)
+    valor_anulado: Mapped[int | None] = mapped_column(BigInteger)
     # Lo que debe mirar una persona de Finanzas, y quién lo miró.
     revision: Mapped[str | None] = mapped_column(String(32))
     revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
