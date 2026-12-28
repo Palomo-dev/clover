@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 531 · Rutas: 612
+ * Esquemas: 532 · Rutas: 615
  */
 
 export interface AbrirConversacion {
@@ -2933,6 +2933,10 @@ export interface Nota {
 }
 
 export interface NotaDeControl {
+  nota: string;
+}
+
+export interface NotaRevision {
   nota: string;
 }
 
@@ -5918,6 +5922,7 @@ export interface Esquemas {
   NoLlego: NoLlego;
   Nota: Nota;
   NotaDeControl: NotaDeControl;
+  NotaRevision: NotaRevision;
   NuevaCapturaPedida: NuevaCapturaPedida;
   NuevaConversacion: NuevaConversacion;
   NuevaNovedad: NuevaNovedad;
@@ -6227,9 +6232,11 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/finanzas/derechos.{formato}",
   "GET /admin/finanzas/desembolsos",
   "GET /admin/finanzas/desembolsos/{codigo}",
+  "GET /admin/finanzas/deudas-rifadores",
   "GET /admin/finanzas/devoluciones",
   "GET /admin/finanzas/devoluciones/{codigo}",
   "GET /admin/finanzas/libro",
+  "GET /admin/finanzas/pagos-por-revisar",
   "GET /admin/finanzas/pagos-solos",
   "GET /admin/finanzas/resumen",
   "GET /admin/fotos",
@@ -6556,6 +6563,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}",
   "POST /admin/finanzas/contracargos/{codigo}/aceptacion",
   "POST /admin/finanzas/contracargos/{codigo}/respuesta",
+  "POST /admin/finanzas/contracargos/{codigo}/revision",
   "POST /admin/finanzas/cortes",
   "POST /admin/finanzas/derechos/{codigo}/giro",
   "POST /admin/finanzas/desembolsos/{codigo}/aprobacion",

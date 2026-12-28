@@ -106,7 +106,7 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
         pestanas={[
           ...PESTANAS.map((x) => ({ ...x, conteo: resumen.pestanas[x.codigo] ?? 0 })),
           ...(cuentas?.ok ? [{ codigo: "cuentas", texto: "Cuentas", conteo: cuentas.valor.filas.length, href: "/finanzas/cuentas" }] : []),
-          ...(conApi ? [{ codigo: "cortes", texto: "Cortes", href: "/finanzas/cortes" }] : []),
+          ...(conApi ? [{ codigo: "cortes", texto: "Cortes", href: "/finanzas/cortes" }, { codigo: "por-revisar", texto: "Por revisar", href: "/finanzas/por-revisar" }] : []),
         ]}
       />
       {aviso && <div className="pn-aviso-paso">{aviso}</div>}

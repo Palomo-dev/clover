@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**644 de 644 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**647 de 647 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -216,10 +216,13 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | A7 | `POST` | `/admin/finanzas/devoluciones/{codigo}/retencion` | Retener una devolución (A7) | listo |
 | A7 | `DELETE` | `/admin/finanzas/devoluciones/{codigo}/retencion` | Liberar una devolución (A7) | listo |
 | A7 | `POST` | `/admin/finanzas/devoluciones/{codigo}/reintento` | Reintentar una devolución que falló (A7) | listo |
+| A6 | `GET` | `/admin/finanzas/pagos-por-revisar` | Pagos que la pasarela no confirmó y debe mirar una persona | listo |
+| A6 | `GET` | `/admin/finanzas/deudas-rifadores` | Saldos a cargo de rifadores, que se descuentan de su próximo pago | listo |
 | A7 | `GET` | `/admin/finanzas/contracargos` | Contracargos (A7) | listo |
 | A7 | `GET` | `/admin/finanzas/contracargos/{codigo}` | Detalle de un contracargo (A7) | listo |
 | A7 | `POST` | `/admin/finanzas/contracargos/{codigo}/respuesta` | Responder con evidencia (A7) | listo |
 | A7 | `POST` | `/admin/finanzas/contracargos/{codigo}/aceptacion` | Aceptar el contracargo y anular el boleto (A7) | listo |
+| A6 | `POST` | `/admin/finanzas/contracargos/{codigo}/revision` | Dejar constancia de que una persona revisó lo marcado | listo |
 | A7 | `GET` | `/admin/finanzas/libro` | Saldos del libro y si cuadra (A7, A12) | listo |
 | Avisos | `POST` | `/dinero/avisos/banco` | Aviso firmado del banco: resultado de una transferencia (idempotente) | listo |
 | Avisos | `POST` | `/dinero/avisos/pasarela` | Aviso firmado de la pasarela: devoluciones y contracargos (idempotente) | listo |

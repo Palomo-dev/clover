@@ -400,6 +400,8 @@ export interface Liquidacion {
   devolucionComision?: Pesos;
   /** Lo que Clover pagó por el premio que el rifador no entregó. */
   premioComprado?: Pesos;
+  /** Lo que el rifador debía de otras rifas y se descuenta de este pago. */
+  saldosOtrasRifas?: Pesos;
 }
 
 // ── Desembolsos ──
@@ -486,7 +488,7 @@ export interface EntradaAprobarDesembolso {
 
 export type EstadoConciliacion = "con_diferencia" | "conciliado";
 export type EstadoPartida = "abierta" | "explicada" | "resuelta";
-export type TipoPartida = "pago_sin_boleto" | "boleto_sin_pago" | "cobro_duplicado" | "contracargo";
+export type TipoPartida = "pago_sin_boleto" | "boleto_sin_pago" | "cobro_duplicado" | "contracargo" | "valor_distinto";
 export type AccionPartida = "anular_boleto" | "marcar_explicada" | "pedir_devolucion" | "abrir_caso";
 
 export const ETIQUETA_CONCILIACION: Record<EstadoConciliacion, Etiqueta> = {
@@ -685,11 +687,23 @@ export interface Evidencia {
   disponible: boolean;
 }
 
+/** Por qué un contracargo quedó para que lo mire una persona. */
+export type RevisionContracargo = "ya_devuelto" | "parcial_sin_numero" | "devolucion_incompleta";
+
+export const TEXTO_REVISION: Record<RevisionContracargo, string> = {
+  ya_devuelto: "Este pago ya se había devuelto. El banco lo cobró otra vez.",
+  parcial_sin_numero: "El banco reclamó una parte de la compra y no dijo cuál boleto. No se anula ninguno.",
+  devolucion_incompleta: "El banco devolvió menos de lo que había retenido.",
+};
+
 export interface FilaContracargo {
   id: IdMovimiento;
   rifa: RifaBreve;
   usuario: UsuarioBreve;
   boleto: number;
+  /** Los boletos de la compra que reclama el banco, cuando es más de uno. */
+  boletos?: number[];
+  revision?: RevisionContracargo;
   valor: Pesos;
   estado: EstadoContracargo;
   recibido: FechaHora;

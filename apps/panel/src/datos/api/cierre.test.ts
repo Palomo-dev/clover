@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { filaCaso } from "./casos";
 import { comoFallo, ErrorApi } from "./cliente";
-import { detalleDesembolso } from "./dinero";
+import { boletosDe } from "@/locales/dinero/a7/util";
+import { detalleDesembolso, filaContracargo } from "./dinero";
 import { crearRepositorioApi, type RepositorioApi } from "./index";
 import { accionLegible, fechaDe } from "./mapeo";
 import { giroDe, pedidoDe } from "./respaldos";
@@ -108,6 +109,45 @@ describe("cortes leídos", () => {
     con([]);
     expect(await repo.cortesLeidos(T)).toMatchObject({ ok: false, error: "sin_permiso" });
     expect(llamadas.some((l) => l.ruta.endsWith("/cortes"))).toBe(false);
+  });
+});
+
+describe("lo que está por revisar", () => {
+  it("junta pagos sin confirmar, saldos de rifadores y órdenes que no salen", async () => {
+    con(["finanzas.ver"]);
+    rutas.set("GET /admin/finanzas/pagos-por-revisar", () => ({
+      cuerpo: { items: [{ referencia: "CL-1", referencia_pasarela: null, valor: 80_000, rifa: "RF-00151", usuario: { alias: "lauram", nombre: "Laura M." }, desde: AHORA, motivo: { codigo: "sin_respuesta", texto: "La pasarela no contesta" } }], total: 1 },
+    }));
+    rutas.set("GET /admin/finanzas/deudas-rifadores", () => ({
+      cuerpo: { items: [{ id: "MV-000009", rifador: { nombre: "Rifas del Norte" }, rifa: "RF-00150", concepto: "Devolución MV-000008 a compradores", valor: 80_000, saldo: 30_000, desde: AHORA }], total: 1 },
+    }));
+    rutas.set("GET /admin/finanzas/resumen", () => ({ cuerpo: { deudas_rifadores: { cantidad: 1, saldo: 30_000 }, ordenes_sin_salir: 2 } }));
+    const x = await repo.porRevisarFinanzas(T);
+    if (!x.ok) throw new Error(x.mensaje);
+    expect(x.valor).toMatchObject({ saldoDeudas: 30_000, ordenesSinSalir: 2 });
+    expect(x.valor.pagos.elementos[0]).toMatchObject({ usuario: "Laura M.", motivo: "La pasarela no contesta", valor: 80_000 });
+    expect(x.valor.deudas.elementos[0]).toMatchObject({ rifador: "Rifas del Norte", saldo: 30_000, valor: 80_000 });
+    expect(llamadas.find((l) => l.ruta.endsWith("/deudas-rifadores"))?.consulta).toMatchObject({ pendientes: "true" });
+  });
+
+  it("deja la nota de quien revisó un contracargo", async () => {
+    con(["finanzas.ver", "finanzas.aprobar"]);
+    rutas.set("POST /admin/finanzas/contracargos/MV-000010/revision", () => ({ cuerpo: {} }));
+    expect(await repo.revisarContracargo(T, "MV-000010" as never, "Era el boleto 0427, según el banco.")).toMatchObject({ ok: true });
+    expect(llamadas.at(-1)?.cuerpo).toEqual({ nota: "Era el boleto 0427, según el banco." });
+  });
+});
+
+describe("contracargo de una compra con varios boletos", () => {
+  const base = { id: "MV-000010", rifa: { codigo: "RF-00151", boletos: 1000 }, usuario: {}, valor: 240_000, estado: "por_responder" };
+  it("los nombra todos, no el cero", () => {
+    const f = filaContracargo({ ...base, boleto: null, boletos: [427, 431, 440], revision: "parcial_sin_numero" });
+    expect(f).toMatchObject({ boleto: 427, boletos: [427, 431, 440], revision: "parcial_sin_numero" });
+    expect(boletosDe({ ...f, rifa: { ...f.rifa, boletos: 1000 } })).toMatch(/427, .*431 y .*440$/);
+    expect(boletosDe({ ...f, boletos: [1, 2, 3, 4], rifa: { ...f.rifa, boletos: 1000 } })).toMatch(/y 2 más$/);
+  });
+  it("con uno solo sigue igual", () => {
+    expect(filaContracargo({ ...base, boleto: 427, boletos: [427], revision: null })).not.toHaveProperty("boletos");
   });
 });
 

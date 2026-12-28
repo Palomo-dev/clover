@@ -188,6 +188,7 @@ const CODIGOS_API: Record<string, CodigoError> = {
   PAGO_EN_CURSO: 'no_disponible',
   SIN_NUMEROS: 'no_disponible',
   LIMITE_NUMEROS: 'no_disponible',
+  DEMASIADOS_APARTADOS: 'no_disponible',
   RESERVA_VENCIDA: 'reserva_vencida',
   CODIGO_INCORRECTO: 'codigo_invalido',
   CODIGO_VENCIDO: 'codigo_invalido',

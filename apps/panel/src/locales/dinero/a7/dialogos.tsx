@@ -18,12 +18,12 @@ import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { boleto, cuando, fecha, numero, pesos as pesosBase } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import { EnlaceQuieto } from "@/locales/marco";
-import { reintentarDevolucion } from "@/acciones/servidor";
+import { reintentarDevolucion, revisarContracargo } from "@/acciones/servidor";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { DialogoDinero, type MotivoDinero } from "../DialogoDinero";
 import { conPunto, dia } from "../piezas";
 import { accionesPartida, TablaCompradores } from "./detalles";
-import { presentar, puedeReintentar, RUTA, type ContextoA7 } from "./util";
+import { boletosDe, presentar, puedeReintentar, RUTA, type ContextoA7 } from "./util";
 
 const motivoDe = (lista: ListaMotivosDinero, extra: Partial<MotivoDinero> = {}): MotivoDinero => ({ opciones: MOTIVOS_DINERO[lista], ...extra });
 
@@ -122,6 +122,7 @@ const LISTA_CASO: Record<Partida["tipo"], ListaMotivosDinero> = {
   cobro_duplicado: "devolucion",
   boleto_sin_pago: "anular_boleto",
   contracargo: "aceptar_contracargo",
+  valor_distinto: "devolucion",
 };
 
 const ASUNTO_CASO: Record<Partida["tipo"], string> = {
@@ -129,6 +130,7 @@ const ASUNTO_CASO: Record<Partida["tipo"], string> = {
   cobro_duplicado: "Cobro duplicado",
   boleto_sin_pago: "Boleto emitido sin pago",
   contracargo: "Contracargo",
+  valor_distinto: "La pasarela cobró otro valor",
 };
 
 export function DialogosConciliacion({ d, c, accion, partidaId, volver }: { d: DetalleConciliacion; c: ContextoA7; accion?: string; partidaId?: string; volver: string }) {
@@ -346,6 +348,11 @@ export function DialogosDevolucion({ d, c, accion, volver }: { d: DetalleDevoluc
 
 // ───────────────────────────── Contracargos ─────────────────────────────
 
+function quePasaAlAceptar(d: DetalleContracargo): string {
+  if (d.revision === "parcial_sin_numero") return ". Ningún boleto se anula: el banco no dijo cuál era.";
+  return (d.boletos?.length ?? 1) > 1 ? ` y los boletos ${boletosDe(d)} quedan anulados.` : ` y el boleto ${boletosDe(d)} queda anulado.`;
+}
+
 export function DialogosContracargo({ d, c, accion, volver }: { d: DetalleContracargo; c: ContextoA7; accion?: string; volver: string }) {
   return (
     <>
@@ -374,10 +381,20 @@ export function DialogosContracargo({ d, c, accion, volver }: { d: DetalleContra
         hrefCerrar={volver}
         accion={aceptarContracargo}
         ocultos={{ id: d.id }}
-        textoBoton="Aceptar y anular"
+        textoBoton={d.revision === "parcial_sin_numero" ? "Aceptar" : "Aceptar y anular"}
         tono="rechazar"
-        texto={`El banco le devuelve ${pesos(d.valor)} a ${d.usuario.alias} y el boleto ${boleto(d.boleto, d.rifa.boletos)} queda anulado. No se puede deshacer.`}
+        texto={`El banco le devuelve ${pesos(d.valor)} a ${d.usuario.alias} ${quePasaAlAceptar(d)} No se puede deshacer.`}
         motivo={motivoDe("aceptar_contracargo")}
+      />
+      <DialogoServidor
+        titulo="¿Marcar como revisado?"
+        detalle="No mueve dinero. Queda en la bitácora con tu nota."
+        abierto={accion === "revisar" && !!d.revision && c.permisos.includes("finanzas.aprobar")}
+        hrefCerrar={volver}
+        accion={revisarContracargo}
+        ocultos={{ id: d.id }}
+        textoBoton="Marcar como revisado"
+        campos={[{ nombre: "nota", tipo: "area", etiqueta: "Qué encontraste", minimo: 10, maximo: 500 }]}
       />
     </>
   );

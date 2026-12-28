@@ -239,6 +239,52 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
     // ───── Finanzas y entregas ─────
     reintentarDevolucion: (token, id) => mandar(token, "POST", `/admin/finanzas/devoluciones/${r(id)}/reintento`, undefined, "Enviamos la devolución otra vez a la pasarela."),
     leerCorte: (token, dia) => mandar(token, "POST", "/admin/finanzas/cortes", dia ? { fecha: dia } : {}, "Leímos el corte de la pasarela."),
+    revisarContracargo: (token, id, nota) =>
+      mandar(token, "POST", `/admin/finanzas/contracargos/${encodeURIComponent(id)}/revision`, { nota }, "Contracargo revisado. Queda en la bitácora."),
+    async porRevisarFinanzas(token, f = {}) {
+      if (!(await n.lectura(token, "finanzas.ver"))) return sinPermiso("lo que está por revisar");
+      return leido(async () => {
+        const [pp, pd] = [f.paginaPagos ?? 1, f.paginaDeudas ?? 1];
+        const [pagos, deudas, resumen] = await Promise.all([
+          n.get<J>(token, "/admin/finanzas/pagos-por-revisar", { pagina: pp, por_pagina: 15 }),
+          n.get<J>(token, "/admin/finanzas/deudas-rifadores", { pendientes: true, pagina: pd, por_pagina: 15 }),
+          n.get<J>(token, "/admin/finanzas/resumen"),
+        ]);
+        const quien = (u: unknown) => texto(obj(u)?.nombre) ?? texto(obj(u)?.alias) ?? "";
+        return {
+          pagos: {
+            elementos: lista(pagos.items).map((x) => ({
+              referencia: texto(x.referencia) ?? "",
+              ...si("referenciaPasarela", texto(x.referencia_pasarela)),
+              valor: numero(x.valor) ?? 0,
+              ...si("rifa", texto(x.rifa) as IdRifa | undefined),
+              usuario: quien(x.usuario),
+              desde: fechaHora(x.desde) ?? "",
+              motivo: texto(obj(x.motivo)?.texto) ?? "",
+            })),
+            total: numero(pagos.total) ?? 0,
+            pagina: pp,
+            porPagina: 15,
+          },
+          deudas: {
+            elementos: lista(deudas.items).map((x) => ({
+              id: texto(x.id) ?? "",
+              rifador: quien(x.rifador),
+              rifa: (texto(x.rifa) ?? "") as IdRifa,
+              concepto: texto(x.concepto) ?? "",
+              valor: numero(x.valor) ?? 0,
+              saldo: numero(x.saldo) ?? 0,
+              desde: fechaHora(x.desde) ?? "",
+            })),
+            total: numero(deudas.total) ?? 0,
+            pagina: pd,
+            porPagina: 15,
+          },
+          saldoDeudas: numero(obj(resumen.deudas_rifadores)?.saldo) ?? 0,
+          ordenesSinSalir: numero(resumen.ordenes_sin_salir) ?? 0,
+        };
+      });
+    },
     async cortesLeidos(token, f = {}) {
       if (!(await n.lectura(token, "finanzas.ver"))) return sinPermiso("los cortes");
       return leido(async () => {

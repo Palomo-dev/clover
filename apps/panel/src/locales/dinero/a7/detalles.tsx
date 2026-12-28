@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Cifra, Datos, Detalle, Documentos, ListaReglas, Pliegue, SeccionDetalle, type ReglaPanel } from "@clover/ui-web";
 import type { ClavePersona, DobleAprobacion, Permiso } from "@/datos/tipos/comun";
 import {
-  ETIQUETA_CONTRACARGO, ETIQUETA_DERECHOS, ETIQUETA_DESEMBOLSO, ETIQUETA_DEVOLUCION, textoMotivo,
+  ETIQUETA_CONTRACARGO, ETIQUETA_DERECHOS, ETIQUETA_DESEMBOLSO, ETIQUETA_DEVOLUCION, TEXTO_REVISION, textoMotivo,
   type AccionPartida, type CargosDerechos, type ChequeoDesembolso, type DetalleConciliacion, type DetalleContracargo, type DetalleDerechos,
   type DetalleDesembolso, type DetalleDevolucion, type Partida, type UsuarioBreve,
 } from "@/datos/tipos/dinero";
@@ -21,7 +21,7 @@ import { Etiq } from "@/locales/operacion/piezas";
 import { conNombres, conPunto, Cuenta, dia, diaVisto, nombrePersona, Nota, Pasos, pesosConSigno, pesosJuntos, type PasoLinea } from "../piezas";
 import { CuentaLiquidacion, LiquidacionDerechos } from "./cargos";
 import { EtiquetaA7 } from "./cola";
-import { plural, presentar, puedeReintentar, RUTA, type ContextoA7 } from "./util";
+import { boletosDe, plural, presentar, puedeReintentar, RUTA, type ContextoA7 } from "./util";
 
 const accionHref = (c: ContextoA7, accion: string, extra: Record<string, string | undefined> = {}) =>
   urlCon(RUTA, c.p, { accion, partida: undefined, motivo: undefined, ...extra });
@@ -123,6 +123,7 @@ export function DesgloseDesembolso({ d }: { d: DetalleDesembolso }) {
             { concepto: "Pasarela", nota: `${porcentaje(l.pasarelaPorcentaje)} de lo vendido`, monto: l.pasarela, resta: true },
             { concepto: "Contracargos y devoluciones", monto: l.contracargosYDevoluciones, resta: true },
             ...(l.premioComprado ? [{ concepto: "Premio que compró Clover", monto: l.premioComprado, resta: true }] : []),
+            ...(l.saldosOtrasRifas ? [{ concepto: "Saldos de otras rifas", nota: "devueltos después de pagarle", monto: l.saldosOtrasRifas, resta: true }] : []),
             ...(l.devolucionComision ? [{ concepto: "Comisión que se le devuelve", nota: "por lo no vendido", monto: l.devolucionComision }] : []),
             ...(conDerechos && l.devolucionDerechos ? [{ concepto: "Derechos que se le devuelven", nota: "por lo no vendido", monto: l.devolucionDerechos }] : []),
           ]}
@@ -689,7 +690,8 @@ export function DetalleDevolucionVista({ d, c }: { d: DetalleDevolucion; c: Cont
 export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: ContextoA7 }) {
   const responder = presentar(d.acciones.responder, c.yo, c.equipo);
   const aceptar = presentar(d.acciones.aceptar, c.yo, c.equipo);
-  const n = boleto(d.boleto, d.rifa.boletos);
+  const n = boletosDe(d);
+  const varios = (d.boletos?.length ?? 1) > 1;
   const abierto = d.estado === "por_responder";
   const vence = abierto
     ? { etiqueta: "Vence", valor: diaVisto(d.vence, c.hoy) }
@@ -701,13 +703,13 @@ export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: Co
   return (
     <Detalle
       titulo={`Contracargo de ${nombreDe(d.usuario)}`}
-      referencia={`@${d.usuario.alias} · boleto ${n} · ${d.rifa.id} · ${d.id}`}
+      referencia={`@${d.usuario.alias} · ${varios ? "boletos" : "boleto"} ${n} · ${d.rifa.id} · ${d.id}`}
       estado={<EtiquetaA7 etiqueta={ETIQUETA_CONTRACARGO[d.estado]} />}
       {...(vence ? { vence } : {})}
       acciones={
         (responder.tipo === "boton" || aceptar.tipo === "boton") && (
           <BarraDecision responsable="El banco decide.">
-            {aceptar.tipo === "boton" && <BotonEnlace tono="rechazar" href={accionHref(c, "aceptar")}>Aceptar y anular boleto</BotonEnlace>}
+            {aceptar.tipo === "boton" && <BotonEnlace tono="rechazar" href={accionHref(c, "aceptar")}>{d.revision === "parcial_sin_numero" ? "Aceptar" : varios ? "Aceptar y anular boletos" : "Aceptar y anular boleto"}</BotonEnlace>}
             {responder.tipo === "boton" && <BotonEnlace tono="negro" href={accionHref(c, "responder")}>Responder con evidencia</BotonEnlace>}
           </BarraDecision>
         )
@@ -716,12 +718,18 @@ export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: Co
       <SeccionDetalle>
         <Cifra etiqueta="Total" valor={pesos(d.valor)} detalle={`«${d.motivoBanco}», dice el banco`} />
       </SeccionDetalle>
+      {d.revision && (
+        <SeccionDetalle titulo="Por revisar">
+          <p>{TEXTO_REVISION[d.revision]}</p>
+          {c.permisos.includes("finanzas.aprobar") && <BotonEnlace href={accionHref(c, "revisar")}>Marcar como revisado</BotonEnlace>}
+        </SeccionDetalle>
+      )}
       <SeccionDetalle titulo="Pago">
         <Datos
           columnas={3}
           filas={[
             { etiqueta: "Pagado", valor: fechaHora(d.pago.cuando) },
-            { etiqueta: "Boleto", valor: `${n}, a nombre de ${d.pago.nominativoA}` },
+            { etiqueta: varios ? "Boletos" : "Boleto", valor: `${n}, a nombre de ${d.pago.nominativoA}` },
             { etiqueta: "Verificación del banco", valor: d.pago.verificacionBanco === "aprobada" ? "Aprobada" : "Sin verificación" },
             { etiqueta: "Recibido", valor: fechaHora(d.recibido) },
             { etiqueta: "Rifa", valor: d.rifa.nombre },
