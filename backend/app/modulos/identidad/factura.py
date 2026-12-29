@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
-from app.core.dinero import formato_pesos
+from app.core.dinero import MONEDA, formato_pesos
 from app.modulos.identidad import papel as papeles
 from app.modulos.identidad.certificados import _NIT, Estado, Revision, _cifras, fechas, titular_en
 from app.modulos.identidad.papel import MotivoPapel, Papel, no_sirve
@@ -220,7 +220,7 @@ def comparar(
     ]
     if valor:
         si = Estado.SIN_LEER if d.total is None else Estado.COINCIDE if d.total == valor else Estado.NO_COINCIDE
-        dice = formato_pesos(d.total) if d.total is not None and si == Estado.NO_COINCIDE else None
+        dice = formato_pesos(d.total, MONEDA) if d.total is not None and si == Estado.NO_COINCIDE else None
         salida.append(Revision("valor", "El valor del premio", si, dice))
     if premio:
         salida.append(Revision("producto", "El premio sale en la factura", _producto(d.papel, premio)))
