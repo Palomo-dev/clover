@@ -44,6 +44,7 @@ def _config(**cambios) -> produccion.Config:
         "sms": "prueba",
         "identidad": "propio",
         "lector_documento": "propio",
+        "analisis": "propio",
     } | cambios
     return produccion.Config(
         Settings(_env_file=None, **s) if not cambios else produccion.SettingsSinExigir(_env_file=None, **s),
@@ -104,6 +105,7 @@ def test_con_todo_puesto_nada_impide_salir():
         ({"modo_operador": "aliado"}, "CLOVER_MODO_OPERADOR"),
         ({"identidad": "simulado"}, "CLOVER_IDENTIDAD"),
         ({"lector_documento": "proveedor"}, "CLOVER_LECTOR_DOCUMENTO"),
+        ({"analisis": "simulado"}, "CLOVER_ANALISIS"),
         ({"registro_jugador_exigido": False}, "CLOVER_REGISTRO_JUGADOR_EXIGIDO"),
         ({"url_publica": "https://clover.example"}, "CLOVER_URL_PUBLICA"),
         ({"cors_origenes": "https://clover.example"}, "CLOVER_CORS_ORIGENES"),

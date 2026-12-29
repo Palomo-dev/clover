@@ -103,6 +103,7 @@ Resources:
             - { Name: CLOVER_PILOTO_CERRADO, Value: !Ref SoloInvitados }
             - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
             - { Name: CLOVER_IDENTIDAD, Value: propio }
+            - { Name: CLOVER_ANALISIS, Value: propio }
             - { Name: CLOVER_ALMACEN, Value: s3 }
             - { Name: CLOVER_S3_ENDPOINT, Value: !Sub "https://s3.${AWS::Region}.${AWS::URLSuffix}" }
             - { Name: CLOVER_S3_REGION, Value: !Ref AWS::Region }
