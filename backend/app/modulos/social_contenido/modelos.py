@@ -328,6 +328,21 @@ class SenalGusto(Base):
     en: Mapped[datetime] = mapped_column(nullable=False)
 
 
+class PropuestaGusto(Base):
+    """«Has visto varias motos, ¿quieres ver más?»: qué se le propuso, cuándo y qué dijo. Una por categoría."""
+
+    __tablename__ = "soc_gustos_propuestas"
+    __table_args__ = (
+        CheckConstraint("respuesta IS NULL OR respuesta IN ('si', 'no', 'ignorada')", name="respuesta_valida"),
+    )
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    categoria: Mapped[str] = mapped_column(String(40), primary_key=True)
+    propuesta_en: Mapped[datetime] = mapped_column(nullable=False)
+    respuesta: Mapped[str | None] = mapped_column(String(10))
+    respondida_en: Mapped[datetime | None]
+
+
 class GustoPersona(Base):
     """Lo que Descubrir usa de cada persona. Sin fila: aprende y todavía no sabe nada."""
 

@@ -10,7 +10,9 @@ repetir lo mismo no suma: cada video o rifa cuenta una vez por cada tipo de señ
 - «No me interesa» por el precio o por ser combo no baja la categoría: baja las rifas con el boleto igual o más caro
   que lo que descartó, o los combos (`Gusto.precio_desde` y `Gusto.sin_combos`). Es lo que dijo, no cuánto gasta.
 - Con «Aprender de lo que hago» apagado no se guarda nada nuevo ni se usa lo aprendido: queda para si vuelve.
-- «Borrar lo aprendido» quita las señales; lo elegido se queda.
+- «Borrar lo aprendido» quita las señales y las propuestas; lo elegido se queda.
+- Si vio 3 videos distintos de algo que no ha elegido, se le pregunta si quiere ver más: una propuesta al día. Con «Sí»
+  queda elegido; con «No» no se le baja nada y no se le vuelve a preguntar en 90 días.
 """
 
 import math
@@ -26,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.dinero import formato_pesos
-from app.core.errores import ErrorClover
+from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
@@ -39,11 +41,13 @@ from app.modulos.social_contenido.modelos import (
     GustoPersona,
     ListaDescubrir,
     Pregunta,
+    PropuestaGusto,
     PulsoRifa,
     SenalGusto,
     TipoSenal,
     Video,
     VideoPremio,
+    Vista,
 )
 
 DIAS_SENAL = 90
@@ -70,6 +74,26 @@ _FRASES = {
     "computadores-y-tecnologia": "Porque te gustan los computadores y la tecnología",
     "hogar-y-muebles": "Porque te gustan las cosas para el hogar",
 }
+
+
+# Así se completa «Has visto …, ¿quieres ver más?» y «Te mostraremos más …».
+VARIOS = {
+    "motos": ("varias motos", "motos"),
+    "carros": ("varios carros", "carros"),
+    "celulares": ("varios celulares", "celulares"),
+    "computadores-y-tecnologia": ("varios videos de tecnología", "tecnología"),
+    "electrodomesticos": ("varios electrodomésticos", "electrodomésticos"),
+    "hogar-y-muebles": ("varias cosas para el hogar", "cosas para el hogar"),
+    "bicicletas-y-deporte": ("varios videos de bicicletas y deporte", "bicicletas y deporte"),
+    "instrumentos-musicales": ("varios instrumentos musicales", "instrumentos musicales"),
+    "videojuegos": ("varios videojuegos", "videojuegos"),
+    "herramientas": ("varias herramientas", "herramientas"),
+    "viajes": ("varios viajes", "viajes"),
+    "vivienda": ("varias viviendas", "viviendas"),
+}
+PROPONER_CON = 3  # videos distintos…
+PROPONER_DIAS = 14  # …en estos días
+CALLAR_DIAS = {"no": 90, "si": 90, "ignorada": 14, None: 14}
 
 
 def frase(codigo: str, nombre: str) -> str:
@@ -315,7 +339,7 @@ def al_pagar(db: Session, datos: dict[str, Any]) -> None:
 
 def al_eliminar_cuenta(db: Session, datos: dict[str, Any]) -> None:
     usuario_id = uuid.UUID(str(datos["usuario_id"]))
-    for modelo in (SenalGusto, GustoPersona, ListaDescubrir):
+    for modelo in (SenalGusto, GustoPersona, ListaDescubrir, PropuestaGusto):
         db.execute(delete(modelo).where(modelo.usuario_id == usuario_id))
     _olvidar_motivos(db, usuario_id)
 
@@ -323,6 +347,84 @@ def al_eliminar_cuenta(db: Session, datos: dict[str, Any]) -> None:
 def _olvidar_motivos(db: Session, usuario_id: uuid.UUID) -> None:
     """Los videos descartados siguen sin salir; se olvida por qué."""
     db.execute(update(Descarte).where(Descarte.usuario_id == usuario_id).values(motivo=None))
+
+
+# ---- Propuestas ------------------------------------------------------------------------------------------------
+
+
+def proponer(db: Session, usuario: Usuario, video: Video, condiciones: list[Any]) -> dict[str, str] | None:
+    """Si acaba de ver el tercero de un tema que no ha elegido, la pregunta. `condiciones`: los videos que puede ver.
+    Sin commit."""
+    fila = fila_de(db, usuario.id)
+    suyas = {c for c in _categorias(db, video.rifa_id).values() if c in VARIOS and c not in fila.ajustes}
+    if not fila.aprender or not suyas:
+        return None
+    ahora = reloj.ahora()
+    ya = {p.categoria: p for p in db.scalars(select(PropuestaGusto).where(PropuestaGusto.usuario_id == usuario.id))}
+    hoy = ahora.astimezone(reloj.ZONA_NEGOCIO).date()
+    if any(p.propuesta_en.astimezone(reloj.ZONA_NEGOCIO).date() == hoy for p in ya.values()):
+        return None
+    for c, p in ya.items():
+        if ahora - p.propuesta_en < timedelta(days=CALLAR_DIAS[p.respuesta]):
+            suyas.discard(c)
+    suyas -= elegidas(db, usuario.intereses)
+    if not suyas:
+        return None
+    vistos = db.execute(
+        select(SenalGusto.categoria, func.count())
+        .where(
+            SenalGusto.usuario_id == usuario.id,
+            SenalGusto.tipo == str(TipoSenal.VISTA),
+            SenalGusto.fuerza > 0,
+            SenalGusto.categoria.in_(suyas),
+            SenalGusto.en >= ahora - timedelta(days=PROPONER_DIAS),
+        )
+        .group_by(SenalGusto.categoria)
+        .having(func.count() >= PROPONER_CON)
+        .order_by(func.count().desc(), SenalGusto.categoria)
+    ).all()
+    vista = select(Vista.video_id).where(Vista.usuario_id == usuario.id)
+    codigos = premios.codigos_categoria(db)
+    for categoria, _ in vistos:
+        nombres_ = [n for n, c in codigos.items() if c == categoria]
+        queda = (
+            select(Video.id)
+            .join(Rifa, Rifa.id == Video.rifa_id)
+            .join(PremioRifa, PremioRifa.rifa_id == Rifa.id)
+            .where(*condiciones, Video.id.not_in(vista), func.lower(PremioRifa.categoria).in_(nombres_))
+            .limit(1)
+        )
+        if db.scalar(queda) is None:
+            continue
+        nueva = {"propuesta_en": ahora, "respuesta": None, "respondida_en": None}
+        db.execute(
+            insert(PropuestaGusto)
+            .values(usuario_id=usuario.id, categoria=categoria, **nueva)
+            .on_conflict_do_update(index_elements=["usuario_id", "categoria"], set_=nueva)
+        )
+        return {
+            "categoria": categoria,
+            "nombre": nombres(db, [categoria])[categoria],
+            "texto": f"Has visto {VARIOS[categoria][0]}, ¿quieres ver más?",
+        }
+    return None
+
+
+def responder_propuesta(db: Session, usuario: Usuario, categoria: str, respuesta: str) -> dict[str, Any]:
+    codigo = catalogo.categoria(db, categoria, para_crear=False).codigo
+    fila = db.get(PropuestaGusto, (usuario.id, codigo), with_for_update=True)
+    if fila is None:
+        raise NoEncontrado("No tienes una propuesta de esa categoría.", "PROPUESTA_NO_ENCONTRADA")
+    # Ya contestó: que la tarjeta se cierre después no cambia lo que dijo.
+    if not (respuesta == "ignorada" and fila.respuesta):
+        fila.respuesta, fila.respondida_en = respuesta, reloj.ahora()
+    db.commit()
+    if respuesta == "si":
+        ajustar(db, usuario, codigo, None, True)
+        mensaje = f"Listo. Te mostraremos más {VARIOS[codigo][1]}."
+    else:
+        mensaje = "Listo. Todo sigue como estaba."
+    return {"categoria": codigo, "respuesta": respuesta, "mensaje": mensaje}
 
 
 # ---- Trabajos --------------------------------------------------------------------------------------------------
@@ -392,6 +494,7 @@ USAMOS = [
     "Lo que marcas con «No me interesa» y por qué",
     "Las rifas en las que preguntas o participas",
     "Lo que eliges aquí",
+    "Los rifadores que sigues",
     "Tu ciudad o departamento, para mostrarte lo que puedes comprar",
 ]
 NO_USAMOS = [
@@ -493,8 +596,8 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
         "aprender": fila.aprender,
         "aprender_texto": "Aprendemos de lo que haces en Descubrir."
         if fila.aprender
-        else "Solo usamos lo que elegiste, tu ciudad y las fechas. Lo que habíamos aprendido queda guardado por si "
-        "vuelves a encenderlo.",
+        else "Solo usamos lo que elegiste, a quién sigues, tu ciudad y las fechas. Lo que habíamos aprendido queda "
+        "guardado por si vuelves a encenderlo.",
         "categorias": items,
         "agregar": [
             {"codigo": c.codigo, "nombre": c.nombre}
@@ -559,6 +662,7 @@ def borrar(db: Session, usuario: Usuario) -> dict[str, Any]:
     fila = fila_de(db, usuario.id, crear=True)
     db.execute(delete(SenalGusto).where(SenalGusto.usuario_id == usuario.id))
     db.execute(delete(ListaDescubrir).where(ListaDescubrir.usuario_id == usuario.id))
+    db.execute(delete(PropuestaGusto).where(PropuestaGusto.usuario_id == usuario.id))
     _olvidar_motivos(db, usuario.id)
     fila.aprendido, fila.pendiente = {}, False
     fila.borrado_en = reloj.ahora()

@@ -219,17 +219,17 @@ PARAMETROS: list[dict[str, Any]] = [
         "clave": "soc_feed_peso_gusto",
         "valor": 35,
         "unidad": "puntos",
-        "descripcion": "Descubrir: puntos por lo que le gusta a la persona. Los cinco pesos suman 100.",
+        "descripcion": "Descubrir: puntos por lo que le gusta a la persona. Los seis pesos suman 100.",
     },
     {
         "clave": "soc_feed_peso_cierra_pronto",
-        "valor": 20,
+        "valor": 15,
         "unidad": "puntos",
         "descripcion": "Descubrir: puntos si las ventas cierran pronto.",
     },
     {
         "clave": "soc_feed_peso_interesa",
-        "valor": 20,
+        "valor": 15,
         "unidad": "puntos",
         "descripcion": "Descubrir: puntos si le interesa a mucha gente.",
     },
@@ -238,6 +238,12 @@ PARAMETROS: list[dict[str, Any]] = [
         "valor": 15,
         "unidad": "puntos",
         "descripcion": "Descubrir: puntos si es nueva.",
+    },
+    {
+        "clave": "soc_feed_peso_siguiendo",
+        "valor": 10,
+        "unidad": "puntos",
+        "descripcion": "Descubrir: puntos si la persona sigue al rifador.",
     },
     {
         "clave": "soc_feed_peso_variedad",

@@ -112,6 +112,7 @@ MODULO = Modulo(
         ("C18", "PATCH", "/cuenta/gustos", "Aprender de lo que hago y qué más me muestran"),
         ("C18", "DELETE", "/cuenta/gustos", "Borrar lo aprendido"),
         ("C18", "PUT", "/cuenta/gustos/categorias/{categoria}", "Mostrarme más, menos o nunca"),
+        ("C17", "POST", "/cuenta/gustos/propuestas/{categoria}", "Contestar si quiere ver más de un tema"),
         ("C19", "GET", "/rifadores/{codigo}/perfil", "Perfil del rifador"),
         ("C19", "GET", "/rifadores/{codigo}/rifas", "Rifas activas o pasadas"),
         ("C19", "GET", "/rifadores/{codigo}/videos", "Videos del rifador"),

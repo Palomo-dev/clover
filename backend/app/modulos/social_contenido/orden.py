@@ -1,6 +1,6 @@
 """El orden de «Para ti»: primero se quita lo que la persona no puede comprar y lo que pidió no ver, y luego se ordena.
 
-    100 = lo que le gusta 35 + cierra pronto 20 + le interesa a mucha gente 20 + es nueva 15 + variedad 10
+    100 = le gusta 35 + cierra pronto 15 + le interesa a mucha gente 15 + es nueva 15 + lo sigue 10 + variedad 10
 
 - **Le gusta**: el gusto de la persona por la categoría del premio. Un combo entra por el premio que más le interese;
   tener más premios no suma.
@@ -8,6 +8,7 @@
   solo cuenta en eso.
 - **Le interesa a mucha gente**: personas distintas que compraron o preguntaron (ver `gustos.tomar_pulso`).
 - **Es nueva**: publicada hace 48 horas o menos.
+- **Sigue al rifador**: lo eligió la persona; cuenta aunque no quiera que aprendamos de lo que hace.
 - **Variedad**: al armar la lista, sube lo que no se parece a lo último que salió.
 - Si dijo «No me interesa» por el precio, las rifas con el boleto igual o más caro quedan con `QUEDA` de sus puntos;
   si lo dijo por ser combo, los combos. Bajan, no desaparecen.
@@ -19,6 +20,7 @@ siempre. Nadie paga por salir primero. La base ordena por partes (`MAXIMO` video
 no cambia mientras la persona baja.
 """
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -40,6 +42,7 @@ from app.modulos.social_contenido.modelos import (
     EstadoVideo,
     ListaDescubrir,
     PulsoRifa,
+    Seguimiento,
     Video,
     Vista,
 )
@@ -51,18 +54,27 @@ CADA_DISTINTO = 10
 MINUTOS_COMPARTIDA = 5
 QUEDA = Decimal("0.3")
 YA_VISTO = Decimal(1000)  # más que todos los puntos juntos: lo visto va detrás de lo que no ha visto
-PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")
+PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "siguiendo", "variedad")
+_PARTES_DE_CINCO = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")  # las listas de antes del sexto peso
 CLAVES_PESO = {
     "gusto": "soc_feed_peso_gusto",
     "cierra_pronto": "soc_feed_peso_cierra_pronto",
     "interesa": "soc_feed_peso_interesa",
     "nueva": "soc_feed_peso_nueva",
+    "siguiendo": "soc_feed_peso_siguiendo",
     "variedad": "soc_feed_peso_variedad",
 }
 
 
+def partes_de(numeros: list[float]) -> dict[str, float]:
+    """Los puntos guardados en una lista, por su nombre."""
+    nombres = PARTES if len(numeros) == len(PARTES) else _PARTES_DE_CINCO
+    puntos = dict(zip(nombres, numeros, strict=True))
+    return {k: puntos.get(k, 0.0) for k in PARTES}
+
+
 def pesos(db: Session) -> dict[str, float]:
-    """Los cinco pesos, llevados a 100 por si alguno se cambió suelto."""
+    """Los seis pesos, llevados a 100 por si alguno se cambió suelto."""
     valores = comun.parametros(db, CLAVES_PESO.values())
     crudos = {k: float(valores[c]) for k, c in CLAVES_PESO.items()}
     total = sum(crudos.values()) or 1.0
@@ -100,7 +112,9 @@ def _gusto_por_rifa(db: Session, gusto: Gusto) -> Any | None:
     )
 
 
-def _sql_puntos(db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None) -> dict[str, Any]:
+def _sql_puntos(
+    db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None, visor_id: uuid.UUID | None
+) -> dict[str, Any]:
     p = pesos(db)
     t = literal(t0)
     interes: Any = literal(Decimal(0)) if por_rifa is None else func.coalesce(por_rifa.c.peso, Decimal(0))
@@ -117,7 +131,11 @@ def _sql_puntos(db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None) -
     nueva: Any = case((Video.publicado_en >= t0 - timedelta(hours=horas), 1), else_=0) if gusto.nuevas else literal(0)
     # Con «Aprender de lo que hago» apagado solo cuentan lo elegido, el lugar y las fechas.
     gente: Any = func.coalesce(PulsoRifa.interes, 0) if gusto.aprende else literal(0)
-    crudos = {"gusto": interes, "cierra_pronto": cierre, "interesa": gente, "nueva": nueva}
+    seguido: Any = literal(0)
+    if visor_id is not None:
+        sigue = select(Seguimiento.seguido_id).where(Seguimiento.seguidor_id == visor_id)
+        seguido = case((Video.rifador_id.in_(sigue), 1), else_=0)
+    crudos = {"gusto": interes, "cierra_pronto": cierre, "interesa": gente, "nueva": nueva, "siguiendo": seguido}
     queda = _cuanto_queda(gusto)
     return {k: func.round(cast(v, Numeric(12, 6)) * Decimal(str(p[k])) * queda, 4) for k, v in crudos.items()}
 
@@ -156,7 +174,7 @@ def _consultar(
     visor_id: uuid.UUID | None = None,
 ) -> list[Fila]:
     por_rifa = _gusto_por_rifa(db, gusto)
-    partes = _sql_puntos(db, gusto, t0, por_rifa)
+    partes = _sql_puntos(db, gusto, t0, por_rifa, visor_id)
     total = sum(partes.values(), start=literal(Decimal(0)))
     if visor_id is not None:
         # Con IN y no con EXISTS: la base arma una sola vez lo que la persona ya vio.
@@ -309,9 +327,13 @@ def ordenar(
 # ---- La lista guardada -----------------------------------------------------------------------------------------
 
 
-def _clave(persona: LugarPersona, todas: bool) -> str:
+def _clave(persona: LugarPersona, todas: bool, gusto: Gusto) -> str:
+    """Quienes no tienen cuenta, miran desde el mismo lugar y eligieron lo mismo comparten la lista."""
     municipio = persona.municipio.codigo if persona.municipio else "-"
-    return f"{persona.departamento or '-'}|{municipio}|{int(persona.fuera_del_pais)}|{int(todas)}"
+    clave = f"{persona.departamento or '-'}|{municipio}|{int(persona.fuera_del_pais)}|{int(todas)}"
+    if not gusto.pesos:
+        return clave
+    return f"{clave}|{hashlib.sha256(','.join(sorted(gusto.pesos)).encode()).hexdigest()[:16]}"
 
 
 def condiciones_de(visor: Usuario | None, persona: LugarPersona, todas: bool) -> list[Any]:
@@ -331,7 +353,7 @@ def lista(
 ) -> ListaDescubrir:
     """Arma y guarda una lista (o la parte que sigue de `anterior`). Sin sesión, todos los del mismo lugar comparten
     la misma por unos minutos. Sin commit."""
-    clave = None if visor else _clave(persona, todas)
+    clave = None if visor else _clave(persona, todas, gusto)
     ahora = comun.ahora()
     if clave and anterior is None:
         ya = db.scalar(

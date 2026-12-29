@@ -1,17 +1,29 @@
 """Descubrir según el gusto: qué aprende, qué no mira, cómo se explica, cómo se borra y cómo lo ve el panel."""
 
+import runpy
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core import reloj
 from app.core.analisis import SIMULADO
+from app.core.config import obtener_settings
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import PremioRifa, RevisionRifa
-from app.modulos.social_contenido import gustos, reconocimiento
-from app.modulos.social_contenido.modelos import GustoPersona, ListaDescubrir, PulsoRifa, SenalGusto, VideoPremio
+from app.modulos.social_contenido import gustos, orden, reconocimiento
+from app.modulos.social_contenido.modelos import (
+    GustoPersona,
+    ListaDescubrir,
+    PropuestaGusto,
+    PulsoRifa,
+    Seguimiento,
+    SenalGusto,
+    VideoPremio,
+)
 from app.modulos.social_contenido.videos import metricas
 from tests.fabricas import (
     CARRO,
@@ -187,7 +199,7 @@ def test_los_pesos_los_cambian_dos_personas(cliente, db) -> None:
     _, ta = crear_admin(db)
     _, tb = crear_admin(db, "Julián", "Torres")
     base = {"motivo_codigo": "comite_producto", "motivo_detalle": "Lo decidió el comité del lunes."}
-    pesos = {"gusto": 30, "cierra_pronto": 20, "interesa": 20, "nueva": 15, "variedad": 15}
+    pesos = {"gusto": 30, "cierra_pronto": 15, "interesa": 15, "nueva": 15, "siguiendo": 10, "variedad": 15}
     mal = cliente.post("/admin/descubrir/pesos", headers=cabeceras(ta), json={**base, **pesos, "gusto": 40})
     assert mal.status_code == 422 and mal.json()["error"]["codigo"] == "PESOS_NO_SUMAN_100"
     r = cliente.post("/admin/descubrir/pesos", headers=cabeceras(ta), json={**base, **pesos})
@@ -416,3 +428,229 @@ def test_explica_que_pasa_rapido_esos_videos(cliente, db) -> None:
         _pasar(cliente, h, v)
     cliente.put("/cuenta/gustos/categorias/motos", headers=h, json={"ajuste": "menos"})
     assert cliente.get("/cuenta/gustos", headers=h).json()["categorias"][0]["motivo"] == "Pasas rápido estos videos"
+
+
+# ---- Rifadores que sigue ---------------------------------------------------------------------------------------
+
+
+def _seguir(db: Any, quien: Any, a: Any) -> None:
+    db.add(Seguimiento(seguidor_id=quien.id, seguido_id=a.id))
+    db.commit()
+
+
+def test_entre_dos_iguales_sale_primero_la_del_rifador_que_sigue(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    seguido, _ = crear_rifador(db)
+    suyos = [_video(db, "Motos", rifador=seguido).codigo for _ in range(3)]
+    for _ in range(3):
+        _video(db, "Motos")
+    assert _feed(cliente, token)[0]["codigo"] not in suyos
+    _seguir(db, laura, seguido)
+    salen = [i["codigo"] in suyos for i in _feed(cliente, token)]
+    assert salen[:3] == [True, True, False]  # primero, y nunca más de dos seguidos
+
+
+def test_seguir_cuenta_aunque_no_quiera_que_aprenda(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    seguido, _ = crear_rifador(db)
+    v = _video(db, "Motos", rifador=seguido)
+    _seguir(db, laura, seguido)
+    g = cliente.patch("/cuenta/gustos", headers=h, json={"aprender": False}).json()
+    assert "Los rifadores que sigues" in g["usamos"] and "a quién sigues" in g["aprender_texto"]
+    assert cliente.get("/descubrir", headers=h).json()["items"][0]["puntaje_partes"]["siguiendo"] == 10
+    razones = cliente.get(f"/videos/{v.codigo}/por-que", headers=h).json()
+    assert razones["razones"][0].startswith("Sigues a ") and "sigues (10)" in razones["regla"]
+
+
+def test_una_lista_guardada_con_cinco_pesos_se_sigue_leyendo(cliente, db) -> None:
+    """Las que quedaron de antes de actualizar el servidor traen cinco números, en el orden de entonces."""
+    laura, token = crear_usuario(db)
+    videos = [_video(db, "Motos") for _ in range(2)]
+    pag = cliente.get("/descubrir?limite=1", headers=cabeceras(token)).json()
+    lista = db.scalar(select(ListaDescubrir).where(ListaDescubrir.usuario_id == laura.id))
+    lista.videos = [{**v, "p": [22.0, 0.0, 0.0, 15.0, 10.0]} for v in lista.videos]
+    db.commit()
+    r = cliente.get(f"/descubrir?limite=1&cursor={pag['siguiente_cursor']}", headers=cabeceras(token))
+    assert r.status_code == 200 and r.json()["items"][0]["codigo"] in {v.codigo for v in videos}
+    assert r.json()["items"][0]["puntaje_partes"] == {
+        "gusto": 22, "cierra_pronto": 0, "interesa": 0, "nueva": 15, "siguiendo": 0, "variedad": 10,
+    }  # fmt: skip
+
+
+def test_el_panel_viejo_puede_pedir_los_pesos_sin_el_sexto(cliente, db) -> None:
+    _, ta = crear_admin(db)
+    base = {"motivo_codigo": "comite_producto", "motivo_detalle": "Lo decidió el comité del lunes."}
+    pesos = {"gusto": 30, "cierra_pronto": 15, "interesa": 15, "nueva": 15, "variedad": 15}
+    r = cliente.post("/admin/descubrir/pesos", headers=cabeceras(ta), json={**base, **pesos})
+    assert r.status_code == 202, r.text
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [((35, 20, 20, 15, 10), (35, 15, 15, 15, 10, 10)), ((40, 20, 15, 15, 10), (40, 20, 15, 15, 0, 10))],
+)
+def test_la_migracion_respeta_los_pesos_que_cambio_el_equipo(db, antes, despues) -> None:
+    archivo = next(Path("alembic/versions").glob("0061_*.py"))
+    modulo = runpy.run_path(str(archivo))
+    claves = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")
+    for c, v in zip(claves, antes, strict=True):
+        db.get(Parametro, f"soc_feed_peso_{c}").valor = v
+    db.delete(db.get(Parametro, "soc_feed_peso_siguiendo"))
+    db.flush()
+    db.execute(text(modulo["SUBIR"]))
+    db.execute(text(modulo["AGREGAR"]))
+    db.expire_all()
+    salen = [db.get(Parametro, orden.CLAVES_PESO[c]).valor for c in orden.PARTES]
+    assert tuple(salen) == despues and sum(salen) == 100
+    db.rollback()
+
+
+# ---- Sin cuenta: variedad según lo que eligió ------------------------------------------------------------------
+
+
+def test_sin_cuenta_lo_elegido_sale_mas_pero_no_todo_junto(cliente, db) -> None:
+    for i in range(12):
+        _video(db, "Motos", dias=40 + i)
+    for i in range(6):
+        _video(db, "Celulares", dias=40 + i)
+    items = _feed(cliente, None, "?intereses=motos&limite=20")
+    motos = [i["rifa"]["categoria"].lower() == "motos" for i in items]
+    assert len(items) == 18 and items[0]["por_que"][0] == "Porque te gustan las motos"
+    assert sum(motos[:10]) == 9 and motos.index(False) == 9  # sobre todo motos, y uno de cada diez distinto
+    assert db.scalar(select(func.count()).select_from(GustoPersona)) == 0
+
+
+def test_sin_cuenta_cada_grupo_de_intereses_tiene_su_lista(cliente, db) -> None:
+    moto, celular = _video(db, "Motos"), _video(db, "Celulares")
+    assert _feed(cliente, None, "?intereses=motos")[0]["codigo"] == moto.codigo
+    assert _feed(cliente, None, "?intereses=celulares")[0]["codigo"] == celular.codigo
+    # El orden y las mayúsculas no hacen otra lista, y lo que no existe se ignora.
+    _feed(cliente, None, "?intereses=celulares&intereses=motos")
+    _feed(cliente, None, "?intereses=Motos&intereses=celulares&intereses=no-existe")
+    assert db.scalar(select(func.count()).select_from(ListaDescubrir)) == 3
+    muchos = "&".join(f"intereses=x{i}" for i in range(11))
+    assert cliente.get(f"/descubrir?{muchos}").status_code == 422
+
+
+def test_con_cuenta_los_intereses_de_la_consulta_no_cuentan(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    laura.intereses = ["motos"]
+    db.commit()
+    moto = _video(db, "Motos")
+    _video(db, "Celulares")
+    assert _feed(cliente, token, "?intereses=celulares")[0]["codigo"] == moto.codigo
+
+
+# ---- «Has visto varias motos, ¿quieres ver más?» ---------------------------------------------------------------
+
+
+def _ver(cliente: Any, h: dict[str, str], videos: list[Any], segundos: int = 20) -> list[Any]:
+    return [
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": segundos}).json()["propuesta"]
+        for v in videos
+    ]
+
+
+def test_a_la_tercera_moto_propone_ver_mas(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = [_video(db, "Motos") for _ in range(5)]
+    salen = _ver(cliente, h, [motos[0], motos[0], motos[1], motos[2], motos[3]])
+    assert salen == [
+        None,
+        None,
+        None,
+        {"categoria": "motos", "nombre": "Motos", "texto": "Has visto varias motos, ¿quieres ver más?"},
+        None,  # una sola vez al día
+    ]
+    r = cliente.post("/cuenta/gustos/propuestas/motos", headers=h, json={"respuesta": "si"})
+    assert r.status_code == 200 and r.json()["mensaje"] == "Listo. Te mostraremos más motos."
+    db.refresh(laura)
+    assert gustos.elegidas(db, laura.intereses) == {"motos"}
+    cliente.post("/cuenta/gustos/propuestas/motos", headers=h, json={"respuesta": "si"})
+    assert db.scalar(select(func.count()).select_from(PropuestaGusto)) == 1
+
+
+def test_decir_que_no_no_castiga_ni_se_repite_en_90_dias(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = [_video(db, "Motos") for _ in range(8)]
+    assert _ver(cliente, h, motos[:3])[-1]
+    antes = _puntos(db, laura)
+    cliente.post("/cuenta/gustos/propuestas/motos", headers=h, json={"respuesta": "no"})
+    assert _puntos(db, laura) == pytest.approx(antes, abs=0.01)
+    assert _dias_despues(cliente, db, h, laura, motos[3], 89) is None
+    assert _dias_despues(cliente, db, h, laura, motos[4], 91)["categoria"] == "motos"
+
+
+def test_si_no_responde_vuelve_a_preguntar_a_los_14_dias(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = [_video(db, "Motos") for _ in range(8)]
+    assert _ver(cliente, h, motos[:3])[-1]
+    cliente.post("/cuenta/gustos/propuestas/motos", headers=h, json={"respuesta": "ignorada"})
+    assert _dias_despues(cliente, db, h, laura, motos[3], 13) is None
+    assert _dias_despues(cliente, db, h, laura, motos[4], 15)["categoria"] == "motos"
+
+
+def _dias_despues(cliente: Any, db: Any, h: dict[str, str], quien: Any, video: Any, dias: int) -> Any:
+    """Como si la propuesta hubiera sido hace `dias`, y las vistas, de ahora."""
+    fila = db.scalar(select(PropuestaGusto).where(PropuestaGusto.usuario_id == quien.id))
+    fila.propuesta_en = reloj.ahora() - timedelta(days=dias)
+    db.commit()
+    return _ver(cliente, h, [video])[0]
+
+
+def test_no_propone_lo_que_ya_eligio_ni_con_aprender_apagado_ni_lo_visto_a_medias(cliente, db) -> None:
+    motos = [_video(db, "Motos") for _ in range(4)]
+    eligio, t1 = crear_usuario(db)
+    eligio.intereses = ["motos"]
+    db.commit()
+    assert not any(_ver(cliente, cabeceras(t1), motos))
+    _, t2 = crear_usuario(db)
+    cliente.put("/cuenta/gustos/categorias/motos", headers=cabeceras(t2), json={"ajuste": "menos"})
+    assert not any(_ver(cliente, cabeceras(t2), motos))
+    _, t3 = crear_usuario(db)
+    cliente.patch("/cuenta/gustos", headers=cabeceras(t3), json={"aprender": False})
+    assert not any(_ver(cliente, cabeceras(t3), motos))
+    _, t4 = crear_usuario(db)
+    assert not any(_ver(cliente, cabeceras(t4), motos, segundos=8))
+
+
+def test_no_propone_si_no_quedan_mas_por_ver(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    assert not any(_ver(cliente, cabeceras(token), [_video(db, "Motos") for _ in range(3)]))
+
+
+def test_cada_categoria_tiene_su_frase(db) -> None:
+    from app.modulos.catalogo import servicio as catalogo
+
+    for c in catalogo.categorias(db, solo_usables=False):
+        assert c.codigo in gustos.VARIOS, f"Falta cómo se dice «varios» de {c.nombre}"
+
+
+def test_borrar_lo_aprendido_olvida_las_propuestas(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = [_video(db, "Motos") for _ in range(4)]
+    assert _ver(cliente, h, motos[:3])[-1]
+    cliente.delete("/cuenta/gustos", headers=h)
+    assert db.scalar(select(func.count()).select_from(PropuestaGusto)) == 0
+
+
+def test_si_piden_demasiadas_listas_sale_la_general_y_descubrir_no_se_cierra(cliente, db, monkeypatch) -> None:
+    for _ in range(3):
+        _video(db, "Motos")
+    monkeypatch.setattr(obtener_settings(), "limite_consultas_minuto", 1)
+    primera = cliente.get("/descubrir?intereses=motos&limite=1").json()
+    assert primera["items"][0]["puntaje_partes"]["gusto"] > 0
+    otra = cliente.get("/descubrir?intereses=motos&limite=1")
+    assert otra.status_code == 200 and otra.json()["items"][0]["puntaje_partes"]["gusto"] == 0
+    # Quien ya empezó sigue bajando su misma lista.
+    for pag in (primera, otra.json()):
+        codigos = [pag["items"][0]["codigo"]]
+        while pag["hay_mas"]:
+            pag = cliente.get(f"/descubrir?intereses=motos&limite=1&cursor={pag['siguiente_cursor']}").json()
+            codigos += [i["codigo"] for i in pag["items"]]
+        assert len(codigos) == len(set(codigos)) == 3

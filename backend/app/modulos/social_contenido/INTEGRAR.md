@@ -91,8 +91,8 @@ para el rifador tenga 20 caracteres) y `aprobar_con_falla`. Nuevas:
 
 ## Parámetros nuevos (con fuente «ley» o «supuesto»)
 
-Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso_cierra_pronto` 20,
-`soc_feed_peso_interesa` 20, `soc_feed_peso_nueva` 15, `soc_feed_peso_variedad` 10, `soc_feed_cierre_dias_pleno` 3,
+Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso_cierra_pronto` 15,
+`soc_feed_peso_interesa` 15, `soc_feed_peso_siguiendo` 10, `soc_feed_peso_nueva` 15, `soc_feed_peso_variedad` 10, `soc_feed_cierre_dias_pleno` 3,
 `soc_feed_cierre_dias_cero` 30, `soc_feed_nueva_horas` 48, `soc_feed_interes_dias` 7, `soc_reconocer_minimo_pb` 8500,
 `soc_video_duracion_minima` 15,
 `soc_video_duracion_maxima` 60, `soc_video_revision_horas` 24, `soc_video_deshacer_segundos` 10,

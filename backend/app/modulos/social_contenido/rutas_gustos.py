@@ -35,11 +35,16 @@ class CuerpoPreferencias(BaseModel):
     distinto: bool | None = Field(None, description="Uno de cada diez, de algo distinto a lo de siempre")
 
 
+class CuerpoPropuesta(BaseModel):
+    respuesta: Literal["si", "no", "ignorada"]
+
+
 class CuerpoPesos(BaseModel):
     gusto: int = Field(..., ge=0, le=100)
     cierra_pronto: int = Field(..., ge=0, le=100)
     interesa: int = Field(..., ge=0, le=100)
     nueva: int = Field(..., ge=0, le=100)
+    siguiendo: int | None = Field(None, ge=0, le=100, description="Sigue al rifador. Si falta, queda el de hoy")
     variedad: int = Field(..., ge=0, le=100)
     motivo_codigo: str = Field(..., description="Lista configuracion")
     motivo_detalle: str | None = None
@@ -87,6 +92,19 @@ def ajustar(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     return gustos.ajustar(db, usuario, categoria, cuerpo.ajuste, cuerpo.elegida)
+
+
+@router.post(
+    "/cuenta/gustos/propuestas/{categoria}",
+    summary="Contestar «Has visto varias motos, ¿quieres ver más?» (C17). Repetible",
+)
+def responder_propuesta(
+    categoria: str,
+    cuerpo: CuerpoPropuesta,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return gustos.responder_propuesta(db, usuario, categoria, cuerpo.respuesta)
 
 
 @panel.get("/admin/descubrir", summary="Cómo ordena Descubrir: pesos y cifras de los últimos 7 días (A13)")

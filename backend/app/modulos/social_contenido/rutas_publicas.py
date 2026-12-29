@@ -4,15 +4,17 @@ seguir, preguntas (C20) y el contenido de videos y fotos."""
 import re
 import uuid
 from collections.abc import Iterator
-from typing import Any, BinaryIO, Literal
+from typing import Annotated, Any, BinaryIO, Literal
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
+from app.core.config import obtener_settings
 from app.core.db import obtener_db
-from app.core.limites import limitar
+from app.core.errores import ErrorClover
+from app.core.limites import contar, direccion, limitar
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
@@ -74,16 +76,39 @@ class CuerpoPregunta(BaseModel):
 # ---- C17 · Descubrir ---------------------------------------------------------------------------------------
 
 
+def intereses_sin_cuenta(
+    request: Request,
+    intereses: list[Annotated[str, StringConstraints(max_length=60)]] | None = Query(
+        None, max_length=10, description="Sin cuenta: las categorías que eligió. No se guardan; con cuenta no cuentan"
+    ),
+    cursor: str | None = Query(None, include_in_schema=False),
+    visor: Usuario | None = Depends(usuario_opcional),
+) -> list[str] | None:
+    """Cada grupo de intereses arma su propia lista. Si de una misma dirección piden demasiadas (varias personas
+    comparten la del operador móvil), Descubrir no se cierra: sale la lista general."""
+    if visor is not None or not intereses:
+        return None
+    if cursor is None:
+        try:
+            contar(f"descubrir_intereses:{direccion(request)}", obtener_settings().limite_consultas_minuto)
+        except ErrorClover as e:
+            if e.estado_http != 429:
+                raise
+            return None
+    return intereses
+
+
 @router.get("/descubrir", summary="Feed de videos «Para ti» o «Siguiendo» (C17), por cursor")
 def feed(
     pestana: Literal["para_ti", "siguiendo"] = "para_ti",
     persona: LugarPersona = Depends(donde_mira),
     todas: bool = TODAS,
+    intereses: list[str] | None = Depends(intereses_sin_cuenta),
     corte: comun.Corte = Depends(comun.corte),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.feed(db, visor, pestana, persona, corte, todas)
+    return descubrir.feed(db, visor, pestana, persona, corte, todas, intereses)
 
 
 @router.get(
@@ -182,10 +207,11 @@ def vista(
     codigo: str,
     cuerpo: CuerpoVista | None = None,
     usuario: Usuario = Depends(usuario_actual),
+    persona: LugarPersona = Depends(donde_mira),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     cuerpo = cuerpo or CuerpoVista()
-    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos, cuerpo.salida)
+    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos, cuerpo.salida, persona)
 
 
 @router.put("/videos/{codigo}/guardado", summary="Guardar el video (idempotente)")
