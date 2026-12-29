@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · La prueba de entrega de un regalo se lee de verdad (RM, RW, P)
+
+Aditivo, sin migración. Aplica a `POST /rifador/regalos/{codigo}/ganadores/{id}/lectura` y `/prueba`. La lee nuestro servidor.
+
+| Qué cambia | Qué hacer |
+| --- | --- |
+| `chequeos` puede traer dos códigos más: `destino` (en dinero, si llegó a la cuenta de quien ganó; en un producto, si la guía va a su ciudad) y `hecha` (solo si el envío está programado, pendiente o rechazado). | Ya se muestran: cada chequeo trae su texto. |
+| `lectura.dia` (AAAA-MM-DD) y `lectura.referencia` son nuevos. `lectura.fecha` es null si el comprobante no dice la hora. | — |
+| Un video, una foto sin guía o algo que no se alcanza a leer: `lectura` es null, no coincide y lo mira una persona. | — |
+| La misma referencia de pago en otro regalo cuenta como repetida, aunque la imagen sea otra. | — |
+
 ## 29/12/2026 · Un cupo de archivos por persona (CM, CW, RM, RW, P)
 
 Todo es aditivo, sin migración. Parámetro `archivos_cupo_mb` (5000), que se cambia en Configuración.

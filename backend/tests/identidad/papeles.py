@@ -169,3 +169,69 @@ def factura(
             ]
         ]
     )
+
+
+def pantalla(renglones: list[str], borrosa: float = 0) -> bytes:
+    """Un pantallazo del celular: letra grande sobre fondo claro."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new("RGB", (1080, 180 + 92 * len(renglones)), (250, 249, 252))
+    d = ImageDraw.Draw(img)
+    letra = ImageFont.load_default(44)
+    for i, r in enumerate(renglones):
+        d.text((90, 110 + 92 * i), r, font=letra, fill=(32, 16, 56))
+    if borrosa:
+        img = img.filter(ImageFilter.GaussianBlur(borrosa))
+    salida = io.BytesIO()
+    img.save(salida, "PNG")
+    return salida.getvalue()
+
+
+def billetera(
+    valor: str = "$ 100.000,00", numero: str = "300 123 4567", cuando: str = "29 de diciembre de 2026 a las 08:12 a. m."
+) -> list[str]:
+    return [
+        "¡Envío realizado!",
+        "Para",
+        "Laura Restrepo",
+        "¿Cuánto?",
+        valor,
+        "Número",
+        numero,
+        "Fecha",
+        cuando,
+        "Referencia",
+        "M12345678",
+        "¿De dónde salió la plata?",
+        "Disponible",
+    ]
+
+
+def transferencia(estado: str = "¡Transferencia exitosa!", cuenta: str = "Ahorros *8901") -> list[str]:
+    return [
+        estado,
+        "Comprobante No. 0000098765",
+        "28 Dic 2026 - 08:12 p. m.",
+        "Valor de la transferencia",
+        "$ 100.000,00",
+        "Costo de la transferencia",
+        "$ 7.300,00",
+        "Producto destino",
+        cuenta,
+        "Producto origen",
+        "Ahorros *1234",
+        "Saldo disponible $ 523.410,00",
+    ]
+
+
+def guia(ciudad: str = "MEDELLIN", fecha: str = "29/12/2026") -> list[str]:
+    return [
+        "TRANSPORTADORA DE EJEMPLO S.A.S.",
+        "Guía No. 2200456789",
+        f"Fecha de envío: {fecha}",
+        "Remitente: MOTOS DEL VALLE",
+        "Destinatario: LAURA RESTREPO",
+        f"Ciudad destino: {ciudad}",
+        "Contenido: CASCO INTEGRAL",
+        "Valor declarado $ 250.000",
+    ]

@@ -180,7 +180,7 @@ export function DialogoSubir({ r, g, alCerrar, alLeer }: { r: DetalleRegalo; g: 
       >
         <Caja nombre="subir" />
         <b>{leyendo ? 'Leyendo la prueba…' : <><span className="rw-desde-1024">Arrastra aquí la foto, el video o el PDF</span><span className="rw-hasta-1023">Elige la foto, el video o el PDF</span></>}</b>
-        <p>{leyendo || 'Hasta 100 MB. Tapamos solos los números de cuenta antes de guardarlo.'}</p>
+        <p>{leyendo || 'Hasta 100 MB. La ven completa quien ganó y el equipo de Clover.'}</p>
         <input ref={entrada} type="file" hidden accept={ACEPTA} aria-label="Prueba de entrega" onChange={(e) => void elegir(e.target.files?.[0])} />
         <Boton cargando={Boolean(leyendo)} onClick={() => entrada.current?.click()}>
           <span className="rw-desde-1024">Buscar en este computador</span>
