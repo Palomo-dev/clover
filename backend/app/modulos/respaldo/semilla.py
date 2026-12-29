@@ -436,7 +436,7 @@ def _pagar(db: Session, r: Rifa, pide: Usuario, aprueba: Usuario) -> None:
         desembolsos.pedir(db, pide, r.codigo)
     desembolsos.aprobar(db, aprueba, r.codigo, {"revisado": True})
     db.refresh(d)
-    desembolsos.aplicar_aviso_banco(db, {"referencia": d.referencia_banco, "resultado": "pagada"})
+    desembolsos.aplicar_aviso_banco(db, {"referencia": d.referencia_banco, "resultado": "pagada", "valor": d.valor})
     db.commit()
 
 
