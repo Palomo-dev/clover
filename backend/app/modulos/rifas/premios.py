@@ -31,7 +31,6 @@ from app.core.dinero import en_su_moneda, formato_pb, formato_pesos, porcentaje
 from app.core.errores import Conflicto
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.catalogo.modelos import CategoriaPremio
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import facturas, reglas
@@ -141,7 +140,7 @@ def de_combos(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, list[Premio
 
 def codigos_categoria(db: Session) -> dict[str, str]:
     """Nombre (en minúsculas) o código → código. La rifa guarda el nombre de la categoría."""
-    filas = db.execute(select(CategoriaPremio.codigo, CategoriaPremio.nombre)).all()
+    filas = [(c.codigo, c.nombre) for c in catalogo.todas_las_categorias(db)]
     return {n.lower(): c for c, n in filas} | {c: c for c, _ in filas}
 
 

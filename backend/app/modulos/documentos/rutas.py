@@ -5,6 +5,7 @@ Con varios formatos, `ruta` termina en el primero: los demás se piden cambiando
 
 import uuid
 from datetime import date
+from hashlib import sha256
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.core.db import obtener_db
 from app.core.limites import limitar
+from app.core.memoria import Memoria
 from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import (
     requiere_exportar,
@@ -72,9 +74,13 @@ def _baja(*formatos: str) -> dict[str, Any]:
     return {"response_class": Response, "responses": {200: {"content": contenido, "description": "El archivo"}}}
 
 
+# Los públicos ya armados: el reglamento de una rifa lo descarga mucha gente y siempre es el mismo.
+_publicos: Memoria[bytes] = Memoria(maximo=60)
+
+
 def _archivo(listo: Listo) -> Response:
     return Response(
-        listo.hacer(),
+        _publicos.dar(sha256(listo.huella.encode()).digest(), listo.hacer) if listo.huella else listo.hacer(),
         media_type=listo.tipo,
         headers={"Content-Disposition": f'attachment; filename="{listo.nombre}"', "Cache-Control": "private, no-store"},
     )

@@ -9,13 +9,14 @@ import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import configure_mappers
 
 from app import modelos  # noqa: F401  (registra todas las tablas)
 from app.core import eventos, limites
 from app.core import modulos as modulos_extension
+from app.core.compresion import Comprimir
 from app.core.config import Entorno, obtener_settings
 from app.core.db import nueva_sesion
 from app.core.errores import RESPUESTAS_ERROR, JSONResponse, instalar_manejadores
@@ -28,6 +29,7 @@ from app.core.seguridad_http import (
     es_ensayo,
     quitar_del_openapi,
 )
+from app.core.tope_textos import tope_de_textos
 from app.modulos.acceso import rutas as acceso
 from app.modulos.acceso import rutas_cuenta as acceso_cuenta
 from app.modulos.aprobaciones import rutas as aprobaciones
@@ -98,6 +100,7 @@ def crear_app() -> FastAPI:
         version=catalogo.VERSION,
         description=DESCRIPCION,
         lifespan=_vida,
+        dependencies=[Depends(tope_de_textos)],
         default_response_class=JSONResponse,
         # Con la API en internet (piloto) el contrato completo no queda público.
         docs_url=None if s.ensayo_en_internet else "/docs",
@@ -147,6 +150,7 @@ def crear_app() -> FastAPI:
             "Content-Language",
         ],
     )
+    app.add_middleware(Comprimir)
     for modulo in (
         catalogo,
         internacional,

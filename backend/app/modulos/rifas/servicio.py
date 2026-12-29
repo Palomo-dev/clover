@@ -44,7 +44,7 @@ from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, TamanoRifa
+from app.modulos.catalogo.modelos import Loteria, TamanoRifa
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.operador import servicio as operador
@@ -352,7 +352,8 @@ def codigo_categoria(db: Session, nombre: str | None) -> str | None:
     """Código estable de la categoría guardada por nombre (las rifas viejas pueden no tenerlo)."""
     if not nombre:
         return None
-    return db.scalar(select(CategoriaPremio.codigo).where(CategoriaPremio.nombre.ilike(nombre)))
+    buscado = nombre.lower()
+    return next((c.codigo for c in catalogo.todas_las_categorias(db) if c.nombre.lower() == buscado), None)
 
 
 @en_su_moneda
@@ -1085,6 +1086,7 @@ def mis_rifas(
     vendidos = boletos_numeros.ventas(db, [r.id for r in filas])
     de_combo = premios.de_combos(db, filas)
     defecto = niveles.nivel_defecto(db)
+    _perfil = requisitos.perfil(db, rifador.id)  # mientras exista aquí, cada detalle lo toma sin volver a la base
     items = [
         {
             "codigo": r.codigo,

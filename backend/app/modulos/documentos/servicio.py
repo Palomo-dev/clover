@@ -45,6 +45,8 @@ class Listo:
 
     nombre: str
     hacer: Callable[[], bytes]
+    # Solo para lo público: de qué contenido es. Con la misma huella el archivo es el mismo y no se vuelve a armar.
+    huella: str | None = None
 
     @property
     def tipo(self) -> str:
@@ -261,9 +263,9 @@ def lista_pago(db: Session, pago: Pago) -> list[dict[str, Any]]:
 def reglamento(db: Session, r: Rifa) -> Listo:
     d = armar.rifa(db, r)
     # La fecha del reglamento es la de publicación; antes de publicar es un borrador con fecha de hoy.
+    fecha = d.publicada or reloj.hoy_bogota()
     return Listo(
-        nombre("reglamento", r.codigo, ext="pdf"),
-        lambda: rifadores.reglamento(d, d.publicada or reloj.hoy_bogota()),
+        nombre("reglamento", r.codigo, ext="pdf"), lambda: rifadores.reglamento(d, fecha), f"reglamento {fecha} {d!r}"
     )
 
 
@@ -280,28 +282,30 @@ def acta_resultado(db: Session, r: Rifa, usuario: Usuario | None = None, intento
         raise NoEncontrado("Esta rifa todavía no tiene un resultado confirmado.", "RESULTADO_SIN_CONFIRMAR")
     codigo = f"AR-{consecutivo(r)}" + (f"-{s.intento}" if s.intento > 1 else "")
 
-    def hacer() -> bytes:
-        ganador = db.get(Boleto, s.boleto_ganador_id) if s.boleto_ganador_id else None
-        propio = ganador is not None and usuario is not None and ganador.titular_id == usuario.id
-        rep = db.scalar(select(ReporteVentas).where(ReporteVentas.rifa_id == r.id))
-        capturas = db.scalars(
-            select(CapturaResultado).where(CapturaResultado.sorteo_id == s.id).order_by(CapturaResultado.fuente)
-        )
-        return personas.acta_resultado(
-            replace(armar.rifa(db, r), sorteo=s.fecha_sorteo),
-            codigo=codigo,
-            premio_mayor=str(s.numero_premio_mayor or ""),
-            serie=s.serie or "—",
-            ganador=armar.numero(db, r, s.numero_ganador or 0),
-            vendido=s.resultado == ResultadoSorteo.GANADOR_VENDIDO,
-            confirmado=s.confirmado_en or s.fecha_sorteo,
-            fuentes=[(c.nombre_fuente, c.numero_premio_mayor, c.serie, c.capturado_en) for c in capturas],
-            vendidos=rep.vendidos if rep else 0,
-            gana=ganador.titular_nombre_publico if ganador is not None and propio else None,
-            intento=s.intento,
-        )
-
-    return Listo(nombre("acta-resultado", codigo, ext="pdf"), hacer)
+    ganador = db.get(Boleto, s.boleto_ganador_id) if s.boleto_ganador_id else None
+    propio = ganador is not None and usuario is not None and ganador.titular_id == usuario.id
+    rep = db.scalar(select(ReporteVentas).where(ReporteVentas.rifa_id == r.id))
+    capturas = db.scalars(
+        select(CapturaResultado).where(CapturaResultado.sorteo_id == s.id).order_by(CapturaResultado.fuente)
+    )
+    d = replace(armar.rifa(db, r), sorteo=s.fecha_sorteo)
+    datos: dict[str, Any] = {
+        "codigo": codigo,
+        "premio_mayor": str(s.numero_premio_mayor or ""),
+        "serie": s.serie or "—",
+        "ganador": armar.numero(db, r, s.numero_ganador or 0),
+        "vendido": s.resultado == ResultadoSorteo.GANADOR_VENDIDO,
+        "confirmado": s.confirmado_en or s.fecha_sorteo,
+        "fuentes": [(c.nombre_fuente, c.numero_premio_mayor, c.serie, c.capturado_en) for c in capturas],
+        "vendidos": rep.vendidos if rep else 0,
+        "gana": ganador.titular_nombre_publico if ganador is not None and propio else None,
+        "intento": s.intento,
+    }
+    return Listo(
+        nombre("acta-resultado", codigo, ext="pdf"),
+        lambda: personas.acta_resultado(d, **datos),
+        None if propio else f"acta {d!r} {datos!r}",  # la de quien ganó lleva su nombre: no se guarda
+    )
 
 
 def lista_publica(db: Session, codigo: str) -> list[dict[str, Any]]:
@@ -564,7 +568,7 @@ LEGALES: dict[str, Callable[[date], bytes]] = {
 
 
 def legal(cual: str) -> Listo:
-    return Listo(nombre(cual, ext="pdf"), lambda: LEGALES[cual](VERSION_LEGAL))
+    return Listo(nombre(cual, ext="pdf"), lambda: LEGALES[cual](VERSION_LEGAL), f"legal {cual} {VERSION_LEGAL}")
 
 
 def autorizaciones(usuario: Usuario) -> Listo:

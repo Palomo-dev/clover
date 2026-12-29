@@ -11,6 +11,7 @@ Ocupa el puesto de «Entrega respaldada»: no es una sexta garantía, ni un segu
 
 import re
 import uuid
+from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -231,17 +232,28 @@ def activar(db: Session, rifa: Rifa, actor: Any) -> None:
     registrar(db, r, R.ACTIVO, actor, {"cubre_hasta": r.cubre_hasta})
 
 
+def _vigencia(r: Respaldo, rifa: Rifa) -> tuple[bool, bool]:
+    """(la cubre una póliza, sigue vigente)."""
+    if poliza_aceptada(r, rifa.valor_premio or 0):
+        assert r.poliza is not None
+        hasta = date.fromisoformat(r.poliza["vigente_hasta"])
+        return True, r.activado_en is not None and hasta >= reloj.hoy_bogota()
+    # Cerrado o entregado por Clover: la garantía se cumplió. Solo «anulado» y lo no publicado no la afirman.
+    return False, r.activado_en is not None and r.estado != R.ANULADO
+
+
+def vigentes(db: Session, rifas: Sequence[Rifa]) -> set[uuid.UUID]:
+    """Las rifas cuyo respaldo se puede afirmar, en una sola consulta (listas)."""
+    de = {r.id: r for r in rifas}
+    respaldos = db.scalars(select(Respaldo).where(Respaldo.rifa_id.in_(de)))
+    return {r.rifa_id for r in respaldos if _vigencia(r, de[r.rifa_id])[1]}
+
+
 def bloque(db: Session, rifa: Rifa) -> dict[str, Any] | None:
     r = de_rifa(db, rifa.id)
     if r is None:
         return None
-    con_poliza = poliza_aceptada(r, rifa.valor_premio or 0)
-    if con_poliza:
-        assert r.poliza is not None
-        vigente = r.activado_en is not None and date.fromisoformat(r.poliza["vigente_hasta"]) >= reloj.hoy_bogota()
-    else:
-        # Cerrado o entregado por Clover: la garantía se cumplió. Solo «anulado» y lo no publicado no la afirman.
-        vigente = r.activado_en is not None and r.estado != R.ANULADO
+    con_poliza, vigente = _vigencia(r, rifa)
     return {
         "tipo": "poliza" if con_poliza else "respaldo",
         "codigo": r.codigo,
@@ -265,6 +277,9 @@ class ImplementacionRespaldos:
 
     def bloque(self, db: Session, rifa: Rifa) -> dict[str, Any] | None:
         return bloque(db, rifa)
+
+    def vigentes(self, db: Session, rifas: Sequence[Rifa]) -> set[uuid.UUID]:
+        return vigentes(db, rifas)
 
     def tope_ampliado(self, db: Session, rifa: Rifa) -> bool:
         return not supera_tope(db, rifa, de_rifa(db, rifa.id))

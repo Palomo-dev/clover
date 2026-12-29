@@ -212,9 +212,12 @@ def listar(
             )
         )
     persona = persona or lugar_persona.de_consulta(db, usuario, None, None)
-    todas_total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
     aqui = consulta.where(lugares.filtro(persona))
-    aqui_total = db.scalar(select(func.count()).select_from(aqui.subquery())) or 0
+    todas_total, aqui_total = db.execute(
+        consulta.with_only_columns(
+            func.count(), func.count().filter(lugares.filtro(persona)), maintain_column_froms=True
+        )
+    ).one()
     total = todas_total if todas else aqui_total
     consulta = consulta if todas else aqui
     if orden == "precio":
@@ -250,9 +253,10 @@ def listar(
     }
     codigos_rifador = _codigos_usuario(db, rifadores)
     cats = _categorias_por_nombre(db)
-    lots = {lot.codigo: lot for lot in db.scalars(select(Loteria))}
+    lots = catalogo.todas_las_loterias(db)
     portadas = _portadas(db, ids)
     conteos = boletos_servicio.conteos_de_rifas(db, filas)
+    sellos = garantias_rifa.resumenes(db, filas)
     donde = lugares.bloques(db, filas)
     de_combo = premios.de_combos(db, filas)
     codigos = premios.codigos_categoria(db) if any(r.es_combo for r in filas) else {}
@@ -282,7 +286,7 @@ def listar(
                 "disponibles": c.disponibles,
                 "porcentaje_vendido": c.porcentaje_vendido,
                 "progreso": _progreso(c),
-                "sello": ciclo.sello_garantias(db, r)["resumen"],
+                "sello": sellos[r.id],
                 "nivel_garantias": r.nivel_garantias,
                 "numero_autorizacion": r.numero_autorizacion,
                 "loteria": srv.loteria_salida(lots.get(r.loteria_codigo or "")),

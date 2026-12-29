@@ -24,6 +24,8 @@ os.environ["CLOVER_SOCIAL_VIDEO"] = "simulado"
 # Aunque haya una llave en `.env`, las pruebas nunca llaman a Claude.
 os.environ["CLOVER_ASISTENTE_PROVEEDOR"] = "simulado"
 os.environ["ANTHROPIC_API_KEY"] = ""
+# Cada prueba ve al instante lo que acaba de cambiar; la memoria de la lista tiene la suya.
+os.environ["CLOVER_CATALOGO_SEGUNDOS"] = "0"
 # Ni a Mux.
 os.environ["CLOVER_TRN_TRANSMISION"] = "simulada"
 os.environ["CLOVER_MUX_TOKEN_ID"] = os.environ["CLOVER_MUX_TOKEN_SECRETO"] = ""

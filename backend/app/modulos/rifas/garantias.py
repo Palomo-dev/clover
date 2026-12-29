@@ -446,6 +446,8 @@ def resumenes(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, str]:
     perfiles = db.scalars(select(PerfilRifador).where(PerfilRifador.usuario_id.in_({r.rifador_id for r in rifas})))
     perfil_de = {p.usuario_id: p for p in perfiles}
     revisadas = set(db.scalars(select(RevisionRifa.rifa_id).where(RevisionRifa.rifa_id.in_([r.id for r in rifas]))))
+    respaldadas = [r for r in rifas if r.poliza_modo == ModoPoliza.RESPALDO]
+    con_respaldo = proveedores.obtener("respaldos").vigentes(db, respaldadas) if respaldadas else set()
     salida = {}
     for r in rifas:
         listo = _rifador_verificado(r, perfil_de.get(r.rifador_id)) and _premio_verificado(r)
@@ -453,10 +455,9 @@ def resumenes(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, str]:
             salida[r.id] = SELLO_VERIFICADA if listo and r.id in revisadas else SELLO_VERIFICADA_EN_REVISION
         elif not listo or r.numero_autorizacion is None or r.derechos_pagados is None:
             salida[r.id] = SELLO_CINCO_EN_TRAMITE
-        elif r.poliza_modo == ModoPoliza.RESPALDO:
-            salida[r.id] = sello(db, r)["resumen"]  # si el respaldo está vigente lo dice su módulo
         else:
-            salida[r.id] = f"5 garantías · {r.numero_autorizacion}" if r.poliza_numero else SELLO_CINCO_EN_TRAMITE
+            entrega = r.id in con_respaldo if r.poliza_modo == ModoPoliza.RESPALDO else bool(r.poliza_numero)
+            salida[r.id] = f"5 garantías · {r.numero_autorizacion}" if entrega else SELLO_CINCO_EN_TRAMITE
     return salida
 
 
