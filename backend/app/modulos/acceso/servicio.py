@@ -181,6 +181,7 @@ def _huella_codigo(destino: str, codigo: str) -> str:
 DIRECCIONES_POR_CODIGO = 3  # un mismo código aguanta los fallos de tres direcciones; después hay que pedir otro
 CODIGOS_DIA_DESTINO = 25
 CODIGOS_DIA_DIRECCION = 8
+SMS_DIA_DIRECCION = 60  # a cualquier número: una red de celular la comparten varias personas
 _ERROR_CODIGOS_DIA = ErrorClover(
     "MUCHOS_CODIGOS_HOY", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.", 429
 )
@@ -239,7 +240,10 @@ def solicitar_codigo(db: Session, canal: str, destino: str, desde: str = "") -> 
                 detalles={"segundos": int(espera.total_seconds())},
             )
     # Primero lo de esta dirección: la que se pasó no gasta el cupo de la persona.
-    for clave, maximo in ((f"{destino}:{desde}", CODIGOS_DIA_DIRECCION), (destino, CODIGOS_DIA_DESTINO)):
+    topes = [(f"{destino}:{desde}", CODIGOS_DIA_DIRECCION), (destino, CODIGOS_DIA_DESTINO)]
+    if canal == "celular" and desde:  # cada mensaje de texto cuesta: una dirección no los pide a muchos números
+        topes.insert(0, (f"sms:{desde}", SMS_DIA_DIRECCION))
+    for clave, maximo in topes:
         limites.contar(f"codigos_dia:{clave}", maximo, limites.DIA, _ERROR_CODIGOS_DIA)
     codigo = codigo_numerico(6)
     registro = CodigoAcceso(

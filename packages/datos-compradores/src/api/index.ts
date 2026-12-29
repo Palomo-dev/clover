@@ -54,7 +54,7 @@ import type {
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
 import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
-import { alEsconderse, cadaTanto, crearMemoria, marcaDeSesion, type ReglaMemoria } from '@clover/tokens/red';
+import { alEsconderse, cadaTanto, conEspera, crearMemoria, esEsperaVencida, marcaDeSesion, SIN_RESPUESTA, type ReglaMemoria } from '@clover/tokens/red';
 import { municipios as listaMunicipios } from '../ejemplo/municipios';
 import { franjaApi } from '../logica/parametros';
 import {
@@ -490,7 +490,7 @@ const espera = (ms: number) => new Promise<void>((resolver) => setTimeout(resolv
 
 export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   const base = opciones.baseUrl.replace(/\/+$/, '');
-  const hacerFetch: typeof fetch = opciones.fetch ?? ((entrada, init) => fetch(entrada, init));
+  const hacerFetch = conEspera(opciones.fetch ?? ((entrada, init) => fetch(entrada, init)));
 
   // ---- Sesión ---------------------------------------------------------------------------------
 
@@ -590,13 +590,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const url = urlDe(ruta, init.consulta);
 
     const salir = async (): Promise<{ respuesta: Response; texto: string }> => {
-      let respuesta: Response;
       try {
-        respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}) });
+        const respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}) });
+        return { respuesta, texto: respuesta.status === 304 ? '' : await respuesta.text() };
       } catch (causa) {
-        throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
+        const dudoso = metodo.toUpperCase() !== 'GET' && esEsperaVencida(causa);
+        throw new ErrorDatos('sin_conexion', dudoso ? SIN_RESPUESTA : 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
       }
-      return { respuesta, texto: respuesta.status === 304 ? '' : await respuesta.text() };
     };
 
     const { respuesta, texto } = await (metodo.toUpperCase() !== 'GET'
@@ -1654,7 +1654,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       exigirSesion();
       if (datos.foto !== undefined || cuerpo.alias !== undefined) {
         // El alias pasa por el perfil público, que es quien avisa si ya lo tiene otra persona.
-        const foto_ref = datos.foto == null ? datos.foto : await referenciaDe(datos.foto, 'foto_perfil', 'perfil.jpg');
+        const foto_ref = datos.foto === null || datos.foto === undefined ? datos.foto : await referenciaDe(datos.foto, 'foto_perfil', 'perfil.jpg');
         await llamar('PATCH /cuenta/perfil-social', {
           cuerpo: { ...(cuerpo.alias !== undefined ? { alias: cuerpo.alias } : {}), ...(foto_ref !== undefined ? { foto_ref } : {}) },
         });

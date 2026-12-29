@@ -10101,7 +10101,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10398,7 +10398,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10414,7 +10414,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10430,7 +10430,7 @@ export interface Operaciones {
       n: number;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10459,7 +10459,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10476,7 +10476,7 @@ export interface Operaciones {
       n: number;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -11531,7 +11531,7 @@ export interface Operaciones {
     };
     consulta: {
       enlace?: string | null;
-      /** 320, 800 o 1600 (WebP). Sin él, la original. */
+      /** 320, 800 o 1600 (WebP). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {

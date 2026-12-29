@@ -41497,10 +41497,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -44409,10 +44409,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -44554,10 +44554,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -44692,10 +44692,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -44964,10 +44964,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -45111,10 +45111,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"
           },
           {
             "name": "If-None-Match",
@@ -56022,10 +56022,10 @@
                   "type": "null"
                 }
               ],
-              "description": "320, 800 o 1600 (WebP). Sin él, la original",
+              "description": "320, 800 o 1600 (WebP). Sin él, 1600",
               "title": "Ancho"
             },
-            "description": "320, 800 o 1600 (WebP). Sin él, la original"
+            "description": "320, 800 o 1600 (WebP). Sin él, 1600"
           },
           {
             "name": "If-None-Match",

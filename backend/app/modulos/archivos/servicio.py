@@ -53,12 +53,15 @@ from app.modulos.archivos.tipos import (
     JPG,
     LIMITES_POR_PROPOSITO,
     MB,
+    MOV,
+    MP4,
     NOMBRES_PROPOSITOS,
     PDF,
     PNG,
     LimiteArchivo,
     detectar_tipo,
 )
+from app.modulos.archivos.video_lugar import sin_lugar
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
 
@@ -214,6 +217,8 @@ def subir(
     if tipo is None or tipo not in limite.tipos:
         raise _error_tipo(limite)
     _exigir_cupo(db, usuario, tamano)
+    if tipo in (MP4, MOV):
+        sin_lugar(origen)
 
     sha = hashlib.sha256()
     leidos = 0

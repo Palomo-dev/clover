@@ -57,7 +57,7 @@ def test_se_ve_en_la_ficha_cuando_esta_listo(cliente: Any, db: Any, tmp_path: Pa
     assert b"+04.7110" not in todo.content  # sin el lugar donde se grabó
     parte = cliente.get(video, headers={"Range": "bytes=0-9"})
     assert parte.status_code == 206 and parte.content == todo.content[:10]
-    assert cliente.get(f"{video}/portada").content.startswith(b"\xff\xd8")
+    assert cliente.get(f"{video}/portada").headers["content-type"] == "image/webp"  # la liviana, sin la original
     ev = evidencia(db, rifa)
     assert ev.archivo_ref == original and db.query(Archivo).filter_by(referencia=original).one().eliminado_en is None
 

@@ -97,7 +97,8 @@ def responder(
 ) -> Response:
     """La foto que quien llama YA decidió mostrar. Suelta la base antes de leer el almacén."""
     soltar(db)
-    etag = etiqueta(archivo, int(ancho or 0))
+    ancho = ancho or Ancho.GRANDE  # la original trae los datos de la cámara: solo la ven su dueño y el equipo
+    etag = etiqueta(archivo, int(ancho))
     cabeceras = {
         "ETag": etag,
         "Cache-Control": CACHE_PUBLICA if publico else CACHE_PRIVADA,
@@ -106,9 +107,13 @@ def responder(
     }
     if coincide(etag, if_none_match):
         return Response(status_code=304, headers=cabeceras)
-    if ancho is not None and (contenido := reducida(archivo, ancho)) is not None:
+    if (contenido := reducida(archivo, ancho)) is not None:
         return Response(contenido, media_type="image/webp", headers=cabeceras)
     flujo = servicio.abrir(archivo)
+    if b"Exif" in flujo.read(256 * 1024):  # no se pudo abrir y puede decir dónde se tomó: no sale
+        flujo.close()
+        return Response(status_code=404)
+    flujo.seek(0)
 
     def partes() -> Iterator[bytes]:
         with flujo:

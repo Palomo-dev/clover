@@ -9,7 +9,7 @@
  *   buzón simulado (`/ensayo/buzon`), para poder recorrer la app contra la API.
  */
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
-import { crearMemoria, marcaDeSesion, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
+import { conEspera, crearMemoria, esEsperaVencida, marcaDeSesion, SIN_RESPUESTA, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
 import { REGLAS } from '../ejemplo/datos';
 import { ciudadCorta } from '../ciudad';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
@@ -309,22 +309,20 @@ export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemo
       };
       cortar();
       try {
-        const r = await crudo(ruta, init);
-        return (r.status === 204 ? undefined : await r.json()) as T;
+        return deTexto<T>(await leerTexto(await crudo(ruta, init)));
       } finally {
         cortar();
       }
     }
     // Con opciones propias (cancelar, cabeceras) la petición es solo de quien la hizo.
     if (init && Object.keys(init).some((k) => k !== 'method' && init[k as keyof typeof init] !== undefined)) {
-      const r = await crudo(ruta, init);
-      return (r.status === 204 ? undefined : await r.json()) as T;
+      return deTexto<T>(await leerTexto(await crudo(ruta, init)));
     }
     const quien = `${opciones.token?.() ?? ''}|${opciones.idioma?.() ?? ''}`;
     const clave = `${quien}|${ruta}`;
     let texto = enCamino.get(clave);
     if (!texto) {
-      const nueva = memoria.leer(ruta, quien, () => crudo(ruta, init).then((r) => (r.status === 204 ? undefined : r.text())));
+      const nueva = memoria.leer(ruta, quien, () => crudo(ruta, init).then(leerTexto));
       texto = nueva;
       enCamino.set(clave, nueva);
       const olvidar = () => {
@@ -333,14 +331,27 @@ export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemo
       nueva.then(olvidar, olvidar);
     }
     // Cada quien recibe su propia copia.
-    const t = await texto;
-    return (t === undefined ? undefined : JSON.parse(t)) as T;
+    return deTexto<T>(await texto);
   };
 }
+
+const SIN_RED = 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.';
+
+/** Lo que trae la respuesta. Si se corta a medio camino, es falta de conexión. */
+async function leerTexto(r: Response): Promise<string | undefined> {
+  if (r.status === 204) return undefined;
+  try {
+    return await r.text();
+  } catch {
+    throw new ErrorRepositorio('red', SIN_RED);
+  }
+}
+const deTexto = <T,>(t: string | undefined): T => (t === undefined ? undefined : JSON.parse(t)) as T;
 
 /** La respuesta tal cual (para bajar archivos). Los errores salen igual que en `crearCliente`. */
 export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idioma, fetch: f }: OpcionesApi): PedirCrudo {
   const url = (u ?? baseUrl ?? 'http://localhost:8000').replace(/\/$/, '');
+  const hacer = conEspera(f ?? ((entrada, init) => fetch(entrada, init)));
   return async function pedirCrudo(ruta: string, init: RequestInit & { json?: unknown } = {}): Promise<Response> {
     const { json, ...resto } = init;
     const cabeceras = new Headers(resto.headers);
@@ -355,9 +366,10 @@ export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idio
     else if (t && !sesionEnCookie) cabeceras.set('Authorization', `Bearer ${t}`);
     let r: Response;
     try {
-      r = await (f ?? fetch)(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(conCookie ? { credentials: 'include' as const } : {}), ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
-    } catch {
-      throw new ErrorRepositorio('red', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.');
+      r = await hacer(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(conCookie ? { credentials: 'include' as const } : {}), ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
+    } catch (causa) {
+      const dudoso = !/^get$/i.test(resto.method ?? 'GET') && esEsperaVencida(causa);
+      throw new ErrorRepositorio('red', dudoso ? SIN_RESPUESTA : SIN_RED);
     }
     if (r.ok) return r;
     let codigoApi = '';

@@ -8,6 +8,7 @@
  *   (docs/api/ESTADO.md). El `codigo` (MAYÚSCULAS) se traduce a `CodigoError` del panel
  *   y el `mensaje` (en español, tuteando) se muestra tal cual.
  */
+import { conEspera, esEsperaVencida, SIN_RESPUESTA } from "@clover/tokens/red";
 import { nombreDeCabecera } from "../archivos";
 import type { CodigoError, Resultado } from "../tipos/comun";
 
@@ -168,7 +169,7 @@ async function procedencia(): Promise<Record<string, string>> {
 
 export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
   const base = (opciones.base ?? urlBase()).replace(/\/$/, "");
-  const hacer: typeof fetch = opciones.fetch ?? ((entrada, init) => fetch(entrada, init));
+  const hacer = conEspera(opciones.fetch ?? ((entrada, init) => fetch(entrada, init)));
   async function enviar(metodo: Metodo, ruta: string, acepta: string, o: OpcionesPedido): Promise<Response> {
     const url = new URL(base + ruta);
     for (const [k, v] of Object.entries(o.consulta ?? {})) {
@@ -194,8 +195,8 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
     try {
       // Una lectura que se corta se repite una vez. Lo que escribe nunca se repite solo.
       return await (metodo === "GET" ? pedirUna().catch(pedirUna) : pedirUna());
-    } catch {
-      throw new ErrorApi(0, "red", MENSAJE_RED);
+    } catch (causa) {
+      throw new ErrorApi(0, "red", metodo !== "GET" && esEsperaVencida(causa) ? SIN_RESPUESTA : MENSAJE_RED);
     }
   }
   return {
@@ -226,7 +227,7 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
     },
     async pedir<T>(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<T> {
       const res = await enviar(metodo, ruta, "application/json", o);
-      const texto = res.status === 204 ? "" : await res.text();
+      const texto = res.status === 204 ? "" : await res.text().catch(() => Promise.reject(new ErrorApi(0, "red", MENSAJE_RED)));
       let cuerpo: unknown;
       try {
         cuerpo = texto ? JSON.parse(texto) : undefined;

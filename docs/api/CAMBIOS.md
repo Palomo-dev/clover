@@ -6,6 +6,14 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Las fotos y los videos no dicen dónde se tomaron (todas las apps)
+
+Sin migración. Ninguna app tuvo que cambiar.
+
+- Las fotos que ve la gente salen sin los datos de la cámara también cuando no se pide `ancho`: antes iba la original, ahora la de 1600. La original sigue en `GET /archivos/{referencia}/contenido`, para su dueño y el panel.
+- Al subir un video se le borran las coordenadas. Pesa y se ve igual.
+- Una misma dirección puede pedir máximo 60 códigos por mensaje de texto al día, sumando todos los números (`MUCHOS_CODIGOS_HOY`).
+
 ## 29/12/2026 · Leer el serial de su foto y proponer la ciudad (RM, RW)
 
 Aditivo, sin migración. Las dos apps ya lo usan. Son ayudas: nada depende de que salgan.
