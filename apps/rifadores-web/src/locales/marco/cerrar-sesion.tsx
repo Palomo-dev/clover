@@ -1,9 +1,10 @@
 'use client';
 
-/** «¿Cerrar sesión?»: borra la sesión de este navegador y vuelve a la bienvenida. */
+/** «¿Cerrar sesión?»: la cierra en el servidor y en este navegador, y vuelve a la bienvenida. */
 import { useRouter } from 'next/navigation';
 import { Boton } from '@clover/ui-web';
-import { cerrarSesion } from '@/datos/sesion';
+import { repositorio } from '@/datos/proveedor';
+import { marcaSesion } from '@/datos/sesion';
 import { Dialogo } from '../kit/dialogo';
 
 export function DialogoCerrarSesion({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
@@ -21,7 +22,11 @@ export function DialogoCerrarSesion({ abierto, alCerrar }: { abierto: boolean; a
           <Boton
             variante="destructivo"
             onClick={() => {
-              cerrarSesion();
+              // Sin conexión también se sale: aquí queda cerrada de una.
+              void repositorio()
+                .cerrarSesion()
+                .catch(() => undefined);
+              marcaSesion.guardar(null);
               router.push('/bienvenida');
             }}
           >

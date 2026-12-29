@@ -6,30 +6,32 @@ ANTES de `archivo` en el formulario para que el corte use el límite exacto desd
 """
 
 import re
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.archivos import servicio, tipos
+from app.modulos.archivos import entrega, fotos, servicio, tipos
 from app.modulos.archivos.esquemas import ArchivoSalida
+from app.modulos.archivos.modelos import PropositoArchivo
 
 router = APIRouter(tags=["Archivos"])
 
 # Margen para las cabeceras del multipart y el campo `proposito`.
 MARGEN_CUERPO = 64 * 1024
-TAMANO_PARTE_DESCARGA = 256 * 1024
+# Las que ve la gente: se dejan listas en sus tres tamaños apenas se suben.
+PROPOSITOS_CON_REDUCIDAS = {PropositoArchivo.FOTO_PREMIO, PropositoArchivo.FOTO_PERFIL, "foto_grupo"}
 
 _EXTENSION_POR_TIPO = {
     t.tipo_contenido: t.extension for t in (tipos.PDF, tipos.JPG, tipos.PNG, tipos.WEBP, tipos.MP4, tipos.MOV)
@@ -136,8 +138,13 @@ async def _leer_subida(request: Request) -> tuple[str | None, UploadFile]:
     openapi_extra=_CUERPO_SUBIDA,
 )
 async def subir(
-    request: Request, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    request: Request,
+    despues: BackgroundTasks,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
+    # Un archivo puede tardar minutos en llegar por datos móviles: mientras tanto no se ocupa una conexión de la base.
+    db.commit()
     proposito, archivo = await _leer_subida(request)
     try:
         creado = await run_in_threadpool(
@@ -145,7 +152,11 @@ async def subir(
         )
     finally:
         await archivo.close()
-    return servicio.a_salida(creado)
+    salida = servicio.a_salida(creado)
+    if creado.proposito in PROPOSITOS_CON_REDUCIDAS:
+        soltar(db)
+        despues.add_task(fotos.preparar, creado)
+    return salida
 
 
 @router.get(
@@ -171,27 +182,30 @@ def _disposicion(nombre: str, extension: str) -> str:
     responses={200: {"content": {"application/octet-stream": {}}, "description": "El archivo, con su tipo real."}},
 )
 def contenido(
-    referencia: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
-) -> StreamingResponse:
-    archivo, flujo = servicio.abrir_contenido(db, usuario, referencia)
-
-    def partes() -> Iterator[bytes]:
-        try:
-            while parte := flujo.read(TAMANO_PARTE_DESCARGA):
-                yield parte
-        finally:
-            flujo.close()
-
+    referencia: str,
+    enlace: bool = Query(
+        False, description="Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo"
+    ),
+    range_: str | None = Header(None, alias="Range"),
+    if_range: str | None = Header(None, alias="If-Range"),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    archivo, flujo = servicio.abrir_contenido(db, usuario, referencia, anotar=entrega.es_el_comienzo(range_))
+    if enlace and (directo := servicio.enlace_firmado(archivo)):
+        flujo.close()
+        return entrega.redirigir(directo)
     extension = _EXTENSION_POR_TIPO.get(archivo.tipo_contenido, "bin")
-    return StreamingResponse(
-        partes(),
-        media_type=archivo.tipo_contenido,
-        headers={
+    return entrega.por_partes(
+        db,
+        archivo,
+        flujo,
+        rango=range_,
+        if_range=if_range,
+        cache="private, no-store",
+        cabeceras={
             "Content-Disposition": _disposicion(archivo.nombre_original, extension),
-            "Content-Length": str(archivo.tamano),
-            "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
-            "Cache-Control": "private, no-store",
         },
     )
 

@@ -199,3 +199,13 @@ def test_en_aws_la_api_no_corre_trabajos_y_el_otro_proceso_si() -> None:
 def test_el_despliegue_entrega_las_dos_tareas() -> None:
     pasos = (BACKEND.parent / "infra" / "aws" / "github" / "desplegar.yml").read_text("utf-8")
     assert re.search(r'"TareaApi=\$TAREA" "TareaTrabajos=\$TAREA_TRABAJOS"', pasos)
+
+
+def test_el_despliegue_no_vuelve_a_compilar_lo_que_no_cambio() -> None:
+    pasos = (BACKEND.parent / "infra" / "aws" / "github" / "desplegar.yml").read_text("utf-8")
+    huella, compila = pasos.index("huella="), pasos.index("docker build")
+    assert huella < pasos.index("put-image") < compila
+    # Todo lo que copia la imagen de una web entra en su huella.
+    for parte in ("HEAD:backend", "HEAD:apps/$IMAGEN", "HEAD:packages", "HEAD:package-lock.json", "web/Dockerfile"):
+        assert parte in pasos[:compila]
+    assert "$DOMINIO" in pasos[huella:compila]  # las direcciones quedan escritas al compilar

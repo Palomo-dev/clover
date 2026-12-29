@@ -43,17 +43,16 @@ export interface OpcionesLista {
 export function useDatosBandeja(version = 0) {
   return useDatos(
     async (r) => {
-      const [sesion, activas, archivadas, grupos, preguntas, rifas] = await Promise.all([r.obtenerSesion(), r.listarConversaciones(), r.listarArchivadas().catch(() => []), r.listarGrupos(), r.listarPreguntas(), r.listarRifas()]);
+      const [sesion, activas, archivadas, grupos, preguntas, rifas, automaticas] = await Promise.all([r.obtenerSesion(), r.listarConversaciones(), r.listarArchivadas().catch(() => []), r.listarGrupos(), r.listarPreguntas(), r.listarRifas(), r.contarAutomaticas().catch(() => null)]);
       const conversaciones = [...activas, ...archivadas.filter((a) => !activas.some((c) => c.id === a.id))];
       const enVenta = rifas.filter((x) => x.estado === 'En venta');
-      const automaticas = await Promise.all(enVenta.map((x) => r.obtenerAutomaticas(x.id).then((c) => c.activa, () => null)));
       return {
         hoy: sesion?.hoy ?? new Date().toISOString().slice(0, 10),
         conversaciones,
         grupos,
         pendientes: preguntas.filter((p) => !p.respuesta).length,
         /** Rifas con las respuestas automáticas encendidas; `null` si no se pudo saber. */
-        automaticas: automaticas.every((a) => a === null) ? null : automaticas.filter(Boolean).length,
+        automaticas,
         enVenta: enVenta[0]?.id ?? null,
         hora: horaAhora(),
       };

@@ -11,9 +11,10 @@ Nunca se registran contraseñas ni códigos (ni en la bitácora ni en los regist
 
 Ajustes técnicos (constantes de este módulo; el integrador puede pasarlos a Settings):
 PANEL_INACTIVIDAD_MINUTOS, PANEL_RENOVAR_ACTIVIDAD_SEGUNDOS, PANEL_SESION_MAXIMA_HORAS,
-PANEL_MAX_INTENTOS_CONTRASENA, PANEL_BLOQUEO_MINUTOS, PANEL_CONTRASENA_MINIMO.
+PANEL_MAX_INTENTOS_CONTRASENA, PANEL_ESPERAS_MINUTOS, PANEL_CONTRASENA_MINIMO.
 """
 
+import math
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -23,7 +24,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import limites, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 from app.core.seguridad import codigo_numerico, comparar, huella, huella_con_secreto, token_opaco
@@ -36,7 +37,8 @@ PANEL_INACTIVIDAD_MINUTOS = 15  # cierre de sesión por inactividad (A1: 15–30
 PANEL_RENOVAR_ACTIVIDAD_SEGUNDOS = 60  # no se escribe `ultima_actividad` más de una vez por minuto
 PANEL_SESION_MAXIMA_HORAS = 12  # duración máxima de una sesión del panel aunque haya actividad
 PANEL_MAX_INTENTOS_CONTRASENA = 5  # fallos seguidos antes del bloqueo
-PANEL_BLOQUEO_MINUTOS = 30
+PANEL_MAX_INTENTOS_CUENTA = 50  # lo mismo, sumando todas las direcciones
+PANEL_ESPERAS_MINUTOS = (30, 60, 120)
 PANEL_CONTRASENA_MINIMO = 10
 
 _hasher = PasswordHasher()  # Argon2id con los parámetros por omisión (los mismos de scripts/semilla_equipo.py)
@@ -86,12 +88,12 @@ def _buscar(db: Session, usuario: str) -> Usuario | None:
     )
 
 
-def _error_bloqueo(hasta: datetime) -> ErrorClover:
+def _error_bloqueo(hasta: datetime, minutos: int) -> ErrorClover:
     hora = hasta.astimezone(reloj.ZONA_NEGOCIO).strftime("%I:%M %p").lstrip("0").lower()
     return ErrorClover(
         "CUENTA_BLOQUEADA",
-        f"Bloqueamos el ingreso por {PANEL_BLOQUEO_MINUTOS} minutos después de "
-        f"{PANEL_MAX_INTENTOS_CONTRASENA} intentos fallidos. Vuelve a intentarlo después de las {hora}.",
+        f"Bloqueamos el ingreso por {minutos} minutos después de "
+        f"varios intentos fallidos. Vuelve a intentarlo después de las {hora}.",
         423,
         detalles={"bloqueado_hasta": hasta.isoformat(), "intentos_restantes": 0},
     )
@@ -101,45 +103,48 @@ def _error_credenciales(restantes: int) -> ErrorClover:
     return ErrorClover("CREDENCIALES_INVALIDAS", MENSAJE_CREDENCIALES, 401, detalles={"intentos_restantes": restantes})
 
 
-def ingresar_con_contrasena(db: Session, usuario: str, contrasena: str) -> dict[str, Any]:
-    """Paso 1 de A1. Error genérico si el usuario no existe o la contraseña no coincide."""
+def _registrar_fallo(db: Session, u: Usuario | None, restantes: int, hasta: datetime | None, minutos: int) -> None:
+    """En la bitácora solo queda lo de cuentas que existen; la respuesta es la misma para todas."""
+    if u is None:
+        return
+    if hasta is None:
+        accion, datos = "panel.ingreso_fallido", {"intentos_restantes": restantes}
+    else:
+        accion, datos = "panel.cuenta_bloqueada", {"minutos": minutos, "intentos": PANEL_MAX_INTENTOS_CONTRASENA}
+    auditoria.registrar(db, accion, "usuario", u.id, None, datos)
+    db.commit()
+
+
+def ingresar_con_contrasena(db: Session, usuario: str, contrasena: str, desde: str = "") -> dict[str, Any]:
+    """Paso 1 de A1. Responde igual si el usuario no existe, si no es del equipo o si la contraseña no coincide.
+
+    Los fallos se cuentan por cuenta y dirección (y, con un tope mucho más alto, por cuenta desde cualquier parte), así
+    que escribir mal la contraseña de otra persona no la deja por fuera."""
     s = obtener_settings()
     ahora = reloj.ahora()
     u = _buscar(db, usuario)
-    if u is not None:
-        db.refresh(u, with_for_update=True)
-    if u is not None and u.bloqueado_hasta is not None:
-        if u.bloqueado_hasta > ahora:
-            db.rollback()
-            raise _error_bloqueo(u.bloqueado_hasta)
-        u.bloqueado_hasta = None  # el bloqueo ya pasó: cuenta de nuevo desde cero
-        u.intentos_fallidos = 0
+    # Con la huella en la clave, cambiar la contraseña empieza la cuenta de cero.
+    cuenta = f"{u.id}:{(u.contrasena_huella or '')[-16:]}" if u else (usuario or "").strip().lower()
+    claves = (
+        (f"panel:{cuenta}:{desde}", PANEL_MAX_INTENTOS_CONTRASENA, PANEL_ESPERAS_MINUTOS),
+        (f"panel:{cuenta}", PANEL_MAX_INTENTOS_CUENTA, PANEL_ESPERAS_MINUTOS[:1]),
+    )
+    db.commit()  # comprobar la contraseña toma su tiempo: mientras tanto no se ocupa la base
+    restantes, hasta = PANEL_MAX_INTENTOS_CONTRASENA, None
+    for clave, cada, minutos in claves:
+        quedan, espera = limites.intentar(clave, cada, minutos)
+        if quedan < 0 and espera is not None:
+            raise _error_bloqueo(espera, math.ceil((espera - ahora).total_seconds() / 60))
+        restantes = min(restantes, quedan)
+        hasta = max(filter(None, (hasta, espera)), default=None)
     valida = verificar_contrasena(u.contrasena_huella if u else None, contrasena)
     if u is None or not valida or not u.activo or not permisos.tiene_acceso_panel(u):
-        if u is None:
-            db.rollback()
-            # No se lleva la cuenta de usuarios que no existen: se responde igual que al primer fallo.
-            raise _error_credenciales(PANEL_MAX_INTENTOS_CONTRASENA - 1)
-        u.intentos_fallidos = (u.intentos_fallidos or 0) + 1
-        restantes = PANEL_MAX_INTENTOS_CONTRASENA - u.intentos_fallidos
-        if restantes <= 0:
-            u.bloqueado_hasta = ahora + timedelta(minutes=PANEL_BLOQUEO_MINUTOS)
-            u.intentos_fallidos = 0
-            auditoria.registrar(
-                db,
-                "panel.cuenta_bloqueada",
-                "usuario",
-                u.id,
-                None,
-                {"minutos": PANEL_BLOQUEO_MINUTOS, "intentos": PANEL_MAX_INTENTOS_CONTRASENA},
-            )
-            hasta = u.bloqueado_hasta
-            db.commit()
-            raise _error_bloqueo(hasta)
-        auditoria.registrar(db, "panel.ingreso_fallido", "usuario", u.id, None, {"intentos_restantes": restantes})
-        db.commit()
-        raise _error_credenciales(restantes)
+        minutos_espera = math.ceil((hasta - ahora).total_seconds() / 60) if hasta else 0
+        _registrar_fallo(db, u, restantes, hasta, minutos_espera)
+        raise _error_bloqueo(hasta, minutos_espera) if hasta else _error_credenciales(restantes)
 
+    for clave, _cada, _minutos in claves:
+        limites.perdonar(clave)
     u.intentos_fallidos = 0
     canal, destino = (Canal.CORREO, u.correo) if u.correo else (Canal.CELULAR, u.celular_confirmado)
     if not destino:

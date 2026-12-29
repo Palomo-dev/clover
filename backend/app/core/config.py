@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     trabajos_intervalo_segundos: int = 30
     trabajos_intervalo_rapido_segundos: int = Field(default=5, ge=1)
     limite_consultas_minuto: int = 30
+    # Cuánto sirve la misma lista de rifas a quien mira sin cuenta. Apartar un número siempre confirma en la base.
+    catalogo_segundos: float = Field(default=3, ge=0, le=60)
     cors_origenes: str = "http://localhost:3000"
     log_nivel: str = "INFO"
     log_json: bool = True

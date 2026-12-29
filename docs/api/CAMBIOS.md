@@ -6,6 +6,27 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Menos peticiones y menos peso (CM, CW, RM, RW, P)
+
+Aditivo, sin migración. Las apps ya lo usan.
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `GET /rifador/rifas` | `con_detalle=true` trae en cada fila `detalle`, lo mismo que `GET /rifador/rifas/{codigo}`. Una petición en vez de una por rifa. |
+| `GET /rifador/ventas` | Nueva. Las ventas y las tres últimas compras de cada rifa que está en venta. |
+| Las fotos públicas y las de los mensajes | `ancho` (320, 800 o 1600) pide la foto reducida en WebP. Sin él llega la original. |
+| `GET /archivos/{referencia}/contenido` y los videos | Admiten `Range`. Con `enlace=true`, si el almacén puede, responden 307 a una dirección firmada que vence en 15 minutos. |
+| Premios de un combo en las listas | `portada_url` es nuevo en cada premio. |
+| `GET /rifas/{codigo}/numeros/eventos` | 503 `MUCHAS_PERSONAS_MIRANDO` cuando este servidor ya tiene el máximo conectado: la app pregunta cada 15 segundos. |
+| Asistente | 503 `ASISTENTE_OCUPADO` cuando ya atiende el máximo a la vez: se puede repetir en unos segundos. |
+| `POST /acceso/codigos` | 429 `MUCHOS_CODIGOS_HOY` al pasar el máximo del día para ese correo o celular. |
+| Cualquier 429 `DEMASIADOS_INTENTOS` | `detalles.segundos` dice cuánto falta. |
+| Todas las que responden JSON o CSV | Salen comprimidas (gzip) si quien pide lo acepta. No cambian los eventos en vivo, los videos ni `/acceso`. |
+| `GET /rifas` sin sesión | La misma lista sirve hasta 3 segundos (`CLOVER_CATALOGO_SEGUNDOS`). Al apartar un número siempre se confirma en la base. |
+| Cualquier texto de más de 10.000 caracteres | 422 `TEXTO_MUY_LARGO`, aunque el campo no diga su propio máximo. |
+| `POST /videos/vistas` | Nueva. Hasta 20 videos vistos en una petición, en el orden en que los vio. Responde `registradas` y `propuesta`. La de un solo video sigue igual. |
+| `POST /acceso/sesiones` y `DELETE /acceso/sesiones/actual` | Con la cabecera `X-Clover-App: compradores` o `rifadores` la sesión va en una cookie que la página no puede leer y `token` llega vacío. Las dos webs la usan; las apps del celular y el panel siguen con `Authorization`. La cookie sin esa cabecera no vale. |
+
 ## 29/12/2026 · El video del premio se ve en la rifa y en la revisión (CM, CW, P)
 
 Aditivo, sin migración. Al enviar la rifa, el trabajo `convertir_videos` hace una copia que sirve en cualquier celular y

@@ -16,6 +16,7 @@ Hace commit al terminar cada operación de escritura.
 
 import math
 import re
+import threading
 import uuid
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -411,7 +412,26 @@ def _aplicar_filtros_salida(texto: str, entrada: str) -> tuple[str, list[str]]:
     return final, senales
 
 
+# Mientras el modelo piensa (varios segundos) la conversación sigue ocupando una conexión de la base, porque sus
+# herramientas leen de ella. Con este cupo por proceso, el asistente nunca deja sin base a quien está comprando.
+RESPUESTAS_A_LA_VEZ = 8
+_cupo_respuestas = threading.BoundedSemaphore(RESPUESTAS_A_LA_VEZ)
+
+
 def responder(
+    db: Session, usuario: Usuario, conversacion_id: uuid.UUID, texto: str, adjuntos: list[str] | None = None
+) -> dict[str, Any]:
+    if not _cupo_respuestas.acquire(blocking=False):
+        raise ErrorClover(
+            "ASISTENTE_OCUPADO", "El asistente está atendiendo a muchas personas. Inténtalo en unos segundos.", 503
+        )
+    try:
+        return _responder(db, usuario, conversacion_id, texto, adjuntos)
+    finally:
+        _cupo_respuestas.release()
+
+
+def _responder(
     db: Session, usuario: Usuario, conversacion_id: uuid.UUID, texto: str, adjuntos: list[str] | None = None
 ) -> dict[str, Any]:
     conv = _conversacion(db, usuario, conversacion_id, bloquear=True)

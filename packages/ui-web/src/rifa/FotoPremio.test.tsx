@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { FotoPremio } from "./FotoPremio";
 
@@ -31,5 +31,26 @@ describe("FotoPremio", () => {
     const { container } = render(<FotoPremio imagen="/moto.jpg" alt="Moto" categoria="celular" />);
     expect(container.firstElementChild).not.toHaveClass("cl-foto--marcador");
     expect(container.querySelector(".cl-patron")).toBeNull();
+  });
+});
+
+describe("fotos del servidor", () => {
+  const FOTO = "https://api.test/rifas/RF-1/premios/2/fotos/1";
+
+  it("ofrece los tres tamaños y la baja cuando se acerca a la pantalla", () => {
+    const { getByRole } = render(<FotoPremio imagen={FOTO} alt="Nevera" medida="64px" />);
+    const img = getByRole("img", { name: "Nevera" });
+    expect(img).toHaveAttribute("srcset", `${FOTO}?ancho=320 320w, ${FOTO}?ancho=800 800w, ${FOTO}?ancho=1600 1600w`);
+    expect(img).toHaveAttribute("sizes", "auto, 64px");
+    expect(img).toHaveAttribute("loading", "lazy");
+  });
+
+  it("la primera de la página va de una, y avisa si no cargó", () => {
+    const fallos: number[] = [];
+    const { getByRole } = render(<FotoPremio imagen={FOTO} alt="Nevera" prioritaria alFallar={() => fallos.push(1)} />);
+    const img = getByRole("img", { name: "Nevera" });
+    expect(img).toHaveAttribute("loading", "eager");
+    fireEvent.error(img);
+    expect(fallos).toEqual([1]);
   });
 });

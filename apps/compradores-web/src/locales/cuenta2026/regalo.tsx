@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cadaTanto } from '@clover/tokens/red';
 import {
   ErrorDatos,
   MAXIMO_DETALLE_REGALO,
@@ -384,8 +385,7 @@ function Contenido({ regalo, poner }: { regalo: Regalo; poner: (r: Regalo) => vo
   // Mientras se elige, se vuelve a preguntar cada 5 segundos.
   useEffect(() => {
     if (etapa !== 'eligiendo') return;
-    const i = window.setInterval(() => repo.regalo(regalo.id).then(poner, () => undefined), 5000);
-    return () => window.clearInterval(i);
+    return cadaTanto(() => void repo.regalo(regalo.id).then(poner, () => undefined), 5000);
   }, [etapa, repo, regalo.id, poner]);
 
   const listo = (r: Regalo) => {

@@ -21,6 +21,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   usePathname: () => "/",
   useCanGoBack: () => true,
+  useIsFocused: () => true,
   useFocusEffect: (cb: () => void) => jest.requireActual("react").useEffect(cb, [cb]),
   Redirect: () => null,
   useNavigation: () => ({ addListener: () => () => undefined }),

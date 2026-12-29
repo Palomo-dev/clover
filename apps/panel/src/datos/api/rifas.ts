@@ -136,7 +136,8 @@ export function operacionesRifas(n: Nucleo): RepositorioRifasServidor {
           disponible: d.disponible === true,
         }));
       }),
-    bajarVideo: (token, id) => n.escribir(token, async () => ({ ok: true, valor: await n.bajar(token, "GET", `/videos/${r(id)}/contenido`, id), mensaje: "" })),
+    abrirVideo: (token, { video, archivo }, cabeceras) =>
+      leido(() => n.abrir(token, video ? `/videos/${r(video)}/contenido` : `/archivos/${r(archivo ?? "")}/contenido`, { consulta: { enlace: "true" }, cabeceras })),
     bajarArchivo: (token, ref) => n.escribir(token, async () => ({ ok: true, valor: await n.bajar(token, "GET", `/archivos/${r(ref)}/contenido`, ref), mensaje: "" })),
     bajarDocumentoRifa: (token, id, clave, formato, p) =>
       n.escribir(token, async () => {

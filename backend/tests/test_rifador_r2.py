@@ -263,6 +263,27 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     assert r.json()["items"][0]["alias"] == "Comprador" and r.json()["paginas"] == 2
 
 
+def test_todas_mis_rifas_y_sus_ventas_en_una_sola_peticion(cliente, db):
+    rifador, token = crear_rifador(db)
+    h = cabeceras(token)
+    una, otra = crear_rifa(db, rifador), crear_rifa(db, rifador)
+    borrador = crear_rifa(db, rifador, "borrador")
+    ajeno, _ = crear_rifador(db)
+    crear_rifa(db, ajeno)
+    vender(db, una, [1, 2, 3, 4], crear_usuario(db)[0])
+
+    items = cliente.get("/rifador/rifas", headers=h, params={"con_detalle": True}).json()["items"]
+    assert {i["codigo"] for i in items} == {una.codigo, otra.codigo, borrador.codigo}
+    for i in items:
+        assert i["detalle"] == cliente.get(f"/rifador/rifas/{i['codigo']}", headers=h).json()
+    assert all(i["detalle"] is None for i in cliente.get("/rifador/rifas", headers=h).json()["items"])
+
+    ventas = {v["ventas"]["rifa_codigo"]: v for v in cliente.get("/rifador/ventas", headers=h).json()}
+    assert set(ventas) == {una.codigo, otra.codigo}  # solo las que están en venta, y solo las suyas
+    assert ventas[una.codigo]["ventas"]["total"]["boletos"] == 4 and len(ventas[una.codigo]["recientes"]) == 3
+    assert ventas[otra.codigo]["recientes"] == []
+
+
 def test_un_numero_dice_el_alias_de_quien_lo_compro(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)

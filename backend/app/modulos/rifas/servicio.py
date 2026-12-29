@@ -44,7 +44,7 @@ from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, TamanoRifa
+from app.modulos.catalogo.modelos import Loteria, TamanoRifa
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.operador import servicio as operador
@@ -352,7 +352,8 @@ def codigo_categoria(db: Session, nombre: str | None) -> str | None:
     """Código estable de la categoría guardada por nombre (las rifas viejas pueden no tenerlo)."""
     if not nombre:
         return None
-    return db.scalar(select(CategoriaPremio.codigo).where(CategoriaPremio.nombre.ilike(nombre)))
+    buscado = nombre.lower()
+    return next((c.codigo for c in catalogo.todas_las_categorias(db) if c.nombre.lower() == buscado), None)
 
 
 @en_su_moneda
@@ -1071,7 +1072,9 @@ def detalle(db: Session, rifa: Rifa) -> dict[str, Any]:
     }
 
 
-def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas: bool = False) -> dict[str, Any]:
+def mis_rifas(
+    db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas: bool = False, con_detalle: bool = False
+) -> dict[str, Any]:
     """«Mis rifas», paginado. Las canceladas (borradores descartados) solo con `incluir_canceladas`."""
     q = select(Rifa).where(Rifa.rifador_id == rifador.id)
     if not incluir_canceladas:
@@ -1083,6 +1086,7 @@ def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas
     vendidos = boletos_numeros.ventas(db, [r.id for r in filas])
     de_combo = premios.de_combos(db, filas)
     defecto = niveles.nivel_defecto(db)
+    _perfil = requisitos.perfil(db, rifador.id)  # mientras exista aquí, cada detalle lo toma sin volver a la base
     items = [
         {
             "codigo": r.codigo,
@@ -1096,6 +1100,7 @@ def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas
             "cantidad_boletos": r.cantidad_boletos,
             "vendidos": vendidos.get(r.id, (0, 0))[0],
             "actualizada_en": bogota(r.actualizada_en),
+            "detalle": detalle(db, r) if con_detalle else None,
         }
         for r in filas
     ]

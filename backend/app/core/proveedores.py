@@ -9,7 +9,7 @@ comporta de forma neutra y conservadora. Cada interfaz dice su dueño. Detalle e
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -447,6 +447,9 @@ class Respaldos(Protocol):
         """{tipo: respaldo|poliza, codigo, estado, vigente, cubre_hasta, dias_entrega, enlace, emitido, poliza} o None
         si la rifa no tiene. `vigente` es lo único que permite afirmar «Entrega respaldada»."""
 
+    def vigentes(self, db: Session, rifas: Sequence[Any]) -> set[uuid.UUID]:
+        """De esas rifas, las que tienen el respaldo vigente (lo mismo que `bloque()["vigente"]`, para listas)."""
+
     def tope_ampliado(self, db: Session, rifa: Any) -> bool:
         """True si la suma de los premios pasa del tope pero ya tiene un tope mayor aprobado o una póliza aceptada."""
 
@@ -532,6 +535,9 @@ class RespaldosSustituto:
 
     def bloque(self, db: Session, rifa: Any) -> dict[str, Any] | None:
         return None
+
+    def vigentes(self, db: Session, rifas: Sequence[Any]) -> set[uuid.UUID]:
+        return set()
 
     def tope_ampliado(self, db: Session, rifa: Any) -> bool:
         return False

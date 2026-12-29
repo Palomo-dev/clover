@@ -54,6 +54,7 @@ import type {
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
 import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
+import { alEsconderse, cadaTanto, crearMemoria, marcaDeSesion, type ReglaMemoria } from '@clover/tokens/red';
 import { municipios as listaMunicipios } from '../ejemplo/municipios';
 import { franjaApi } from '../logica/parametros';
 import {
@@ -100,6 +101,11 @@ export interface OpcionesApi {
   /** Guarda el token que devuelve `POST /acceso/sesiones` (o `null` al cerrar sesión). */
   guardarToken?: (token: string | null) => void;
   /**
+   * La web: la sesión va en una cookie que la página no puede leer. `token` y `guardarToken` manejan entonces una marca
+   * que solo dice que hay sesión y cambia en cada ingreso.
+   */
+  sesionEnCookie?: boolean;
+  /**
    * Dónde quedan los tokens de las reservas hechas sin sesión, por reserva. Sin esto viven en memoria y al recargar
    * la página la reserva deja de ser de esa persona hasta que vence.
    */
@@ -143,6 +149,22 @@ export interface RepositorioApi extends RepositorioCompradores {
   /** Métodos que el contrato no cubre: fallan con `no_implementado`. */
   readonly faltantes: string[];
 }
+
+/**
+ * Lo que se recuerda un momento para no volver a pedirlo al pasar de una pantalla a otra. Aquí no van los números
+ * libres, los conteos en vivo, las reservas, los pagos, los boletos, los límites, el sorteo ni un chat abierto.
+ */
+const SE_RECUERDA: readonly ReglaMemoria[] = [
+  [/^\/rifas(\?|\/[^/?]+$)/, 15_000],
+  [/^\/rifas\/[^/]+\/(preguntas|documentos|garantias)(\?|$)/, 30_000],
+  [/^\/rifadores\//, 60_000],
+  [/^\/cuenta\/(rifas-guardadas|gustos)$/, 30_000],
+  [/^\/(avisos\/no-leidos|mensajes\/bandeja)(\?|$)/, 10_000],
+  [/^\/(categorias\/catalogo|paises|idiomas|entorno|municipios|ayuda\/preguntas|textos-legales\/)/, 300_000],
+];
+
+/** Cuánto sigue conectada una pestaña escondida, en milisegundos. */
+const PACIENCIA_MS = 20_000;
 
 /** Forma de los códigos de rifa de la API («RF-00142»). */
 const CODIGO_RIFA_API = /^RF-\d+$/;
@@ -478,6 +500,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     tokenEnMemoria = token;
     opciones.guardarToken?.(token);
   };
+  /** Lo que lleva la petición para que la API sepa quién es. */
+  const deSesion = (token: string | null, ingresa = false): { headers: Record<string, string>; credentials?: 'include' } =>
+    opciones.sesionEnCookie
+      ? token || ingresa
+        ? { headers: { 'X-Clover-App': 'compradores' }, credentials: 'include' }
+        : { headers: {} }
+      : { headers: token ? { Authorization: `Bearer ${token}` } : {} };
   /** Mientras se cierra la sesión a propósito no se avisa que se perdió. */
   let cerrando = false;
 
@@ -513,15 +542,19 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     return url.toString();
   }
 
+  /** Dónde empieza la ruta dentro de una dirección completa. */
+  const raiz = urlDe('/').length - 1;
+
   /** Hace la petición y devuelve la respuesta sin juzgarla. Sin red → `sin_conexion`. */
   /** Idioma que pidió la persona (`usarIdioma`). Sin él, el servidor usa el de la petición. */
   let idioma: CodigoIdioma | null = null;
 
   /**
    * Las lecturas iguales que coinciden en el tiempo salen en una sola petición (una pantalla la arman varias partes).
-   * No es una memoria: al llegar la respuesta se olvida. Un cambio corta el reparto al salir y al volver, para que
+   * Las de `SE_RECUERDA` sirven además unos segundos. Un cambio borra las dos cosas al salir y al volver, para que
    * nadie reciba lo de antes del cambio.
    */
+  const memoria = crearMemoria(SE_RECUERDA);
   type Salida = Promise<{ respuesta: Response; texto: string }>;
   const enCamino = new Map<string, Salida>();
   function unaSola(clave: string, salir: () => Salida): Salida {
@@ -536,11 +569,15 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     return nueva;
   }
   async function cambiar(salir: () => Salida): Salida {
-    enCamino.clear();
+    const cortar = () => {
+      enCamino.clear();
+      memoria.olvidar();
+    };
+    cortar();
     try {
       return await salir();
     } finally {
-      enCamino.clear();
+      cortar();
     }
   }
 
@@ -548,14 +585,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const encabezados: Record<string, string> = { Accept: 'application/json', ...(idioma ? { 'Accept-Language': idioma } : {}), ...init.encabezados };
     if (init.cuerpo !== undefined && !init.formulario) encabezados['Content-Type'] = 'application/json';
     const token = leerToken();
-    if (token) encabezados.Authorization = `Bearer ${token}`;
+    const sesion = deSesion(token, ruta === OPERACIONES['POST /acceso/sesiones'].ruta);
     const envio = init.formulario ?? (init.cuerpo !== undefined ? JSON.stringify(init.cuerpo) : undefined);
     const url = urlDe(ruta, init.consulta);
 
     const salir = async (): Promise<{ respuesta: Response; texto: string }> => {
       let respuesta: Response;
       try {
-        respuesta = await hacerFetch(url, { method: metodo, headers: encabezados, ...(envio !== undefined ? { body: envio } : {}) });
+        respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}) });
       } catch (causa) {
         throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
       }
@@ -566,7 +603,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       ? cambiar(salir)
       : init.encabezados || envio !== undefined
         ? salir()
-        : unaSola(`${token ?? ''}|${idioma ?? ''}|${url}`, salir));
+        : unaSola(`${token ?? ''}|${idioma ?? ''}|${url}`, () => memoria.leer(url.slice(raiz), `${token ?? ''}|${idioma ?? ''}`, salir, (r) => r.respuesta.ok)));
     let cuerpo: unknown = null;
     if (texto) {
       try {
@@ -583,7 +620,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const token = leerToken();
     let respuesta: Response;
     try {
-      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', ...deSesion(token) });
     } catch (causa) {
       throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
     }
@@ -762,7 +799,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     let activa = true;
     let fuente: FuenteEventos | null = null;
-    let sondeo: ReturnType<typeof setInterval> | null = null;
+    let sondeo: (() => void) | null = null;
     let espera: ReturnType<typeof setTimeout> | null = null;
     let ultimaVersion: number | null = null;
 
@@ -772,6 +809,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       alCambiar(c);
     };
     const avisarError = (e: unknown) => {
+      // Al volver la conexión se avisa aunque nada haya cambiado: así la pantalla quita su aviso.
+      ultimaVersion = null;
       if (activa) alError?.(e);
     };
 
@@ -781,10 +820,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const iniciarSondeo = () => {
       if (sondeo || !activa) return;
       consultar();
-      sondeo = setInterval(consultar, intervalo);
+      sondeo = cadaTanto(consultar, intervalo);
     };
     const detenerSondeo = () => {
-      if (sondeo) clearInterval(sondeo);
+      sondeo?.();
       sondeo = null;
     };
     const cerrarFuente = () => {
@@ -847,13 +886,36 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       };
     }
 
-    conectar();
-    return () => {
-      activa = false;
+    const soltar = () => {
       cerrarFuente();
       detenerSondeo();
       if (espera) clearTimeout(espera);
       espera = null;
+    };
+
+    // Una pestaña que nadie mira no sigue conectada: suelta al rato (cambiar de pestaña un momento no cuenta) y al volver se conecta.
+    let porSoltar: ReturnType<typeof setTimeout> | null = null;
+    let quieta = false;
+    const dejarDeMirar = alEsconderse((oculta) => {
+      if (porSoltar) clearTimeout(porSoltar);
+      porSoltar = null;
+      if (oculta) {
+        porSoltar = setTimeout(() => {
+          quieta = true;
+          soltar();
+        }, PACIENCIA_MS);
+      } else if (quieta) {
+        quieta = false;
+        conectar();
+      }
+    });
+
+    conectar();
+    return () => {
+      activa = false;
+      dejarDeMirar();
+      if (porSoltar) clearTimeout(porSoltar);
+      soltar();
     };
   }
 
@@ -871,7 +933,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   /** Consulta el resultado de la compra hasta que sea definitivo (C7 o C8). */
   async function esperarResultado(id: Id, referencia: string): Promise<ResultadoPago> {
     const limite = Date.now() + (opciones.esperaPagoMs ?? 120_000);
-    for (;;) {
+    for (let vez = 1; ; vez++) {
       const r = await llamar('GET /reservas/{reserva_id}/resultado', { ruta: { reserva_id: id }, encabezados: tokenDe(id) });
       const resultado = M.resultadoPagoDe(r, referencia);
       if (resultado) return resultado;
@@ -879,7 +941,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         // El dominio no tiene «confirmando tu pago»: se avisa con el texto de la API (ver BRECHAS-api.md).
         throw new ErrorDatos('desconocido', r.textos[0] ?? r.titulo, { tipo: r.tipo, referencia: r.referencia_intento });
       }
-      await espera(opciones.intervaloPagoMs ?? 1500);
+      // Casi siempre se sabe en segundos; si el banco se demora, se pregunta más despacio.
+      await espera((opciones.intervaloPagoMs ?? 1500) * (vez > 10 ? 2 : 1));
     }
   }
 
@@ -1188,6 +1251,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
   const repo: RepositorioApi = {
     modo: 'api',
+    olvidar: memoria.olvidar,
     faltantes,
     ...social,
     ...cuentaComunidad,
@@ -1501,7 +1565,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const s = await llamar('POST /acceso/sesiones', {
         cuerpo: { canal, destino: contacto.trim(), codigo: codigo.replace(/\D/g, ''), app: 'compradores' },
       });
-      guardarToken(s.token);
+      guardarToken(opciones.sesionEnCookie ? marcaDeSesion() : s.token);
       // «Existe» = puede seguir sin el paso 3 de C5 (sus datos ya están completos).
       return { existe: s.usuario.datos_completos };
     },
@@ -1834,6 +1898,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       // Cada boleto ya trae código, fecha de compra, valor y titular: no se pide su detalle.
       // La rifa completa (premio, garantías, resultado) sale de su ficha, una vez por rifa.
       const memo = memoRifas();
+      await Promise.all(grupos.map((g) => memo(g.rifa.codigo)));
       const salida: BoletoConRifa[] = [];
       for (const g of grupos) {
         const { rifa, rifador } = await memo(g.rifa.codigo);
@@ -1954,9 +2019,15 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       // El backend no publica eventos del sorteo: se consulta cada `intervaloSorteoMs` y se avisa solo si cambió.
       let activa = true;
       let ultima = '';
+      const intervalo = opciones.intervaloSorteoMs ?? 5_000;
+      // Seguido solo cuando puede cambiar en cualquier momento; días antes o con el resultado, una vez por minuto.
+      let descansaHasta = 0;
       const consultar = () => {
+        if (Date.now() < descansaHasta) return;
         sorteoApi(rifaId, opcionesSorteo?.intento).then(
           (s) => {
+            const falta = s.momento === 'antes' ? Date.parse(s.rifa.fechaSorteo) - Date.now() : null;
+            descansaHasta = s.momento === 'en_vivo' || (falta !== null && !(falta > 10 * 60_000)) ? 0 : Date.now() + intervalo * 12 - intervalo / 2;
             const huella = MT.huellaSorteo(s);
             if (!activa || huella === ultima) return;
             ultima = huella;
@@ -1968,10 +2039,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         );
       };
       void Promise.resolve().then(consultar);
-      const sondeo = setInterval(consultar, opciones.intervaloSorteoMs ?? 5_000);
+      const parar = cadaTanto(consultar, intervalo);
       return () => {
         activa = false;
-        clearInterval(sondeo);
+        parar();
       };
     },
 

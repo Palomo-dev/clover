@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { crearRepositorioEjemplo } from '../ejemplo';
 import { conInvitado } from '../logica/invitado';
 import { repoDePrueba } from './prueba-servidor';
@@ -85,10 +85,33 @@ describe('lo que se cuenta', () => {
 
   it('manda los segundos enteros y devuelve la propuesta', async () => {
     const { repo, llamadas } = repoDePrueba(rutas);
-    expect(await repo.registrarVista('VD-1', { segundos: 12.9, salida: 'deslizo' })).toEqual(propuesta);
-    expect(llamadas[0]?.cuerpo).toEqual({ segundos: 12, salida: 'deslizo' });
+    expect(await repo.registrarVista('VD-1', { segundos: 12.9, salida: 'otra' })).toEqual(propuesta);
+    expect(llamadas[0]?.cuerpo).toEqual({ segundos: 12, salida: 'otra' });
     expect(await repo.responderPropuesta('motos', 'si')).toBe('Listo. Te mostraremos más motos.');
     expect((await repo.quitarDetalleGusto('marca', 'yamaha')).contenidos).toEqual([{ tipo: 'formato', codigo: 'otro', nombre: 'Otro' }]);
+  });
+
+  it('los que pasa rápido viajan juntos con el siguiente que mira, en orden; si no mira más, salen solos', async () => {
+    vi.useFakeTimers();
+    try {
+      const { repo, llamadas } = repoDePrueba({ ...rutas, 'POST /videos/vistas': { cuerpo: { registradas: 3, propuesta } } });
+      expect(await repo.registrarVista('VD-1', { segundos: 1, salida: 'deslizo' })).toBeNull();
+      expect(await repo.registrarVista('VD-2', { segundos: 2.5, salida: 'deslizo' })).toBeNull();
+      expect(llamadas).toEqual([]);
+      expect(await repo.registrarVista('VD-3', { segundos: 9, salida: 'otra', premioId: 'p2' })).toEqual(propuesta);
+      expect(llamadas.map((l) => [l.ruta, l.cuerpo])).toEqual([
+        ['/videos/vistas', { vistas: [{ codigo: 'VD-1', segundos: 1, salida: 'deslizo' }, { codigo: 'VD-2', segundos: 2, salida: 'deslizo' }, { codigo: 'VD-3', segundos: 9, salida: 'otra', premio_id: 'p2' }] }],
+      ]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(llamadas).toHaveLength(1);
+      await repo.registrarVista('VD-1', { segundos: 1, salida: 'deslizo' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(llamadas).toHaveLength(2);
+      for (let i = 0; i < 10; i++) await repo.registrarVista(`VD-${i}`, { segundos: 1, salida: 'deslizo' });
+      expect(llamadas).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sin cuenta la vista no sale del equipo; el compartido sí se cuenta', async () => {

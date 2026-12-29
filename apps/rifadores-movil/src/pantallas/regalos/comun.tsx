@@ -1,7 +1,8 @@
 /** Regalos · lo que comparten la lista, el formulario y el detalle. */
 import type { InstanteISO, RegalosDeRifa, RepositorioRifadores } from "@clover/datos-rifadores";
+import { useIsFocused } from "expo-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
 import { CajaIcono, Fila, Grupo, Icono, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina } from "@/tema";
 
@@ -109,16 +110,17 @@ export function TarjetaTipo({ icono, titulo, detalle, marcado, apagado, derecha,
   );
 }
 
-/** Vuelve a pedir lo mismo cada tanto mientras `activo`. */
+/** Vuelve a pedir lo mismo cada tanto mientras `activo`, con la pantalla a la vista y la app abierta. */
 export function useSondeo(activo: boolean, cada: number, hacer: () => void) {
+  const enFoco = useIsFocused();
   const ref = useRef(hacer);
   useEffect(() => {
     ref.current = hacer;
   });
   useEffect(() => {
-    if (!activo) return;
-    const i = setInterval(() => ref.current(), cada);
+    if (!activo || !enFoco) return;
+    const i = setInterval(() => AppState.currentState !== "background" && ref.current(), cada);
     return () => clearInterval(i);
-  }, [activo, cada]);
+  }, [activo, enFoco, cada]);
 }
 

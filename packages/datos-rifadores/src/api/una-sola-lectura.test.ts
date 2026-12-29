@@ -66,4 +66,26 @@ describe('lecturas iguales al mismo tiempo', () => {
     await Promise.all([a, b]);
     expect(s.llegaron).toHaveLength(2);
   });
+
+  it('lo del inicio y las listas se recuerda un momento, hasta que algo cambie; una rifa abierta, nunca', async () => {
+    const s = servidor();
+    const pedir = crearCliente({ url: '', fetch: s.fetch });
+    const leer = async (ruta: string, init?: { method: string }) => {
+      const r = pedir(ruta, init);
+      await vuelta();
+      s.soltar();
+      return r;
+    };
+    await leer('/rifador/inicio');
+    await leer('/rifador/inicio');
+    expect(s.llegaron).toHaveLength(1);
+    await leer('/rifador/rifas/RF-1/premio', { method: 'PUT' });
+    await leer('/rifador/inicio');
+    expect(s.llegaron).toHaveLength(3);
+    await leer('/rifador/rifas/RF-1');
+    await leer('/rifador/rifas/RF-1');
+    await leer('/rifador/rifas/RF-1/ventas');
+    await leer('/rifador/rifas/RF-1/ventas');
+    expect(s.llegaron).toHaveLength(7);
+  });
 });

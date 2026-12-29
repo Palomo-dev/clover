@@ -14,10 +14,10 @@ RUN test -n "$APP" && test -n "$DOMINIO" \
 ENV CLOVER_IMAGEN=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_CLOVER_DATOS=api \
-    NEXT_PUBLIC_CLOVER_API=/api-clover \
     CLOVER_API_INTERNA=http://api.clover.interno:8000 \
     CLOVER_DATOS=api
-RUN export NEXT_PUBLIC_CLOVER_API_URL="https://api.$DOMINIO" NEXT_PUBLIC_CLOVER_COMPRADORES="https://$DOMINIO" \
+# El navegador habla directo con la API: los archivos no pasan por dos servidores.
+RUN export NEXT_PUBLIC_CLOVER_API_URL="https://api.$DOMINIO" NEXT_PUBLIC_CLOVER_API="https://api.$DOMINIO" NEXT_PUBLIC_CLOVER_COMPRADORES="https://$DOMINIO" \
  && npm run build --workspace="apps/$APP" \
  && mkdir -p "apps/$APP/public" \
  && mkdir /salida \

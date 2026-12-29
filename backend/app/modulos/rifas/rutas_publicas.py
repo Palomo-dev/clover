@@ -6,6 +6,7 @@ contrato (OpenAPI) y los tipos generados de las apps no cambien de nombre.
 """
 
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -13,9 +14,11 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core import proveedores
+from app.core.config import obtener_settings
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover
 from app.core.idiomas import ESPANOL, nombre
+from app.core.memoria import Memoria
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import idioma_pedido, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
@@ -143,6 +146,12 @@ def _lista(valor: str | None) -> list[str]:
     return [v.strip() for v in (valor or "").split(",") if v.strip()]
 
 
+@lru_cache
+def _para_visitantes() -> Memoria[dict[str, Any]]:
+    """La misma lista para quienes miran sin cuenta con los mismos filtros, por unos segundos."""
+    return Memoria(maximo=300, segundos=obtener_settings().catalogo_segundos)
+
+
 @router.get("/rifas", response_model=CatalogoSalida, summary="Rifas en venta, con filtros (C1)")
 def catalogo(
     categoria: str | None = Query(None, max_length=60, description="Nombre exacto de UNA categoría"),
@@ -181,29 +190,35 @@ def catalogo(
     idioma: str = Depends(idioma_pedido),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    salida = catalogo_publico.listar(
-        db,
-        categoria=categoria,
-        precio_min=precio_min,
-        precio_max=precio_max,
-        sorteo_desde=sorteo_desde,
-        sorteo_hasta=sorteo_hasta,
-        cantidad=cantidad,
-        loteria=loteria,
-        q=q,
-        orden=orden,
-        pag=pag,
-        categorias=_lista(categorias),
-        grupo=grupo,
-        combos=combos,
-        sin_compra_minima=sin_compra_minima,
-        cantidad_min=cantidad_min,
-        cantidad_max=cantidad_max,
-        usuario=usuario,
-        persona=lugar_persona.de_consulta(db, usuario, municipio, departamento),
-        todas=todas,
-        pais=pais,
-    )
+    filtros: dict[str, Any] = {
+        "categoria": categoria,
+        "precio_min": precio_min,
+        "precio_max": precio_max,
+        "sorteo_desde": sorteo_desde,
+        "sorteo_hasta": sorteo_hasta,
+        "cantidad": cantidad,
+        "loteria": loteria,
+        "q": q,
+        "orden": orden,
+        "categorias": _lista(categorias),
+        "grupo": grupo,
+        "combos": combos,
+        "sin_compra_minima": sin_compra_minima,
+        "cantidad_min": cantidad_min,
+        "cantidad_max": cantidad_max,
+        "todas": todas,
+        "pais": pais,
+    }
+
+    def listar() -> dict[str, Any]:
+        persona = lugar_persona.de_consulta(db, usuario, municipio, departamento)
+        return catalogo_publico.listar(db, **filtros, pag=pag, usuario=usuario, persona=persona)
+
+    if usuario is None and obtener_settings().catalogo_segundos:
+        clave = (*(tuple(v) if isinstance(v, list) else v for v in filtros.values()), municipio, departamento)
+        salida = _para_visitantes().dar((*clave, pag.pagina, pag.por_pagina), listar)
+    else:
+        salida = listar()
     return {**salida, "items": [_en_idioma(t, idioma) for t in salida["items"]]}
 
 

@@ -82,6 +82,7 @@ export function useCarga<T>(cargar: (repo: RepositorioCompradores) => Promise<T>
 
   const ejecutar = useCallback(
     async (silencioso: boolean) => {
+      repo.olvidar?.();
       if (!silencioso) setEstado({ estado: "cargando" });
       try {
         const datos = await cargarRef.current(repo);

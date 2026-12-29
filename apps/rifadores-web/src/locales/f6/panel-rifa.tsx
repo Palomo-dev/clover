@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { cadaTanto } from '@clover/tokens/red';
 import {
   diasEntre,
   formatearFecha,
@@ -186,7 +187,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
   const sigue = enVenta || (!escena && etapa === 'cerrada');
   useEffect(() => {
     if (!sigue) return;
-    const t = setInterval(() => {
+    return cadaTanto(() => {
       repo.obtenerVentas(rifa.id).then(
         (v) => {
           if (v.estado && v.estado !== d.rifa.estado) return recargar();
@@ -195,7 +196,6 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
         () => setVivas((a) => ({ ...(a && a.de === d ? a : { de: d, ventas: d.ventas, hora: d.leido }), fallo: true })),
       );
     }, 30_000);
-    return () => clearInterval(t);
   }, [repo, rifa.id, escena, sigue, d, recargar]);
 
   const ventasPorNumero = useMemo(() => {

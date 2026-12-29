@@ -5,6 +5,7 @@ Con varios formatos, `ruta` termina en el primero: los demás se piden cambiando
 
 import uuid
 from datetime import date
+from hashlib import sha256
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -13,6 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.db import obtener_db
+from app.core.limites import limitar
+from app.core.memoria import Memoria
 from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import (
     requiere_exportar,
@@ -61,15 +64,23 @@ PremioDelCombo = Annotated[uuid.UUID | None, Query(description="Id del premio, e
 Intento = Annotated[int | None, Query(ge=1, le=99, description="Qué sorteo; sin él, el último")]
 
 
+# Hacer un PDF gasta procesador, y estos los puede pedir cualquiera sin ingresar.
+_ritmo = [Depends(limitar("documentos_publicos", 30))]
+
+
 def _baja(*formatos: str) -> dict[str, Any]:
     """Cómo se ve la respuesta en el contrato: un archivo, no un JSON."""
     contenido = {TIPOS[f].split(";")[0]: {"schema": {"type": "string", "format": "binary"}} for f in formatos}
     return {"response_class": Response, "responses": {200: {"content": contenido, "description": "El archivo"}}}
 
 
+# Los públicos ya armados: el reglamento de una rifa lo descarga mucha gente y siempre es el mismo.
+_publicos: Memoria[bytes] = Memoria(maximo=60)
+
+
 def _archivo(listo: Listo) -> Response:
     return Response(
-        listo.hacer(),
+        _publicos.dar(sha256(listo.huella.encode()).digest(), listo.hacer) if listo.huella else listo.hacer(),
         media_type=listo.tipo,
         headers={"Content-Disposition": f'attachment; filename="{listo.nombre}"', "Cache-Control": "private, no-store"},
     )
@@ -167,12 +178,22 @@ def documentos_rifa(codigo: str, db: Session = Depends(obtener_db)) -> ListaDocu
     return _lista(servicio.lista_publica(db, codigo))
 
 
-@router.get("/rifas/{codigo}/reglamento.pdf", summary="Reglamento de una rifa publicada (C2)", **_baja("pdf"))
+@router.get(
+    "/rifas/{codigo}/reglamento.pdf",
+    summary="Reglamento de una rifa publicada (C2)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def reglamento_publico(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(servicio.reglamento(db, servicio.catalogo_publico.rifa_publica(db, codigo)))
 
 
-@router.get("/rifas/{codigo}/acta-resultado.pdf", summary="Acta del resultado confirmado (C11)", **_baja("pdf"))
+@router.get(
+    "/rifas/{codigo}/acta-resultado.pdf",
+    summary="Acta del resultado confirmado (C11)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def acta_resultado(
     codigo: str,
     intento: Intento = None,
@@ -183,7 +204,12 @@ def acta_resultado(
     return _archivo(servicio.acta_resultado(db, r, usuario, intento))
 
 
-@router.get("/legales/{cual}.pdf", summary="Términos, términos de rifadores y política de datos (C16)", **_baja("pdf"))
+@router.get(
+    "/legales/{cual}.pdf",
+    summary="Términos, términos de rifadores y política de datos (C16)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def legal(cual: Literal["terminos", "terminos-rifadores", "politica-datos"]) -> Response:
     return _archivo(servicio.legal(cual))
 
@@ -497,6 +523,7 @@ def acta_control(
 @pruebas_router.get(
     "/rifas/{codigo}/prueba-sorteo.{formato}",
     summary="Prueba del sorteo con número al azar, sola o con la lista de boletos (C11)",
+    dependencies=_ritmo,
     **_baja("pdf", "zip"),
 )
 def prueba_sorteo(
@@ -561,7 +588,10 @@ def informe_juego(
 
 
 @respaldo_router.get(
-    "/respaldos/{codigo}/documento.pdf", summary="Respaldo de entrega Clover, por su código (C2)", **_baja("pdf")
+    "/respaldos/{codigo}/documento.pdf",
+    summary="Respaldo de entrega Clover, por su código (C2)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
 )
 def respaldo(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(de_garantias.respaldo(db, codigo))
@@ -582,6 +612,8 @@ def reporte_respaldos(
     return respuesta
 
 
-@regalos_router.get("/regalos/{codigo}/documento.pdf", summary="Cómo se eligió un regalo (C2)", **_baja("pdf"))
+@regalos_router.get(
+    "/regalos/{codigo}/documento.pdf", summary="Cómo se eligió un regalo (C2)", dependencies=_ritmo, **_baja("pdf")
+)
 def prueba_regalo(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(de_garantias.regalo(db, codigo))

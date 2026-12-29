@@ -1,8 +1,10 @@
+'use client';
+
 /**
  * Dibujo de cada premio cuando el rifador no ha subido la foto, y el mosaico de los combos: el premio principal
  * a la izquierda y los otros dos apilados a la derecha.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PremioRifa, Rifa } from '@clover/datos-compradores';
 import { FotoPremio } from '@clover/ui-web';
 
@@ -101,9 +103,11 @@ export function DibujoPremio({ clave }: { clave: ClaveDibujo }) {
 }
 
 /** Foto de un premio, o su dibujo. Llena la caja que la contiene (`position: relative`). */
-export function FotoDePremio({ premio, alt = '' }: { premio: Pick<PremioRifa, 'nombre' | 'categoria' | 'portada' | 'fotos'>; alt?: string }) {
-  const foto = premio.portada ?? premio.fotos?.[0];
-  if (foto) return <FotoPremio imagen={foto} alt={alt} />;
+export function FotoDePremio({ premio, alt = '', medida = '(min-width: 768px) 240px, 60vw' }: { premio: Pick<PremioRifa, 'nombre' | 'categoria' | 'portada' | 'fotos'>; alt?: string; medida?: string }) {
+  const [rota, setRota] = useState<string>();
+  const propia = premio.portada ?? premio.fotos?.[0];
+  const foto = propia === rota ? undefined : propia;
+  if (foto) return <FotoPremio imagen={foto} alt={alt} medida={medida} alFallar={() => setRota(foto)} />;
   const clave = dibujoDe(premio.nombre, premio.categoria);
   return clave ? <DibujoPremio clave={clave} /> : <FotoPremio tamanoIcono={32} />;
 }
@@ -115,7 +119,7 @@ export function MosaicoCombo({ rifa, chico = false }: { rifa: Pick<Rifa, 'premio
     <span className={`cw-mosaico cw-mosaico--${premios.length}${chico ? ' cw-mosaico--chico' : ''}`} aria-hidden="true">
       {premios.map((p) => (
         <span key={p.id}>
-          <FotoDePremio premio={p} />
+          <FotoDePremio premio={p} {...(chico ? { medida: '64px' } : {})} />
         </span>
       ))}
     </span>

@@ -3,7 +3,7 @@
  * grande; por aquí pasa sin comprimir (`no-transform`), y cada evento llega apenas sale de la API.
  */
 const API_INTERNA = process.env.CLOVER_API_INTERNA ?? 'http://127.0.0.1:8000';
-const PASAN = ['authorization', 'accept-language', 'last-event-id', 'x-forwarded-for'];
+const PASAN = ['authorization', 'cookie', 'x-clover-app', 'accept-language', 'last-event-id', 'x-forwarded-for'];
 
 export async function GET(pedido: Request): Promise<Response> {
   const cabeceras = new Headers({ accept: 'text/event-stream' });

@@ -123,7 +123,7 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
-            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
@@ -131,7 +131,7 @@ Resources:
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
             - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
             - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
-            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "400" }
+            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
             - { Name: CLOVER_LOG_NIVEL, Value: INFO }
             - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
             # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
@@ -232,7 +232,7 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
-            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
@@ -240,7 +240,7 @@ Resources:
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
             - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
             - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
-            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "400" }
+            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
             - { Name: CLOVER_LOG_NIVEL, Value: INFO }
             - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
             # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.

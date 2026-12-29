@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import recuerdo, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.idiomas import nombre_en_espanol
@@ -102,8 +102,12 @@ def _regla_simple(cifras: int) -> dict[str, Any]:
     return {"partes": [{"fuente": "numero", "ultimas": cifras}]}
 
 
+def _parametros(db: Session) -> dict[str, Parametro]:
+    return recuerdo.una_vez(db, "parametros", lambda: {p.clave: p for p in db.scalars(select(Parametro))})
+
+
 def parametros(db: Session) -> Parametros:
-    filas = {p.clave: p.valor for p in db.scalars(select(Parametro))}
+    filas = {clave: p.valor for clave, p in _parametros(db).items()}
     datos: dict[str, Any] = {}
     for nombre, campo in Parametros.__dataclass_fields__.items():
         if nombre in _CAMPOS_DE_CATALOGO:
@@ -139,7 +143,7 @@ def parametro(db: Session, clave: str, defecto: Any = _SIN_DEFECTO) -> Any:
 
     Sin `defecto`, falta el parámetro → 500 PARAMETRO_FALTANTE (se siembra con el módulo; ver docs/backend-modulos.md).
     """
-    fila = db.get(Parametro, clave)
+    fila = _parametros(db).get(clave)
     if fila is None:
         if defecto is _SIN_DEFECTO:
             raise ErrorClover("PARAMETRO_FALTANTE", f"Falta el parámetro «{clave}» en la configuración.", 500)
@@ -171,7 +175,8 @@ def regla_para(params: Parametros, cantidad_boletos: int) -> dict[str, Any]:
 
 
 def tamanos(db: Session) -> list[TamanoRifa]:
-    return list(db.scalars(select(TamanoRifa).order_by(TamanoRifa.cantidad)))
+    leidos = recuerdo.una_vez(db, "tamanos", lambda: list(db.scalars(select(TamanoRifa).order_by(TamanoRifa.cantidad))))
+    return list(leidos)
 
 
 def _usable(t: TamanoRifa) -> bool:
@@ -236,6 +241,11 @@ def formato_numero(params: Parametros, cantidad_boletos: int, n: int) -> str:
 
 
 # ---- Loterías -----------------------------------------------------------------------------------
+
+
+def todas_las_loterias(db: Session) -> dict[str, Loteria]:
+    """Por código, también las que ya no están habilitadas (una rifa vieja puede tenerla)."""
+    return dict(recuerdo.una_vez(db, "loterias", lambda: {x.codigo: x for x in db.scalars(select(Loteria))}))
 
 
 def listar_loterias(db: Session) -> list[Loteria]:
@@ -395,9 +405,16 @@ def fijar_reloj(db: Session, delta: timedelta, actor: Any) -> timedelta:
 # ---- Categorías (lista única) y días hábiles (segunda ronda) ------------------------------------------
 
 
+def todas_las_categorias(db: Session) -> list[CategoriaPremio]:
+    leidas = recuerdo.una_vez(
+        db, "categorias", lambda: list(db.scalars(select(CategoriaPremio).order_by(CategoriaPremio.orden)))
+    )
+    return list(leidas)
+
+
 def categorias(db: Session, solo_usables: bool = True) -> list[CategoriaPremio]:
     """Categorías de premio. `solo_usables`: las habilitadas, y en local/ensayo también las «por validar»."""
-    filas = list(db.scalars(select(CategoriaPremio).order_by(CategoriaPremio.orden)))
+    filas = todas_las_categorias(db)
     if not solo_usables:
         return filas
     ensayo = obtener_settings().permite_herramientas_de_ensayo

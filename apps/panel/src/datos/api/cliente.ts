@@ -121,6 +121,8 @@ export interface OpcionesPedido {
   consulta?: Record<string, string | number | boolean | readonly string[] | undefined | null>;
   /** Para subir archivos: va como multipart y sin `Content-Type` (lo pone `fetch` con su separador). */
   formulario?: FormData;
+  /** Solo para `abrir`: lo que se pasa tal cual del navegador (`Range`). */
+  cabeceras?: Record<string, string>;
 }
 
 /** Un archivo tal como lo mandó el servidor: bytes intactos y lo que dicen sus cabeceras. */
@@ -140,12 +142,28 @@ export interface ClienteApi {
   pedir<T>(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<T>;
   /** Para PDF, Excel y CSV: nunca pasa por texto. */
   bajar(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<ArchivoBajado>;
+  /** La respuesta tal como llega, sin guardarla en memoria: para pasar un video al navegador por pedazos. */
+  abrir(ruta: string, opciones?: OpcionesPedido): Promise<Response>;
 }
 
 export interface OpcionesCliente {
   base?: string;
   /** Para las pruebas: un `fetch` simulado. */
   fetch?: typeof fetch;
+}
+
+/**
+ * De dónde viene la persona, para que los límites de la API cuenten por ella y no por el servidor del panel. Va la cadena
+ * completa: la API solo les cree a sus propios intermediarios (`CLOVER_PROXIES_CONFIABLES`).
+ */
+async function procedencia(): Promise<Record<string, string>> {
+  try {
+    const { headers } = await import("next/headers");
+    const cadena = (await headers()).get("x-forwarded-for");
+    return cadena ? { "X-Forwarded-For": cadena } : {};
+  } catch {
+    return {}; // fuera de una petición de Next (pruebas, scripts)
+  }
 }
 
 export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
@@ -157,16 +175,21 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
       if (Array.isArray(v)) v.forEach((x: string) => url.searchParams.append(k, x));
       else if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
     }
+    const deDonde = await procedencia();
     const pedirUna = () =>
       hacer(url, {
         method: metodo,
         headers: {
           Accept: acepta,
+          ...deDonde,
+          ...o.cabeceras,
           ...(o.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
         },
         body: o.formulario ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
         cache: "no-store",
+        // Un enlace firmado del almacén es para el navegador: aquí no se sigue.
+        ...(o.cabeceras ? { redirect: "manual" as const } : {}),
       });
     try {
       // Una lectura que se corta se repite una vez. Lo que escribe nunca se repite solo.
@@ -195,6 +218,11 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
         filas: filas && /^\d+$/.test(filas) ? Number(filas) : undefined,
         exportacion: res.headers.get("x-exportacion") || undefined,
       };
+    },
+    async abrir(ruta: string, o: OpcionesPedido = {}): Promise<Response> {
+      const res = await enviar("GET", ruta, "*/*", { cabeceras: {}, ...o });
+      if (res.status >= 400 && res.status !== 416) throw leerError(res.status, await res.json().catch(() => undefined));
+      return res;
     },
     async pedir<T>(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<T> {
       const res = await enviar(metodo, ruta, "application/json", o);

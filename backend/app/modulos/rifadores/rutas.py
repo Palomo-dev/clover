@@ -61,6 +61,7 @@ from app.modulos.rifadores.esquemas import (
     SolicitudVerificacion,
     ValidacionRegistro,
     VentaReciente,
+    VentasDeUnaRifa,
     VentasRifaRespuesta,
     VerDocumento,
     VerificacionDetalle,
@@ -228,6 +229,17 @@ def inicio(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obten
 
 
 # ---- R14 · Panel de la rifa -----------------------------------------------------------------------
+
+
+@router.get(
+    "/rifador/ventas",
+    response_model=list[VentasDeUnaRifa],
+    summary="Las ventas de todas mis rifas en venta, con sus tres últimas compras (R6)",
+)
+def ventas_de_todas(
+    usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
+) -> list[VentasDeUnaRifa]:
+    return [VentasDeUnaRifa(**v) for v in ventas.de_todas(db, usuario)]
 
 
 @router.get(

@@ -3,6 +3,7 @@
 Contrato:
     ventas(db, rifa) -> dict              # hoy, total, compradores, compras, departamentos, últimos 7 días, reservas
     ventas_recientes(db, rifa, pag) -> Pagina[dict]   # una fila por compra, sin documento ni contacto
+    de_todas(db, rifador) -> list[dict]   # las dos anteriores de cada rifa en venta (R6)
     numero(db, rifa, n) -> dict           # estado de un número y, si se vendió, el alias y cuándo
 
 Una «compra» es un pago (los boletos que emitió). Los boletos sin pago (cargados a mano en ensayo) cuentan
@@ -27,7 +28,7 @@ from app.modulos.jugadores import municipios
 from app.modulos.jugadores.modelos import DatosJugador, Municipio, UbicacionCompra
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifas import garantias
-from app.modulos.rifas.modelos import Rifa
+from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 DIAS_GRAFICA = 7  # R14: «boletos por día de los últimos 7 días» (diseño de la pantalla, no regla legal)
 MINIMO_COMPRADORES = 3  # con menos, el departamento diría dónde está una persona
@@ -140,6 +141,16 @@ def ventas(db: Session, rifa: Rifa) -> dict[str, Any]:
         "reservados_ahora": int(reservados or 0),
         "proxima_reserva_vence": proxima.astimezone(reloj.ZONA_NEGOCIO) if proxima else None,
     }
+
+
+def de_todas(db: Session, rifador: Usuario) -> list[dict[str, Any]]:
+    """Las rifas en venta de esta persona, la que se sortea primero de primera."""
+    q = select(Rifa).where(Rifa.rifador_id == rifador.id, Rifa.estado == EstadoRifa.EN_VENTA)
+    tres = Paginacion(pagina=1, por_pagina=3)
+    return [
+        {"ventas": ventas(db, r), "recientes": ventas_recientes(db, r, tres).items}
+        for r in db.scalars(q.order_by(Rifa.fecha_sorteo, Rifa.codigo))
+    ]
 
 
 def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[str, Any]]:

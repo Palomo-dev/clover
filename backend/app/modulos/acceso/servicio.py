@@ -17,6 +17,7 @@ agregar_rol(db, usuario, rol)
 normalizar_destino(canal, destino) -> str
 """
 
+import math
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -25,7 +26,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import eventos, proveedores, reloj
+from app.core import eventos, limites, proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, SinPermiso
 from app.core.seguridad import codigo_numerico, comparar, huella, huella_con_secreto, token_opaco
@@ -176,7 +177,38 @@ def _huella_codigo(destino: str, codigo: str) -> str:
     return huella_con_secreto(f"{destino}:{codigo}", obtener_settings().secreto_app)
 
 
-def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
+# Los fallos se cuentan por destino y por dirección: quien se equivoca espera; la dueña entra desde la suya.
+DIRECCIONES_POR_CODIGO = 3  # un mismo código aguanta los fallos de tres direcciones; después hay que pedir otro
+CODIGOS_DIA_DESTINO = 25
+CODIGOS_DIA_DIRECCION = 8
+_ERROR_CODIGOS_DIA = ErrorClover(
+    "MUCHOS_CODIGOS_HOY", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.", 429
+)
+
+
+def _clave_intentos(destino: str, desde: str) -> str:
+    return f"codigo:{destino}:{desde}"
+
+
+def _esperas() -> tuple[int, ...]:
+    base = obtener_settings().otp_bloqueo_minutos
+    return (base, base * 3, base * 6)
+
+
+def _demasiados_intentos(hasta: datetime) -> ErrorClover:
+    segundos = max(1, math.ceil((hasta - reloj.ahora()).total_seconds()))
+    minutos = math.ceil(segundos / 60)
+    return ErrorClover(
+        "DEMASIADOS_INTENTOS",
+        "Hiciste demasiados intentos. Espera un minuto o usa tu correo."
+        if minutos == 1
+        else f"Hiciste demasiados intentos. Espera {minutos} minutos o usa tu correo.",
+        429,
+        detalles={"segundos": segundos},
+    )
+
+
+def solicitar_codigo(db: Session, canal: str, destino: str, desde: str = "") -> dict[str, Any]:
     s = obtener_settings()
     if canal == "celular" and not s.ingreso_celular:
         # Antes de crear el código: con el correo real no hay SMS (GET /entorno → ingreso_celular: false).
@@ -188,6 +220,9 @@ def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
         if cuenta_expulsada(db, existente.id):
             raise error_cuenta_expulsada()  # sin el código de la sanción: quien pide aún no probó que es el dueño
     ahora = reloj.ahora()
+    hasta = limites.en_espera(_clave_intentos(destino, desde), s.otp_max_intentos, _esperas())
+    if hasta is not None:
+        raise _demasiados_intentos(hasta)
     ultimo = db.scalar(
         select(CodigoAcceso)
         .where(CodigoAcceso.destino == destino, CodigoAcceso.proposito == Proposito.INGRESO)
@@ -195,14 +230,6 @@ def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
         .limit(1)
     )
     if ultimo is not None:
-        if ultimo.intentos >= s.otp_max_intentos and ahora < ultimo.creado_en + timedelta(
-            minutes=s.otp_bloqueo_minutos
-        ):
-            raise ErrorClover(
-                "DEMASIADOS_INTENTOS",
-                f"Hiciste demasiados intentos. Espera {s.otp_bloqueo_minutos} minutos o usa tu correo.",
-                429,
-            )
         espera = ultimo.creado_en + timedelta(seconds=s.otp_reenvio_segundos) - ahora
         if espera.total_seconds() > 0 and ultimo.usado_en is None:
             raise ErrorClover(
@@ -211,6 +238,9 @@ def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
                 429,
                 detalles={"segundos": int(espera.total_seconds())},
             )
+    # Primero lo de esta dirección: la que se pasó no gasta el cupo de la persona.
+    for clave, maximo in ((f"{destino}:{desde}", CODIGOS_DIA_DIRECCION), (destino, CODIGOS_DIA_DESTINO)):
+        limites.contar(f"codigos_dia:{clave}", maximo, limites.DIA, _ERROR_CODIGOS_DIA)
     codigo = codigo_numerico(6)
     registro = CodigoAcceso(
         canal=canal,
@@ -236,7 +266,7 @@ def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
     }
 
 
-def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
+def _verificar_codigo(db: Session, destino: str, codigo: str, desde: str = "") -> None:
     s = obtener_settings()
     ahora = reloj.ahora()
     registro = db.scalar(
@@ -252,24 +282,20 @@ def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
     )
     if registro is None:
         raise ErrorClover("CODIGO_INEXISTENTE", "Pide un código nuevo para seguir.", 400)
-    if registro.intentos >= s.otp_max_intentos:
-        raise ErrorClover(
-            "DEMASIADOS_INTENTOS",
-            f"Hiciste demasiados intentos. Espera {s.otp_bloqueo_minutos} minutos o usa tu correo.",
-            429,
-        )
-    if ahora > registro.expira_en:
+    clave = _clave_intentos(destino, desde)
+    if ahora > registro.expira_en or registro.intentos >= s.otp_max_intentos * DIRECCIONES_POR_CODIGO:
+        hasta = limites.en_espera(clave, s.otp_max_intentos, _esperas())
+        if hasta is not None:
+            raise _demasiados_intentos(hasta)
         raise ErrorClover("CODIGO_VENCIDO", "Este código venció. Pide uno nuevo.", 400)
+    restantes, hasta = limites.intentar(clave, s.otp_max_intentos, _esperas())
+    if restantes < 0:
+        raise _demasiados_intentos(hasta or ahora)
     if not comparar(registro.codigo_huella, _huella_codigo(destino, (codigo or "").strip())):
         registro.intentos += 1
-        restantes = s.otp_max_intentos - registro.intentos
         db.commit()
-        if restantes <= 0:
-            raise ErrorClover(
-                "DEMASIADOS_INTENTOS",
-                f"Hiciste demasiados intentos. Espera {s.otp_bloqueo_minutos} minutos o usa tu correo.",
-                429,
-            )
+        if hasta is not None:
+            raise _demasiados_intentos(hasta)
         raise ErrorClover(
             "CODIGO_INCORRECTO",
             f"El código no es correcto. Te quedan {restantes} intentos."
@@ -278,6 +304,7 @@ def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
             400,
             detalles={"intentos_restantes": restantes},
         )
+    limites.perdonar(clave)
     registro.usado_en = ahora
 
 
@@ -326,7 +353,9 @@ def agregar_rol(db: Session, usuario: Usuario, rol: str) -> None:
         db.flush()
 
 
-def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tuple[str, Usuario, bool]:
+def ingresar(
+    db: Session, canal: str, destino: str, codigo: str, app: str, desde: str = ""
+) -> tuple[str, Usuario, bool]:
     """Valida el código y abre sesión. `app`: compradores | rifadores | panel.
 
     - compradores: si no hay cuenta, la crea con el rol comprador.
@@ -343,7 +372,7 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
             403,
         )
     destino = normalizar_destino(canal, destino)
-    _verificar_codigo(db, destino, codigo)
+    _verificar_codigo(db, destino, codigo, desde)
     usuario = buscar_por_destino(db, canal, destino)
     es_nuevo = False
     if usuario is None:

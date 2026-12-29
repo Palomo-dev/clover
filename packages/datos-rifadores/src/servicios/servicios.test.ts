@@ -308,6 +308,12 @@ describe('videos, automáticas y mensajes al instante', () => {
     expect(a.pedidas[0]?.json).toEqual({ registro_id: 'R1', motivo_codigo: 'no_debia' });
   });
 
+  it('cuenta en cuántas rifas están encendidas con una sola petición', async () => {
+    const a = api({ 'GET /rifador/respuestas-automaticas': { items: [{ codigo: RIFA, activa: true }, { codigo: 'RF-2', activa: false }, { codigo: 'RF-3', activa: true }] } });
+    expect(await a.repo.contarAutomaticas()).toBe(2);
+    expect(a.pedidas).toHaveLength(1);
+  });
+
   it('el registro lleva a la conversación por el código que manda la API', async () => {
     const fila = { id: 'R1', cuando: '2026-11-30T09:39:00-05:00', pregunta: '¿?', respuesta: null, rifa: { codigo: RIFA }, tema_nombre: null, estado_texto: 'Pasada a ti', motivo: null, se_puede_reportar: false, reporte: null };
     const a = api({

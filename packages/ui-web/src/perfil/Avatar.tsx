@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "react";
+import { fotoEnAncho } from "@clover/tokens/fotos";
 import { cx } from "../utilidades/cx";
 import { iniciales as sacarIniciales } from "../utilidades/formato";
 
@@ -28,7 +29,7 @@ export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decora
       {...resto}
     >
       {imagen ? (
-        <img className="cl-avatar__imagen" src={imagen} alt="" />
+        <img className="cl-avatar__imagen" loading="lazy" decoding="async" src={fotoEnAncho(imagen, tamano * 3)} alt="" />
       ) : (
         (iniciales ?? sacarIniciales(nombre))
       )}

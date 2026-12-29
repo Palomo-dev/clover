@@ -629,6 +629,13 @@ class VentaReciente(BaseModel):
     hora: datetime
 
 
+class VentasDeUnaRifa(BaseModel):
+    """R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio."""
+
+    ventas: VentasRifaRespuesta
+    recientes: list[VentaReciente] = Field(description="Las tres últimas compras")
+
+
 class NumeroVendido(BaseModel):
     """Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró."""
 

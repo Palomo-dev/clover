@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
+  conConteos,
   nivelDe,
   type ConteosRifa,
   type GrupoCategorias,
@@ -120,10 +121,7 @@ export function hrefGrupo(rifa: Pick<Rifa, 'grupo' | 'categoria'>): string {
 }
 
 /** Rifa con la disponibilidad en vivo encima (C2, C4): vendidos, reservados y estado de `suscribirConteos`. */
-export function conConteos(rifa: Rifa, c: ConteosRifa | null): Rifa {
-  if (!c || c.rifaId !== rifa.id) return rifa;
-  return { ...rifa, vendidos: c.vendidos, reservados: c.reservados, estado: c.estado };
-}
+export { conConteos };
 
 /**
  * Disponibilidad en vivo de una rifa (C2, C4) con `suscribirConteos`: se suscribe cuando `activa`, cancela al

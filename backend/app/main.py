@@ -9,14 +9,17 @@ import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import configure_mappers
 
 from app import modelos  # noqa: F401  (registra todas las tablas)
 from app.core import eventos, limites
 from app.core import modulos as modulos_extension
+from app.core.compresion import Comprimir
 from app.core.config import Entorno, obtener_settings
+from app.core.cookie_sesion import CABECERA as CABECERA_WEB
+from app.core.cookie_sesion import SesionEnCookie
 from app.core.db import nueva_sesion
 from app.core.errores import RESPUESTAS_ERROR, JSONResponse, instalar_manejadores
 from app.core.registros import MiddlewarePeticion, configurar_registros
@@ -28,6 +31,7 @@ from app.core.seguridad_http import (
     es_ensayo,
     quitar_del_openapi,
 )
+from app.core.tope_textos import tope_de_textos
 from app.modulos.acceso import rutas as acceso
 from app.modulos.acceso import rutas_cuenta as acceso_cuenta
 from app.modulos.aprobaciones import rutas as aprobaciones
@@ -60,7 +64,8 @@ API de **Clover**, plataforma de rifas de Colombia.
 - Dinero en pesos enteros. Fechas con zona horaria; el negocio corre en America/Bogota.
 - `GET /entorno` dice si es ensayo: en ensayo ninguna compra es real y los clientes muestran la banda.
 - `GET /parametros` entrega porcentajes y límites con su fuente («ley» o «supuesto»).
-- Autenticación: `Authorization: Bearer <token>` (se obtiene con `POST /acceso/sesiones`).
+- Autenticación: `Authorization: Bearer <token>` (se obtiene con `POST /acceso/sesiones`). Las dos webs mandan
+  `X-Clover-App: compradores | rifadores` y reciben la sesión en una cookie: `token` les llega vacío.
 """
 
 
@@ -98,6 +103,7 @@ def crear_app() -> FastAPI:
         version=catalogo.VERSION,
         description=DESCRIPCION,
         lifespan=_vida,
+        dependencies=[Depends(tope_de_textos)],
         default_response_class=JSONResponse,
         # Con la API en internet (piloto) el contrato completo no queda público.
         docs_url=None if s.ensayo_en_internet else "/docs",
@@ -121,14 +127,17 @@ def crear_app() -> FastAPI:
     elif s.ensayo_en_internet:
         app.add_middleware(GuardaEnsayo, modo="panel")
         quitar_del_openapi(app, lambda r: r == RUTA_BUZON)
+    app.add_middleware(SesionEnCookie)
     app.add_middleware(LimiteCuerpo)
     app.add_middleware(CabecerasSeguridad, hsts=s.entorno != Entorno.LOCAL)
     app.add_middleware(MiddlewarePeticion)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=s.lista_cors,
-        allow_credentials=False,
+        # Las webs guardan la sesión en una cookie. Con esto los orígenes tienen que ir uno por uno, nunca «*».
+        allow_credentials="*" not in s.lista_cors,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        max_age=7200,  # el navegador pregunta el permiso una vez cada dos horas, no antes de cada petición
         allow_headers=[
             "Authorization",
             "Content-Type",
@@ -136,6 +145,7 @@ def crear_app() -> FastAPI:
             "X-Request-Id",
             "If-None-Match",
             "Accept-Language",
+            CABECERA_WEB,
         ],
         expose_headers=[
             "ETag",
@@ -147,6 +157,7 @@ def crear_app() -> FastAPI:
             "Content-Language",
         ],
     )
+    app.add_middleware(Comprimir)
     for modulo in (
         catalogo,
         internacional,

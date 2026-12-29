@@ -24,7 +24,7 @@ import {
   type Rifa,
 } from "@clover/datos-compradores";
 import { CeldaNumero, Entrada, LeyendaNumeros, Notificacion, NumerosElegidos, useReducirMovimiento, type EstadoNumero as EstadoVisual } from "@clover/ui-movil";
-import { useLocalSearchParams } from "expo-router";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -43,7 +43,6 @@ const MIL = 1000;
 const MINUTOS_RESERVA = Math.round(DURACION_RESERVA_MS / 60000);
 const CELDA_ALTO = 48;
 const CELDA_ESPACIO = 8;
-const SONDEO_MS = 15000;
 
 /** El estado del repositorio, con el nombre que usa la celda compartida. */
 const VISUAL: Record<EstadoNumero, EstadoVisual> = { disponible: "libre", reservado: "reservado", vendido: "vendido", tuyo: "tuyo" };
@@ -273,10 +272,26 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
     }
   }, [grande, repo, rifa.id, mil, bloque, avisar]);
 
+  /* Los números se releen solo cuando cambió algo; mientras tanto se pregunta por los conteos, que pesan nada. */
+  const enFoco = useIsFocused();
+  const versionRef = useRef<number | null>(null);
+  const refrescarRef = useRef(refrescar);
   useEffect(() => {
-    const t = setInterval(() => void refrescar(), SONDEO_MS);
-    return () => clearInterval(t);
-  }, [refrescar]);
+    refrescarRef.current = refrescar;
+  });
+  useEffect(() => {
+    if (!enFoco) return;
+    return repo.suscribirConteos(
+      rifa.id,
+      (c) => {
+        // También al volver a la pantalla, si algo cambió mientras no estaba a la vista.
+        if (versionRef.current !== null && versionRef.current !== c.version) void refrescarRef.current();
+        versionRef.current = c.version;
+        setSinConexion(false);
+      },
+      () => setSinConexion(true),
+    );
+  }, [repo, rifa.id, enFoco]);
 
   const actualizar = async () => {
     setActualizando(true);

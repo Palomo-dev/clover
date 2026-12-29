@@ -204,13 +204,18 @@ export default function PaginaFicha() {
   const rifa = ficha ? conConteos(ficha, conteos) : null;
   const rifador = consulta.estado === 'listo' ? consulta.datos.rifador : null;
   const rifadorId = rifador?.id;
+  const conVideo = Boolean(ficha?.videoPremio);
   // El video y las preguntas acompañan: si fallan, la ficha sigue sin ellos.
   const extra = useConsulta(
     async (r) => {
-      const [videos, preguntas] = await Promise.all([r.videosDeRifador(rifadorId ?? '').catch(() => []), r.preguntas(id).catch(() => [])]);
+      const [videos, preguntas] = await Promise.all([
+        // Con el video del premio no hacen falta los de Descubrir.
+        conVideo ? [] : r.videosDeRifador(rifadorId ?? '').catch(() => []),
+        r.preguntas(id, { filtro: 'respondidas', primeras: true }).catch(() => []),
+      ]);
       return { videos, pregunta: preguntas.find((p) => p.respuesta && !p.oculta) ?? null };
     },
-    [id, rifadorId],
+    [id, rifadorId, conVideo],
     { activa: rifadorId !== undefined },
   );
   // «Tu boleto» solo se muestra con las ventas cerradas: solo entonces se piden los boletos.

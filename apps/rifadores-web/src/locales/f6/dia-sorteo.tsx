@@ -7,6 +7,7 @@
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { cadaTanto } from '@clover/tokens/red';
 import { formatearCantidad, formatearFecha, formatearHora, tamanoDe, type DiaSorteo, type ReglasRifa, type Rifa, type TamanoRifa } from '@clover/datos-rifadores';
 import { Bloque, Boton, BotonIcono, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -64,8 +65,7 @@ export function DiaDelSorteo({
   const enVivo = dia?.estado === 'en_vivo' && !fijo;
   useEffect(() => {
     if (!enVivo) return;
-    const t = setInterval(recargar, 5000);
-    return () => clearInterval(t);
+    return cadaTanto(recargar, 5000);
   }, [enVivo, recargar]);
 
   const compartir = async (texto: string, url = `https://${dia?.enlace ?? ''}`) => {

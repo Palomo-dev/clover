@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { alEsconderse, cadaTanto } from '@clover/tokens/red';
 import { formatearCantidad, formatearPesos, type Conversacion, type DetalleRegalo, type GanadorRegalo, type InstanteISO, type RegalosDeRifa, type Rifa } from '@clover/datos-rifadores';
 import { Avatar, Boton, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
@@ -110,10 +111,10 @@ function Pantalla({ inicial }: { inicial: Datos }) {
         /* se vuelve a mirar en el próximo turno */
       }
     };
-    const reloj = setInterval(() => void mirar(), ESPERA);
+    const parar = cadaTanto(() => void mirar(), ESPERA);
     return () => {
       vivo = false;
-      clearInterval(reloj);
+      parar();
     };
   }, [vista, repo, r.codigo]);
 
@@ -123,7 +124,6 @@ function Pantalla({ inicial }: { inicial: Datos }) {
     if (!esperando) return;
     let vivo = true;
     const mirar = () => {
-      if (document.visibilityState === 'hidden') return;
       Promise.all([repo.obtenerRegalo(r.codigo), ahoraDe(repo)]).then(
         ([d, t]) => {
           if (!vivo) return;
@@ -133,25 +133,24 @@ function Pantalla({ inicial }: { inicial: Datos }) {
         () => undefined,
       );
     };
-    const reloj = setInterval(mirar, 30_000);
-    document.addEventListener('visibilitychange', mirar);
+    const parar = cadaTanto(mirar, 30_000);
+    const dejar = alEsconderse((oculta) => !oculta && mirar());
     return () => {
       vivo = false;
-      clearInterval(reloj);
-      document.removeEventListener('visibilitychange', mirar);
+      parar();
+      dejar();
     };
   }, [esperando, repo, r.codigo]);
 
   // La cuenta regresiva: al llegar a cero, se pregunta de nuevo.
   useEffect(() => {
     if (vista !== 'programado' || repo.origen === 'ejemplo') return;
-    const reloj = setInterval(() => {
+    return cadaTanto(() => {
       void ahoraDe(repo).then(async (t) => {
         setAhora(t);
         if (Date.parse(t) >= Date.parse(r.elegirEn)) setR(await repo.obtenerRegalo(r.codigo));
       }).catch(() => undefined);
     }, 30_000);
-    return () => clearInterval(reloj);
   }, [vista, repo, r.codigo, r.elegirEn]);
 
   const cerrar = () => setCapa(null);

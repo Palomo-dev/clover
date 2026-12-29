@@ -331,11 +331,15 @@ export interface OpcionesGrupo {
 
 export interface FiltroPreguntas {
   filtro?: 'recientes' | 'respondidas' | 'sin_responder';
+  /** Solo las primeras, para una vista previa: no recorre todas las páginas. */
+  primeras?: boolean;
 }
 
 export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl {
   /** Qué implementación es, para mostrar la banda de ensayo o avisos. */
   readonly modo: 'ejemplo' | 'api';
+  /** Olvida lo que se recordaba de hace unos segundos: lo próximo que se pida llega fresco. */
+  olvidar?(): void;
 
   // Sesión y cuenta
   sesion(): Promise<Comprador | null>;

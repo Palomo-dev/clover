@@ -56,6 +56,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ARMADO_FUERA_DE_HORA` | El sorteo se arma entre las {comun.fecha_hora(desde)} y las {comun.fecha_hora(hasta)}. | transparencia |  |
 | `ASIENTO_DESCUADRADO` | El asiento contable no cuadra. | pagos |  |
 | `ASISTENTE_NO_DISPONIBLE` | El asistente no está disponible ahora. Intenta de nuevo más tarde. | asistente |  |
+| `ASISTENTE_OCUPADO` | El asistente está atendiendo a muchas personas. Inténtalo en unos segundos. | asistente |  |
 | `AUTOEXCLUSION_DE_OTRA_CUENTA` | La activaste en tu otra cuenta. Entra con ella para volver. | juego_responsable |  |
 | `AUTOEXCLUSION_FALLO` | No pudimos activarla. Mientras lo arreglamos, tu cuenta queda en pausa por 24 horas. Intenta otra vez. | juego_responsable |  |
 | `AUTOEXCLUSION_NO_ENCONTRADA` | No tienes una autoexclusión. | documentos, juego_responsable |  |
@@ -174,7 +175,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_BANCARIA_NO_ENCONTRADA` | No encontramos esa cuenta bancaria. | rifadores |  |
 | `CUENTA_BANCARIA_REEMPLAZADA` | El rifador ya cambió esta cuenta. Revisa la nueva. | rifadores |  |
 | `CUENTA_BANCARIA_YA_REVISADA` | Esta cuenta ya está confirmada. | rifadores |  |
-| `CUENTA_BLOQUEADA` | Bloqueamos el ingreso por {PANEL_BLOQUEO_MINUTOS} minutos después de  | acceso |  |
+| `CUENTA_BLOQUEADA` | Bloqueamos el ingreso por {minutos} minutos después de  | acceso |  |
 | `CUENTA_BLOQUEADA_POR_REVISION` | Tu cuenta está bloqueada mientras revisamos un caso. Si es un error, comunícate con soporte de Clover. | acceso | en, pt |
 | `CUENTA_CON_BOLETOS` | No puedes eliminar tu cuenta mientras tengas boletos por sortear, un premio por reclamar o una  | acceso | en, pt |
 | `CUENTA_CON_RIFAS` | No puedes eliminar tu cuenta mientras tengas rifas en curso. Escríbenos a soporte. | acceso | en, pt |
@@ -408,6 +409,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_NO_APLICA` | Esta rifa tiene un solo premio. | social_contenido |  |
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
 | `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido |  |
+| `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
+| `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |

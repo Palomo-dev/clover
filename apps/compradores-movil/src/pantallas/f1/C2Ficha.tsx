@@ -3,6 +3,7 @@
  * ganador, garantías, premio, reglas y preguntas. La compra va en el dock. Variantes: ventas cerradas y sorteada.
  */
 import {
+  conConteos,
   cuantosPremios,
   ErrorDatos,
   esCombo,
@@ -27,7 +28,7 @@ import {
   videoDeFicha,
 } from "@clover/datos-compradores";
 import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, VisorMedios, type MedioVisor } from "@clover/ui-movil";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -110,7 +111,8 @@ function Ficha() {
       const sesion = await r.sesion();
       const boletos = sesion && rifa.estado !== "en_venta" ? await r.boletos().catch(() => []) : [];
       const [videos, preguntas, perfil, guardadas] = await Promise.all([
-        r.videosDeRifador(rifador.id).catch(() => []),
+        // Con el video del premio no hacen falta los de Descubrir.
+        rifa.videoPremio ? [] : r.videosDeRifador(rifador.id).catch(() => []),
         r.preguntas(id).catch(() => []),
         r.rifador(rifador.id).catch(() => null),
         r.rifasGuardadas().catch((): string[] => []),
@@ -132,12 +134,23 @@ function Ficha() {
   const [ultimo, setUltimo] = useState<DatosFicha | null>(null);
   if (carga.estado === "listo" && carga.datos !== ultimo) setUltimo(carga.datos);
 
-  /* Disponibles y porcentaje en vivo: se vuelven a pedir cada 20 s. */
-  const { recargar } = carga;
+  /* Disponibles y porcentaje en vivo, con la ficha a la vista: solo los conteos. Si cambió de estado, se lee completa. */
+  const { recargar, actualizar } = carga;
+  const enFoco = useIsFocused();
+  const [sinVivo, setSinVivo] = useState(false);
+  const estado = ultimo?.rifa.estado;
   useEffect(() => {
-    const t = setInterval(() => void recargar(), 20000);
-    return () => clearInterval(t);
-  }, [recargar]);
+    if (!enFoco || !estado) return;
+    return repo.suscribirConteos(
+      id,
+      (c) => {
+        setSinVivo(false);
+        if (c.estado !== estado) void recargar();
+        else actualizar((d) => ({ ...d, rifa: conConteos(d.rifa, c) }));
+      },
+      () => setSinVivo(true),
+    );
+  }, [repo, id, enFoco, estado, recargar, actualizar]);
 
   const [ahora] = useState(() => Date.now());
   const [scrollY, setScrollY] = useState(0);
@@ -146,7 +159,6 @@ function Ficha() {
   const { ciudad } = useLugar();
 
   const datos = carga.estado === "listo" ? carga.datos : ultimo;
-  const sinVivo = carga.estado === "error" && ultimo !== null;
   const noExiste = carga.estado === "error" && carga.error instanceof ErrorDatos && carga.error.codigo === "no_encontrado";
 
   if (carga.estado === "error" && frenoDe(carga.error)) return <RifaOculta error={carga.error} />;
@@ -289,7 +301,7 @@ function Ficha() {
               </Pressable>
             ) : null}
 
-            {sinVivo ? <Aviso>Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso> : null}
+            {sinVivo || carga.estado === "error" ? <Aviso>Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso> : null}
 
             {combo ? null : losas}
             {(rifa.compraMinima ?? 1) > 1 && minimo > 1 && abiertas ? <FilaMinimo rifa={rifa} /> : null}

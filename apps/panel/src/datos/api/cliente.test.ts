@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ErrorApi, comoResultado, crearCliente, leerError, traducirCodigo } from "./cliente";
 
 function respuesta(estado: number, cuerpo?: unknown): Response {
@@ -118,5 +118,22 @@ describe("cliente · pedidos", () => {
     });
     const r = await comoResultado("Listo.", () => cli.pedir("POST", "/admin/rifas/RF-1/decision"));
     expect(r).toEqual({ ok: false, error: "estado_invalido", mensaje: "No se puede pasar la rifa de «en_venta» a «aprobada»." });
+  });
+});
+
+describe("procedencia", () => {
+  it("manda la dirección de la persona, no la del servidor del panel", async () => {
+    vi.doMock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.9, 10.20.0.4" }) }));
+    let visto: Record<string, string> = {};
+    const cli = crearCliente({
+      base: "http://api.test",
+      fetch: async (_u, init) => {
+        visto = init?.headers as Record<string, string>;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    await cli.pedir("GET", "/salud");
+    expect(visto["X-Forwarded-For"]).toBe("203.0.113.9, 10.20.0.4");
+    vi.doUnmock("next/headers");
   });
 });

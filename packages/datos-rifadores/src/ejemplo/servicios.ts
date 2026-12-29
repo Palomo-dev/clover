@@ -9,7 +9,7 @@ import { crearInternacionalEjemplo } from './internacional';
 import { crearRegalosEjemplo } from './regalos';
 import { crearRespaldoDespuesEjemplo } from './respaldos';
 
-export const crearServiciosEjemplo = (ctx: ContextoEjemplo): ServiciosRifador => ({
+export const crearServiciosEjemplo = (ctx: ContextoEjemplo): Omit<ServiciosRifador, 'contarAutomaticas'> => ({
   ...crearAsistenteEjemplo(ctx),
   ...crearAtencionEjemplo(ctx),
   ...crearAvisosEjemplo(ctx),

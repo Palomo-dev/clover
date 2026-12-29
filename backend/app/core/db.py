@@ -43,7 +43,9 @@ def configurar_motor(url: str | None = None) -> Engine:
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,
-        connect_args={"options": "-c timezone=America/Bogota"},
+        pool_timeout=10,
+        # Una consulta que lleva un minuto ya no la espera nadie: se corta y devuelve su conexión.
+        connect_args={"options": "-c timezone=America/Bogota -c statement_timeout=60000"},
     )
     # Pocas conexiones para sentencias sueltas que se guardan de una vez mientras la petición ya tiene la suya. Con las
     # mismas de `_motor`, muchas peticiones a la vez se quedarían todas esperando la segunda conexión.
@@ -80,6 +82,13 @@ def nueva_sesion(conexion: Connection | None = None) -> Session:
         configurar_motor()
     assert _fabrica is not None
     return _fabrica() if conexion is None else _fabrica(bind=conexion)
+
+
+def soltar(db: Session) -> None:
+    """Devuelve la conexión antes de una respuesta larga (un video, unos eventos en vivo). FastAPI cierra la sesión solo
+    cuando la respuesta terminó de salir: sin esto, treinta personas mirando dejan sin base a las demás. Lo ya leído se
+    puede seguir usando; lo que no se guardó, se pierde."""
+    db.close()
 
 
 def obtener_db() -> Iterator[Session]:

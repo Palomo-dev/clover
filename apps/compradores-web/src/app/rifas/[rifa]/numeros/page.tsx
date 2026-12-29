@@ -10,6 +10,7 @@
  */
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { aLoSumo } from '@clover/tokens/red';
 import Link from 'next/link';
 import {
   ErrorDatos,
@@ -145,7 +146,10 @@ export default function PaginaNumeros() {
   const [vueltaLectura, setVueltaLectura] = useState(0);
   // Disponibilidad en vivo de la rifa: se suscribe cuando la ficha cargó; cancela al salir o al cambiar de rifa.
   // Cada cambio (otra versión de los conteos) vuelve a leer los bloques y las celdas que se ven.
-  const { conteos } = useConteosEnVivo(repo, id, ficha !== null, () => setVueltaLectura((v) => v + 1));
+  // En una rifa muy movida llegan muchos seguidos: se lee de una y después máximo cada dos segundos y medio.
+  const [relectura] = useState(() => aLoSumo(() => setVueltaLectura((v) => v + 1), 2500));
+  useEffect(() => relectura.parar, [relectura]);
+  const { conteos } = useConteosEnVivo(repo, id, ficha !== null, relectura.pedir);
   const parametros = useParametros();
   // Ventas en pausa (A-14): la de la rifa, la de los conteos o la global; o la que dijo la API al reservar.
   // Su límite, su pausa o su autoexclusión no dejaron reservar.

@@ -49,6 +49,7 @@ from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.boletos import numeros
+from app.modulos.boletos import servicio as boletos_servicio
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
@@ -1132,7 +1133,12 @@ def _cupo(db: Session, rifador_id: uuid.UUID) -> dict[str, Any]:
 
 @en_su_moneda
 def _tarjeta_rifa(
-    rifa: Rifa, loterias: dict[str, str], hoy: date, recaudos: dict[uuid.UUID, tuple[int, int]], db: Session
+    rifa: Rifa,
+    loterias: dict[str, str],
+    hoy: date,
+    recaudos: dict[uuid.UUID, tuple[int, int]],
+    conteos: dict[uuid.UUID, numeros.Conteos],
+    db: Session,
 ) -> dict[str, Any]:
     tarjeta: dict[str, Any] = {
         "codigo": rifa.codigo,
@@ -1174,7 +1180,7 @@ def _tarjeta_rifa(
             tarjeta["loteria_texto"] = f"{tarjeta['loteria']} · {cuando}" if tarjeta["loteria"] else cuando
     if rifa.estado in ESTADOS_CON_NUMEROS and rifa.cantidad_boletos:
         # Solo lectura: no vence reservas aquí (lo hace el trabajo en segundo plano).
-        c = numeros.conteos(db, rifa.id, rifa.cantidad_boletos, vencer=False)
+        c = conteos[rifa.id]
         recaudo = recaudos.get(rifa.id, (0, 0))[1]
         tarjeta.update(
             con_ventas=True,
@@ -1298,7 +1304,8 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
                 }
             )
 
-    tarjetas = [_tarjeta_rifa(r, loterias, hoy, recaudos, db) for r in activas]
+    conteos = boletos_servicio.conteos_de_rifas(db, [r for r in activas if r.id in con_numeros and r.cantidad_boletos])
+    tarjetas = [_tarjeta_rifa(r, loterias, hoy, recaudos, conteos, db) for r in activas]
     return {
         "moneda": moneda,
         "saludo": f"Hola, {nombre}",

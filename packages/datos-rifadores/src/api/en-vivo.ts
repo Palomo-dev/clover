@@ -44,13 +44,17 @@ export function partirEventos(texto: string): { eventos: EventoServidor[]; resto
   return { eventos, resto };
 }
 
-export function crearEnVivoApi({ conSesion, protegida, pedirCrudo }: ContextoApi): ServiciosEnVivo {
+export function crearEnVivoApi({ conSesion, protegida, pedirCrudo, olvidar }: ContextoApi): ServiciosEnVivo {
   return {
     escucharMensajes: async (alLlegar, senal) => {
       let cursor: number | null = null;
       let espera = ESPERA_MIN;
       /** Un proxy que guarda el flujo no lo deja pasar: entonces se pregunta cada tanto. */
       let preguntando = false;
+      const llego = () => {
+        olvidar();
+        alLlegar();
+      };
 
       const seguir = async () => {
         const corte = new AbortController();
@@ -76,7 +80,7 @@ export function crearEnVivoApi({ conSesion, protegida, pedirCrudo }: ContextoApi
               if (e.tipo === 'listo') {
                 saludo = true;
                 espera = ESPERA_MIN;
-              } else if (e.tipo === 'mensaje') alLlegar();
+              } else if (e.tipo === 'mensaje') llego();
               else if (e.tipo === 'fin') return;
             }
           }
@@ -90,7 +94,7 @@ export function crearEnVivoApi({ conSesion, protegida, pedirCrudo }: ContextoApi
       const preguntar = async () => {
         const n: { items: unknown[]; cursor: number } = await conSesion(`/mensajes/novedades?despues=${cursor ?? 0}`);
         // La primera vez solo se toma el punto de partida.
-        if (cursor !== null && n.items.length) alLlegar();
+        if (cursor !== null && n.items.length) llego();
         cursor = n.cursor;
         espera = CONSULTA_MS;
       };

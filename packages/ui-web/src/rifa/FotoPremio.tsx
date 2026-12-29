@@ -1,5 +1,6 @@
 import type { HTMLAttributes } from "react";
 import { esCategoria, type NombreCategoria } from "@clover/tokens/categorias";
+import { fotoEnAncho, opcionesDeFoto } from "@clover/tokens/fotos";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono, type TamanoIcono } from "../base/Icono";
@@ -19,6 +20,12 @@ export interface FotoPremioProps extends HTMLAttributes<HTMLDivElement> {
   alt?: string;
   /** Categoría del premio («motos»), para dibujarla en el marcador; o un ícono. Por defecto «premio». */
   categoria?: NombreCategoria | NombreIcono;
+  /** Ancho aproximado en pantalla (como `sizes`): «64px», «50vw». Los navegadores nuevos lo miden solos. */
+  medida?: string;
+  /** La primera foto de la página: se baja de una. Las demás, cuando se acercan a la pantalla. */
+  prioritaria?: boolean;
+  /** No cargó (404, sin red): quien la usa pone el dibujo. */
+  alFallar?: () => void;
 }
 
 const claseProporcion = { "1:1": false, "4:3": "cl-foto--4x3", "16:9": "cl-foto--16x9" } as const;
@@ -34,6 +41,9 @@ export function FotoPremio({
   imagen,
   alt = "",
   categoria = "premio",
+  medida = "(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw",
+  prioritaria = false,
+  alFallar,
   className,
   ...resto
 }: FotoPremioProps) {
@@ -44,7 +54,17 @@ export function FotoPremio({
       {...resto}
     >
       {imagen ? (
-        <img className="cl-foto__imagen" src={imagen} alt={alt} />
+        <img
+          className="cl-foto__imagen"
+          loading={prioritaria ? "eager" : "lazy"}
+          fetchPriority={prioritaria ? "high" : undefined}
+          decoding="async"
+          sizes={prioritaria ? medida : `auto, ${medida}`}
+          srcSet={opcionesDeFoto(imagen)}
+          src={fotoEnAncho(imagen, 800)}
+          alt={alt}
+          onError={alFallar}
+        />
       ) : (
         <>
           <span className="cl-foto__caja">

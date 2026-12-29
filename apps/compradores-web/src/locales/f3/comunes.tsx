@@ -98,7 +98,7 @@ export function Sello({ rifa }: { rifa: Rifa }) {
 export function FotoMini({ rifa, tam = 48 }: { rifa: Pick<Rifa, 'portada' | 'categoria'> | undefined; tam?: 48 | 56 | 88 | 96 }) {
   return (
     <span className={`cw-fmini cw-fmini--${tam}`} aria-hidden="true">
-      {rifa && <FotoRifa rifa={rifa} />}
+      {rifa && <FotoRifa rifa={rifa} chica />}
     </span>
   );
 }

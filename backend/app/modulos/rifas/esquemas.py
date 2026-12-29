@@ -517,6 +517,9 @@ class RifaFila(BaseModel):
     cantidad_boletos: int | None
     vendidos: int
     actualizada_en: datetime
+    detalle: RifaDetalle | None = Field(
+        default=None, description="Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle`"
+    )
 
 
 class FilaPago(BaseModel):

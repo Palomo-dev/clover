@@ -83,7 +83,8 @@ def _subir(cliente, token, contenido: bytes, proposito: str = "evidencia", nombr
 
 
 def _guardados(base: Path) -> list[Path]:
-    return [p for p in base.rglob("*") if p.is_file()] if base.exists() else []
+    """Los originales: de cada foto pública hay además tres tamaños en WebP (test_fotos.py)."""
+    return [p for p in base.rglob("*") if p.is_file() and "-" not in p.stem] if base.exists() else []
 
 
 # --- Subida -----------------------------------------------------------------------------------------------

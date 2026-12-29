@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 548 esquemas · 694 operaciones (656 «listo») · 0 rutas pendientes
+ * 552 esquemas · 696 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -169,6 +169,8 @@ export interface Ajustes {
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos. */
   en_perfil?: boolean | null;
 }
+
+export type Ancho = 320 | 800 | 1600;
 
 export interface Apelar {
   texto: string;
@@ -1455,6 +1457,11 @@ export interface CuerpoVista {
   salida?: ('deslizo' | 'otra') | null;
   /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese. UUID. */
   premio_id?: string | null;
+}
+
+export interface CuerpoVistas {
+  /** En el orden en que los vio. */
+  vistas: UnaVista[];
 }
 
 export interface Cumplimiento {
@@ -3841,6 +3848,8 @@ export interface PremioBreve {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
 }
 
 /**
@@ -3871,6 +3880,8 @@ export interface PremioPlan {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
   tipo: 'vivienda' | 'vehiculo' | 'articulo';
   descripcion: string | null;
   datos: Record<string, unknown>;
@@ -3920,6 +3931,8 @@ export interface PremioPublico {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
   tipo: 'vivienda' | 'vehiculo' | 'articulo';
   descripcion: string | null;
   /** Área, habitaciones, barrio, ciudad, color y qué incluye. */
@@ -3928,8 +3941,6 @@ export interface PremioPublico {
   portada: string | null;
   /** Ruta de cada foto, en el orden de `fotos`. */
   fotos_url?: string[];
-  /** Ruta de la primera foto; null si no tiene. */
-  portada_url?: string | null;
   revisado: boolean;
   papeles_revisados: string[];
   entrega_dias: number;
@@ -4640,6 +4651,8 @@ export interface RifaFila {
   vendidos: number;
   /** Fecha y hora ISO 8601. */
   actualizada_en: string;
+  /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle`. */
+  detalle?: RifaDetalle | null;
 }
 
 export interface RifaInicio {
@@ -5444,6 +5457,17 @@ export interface UbicacionSalida {
   aproximado: boolean;
 }
 
+export interface UnaVista {
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
+  segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema. */
+  salida?: ('deslizo' | 'otra') | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese. UUID. */
+  premio_id?: string | null;
+  /** Código del video. */
+  codigo: string;
+}
+
 export interface Unirse {
   enlace?: string | null;
 }
@@ -5504,6 +5528,13 @@ export interface VentaReciente {
   medio_visible: string | null;
   /** Fecha y hora ISO 8601. */
   hora: string;
+}
+
+/** R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio. */
+export interface VentasDeUnaRifa {
+  ventas: VentasRifaRespuesta;
+  /** Las tres últimas compras. */
+  recientes: VentaReciente[];
 }
 
 export interface VentasDepartamento {
@@ -6598,6 +6629,16 @@ export interface Operaciones {
     cuerpo: never;
     salida: InicioRespuesta;
   };
+  /** Las ventas de todas mis rifas en venta, con sus tres últimas compras (R6) · fuera_del_plan */
+  'GET /rifador/ventas': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: VentasDeUnaRifa[];
+  };
   /** Ventas en vivo de mi rifa: hoy, total, compradores, últimos 7 días y reservas (R14) · R14 · listo */
   'GET /rifador/rifas/{codigo}/ventas': {
     ruta: {
@@ -6882,6 +6923,8 @@ export interface Operaciones {
     consulta: {
       /** true: incluye los borradores descartados. */
       incluir_canceladas?: boolean;
+      /** true: cada fila trae su detalle y no hay que pedirlas una por una. */
+      con_detalle?: boolean;
       /** Página, desde 1. */
       pagina?: number;
       /** Elementos por página (máximo 100) */
@@ -8233,8 +8276,13 @@ export interface Operaciones {
     ruta: {
       referencia: string;
     };
-    consulta: never;
+    consulta: {
+      /** Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo. */
+      enlace?: boolean;
+    };
     encabezados: {
+      Range?: string | null;
+      'If-Range'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -9976,9 +10024,14 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) */
+      enlace?: boolean;
+    };
     encabezados: {
       Range?: string | null;
+      'If-None-Match'?: string | null;
+      'If-Range'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -9989,12 +10042,31 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
     salida: null;
+  };
+  /** Registrar varios videos vistos en una sola petición (idempotente) · C17 · listo */
+  'POST /videos/vistas': {
+    ruta: never;
+    consulta: {
+      /** Municipio de quien mira (código DANE de 5 cifras) */
+      municipio?: string | null;
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoVistas;
+    salida: Record<string, unknown>;
   };
   /** Registrar que vi el video (idempotente) · C17 · listo */
   'POST /videos/{codigo}/vistas': {
@@ -10267,8 +10339,12 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -10279,8 +10355,13 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10290,8 +10371,13 @@ export interface Operaciones {
       codigo: string;
       n: number;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10303,6 +10389,8 @@ export interface Operaciones {
     consulta: never;
     encabezados: {
       Range?: string | null;
+      'If-None-Match'?: string | null;
+      'If-Range'?: string | null;
     };
     cuerpo: never;
     salida: null;
@@ -10312,8 +10400,13 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10324,8 +10417,13 @@ export interface Operaciones {
       orden: number;
       n: number;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -11375,8 +11473,11 @@ export interface Operaciones {
     };
     consulta: {
       enlace?: string | null;
+      /** 320, 800 o 1600 (WebP). Sin él, la original. */
+      ancho?: Ancho | null;
     };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -14913,6 +15014,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifador/cuenta-bancaria': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria', operacion: 'ver_cuenta_rifador_cuenta_bancaria_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifador/cuenta-bancaria': { metodo: 'PUT', ruta: '/rifador/cuenta-bancaria', operacion: 'guardar_cuenta_rifador_cuenta_bancaria_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/inicio': { metodo: 'GET', ruta: '/rifador/inicio', operacion: 'inicio_rifador_inicio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/ventas': { metodo: 'GET', ruta: '/rifador/ventas', operacion: 'ventas_de_todas_rifador_ventas_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas', operacion: 'ventas_rifa_rifador_rifas__codigo__ventas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas/recientes': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas/recientes', operacion: 'ventas_recientes_rifador_rifas__codigo__ventas_recientes_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/numeros/{numero}': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/numeros/{numero}', operacion: 'numero_de_mi_rifa_rifador_rifas__codigo__numeros__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -15166,6 +15268,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /videos/{codigo}': { metodo: 'GET', ruta: '/videos/{codigo}', operacion: 'video_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /videos/{codigo}/contenido': { metodo: 'GET', ruta: '/videos/{codigo}/contenido', operacion: 'contenido_videos__codigo__contenido_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /videos/{codigo}/portada': { metodo: 'GET', ruta: '/videos/{codigo}/portada', operacion: 'portada_videos__codigo__portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /videos/vistas': { metodo: 'POST', ruta: '/videos/vistas', operacion: 'varias_vistas_videos_vistas_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /videos/{codigo}/vistas': { metodo: 'POST', ruta: '/videos/{codigo}/vistas', operacion: 'vista_videos__codigo__vistas_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /videos/{codigo}/guardado': { metodo: 'PUT', ruta: '/videos/{codigo}/guardado', operacion: 'guardar_videos__codigo__guardado_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /videos/{codigo}/guardado': { metodo: 'DELETE', ruta: '/videos/{codigo}/guardado', operacion: 'quitar_guardado_videos__codigo__guardado_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },

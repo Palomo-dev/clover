@@ -359,7 +359,7 @@ def _de_fiscalizacion(db: Session, usuario: Usuario, archivo: Archivo) -> dict[s
     return proveedores.obtener("fiscalizacion").documento_de_rifa(db, usuario, archivo.referencia)
 
 
-def _abrir(archivo: Archivo) -> BinaryIO:
+def abrir(archivo: Archivo) -> BinaryIO:
     """Si el archivo ya no está en el almacén se responde 404 y queda en el registro, para buscarlo en el respaldo."""
     try:
         return almacen_actual().abrir(archivo.ruta_interna)
@@ -368,17 +368,28 @@ def _abrir(archivo: Archivo) -> BinaryIO:
         raise NoEncontrado(_NO_ENCONTRADO) from None
 
 
-def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Archivo, BinaryIO]:
+SEGUNDOS_ENLACE = 15 * 60  # alcanza para ver un video con pausas
+
+
+def enlace_firmado(archivo: Archivo) -> str | None:
+    """Un enlace corto para bajarlo del balde sin pasar por aquí, si quien llama YA decidió que se puede. None si el
+    almacén no los da (disco local)."""
+    firmar = getattr(almacen_actual(), "url_firmada", None)
+    return firmar(archivo.ruta_interna, SEGUNDOS_ENLACE) if firmar else None
+
+
+def abrir_contenido(db: Session, usuario: Usuario, referencia: str, anotar: bool = True) -> tuple[Archivo, BinaryIO]:
+    """`anotar=False`: es otro pedazo de una consulta que ya quedó en la bitácora."""
     archivo = _vigente(db, referencia)
     fiscal = None
     if _foto_de_regalo(db, usuario, archivo):
-        return archivo, _abrir(archivo)  # la ve quien compró: no es una consulta del panel
+        return archivo, abrir(archivo)  # la ve quien compró: no es una consulta del panel
     if not _puede_ver(usuario, archivo):
         fiscal = _de_fiscalizacion(db, usuario, archivo)
         if fiscal is None:
             raise NoEncontrado(_NO_ENCONTRADO)
-    flujo = _abrir(archivo)
-    if archivo.propietario_id != usuario.id:
+    flujo = abrir(archivo)
+    if anotar and archivo.propietario_id != usuario.id:
         # Acción del panel sobre un archivo ajeno: queda en la bitácora (sin contenido ni nombre).
         try:
             if fiscal is not None:
@@ -413,14 +424,12 @@ def contenido_propio(
     archivo = validar_referencia(db, referencia, propietario_id, propositos)
     if archivo is None:
         return None
-    with _abrir(archivo) as flujo:
+    with abrir(archivo) as flujo:
         return flujo.read()
 
 
-def abrir_publico(
-    db: Session, referencia: str, propositos: set[str] | frozenset[str] | None = None
-) -> tuple[Archivo, BinaryIO]:
-    """Contenido de un archivo que quien llama YA decidió mostrar al público (video publicado, foto visible…).
+def publico(db: Session, referencia: str, propositos: set[str] | frozenset[str] | None = None) -> Archivo:
+    """El registro de un archivo que quien llama YA decidió mostrar al público (video publicado, foto visible…).
 
     Sin permisos de usuario ni bitácora: la decisión es de quien llama. Aun así, nunca abre un archivo sensible
     ni de identidad, y si se pasan `propositos`, solo uno de esos (404 igual que si no existiera). No hace commit.
@@ -430,7 +439,15 @@ def abrir_publico(
         raise NoEncontrado(_NO_ENCONTRADO)
     if propositos is not None and archivo.proposito not in propositos:
         raise NoEncontrado(_NO_ENCONTRADO)
-    return archivo, _abrir(archivo)
+    return archivo
+
+
+def abrir_publico(
+    db: Session, referencia: str, propositos: set[str] | frozenset[str] | None = None
+) -> tuple[Archivo, BinaryIO]:
+    """Como `publico`, con el contenido abierto (lo cierra quien lo pide)."""
+    archivo = publico(db, referencia, propositos)
+    return archivo, abrir(archivo)
 
 
 def en_uso(db: Session, referencia: str) -> bool:

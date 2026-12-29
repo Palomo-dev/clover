@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { color, espacio } from "@clover/tokens";
+import { fotoEnAncho } from "@clover/tokens/fotos";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
 import { ModalCapa } from "../capas/ModalCapa";
@@ -131,7 +132,7 @@ function FotoIos({ imagen, etiqueta, ancho, alto, onAcercada }: PropsFoto) {
       }}
     >
       <Pressable accessible accessibilityRole="image" accessibilityLabel={etiqueta} onPress={(e) => tocar(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
-        <Image source={{ uri: imagen }} resizeMode="contain" style={{ width: ancho, height: alto }} />
+        <Image source={{ uri: fotoEnAncho(imagen, 1600) }} resizeMode="contain" style={{ width: ancho, height: alto }} />
       </Pressable>
     </ScrollView>
   );
@@ -188,7 +189,7 @@ function FotoGestos({ imagen, etiqueta, ancho, alto, onAcercada }: PropsFoto) {
   }, [ancho, alto, escala, mover, onAcercada]);
   return (
     <View {...gesto.panHandlers} accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: ancho, height: alto, overflow: "hidden" }}>
-      <Animated.Image source={{ uri: imagen }} resizeMode="contain" style={{ width: ancho, height: alto, transform: [...mover.getTranslateTransform(), { scale: escala }] }} />
+      <Animated.Image source={{ uri: fotoEnAncho(imagen, 1600) }} resizeMode="contain" style={{ width: ancho, height: alto, transform: [...mover.getTranslateTransform(), { scale: escala }] }} />
     </View>
   );
 }

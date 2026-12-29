@@ -1,7 +1,7 @@
 /**
  * Datos de Inicio: lo vendido hoy, el siguiente paso (uno solo), las rifas activas, los pendientes y el cupo.
  * Lee `obtenerInicio`, `listarRifas`, `obtenerRifador`, `obtenerVerificacion`, `obtenerReglas`, `obtenerBorrador`,
- * `listarPreguntas`, `listarVideos`, `listarConversaciones`, y de cada rifa en venta `obtenerVentas` y las últimas compras.
+ * `listarPreguntas`, `listarVideos`, `listarConversaciones`, y de las rifas en venta `ventasDeTodas`.
  */
 import {
   calcularCupo,
@@ -112,7 +112,7 @@ export function faltaEnEntrega(e: Entrega | null, hoy: string): FaltaEntrega {
 }
 
 export async function leerInicio(r: RepositorioRifadores, variante: string): Promise<VistaInicio> {
-  const [inicio, rifas, preguntas, videos, conversaciones, rifador, verificacion, reglas, borrador, legales] = await Promise.all([
+  const [inicio, rifas, preguntas, videos, conversaciones, rifador, verificacion, reglas, borrador, legales, deTodas] = await Promise.all([
     r.obtenerInicio(),
     r.listarRifas(),
     r.listarPreguntas(),
@@ -124,6 +124,7 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
     r.obtenerReglas(),
     r.obtenerBorrador().catch(() => null),
     r.misTextosLegales().catch(() => null),
+    r.ventasDeTodas().catch(() => []),
   ]);
   const nombre = nombreCorto(rifador.nombre);
   const hora = variante === 'sin-red' ? '09:12' : horaAhora();
@@ -150,12 +151,10 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
   const activas = nueva ? [] : [...inicio.rifasActivas.filter((x) => x.estado === 'En venta')].sort((a, b) => a.fechaSorteo.localeCompare(b.fechaSorteo));
   const base = activas[0];
   if (variante === 'varias' && base) activas.push({ ...base, id: 'RF-00231', titulo: 'Portátil Lenovo IdeaPad 5', premio: { ...base.premio, categoria: 'Computadores y tecnología' }, vendidos: 212, reservados: 4, precio: 20_000 });
-  const detalles = await Promise.all(
-    activas.map(async (rifa) => {
-      const [ventas, compras] = await Promise.all([r.obtenerVentas(rifa.id).catch(() => null), r.listarVentasRecientes(rifa.id, 3).catch(() => [])]);
-      return { rifa, ventas, compras };
-    }),
-  );
+  const detalles = activas.map((rifa) => {
+    const suyas = deTodas.find((v) => v.rifaId === rifa.id);
+    return { rifa, ventas: suyas?.ventas ?? null, compras: suyas?.recientes ?? [] };
+  });
   const enVenta = detalles.map(({ rifa, ventas }) => ({ rifa, hoy: variante === 'sin-ventas' ? { boletos: 0, recaudo: 0 } : (ventas?.hoy ?? null) }));
   const enCurso = nueva ? [] : rifas.filter((x) => EN_CURSO.has(x.estado) && !activas.some((a) => a.id === x.id));
   if (variante === 'sin-cupo' && base) enCurso.push({ ...base, id: RIFA_EN_REVISION.id, titulo: RIFA_EN_REVISION.titulo, estado: 'En revisión', enviada: RIFA_EN_REVISION.enviada });

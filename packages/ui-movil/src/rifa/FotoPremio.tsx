@@ -1,7 +1,8 @@
 import { useContext, useState } from "react";
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, PixelRatio, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, espacio, esquina, radio, temas } from "@clover/tokens";
 import { esCategoria, type NombreCategoria } from "@clover/tokens/categorias";
+import { esFotoDelServidor, fotoEnAncho } from "@clover/tokens/fotos";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono, type TamanoIcono } from "../base/Icono";
 import { Ilustracion } from "../base/Ilustracion";
@@ -66,6 +67,20 @@ function Marcador({ categoria = "imagen", etiqueta, tamanoIcono }: Pick<FotoPrem
   );
 }
 
+/** La foto en el ancho que ocupa. Se mide primero: una miniatura no baja la foto grande. */
+function Foto({ imagen }: { imagen: string }) {
+  const [puntos, setPuntos] = useState(0);
+  const lista = puntos > 0 || !esFotoDelServidor(imagen);
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      onLayout={({ nativeEvent: { layout } }) => setPuntos((antes) => Math.max(antes, PixelRatio.getPixelSizeForLayoutSize(layout.width)))}
+    >
+      {lista ? <Image source={{ uri: fotoEnAncho(imagen, puntos) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+    </View>
+  );
+}
+
 /** Foto del premio (equivale a cl-foto). Dentro de una TarjetaRifa va a sangre y llena su hueco. */
 export function FotoPremio({
   proporcion = "1:1",
@@ -93,7 +108,7 @@ export function FotoPremio({
       ]}
     >
       {imagen ? (
-        <Image source={{ uri: imagen }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Foto imagen={imagen} />
       ) : (
         <Marcador categoria={categoria} etiqueta={etiqueta} tamanoIcono={tamanoIcono} />
       )}

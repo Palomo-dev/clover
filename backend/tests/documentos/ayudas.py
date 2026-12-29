@@ -5,6 +5,7 @@ import uuid
 from typing import Any
 
 from app.core import modulos
+from app.modulos.documentos import rutas as documentos
 from tests.dinero_entrega import ayudas as dinero
 
 PDF, EXCEL = "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -18,6 +19,7 @@ def con_transparencia() -> bool:
 def leer(textos: list[str]) -> str:
     t = re.sub(r"\s+", " ", " ".join(textos).replace("\u00a0", " "))
     textos.clear()
+    documentos._publicos.olvidar()  # lo siguiente que se baje se vuelve a armar, para poder leerlo
     return t
 
 

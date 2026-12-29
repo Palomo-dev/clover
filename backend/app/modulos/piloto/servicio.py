@@ -298,12 +298,17 @@ def puede_recibir(db: Session, correo: str) -> tuple[bool, str]:
     return True, ""
 
 
+RESERVA_EQUIPO = 5
+
+
 class PoliticaPiloto:
     def decidir(self, db: Session, mensaje: Mensaje) -> Decision:
         if mensaje.tipo != CODIGO_INGRESO:
             return Decision("encolar")
-        # Primero el tope: es global, así que el error es igual para invitados y no invitados.
-        if enviados_hoy(db) >= tope_diario(db):
+        # Primero el tope: es global, así que el error es igual para invitados y no invitados. Los últimos son del
+        # equipo: si los compradores se los gastan, alguien tiene que poder entrar al panel a atenderlo.
+        reserva = 0 if es_equipo(db, mensaje.destino) else min(RESERVA_EQUIPO, tope_diario(db) // 10)
+        if enviados_hoy(db) >= tope_diario(db) - reserva:
             log.warning("piloto_tope_diario_alcanzado", tope=tope_diario(db))
             raise ErrorClover(
                 "TOPE_DIARIO_CORREOS",

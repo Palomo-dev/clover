@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 548 · Rutas: 629
+ * Esquemas: 552 · Rutas: 631
  */
 
 export interface AbrirConversacion {
@@ -166,6 +166,8 @@ export interface Ajustes {
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos */
   en_perfil?: boolean | null;
 }
+
+export type Ancho = 320 | 800 | 1600;
 
 export interface Apelar {
   texto: string;
@@ -1638,6 +1640,11 @@ export interface CuerpoVista {
   salida?: "deslizo" | "otra" | null;
   /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
   premio_id?: string | null;
+}
+
+export interface CuerpoVistas {
+  /** En el orden en que los vio */
+  vistas: UnaVista[];
 }
 
 export interface Cumplimiento {
@@ -3966,6 +3973,8 @@ export interface PremioBreve {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
 }
 
 /**
@@ -3996,6 +4005,8 @@ export interface PremioPlan {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   datos: Record<string, unknown>;
@@ -4044,6 +4055,8 @@ export interface PremioPublico {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   /** Área, habitaciones, barrio, ciudad, color y qué incluye */
@@ -4052,8 +4065,6 @@ export interface PremioPublico {
   portada: string | null;
   /** Ruta de cada foto, en el orden de `fotos` */
   fotos_url?: string[];
-  /** Ruta de la primera foto; null si no tiene */
-  portada_url?: string | null;
   revisado: boolean;
   papeles_revisados: string[];
   entrega_dias: number;
@@ -4763,6 +4774,8 @@ export interface RifaFila {
   cantidad_boletos: number | null;
   vendidos: number;
   actualizada_en: string;
+  /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle` */
+  detalle?: RifaDetalle | null;
 }
 
 export interface RifaInicio {
@@ -5507,6 +5520,17 @@ export interface UbicacionSalida {
   aproximado: boolean;
 }
 
+export interface UnaVista {
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
+  segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
+  salida?: "deslizo" | "otra" | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
+  premio_id?: string | null;
+  /** Código del video */
+  codigo: string;
+}
+
 export interface Unirse {
   enlace?: string | null;
 }
@@ -5572,6 +5596,13 @@ export interface VentasDepartamento {
   /** «Antioquia»; «Otros o sin dato» junta los de pocos compradores */
   nombre: string;
   boletos: number;
+}
+
+/** R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio. */
+export interface VentasDeUnaRifa {
+  ventas: VentasRifaRespuesta;
+  /** Las tres últimas compras */
+  recientes: VentaReciente[];
 }
 
 export interface VentasDia {
@@ -5835,6 +5866,7 @@ export interface Esquemas {
   AgendaVideollamada: AgendaVideollamada;
   AjusteReloj: AjusteReloj;
   Ajustes: Ajustes;
+  Ancho: Ancho;
   Apelar: Apelar;
   Aporte: Aporte;
   app__modulos__acceso__esquemas__PersonaPanel: app__modulos__acceso__esquemas__PersonaPanel;
@@ -5990,6 +6022,7 @@ export interface Esquemas {
   CuerpoTipo: CuerpoTipo;
   CuerpoVideo: CuerpoVideo;
   CuerpoVista: CuerpoVista;
+  CuerpoVistas: CuerpoVistas;
   Cumplimiento: Cumplimiento;
   CupoInicio: CupoInicio;
   CupoSalida: CupoSalida;
@@ -6345,6 +6378,7 @@ export interface Esquemas {
   TramiteSalida: TramiteSalida;
   UbicacionCompra: UbicacionCompra;
   UbicacionSalida: UbicacionSalida;
+  UnaVista: UnaVista;
   Unirse: Unirse;
   UsuarioPublico: UsuarioPublico;
   ValidacionRegistro: ValidacionRegistro;
@@ -6352,6 +6386,7 @@ export interface Esquemas {
   ValorLimite: ValorLimite;
   VentaReciente: VentaReciente;
   VentasDepartamento: VentasDepartamento;
+  VentasDeUnaRifa: VentasDeUnaRifa;
   VentasDia: VentasDia;
   VentasHoy: VentasHoy;
   VentasRifaHoy: VentasRifaHoy;
@@ -6679,6 +6714,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/soporte/tipos",
   "GET /rifador/soporte/{numero}",
   "GET /rifador/soporte/{numero}/respuesta.pdf",
+  "GET /rifador/ventas",
   "GET /rifador/verificacion",
   "GET /rifador/videos",
   "GET /rifador/videos/reglas",
@@ -7020,6 +7056,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /usuarios/yo/textos-legales",
   "POST /verificador/pdf",
   "POST /verificador/reportes",
+  "POST /videos/vistas",
   "POST /videos/{codigo}/compartidos",
   "POST /videos/{codigo}/vistas",
   "PUT /admin/asistente/consumo/{usuario_id}/limite",

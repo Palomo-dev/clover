@@ -91,11 +91,12 @@ def crear(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtene
 @router.get("/rifador/rifas", response_model=ListaMisRifas, tags=RIFADOR, summary="Mis rifas (paginado)")
 def mis_rifas(
     incluir_canceladas: bool = Query(False, description="true: incluye los borradores descartados"),
+    con_detalle: bool = Query(False, description="true: cada fila trae su detalle y no hay que pedirlas una por una"),
     pag: Paginacion = Depends(paginacion),
     usuario: Usuario = Depends(solo_rifador),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    return servicio.mis_rifas(db, usuario, pag, incluir_canceladas)
+    return servicio.mis_rifas(db, usuario, pag, incluir_canceladas, con_detalle)
 
 
 @router.get(

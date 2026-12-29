@@ -27,6 +27,7 @@ export function crearAutomaticasApi({ conSesion }: ContextoApi): ServiciosAutoma
         reportada: Boolean(r.reporte),
       }));
     },
+    contarAutomaticas: async () => (await conSesion<{ items: { activa: boolean }[] }>('/rifador/respuestas-automaticas')).items.filter((r) => r.activa).length,
     reportarRespuestaAutomatica: async (id, motivo, detalle) => {
       await conSesion('/asistente/respuestas-automaticas/reporte', { method: 'POST', json: { registro_id: id, motivo_codigo: motivo, ...(detalle?.trim() ? { detalle: detalle.trim() } : {}) } });
     },

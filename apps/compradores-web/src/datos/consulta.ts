@@ -53,7 +53,10 @@ export function useConsulta<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, demo, activa]);
 
-  const recargar = useCallback(() => setVuelta((v) => v + 1), []);
+  const recargar = useCallback(() => {
+    obtenerRepositorio().olvidar?.();
+    setVuelta((v) => v + 1);
+  }, []);
   const poner = useCallback((datos: T) => setGuardado({ clave, estado: 'listo', datos }), [clave]);
 
   let estado: EstadoConsulta<T>;

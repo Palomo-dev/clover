@@ -401,6 +401,8 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
 
   // ── A3 ──
   const verificaciones = (token: string, estado = "todas") => todas<C.VerificacionPanel>(token, "/admin/verificaciones", { estado });
+  /** La cola y la ficha de una misma pantalla salen de la misma lectura. Al decidir se lee siempre de nuevo. */
+  const verificacionesDeLaPantalla = (token: string) => guardado(`pendientes:perfiles:${token}`, () => verificaciones(token), 5_000);
   async function verificacionDe(token: string, id: IdUsuario): Promise<C.VerificacionPanel | undefined> {
     return (await verificaciones(token)).find((v) => M.idPerfil(v) === id);
   }
@@ -516,6 +518,10 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       const s = await asegurarSesion(token);
       if (!s) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
       return bajar(s, token, metodo, ruta, nombre, o);
+    },
+    async abrir(token, ruta, o) {
+      if (!(await asegurarSesion(token))) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
+      return conSesion(token, () => cli.abrir(ruta, { ...o, token }));
     },
     escribir: (token, fn) => escribir(token, fn),
     lectura,
@@ -719,7 +725,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       if (!(await lectura(token, "perfiles.ver"))) return vacia;
       const ahora = await ahoraApi();
       // Un solo listado: cada consulta de esta cola queda en la bitácora de la API.
-      const todasLasFilas = (await verificaciones(token, "todas")).map(M.filaPerfil);
+      const todasLasFilas = (await verificacionesDeLaPantalla(token)).map(M.filaPerfil);
       const porEstado = (e: FilaPerfil["estado"]) => todasLasFilas.filter((f) => f.estado === e);
       const filasPorRevisar = porEstado("por_revisar");
       const lista = pestana === "todos" ? todasLasFilas : porEstado(PESTANA_A3_PANEL[pestana]);
@@ -748,7 +754,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async detallePerfil(token, id) {
       const s = await lectura(token, "perfiles.ver");
       if (!s) return null;
-      const fila = await verificacionDe(token, id);
+      const fila = (await verificacionesDeLaPantalla(token)).find((v) => M.idPerfil(v) === id);
       if (!fila) return null;
       const [v, evs] = await Promise.all([
         get<C.VerificacionPanel>(token, `/admin/verificaciones/${r(fila.id)}`),

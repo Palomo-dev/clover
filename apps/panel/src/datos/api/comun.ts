@@ -173,6 +173,8 @@ export interface Nucleo {
   /** Todas las páginas (`pagina`/`paginas`). */
   todas(token: string, ruta: string, consulta?: Consulta): Promise<J[]>;
   bajar(token: string, metodo: Metodo, ruta: string, nombre: string, o?: { cuerpo?: unknown; consulta?: Consulta }): Promise<ArchivoExportado>;
+  /** La respuesta del servidor sin abrirla, para pasarla al navegador. */
+  abrir(token: string, ruta: string, o: { consulta?: Consulta; cabeceras: Record<string, string> }): Promise<Response>;
   escribir<T>(token: string, fn: (s: SesionNucleo) => Promise<Resultado<T>>): Promise<Resultado<T>>;
   /** La sesión si tiene alguno de los permisos del panel. */
   lectura(token: string, ...permisos: Permiso[]): Promise<SesionNucleo | null>;
