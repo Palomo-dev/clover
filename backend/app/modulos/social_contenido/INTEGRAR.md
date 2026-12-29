@@ -102,7 +102,8 @@ Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso
 
 Dos trabajos de fondo: `leer_productos` (lo que el rifador escribió) y `reconocer_contenido` (mira cada video publicado una
 vez, en el carril «videos»). Corren en este servidor, sin otro servicio. Qué usa, cuánto acierta y qué no distingue:
-`vision/modelos_ia/LEEME.md`. Si cambian las frases de `vision/catalogo.py`: `python -m scripts.armar_frases_vision`.
+`vision/modelos_ia/LEEME.md`. Si cambian las frases o los productos de `vision/catalogo.py`:
+`python -m scripts.armar_frases_vision` y después `python -m scripts.entrenar_capa_vision`, y se sube `modelo.VERSION`.
 En producción no mira videos hasta que se conecte el servicio de video; lo que escribió el rifador sí cuenta.
 
 ## Eventos que publica y que escucha
