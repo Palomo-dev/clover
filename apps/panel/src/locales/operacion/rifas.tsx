@@ -97,8 +97,8 @@ export function Reglas({ d, parametros }: { d: DetalleRevision; parametros: Para
     clave: c.codigo,
     texto: d.servidor?.reglas.find((x) => x.detalle === c.dato && x.cumple === c.cumple)?.texto ?? nombres[c.codigo] ?? c.codigo,
     detalle: c.codigo === "poliza" && c.dato.startsWith("$") ? `Póliza por ${c.dato}` : c.dato,
-    estado: c.cumple ? "cumple" : c.tipo === "riesgo" ? "falta" : "no-cumple",
-    ...(!c.cumple && c.tipo === "riesgo" ? { dice: "Punto de riesgo" } : {}),
+    estado: c.porConfirmar ? "falta" : c.cumple ? "cumple" : c.tipo === "riesgo" ? "falta" : "no-cumple",
+    ...(c.porConfirmar ? { dice: "Por confirmar" } : !c.cumple && c.tipo === "riesgo" ? { dice: "Punto de riesgo" } : {}),
   });
   const reglas = d.chequeo.filter((c) => c.tipo === "regla");
   const mal = d.chequeo.filter((c) => !c.cumple);

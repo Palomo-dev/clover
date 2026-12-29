@@ -1,9 +1,11 @@
 """Esquemas de los premios de una rifa y de los combos (rifador, panel y compradores)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.modulos.rifadores.esquemas import LecturaPapel
 
 TIPO_PREMIO = Literal["vivienda", "vehiculo", "articulo"]
 ESTADO_PREMIO = Literal["por_revisar", "aprobado", "devuelto"]
@@ -141,6 +143,22 @@ class ReglaPremio(BaseModel):
     cumple: bool
     aceptada: bool = Field(description="No cumplía y se aceptó con doble aprobación")
     aceptable: bool = Field(description="Se puede pedir que se acepte aunque no cumpla")
+    por_confirmar: bool = Field(default=False, description="No se alcanzó a leer: lo confirma una persona")
+
+
+class LecturaFactura(BaseModel):
+    """Lo que dice la factura. `revisiones`: comprador, valor, producto y serial frente a lo que escribiste."""
+
+    numero: str | None
+    fecha: date | None
+    vendedor: str | None
+    vendedor_nit: str | None
+    total: int | None
+    serial: str | None = Field(description="El que trae la factura, para no copiarlo a mano. null si no es claro")
+    motor: str | None
+    enlace_dian: str | None = Field(description="Para comprobarla en la página de la DIAN, con su CUFE")
+    revisiones: list[LecturaPapel]
+    motivo: str | None = Field(default=None, description="Por qué no se pudo leer; null si se leyó")
 
 
 class PapelPremio(BaseModel):
@@ -152,6 +170,7 @@ class PapelPremio(BaseModel):
     id: str | None
     archivo_ref: str | None
     datos: dict[str, Any]
+    lectura: LecturaFactura | None = Field(default=None, description="Solo en la factura. null: nadie la ha leído")
     subido_en: datetime | None
 
 

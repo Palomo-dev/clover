@@ -498,7 +498,7 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
     case 'factura':
       return (
         <>
-          <TablaDatos filas={b.filas} />
+          {b.filas.length ? <TablaDatos filas={b.filas} /> : null}
           {b.nota ? <p>{sinCortar(b.nota)}</p> : null}
           <Botones>
             <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>

@@ -1,11 +1,11 @@
 /**
- * R10 · Evidencias. Factura (con lectura opcional del Asistente de Clover, simulada), serial
+ * R10 · Evidencias. Factura (con la API se lee sola al subirla; en el ejemplo, opcional y de muestra), serial
  * del premio y prueba de propiedad. Coljuegos 2025 (A-13): factura y prueba de propiedad van solo
  * en los tipos de `LIMITES_ARCHIVO.evidencia` (hoy, solo PDF): se elige el archivo directo con
  * expo-document-picker, sin cámara ni galería, y se revisa con `validarArchivo`. La foto del chasis
  * o del serial sigue siendo una foto (`evidencia_foto`): hoja con cámara (pantalla previa y diálogo),
  * galería (pantalla previa) o archivo.
- * La lectura de la factura es opcional: su resultado se revisa en la hoja «Lo que leímos» y se corrige en
+ * El resultado de leer la factura se revisa en la hoja «Lo que leímos» y se corrige en
  * «Corrige lo que haga falta»; nada se usa sin confirmarlo.
  * Modo corrección (`?modo=correccion&rifa=RF-…`), desde R13 «Corregir»: solo la factura observada.
  *
@@ -17,13 +17,13 @@ import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { ErrorRepositorio, agruparMiles, formatearFecha, formatearPesos, textoArchivosPermitidos, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
+import { ErrorRepositorio, agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, resumenDeFactura, textoArchivosPermitidos, type DatoFactura, type Evidencia, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
 import { Boton, Campo, Cargando, Enlace, ErrorCarga, Fila, Hoja, Icono, Lista, Logo, Pantalla, Seccion, Separador, Tarjeta, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
-import { archivoLista, cambiarF5, nuevoIdArchivo, subir, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
+import { archivoLista, cambiarF5, leerF5, nuevoIdArchivo, subir, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
 import { CamaraDocumento } from "@/flujos/f5/CamaraDocumento";
 import { admiteImagenes, revisarArchivo, tiposSelector } from "@/flujos/f5/coljuegos";
 import { Archivo, Encabezado, MarcoPaso, PantallaPermiso, TarjetaDocumento, sinCortar, useAvisoBreve, useIrAError } from "@/flujos/f5/componentes";
@@ -47,6 +47,9 @@ const PROPOSITO: Record<IdDoc, PropositoArchivo> = { factura: "evidencia", chasi
 /** Quien compró según la factura del ejemplo «a nombre de otro». */
 const OTRO_COMPRADOR = "Comercializadora (marcador)";
 const sinPermisoDeGaleria = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version >= 33;
+
+/** Lo leído es de la factura anterior: si se sube otra, no se conserva. */
+const sinLeida = ({ leida, ...e }: Evidencia, referencia: string | undefined): Evidencia => ({ ...e, ...(leida && e.archivo === referencia ? { leida } : {}) });
 
 /** El premio, sus papeles si es un combo, o la corrección de lo que devolvió el equipo. */
 export default function Evidencias() {
@@ -95,8 +98,8 @@ function EvidenciasDelPremio() {
   const [datosNuevos, setDatosNuevos] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
-  /** La lectura de la factura solo existe en el ejemplo: con la API no se muestran datos que nadie leyó. */
-  const conLectura = repo.origen === "ejemplo";
+  /** En el ejemplo son marcadores; con la API, lo que de verdad dice la factura. */
+  const deEjemplo = repo.origen === "ejemplo";
   const cancelar = useRef<Partial<Record<IdDoc, () => void>>>({});
 
   useSembrar(correccion ? "correccion" : variante, ({ ejemplo }) => {
@@ -197,7 +200,7 @@ function EvidenciasDelPremio() {
     const estado = (ok: boolean) => (ok ? ("Cargada" as const) : ("Pendiente" as const));
     const nuevas = borrador.evidencias.map((e) =>
       e.id === "factura"
-        ? { ...e, estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.referencia ?? factura.nombre } : {}) }
+        ? { ...sinLeida(e, factura?.referencia), estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.referencia ?? factura.nombre } : {}) }
         : e.id === "serial"
           ? {
               ...e,
@@ -238,20 +241,40 @@ function EvidenciasDelPremio() {
     setErrores((e) => ({ ...e, [id]: undefined }));
     if (id === "factura") {
       setOtroNombre(false);
-      cambiarF5({ lectura: "ninguna" });
+      cambiarF5({ lectura: "ninguna", facturaLeida: null });
     }
     // Revisión previa con los tipos y el tamaño del propósito (A-13); la API vuelve a revisar el contenido.
     const revision = revisarArchivo(PROPOSITO[id], { nombre, tipo: mime, bytes });
     if (revision) return ponerCarga(id, { ...base, estado: revision.estado, mensaje: revision.mensaje });
     ponerCarga(id, base);
     if (correccion) setNuevaFactura(true);
-    cancelar.current[id] = subir(repo, PROPOSITO[id], base, mime, (cambio) =>
+    cancelar.current[id] = subir(repo, PROPOSITO[id], base, mime, (cambio) => {
       cambiarF5((d) => {
         const actual = d.cargas[id];
         if (!actual || actual.id !== base.id) return {};
         return { cargas: { ...d.cargas, [id]: { ...actual, ...cambio, ...(cambio.estado === "lista" ? { subida: horaLocal() } : {}) } } };
-      }),
-    );
+      });
+      if (id === "factura" && !correccion && cambio.estado === "lista" && cambio.referencia) void leerDeVerdad(base.id, cambio.referencia);
+    });
+  };
+
+  /** Lee la factura subida. Si no sirve o es de otra persona, se dice en su tarjeta y no se guarda. */
+  const leerDeVerdad = async (idArchivo: string, referencia: string) => {
+    if (deEjemplo || !borrador) return;
+    const siSigue = (fn: (d: ReturnType<typeof leerF5>) => Partial<ReturnType<typeof leerF5>>) => cambiarF5((d) => (d.cargas.factura?.id === idArchivo ? fn(d) : {}));
+    siSigue(() => ({ lectura: "leyendo", facturaLeida: null }));
+    try {
+      const serial = leerF5().vin.trim();
+      const leida = await repo.leerFactura(borrador.id, referencia, serial ? { serial } : {});
+      siSigue(() => ({ lectura: leida ? "leida" : "no-pudo", facturaLeida: leida }));
+    } catch (e) {
+      const motivo = facturaNoSirve(e);
+      siSigue((d) => {
+        const actual = d.cargas.factura;
+        if (!motivo || !actual) return { lectura: "no-pudo" };
+        return { lectura: "ninguna", cargas: { ...d.cargas, factura: { ...actual, estado: "ilegible", mensaje: motivo } } };
+      });
+    }
   };
 
   const elegirArchivo = async (id: IdDoc) => {
@@ -300,8 +323,12 @@ function EvidenciasDelPremio() {
     setHoja(id);
   };
 
-  // ---- Asistente (simulado)
+  // ---- Lectura de la factura
   const leer = () => {
+    if (!deEjemplo) {
+      if (factura?.referencia) void leerDeVerdad(factura.id, factura.referencia);
+      return;
+    }
     cambiarF5({ lectura: "leyendo" });
     setTimeout(() => cambiarF5({ lectura: "leida" }), 1200);
   };
@@ -310,7 +337,16 @@ function EvidenciasDelPremio() {
     setErrores((e) => ({ ...e, vin: undefined, motor: undefined }));
     setHojaLectura(null);
   };
-  const leido = valorLeido ?? valorPremio;
+  const leida = f5.facturaLeida ?? (f5.lectura === "ninguna" && factura?.referencia ? borrador.evidencias.find((e) => e.id === "factura" && e.archivo === factura.referencia)?.leida : undefined);
+  const lectura = leida && f5.lectura === "ninguna" ? "confirmada" : f5.lectura;
+  const conLectura = deEjemplo || lectura !== "ninguna";
+  const leido = valorLeido ?? leida?.total ?? valorPremio;
+  const deLaFactura = deEjemplo ? { vin: LECTURA_FACTURA.vin as string, motor: LECTURA_FACTURA.motor as string } : { vin: leida?.serial ?? "", motor: leida?.motor ?? "" };
+  /** Lo que la factura trae y todavía no está escrito igual. */
+  const porEscribir = {
+    ...(deLaFactura.vin && deLaFactura.vin !== f5.vin.trim() ? { vin: deLaFactura.vin } : {}),
+    ...(esMoto && deLaFactura.motor && deLaFactura.motor !== f5.motor.trim() ? { motor: deLaFactura.motor } : {}),
+  };
 
   // ---- Siguiente
   const siguiente = () => {
@@ -409,12 +445,13 @@ function EvidenciasDelPremio() {
         ...(correccion && nuevaFactura && factura ? { detalleLista: `Factura nueva${factura.subida ? ` · subida hoy ${factura.subida}` : ""}` } : {}),
       })}
       {conLectura && !correccion && factura?.estado === "lista" && !otroNombre ? (
-        <FranjaLectura estado={f5.lectura} leido={leido} valorPremio={valorPremio} datos={datosLeidos()} onLeer={leer} onRevisar={() => setHojaLectura("leimos")} />
+        <FranjaLectura estado={lectura} leido={leido} valorPremio={valorPremio} datos={datosLeidos()} onLeer={leer} onRevisar={() => setHojaLectura("leimos")} />
       ) : null}
     </TarjetaDocumento>
   );
 
-  function datosLeidos(): DatoLeido[] {
+  function datosLeidos(): DatoFactura[] {
+    if (!deEjemplo) return leida ? datosDeFactura(leida, { titular: nombreRifador, premio: borrador?.premio.nombre ?? "", valorPremio, esMoto, serial: f5.vin, motor: f5.motor }) : [];
     const nombre = (borrador?.premio.nombre ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const mismoArticulo = nombre.length > 0 && nombre.every((palabra) => productoLeido.toLowerCase().includes(palabra));
     const serial = f5.vin.trim();
@@ -527,7 +564,7 @@ function EvidenciasDelPremio() {
             Pídele al vendedor una factura a nombre de tu empresa. Sin eso no podemos revisar la rifa.
           </Texto>
         ) : null}
-        {factura?.estado === "lista" && !otroNombre && f5.lectura !== "ninguna" && f5.lectura !== "leyendo" && f5.lectura !== "no-pudo" && leido !== valorPremio ? (
+        {factura?.estado === "lista" && !otroNombre && lectura !== "ninguna" && lectura !== "leyendo" && lectura !== "no-pudo" && leido !== valorPremio ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             <Boton compacto texto="Cambiar el premio" onPress={() => router.push({ pathname: "/crear-rifa/premio", params: { foco: "valor", desde: "evidencias" } })} />
             <Boton compacto variante="secundario" texto="Subir otra factura" onPress={() => agregar("factura")} />
@@ -597,9 +634,10 @@ function EvidenciasDelPremio() {
       <HojaLectura
         visible={hojaLectura === "leimos"}
         datos={datosLeidos()}
-        confirmada={f5.lectura === "confirmada"}
+        deEjemplo={deEjemplo}
+        confirmada={deEjemplo ? lectura === "confirmada" : !Object.keys(porEscribir).length}
         onCerrar={() => setHojaLectura(null)}
-        onUsar={() => guardarLectura({ vin: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor })}
+        onUsar={() => guardarLectura(deEjemplo ? deLaFactura : { vin: f5.vin, motor: f5.motor, ...porEscribir })}
         onCorregir={() => setHojaLectura("corregir")}
       />
       {hojaLectura === "corregir" ? (
@@ -664,14 +702,6 @@ const DIBUJO_SERIAL = <IconoSorteo nombre="en-vivo" tamano={24} color={color.sob
 
 const CajaSerial = () => <View style={estilos.cajaSerial}>{DIBUJO_SERIAL}</View>;
 
-interface DatoLeido {
-  etiqueta: string;
-  valor: string;
-  /** Sin definir cuando no hay con qué compararlo. */
-  coincide?: boolean;
-  nota?: string;
-}
-
 /** Franja gris del asistente dentro de la tarjeta de la factura: ofrece leerla, dice cómo va y qué encontró. */
 function FranjaLectura({
   estado,
@@ -682,20 +712,18 @@ function FranjaLectura({
   onRevisar,
 }: {
   estado: ReturnType<typeof useDatosF5>["lectura"];
-  datos: DatoLeido[];
+  datos: DatoFactura[];
   leido: number;
   valorPremio: number;
   onLeer: () => void;
   onRevisar: () => void;
 }) {
-  const comparables = datos.filter((d) => d.coincide !== undefined);
-  const coinciden = comparables.filter((d) => d.coincide).length;
   const [titulo, detalle, accion] = ((): [string, string, { texto: string; onPress: () => void } | null] => {
     if (estado === "ninguna") return ["Leer la factura con el asistente", "Opcional. Es inteligencia artificial", { texto: "Leer", onPress: onLeer }];
     if (estado === "leyendo") return ["Leyendo tu factura…", "Puedes seguir con lo demás", null];
     if (estado === "no-pudo") return ["No pudimos leer esta factura", "No es un error: el equipo la revisa igual. Escribe tú el serial.", { texto: "Reintentar", onPress: onLeer }];
-    if (leido !== valorPremio) return [`La factura dice ${formatearPesos(leido)}`, `En el premio escribiste ${formatearPesos(valorPremio)}`, { texto: "Revisar", onPress: onRevisar }];
-    return [`Coinciden ${coinciden} de ${comparables.length} datos`, "Leído con inteligencia artificial", { texto: estado === "confirmada" ? "Ver" : "Revisar", onPress: onRevisar }];
+    const r = resumenDeFactura(datos, leido, valorPremio);
+    return [r.titulo, r.detalle, { texto: estado === "confirmada" ? "Ver" : "Revisar", onPress: onRevisar }];
   })();
   return (
     <View style={estilos.franja} accessibilityLiveRegion="polite">
@@ -724,7 +752,7 @@ const SelloAsistente = () => (
 );
 
 /** «Lo que leímos»: cada dato con lo que se pudo comparar. Nada se usa hasta tocar «Sí, usar estos datos». */
-function HojaLectura({ visible, datos, confirmada, onCerrar, onUsar, onCorregir }: { visible: boolean; datos: DatoLeido[]; confirmada: boolean; onCerrar: () => void; onUsar: () => void; onCorregir: () => void }) {
+function HojaLectura({ visible, datos, deEjemplo, confirmada, onCerrar, onUsar, onCorregir }: { visible: boolean; deEjemplo: boolean; datos: DatoFactura[]; confirmada: boolean; onCerrar: () => void; onUsar: () => void; onCorregir: () => void }) {
   return (
     <Hoja
       visible={visible}
@@ -733,14 +761,14 @@ function HojaLectura({ visible, datos, confirmada, onCerrar, onUsar, onCorregir 
       accion={
         <View style={{ gap: 10 }}>
           <Boton texto={confirmada ? "Entendido" : "Sí, usar estos datos"} variante={confirmada ? "primario" : "compra"} bloque onPress={confirmada ? onCerrar : onUsar} />
-          <Boton texto="Corregir un dato" variante="secundario" bloque onPress={onCorregir} />
+          {deEjemplo ? <Boton texto="Corregir un dato" variante="secundario" bloque onPress={onCorregir} /> : null}
         </View>
       }
     >
       <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingBottom: espacio[2] }}>
         <SelloAsistente />
         <Texto nivel="pie" tono="secundario" style={{ flex: 1 }}>
-          Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato.
+          {deEjemplo ? "Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato." : "Lo leímos en tu factura. Revisa cada dato: al final los confirma una persona de Clover."}
         </Texto>
       </View>
       {datos.map((d, i) => (

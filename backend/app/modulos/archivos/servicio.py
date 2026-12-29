@@ -344,6 +344,17 @@ def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Arc
     return archivo, flujo
 
 
+def contenido_propio(
+    db: Session, referencia: str, propietario_id: uuid.UUID, propositos: set[str] | list[str]
+) -> bytes | None:
+    """Para que el servidor lea un archivo de su dueño (la factura). None con los nombres de muestra de las pruebas."""
+    archivo = validar_referencia(db, referencia, propietario_id, propositos)
+    if archivo is None:
+        return None
+    with _abrir(archivo) as flujo:
+        return flujo.read()
+
+
 def abrir_publico(
     db: Session, referencia: str, propositos: set[str] | frozenset[str] | None = None
 ) -> tuple[Archivo, BinaryIO]:

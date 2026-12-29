@@ -4,7 +4,7 @@
  * de archivos son los marcadores web de diseno/rweb/f5.md. Solo se usa con el repositorio de ejemplo,
  * mientras no haya un borrador guardado.
  */
-import { aplicarPorcentaje, HOY_CREACION, type BorradorRifa, type Evidencia, type ReglasRifa, type Rifa } from '@clover/datos-rifadores';
+import { aplicarPorcentaje, HOY_CREACION, type BorradorRifa, type Evidencia, type FacturaLeida, type ReglasRifa, type Rifa } from '@clover/datos-rifadores';
 import { megas, sumarMeses } from './comun';
 
 /** Cómo va la lectura opcional de la factura con el asistente. */
@@ -43,6 +43,8 @@ export interface DatosLocales {
   /** Chasis (o serial) y motor, tal como se van escribiendo; a la evidencia pasan completos. */
   serial?: { numero: string; motor: string };
   lectura?: EstadoLectura;
+  /** Lo que el servidor leyó en la factura recién subida. `null`: se está leyendo o no se pudo. */
+  facturaLeida?: FacturaLeida | null;
   polizaPropia: { archivo: ArchivoLocal | null; aseguradora: string; numero: string; vigencia: string };
   /** La cotización de la aliada ya se eligió (R11). */
   polizaElegida: boolean;
@@ -69,7 +71,7 @@ export const HORA_PAGO_EJEMPLO = '11:07';
 const DESCRIPCION =
   'Moto Yamaha MT-03 modelo 2027, 0 kilómetros, color azul. Nueva, con factura a nombre de Motos del Valle S.A.S. y garantía de fábrica. La entregamos en nuestra sede de Cali.';
 
-/** Lo que «lee» el asistente en la factura: todavía son marcadores, el servidor no publica la lectura. */
+/** Lo que «lee» el asistente en la factura del ejemplo. Con la API se lee de verdad (`leerFactura`). */
 export const LECTURA_FACTURA = {
   vendedor: 'Distribuidora de motos (marcador) · NIT 800.000.000-0',
   numero: 'FE-0000',

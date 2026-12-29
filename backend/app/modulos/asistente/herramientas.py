@@ -16,7 +16,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import case, exists, func, literal, or_, select
@@ -28,7 +28,7 @@ from app.core.errores import ErrorClover
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.archivos import servicio as archivos
-from app.modulos.archivos.modelos import Archivo, PropositoArchivo
+from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.boletos import numeros as numeros_rifa
 from app.modulos.boletos import servicio as boletos
 from app.modulos.catalogo import niveles
@@ -1011,15 +1011,15 @@ class HerramientasRifador:
             }
         ref = (a["archivo"] or "").strip()
         archivos.validar_referencia(self.db, ref, self.usuario.id, {PropositoArchivo.EVIDENCIA})
-        arc = self.db.scalar(select(Archivo).where(Archivo.referencia == ref))
+        lectura = rifas.leer_factura(self.db, self.usuario, rifa.codigo, ref)
         perfil = requisitos.perfil(self.db, rifa.rifador_id)
-        extraccion = extraer_factura_simulada(rifa, perfil.nombre_titular if perfil else None, arc)
+        extraccion = filas_de_factura(rifa, perfil.nombre_titular if perfil else None, lectura)
         accion = _nueva_accion(
             self.db,
             self.usuario,
             self.conversacion_id,
             TipoAccion.APLICAR_FACTURA,
-            {"rifa_codigo": rifa.codigo, "archivo": ref, "datos": extraccion["datos_evidencia"]},
+            {"rifa_codigo": rifa.codigo, "archivo": ref},
         )
         self.r.acciones.append(str(accion.id))
         self.r.bloques.append(
@@ -1027,21 +1027,22 @@ class HerramientasRifador:
                 "tipo": "datos_detectados",
                 "accion_id": str(accion.id),
                 "archivo": ref,
-                "extraccion": "simulada",
+                "extraccion": "sin_leer" if lectura is None else "leida",
                 "filas": extraccion["filas"],
                 "nota": extraccion["nota"],
                 "confirmacion": {
-                    "titulo": "¿Llenar el paso Evidencias con estos datos?",
+                    "titulo": "¿Poner esta factura en tu rifa?",
                     "cambios": extraccion["cambios"],
                     "pie": "Nada se envía a revisión todavía.",
-                    "confirmar": "Sí, llenar",
+                    "confirmar": "Sí, ponerla",
                 },
-                "botones": ["Usar estos datos", "Corregir un dato", "Subir otra foto"],
+                "botones": ["Usar esta factura", "Subir otra"],
             }
         )
-        # El texto de la factura nunca llega al modelo: solo los campos ya extraídos y su estado.
+        # Nada escrito en la factura llega al modelo: solo cómo quedó cada dato. Los valores los ve la persona.
         return {
-            "filas": [{k: f[k] for k in ("etiqueta", "valor", "estado")} for f in extraccion["filas"]],
+            "leida": lectura is not None,
+            "filas": [{"etiqueta": f["etiqueta"], "estado": f["texto_estado"]} for f in extraccion["filas"]],
             "nota": extraccion["nota"],
         }
 
@@ -1224,67 +1225,62 @@ class HerramientasRifador:
 # ---- extracción y transcripción simuladas (deterministas) ------------------------------------------------------
 
 
+_FILAS_FACTURA = (
+    ("comprador", "A nombre de"),
+    ("producto", "Producto"),
+    ("valor", "Valor con IVA"),
+    ("serial", "Serial"),
+)
+_COMO_QUEDO = {
+    "coincide": ("coincide", "Coincide"),
+    "no_coincide": ("revisar", "No coincide"),
+    "sin_leer": ("revisar", "No se lee bien"),
+}
+
+
 @en_su_moneda
-def extraer_factura_simulada(rifa: Rifa, titular: str | None, archivo: Archivo | None) -> dict[str, Any]:
-    """Simula la lectura de una factura con los datos que la rifa ya tiene. En producción se cambia por OCR."""
-    fecha = rifas.fecha_txt(rifas.bogota(archivo.creado_en)) if archivo is not None and archivo.creado_en else None
-    con_motor = (rifa.categoria or "").lower() in {"motos", "carros"}
-    filas = [
-        {
-            "etiqueta": "Vendedor",
-            "valor": "Distribuidor de muestra",
-            "estado": "leido",
-            "texto_estado": "Leído",
-        },
-        {
-            "etiqueta": "A nombre de",
-            "valor": titular or "—",
-            "estado": "coincide" if titular else "revisar",
-            "texto_estado": "Coincide con tu cuenta" if titular else "Revisar",
-        },
-        {
-            "etiqueta": "Producto",
-            "valor": rifa.nombre_premio or "—",
-            "estado": "coincide",
-            "texto_estado": "Coincide con tu rifa",
-        },
-        {"etiqueta": "Estado", "valor": "Nuevo", "estado": "cumple", "texto_estado": "Cumple la regla"},
-        {
-            "etiqueta": "Fecha",
-            "valor": fecha or "—",
-            "estado": "leido" if fecha else "revisar",
-            "texto_estado": "Leído" if fecha else "Revisar",
-        },
-        {
-            "etiqueta": "Valor con IVA",
-            "valor": formato_pesos(rifa.valor_premio) if rifa.valor_premio else "—",
-            "estado": "coincide" if rifa.valor_premio else "revisar",
-            "texto_estado": "Coincide con tu rifa" if rifa.valor_premio else "Revisar",
-        },
-    ]
-    nota = "Lectura simulada: confirma cada dato con tu factura antes de usarlo."
-    if con_motor:
-        filas += [
-            {"etiqueta": "Serial (VIN)", "valor": "no legible", "estado": "revisar", "texto_estado": "Revisar"},
-            {"etiqueta": "Número de motor", "valor": "no legible", "estado": "revisar", "texto_estado": "Revisar"},
-        ]
-        nota = (
-            "No pude leer bien el serial ni el número de motor. Compáralos con el premio o sube una foto más nítida. "
-            + nota
+def filas_de_factura(rifa: Rifa, titular: str | None, lectura: dict[str, Any] | None) -> dict[str, Any]:
+    """Lo que se leyó en la factura. Lo que no se leyó sale «No se lee bien», nunca con el dato de la rifa puesto."""
+    if lectura is None:
+        return {
+            "filas": [],
+            "nota": "No pude leer los datos. Puedes ponerla en tu rifa y nuestro equipo la revisa.",
+            "cambios": ["Factura: el archivo que subiste"],
+        }
+    revisiones = {r["clave"]: r for r in lectura["revisiones"]}
+    total = formato_pesos(lectura["total"]) if lectura["total"] else None
+    dice = {"comprador": titular, "producto": rifa.nombre_premio, "valor": total, "serial": lectura["serial"]}
+    filas = []
+    for clave, etiqueta in _FILAS_FACTURA:
+        if (r := revisiones.get(clave)) is None:
+            continue
+        estado, texto = _COMO_QUEDO[r["estado"]]
+        leido = r["estado"] == "coincide" or clave in ("valor", "serial")
+        filas.append(
+            {
+                "etiqueta": etiqueta,
+                "valor": (r["dice"] or (dice[clave] if leido else None)) or "—",
+                "estado": estado,
+                "texto_estado": texto,
+            }
         )
-    datos = {"a_nombre_de": titular, "valor": rifa.valor_premio, "fecha": fecha, "producto": rifa.nombre_premio}
-    cambios = [
-        "Factura: el archivo que subiste",
-        f"Valor del premio en la factura: {formato_pesos(rifa.valor_premio)}" if rifa.valor_premio else "Valor: vacío",
-        f"Fecha de la factura: {fecha}" if fecha else "Fecha: vacía",
-    ]
-    if con_motor:
-        cambios.append("Serial y número de motor: quedan vacíos para que los escribas tú.")
+    fecha = rifas.fecha_txt(date.fromisoformat(lectura["fecha"])) if lectura["fecha"] else None
+    for etiqueta, valor in (("Fecha", fecha), ("Número de la factura", lectura["numero"])):
+        filas.append(
+            {
+                "etiqueta": etiqueta,
+                "valor": valor or "—",
+                "estado": "leido" if valor else "revisar",
+                "texto_estado": "Leído" if valor else "No se lee bien",
+            }
+        )
+    dudas = [f["etiqueta"].lower() for f in filas if f["estado"] == "revisar"]
     return {
         "filas": filas,
-        "nota": nota,
-        "datos_evidencia": {k: v for k, v in datos.items() if v is not None},
-        "cambios": cambios,
+        "nota": f"Revisa {'esto' if len(dudas) == 1 else 'estos datos'} en tu factura: {', '.join(dudas)}."
+        if dudas
+        else "Compara cada dato con tu factura antes de usarla.",
+        "cambios": ["Factura: el archivo que subiste"],
     }
 
 

@@ -38,7 +38,7 @@ def _contenido(db: Session, usuario: Usuario, referencia: str, proposito: str, c
     return contenido
 
 
-def _no_sirvio(db: Session, usuario: Usuario, referencia: str, campo: str, e: ErrorClover) -> NoReturn:
+def no_sirvio(db: Session, usuario: Usuario, referencia: str, campo: str, e: ErrorClover) -> NoReturn:
     """En la bitácora va el motivo, nunca lo que decía el papel."""
     e.detalles = {**(e.detalles or {}), "campo": campo}
     if e.codigo == "CERTIFICADO_NO_SIRVE":
@@ -72,7 +72,7 @@ def _leer(db: Session, usuario: Usuario, perfil: PerfilRifador, referencia: str)
     try:
         datos = lector.leer_banco(contenido, lista, reloj.hoy_bogota())
     except ErrorClover as e:
-        _no_sirvio(db, usuario, referencia, campo, e)
+        no_sirvio(db, usuario, referencia, campo, e)
     if lector.titular_del_banco(datos, titular, documento, empresa) == Estado.NO_COINCIDE:
         de_quien = f"a nombre de {titular}" if empresa else "a tu nombre"
         _error(
@@ -143,7 +143,7 @@ def revisar_camara(
     try:
         datos = lector.leer_camara(contenido, reloj.hoy_bogota())
     except ErrorClover as e:
-        _no_sirvio(db, usuario, referencia, campo, e)
+        no_sirvio(db, usuario, referencia, campo, e)
     revisiones = lector.comparar_camara(datos, razon_social, nit, representante, cedula)
     malas = _estados(revisiones)
     if "nit" in malas:

@@ -377,6 +377,7 @@ export function chequeoDe(d: C.RifaPanelDetalle): ChequeoRegla[] {
     tipo: "regla",
     dato: c.dato,
     cumple: c.cumple,
+    ...(c.por_confirmar ? { porConfirmar: true } : {}),
   }));
   // Contrato vivo: `numeros.tamano_por_validar` y `aviso_tamano` (punto de riesgo, no bloquea «Aprobar»).
   const n = d.numeros as C.NumerosSalida & { tamano_por_validar?: boolean; aviso_tamano?: string | null };

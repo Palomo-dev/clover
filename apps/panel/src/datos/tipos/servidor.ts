@@ -696,6 +696,8 @@ export interface ReglaServidor {
   texto: string;
   detalle: string;
   cumple: boolean;
+  /** No se alcanzó a leer: lo confirma quien revisa. */
+  porConfirmar?: boolean;
 }
 
 export interface ReglaPapel extends ReglaServidor {
@@ -703,6 +705,18 @@ export interface ReglaPapel extends ReglaServidor {
   aceptada: boolean;
   /** Se puede pedir que la acepten dos personas. */
   aceptable: boolean;
+}
+
+export interface FacturaLeidaPanel {
+  numero?: string;
+  fecha?: string;
+  vendedor?: string;
+  vendedorNit?: string;
+  total?: Pesos;
+  serial?: string;
+  motor?: string;
+  /** La página de la DIAN con el CUFE puesto. */
+  enlaceDian?: string;
 }
 
 export interface PremioRevision {
@@ -717,6 +731,8 @@ export interface PremioRevision {
   estadoTexto: string;
   cumple: boolean;
   papeles: { nombre: string; listo: boolean; archivo?: string }[];
+  /** Lo que se leyó de la factura. */
+  factura?: FacturaLeidaPanel;
   reglas: ReglaPapel[];
   revision?: RevisionAutomatica;
 }

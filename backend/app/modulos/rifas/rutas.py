@@ -23,7 +23,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.esquemas import AprobacionSalida, RechazoAprobacion, SegundaAprobacion
 from app.modulos.pagos import servicio as pagos
-from app.modulos.rifas import ciclo, servicio, tramites
+from app.modulos.rifas import ciclo, facturas, servicio, tramites
 from app.modulos.rifas.esquemas import (
     AccionPanelSalida,
     AccionTramiteSalida,
@@ -34,6 +34,8 @@ from app.modulos.rifas.esquemas import (
     EvidenciaEntrada,
     EvidenciaSalida,
     FilaTramite,
+    LeerFacturaEntrada,
+    LeerFacturaSalida,
     ListaMisRifas,
     ListaRifasPanel,
     NumerosEntrada,
@@ -170,6 +172,7 @@ def sorteo(
     status_code=201,
     tags=RIFADOR,
     summary="Subir factura, serial o prueba de propiedad (R10). Reemplaza la del mismo tipo",
+    dependencies=[Depends(limitar("factura", 60))],
 )
 def agregar_evidencia(
     codigo: str,
@@ -177,9 +180,28 @@ def agregar_evidencia(
     usuario: Usuario = Depends(solo_rifador),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
+    if cuerpo.tipo == "factura":
+        servicio.leer_factura(db, usuario, codigo, cuerpo.archivo_ref)  # antes de bloquear la rifa: toma unos segundos
     rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
     ev = servicio.agregar_evidencia(db, rifa, cuerpo.tipo, cuerpo.archivo_ref, cuerpo.datos)
     return servicio.evidencia_salida(ev)
+
+
+@router.post(
+    "/rifador/rifas/{codigo}/factura/lectura",
+    response_model=LeerFacturaSalida,
+    tags=RIFADOR,
+    summary="Leer la factura recién subida (R10): si no sirve o es de otra persona, dice por qué; si no, qué dice",
+    dependencies=[Depends(limitar("factura", 60))],
+)
+def leer_factura(
+    codigo: str,
+    cuerpo: LeerFacturaEntrada,
+    usuario: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    leida = servicio.leer_factura(db, usuario, codigo, cuerpo.archivo_ref, cuerpo.premio_id, cuerpo.serial)
+    return {"lectura": facturas.salida(leida)}
 
 
 @router.delete(

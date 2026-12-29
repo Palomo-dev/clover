@@ -687,6 +687,7 @@ Además, implementados fuera del plan:
 - `POST /admin/verificaciones/{verificacion_id}/documento`
 - `POST /rifador/cuenta-bancaria/certificacion`
 - `POST /rifador/rifas/{codigo}/envio`
+- `POST /rifador/rifas/{codigo}/factura/lectura`
 - `POST /rifador/rifas/{codigo}/premios`
 - `POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias`
 - `PUT /rifador/rifas/{codigo}/compra-minima`

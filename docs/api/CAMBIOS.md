@@ -6,6 +6,18 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · La factura del premio se lee de verdad (RM, RW, P)
+
+Todo es aditivo. Migración `0065`. El servidor abre el PDF o la foto en Python, sin mandarlo a nadie.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /rifador/rifas/{codigo}/factura/lectura` con `{archivo_ref, premio_id?, serial?}` devuelve `{lectura}`: número, fecha, vendedor, total, serial, motor, enlace a la DIAN y qué coincide. `null` si no se pudo leer. No guarda nada. | RM, RW | Llamarla al subir la factura y decir qué coincide. |
+| Si el archivo no es una factura responde 422 `CERTIFICADO_NO_SIRVE`; si es de otra persona, 422 `FACTURA_A_NOMBRE_DE_OTRO`. También al guardarla en la rifa o en un premio del combo. | RM, RW | Mostrar el mensaje en la tarjeta de la factura y pedir otra. |
+| Cada factura guardada trae `lectura`. Se vuelve a comparar si cambian el premio, su valor, el serial o el titular. | RM, RW, P | Pintar lo que coincide; en el panel, lo que dice la factura. |
+| Las reglas del chequeo suman `por_confirmar`: no se alcanzó a leer y lo mira una persona. | P | «Por confirmar» en vez de «Cumple». |
+| El asistente ya no inventa los datos de una factura: usa la misma lectura y, si no pudo, lo dice. | RM, RW | — |
+
 ## 29/12/2026 · Semáforo a la vista, identidad repetida y salto al premio (CM, CW, P)
 
 Todo es aditivo. Migración `0064`. Variable `CLOVER_ANALISIS` (`propio` por defecto).

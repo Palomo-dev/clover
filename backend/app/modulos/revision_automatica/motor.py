@@ -22,9 +22,9 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.revision_automatica import parametros, reglas
 from app.modulos.revision_automatica.modelos import Accion, Area, Color, DecisionPersona, Modo, Revision
 from app.modulos.rifadores import requisitos
-from app.modulos.rifas import premios
+from app.modulos.rifas import facturas, premios
 from app.modulos.rifas import servicio as rifas
-from app.modulos.rifas.modelos import EstadoPremio, EstadoRifa, PremioRifa, Rifa
+from app.modulos.rifas.modelos import EstadoPremio, EstadoRifa, PremioRifa, Rifa, TipoEvidencia
 from app.modulos.social_contenido import reconocimiento, videos
 from app.modulos.social_contenido.modelos import EstadoVideo, Video
 
@@ -265,6 +265,9 @@ def _papeles(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[re
     evs = rifas.evidencias(db, rifa.id)
     perfil = requisitos.perfil(db, rifa.rifador_id)
     ctx = premios.contexto(db, rifa, rifas.params_rifa(db, rifa), perfil, evs)
+    factura = ctx.papel(premio, TipoEvidencia.FACTURA)
+    if factura is not None:
+        facturas.al_dia(db, rifa, premio, factura, premios.serial_de(ctx.papel(premio, TipoEvidencia.SERIAL)))
     leidos = {}
     fallo = False
     try:

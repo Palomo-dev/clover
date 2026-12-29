@@ -14,6 +14,7 @@ export * from './compra-minima';
 export * from './revision';
 export * from './validaciones';
 export * from './repositorio';
+export * from './factura';
 export * from './identidad';
 export * from './transparencia';
 export * from './servicios';

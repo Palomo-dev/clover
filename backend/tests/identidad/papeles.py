@@ -124,3 +124,48 @@ def camara(
         "AUDITORES DE EJEMPLO LTDA | | N.I.T. No. 800999888-2",
     ]
     return pdf([primera, segunda] if completo else [primera])
+
+
+CUFE = "a3f5" * 24
+
+
+def factura(
+    comprador: str = "MOTOS DEL VALLE S.A.S.",
+    documento: str = "NIT: 900123456-8",
+    vendedor: str = "DISTRIBUIDORA DE EJEMPLO S.A.S.",
+    nit_vendedor: str = "800.111.222-3",
+    producto: str = "MOTOCICLETA YAMAHA MT-03 MODELO 2027",
+    serial: str | None = "9FKRH0710T2000123",
+    total: int = 32_000_000,
+    fecha: date = date(2026, 11, 3),
+    rotulo_total: str = "TOTAL A PAGAR",
+) -> bytes:
+    base = round(total / 1.19)
+
+    def pesos(n: int) -> str:
+        return f"{n:,}".replace(",", ".")
+
+    return pdf(
+        [
+            [
+                vendedor,
+                f"NIT: {nit_vendedor}",
+                "FACTURA ELECTRÓNICA DE VENTA No. FE-1234",
+                f"Fecha de emisión: {fecha:%d/%m/%Y}",
+                f"Fecha de vencimiento: {fecha:%d/%m}/2027",
+                "",
+                f"Cliente: {comprador}",
+                documento,
+                "Dirección: Calle 5 No. 38-25, Cali",
+                "",
+                "Descripción | | Cant. | Valor",
+                f"{producto} | | | {pesos(base)}",
+                *([f"Chasis: {serial}"] if serial else []),
+                f"Subtotal | {pesos(base)}",
+                f"IVA 19 % | {pesos(total - base)}",
+                f"{rotulo_total} | $ {pesos(total)},00",
+                f"CUFE: {CUFE[:60]}",
+                CUFE[60:],
+            ]
+        ]
+    )

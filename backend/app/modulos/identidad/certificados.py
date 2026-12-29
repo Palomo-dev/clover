@@ -242,9 +242,8 @@ def leer_banco(contenido: bytes, bancos: list[str], hoy: date) -> DatosBanco:
     )
 
 
-def titular_del_banco(d: DatosBanco, titular: str, documento: str | None, empresa: bool) -> Estado:
+def titular_en(p: Papel, titular: str, documento: str | None, empresa: bool) -> Estado:
     """El número del documento manda; si no sale (o sale tapado), el nombre completo."""
-    p = d.papel
     base = _cifras((documento or "").split("-")[0])
     por_numero = _buscar(p, base) if base else Estado.NO_COINCIDE
     if por_numero == Estado.NO_COINCIDE and empresa and base:  # el NIT con el dígito de verificación pegado
@@ -254,6 +253,10 @@ def titular_del_banco(d: DatosBanco, titular: str, documento: str | None, empres
     if contiene(p.llano, _razon(titular), 0.92) if empresa else _nombre_en(p, titular):
         return Estado.COINCIDE
     return por_numero
+
+
+def titular_del_banco(d: DatosBanco, titular: str, documento: str | None, empresa: bool) -> Estado:
+    return titular_en(d.papel, titular, documento, empresa)
 
 
 def comparar_banco(

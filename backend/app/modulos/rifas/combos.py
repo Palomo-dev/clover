@@ -25,7 +25,7 @@ from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.rifadores import requisitos
-from app.modulos.rifas import ciclo, garantias, premios, servicio
+from app.modulos.rifas import ciclo, facturas, garantias, premios, servicio
 from app.modulos.rifas.modelos import EstadoPremio, EstadoRifa, EvidenciaRifa, PremioRifa, Rifa, TipoEvidencia
 
 E = EstadoRifa
@@ -87,6 +87,7 @@ def _premio_salida(
                     "id": str(ev.id) if ev else None,
                     "archivo_ref": ev.archivo_ref if ev else None,
                     "datos": (ev.datos or {}) if ev else {},
+                    "lectura": facturas.salida(ev.lectura) if ev else None,
                     "subido_en": servicio.bogota(ev.creada_en) if ev else None,
                 }
             )
@@ -403,6 +404,9 @@ def agregar_papel(
     archivos.validar_referencia(db, archivo_ref, rifa.rifador_id, {PropositoArchivo.EVIDENCIA})
     ctx = _contexto(db, rifa)
     _validar_papel(ctx, premio, tipo, datos)
+    lectura = None
+    if tipo == T.FACTURA:
+        lectura = facturas.revisar(db, rifa, premio, archivo_ref, premios.serial_de(ctx.papel(premio, T.SERIAL)))
     todos = {"administracion", "predial"}
     cubre = set(datos.get("cubre") or todos)
     for e in ctx.de(premio, tipo):
@@ -414,10 +418,13 @@ def agregar_papel(
         tipo=tipo,
         archivo_ref=archivo_ref,
         datos=datos,
+        lectura=lectura,
         orden=0,
         creada_en=reloj.ahora(),
     )
     db.add(ev)
+    if tipo == T.SERIAL and (factura := ctx.papel(premio, T.FACTURA)) is not None:
+        facturas.al_dia(db, rifa, premio, factura, premios.serial_de(ev))
     servicio.tocar(rifa)
     db.commit()
     db.refresh(ev)

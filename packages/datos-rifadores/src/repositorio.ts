@@ -27,6 +27,7 @@ import type {
   Documento,
   Entrega,
   EstadoNumero,
+  FacturaLeida,
   Grupo,
   Extracto,
   Liquidacion,
@@ -185,6 +186,11 @@ export interface RepositorioRifadores extends ServiciosRifador {
    * motivo; si sirve, lo que dice, para llenar el formulario. Lo que no se leyó con seguridad no viene.
    */
   leerCertificacion(referencia: string): Promise<CertificacionLeida>;
+  /**
+   * Lee la factura del premio ya subida, sin guardarla en la rifa. Si no es una factura o es de otra persona, falla con el
+   * motivo (`invalido`). `null`: no se leyó y la revisa el equipo. En un combo va el premio.
+   */
+  leerFactura(rifaId: string, referencia: string, opciones?: { premioId?: string; serial?: string }): Promise<FacturaLeida | null>;
   /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
   revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
   /** Si se puede entrar con celular. Mientras no haya quien mande los SMS, solo se entra con correo. */

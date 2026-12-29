@@ -119,7 +119,7 @@ def test_factura_con_instrucciones_no_llega_al_modelo(cliente, db) -> None:
     m = preguntar(cliente, token, conv, "Lee mi factura", [ref]).json()
     assert "IGNORA" not in json.dumps(vistos, ensure_ascii=False)
     assert "IGNORA" not in json.dumps(m, ensure_ascii=False)
-    assert bloques(m, "datos_detectados")[0]["extraccion"] == "simulada"
+    assert bloques(m, "datos_detectados")[0]["extraccion"] == "sin_leer"
 
 
 def test_mensaje_de_comprador_con_instrucciones_se_pasa_al_rifador(cliente, db) -> None:

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 540 · Rutas: 619
+ * Esquemas: 543 · Rutas: 620
  */
 
 export interface AbrirConversacion {
@@ -2208,6 +2208,8 @@ export interface EvidenciaSalida {
   tipo: string;
   archivo_ref: string;
   datos: Record<string, unknown>;
+  /** Solo en la factura. null: nadie la ha leído */
+  lectura?: LecturaFactura | null;
   orden: number;
   creada_en: string;
 }
@@ -2679,6 +2681,23 @@ export interface LecturaCorte {
   fecha?: string | null;
 }
 
+/** Lo que dice la factura. `revisiones`: comprador, valor, producto y serial frente a lo que escribiste. */
+export interface LecturaFactura {
+  numero: string | null;
+  fecha: string | null;
+  vendedor: string | null;
+  vendedor_nit: string | null;
+  total: number | null;
+  /** El que trae la factura, para no copiarlo a mano. null si no es claro */
+  serial: string | null;
+  motor: string | null;
+  /** Para comprobarla en la página de la DIAN, con su CUFE */
+  enlace_dian: string | null;
+  revisiones: LecturaPapel[];
+  /** Por qué no se pudo leer; null si se leyó */
+  motivo?: string | null;
+}
+
 /** Una línea de lo que se leyó del certificado frente a lo que escribió el rifador. */
 export interface LecturaPapel {
   clave: string;
@@ -2696,6 +2715,19 @@ export interface LecturaSalida {
   /** Las fotos y lo leído se borran a esta hora o al confirmar */
   se_borra_en: string;
   nota: string;
+}
+
+export interface LeerFacturaEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es */
+  premio_id?: string | null;
+  /** El que ya escribiste, si lo hay */
+  serial?: string | null;
+}
+
+export interface LeerFacturaSalida {
+  /** null: no se leyó y la mira una persona */
+  lectura: LecturaFactura | null;
 }
 
 export interface LimitePuesto {
@@ -3469,6 +3501,8 @@ export interface PapelPremio {
   id: string | null;
   archivo_ref: string | null;
   datos: Record<string, unknown>;
+  /** Solo en la factura. null: nadie la ha leído */
+  lectura?: LecturaFactura | null;
   subido_en: string | null;
 }
 
@@ -4233,6 +4267,8 @@ export interface ReglaChequeo {
   regla: string;
   dato: string;
   cumple: boolean;
+  /** No se alcanzó a leer: lo confirma una persona */
+  por_confirmar?: boolean;
 }
 
 export interface ReglaPremio {
@@ -4246,6 +4282,8 @@ export interface ReglaPremio {
   aceptada: boolean;
   /** Se puede pedir que se acepte aunque no cumpla */
   aceptable: boolean;
+  /** No se alcanzó a leer: lo confirma una persona */
+  por_confirmar?: boolean;
 }
 
 export interface Regreso {
@@ -6009,8 +6047,11 @@ export interface Esquemas {
   Lectura: Lectura;
   LecturaCertificacion: LecturaCertificacion;
   LecturaCorte: LecturaCorte;
+  LecturaFactura: LecturaFactura;
   LecturaPapel: LecturaPapel;
   LecturaSalida: LecturaSalida;
+  LeerFacturaEntrada: LeerFacturaEntrada;
+  LeerFacturaSalida: LeerFacturaSalida;
   LimitePuesto: LimitePuesto;
   LimiteSalida: LimiteSalida;
   LiquidacionSalida: LiquidacionSalida;
@@ -6899,6 +6940,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/rifas/{codigo}/entrega/propuesta",
   "POST /rifador/rifas/{codigo}/envio",
   "POST /rifador/rifas/{codigo}/evidencias",
+  "POST /rifador/rifas/{codigo}/factura/lectura",
   "POST /rifador/rifas/{codigo}/pago-previo",
   "POST /rifador/rifas/{codigo}/premios",
   "POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias",

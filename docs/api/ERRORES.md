@@ -300,6 +300,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
 | `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
+| `FALTA_PERFIL` | Completa tus datos antes de subir la factura. | rifas |  |
 | `FALTA_SERIAL` | Escribe el número de serie del premio. | rifas |  |
 | `FALTA_VALOR_AVALUO` | Escribe el valor que dice el avalúo, en pesos. | rifas |  |
 | `FALTA_VERIFICAR` | Primero pídele que confirme quién es. | juego_responsable, respaldo |  |

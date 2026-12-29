@@ -6,7 +6,7 @@
  */
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { agruparMiles, formatearFecha, formatearPesos, type DatosPapel, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
+import { agruparMiles, formatearFecha, formatearPesos, datosDeFactura, resumenDeFactura, type DatosPapel, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Casilla, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -320,6 +320,10 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
   };
   const guardada = (t: TipoPruebaPremio) => premio.pruebas.find((x) => x.tipo === t && x.lista) && !papeles[t]?.cambio && !porCambiar(t);
   const conArchivo = (t: TipoPruebaPremio) => !!papeles[t]?.archivo && !papeles[t]?.archivo?.error && !porCambiar(t);
+  const facturaLeida = guardada('factura') ? premio.pruebas.find((x) => x.tipo === 'factura')?.leida : undefined;
+  const deFactura = facturaLeida
+    ? resumenDeFactura(datosDeFactura(facturaLeida, { titular, premio: premio.nombre, valorPremio: premio.valor, esMoto: vehiculo, serial: papeles.serial?.texto.numero ?? '', motor: '' }), facturaLeida.total ?? premio.valor, premio.valor)
+    : null;
   const valorAvaluo = leerPesos(papeles.avaluo?.texto.valor ?? '') ?? 0;
   const cambio = Object.values(papeles).some((x) => x.cambio && x.archivo);
 
@@ -330,6 +334,7 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
           <TarjetaDocumento id="papel-factura" icono="factura" titulo="Factura de compra" detalle={`A nombre de ${titular}`} alSoltar={(f) => subir('factura', f)}>
             {carga('factura', 'Subir PDF')}
             {conLectura && guardada('factura') ? <Franja titulo={vehiculo ? 'Coinciden los 6 datos' : 'Coinciden los 5 datos'} detalle={vehiculo ? 'Nombre, NIT, modelo, valor, chasis y fecha' : 'Nombre, NIT, artículo, valor y fecha'} /> : null}
+            {deFactura ? <Franja {...deFactura} /> : null}
           </TarjetaDocumento>
         ) : null}
         {papeles.serial ? (
