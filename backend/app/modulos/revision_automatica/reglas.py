@@ -53,9 +53,12 @@ def condicion(
     }
 
 
+SIN_MEDIR = "Clover no lo mide solo: lo mira una persona."
+
+
 def con_minimo(clave: str, titulo: str, valor: int | None, minimo: int, si_no: Color = Color.AMARILLO) -> Condicion:
     if valor is None:
-        return condicion(clave, titulo, False, "El análisis no dio este dato.", Color.AMARILLO, None, minimo)
+        return condicion(clave, titulo, False, SIN_MEDIR, Color.AMARILLO, None, minimo)
     cumple = valor >= minimo
     detalle = f"{formato_pb(valor)}; el mínimo es {formato_pb(minimo)}."
     return condicion(clave, titulo, cumple, detalle, si_no, valor, minimo)
@@ -315,7 +318,8 @@ def papeles(
             ("autentico", "Los papeles parecen auténticos", "autentico_pb"),
         ):
             if docs:
-                peor = min(getattr(a, campo) for _, a in docs)
+                notas = [getattr(a, campo) for _, a in docs]
+                peor = None if None in notas else min(notas)
                 salida.append(con_minimo(clave, titulo, peor, minimos[f"rev_papeles_{clave}_pb"]))
     return salida
 
@@ -473,8 +477,9 @@ def _lugar_dicho(db: Session, rifa_video: Rifa, dicho: str) -> Condicion:
 def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos: dict[str, Any]) -> list[Condicion]:
     salida = []
     if vista is not None:
-        contacto = textos.tipo_contacto(vista.texto_en_pantalla)
-        promesa = next(iter(textos.frases(vista.texto_en_pantalla, textos.PROMESAS)), None)
+        dice = vista.texto_en_pantalla
+        contacto = textos.tipo_contacto(dice or "")
+        promesa = next(iter(textos.frases(dice or "", textos.PROMESAS)), None)
         salida = [
             con_minimo("adultos", "Solo salen adultos", vista.solo_adultos_pb, minimos["rev_fotos_adultos_pb"]),
             con_minimo(
@@ -487,14 +492,18 @@ def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos
             condicion(
                 "contacto",
                 "No muestra teléfonos ni enlaces",
-                contacto is None,
-                "No los tiene." if contacto is None else "Muestra un teléfono, enlace o correo.",
+                dice is not None and contacto is None,
+                SIN_MEDIR
+                if dice is None
+                else "No los tiene."
+                if contacto is None
+                else "Muestra un teléfono, enlace o correo.",
             ),
             condicion(
                 "promesas",
                 "No promete ganar ni mete afán",
-                promesa is None,
-                "No lo hace." if promesa is None else f"Dice «{promesa}».",
+                dice is not None and promesa is None,
+                SIN_MEDIR if dice is None else "No lo hace." if promesa is None else f"Dice «{promesa}».",
             ),
         ]
     if proveedores.obtener("sanciones").vigente(db, usuario_id):
@@ -520,9 +529,17 @@ def video(
     if visto is not None:
         seguridades = [p.seguridad_pb for p in visto.premios]
         cuantos = len(premios.de_rifa(db, rifa_video.id))
-        premio = min(seguridades) if seguridades and len(seguridades) >= cuantos else 0
+        medido = min(seguridades) if seguridades and len(seguridades) >= cuantos else 0
+        premio = con_minimo(
+            "premio",
+            "El premio es el de la rifa",
+            medido if visto.premios_medidos else None,
+            minimos["rev_videos_premio_pb"],
+        )
+        if visto.se_ve and premio["color"] != Color.VERDE:
+            premio["detalle"] = f"Se ve: {visto.se_ve}. {premio['detalle']}"
         salida += [
-            con_minimo("premio", "El premio es el de la rifa", premio, minimos["rev_videos_premio_pb"]),
+            premio,
             con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"]),
             con_minimo(
                 "promesas_dichas",
@@ -541,12 +558,13 @@ def video(
         ]
         dicho = f"{visto.transcripcion} {visto.texto_en_pantalla}"
         contacto = textos.tipo_contacto(dicho)
+        sin_contacto = "No los tiene." if visto.voz_pb is not None else "No los muestra. Si los dice, hay que oírlo."
         salida.append(
             condicion(
                 "contacto_dicho",
                 "Ni dice ni muestra teléfonos o enlaces",
                 contacto is None,
-                "No los tiene." if contacto is None else "Dice o muestra un teléfono, enlace o correo.",
+                sin_contacto if contacto is None else "Dice o muestra un teléfono, enlace o correo.",
             )
         )
         salida.append(_lugar_dicho(db, rifa_video, dicho))

@@ -12,11 +12,11 @@ from datetime import timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
-from app.core.analisis import AnalisisNoDisponible, SolicitudDocumento, analisis
+from app.core.analisis import AnalisisEnCurso, AnalisisNoDisponible, SolicitudDocumento, analisis
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.revision_automatica import parametros, reglas
@@ -31,6 +31,7 @@ from app.modulos.social_contenido.modelos import EstadoVideo, Video
 log = structlog.get_logger("clover.revision")
 
 HORAS_REINTENTO = 24  # después de un día sin análisis, el caso queda solo en manos de la persona
+ESPERA_RECONOCEDOR = timedelta(minutes=15)  # si no alcanza a mirarlo, el caso pasa a una persona sin eso
 _ORDEN = case((Revision.area == Area.RIFAS, 1), else_=0)  # la rifa se revisa después que sus papeles
 
 
@@ -106,6 +107,20 @@ def al_cambiar_rifa(db: Session, datos: dict[str, Any]) -> None:
     for p in premios.de_rifa(db, rifa_id):
         if p.estado != EstadoPremio.POR_REVISAR:
             anotar_decision(db, Area.PAPELES, str(p.id), p.estado == EstadoPremio.APROBADO, actor)
+
+
+def al_reconocer_video(db: Session, datos: dict[str, Any]) -> None:
+    """El reconocedor terminó: el caso que lo esperaba se revisa ya."""
+    db.execute(
+        update(Revision)
+        .where(
+            Revision.area == Area.VIDEOS,
+            Revision.objeto_id == str(datos["video_id"]),
+            or_(Revision.accion == Accion.PENDIENTE, Revision.sin_analisis.is_(True)),
+            Revision.reintentar_en.is_not(None),
+        )
+        .values(reintentar_en=reloj.ahora())
+    )
 
 
 def al_decidir_video(db: Session, datos: dict[str, Any]) -> None:
@@ -196,7 +211,9 @@ def _video(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[regl
     assert rifa is not None
     try:
         visto = reconocimiento.analizar(db, video)
-    except AnalisisNoDisponible:
+    except AnalisisNoDisponible as e:
+        if isinstance(e, AnalisisEnCurso) and reloj.ahora() - r.creada_en < ESPERA_RECONOCEDOR:
+            raise
         visto = None
     texto = videos.texto_completo(video)
     chequeos = videos.calcular_chequeos(db, rifa, texto, video.ancho, video.alto, video.duracion_segundos)
@@ -319,10 +336,14 @@ def concluir(
 
 
 def _revisar(db: Session, r: Revision) -> None:
-    r.intentos += 1
     r.reintentar_en = None
     minimos = parametros.minimos(db, r.area)
-    resultado = _EVALUAR[Area(r.area)](db, r, minimos)
+    try:
+        resultado = _EVALUAR[Area(r.area)](db, r, minimos)
+    except AnalisisEnCurso:
+        r.reintentar_en = reloj.ahora() + timedelta(minutes=int(parametros.leer(db, "rev_reintento_minutos")))
+        return
+    r.intentos += 1
     if resultado is None:
         if r.color is None:
             r.accion = Accion.DESCARTADA

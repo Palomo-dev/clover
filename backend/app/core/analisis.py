@@ -4,9 +4,9 @@
     analisis().documento(SolicitudDocumento(...))  # si el papel se lee y parece auténtico
     analisis().foto(referencia)                    # si se puede publicar y qué texto trae
 
-Hoy solo existe el simulado: determinista, dentro del proceso y sin salir a internet. Dice que todo está bien, así que
-solo sirve en un computador: en producción, y en un ensayo que esté en internet, no hay proveedor y toda llamada lanza
-`AnalisisNoDisponible`. Quien consume deja el caso en manos de una persona.
+«propio» es lo normal: los videos los mira el reconocedor de este servidor; fotos y papeles los mira una persona.
+«simulado» dice que todo está bien, así que solo sirve para las pruebas: ni en producción ni en internet se usa. Lo que
+nadie midió va en None. Quien consume deja en manos de una persona lo que no tiene respuesta.
 
 Las seguridades van en puntos básicos (8500 = 85 %). Lo que entra (referencias, nombres, texto) y lo que sale nunca se
 escribe en registros, eventos ni bitácora: solo se guardan los resultados que explica `revision_automatica`.
@@ -19,7 +19,11 @@ from app.core.config import obtener_settings
 
 
 class AnalisisNoDisponible(Exception):
-    """El proveedor no respondió o no está conectado."""
+    """No hubo respuesta. Vale la pena volver a intentar."""
+
+
+class AnalisisEnCurso(AnalisisNoDisponible):
+    """El reconocedor todavía lo está mirando."""
 
 
 @dataclass(frozen=True)
@@ -49,12 +53,14 @@ class PremioVisto:
 @dataclass(frozen=True)
 class AnalisisVideo:
     premios: tuple[PremioVisto, ...]
-    voz_pb: int  # qué tanto se entiende lo que dice
-    sin_promesas_pb: int
-    solo_adultos_pb: int
-    sin_violencia_pb: int  # ni violencia, ni sexo, ni odio
+    voz_pb: int | None  # qué tanto se entiende lo que dice. None: no se midió
+    sin_promesas_pb: int | None
+    solo_adultos_pb: int | None
+    sin_violencia_pb: int | None  # ni violencia, ni sexo, ni odio
     transcripcion: str = ""
     texto_en_pantalla: str = ""
+    se_ve: str = ""  # lo que más se ve, si no es el premio
+    premios_medidos: bool = True  # falso si el premio no se puede reconocer con los ojos (un viaje, dinero)
 
 
 @dataclass(frozen=True)
@@ -66,15 +72,15 @@ class SolicitudDocumento:
 
 @dataclass(frozen=True)
 class AnalisisDocumento:
-    legible_pb: int
-    autentico_pb: int
+    legible_pb: int | None
+    autentico_pb: int | None
 
 
 @dataclass(frozen=True)
 class AnalisisFoto:
-    solo_adultos_pb: int
-    sin_violencia_pb: int  # ni violencia, ni sexo, ni odio
-    texto_en_pantalla: str = ""
+    solo_adultos_pb: int | None
+    sin_violencia_pb: int | None  # ni violencia, ni sexo, ni odio
+    texto_en_pantalla: str | None = ""  # None: no se leyó
 
 
 class ProveedorAnalisis(Protocol):
@@ -129,23 +135,26 @@ class AnalisisSimulado:
         return replace(AnalisisFoto(9900, 9990), **self._fijos.get(archivo_ref, {}))
 
 
-class AnalisisNoConfigurado:
-    nombre = "no_configurado"
+class AnalisisPropio:
+    """Los videos los mira el reconocedor de este servidor, en su propio trabajo: aquí no hay nada que responder (ver
+    `social_contenido/reconocimiento.py`). Las fotos y los papeles todavía no los mide: van en None."""
+
+    nombre = "propio"
 
     def video(self, solicitud: SolicitudVideo) -> AnalisisVideo:
-        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+        raise AnalisisNoDisponible("Los videos los lee `reconocimiento.analizar`.")
 
     def documento(self, solicitud: SolicitudDocumento) -> AnalisisDocumento:
-        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+        return AnalisisDocumento(None, None)
 
     def foto(self, archivo_ref: str) -> AnalisisFoto:
-        raise AnalisisNoDisponible("Falta contratar e integrar el proveedor de análisis.")
+        return AnalisisFoto(None, None, None)
 
 
 SIMULADO = AnalisisSimulado()
-_NO_CONFIGURADO = AnalisisNoConfigurado()
+PROPIO = AnalisisPropio()
 
 
 def analisis() -> ProveedorAnalisis:
     s = obtener_settings()
-    return _NO_CONFIGURADO if s.es_produccion or s.ensayo_en_internet else SIMULADO
+    return PROPIO if s.es_produccion or s.ensayo_en_internet or s.analisis == "propio" else SIMULADO

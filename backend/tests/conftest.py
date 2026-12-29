@@ -19,6 +19,7 @@ os.environ["CLOVER_OTP_REENVIO_SEGUNDOS"] = "0"
 # Las pruebas de negocio usan documentos inventados; el lector y el rostro de verdad se prueban en tests/identidad.
 os.environ["CLOVER_LECTOR_DOCUMENTO"] = "simulado"
 os.environ["CLOVER_IDENTIDAD"] = "simulado"
+os.environ["CLOVER_ANALISIS"] = "simulado"
 # Aunque haya una llave en `.env`, las pruebas nunca llaman a Claude.
 os.environ["CLOVER_ASISTENTE_PROVEEDOR"] = "simulado"
 os.environ["ANTHROPIC_API_KEY"] = ""

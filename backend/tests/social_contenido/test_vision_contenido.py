@@ -44,6 +44,7 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.partes = {uno: k["parte"]} if k.get("parte") else {}
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
+        v.letreros = k.get("letreros", "")
         return v
 
     monkeypatch.setattr(cuadros, "sacar", lambda flujo, *_: [])

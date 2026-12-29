@@ -1,7 +1,8 @@
 """Qué premios salen en cada video y en qué segundos (diagrama «Un combo le llega a quien le gusta cada premio»).
 
-El análisis va detrás de `app/core/analisis.py` (hoy, simulado). Con menos seguridad que `soc_reconocer_minimo_pb`
-queda por confirmar y lo confirma una persona del panel; lo que ya confirmó una persona no se vuelve a tocar.
+Lo mira el reconocedor propio (`contenido.py`) o, en las pruebas, `app/core/analisis.py`. Con menos seguridad que
+`soc_reconocer_minimo_pb` queda por confirmar y lo confirma una persona del panel; lo que ya confirmó una persona no se
+vuelve a tocar.
 """
 
 import uuid
@@ -28,6 +29,8 @@ DE_PERSONA = (_E.CONFIRMADO, _E.NO_APARECE)
 
 def analizar(db: Session, video: Video) -> AnalisisVideo:
     """Pide el análisis y guarda los premios vistos. Sin commit. Lanza `AnalisisNoDisponible` si no responde."""
+    if analisis().nombre == "propio":
+        return contenido.para_el_semaforo(db, video)
     lista = premios.de_rifa(db, video.rifa_id)
     visto = analisis().video(
         SolicitudVideo(
@@ -64,7 +67,10 @@ def analizar(db: Session, video: Video) -> AnalisisVideo:
 
 def reconocer_pendientes(db: Session, maximo: int = 30) -> int:
     """Trabajo: los videos publicados que nadie ha analizado (la revisión automática estaba apagada o el análisis no
-    respondió). Si el análisis sigue caído, se intenta en la próxima vuelta."""
+    respondió). Si el análisis sigue caído, se intenta en la próxima vuelta. Con el reconocedor propio no hay nada que
+    hacer aquí: los mira `contenido.reconocer_videos`."""
+    if analisis().nombre == "propio":
+        return 0
     ids = list(
         db.scalars(
             select(Video.id)

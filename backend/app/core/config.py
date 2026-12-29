@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     # Quién compara el rostro con la cédula (premios y alta de rifadores): «propio», «simulado» (solo pruebas) o
     # «proveedor» (declarado, sin implementar).
     identidad: str = Field(default="propio", pattern="^(propio|simulado|proveedor)$")
+    # Quién mira los videos, fotos y papeles para el semáforo: «propio» (el reconocedor de `social_contenido/vision`; lo
+    # que no mide lo mira una persona) o «simulado» (dice que todo está bien; solo pruebas). En producción, «propio».
+    analisis: str = Field(default="propio", pattern="^(propio|simulado)$")
     # Exigir el registro completo antes de comprar. Falso SOLO para una API de ensayo cuyas apps aún no lo piden:
     # la compra sigue y el pago queda marcado «sin_registro_jugador».
     registro_jugador_exigido: bool = True
