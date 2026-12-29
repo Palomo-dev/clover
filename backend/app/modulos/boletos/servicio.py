@@ -268,13 +268,14 @@ def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeR
     sellos = garantias.resumenes(db, rifas)
     de_combo = premios.de_combos(db, rifas)
     categorias = premios.codigos_categoria(db) if any(de_combo.values()) else {}
+    portadas = premios.portadas_de_combos(db, rifas, de_combo)
     return {
         r.id: _DatosDeRifa(
             perfiles.get(r.rifador_id),
             codigos.get(r.rifador_id),
             loterias.get(r.loteria_codigo or ""),
             sellos[r.id],
-            premios.breves(de_combo[r.id], categorias, r.moneda),
+            premios.breves(de_combo[r.id], categorias, r.moneda, portadas),
         )
         for r in rifas
     }

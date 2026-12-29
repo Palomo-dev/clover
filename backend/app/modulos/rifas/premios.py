@@ -830,8 +830,30 @@ def fotos_publicas(db: Session, premios: list[PremioRifa], evs: list[EvidenciaRi
     return {p.id: [ref for ref in fotos_de(evs, p.id) if ref in existen] for p in premios}
 
 
-def breves(premios: list[PremioRifa], codigos: dict[str, str], moneda: str | None = None) -> list[dict[str, Any]]:
-    """La lista corta del boleto, el pago, las tarjetas y el resultado."""
+def portadas_de_combos(
+    db: Session, rifas: Iterable[Rifa], de_combo: dict[uuid.UUID, list[PremioRifa]]
+) -> dict[uuid.UUID, str]:
+    """{premio: ruta de su primera foto} en los combos que ya son públicos. Una sola consulta para toda la lista."""
+    from app.modulos.rifas.catalogo_publico import ESTADOS_PUBLICOS
+
+    codigos = {r.id: r.codigo for r in rifas if de_combo.get(r.id) and r.estado in ESTADOS_PUBLICOS}
+    if not codigos:
+        return {}
+    evs = list(
+        db.scalars(select(EvidenciaRifa).where(EvidenciaRifa.rifa_id.in_(codigos), EvidenciaRifa.tipo == T.FOTO))
+    )
+    lista = [p for rifa_id in codigos for p in de_combo[rifa_id]]
+    fotos = fotos_publicas(db, lista, evs)
+    return {p.id: f"/rifas/{codigos[p.rifa_id]}/premios/{p.orden}/fotos/1" for p in lista if fotos[p.id]}
+
+
+def breves(
+    premios: list[PremioRifa],
+    codigos: dict[str, str],
+    moneda: str | None = None,
+    portadas: dict[uuid.UUID, str] | None = None,
+) -> list[dict[str, Any]]:
+    """La lista corta del boleto, el pago, las tarjetas y el resultado. `portadas`: las de `portadas_de_combos`."""
     salida = []
     for p in premios:
         codigo = codigos.get((p.categoria or "").lower())
@@ -845,6 +867,7 @@ def breves(premios: list[PremioRifa], codigos: dict[str, str], moneda: str | Non
                 "categoria_codigo": codigo,
                 "valor": p.valor,
                 "valor_texto": formato_pesos(p.valor, moneda) if p.valor else None,
+                "portada_url": (portadas or {}).get(p.id),
             }
         )
     return salida
@@ -852,7 +875,10 @@ def breves(premios: list[PremioRifa], codigos: dict[str, str], moneda: str | Non
 
 def breves_de(db: Session, rifa: Rifa) -> list[dict[str, Any]]:
     """Los premios de un combo; vacía si la rifa tiene uno solo (sus datos ya están en la rifa)."""
-    return breves(de_rifa(db, rifa.id), codigos_categoria(db), rifa.moneda) if rifa.es_combo else []
+    if not rifa.es_combo:
+        return []
+    lista = de_rifa(db, rifa.id)
+    return breves(lista, codigos_categoria(db), rifa.moneda, portadas_de_combos(db, [rifa], {rifa.id: lista}))
 
 
 _PAPELES_PUBLICOS = {

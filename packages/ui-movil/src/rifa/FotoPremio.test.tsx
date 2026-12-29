@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { PixelRatio } from "react-native";
 import { color } from "@clover/tokens";
 import { iconos } from "@clover/tokens/iconos";
 import { FotoPremio } from "./FotoPremio";
@@ -38,5 +39,18 @@ describe("FotoPremio", () => {
     expect(buscar(f, (n) => JSON.stringify(n.props.source ?? "").includes("moto.jpg")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Foto del premio pendiente")).toBeNull();
     expect(buscar(f, (n) => typeof n.props.d === "string")).toHaveLength(0);
+  });
+
+  it("una miniatura no baja la foto grande: se mide y pide el ancho que ocupa", async () => {
+    const foto = "https://api.test/rifas/RF-1/portada";
+    await render(<FotoPremio imagen={foto} alt="Moto" testID="f" />);
+    const f = screen.getByTestId("f");
+    const fuentes = () => buscar(f, (n) => JSON.stringify(n.props.source ?? "").includes("portada")).map((n) => (n.props.source as { uri: string }).uri);
+    expect(fuentes()).toHaveLength(0);
+    const medir = async (width: number) => fireEvent(buscar(f, (n) => typeof n.props.onLayout === "function")[0] as never, "layout", { nativeEvent: { layout: { width, height: width } } });
+    await medir(320 / PixelRatio.get());
+    expect(fuentes()).toContain(`${foto}?ancho=320`);
+    await medir(700 / PixelRatio.get());
+    expect(fuentes()).toContain(`${foto}?ancho=800`);
   });
 });

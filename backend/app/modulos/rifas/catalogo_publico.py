@@ -256,6 +256,7 @@ def listar(
     donde = lugares.bloques(db, filas)
     de_combo = premios.de_combos(db, filas)
     codigos = premios.codigos_categoria(db) if any(r.es_combo for r in filas) else {}
+    portadas_premio = premios.portadas_de_combos(db, filas, de_combo)
     tarjetas = []
     for r in filas:
         c = conteos[r.id]
@@ -299,7 +300,7 @@ def listar(
                 "lugar": donde[r.id],
                 "puede_comprar_aqui": lugares.puede_comprar(donde[r.id], persona),
                 "es_combo": r.es_combo,
-                "premios": premios.breves(de_combo[r.id], codigos, r.moneda),
+                "premios": premios.breves(de_combo[r.id], codigos, r.moneda, portadas_premio),
             }
         )
     return {

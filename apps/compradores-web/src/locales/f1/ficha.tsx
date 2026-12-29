@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fecha, hora, miles, nivelDe, nombreLoteria, numeroBoleto, type ParametrosCompra, type Rifa, type Rifador, type VideoFicha } from '@clover/datos-compradores';
+import { fotoEnAncho } from '@clover/tokens/fotos';
 import { Avatar, BotonIcono, FRASE_SIN_AUTORIZACION, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { FotoRifa } from '@/locales/kit';
 import { esCombo } from '../compra2026/combo';
@@ -32,6 +33,7 @@ function mediosDe(rifa: Rifa, video: VideoFicha | null, conFactura = true): List
   const fotos = rifa.fotos?.length ? rifa.fotos : rifa.portada ? [rifa.portada] : [];
   const [primero = { tipo: 'foto' }, ...resto]: Medio[] = [
     ...(video ? [{ tipo: 'video' } as const] : []),
+    ...(esCombo(rifa) && fotos.length > 1 ? [{ tipo: 'foto' } as const] : []),
     ...(fotos.length ? fotos.map((imagen) => ({ tipo: 'foto', imagen }) as const) : video ? [] : [{ tipo: 'foto' } as const]),
     ...(conFactura && rifa.garantias.premioVerificado ? [{ tipo: 'factura' } as const] : []),
   ];
@@ -41,14 +43,15 @@ function mediosDe(rifa: Rifa, video: VideoFicha | null, conFactura = true): List
 function nombreMedio(m: Medio, medios: Medio[], video: VideoFicha | null, rifa: Rifa): string {
   if (m.tipo === 'video') return `Video del premio, ${duracionVideo(video?.duracion ?? 0)}`;
   if (m.tipo === 'factura') return esCombo(rifa) ? 'Papeles de los premios' : 'Factura del premio';
-  return `Foto ${medios.filter((x) => x.tipo === 'foto').indexOf(m) + 1}`;
+  if (esCombo(rifa) && !m.imagen) return 'Todos los premios';
+  return `Foto ${medios.filter((x) => x.tipo === 'foto' && x.imagen).indexOf(m) + 1 || 1}`;
 }
 
-function Imagen({ medio, rifa, video }: { medio: Medio; rifa: Rifa; video: VideoFicha | null }) {
-  if (medio.tipo === 'video' && video?.portada) return <FotoRifa rifa={{ nombre: rifa.nombre, categoria: rifa.categoria, portada: video.portada }} />;
-  const imagen = medio.tipo === 'foto' ? medio.imagen : rifa.portada;
-  const { portada: _, ...sinPortada } = rifa;
-  return <FotoRifa rifa={{ ...sinPortada, ...(imagen ? { portada: imagen } : {}) }} />;
+/** Una foto se ve sola; el mosaico de los premios de un combo es el medio que no trae foto propia. */
+function Imagen({ medio, rifa, video, uso = 'grande' }: { medio: Medio; rifa: Rifa; video: VideoFicha | null; uso?: 'grande' | 'mini' }) {
+  const propia = medio.tipo === 'video' ? video?.portada : medio.tipo === 'foto' ? medio.imagen : undefined;
+  const como = { chica: uso === 'mini', prioritaria: uso === 'grande' };
+  return <FotoRifa rifa={propia ? { nombre: rifa.nombre, categoria: rifa.categoria, portada: propia } : rifa} {...como} />;
 }
 
 export function Galeria({ rifa, video }: { rifa: Rifa; video: VideoFicha | null }) {
@@ -102,7 +105,7 @@ export function Galeria({ rifa, video }: { rifa: Rifa; video: VideoFicha | null 
                   {t(esCombo(rifa) ? 'Papeles' : 'Factura')}
                 </>
               ) : (
-                <Imagen medio={m} rifa={rifa} video={video} />
+                <Imagen medio={m} rifa={rifa} video={video} uso="mini" />
               )}
               {m.tipo === 'video' && <Icono nombre="reproducir" tamano={24} className="cw-galeria__play" />}
             </button>
@@ -174,7 +177,7 @@ function ContenidoMedios({ alCerrar, rifa, video, medios, inicial }: { alCerrar:
       <div className={`cw-medios__medio${esVideo ? ' is-video' : ''}`}>
         <Imagen medio={medio} rifa={rifa} video={video} />
         {esVideo && real.fuente && (
-          <video ref={refVideo} className="cw-medios__video" src={real.fuente} poster={video.portada} muted={!sonido} playsInline preload="auto" tabIndex={-1} aria-label={t('Video del premio')} {...real.eventos} />
+          <video ref={refVideo} className="cw-medios__video" src={real.fuente} poster={video.portada && fotoEnAncho(video.portada, 800)} muted={!sonido} playsInline preload="auto" tabIndex={-1} aria-label={t('Video del premio')} {...real.eventos} />
         )}
         {noCargo && (
           <p className="cw-medios__aviso cl-vidrio cl-vidrio--oscuro" role="status">

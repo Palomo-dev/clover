@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 548 esquemas · 694 operaciones (656 «listo») · 0 rutas pendientes
+ * 549 esquemas · 694 operaciones (656 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -169,6 +169,8 @@ export interface Ajustes {
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos. */
   en_perfil?: boolean | null;
 }
+
+export type Ancho = 320 | 800 | 1600;
 
 export interface Apelar {
   texto: string;
@@ -3841,6 +3843,8 @@ export interface PremioBreve {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
 }
 
 /**
@@ -3871,6 +3875,8 @@ export interface PremioPlan {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
   tipo: 'vivienda' | 'vehiculo' | 'articulo';
   descripcion: string | null;
   datos: Record<string, unknown>;
@@ -3920,6 +3926,8 @@ export interface PremioPublico {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene. */
+  portada_url?: string | null;
   tipo: 'vivienda' | 'vehiculo' | 'articulo';
   descripcion: string | null;
   /** Área, habitaciones, barrio, ciudad, color y qué incluye. */
@@ -3928,8 +3936,6 @@ export interface PremioPublico {
   portada: string | null;
   /** Ruta de cada foto, en el orden de `fotos`. */
   fotos_url?: string[];
-  /** Ruta de la primera foto; null si no tiene. */
-  portada_url?: string | null;
   revisado: boolean;
   papeles_revisados: string[];
   entrega_dias: number;
@@ -9979,6 +9985,8 @@ export interface Operaciones {
     consulta: never;
     encabezados: {
       Range?: string | null;
+      'If-None-Match'?: string | null;
+      'If-Range'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -9989,8 +9997,12 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -10267,8 +10279,12 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -10279,8 +10295,13 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10290,8 +10311,13 @@ export interface Operaciones {
       codigo: string;
       n: number;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10303,6 +10329,8 @@ export interface Operaciones {
     consulta: never;
     encabezados: {
       Range?: string | null;
+      'If-None-Match'?: string | null;
+      'If-Range'?: string | null;
     };
     cuerpo: never;
     salida: null;
@@ -10312,8 +10340,13 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -10324,8 +10357,13 @@ export interface Operaciones {
       orden: number;
       n: number;
     };
-    consulta: never;
-    encabezados: never;
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
     cuerpo: never;
     salida: null;
   };
@@ -11375,8 +11413,11 @@ export interface Operaciones {
     };
     consulta: {
       enlace?: string | null;
+      /** 320, 800 o 1600 (WebP). Sin él, la original. */
+      ancho?: Ancho | null;
     };
     encabezados: {
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;

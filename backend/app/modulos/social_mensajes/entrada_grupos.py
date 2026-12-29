@@ -12,7 +12,7 @@
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from typing import Any, BinaryIO
+from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -198,7 +198,7 @@ def _tema(db: Session, conv: Conversacion) -> dict[str, Any] | None:
     return {"codigo": conv.categoria, "nombre": nombres.get(conv.categoria, conv.categoria)}
 
 
-def abrir_foto(db: Session, usuario: Usuario, ident: str, enlace: str | None = None) -> tuple[Archivo, BinaryIO]:
+def foto(db: Session, usuario: Usuario, ident: str, enlace: str | None = None) -> Archivo:
     """La foto, para quien está, a quien invitaron, quien pidió entrar, quien tiene el enlace o si es público."""
     no = NoEncontrado("Este grupo no tiene foto.", "FOTO_NO_ENCONTRADA")
     sanciones.exigir_no_expulsado(db, usuario)
@@ -215,7 +215,7 @@ def abrir_foto(db: Session, usuario: Usuario, ident: str, enlace: str | None = N
         raise no
     if not conv.foto_ref:
         raise no
-    return archivos.abrir_publico(db, conv.foto_ref, {grupos.PROPOSITO_FOTO_GRUPO})
+    return archivos.publico(db, conv.foto_ref, {grupos.PROPOSITO_FOTO_GRUPO})
 
 
 # ---- Grupos públicos ------------------------------------------------------------------------------------------------

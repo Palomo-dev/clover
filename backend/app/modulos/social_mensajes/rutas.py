@@ -13,6 +13,7 @@ from app.core.errores import ErrorClover, NoAutenticado
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import token_actual, usuario_actual, usuario_opcional, usuario_para_apelar
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import fotos
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.social_mensajes import (
     canal,
@@ -430,11 +431,13 @@ def invitables(
 def foto_grupo(
     ident: str,
     enlace: str | None = Query(None, max_length=12),
+    ancho: fotos.Ancho | None = Query(None, description="320, 800 o 1600 (WebP). Sin él, la original"),
+    if_none_match: str | None = Header(None, alias="If-None-Match"),
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
-) -> StreamingResponse:
-    archivo, flujo = entrada_grupos.abrir_foto(db, usuario, ident, enlace)
-    return _servir_foto(archivo, flujo)
+) -> Response:
+    archivo = entrada_grupos.foto(db, usuario, ident, enlace)
+    return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
 
 
 @router_grupos.post("/grupos/{ident}/cierre", status_code=204, summary="Cerrar el grupo para siempre (creador)")

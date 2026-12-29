@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 629 rutas · 548 esquemas
+// Clover API 0.1.0 · 629 rutas · 549 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -188,6 +188,8 @@ export interface Ajustes {
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos */
   en_perfil?: boolean | null;
 }
+
+export type Ancho = 320 | 800 | 1600;
 
 export interface Apelar {
   texto: string;
@@ -3874,6 +3876,8 @@ export interface PremioBreve {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
 }
 
 /** R7 · Premio. La primera foto es la portada. En un combo, aquí solo van `nombre` (vacío: automático),
@@ -3902,6 +3906,8 @@ export interface PremioPlan {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   datos: Record<string, unknown>;
@@ -3950,6 +3956,8 @@ export interface PremioPublico {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   /** Área, habitaciones, barrio, ciudad, color y qué incluye */
@@ -3958,8 +3966,6 @@ export interface PremioPublico {
   portada: string | null;
   /** Ruta de cada foto, en el orden de `fotos` */
   fotos_url?: string[];
-  /** Ruta de la primera foto; null si no tiene */
-  portada_url?: string | null;
   revisado: boolean;
   papeles_revisados: string[];
   entrega_dias: number;

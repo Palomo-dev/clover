@@ -1,5 +1,6 @@
-import { Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, PixelRatio, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, esquina } from "@clover/tokens";
+import { fotoEnAncho } from "@clover/tokens/fotos";
 import { useNombreTema, useTemaOscuro } from "../base/tema";
 import { Texto } from "../base/Texto";
 import { estiloFamilia, type NivelTexto } from "../base/tipografia";
@@ -67,7 +68,7 @@ export function Avatar({
       ]}
     >
       {imagen ? (
-        <Image source={{ uri: imagen }} style={{ width: tamano, height: tamano }} accessibilityIgnoresInvertColors />
+        <Image source={{ uri: fotoEnAncho(imagen, PixelRatio.getPixelSizeForLayoutSize(tamano)) }} style={{ width: tamano, height: tamano }} accessibilityIgnoresInvertColors />
       ) : (
         <Texto
           nivel={NIVEL[tamano]}

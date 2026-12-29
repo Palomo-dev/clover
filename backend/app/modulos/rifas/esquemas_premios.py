@@ -117,6 +117,7 @@ class PremioBreve(BaseModel):
     categoria_codigo: str | None
     valor: int | None
     valor_texto: str | None
+    portada_url: str | None = Field(default=None, description="Ruta de su primera foto; null si no tiene")
 
 
 class PremioPublico(PremioBreve):
@@ -128,7 +129,6 @@ class PremioPublico(PremioBreve):
     fotos: list[str]
     portada: str | None
     fotos_url: list[str] = Field(default_factory=list, description="Ruta de cada foto, en el orden de `fotos`")
-    portada_url: str | None = Field(default=None, description="Ruta de la primera foto; null si no tiene")
     revisado: bool
     papeles_revisados: list[str]
     entrega_dias: int

@@ -10,7 +10,7 @@
  *   </ul>
  */
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { faltan, fecha, nivelDe, nombreLoteria, pesos, type Categoria, type Rifa } from '@clover/datos-compradores';
 import type { NombreCategoria } from '@clover/tokens/categorias';
 import { BotonIcono, FotoPremio, Ilustracion, SelloGarantias, TarjetaRifa } from '@clover/ui-web';
@@ -34,25 +34,12 @@ const DIBUJOS: Record<Categoria, [NombreCategoria, Tono]> = {
 };
 
 /** Foto del premio o, si el rifador no la ha subido, el dibujo de la categoría. */
-/** La foto del servidor, si carga; si no (404), nada: va el dibujo de la categoría y nunca un hueco roto. */
-function useFotoQueCarga(url: string | undefined): string | undefined {
-  const [rota, setRota] = useState<string | null>(null);
-  useEffect(() => {
-    if (!url || !/^https?:/.test(url)) return;
-    const prueba = new Image();
-    prueba.onerror = () => setRota(url);
-    prueba.src = url;
-    return () => {
-      prueba.onerror = null;
-    };
-  }, [url]);
-  return url === rota ? undefined : url;
-}
-
-export function FotoRifa({ rifa, alt = '', chica = false }: { rifa: Pick<Rifa, 'portada' | 'categoria'> & Partial<Pick<Rifa, 'nombre' | 'esCombo' | 'premios'>>; alt?: string; chica?: boolean }) {
-  const portada = useFotoQueCarga(rifa.portada);
+export function FotoRifa({ rifa, alt = '', chica = false, prioritaria = false }: { rifa: Pick<Rifa, 'portada' | 'categoria'> & Partial<Pick<Rifa, 'nombre' | 'esCombo' | 'premios'>>; alt?: string; chica?: boolean; prioritaria?: boolean }) {
+  // Si la foto no carga (404), va el dibujo de la categoría y nunca un hueco roto.
+  const [rota, setRota] = useState<string>();
+  const portada = rifa.portada === rota ? undefined : rifa.portada;
   if (rifa.esCombo && rifa.premios?.length) return <MosaicoCombo rifa={rifa} chico={chica} />;
-  if (portada) return <FotoPremio imagen={portada} alt={alt} />;
+  if (portada) return <FotoPremio imagen={portada} alt={alt} prioritaria={prioritaria} {...(chica ? { medida: '96px' } : {})} alFallar={() => setRota(portada)} />;
   // Motos y carros ya tienen su dibujo de categoría, igual en toda la web.
   const propio = dibujoDe(rifa.nombre ?? '');
   if (propio && propio !== 'moto' && propio !== 'carro') return <DibujoPremio clave={propio} />;

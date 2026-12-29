@@ -7,6 +7,7 @@ import { Avatar as AvatarBase, InsigniaVerificado, Opcion, Pestanas } from "@clo
 import { type ReactNode } from "react";
 import { Image, Pressable, ScrollView, View, type ViewStyle } from "react-native";
 import { aDataUrl } from "@/datos/documentos";
+import { fotoEnAncho } from "@clover/tokens/fotos";
 import { useCarga } from "@/datos/repositorio";
 import { FichaNumero } from "@/pantallas/f2/comun/componentes";
 import { Chip, Etiqueta, Fila, Hoja, Icono, Interruptor, Logo, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
@@ -17,7 +18,7 @@ import { iniciales as siglas } from "./datos";
 
 /** La foto de un grupo se baja con la sesión. Mientras llega, o si falla, se ve el dibujo. */
 export function FotoGrupo({ ruta, tamano, mientras }: { ruta: string; tamano: number; mientras: ReactNode }) {
-  const c = useCarga(async (r) => (ruta.startsWith("/") ? aDataUrl((await r.descargar(ruta)).contenido) : ruta), [ruta]);
+  const c = useCarga(async (r) => (ruta.startsWith("/") ? aDataUrl((await r.descargar(fotoEnAncho(ruta, 320))).contenido) : ruta), [ruta]);
   if (c.estado !== "listo") return <>{mientras}</>;
   return <Image source={{ uri: c.datos }} accessibilityElementsHidden importantForAccessibility="no" style={{ width: tamano, height: tamano, borderRadius: tamano / 2 }} />;
 }

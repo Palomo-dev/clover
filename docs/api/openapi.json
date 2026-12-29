@@ -40924,6 +40924,38 @@
             }
           },
           {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Range"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -41032,6 +41064,40 @@
             "schema": {
               "type": "string",
               "title": "Codigo"
+            }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           },
           {
@@ -43755,6 +43821,40 @@
             }
           },
           {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -43864,6 +43964,40 @@
               "type": "string",
               "title": "Codigo"
             }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
           }
         ],
         "responses": {
@@ -43967,6 +44101,40 @@
             "schema": {
               "type": "integer",
               "title": "N"
+            }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           }
         ],
@@ -44079,6 +44247,38 @@
               ],
               "title": "Range"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Range"
+            }
           }
         ],
         "responses": {
@@ -44173,6 +44373,40 @@
             "schema": {
               "type": "string",
               "title": "Codigo"
+            }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           }
         ],
@@ -44286,6 +44520,40 @@
             "schema": {
               "type": "integer",
               "title": "N"
+            }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           }
         ],
@@ -55163,6 +55431,40 @@
                 }
               ],
               "title": "Enlace"
+            }
+          },
+          {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "320, 800 o 1600 (WebP). Sin él, la original",
+              "title": "Ancho"
+            },
+            "description": "320, 800 o 1600 (WebP). Sin él, la original"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           },
           {
@@ -91398,6 +91700,15 @@
         "type": "object",
         "title": "Ajustes"
       },
+      "Ancho": {
+        "type": "integer",
+        "enum": [
+          320,
+          800,
+          1600
+        ],
+        "title": "Ancho"
+      },
       "Apelar": {
         "properties": {
           "texto": {
@@ -110028,6 +110339,18 @@
               }
             ],
             "title": "Valor Texto"
+          },
+          "portada_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada Url",
+            "description": "Ruta de su primera foto; null si no tiene"
           }
         },
         "type": "object",
@@ -110214,6 +110537,18 @@
               }
             ],
             "title": "Valor Texto"
+          },
+          "portada_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada Url",
+            "description": "Ruta de su primera foto; null si no tiene"
           },
           "tipo": {
             "type": "string",
@@ -110540,6 +110875,18 @@
             ],
             "title": "Valor Texto"
           },
+          "portada_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada Url",
+            "description": "Ruta de su primera foto; null si no tiene"
+          },
           "tipo": {
             "type": "string",
             "enum": [
@@ -110591,18 +110938,6 @@
             "type": "array",
             "title": "Fotos Url",
             "description": "Ruta de cada foto, en el orden de `fotos`"
-          },
-          "portada_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Portada Url",
-            "description": "Ruta de la primera foto; null si no tiene"
           },
           "revisado": {
             "type": "boolean",

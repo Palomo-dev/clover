@@ -17,13 +17,14 @@ from app.core.errores import ErrorClover
 from app.core.limites import contar, direccion, limitar
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import fotos
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import video_premio
 from app.modulos.social_contenido import comun, comunidad, descubrir, perfiles, preguntas, relaciones, tarjetas
-from app.modulos.social_contenido.adaptador_video import servicio_video
+from app.modulos.social_contenido.adaptador_video import PROPOSITOS_SERVIBLES, servicio_video
 
 router = APIRouter(tags=["Social · contenido"])
 
@@ -135,7 +136,30 @@ def video(
 _RE_RANGO = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
-def _servir(db: Session, archivo: Archivo, flujo: BinaryIO, rango: str | None, publico: bool) -> Response:
+NoneMatch = Annotated[str | None, Header(alias="If-None-Match")]
+IfRange = Annotated[str | None, Header(alias="If-Range")]
+AnchoFoto = Annotated[
+    fotos.Ancho | None,
+    Query(description="Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"),
+]
+
+
+def _servir(
+    db: Session,
+    archivo: Archivo,
+    flujo: BinaryIO,
+    rango: str | None,
+    publico: bool,
+    if_none_match: str | None = None,
+    if_range: str | None = None,
+) -> Response:
+    etag = fotos.etiqueta(archivo)
+    comunes = {"ETag": etag, "Cache-Control": fotos.CACHE_PUBLICA if publico else fotos.CACHE_PRIVADA}
+    if fotos.coincide(etag, if_none_match):
+        flujo.close()
+        return Response(status_code=304, headers=comunes)
+    if if_range and if_range.strip() != etag:
+        rango = None  # lo que tenía a medias es de otro archivo: va completo
     total = archivo.tamano
     inicio, fin = 0, total - 1
     estado = 200
@@ -171,7 +195,7 @@ def _servir(db: Session, archivo: Archivo, flujo: BinaryIO, rango: str | None, p
         "Accept-Ranges": "bytes",
         "Content-Length": str(fin - inicio + 1),
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "public, max-age=300" if publico else "private, no-store",
+        **comunes,
     }
     if estado == 206:
         cabeceras["Content-Range"] = f"bytes {inicio}-{fin}/{total}"
@@ -186,25 +210,29 @@ def _servir(db: Session, archivo: Archivo, flujo: BinaryIO, rango: str | None, p
 def contenido(
     codigo: str,
     range_: str | None = Header(None, alias="Range"),
+    if_none_match: NoneMatch = None,
+    if_range: IfRange = None,
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Response:
     v = descubrir.video_para_contenido(db, codigo, visor)
     archivo, flujo = servicio_video().abrir(db, v.archivo_ref)
-    return _servir(db, archivo, flujo, range_, publico=v.estado == "publicado")
+    return _servir(db, archivo, flujo, range_, v.estado == "publicado", if_none_match, if_range)
 
 
 @router.get("/videos/{codigo}/portada", response_class=StreamingResponse, summary="Portada del video")
 def portada(
     codigo: str,
+    ancho: AnchoFoto = None,
+    if_none_match: NoneMatch = None,
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Response:
     v = descubrir.video_para_contenido(db, codigo, visor)
     if not v.portada_ref:
         return Response(status_code=404)
-    archivo, flujo = servicio_video().abrir(db, v.portada_ref)
-    return _servir(db, archivo, flujo, None, publico=v.estado == "publicado")
+    archivo = archivos.publico(db, v.portada_ref, PROPOSITOS_SERVIBLES)
+    return fotos.responder(db, archivo, ancho, publico=v.estado == "publicado", if_none_match=if_none_match)
 
 
 @router.post("/videos/{codigo}/vistas", summary="Registrar que vi el video (idempotente)")
@@ -373,10 +401,15 @@ def perfil_comprador(
 
 
 @router.get("/perfiles/{codigo}/foto", response_class=StreamingResponse, summary="Foto de perfil (si es visible)")
-def foto(codigo: str, visor: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)) -> Response:
-    ref = perfiles.referencia_foto(db, visor, codigo)
-    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PERFIL})
-    return _servir(db, archivo, flujo, None, publico=False)
+def foto(
+    codigo: str,
+    ancho: AnchoFoto = None,
+    if_none_match: NoneMatch = None,
+    visor: Usuario | None = Depends(usuario_opcional),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    archivo = archivos.publico(db, perfiles.referencia_foto(db, visor, codigo), {PropositoArchivo.FOTO_PERFIL})
+    return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
 
 
 @router.get(
@@ -384,15 +417,15 @@ def foto(codigo: str, visor: Usuario | None = Depends(usuario_opcional), db: Ses
     response_class=StreamingResponse,
     summary="Primera foto del premio de una rifa publicada (sin sesión)",
 )
-def portada_rifa(codigo: str, db: Session = Depends(obtener_db)) -> Response:
-    ref = tarjetas.referencia_portada(db, codigo)
-    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
-    return _servir(db, archivo, flujo, None, publico=True)
+def portada_rifa(
+    codigo: str, ancho: AnchoFoto = None, if_none_match: NoneMatch = None, db: Session = Depends(obtener_db)
+) -> Response:
+    return _foto_de_rifa(db, tarjetas.referencia_portada(db, codigo), ancho, if_none_match)
 
 
-def _foto_de_rifa(db: Session, ref: str) -> Response:
-    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
-    return _servir(db, archivo, flujo, None, publico=True)
+def _foto_de_rifa(db: Session, ref: str, ancho: fotos.Ancho | None, if_none_match: str | None) -> Response:
+    archivo = archivos.publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
+    return fotos.responder(db, archivo, ancho, publico=True, if_none_match=if_none_match)
 
 
 @router.get(
@@ -400,8 +433,10 @@ def _foto_de_rifa(db: Session, ref: str) -> Response:
     response_class=StreamingResponse,
     summary="Una foto de una rifa publicada, desde 1 (sin sesión). La ficha trae la lista en `fotos_url`",
 )
-def foto_rifa(codigo: str, n: int, db: Session = Depends(obtener_db)) -> Response:
-    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n))
+def foto_rifa(
+    codigo: str, n: int, ancho: AnchoFoto = None, if_none_match: NoneMatch = None, db: Session = Depends(obtener_db)
+) -> Response:
+    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n), ancho, if_none_match)
 
 
 @router.get(
@@ -410,11 +445,15 @@ def foto_rifa(codigo: str, n: int, db: Session = Depends(obtener_db)) -> Respons
     summary="El video del premio de una rifa publicada (sin sesión, admite Range)",
 )
 def video_del_premio(
-    codigo: str, range_: str | None = Header(None, alias="Range"), db: Session = Depends(obtener_db)
+    codigo: str,
+    range_: str | None = Header(None, alias="Range"),
+    if_none_match: NoneMatch = None,
+    if_range: IfRange = None,
+    db: Session = Depends(obtener_db),
 ) -> Response:
     ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "video")
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.VIDEO_PREMIO})
-    return _servir(db, archivo, flujo, range_, publico=True)
+    return _servir(db, archivo, flujo, range_, True, if_none_match, if_range)
 
 
 @router.get(
@@ -422,10 +461,12 @@ def video_del_premio(
     response_class=StreamingResponse,
     summary="La portada del video del premio de una rifa publicada (sin sesión)",
 )
-def portada_del_video_del_premio(codigo: str, db: Session = Depends(obtener_db)) -> Response:
+def portada_del_video_del_premio(
+    codigo: str, ancho: AnchoFoto = None, if_none_match: NoneMatch = None, db: Session = Depends(obtener_db)
+) -> Response:
     ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "portada")
-    archivo, flujo = archivos.abrir_publico(db, ref, {video_premio.PROPOSITO_PORTADA})
-    return _servir(db, archivo, flujo, None, publico=True)
+    archivo = archivos.publico(db, ref, {video_premio.PROPOSITO_PORTADA})
+    return fotos.responder(db, archivo, ancho, publico=True, if_none_match=if_none_match)
 
 
 @router.get(
@@ -433,8 +474,15 @@ def portada_del_video_del_premio(codigo: str, db: Session = Depends(obtener_db))
     response_class=StreamingResponse,
     summary="Una foto de un premio del combo, desde 1 (sin sesión). Cada premio trae su lista en `fotos_url`",
 )
-def foto_premio(codigo: str, orden: int, n: int, db: Session = Depends(obtener_db)) -> Response:
-    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n, orden))
+def foto_premio(
+    codigo: str,
+    orden: int,
+    n: int,
+    ancho: AnchoFoto = None,
+    if_none_match: NoneMatch = None,
+    db: Session = Depends(obtener_db),
+) -> Response:
+    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n, orden), ancho, if_none_match)
 
 
 @router.get("/cuenta/privacidad", summary="Mi privacidad (C23)")

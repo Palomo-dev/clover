@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 548 · Rutas: 629
+ * Esquemas: 549 · Rutas: 629
  */
 
 export interface AbrirConversacion {
@@ -166,6 +166,8 @@ export interface Ajustes {
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos */
   en_perfil?: boolean | null;
 }
+
+export type Ancho = 320 | 800 | 1600;
 
 export interface Apelar {
   texto: string;
@@ -3966,6 +3968,8 @@ export interface PremioBreve {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
 }
 
 /**
@@ -3996,6 +4000,8 @@ export interface PremioPlan {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   datos: Record<string, unknown>;
@@ -4044,6 +4050,8 @@ export interface PremioPublico {
   categoria_codigo: string | null;
   valor: number | null;
   valor_texto: string | null;
+  /** Ruta de su primera foto; null si no tiene */
+  portada_url?: string | null;
   tipo: "vivienda" | "vehiculo" | "articulo";
   descripcion: string | null;
   /** Área, habitaciones, barrio, ciudad, color y qué incluye */
@@ -4052,8 +4060,6 @@ export interface PremioPublico {
   portada: string | null;
   /** Ruta de cada foto, en el orden de `fotos` */
   fotos_url?: string[];
-  /** Ruta de la primera foto; null si no tiene */
-  portada_url?: string | null;
   revisado: boolean;
   papeles_revisados: string[];
   entrega_dias: number;
@@ -5835,6 +5841,7 @@ export interface Esquemas {
   AgendaVideollamada: AgendaVideollamada;
   AjusteReloj: AjusteReloj;
   Ajustes: Ajustes;
+  Ancho: Ancho;
   Apelar: Apelar;
   Aporte: Aporte;
   app__modulos__acceso__esquemas__PersonaPanel: app__modulos__acceso__esquemas__PersonaPanel;

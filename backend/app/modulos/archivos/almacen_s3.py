@@ -38,7 +38,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core import reloj
 from app.core.errores import ErrorClover
-from app.modulos.archivos.almacen import _PATRON_RUTA, EXTENSIONES_PERMITIDAS, RutaAlmacenInvalida
+from app.modulos.archivos.almacen import (
+    _PATRON_RUTA,
+    EXTENSIONES_PERMITIDAS,
+    RutaAlmacenInvalida,
+    ruta_reducida,
+    rutas_reducidas,
+)
 from app.modulos.archivos.credenciales_aws import (
     Credenciales,
     CredencialesFijas,
@@ -351,6 +357,15 @@ class AlmacenS3:
             raise RutaAlmacenInvalida("extensión no permitida")
         hoy = reloj.hoy_bogota()
         ruta = f"{hoy:%Y}/{hoy:%m}/{hoy:%d}/{uuid.uuid4().hex}.{ext}"
+        self._subir(ruta, partes)
+        return ruta
+
+    def guardar_reducida(self, ruta_interna: str, ancho: int, contenido: bytes) -> str:
+        ruta = self._validar(ruta_reducida(self._validar(ruta_interna), ancho))
+        self._subir(ruta, [contenido])
+        return ruta
+
+    def _subir(self, ruta: str, partes: Iterable[bytes]) -> None:
         huella = hashlib.sha256()
         tamano = 0
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as tmp:
@@ -364,13 +379,12 @@ class AlmacenS3:
                 self._url(ruta),
                 tmp,  # type: ignore[arg-type]
                 carga_huella=huella.hexdigest(),
-                **{"content-length": str(tamano), "content-type": TIPOS_CONTENIDO[ext]},
+                **{"content-length": str(tamano), "content-type": TIPOS_CONTENIDO[ruta.rsplit(".", 1)[-1]]},
             )
         self._cerrar(r)
         if not 200 <= r.estado < 300:
             log.warning("almacen_no_guardo", estado=r.estado)
             raise _no_disponible()
-        return ruta
 
     # --- lectura, borrado y enlaces -------------------------------------------------------------------------
     def abrir(self, ruta_interna: str) -> BinaryIO:
@@ -393,11 +407,13 @@ class AlmacenS3:
         return r.flujo
 
     def borrar(self, ruta_interna: str) -> None:
-        r = self._pedir("DELETE", self._url(self._validar(ruta_interna)))
-        self._cerrar(r)
-        if r.estado not in (200, 202, 204, 404):
-            log.warning("almacen_no_borro", estado=r.estado)
-            raise _no_disponible()
+        # La original de última: si algo falla a la mitad, se puede repetir y las reducidas no quedan sueltas.
+        for una in (*rutas_reducidas(self._validar(ruta_interna)), ruta_interna):
+            r = self._pedir("DELETE", self._url(una))
+            self._cerrar(r)
+            if r.estado not in (200, 202, 204, 404):
+                log.warning("almacen_no_borro", estado=r.estado)
+                raise _no_disponible()
 
     def url_firmada(self, ruta_interna: str, segundos: int | None = None) -> str:
         """Enlace GET firmado, entre 30 s y 15 min. Quien lo recibe descarga directo del balde."""

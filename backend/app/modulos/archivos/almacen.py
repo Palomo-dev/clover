@@ -3,7 +3,8 @@
     Almacen.guardar(contenido: bytes, extension) -> ruta_interna
     Almacen.guardar_partes(partes: Iterable[bytes], extension) -> ruta_interna   (sin cargar todo en memoria)
     Almacen.abrir(ruta_interna) -> BinaryIO   (flujo de lectura; quien lo pide lo cierra)
-    Almacen.borrar(ruta_interna) -> None       (idempotente)
+    Almacen.guardar_reducida(ruta_interna, ancho, contenido) -> ruta     (la foto en WebP, al lado de la original)
+    Almacen.borrar(ruta_interna) -> None       (idempotente; con sus reducidas)
 
 - `AlmacenLocal` escribe en `CARPETA_ALMACEN` (local y ensayo). El nombre lo genera el servidor
   (`AAAA/MM/DD/<uuid>.<ext>`): nunca se usa el nombre ni la ruta que manda el usuario. Al abrir o borrar
@@ -15,6 +16,7 @@
 las pruebas la cambian con monkeypatch.
 """
 
+import contextlib
 import os
 import re
 import uuid
@@ -32,7 +34,8 @@ CARPETA_ALMACEN = Path(obtener_settings().almacen_carpeta or Path(__file__).reso
 EXTENSIONES_PERMITIDAS = frozenset({"pdf", "jpg", "png", "webp", "mp4", "mov"})
 
 # Única forma válida de una ruta interna: la que genera `AlmacenLocal.guardar`.
-_PATRON_RUTA = re.compile(r"^\d{4}/\d{2}/\d{2}/[0-9a-f]{32}\.(pdf|jpg|png|webp|mp4|mov)$")
+_PATRON_RUTA = re.compile(r"^\d{4}/\d{2}/\d{2}/[0-9a-f]{32}(-(320|800|1600)\.webp|\.(pdf|jpg|png|webp|mp4|mov))$")
+ANCHOS_REDUCIDOS = (320, 800, 1600)
 
 
 class RutaAlmacenInvalida(ValueError):
@@ -43,10 +46,22 @@ class RutaAlmacenInvalida(ValueError):
     """
 
 
+def ruta_reducida(ruta_interna: str, ancho: int) -> str:
+    """Dónde vive una foto en ese ancho. Solo depende de la original: no hay que anotarla en la base."""
+    return f"{ruta_interna.rsplit('.', 1)[0]}-{ancho}.webp"
+
+
+def rutas_reducidas(ruta_interna: str) -> list[str]:
+    es_foto = ruta_interna.rsplit(".", 1)[-1] in ("jpg", "png", "webp")
+    return [ruta_reducida(ruta_interna, a) for a in ANCHOS_REDUCIDOS] if es_foto else []
+
+
 class Almacen(Protocol):
     def guardar(self, contenido: bytes, extension: str) -> str: ...
 
     def guardar_partes(self, partes: Iterable[bytes], extension: str) -> str: ...
+
+    def guardar_reducida(self, ruta_interna: str, ancho: int, contenido: bytes) -> str: ...
 
     def abrir(self, ruta_interna: str) -> BinaryIO: ...
 
@@ -69,13 +84,24 @@ class AlmacenLocal:
             raise RutaAlmacenInvalida("extensión no permitida")
         hoy = reloj.hoy_bogota()
         ruta = f"{hoy:%Y}/{hoy:%m}/{hoy:%d}/{uuid.uuid4().hex}.{ext}"
+        self._escribir(ruta, partes)
+        return ruta
+
+    def guardar_reducida(self, ruta_interna: str, ancho: int, contenido: bytes) -> str:
+        ruta = ruta_reducida(ruta_interna, ancho)
+        if not _PATRON_RUTA.fullmatch(ruta):
+            raise RutaAlmacenInvalida("ruta interna con forma inválida")
+        self._escribir(ruta, [contenido])
+        return ruta
+
+    def _escribir(self, ruta: str, partes: Iterable[bytes]) -> None:
         base = self._base_resuelta(crear=True)
         destino = base.joinpath(*PurePosixPath(ruta).parts)
         destino.parent.mkdir(parents=True, exist_ok=True)
         # Se comprueba también la carpeta del día: si alguien la cambió por un enlace, no se escribe.
         if destino.parent.resolve(strict=True) != destino.parent:
             raise RutaAlmacenInvalida("la carpeta del día no está dentro del almacén")
-        temporal = destino.with_name(f".{destino.name}.parcial")
+        temporal = destino.with_name(f".{destino.name}.{uuid.uuid4().hex[:8]}.parcial")
         try:
             with open(temporal, "xb") as f:  # «x»: nunca sobreescribe
                 for parte in partes:
@@ -86,7 +112,6 @@ class AlmacenLocal:
         except BaseException:
             temporal.unlink(missing_ok=True)
             raise
-        return ruta
 
     # --- lectura y borrado ---------------------------------------------------------------------------------
     def abrir(self, ruta_interna: str) -> BinaryIO:
@@ -94,11 +119,9 @@ class AlmacenLocal:
         return open(self._resolver(ruta_interna), "rb")
 
     def borrar(self, ruta_interna: str) -> None:
-        try:
-            ruta = self._resolver(ruta_interna)
-        except FileNotFoundError:
-            return
-        ruta.unlink(missing_ok=True)
+        for una in (ruta_interna, *rutas_reducidas(ruta_interna)):
+            with contextlib.suppress(FileNotFoundError):
+                self._resolver(una).unlink(missing_ok=True)
 
     # --- validación de rutas ---------------------------------------------------------------------------------
     def _base_resuelta(self, crear: bool = False) -> Path:
@@ -133,6 +156,9 @@ class AlmacenNoConfigurado:
         raise self._fallar()
 
     def guardar_partes(self, partes: Iterable[bytes], extension: str) -> str:
+        raise self._fallar()
+
+    def guardar_reducida(self, ruta_interna: str, ancho: int, contenido: bytes) -> str:
         raise self._fallar()
 
     def abrir(self, ruta_interna: str) -> BinaryIO:

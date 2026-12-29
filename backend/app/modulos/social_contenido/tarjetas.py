@@ -127,6 +127,7 @@ def rifas(db: Session, lista: list[Rifa]) -> dict[uuid.UUID, dict[str, Any]]:
     fotos = portadas(db, [r.id for r in lista])
     de_combos = premios.de_combos(db, lista)
     codigos_premio = premios.codigos_categoria(db) if any(de_combos.values()) else {}
+    portadas_premio = premios.portadas_de_combos(db, lista, de_combos)
     sellos = garantias.resumenes(db, lista)
     salida: dict[uuid.UUID, dict[str, Any]] = {}
     for r in lista:
@@ -144,7 +145,7 @@ def rifas(db: Session, lista: list[Rifa]) -> dict[uuid.UUID, dict[str, Any]]:
             if de_combos[r.id]
             else (f"Premio de {formato_pesos(r.valor_premio, r.moneda)}" if r.valor_premio else None),
             "es_combo": r.es_combo,
-            "premios": premios.breves(de_combos[r.id], codigos_premio, r.moneda),
+            "premios": premios.breves(de_combos[r.id], codigos_premio, r.moneda, portadas_premio),
             "precio_boleto": r.precio_boleto,
             "precio_boleto_texto": formato_pesos(r.precio_boleto, r.moneda) if r.precio_boleto else None,
             "compra_minima": r.compra_minima,

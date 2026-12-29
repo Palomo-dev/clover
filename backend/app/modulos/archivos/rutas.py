@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -22,13 +22,16 @@ from app.core.errores import ErrorClover
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.archivos import servicio, tipos
+from app.modulos.archivos import fotos, servicio, tipos
 from app.modulos.archivos.esquemas import ArchivoSalida
+from app.modulos.archivos.modelos import PropositoArchivo
 
 router = APIRouter(tags=["Archivos"])
 
 # Margen para las cabeceras del multipart y el campo `proposito`.
 MARGEN_CUERPO = 64 * 1024
+# Las que ve la gente: se dejan listas en sus tres tamaños apenas se suben.
+PROPOSITOS_CON_REDUCIDAS = {PropositoArchivo.FOTO_PREMIO, PropositoArchivo.FOTO_PERFIL, "foto_grupo"}
 TAMANO_PARTE_DESCARGA = 256 * 1024
 
 _EXTENSION_POR_TIPO = {
@@ -136,7 +139,10 @@ async def _leer_subida(request: Request) -> tuple[str | None, UploadFile]:
     openapi_extra=_CUERPO_SUBIDA,
 )
 async def subir(
-    request: Request, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    request: Request,
+    despues: BackgroundTasks,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
     # Un archivo puede tardar minutos en llegar por datos móviles: mientras tanto no se ocupa una conexión de la base.
     db.commit()
@@ -147,7 +153,11 @@ async def subir(
         )
     finally:
         await archivo.close()
-    return servicio.a_salida(creado)
+    salida = servicio.a_salida(creado)
+    if creado.proposito in PROPOSITOS_CON_REDUCIDAS:
+        soltar(db)
+        despues.add_task(fotos.preparar, creado)
+    return salida
 
 
 @router.get(
