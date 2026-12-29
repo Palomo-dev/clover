@@ -76,6 +76,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BOLETOS_INVALIDOS` | Elige boletos de una sola rifa. | dinero_entrega |  |
 | `BOLETO_NO_ENCONTRADO` | No encontramos ese boleto. | boletos, dinero_entrega, transparencia | en, pt |
 | `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
+| `BOVEDA_NO_ABRE` | No pudimos abrir la bóveda de cuentas. Avísale a soporte. | rifadores |  |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
 | `CAMBIO_INVALIDO` | De un país cambian la autoridad, el idioma legal y el estado. | soporte_control |  |
@@ -180,6 +181,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_FUERA_DE_LA_ALERTA` | Solo puedes bloquear desde aquí las cuentas que están en la alerta. | soporte_control |  |
 | `CUENTA_NO_VERIFICADA` | La cuenta bancaria del rifador no está verificada. No se puede pagar. | dinero_entrega |  |
 | `CUENTA_REQUERIDA` | Elige a qué cuenta de la alerta le propones la advertencia. | soporte_control |  |
+| `CUENTA_SIN_NUMERO` | De esta cuenta no tenemos el número completo. Pídele al rifador que la registre otra vez. | rifadores |  |
 | `CUENTA_SUSPENDIDA` | Tu cuenta está suspendida mientras revisamos un caso. Por ahora no puedes comprar boletos, crear ni  | acceso, social_mensajes | en, pt |
 | `CUENTA_YA_BLOQUEADA` | Esa cuenta ya está bloqueada. | soporte_control |  |
 | `CUENTA_YA_REGISTRADA` | Ya registraste tu cuenta bancaria. | rifadores | en, pt |
