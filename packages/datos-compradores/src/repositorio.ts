@@ -255,6 +255,17 @@ export interface ElementoDescubrir {
   guardada: boolean;
 }
 
+/** Una página de Descubrir. Sin `cursor`, no hay más. */
+export interface PaginaDescubrir {
+  items: ElementoDescubrir[];
+  cursor?: string;
+}
+export interface PedidoDescubrir {
+  cursor?: string;
+  /** Lo que eligió quien no tiene cuenta: van los mismos en todas las páginas. Con cuenta no cuentan. */
+  intereses?: Categoria[];
+}
+
 export interface DatosRegistro {
   contacto: string;
   nombre: string;
@@ -366,7 +377,11 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   cerrarReclamo(id: Id): Promise<ReclamoCuentaDetalle>;
 
   // Descubrir e intereses (C17, C18)
+  /** Los primeros videos, para otras pantallas. El carrete va por páginas, con `descubrirPagina`. */
   descubrir(): Promise<ElementoDescubrir[]>;
+  descubrirPagina(pedido?: PedidoDescubrir): Promise<PaginaDescubrir>;
+  /** Un solo video, esté o no en la lista. */
+  videoDescubrir(videoId: Id): Promise<ElementoDescubrir>;
   guardarIntereses(categorias: Categoria[]): Promise<void>;
   guardarRifa(rifaId: Id, guardada: boolean): Promise<void>;
   /** Las rifas que guardó la persona, para marcarlas en el catálogo y en la ficha. */
