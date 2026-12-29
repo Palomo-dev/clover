@@ -3,6 +3,7 @@
 .pn-semaforo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0}
 .pn-semaforo + .cl-reglas{margin-top:12px}
 .pn-video__archivo{display:block;width:100%;height:100%;object-fit:cover;background:var(--cl-texto)}
+.pn-video__archivo--entero{object-fit:contain}
 
 /* La cifra grande de la pantalla, en el bloque oscuro */
 .pn-panorama{display:flex;align-items:flex-end;justify-content:space-between;gap:24px 40px;flex-wrap:wrap}

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { catalogoCategorias as catalogoEjemplo } from '../ejemplo/catalogo';
+import { videoDeFicha } from '../logica/video-ficha';
 import { ErrorDatos } from '../repositorio';
 import type { ConteosRifa } from '../tipos';
 import type * as C from './contrato';
@@ -737,6 +738,22 @@ describe('mapeo', () => {
     expect(rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'))).toBeDefined();
     expect(rifa.resultado).toBeUndefined();
     expect(rifador).toMatchObject({ id: RIFADOR_IPHONE, nombre: 'Celulares del Eje S.A.S.', iniciales: 'CE', ciudad: 'Pereira' });
+  });
+
+  it('el video del premio gana sobre los de Descubrir y solo aparece cuando ya se puede ver', async () => {
+    const video_premio = { url: `/rifas/${IPHONE}/video`, portada_url: `/rifas/${IPHONE}/video/portada`, duracion_segundos: 32 };
+    const { repo } = repoCon({ ...rutasRifa, [`GET /rifas/${IPHONE}`]: () => ({ cuerpo: { ...fichaIphone, video_premio } }) });
+    const { rifa } = await repo.rifa(IPHONE);
+    expect(rifa.videoPremio?.fuente).toMatch(new RegExp(`^https?://.+/rifas/${IPHONE}/video$`));
+    expect(rifa.videoPremio?.portada).toMatch(/\/video\/portada$/);
+    expect(rifa.videoPremio?.duracion).toBe(32);
+
+    const otro = { id: 'VID-1', rifaId: IPHONE, titulo: '', vistas: 0, duracion: 20, fuente: 'https://api.test/v' };
+    expect(videoDeFicha(rifa, [otro])).toBe(rifa.videoPremio);
+    const { rifa: sinVideo } = await repoCon(rutasRifa).repo.rifa(IPHONE);
+    expect(sinVideo.videoPremio).toBeUndefined();
+    expect(videoDeFicha(sinVideo, [{ ...otro, rifaId: MOTO }, otro])).toBe(otro);
+    expect(videoDeFicha(sinVideo, [])).toBeNull();
   });
 
   it('lleva C3 a comprobantes', async () => {

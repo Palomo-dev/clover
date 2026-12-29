@@ -23,7 +23,8 @@ import {
   type Pregunta,
   type Rifa,
   type Rifador,
-  type Video,
+  type VideoFicha,
+  videoDeFicha,
 } from "@clover/datos-compradores";
 import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, VisorMedios, type MedioVisor } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
@@ -84,7 +85,7 @@ interface DatosFicha {
   siguiendo: boolean;
   guardada: boolean;
   boleto: Boleto | null;
-  video: Video | null;
+  video: VideoFicha | null;
   preguntas: Pregunta[];
 }
 
@@ -120,7 +121,7 @@ function Ficha() {
         siguiendo: perfil?.loSigo ?? false,
         guardada: guardadas.includes(rifa.id),
         boleto: boletos.find((b) => b.rifa.id === rifa.id)?.boleto ?? null,
-        video: videos.find((v) => v.rifaId === rifa.id) ?? null,
+        video: videoDeFicha(rifa, videos),
         preguntas,
       };
     },
@@ -542,7 +543,7 @@ function Losa({ tono, rotulo, valor, detalle, etiqueta }: { tono: "negro" | "men
 }
 
 /** Fotos del rifador a sangre. Sin fotos, el marcador de Clover: nunca una foto de archivo. Al tocarlas se abren en grande. */
-function Galeria({ rifa, video, rifador }: { rifa: Rifa; video: Video | null; rifador: Rifador }) {
+function Galeria({ rifa, video, rifador }: { rifa: Rifa; video: VideoFicha | null; rifador: Rifador }) {
   const ventana = useWindowDimensions();
   const zonas = useSafeAreaInsets();
   /** Con qué página está abierto el visor; `null` si está cerrado. */
@@ -691,7 +692,7 @@ function Desplegable({ titulo, children, abiertoInicial, ultimo }: { titulo: str
   );
 }
 
-function VideoEnGrande({ video, visible, etiqueta }: { video: Video; visible: boolean; etiqueta: string }) {
+function VideoEnGrande({ video, visible, etiqueta }: { video: VideoFicha; visible: boolean; etiqueta: string }) {
   const [pausado, setPausado] = useState(false);
   return (
     <Pressable style={{ flex: 1 }} onPress={() => setPausado(!pausado)} accessibilityRole="button" accessibilityLabel={pausado ? "Reproducir" : "Pausar"}>

@@ -448,7 +448,14 @@ def en_uso(db: Session, referencia: str) -> bool:
         Rifa.enviada_en.is_not(None),
         or_(
             Rifa.poliza_documento_ref == referencia,
-            exists().where(EvidenciaRifa.rifa_id == Rifa.id, EvidenciaRifa.archivo_ref == referencia),
+            exists().where(
+                EvidenciaRifa.rifa_id == Rifa.id,
+                or_(
+                    EvidenciaRifa.archivo_ref == referencia,
+                    EvidenciaRifa.datos["video"].astext == referencia,
+                    EvidenciaRifa.datos["portada"].astext == referencia,
+                ),
+            ),
         ),
     )
     en_resultado = exists().where(CapturaResultado.evidencia_ref == referencia)

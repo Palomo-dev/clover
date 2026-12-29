@@ -53,7 +53,7 @@ from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import azar, ciclo, facturas, garantias, lugares, premios, reglas
+from app.modulos.rifas import azar, ciclo, facturas, garantias, lugares, premios, reglas, video_premio
 from app.modulos.rifas.modelos import (
     MAQUINA_RIFA,
     EstadoPremio,
@@ -371,6 +371,7 @@ def bloque_premio(rifa: Rifa, evs: list[EvidenciaRifa], db: Session | None = Non
         "fotos": fotos,
         "portada": fotos[0] if fotos else None,
         "video": video,
+        "video_revision": video_premio.para_revisar(rifa, evs),
     }
 
 
@@ -1205,13 +1206,24 @@ def validar_fotos(db: Session, rifa: Rifa, fotos: list[str] | None) -> list[str]
     return fotos
 
 
-def _guardar_video(db: Session, rifa: Rifa, evs: list[EvidenciaRifa], ref: str | None) -> None:
-    for e in _de_tipo(evs, TipoEvidencia.VIDEO):
+def _guardar_video(db: Session, rifa: Rifa, evs: list[EvidenciaRifa], ref: str | None) -> list[str]:
+    """Devuelve los archivos que ya sobran: se borran después de confirmar. El mismo video no se vuelve a convertir."""
+    anteriores = _de_tipo(evs, TipoEvidencia.VIDEO)
+    if ref and [e.archivo_ref for e in anteriores] == [ref]:
+        return []
+    for e in anteriores:
         db.delete(e)
     if ref:
         db.add(
             EvidenciaRifa(rifa_id=rifa.id, tipo=TipoEvidencia.VIDEO, archivo_ref=ref, orden=0, creada_en=reloj.ahora())
         )
+    return [x for e in anteriores for x in video_premio.hechos(e)]
+
+
+def _borrar_sobrantes(db: Session, refs: list[str]) -> None:
+    if refs:
+        archivos.borrar_del_todo(db, refs)
+        db.commit()
 
 
 def _guardar_datos_del_combo(db: Session, rifa: Rifa, datos: dict[str, Any]) -> Rifa:
@@ -1232,11 +1244,11 @@ def _guardar_datos_del_combo(db: Session, rifa: Rifa, datos: dict[str, Any]) -> 
         rifa.nombre_premio = datos["nombre"]
     if "descripcion" in datos:
         rifa.descripcion = datos["descripcion"]
-    if "video" in datos:
-        _guardar_video(db, rifa, evidencias(db, rifa.id), datos["video"])
+    sobran = _guardar_video(db, rifa, evidencias(db, rifa.id), datos["video"]) if "video" in datos else []
     premios.sincronizar(db, rifa)
     tocar(rifa)
     db.commit()
+    _borrar_sobrantes(db, sobran)
     return rifa
 
 
@@ -1293,10 +1305,10 @@ def guardar_premio(db: Session, rifa: Rifa, datos: dict[str, Any], parcial: bool
                     rifa_id=rifa.id, tipo=TipoEvidencia.FOTO, archivo_ref=ref, orden=i, creada_en=reloj.ahora()
                 )
             )
-    if "video" in datos:
-        _guardar_video(db, rifa, evs, datos["video"])
+    sobran = _guardar_video(db, rifa, evs, datos["video"]) if "video" in datos else []
     tocar(rifa)
     db.commit()
+    _borrar_sobrantes(db, sobran)
     return rifa
 
 

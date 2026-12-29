@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe } from '@clover/datos-compradores';
+import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { Marco, Migas } from '@/locales';
 import { BarraAccion, Cargando, Dialogo, Esqueleto, EstadoCentrado } from '@/locales/kit';
@@ -208,7 +208,7 @@ export default function PaginaFicha() {
   const extra = useConsulta(
     async (r) => {
       const [videos, preguntas] = await Promise.all([r.videosDeRifador(rifadorId ?? '').catch(() => []), r.preguntas(id).catch(() => [])]);
-      return { video: videos.find((v) => v.rifaId === id) ?? null, pregunta: preguntas.find((p) => p.respuesta && !p.oculta) ?? null };
+      return { videos, pregunta: preguntas.find((p) => p.respuesta && !p.oculta) ?? null };
     },
     [id, rifadorId],
     { activa: rifadorId !== undefined },
@@ -339,7 +339,7 @@ export default function PaginaFicha() {
           <Icono nombre="adelante" tamano={20} />
         </Link>
       );
-    const { video, pregunta } = extra.estado === 'listo' ? extra.datos : { video: null, pregunta: null };
+    const { videos, pregunta } = extra.estado === 'listo' ? extra.datos : { videos: [], pregunta: null };
     const yaDice = (titulo: string) => rifa.reglasTituladas?.some((x) => x.titulo === titulo) ?? false;
   const noVendido = rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'))?.replace(/^Si el número ganador no se vendió, /, '');
     const estadoPremio = rifa.reglas.some((r) => r.startsWith('El premio es nuevo, con factura')) ? 'Nuevo, con factura' : null;
@@ -386,7 +386,7 @@ export default function PaginaFicha() {
           <Migas pasos={[{ texto: t('Rifas'), href: '/rifas' }, combo ? { texto: t('Combos'), href: '/rifas?grupo=combos' } : { texto: t(rifa.categoria), href: hrefGrupo(rifa) }, { texto: rifa.nombre }]} />
           <div className="cw-larifa">
             <div className="cw-larifa__izq">
-              <Galeria rifa={rifa} video={video} />
+              <Galeria rifa={rifa} video={videoDeFicha(rifa, videos)} />
             </div>
             <aside className="cw-larifa__lado" aria-label={t(cerrada ? 'Sobre esta rifa' : 'Comprar boletos')}>
               <div className="cw-larifa__fijo">

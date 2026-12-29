@@ -51,6 +51,12 @@ function facturaLeida(p: J): PremioRevision["factura"] {
   };
 }
 
+function videoDe(v: J | undefined): RifaServidor["video"] {
+  const estado = texto(v?.estado);
+  if (!v || (estado !== "preparando" && estado !== "listo" && estado !== "no_se_pudo")) return undefined;
+  return { estado, ...si("archivo", texto(v.archivo)), ...si("duracion", numero(v.duracion_segundos)) };
+}
+
 export function rifaServidorDe(x: unknown, pedidos: J[] = []): RifaServidor {
   const d = obj(x) ?? {};
   const plan = obj(d.plan_premios) ?? {};
@@ -85,6 +91,7 @@ export function rifaServidorDe(x: unknown, pedidos: J[] = []): RifaServidor {
         }
       : {}),
     ...si("lugar", texto(obj(sorteo.lugar)?.texto)),
+    ...si("video", videoDe(obj(obj(d.premio)?.video_revision) ?? undefined)),
     numeroAlAzar: sorteo.tipo_sorteo !== undefined && sorteo.tipo_sorteo !== "loteria",
     pedidos: pedidos.map(pedidoDe),
   };

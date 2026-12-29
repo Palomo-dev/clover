@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 546 esquemas · 692 operaciones (654 «listo») · 0 rutas pendientes
+ * 548 esquemas · 694 operaciones (656 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2116,7 +2116,10 @@ export interface FichaSalida {
   fotos: string[];
   /** Ruta de cada foto, en el orden de `fotos`. */
   fotos_url?: string[];
+  /** Solo dice si subió video. Para verlo, `video_premio`. */
   video: string | null;
+  /** null: no hay video, o se está preparando. */
+  video_premio?: VideoPremio | null;
   precio: number | null;
   /** En qué moneda van los montos (ISO) */
   moneda?: string;
@@ -3943,7 +3946,10 @@ export interface PremioSalida {
   valor: number | null;
   fotos: string[];
   portada: string | null;
+  /** El archivo como lo subió el rifador. */
   video: string | null;
+  /** El video listo para verse. null: no hay, o la rifa no se ha enviado a revisión. */
+  video_revision?: VideoRevision | null;
 }
 
 export interface Presentacion {
@@ -5709,6 +5715,21 @@ export interface VerificacionPanel {
   revision_automatica?: Record<string, unknown> | null;
   /** A quién se le pasó, si se le pasó a alguien. */
   responsable?: app__modulos__acceso__esquemas__PersonaPanel | null;
+}
+
+export interface VideoPremio {
+  /** Admite Range y no pide sesión. */
+  url: string;
+  portada_url: string;
+  duracion_segundos: number;
+}
+
+export interface VideoRevision {
+  estado: 'preparando' | 'listo' | 'no_se_pudo';
+  /** El que se puede ver, por GET /archivos/{referencia}/contenido. */
+  archivo: string | null;
+  portada: string | null;
+  duracion_segundos: number | null;
 }
 
 export interface VideollamadaPanel {
@@ -10268,6 +10289,28 @@ export interface Operaciones {
     ruta: {
       codigo: string;
       n: number;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: null;
+  };
+  /** El video del premio de una rifa publicada (sin sesión, admite Range) · C2 · listo */
+  'GET /rifas/{codigo}/video': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      Range?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** La portada del video del premio de una rifa publicada (sin sesión) · C2 · listo */
+  'GET /rifas/{codigo}/video/portada': {
+    ruta: {
+      codigo: string;
     };
     consulta: never;
     encabezados: never;
@@ -15145,6 +15188,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /perfiles/{codigo}/foto': { metodo: 'GET', ruta: '/perfiles/{codigo}/foto', operacion: 'foto_perfiles__codigo__foto_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/portada': { metodo: 'GET', ruta: '/rifas/{codigo}/portada', operacion: 'portada_rifa_rifas__codigo__portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/fotos/{n}': { metodo: 'GET', ruta: '/rifas/{codigo}/fotos/{n}', operacion: 'foto_rifa_rifas__codigo__fotos__n__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/video': { metodo: 'GET', ruta: '/rifas/{codigo}/video', operacion: 'video_del_premio_rifas__codigo__video_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/video/portada': { metodo: 'GET', ruta: '/rifas/{codigo}/video/portada', operacion: 'portada_del_video_del_premio_rifas__codigo__video_portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/premios/{orden}/fotos/{n}': { metodo: 'GET', ruta: '/rifas/{codigo}/premios/{orden}/fotos/{n}', operacion: 'foto_premio_rifas__codigo__premios__orden__fotos__n__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /cuenta/privacidad': { metodo: 'GET', ruta: '/cuenta/privacidad', operacion: 'ver_privacidad_cuenta_privacidad_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /cuenta/privacidad': { metodo: 'PUT', ruta: '/cuenta/privacidad', operacion: 'guardar_privacidad_cuenta_privacidad_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },

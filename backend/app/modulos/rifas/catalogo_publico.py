@@ -32,7 +32,7 @@ from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import azar, ciclo, lugares, premios, reglas
+from app.modulos.rifas import azar, ciclo, lugares, premios, reglas, video_premio
 from app.modulos.rifas import garantias as garantias_rifa
 from app.modulos.rifas import servicio as srv
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, ModoPoliza, PremioRifa, Rifa, TipoEvidencia
@@ -501,6 +501,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
         "fotos": fotos,
         "fotos_url": fotos_url,
         "video": premio["video"],
+        "video_premio": video_premio.publico(rifa, evs),
         "precio": rifa.precio_boleto,
         "moneda": rifa.moneda,
         "compra_minima": rifa.compra_minima,

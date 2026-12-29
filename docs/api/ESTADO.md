@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**655 de 655 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**657 de 657 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -315,6 +315,8 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C22 | `GET` | `/compradores/{alias}` | Perfil de otro comprador | listo |
 | C19 | `GET` | `/rifas/{codigo}/portada` | Primera foto del premio, sin sesión | listo |
 | C3 | `GET` | `/rifas/{codigo}/fotos/{n}` | Cada foto de la rifa, sin sesión | listo |
+| C2 | `GET` | `/rifas/{codigo}/video` | El video del premio, sin sesión (Range) | listo |
+| C2 | `GET` | `/rifas/{codigo}/video/portada` | Portada del video del premio, sin sesión | listo |
 | C3 | `GET` | `/rifas/{codigo}/premios/{orden}/fotos/{n}` | Cada foto de un premio del combo, sin sesión | listo |
 | C21 | `GET` | `/cuenta/amigos` | Mis amigos | listo |
 | C22 | `GET` | `/comunidad` | Tu gente en Clover | listo |

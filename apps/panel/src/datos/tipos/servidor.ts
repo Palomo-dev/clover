@@ -771,6 +771,8 @@ export interface RifaServidor {
   /** «Sin compra mínima» o «Desde 5 boletos». */
   compraMinima?: { texto: string; pago?: Pesos; cumple: boolean; mensaje?: string };
   lugar?: string;
+  /** El video que subió con el premio. `archivo` llega cuando ya se puede ver. */
+  video?: { estado: "preparando" | "listo" | "no_se_pudo"; archivo?: string; duracion?: number };
   numeroAlAzar: boolean;
   /** Los aceptados con dos personas que faltan por la segunda. */
   pedidos: PedidoAprobacion[];

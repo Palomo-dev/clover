@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · El video del premio se ve en la rifa y en la revisión (CM, CW, P)
+
+Aditivo, sin migración. Al enviar la rifa, el trabajo `convertir_videos` hace una copia que sirve en cualquier celular y
+sin el lugar donde se grabó. El original no cambia: `video` sigue siendo lo que subió el rifador.
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `GET /rifas/{codigo}` | `video_premio` es nuevo: `url`, `portada_url` y `duracion_segundos`. Es null si no hay video o si todavía se prepara. |
+| `GET /rifas/{codigo}/video` y `/video/portada` | Nuevas, sin sesión, solo de una rifa publicada. El video admite `Range`. |
+| `GET /admin/rifas/{codigo}` | `premio.video_revision` es nuevo: `estado` (`preparando`, `listo` o `no_se_pudo`), `archivo`, `portada` y `duracion_segundos`. |
+
 ## 29/12/2026 · Lo que quedaba suelto: Mux, regalos en el canal y reporte previo (CM, CW, RM, RW, P)
 
 Aditivo, sin migración. Las apps no tienen que cambiar nada.

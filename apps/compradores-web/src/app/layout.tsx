@@ -30,7 +30,6 @@ import { ProveedorIdiomaApp } from '@/idiomas';
 export const metadata: Metadata = {
   title: { default: 'Clover · Rifas en Colombia', template: '%s · Clover' },
   description: 'Rifas con rifadores verificados, sorteo con la lotería y boleto a tu nombre.',
-  icons: { icon: '/marca/clover_simbolo_positivo_sinfondo.svg' },
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#F3F6F4' };

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 546 · Rutas: 627
+ * Esquemas: 548 · Rutas: 629
  */
 
 export interface AbrirConversacion {
@@ -2271,7 +2271,10 @@ export interface FichaSalida {
   fotos: string[];
   /** Ruta de cada foto, en el orden de `fotos` */
   fotos_url?: string[];
+  /** Solo dice si subió video. Para verlo, `video_premio` */
   video: string | null;
+  /** null: no hay video, o se está preparando */
+  video_premio?: VideoPremio | null;
   precio: number | null;
   /** En qué moneda van los montos (ISO) */
   moneda?: string;
@@ -4067,7 +4070,10 @@ export interface PremioSalida {
   valor: number | null;
   fotos: string[];
   portada: string | null;
+  /** El archivo como lo subió el rifador */
   video: string | null;
+  /** El video listo para verse. null: no hay, o la rifa no se ha enviado a revisión */
+  video_revision?: VideoRevision | null;
 }
 
 export interface Presentacion {
@@ -5794,6 +5800,21 @@ export interface VideollamadaRifador {
   inasistencias: number;
 }
 
+export interface VideoPremio {
+  /** Admite Range y no pide sesión */
+  url: string;
+  portada_url: string;
+  duracion_segundos: number;
+}
+
+export interface VideoRevision {
+  estado: "preparando" | "listo" | "no_se_pudo";
+  /** El que se puede ver, por GET /archivos/{referencia}/contenido */
+  archivo: string | null;
+  portada: string | null;
+  duracion_segundos: number | null;
+}
+
 /** Todos los esquemas del contrato, por nombre. */
 export interface Esquemas {
   AbrirConversacion: AbrirConversacion;
@@ -6342,6 +6363,8 @@ export interface Esquemas {
   VerificacionPanel: VerificacionPanel;
   VideollamadaPanel: VideollamadaPanel;
   VideollamadaRifador: VideollamadaRifador;
+  VideoPremio: VideoPremio;
+  VideoRevision: VideoRevision;
 }
 
 /** Método y ruta de cada operación del contrato («GET /admin/rifas/{codigo}»). */
@@ -6689,6 +6712,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifas/{codigo}/reglamento.pdf",
   "GET /rifas/{codigo}/resultado",
   "GET /rifas/{codigo}/sorteo-en-vivo",
+  "GET /rifas/{codigo}/video",
+  "GET /rifas/{codigo}/video/portada",
   "GET /salud",
   "GET /tamanos-rifa",
   "GET /textos-legales/{clave}",

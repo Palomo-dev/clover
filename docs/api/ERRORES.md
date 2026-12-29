@@ -818,7 +818,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEO_INVALIDO` | No podemos leer este archivo. Usa un video MP4 o MOV. | social_contenido |  |
 | `VIDEO_LARGO` | El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}. | social_contenido |  |
 | `VIDEO_NO_DISPONIBLE` | El servicio de video no respondió. Inténtalo de nuevo. | transparencia |  |
-| `VIDEO_NO_ENCONTRADO` | No encontramos ese video. | social_contenido |  |
+| `VIDEO_NO_ENCONTRADO` | Esta rifa no tiene video. | rifas, social_contenido |  |
 | `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |
 | `VIDEO_RECHAZADO` |  | transparencia |  |

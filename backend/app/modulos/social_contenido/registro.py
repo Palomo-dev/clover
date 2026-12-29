@@ -78,9 +78,10 @@ def _trabajo_declarar(db):  # type: ignore[no-untyped-def]
 
 
 def _trabajo_convertir(db):  # type: ignore[no-untyped-def]
+    from app.modulos.rifas import video_premio
     from app.modulos.social_contenido import videos
 
-    return videos.convertir_pendientes(db)
+    return videos.convertir_pendientes(db) + video_premio.convertir_pendientes(db)
 
 
 def _trabajo_contenido(db):  # type: ignore[no-untyped-def]
@@ -159,6 +160,8 @@ MODULO = Modulo(
         ("C22", "GET", "/compradores/{alias}", "Perfil de otro comprador"),
         ("C19", "GET", "/rifas/{codigo}/portada", "Primera foto del premio, sin sesión"),
         ("C3", "GET", "/rifas/{codigo}/fotos/{n}", "Cada foto de la rifa, sin sesión"),
+        ("C2", "GET", "/rifas/{codigo}/video", "El video del premio, sin sesión (Range)"),
+        ("C2", "GET", "/rifas/{codigo}/video/portada", "Portada del video del premio, sin sesión"),
         ("C3", "GET", "/rifas/{codigo}/premios/{orden}/fotos/{n}", "Cada foto de un premio del combo, sin sesión"),
         ("C21", "GET", "/cuenta/amigos", "Mis amigos"),
         ("C22", "GET", "/comunidad", "Tu gente en Clover"),

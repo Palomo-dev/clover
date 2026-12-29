@@ -21,6 +21,7 @@ from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores.lugar import LugarPersona
+from app.modulos.rifas import video_premio
 from app.modulos.social_contenido import comun, comunidad, descubrir, perfiles, preguntas, relaciones, tarjetas
 from app.modulos.social_contenido.adaptador_video import servicio_video
 
@@ -400,6 +401,30 @@ def _foto_de_rifa(db: Session, ref: str) -> Response:
 )
 def foto_rifa(codigo: str, n: int, db: Session = Depends(obtener_db)) -> Response:
     return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n))
+
+
+@router.get(
+    "/rifas/{codigo}/video",
+    response_class=StreamingResponse,
+    summary="El video del premio de una rifa publicada (sin sesión, admite Range)",
+)
+def video_del_premio(
+    codigo: str, range_: str | None = Header(None, alias="Range"), db: Session = Depends(obtener_db)
+) -> Response:
+    ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "video")
+    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.VIDEO_PREMIO})
+    return _servir(archivo, flujo, range_, publico=True)
+
+
+@router.get(
+    "/rifas/{codigo}/video/portada",
+    response_class=StreamingResponse,
+    summary="La portada del video del premio de una rifa publicada (sin sesión)",
+)
+def portada_del_video_del_premio(codigo: str, db: Session = Depends(obtener_db)) -> Response:
+    ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "portada")
+    archivo, flujo = archivos.abrir_publico(db, ref, {video_premio.PROPOSITO_PORTADA})
+    return _servir(archivo, flujo, None, publico=True)
 
 
 @router.get(
