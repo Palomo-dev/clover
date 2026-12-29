@@ -383,6 +383,8 @@ export interface FilaVideo {
   decidido?: FechaHora;
   /** Otra persona lo tiene tomado (la fila no lo muestra; sirve para «Siguiente sin decidir»). */
   bloqueo?: BloqueoRevision;
+  /** Lo que dijo la revisión automática (solo con el servidor). */
+  revision?: RevisionAutomatica;
 }
 
 export interface ResumenVideos {

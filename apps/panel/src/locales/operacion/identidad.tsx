@@ -10,7 +10,7 @@ import { hrefArchivo } from "@/locales/servidor/enlaces";
 
 type Codigo = ImagenVerificacion["codigo"];
 
-const NOMBRE: Record<Codigo, string> = { cedula_frente: "Cédula · frente", cedula_reverso: "Cédula · respaldo", selfie: "Selfie en vivo" };
+export const NOMBRE_FOTO: Record<Codigo, string> = { cedula_frente: "Cédula · frente", cedula_reverso: "Cédula · respaldo", selfie: "Selfie en vivo" };
 const SIN_VER: Record<NonNullable<ImagenVerificacion["falta"]>, string> = {
   borrada: "Ya se borró: pasó el plazo para guardarla.",
   reservada: "Solo la ve quien revisa identidades.",
@@ -49,7 +49,7 @@ function SelfieDeMuestra() {
 const SinImagen = ({ children }: { children: ReactNode }) => <span className="pn-sin-imagen">{children}</span>;
 
 /** La foto de verdad si el servidor la tiene; sin servidor, el dibujo de muestra. */
-function Imagen({ imagen }: { imagen: ImagenVerificacion }) {
+export function Imagen({ imagen }: { imagen: ImagenVerificacion }) {
   const [fallo, setFallo] = useState(false);
   if (!imagen.disponible) return <SinImagen>{SIN_VER[imagen.falta ?? "sin_foto"]}</SinImagen>;
   if (fallo) return <SinImagen>No pudimos abrir la foto. Recarga la página.</SinImagen>;
@@ -59,7 +59,7 @@ function Imagen({ imagen }: { imagen: ImagenVerificacion }) {
     <img
       className="pn-foto-identidad"
       src={hrefArchivo(imagen.archivo)}
-      alt={NOMBRE[imagen.codigo]}
+      alt={NOMBRE_FOTO[imagen.codigo]}
       draggable={false}
       // Si falló antes de que la página despertara, `onError` ya no avisa.
       ref={(n) => {
@@ -80,7 +80,7 @@ export function ImagenesIdentidad({ imagenes }: { imagenes: ImagenVerificacion[]
         <figure key={im.codigo}>
           <Imagen key={im.archivo ?? im.codigo} imagen={im} />
           <figcaption>
-            {NOMBRE[im.codigo]}
+            {NOMBRE_FOTO[im.codigo]}
             {im.codigo === "selfie" && im.tomada ? ` · ${fechaCorta(im.tomada)}` : ""}
           </figcaption>
         </figure>
@@ -93,7 +93,7 @@ const PASO = 40;
 const FLECHAS: Record<string, readonly [number, number]> = { ArrowLeft: [PASO, 0], ArrowRight: [-PASO, 0], ArrowUp: [0, PASO], ArrowDown: [0, -PASO] };
 
 /** Una foto con su propio acercamiento: el retrato de la cédula es pequeño y la selfie no. Se arrastra para moverla. */
-function Lupa({ nombre, pie, oscuro = false, grises, children }: { nombre: string; pie: ReactNode; oscuro?: boolean; grises: boolean; children: ReactNode }) {
+export function Lupa({ nombre, pie, oscuro = false, grises, children }: { nombre: string; pie: ReactNode; oscuro?: boolean; grises: boolean; children: ReactNode }) {
   const [zoom, setZoom] = useState(1);
   const [giro, setGiro] = useState(0);
   const [en, setEn] = useState({ x: 0, y: 0 });
@@ -197,10 +197,10 @@ export function VisorComparar({
           </button>
         </div>
         <div className="pn-comparar">
-          <Lupa key={lado} nombre={NOMBRE[lado]} pie={NOMBRE[lado]} grises={grises}>
+          <Lupa key={lado} nombre={NOMBRE_FOTO[lado]} pie={NOMBRE_FOTO[lado]} grises={grises}>
             <Imagen imagen={de(lado)} />
           </Lupa>
-          <Lupa nombre={NOMBRE.selfie} pie={`${NOMBRE.selfie}${selfie.tomada ? ` · ${fechaCorta(selfie.tomada)}` : ""}`} oscuro={selfie.disponible} grises={grises}>
+          <Lupa nombre={NOMBRE_FOTO.selfie} pie={`${NOMBRE_FOTO.selfie}${selfie.tomada ? ` · ${fechaCorta(selfie.tomada)}` : ""}`} oscuro={selfie.disponible} grises={grises}>
             <Imagen imagen={selfie} />
           </Lupa>
         </div>

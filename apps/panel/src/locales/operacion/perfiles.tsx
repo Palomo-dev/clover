@@ -20,6 +20,8 @@ export const MENSAJE_AL_USUARIO: Record<string, string> = {
   datos_no_coinciden: "No pudimos verificar tu identidad: los datos que escribiste no coinciden con los de tu cédula. Revísalos y envíalos de nuevo.",
   menor_de_edad: "Para usar Clover tienes que ser mayor de 18 años.",
   cedula_registrada: "Esa cédula ya está registrada en otra cuenta de Clover.",
+  persona_con_otra_cuenta: "Ya tienes otra cuenta de rifador en Clover. Ingresa con esa cuenta.",
+  suplantacion: "No pudimos confirmar que esta identidad sea tuya.",
   empresa_no_coincide: "No pudimos verificar que representas a la empresa. Envía el certificado de existencia y representación vigente.",
   otro: "No pudimos verificar tu identidad. Revisa el motivo en tu correo.",
 };
@@ -32,6 +34,7 @@ export function DialogoRechazarPerfil({
   nombre,
   intento,
   maximo,
+  motivo = "",
 }: {
   abierto: boolean;
   hrefCerrar: string;
@@ -40,9 +43,11 @@ export function DialogoRechazarPerfil({
   nombre: string;
   intento: number;
   maximo: number;
+  /** Motivo ya elegido: se llega desde «Comparar» con otra cuenta. */
+  motivo?: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
-  const [codigo, setCodigo] = useState("");
+  const [codigo, setCodigo] = useState(motivo);
   const [permitir, setPermitir] = useState(intento < maximo);
   const sinIntento = MOTIVOS_SIN_NUEVO_INTENTO.includes(codigo) || intento >= maximo;
   const quedan = maximo - intento;
@@ -107,6 +112,7 @@ export function DialogoRechazarPerfil({
             <small>{sinIntento && codigo ? "No aplica con este motivo" : `Le ${quedan === 1 ? "queda" : "quedan"} ${quedan} de ${maximo}`}</small>
           </span>
         </label>
+        {codigo === "suplantacion" && <p className="pn-tenue">Cumplimiento recibe una alerta con las dos cuentas y decide cuál se bloquea.</p>}
         {vista && (
           <div className="pn-caja-gris" aria-live="polite">
             <span className="pn-etiqueta">Así lo verá {primerNombre}</span>

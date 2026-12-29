@@ -2,7 +2,7 @@ import { Cifra, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Riesgo } from "@/datos/tipos/comun";
 import type { DetallePerfil, PestanaPerfiles, PruebaIdentidad, TipoVerificacion } from "@/datos/tipos/operacion";
-import { sePuedeComparar, UMBRALES_IDENTIDAD } from "@/datos/tipos/operacion";
+import { porComparar, sePuedeComparar, UMBRALES_IDENTIDAD } from "@/datos/tipos/operacion";
 import { aprobarPerfil, rechazarPerfil, verDocumento } from "@/acciones/operacion";
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { Historial, Razon, Sugerencia } from "@/locales/bloques";
@@ -20,6 +20,7 @@ import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
 import { ImagenesIdentidad, VisorComparar } from "@/locales/operacion/identidad";
 import { DialogoDocumento, DialogoRechazarPerfil } from "@/locales/operacion/perfiles";
+import { CuentasRepetidas, VisorDosCuentas } from "@/locales/operacion/repetidas";
 
 import { frenada } from "@/datos/tipos/automatica";
 import { bloquearCuenta } from "@/acciones/servidor";
@@ -27,7 +28,7 @@ import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { hrefArchivo } from "@/locales/servidor/enlaces";
 import { Lectura } from "@/locales/servidor/Lectura";
 import { listaDe, paraPasar } from "@/locales/servidor/lista";
-import { SemaforoRevision } from "@/locales/servidor/Semaforo";
+import { Luz, SemaforoRevision, sinColor } from "@/locales/servidor/Semaforo";
 
 export const metadata = { title: "Perfiles" };
 
@@ -132,7 +133,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
   const d = id ? await repo.detallePerfil(token, id as `US-${string}`) : null;
   const accion = param(p, "accion");
   const pasar = await paraPasar(repo, token, "perfil", accion);
-  const volver = urlCon(RUTA, p, { accion: undefined });
+  const volver = urlCon(RUTA, p, { accion: undefined, con: undefined, motivo: undefined });
   // La cuenta bancaria la confirma Finanzas: aquí solo se ve cómo va.
   const veCuentas = fuenteDeDatos() === "api" && tienePermiso(sesion, "finanzas.ver");
   const cuentas = d && veCuentas ? await repo.cuentasBancarias(token, "todas") : null;
@@ -146,6 +147,9 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
   const aprobar = ofrece("aprobar");
   const rechazar = ofrece("rechazar");
   const conApi = fuenteDeDatos() === "api";
+  const repetidas = d?.repetidas ?? [];
+  const sinComparar = porComparar(repetidas);
+  const otra = accion === "comparar" ? repetidas.find((x) => x.id === param(p, "con")) : undefined;
   // El bloqueo de la cuenta es aparte de la revisión: se pone y se levanta en cualquier estado.
   const veBloqueo = conApi && tienePermiso(sesion, "reclamos.ver");
   const bloqueado = d && veBloqueo ? await repo.bloqueoVigente(token, d.id) : null;
@@ -191,7 +195,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
           }
           detalle={`${f.id} · ${f.empresa ?? TIPO[f.tipo]}`}
           dato={cuando(f.decidido ?? f.vence, ahora)}
-          datoDetalle={`Riesgo ${f.riesgo}`}
+          datoDetalle={conApi ? <Luz revision={f.revision} /> : `Riesgo ${f.riesgo}`}
         />
       ))}
     </Cola>
@@ -232,6 +236,24 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
         ) : (
           <DetalleVacio titulo={cola.total === 0 ? "Aquí ves cada perfil" : "Elige un perfil"} texto="Su documento, lo que falló y lo que puedes decidir." />
         )
+      ) : otra ? (
+        <VisorDosCuentas key={otra.id} nombre={d.nombre} imagenes={d.imagenes} otra={otra} volver={volver}>
+          {rechazar && !rechazar.bloqueo && (
+            <>
+              <BotonEnlace tono="rechazar" href={urlCon(RUTA, p, { accion: "rechazar", con: undefined, motivo: "suplantacion" })}>
+                Usa su identidad
+              </BotonEnlace>
+              <BotonEnlace tono="rechazar" href={urlCon(RUTA, p, { accion: "rechazar", con: undefined, motivo: "persona_con_otra_cuenta" })}>
+                Es la misma persona
+              </BotonEnlace>
+            </>
+          )}
+          {aprobar && !aprobar.bloqueo && !otra.coincide.includes("documento") && (
+            <BotonEnlace tono="aprobar" href={urlCon(RUTA, p, { accion: "aprobar", con: undefined })}>
+              Son dos personas
+            </BotonEnlace>
+          )}
+        </VisorDosCuentas>
       ) : accion === "comparar" ? (
         <VisorComparar
           nombre={d.nombre}
@@ -315,7 +337,12 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
               </p>
             </SeccionDetalle>
           )}
-          <SemaforoRevision {...(d.revision ? { revision: d.revision } : {})} enlace={sesion.permisos.includes("revision.ver")} />
+          <CuentasRepetidas
+            cuentas={repetidas}
+            hrefComparar={Object.fromEntries(repetidas.map((x) => [x.id, urlCon(RUTA, p, { accion: "comparar", con: x.id })]))}
+            hrefPerfil={Object.fromEntries(repetidas.filter((x) => x.conPerfil).map((x) => [x.id, `${RUTA}?pestana=todos&id=${x.id}`]))}
+          />
+          <SemaforoRevision {...(d.revision ? { revision: d.revision } : {})} enlace={sesion.permisos.includes("revision.ver")} {...(conApi ? { vacio: sinColor(d.estado === "por_revisar") } : {})} />
           <CifraQueDecide pruebas={d.pruebas} />
           <Pruebas d={d} hrefCompleta={con("proveedor")} />
           <SeccionDetalle
@@ -497,6 +524,8 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
             motivo={{ opciones: accion === "bloquear" ? await listaDe(repo, token, "bloquear_cuenta") : [] }}
           />
           <DialogoRechazarPerfil
+            key={`rechazar-${d.id}-${param(p, "motivo") ?? ""}`}
+            {...(param(p, "motivo") ? { motivo: param(p, "motivo") as string } : {})}
             abierto={accion === "rechazar" && !!rechazar && !rechazar.bloqueo}
             hrefCerrar={volver}
             accion={rechazarPerfil}
@@ -545,6 +574,24 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
                     <textarea id="a3-nota-aprobar" name="nota" rows={3} required minLength={20} maxLength={500} />
                   </span>
                 </div>
+              </>
+            )}
+            {sinComparar.length > 0 && (
+              <>
+                {!frenada(d.revision) && !d.bajoUmbral && (
+                  <div className="cl-campo">
+                    <label className="cl-campo__etiqueta" htmlFor="a3-nota-distintas">
+                      Por qué son dos personas <span className="pn-rotulo-nota">(mínimo 20 caracteres)</span>
+                    </label>
+                    <span className="cl-entrada">
+                      <textarea id="a3-nota-distintas" name="nota" rows={3} required minLength={20} maxLength={500} />
+                    </span>
+                  </div>
+                )}
+                <label className="cl-casilla">
+                  <input type="checkbox" name="personas_distintas" required />
+                  <span className="cl-casilla__texto">Comparé las fotos con las de {sinComparar.map((x) => x.nombre).join(" y ")}: se parecen, pero son dos personas.</span>
+                </label>
               </>
             )}
             <label className="cl-casilla">

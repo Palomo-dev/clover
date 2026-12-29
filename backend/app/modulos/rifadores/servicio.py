@@ -1590,6 +1590,14 @@ def decidir_verificacion(
         nota_interna = texto
     parecidas: list[uuid.UUID] = []
     if hacia == EstadoVerificacion.APROBADA:
+        if perfil.tipo_persona == TipoPersona.NATURAL and previa.cedula_ocupada(
+            db, perfil.documento_numero, salvo=perfil.usuario_id
+        ):
+            raise Conflicto(
+                "CEDULA_YA_VERIFICADA",
+                "Esta cédula ya está verificada en otra cuenta. Rechaza esta. Si la otra no es de esa persona, "
+                "bloquéala primero.",
+            )
         explicacion = nota if nota is not None else motivo
         parecidas = repetidas.misma_cara(db, v.rifador_id)
         if parecidas and not (personas_distintas and len((explicacion or "").strip()) >= MINIMO_NOTA_APROBACION):

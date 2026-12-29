@@ -107,3 +107,18 @@
 .pn-reglas :is(th,td):first-child{width:38%}
 .pn-reglas :is(th,td):last-child{text-align:right}
 .pn-reglas__paises{padding:0 0 8px}
+
+/* El color de la revisión automática en una lista: punto y palabra */
+.pn-luz{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pn-luz::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--cl-borde-fuerte,var(--cl-texto-terciario))}
+.pn-luz.is-verde::before{background:var(--cl-protagonista)}
+.pn-luz.is-amarillo::before{background:var(--cl-energia)}
+.pn-luz.is-rojo::before{background:var(--cl-alerta)}
+
+/* Otras cuentas con la misma identidad */
+.pn-repetidas{display:flex;flex-direction:column;gap:20px;margin:0;padding:0;list-style:none}
+.pn-repetidas li{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.pn-repetidas li + li{padding-top:20px;border-top:1px solid var(--cl-borde)}
+.pn-repetidas p{margin:0}
+.pn-repetidas__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;width:100%}
+.pn-repetidas__marcas{display:flex;flex-wrap:wrap;gap:8px}

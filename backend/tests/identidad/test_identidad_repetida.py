@@ -164,3 +164,21 @@ def test_la_pareja_se_borra_con_la_cuenta(cliente, db, dos) -> None:  # type: ig
     eventos.publicar(db, "usuario.cuenta_eliminada", {"usuario_id": str(v.rifador_id)})
     db.commit()
     assert db.scalar(select(func.count()).select_from(ParejaRevisada)) == 0
+
+
+def test_una_cedula_se_verifica_en_una_sola_cuenta(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Si la aprobada es la que suplanta, cumplimiento la bloquea y la persona de verdad puede verificarse."""
+    from app.modulos.acceso import servicio as acceso
+    from app.modulos.rifadores import previa
+
+    _, falsa = _persona(db, "Marta Ruiz", "1020304050", 0, "aprobada")
+    _, v = _persona(db, "Marta Ruiz", "1020304050", 1, "en_revision_manual")
+    _, h = _panel(db, "revisa@clover.test", "operaciones")
+    aprobar = {"decision": "aprobar", "nota": NOTA, "confirma_revision": True}
+    url = f"/admin/verificaciones/{v.id}/decision"
+    r = cliente.post(url, json=aprobar, headers=h)
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "CEDULA_YA_VERIFICADA"
+    monkeypatch.setattr(acceso, "cuenta_bloqueada", lambda _db, ident: ident == falsa.rifador_id)
+    assert previa.cedula_ocupada(db, "1020304050") is False
+    r = cliente.post(url, json=aprobar, headers=h)
+    assert r.status_code == 200, r.text

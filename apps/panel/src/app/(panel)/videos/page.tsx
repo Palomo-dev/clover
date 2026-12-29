@@ -26,7 +26,7 @@ import { DialogoAprobarVideo, DialogoRechazarVideo, IrA, Reproductor, VideoVerti
 import { ConMono, Etiq, EtiquetaRiesgo, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
 import { exigirPantalla } from "@/locales/sesion";
 import { listaDe } from "@/locales/servidor/lista";
-import { SemaforoRevision } from "@/locales/servidor/Semaforo";
+import { Luz, SemaforoRevision, sinColor } from "@/locales/servidor/Semaforo";
 import { DialogosVideoServidor, SeccionPremiosVideo } from "@/locales/servidor/videos";
 import { tienePermiso } from "@/reglas/permisos";
 
@@ -198,7 +198,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
           titulo={f.rifa}
           detalle={`${f.id} · ${f.rifador}`}
           dato={cuando(f.estado === "por_revisar" ? f.vence : (f.decidido ?? f.recibido), ahora)}
-          datoDetalle={f.estado === "por_revisar" ? `Riesgo ${f.riesgo}` : f.estado === "aprobado" ? "Publicado" : f.estado === "retirado" ? "Retirado" : "Rechazado"}
+          datoDetalle={f.estado === "por_revisar" ? (conApi ? <Luz revision={f.revision} /> : `Riesgo ${f.riesgo}`) : f.estado === "aprobado" ? "Publicado" : f.estado === "retirado" ? "Retirado" : "Rechazado"}
         />
       ))}
     </Cola>
@@ -339,7 +339,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
                 </div>
               </div>
             </SeccionDetalle>
-            <SemaforoRevision {...(d.revision ? { revision: d.revision } : {})} enlace={tienePermiso(sesion, "revision.ver")} />
+            <SemaforoRevision {...(d.revision ? { revision: d.revision } : {})} enlace={tienePermiso(sesion, "revision.ver")} {...(conApi ? { vacio: sinColor(d.estado === "por_revisar") } : {})} />
             {d.estado === "por_revisar" && sugerencia && (
               <SeccionDetalle>
                 <Sugerencia sugerencia={sugerencia} />

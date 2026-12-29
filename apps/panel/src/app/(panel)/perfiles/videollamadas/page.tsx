@@ -4,6 +4,7 @@
  */
 import { Datos, Detalle, SeccionDetalle } from "@clover/ui-web";
 import { obtenerRepositorio } from "@/datos";
+import { porComparar } from "@/datos/tipos/operacion";
 import { agendarVideollamada, aprobarVideollamada, noAsistioVideollamada, rechazarVideollamada } from "@/acciones/servidor";
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { ColaVacia, DetalleVacio } from "@/locales/estados";
@@ -32,6 +33,7 @@ export default async function Videollamadas({ searchParams }: { searchParams: Pr
   const volver = urlCon(RUTA, base, { accion: undefined });
   const con = (a: string) => urlCon(RUTA, base, { accion: a });
   const agendada = v?.estado === "agendada";
+  const parecidas = accion === "aprobar" && v?.usuario ? porComparar((await repo.detallePerfil(token, v.usuario as `US-${string}`))?.repetidas) : [];
   return (
     <Pagina
       titulo="Perfiles"
@@ -119,7 +121,7 @@ export default async function Videollamadas({ searchParams }: { searchParams: Pr
             </SeccionDetalle>
           </Detalle>
           <DialogoServidor titulo={agendada ? "Cambiar la cita" : "Agendar la videollamada"} detalle={v.nombre} abierto={accion === "agendar" && puede} hrefCerrar={volver} accion={agendarVideollamada} ocultos={{ id: v.id }} textoBoton="Agendar" campos={[{ nombre: "cuando", tipo: "fechaHora", etiqueta: "Día y hora", min: sesion.ahora.slice(0, 16) }, { nombre: "enlace", tipo: "texto", etiqueta: "Enlace", ayuda: "Tiene que empezar por https.", maximo: 500 }]} />
-          <DialogoServidor titulo="¿Aprobar este perfil?" detalle={`${v.nombre} queda con el perfil verificado.`} abierto={accion === "aprobar" && puede && agendada} hrefCerrar={volver} accion={aprobarVideollamada} ocultos={{ id: v.id }} textoBoton="Aprobar" tono="aprobar" campos={[{ nombre: "revisado", tipo: "casilla", etiqueta: "Comparé su cara con el documento, en vivo." }, { nombre: "texto", tipo: "area", etiqueta: "Por qué apruebas", opcional: true, ayuda: "Si la revisión automática lo frenó, escribe al menos 20 letras." }]} />
+          <DialogoServidor titulo="¿Aprobar este perfil?" detalle={`${v.nombre} queda con el perfil verificado.`} abierto={accion === "aprobar" && puede && agendada} hrefCerrar={volver} accion={aprobarVideollamada} ocultos={{ id: v.id }} textoBoton="Aprobar" tono="aprobar" campos={[{ nombre: "revisado", tipo: "casilla", etiqueta: "Comparé su cara con el documento, en vivo." }, ...(parecidas.length > 0 ? [{ nombre: "personas_distintas", tipo: "casilla" as const, etiqueta: `Su cara se parece a la de ${parecidas.map((x) => x.nombre).join(" y ")}, y comprobé que son dos personas.` }] : []), { nombre: "texto", tipo: "area", etiqueta: "Por qué apruebas", opcional: parecidas.length === 0, ayuda: parecidas.length > 0 ? "Escribe al menos 20 letras." : "Si la revisión automática lo frenó, escribe al menos 20 letras." }]} />
           <DialogoServidor titulo="¿Rechazar este perfil?" detalle={v.nombre} abierto={accion === "rechazar" && puede && agendada} hrefCerrar={volver} accion={rechazarVideollamada} ocultos={{ id: v.id }} textoBoton="Rechazar" tono="rechazar" motivo={{ opciones: accion === "rechazar" ? await listaDe(repo, token, "rechazo_perfil") : [] }} campos={[{ nombre: "nuevo_intento", tipo: "casilla", etiqueta: "Puede volver a intentarlo.", marcada: true }]} />
           <DialogoServidor titulo="¿No llegó a la cita?" detalle="Vuelve a la cola para agendar otra vez." abierto={accion === "no-asistio" && puede && agendada} hrefCerrar={volver} accion={noAsistioVideollamada} ocultos={{ id: v.id }} textoBoton="No llegó" />
         </>

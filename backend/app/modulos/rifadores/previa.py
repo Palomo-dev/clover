@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
+from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Canal
 from app.modulos.acceso.servicio import normalizar_destino
 from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador, TipoPersona
@@ -31,7 +32,7 @@ AVISO = "Si ya tienes cuenta, el código te lleva a ella."
 def cedula_ocupada(db: Session, cedula: str, salvo: Any = None) -> bool:
     """Otra persona natural ya verificó su identidad con esta cédula. Sin verificar no cuenta: si no, bastaría con
     escribir la cédula de alguien para dejarlo por fuera. En una empresa la cédula es del representante legal, que sí
-    puede representar a varias."""
+    puede representar a varias. Una cuenta bloqueada tampoco cuenta: si suplantó a alguien, esa persona sí entra."""
     q = select(PerfilRifador.usuario_id).where(
         PerfilRifador.documento_numero == cedula,
         PerfilRifador.tipo_persona == TipoPersona.NATURAL,
@@ -39,7 +40,7 @@ def cedula_ocupada(db: Session, cedula: str, salvo: Any = None) -> bool:
     )
     if salvo is not None:
         q = q.where(PerfilRifador.usuario_id != salvo)
-    return db.scalar(q.limit(1)) is not None
+    return any(not acceso.cuenta_bloqueada(db, ident) for ident in db.scalars(q))
 
 
 def validar(db: Session, datos: dict[str, Any]) -> dict[str, Any]:

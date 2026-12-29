@@ -47,6 +47,7 @@ function filaVideo(x: J): FilaVideo {
     recibido: fechaHora(x.recibido_en) ?? "",
     vence: fechaHora(x.vence_en) ?? fechaHora(x.recibido_en) ?? "",
     estado: ESTADO_VIDEO[texto(x.estado) ?? ""] ?? "por_revisar",
+    ...si("revision", revisionDe(x.revision_automatica)),
   };
 }
 

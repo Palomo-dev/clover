@@ -43,7 +43,7 @@ import { ErrorApi, comoFallo, crearCliente, type Metodo, type OpcionesPedido } f
 import * as M from "./mapeo";
 import { operacionesAutomatica } from "./automatica";
 import { operacionesCasos } from "./casos";
-import { hecho, revisionDe, type Nucleo } from "./comun";
+import { hecho, type Nucleo } from "./comun";
 import { operacionesComplementos } from "./complementos";
 import { operacionesConfiguracion, operacionesPaises } from "./configuracion";
 import { operacionesDescargasDinero, operacionesDinero, operacionesEntregas, type J } from "./dinero";
@@ -755,11 +755,9 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
         eventosDe(token, { entidad: "verificacion_identidad", entidad_id: fila.id }),
       ]);
       const decision = evs.find((e) => /aprob|rechaz|decision/.test(e.accion));
-      const revision = revisionDe((v as unknown as J).revision_automatica);
       return {
         // Cada vez que alguien abre el perfil queda en la bitácora; aquí solo va lo que le pasó al caso.
         ...M.detallePerfil(v, historialDeEventos(evs.filter((e) => !/consultadas?$/.test(e.accion))), puede(s, "perfiles.decidir"), (decision?.actor?.clave ?? undefined) as ClavePersona | undefined),
-        ...(revision ? { revision } : {}),
       };
     },
 
@@ -773,6 +771,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
           ...(nota ? { nota } : {}),
           // Si se manda, tiene que ser true (422 CONFIRMACION_REQUERIDA).
           ...(opciones?.revisionConfirmada ? { confirma_revision: true } : {}),
+          ...(opciones?.personasDistintas ? { personas_distintas: true } : {}),
         });
         return { ok: true, valor: M.filaPerfil(res.verificacion), mensaje: res.mensaje };
       });
