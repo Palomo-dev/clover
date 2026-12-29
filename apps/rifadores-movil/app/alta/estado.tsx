@@ -7,7 +7,7 @@
  */
 import { formatearFecha, formatearHora } from "@clover/datos-rifadores";
 import { InsigniaVerificado } from "@clover/ui-movil";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Linking, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -115,6 +115,9 @@ export default function EstadoVerificacion() {
     if (!enEjemplo) return;
     setTimeout(() => router.push(paso === "selfie" ? "/alta/verificacion/selfie" : `/alta/verificacion/cedula?cara=${paso as "frente" | "reverso"}`), 50);
   };
+
+  // Sin nada enviado no hay estado que mostrar.
+  if (!enEjemplo && !forzada && carga.estado === "listo" && !carga.datos) return <Redirect href="/alta/verificacion" />;
 
   const cabecera = { atras: irAlInicio };
 

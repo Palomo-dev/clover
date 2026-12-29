@@ -4,7 +4,6 @@
  * foto · insignia · salir · asi · completa.
  */
 import { Campo, InsigniaVerificado, Selector } from "@clover/ui-movil";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +14,7 @@ import { validarArchivo } from "@clover/datos-rifadores";
 import { campoServidor, mensajeServidor } from "@/datos/errores";
 import { useFotoPerfil } from "@/datos/fotos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 import { subirAlServidor, type ArchivoElegido } from "@/datos/subir";
 import { Avatar, Aviso, Boton, BotonIcono, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Progreso, Seccion, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
 import { usePermiso } from "@/permisos";
@@ -243,8 +243,8 @@ function Formulario({
     try {
       const r =
         origen === "camara"
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] });
+          ? await abrirCamara({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] })
+          : await abrirGaleria({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] });
       const a = r.canceled ? undefined : r.assets[0];
       if (!a) return;
       await cambiarFoto({ uri: a.uri, nombre: a.fileName ?? "foto-perfil.jpg", tipo: a.mimeType ?? "image/jpeg", ...(a.fileSize ? { tamano: a.fileSize } : {}) });

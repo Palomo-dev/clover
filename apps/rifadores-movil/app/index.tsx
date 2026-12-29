@@ -6,13 +6,14 @@ import { useApp } from "@/estado/app";
 import { Cargando, ErrorCarga, Pantalla } from "@/locales";
 
 /**
- * Al abrir la app: con la sesión guardada en este celular → Inicio (R6); sin ella, o si ya no sirve → R1.
+ * Al abrir la app: con la sesión guardada en este celular → Inicio (R6), o R3 si todavía no ha enviado su identidad;
+ * sin ella, o si ya no sirve → R1.
  * Sin conexión no se sabe si todavía sirve: se ofrece reintentar, sin borrarla.
  */
 export default function Entrada() {
   const repo = useRepositorio();
   const { altaHecha, setAltaHecha } = useApp();
-  const [estado, setEstado] = useState<"buscando" | "sin-sesion" | "sin-red">(() => (repo.origen === "api" && !altaHecha && haySesionGuardada() ? "buscando" : "sin-sesion"));
+  const [estado, setEstado] = useState<"buscando" | "sin-sesion" | "sin-verificar" | "sin-red">(() => (repo.origen === "api" && !altaHecha && haySesionGuardada() ? "buscando" : "sin-sesion"));
 
   useEffect(() => {
     if (estado !== "buscando") return;
@@ -20,8 +21,9 @@ export default function Entrada() {
     repo.obtenerSesion().then(
       (s) => {
         if (!vivo) return;
-        if (s) setAltaHecha(true);
-        else setEstado("sin-sesion");
+        if (!s) setEstado("sin-sesion");
+        else if (s.rifador.verificacion || s.rifador.verificado) setAltaHecha(true);
+        else setEstado("sin-verificar");
       },
       () => vivo && setEstado("sin-red"),
     );
@@ -31,6 +33,8 @@ export default function Entrada() {
   }, [estado, repo, setAltaHecha]);
 
   if (altaHecha) return <Redirect href="/inicio" />;
+  // «Más tarde», en esa pantalla, deja entrar a Inicio.
+  if (estado === "sin-verificar") return <Redirect href="/alta/verificacion" />;
   if (estado === "sin-sesion") return <Redirect href="/alta/bienvenida" />;
   return (
     <Pantalla cabecera={{ marca: true, atras: false }}>

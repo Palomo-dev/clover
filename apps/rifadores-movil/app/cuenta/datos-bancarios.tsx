@@ -9,8 +9,6 @@
  * Guardar: se sube la certificación, el servidor revisa la cuenta y manda un código que solo sirve para esos datos
  * (`pedirCodigoCuenta`); con el código se guarda (`guardarCuentaBancaria`). Si algo cambia, se pide otro.
  */
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
@@ -18,6 +16,7 @@ import type { CanalCodigo, CodigoEnviado, CuentaBancaria, RecordatorioCuenta } f
 import { campoServidor, codigoServidor, mensajeServidor } from "@/datos/errores";
 import { subirAlServidor } from "@/datos/subir";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirArchivos, abrirCamara, abrirGaleria } from "@/datos/selector";
 import { useApp } from "@/estado/app";
 import {
   BarraPasos,
@@ -292,10 +291,16 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   };
   const abrirCarga = () => setHojaOrigen(true);
 
-  const elegirOrigen = async (o: OrigenArchivo) => {
+  const elegirOrigen = (o: OrigenArchivo) => {
     setHojaOrigen(false);
+    return elegirDe(o).catch(() => {
+      setMensajeCert("No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo.");
+      setErrorCert("archivo");
+    });
+  };
+  const elegirDe = async (o: OrigenArchivo) => {
     if (o === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("certificacion_bancaria"), copyToCacheDirectory: true });
+      const r = await abrirArchivos({ type: tiposSelector("certificacion_bancaria"), copyToCacheDirectory: true });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
       if (errorDelArchivo("certificacion_bancaria", a)) {
@@ -305,13 +310,13 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
       return ponerArchivo({ nombre: a.name, tamano: a.size, uri: a.uri, tipo: a.mimeType });
     }
     if (o === "fotos") {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.85 });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
       return ponerArchivo({ nombre: a.fileName ?? "certificacion-bancaria.jpg", tamano: a.fileSize, uri: a.uri, tipo: a.mimeType });
     }
     if (camara.estado !== "concedido") return router.push("/alta/verificacion/permiso?destino=certificacion");
-    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
+    const r = await abrirCamara({ mediaTypes: ["images"], quality: 0.85 });
     if (r.canceled || !r.assets[0]) return;
     ponerArchivo({ nombre: "certificacion-bancaria.jpg", uri: r.assets[0].uri, tipo: r.assets[0].mimeType });
   };

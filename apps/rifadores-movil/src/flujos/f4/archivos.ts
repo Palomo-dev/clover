@@ -11,7 +11,7 @@ export function soloPdf(proposito: PropositoArchivo): boolean {
   return LIMITES_ARCHIVO[proposito].tipos.every((t) => t === "PDF");
 }
 
-/** Tipos MIME para `DocumentPicker.getDocumentAsync({ type })`. */
+/** Tipos MIME para `abrirArchivos({ type })`. */
 export function tiposSelector(proposito: PropositoArchivo): string[] {
   return LIMITES_ARCHIVO[proposito].tipos.map((t) => MIME[t]).filter((m): m is string => Boolean(m));
 }

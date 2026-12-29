@@ -12,13 +12,12 @@
  * Variantes: leida, vacio, leyendo, no-pudo, ilegible, error-formato, error-tamano, otro-nombre,
  * valor-distinto, errores, hoja-documento, camara-previa, permiso-negado, hoja-lectura, hoja-corregir, camara.
  */
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { ErrorRepositorio, agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, resumenDeFactura, textoArchivosPermitidos, type DatoFactura, type Evidencia, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirArchivos, abrirGaleria } from "@/datos/selector";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
 import { Boton, Campo, Cargando, Enlace, ErrorCarga, Fila, Hoja, Icono, Lista, Logo, Pantalla, Seccion, Separador, Tarjeta, Texto } from "@/locales";
@@ -279,15 +278,17 @@ function EvidenciasDelPremio() {
 
   const elegirArchivo = async (id: IdDoc) => {
     setHoja(null);
-    const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector(PROPOSITO[id]), copyToCacheDirectory: true });
+    const r = await abrirArchivos({ type: tiposSelector(PROPOSITO[id]), copyToCacheDirectory: true }).catch(() => null);
+    if (!r) return setErrores((e) => ({ ...e, [id]: "No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo." }));
     if (r.canceled || !r.assets[0]) return;
     const a = r.assets[0];
     recibir(id, a.name, a.size ?? 0, a.uri, a.mimeType);
   };
 
-  const abrirGaleria = async (id: IdDoc) => {
+  const abrirFotos = async (id: IdDoc) => {
     setHoja(null);
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const r = await abrirGaleria({ mediaTypes: ["images"], quality: 1 }).catch(() => null);
+    if (!r) return setErrores((e) => ({ ...e, [id]: "No pudimos abrir tus fotos. Cierra la app e inténtalo de nuevo." }));
     if (r.canceled || !r.assets[0]) return;
     const a = r.assets[0];
     recibir(id, a.fileName ?? a.uri.split("/").pop() ?? "foto.jpg", a.fileSize ?? 0, a.uri, a.mimeType);
@@ -300,7 +301,7 @@ function EvidenciasDelPremio() {
     setHoja(null);
     if (!sinPermisoDeGaleria && fotosPermiso.estado === "sin-pedir") return setPrevia("fotos");
     if (!sinPermisoDeGaleria && (await sigueNegado(fotosPermiso))) return setSinAcceso("fotos");
-    void abrirGaleria(id);
+    void abrirFotos(id);
   };
   const tomarFoto = async () => {
     setHoja(null);
@@ -314,7 +315,7 @@ function EvidenciasDelPremio() {
     setPrevia(null);
     if (e !== "concedido") return setSinAcceso(tipo);
     if (tipo === "camara") setCamara(true);
-    else void abrirGaleria(destino);
+    else void abrirFotos(destino);
   };
   const agregar = (id: IdDoc) => {
     setDestino(id);

@@ -1527,7 +1527,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     obtenerVerificacion: async () => {
       try {
-        return verificacionDesdeApi(await conSesion<C.EstadoVerificacionRespuesta>('/rifador/verificacion'));
+        const v = await conSesion<C.EstadoVerificacionRespuesta>('/rifador/verificacion');
+        return v.estado === 'sin_enviar' ? null : verificacionDesdeApi(v);
       } catch (e) {
         if (e instanceof ErrorRepositorio && e.codigo === 'no-encontrado') return null;
         throw e;

@@ -317,6 +317,17 @@ describe('repositorio de la API (respuestas grabadas)', () => {
     expect(f.pedidas.filter((p) => p === 'POST /acceso/sesiones')).toHaveLength(1);
   });
 
+  it('una verificación sin enviar es null: no cuenta como hecha', async () => {
+    const con = async (estado: string, visible: string) => {
+      const base = leer<Record<string, unknown>>('verificacion');
+      const falsa = (async (entrada: string | URL | Request) =>
+        Response.json(new URL(String(entrada)).pathname === '/rifador/verificacion' ? { ...base, estado, estado_visible: visible } : { es_ensayo: true, hora_servidor: '2026-12-29T10:00:00-05:00' })) as typeof fetch;
+      return crearRepositorioApi({ url: 'http://api', fetch: falsa, token: () => 't', guardarToken: () => undefined }).obtenerVerificacion();
+    };
+    expect(await con('sin_enviar', 'Sin enviar')).toBeNull();
+    expect((await con('aprobada', 'Aprobada'))?.estado).toBe('Aprobada');
+  });
+
   it('inicio: ventas de hoy, cupo y la rifa de la moto', async () => {
     const i = await nuevo().repo.obtenerInicio();
     expect(i.hoy).toBe('2026-11-30');
