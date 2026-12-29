@@ -76,7 +76,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BOLETOS_INVALIDOS` | Elige boletos de una sola rifa. | dinero_entrega |  |
 | `BOLETO_NO_ENCONTRADO` | No encontramos ese boleto. | boletos, dinero_entrega, transparencia | en, pt |
 | `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
-| `BOVEDA_NO_ABRE` | No pudimos abrir la bóveda de cuentas. Avísale a soporte. | rifadores |  |
+| `BOVEDA_NO_ABRE` | Falta en CLOVER_BOVEDA_CLAVES una clave que todavía se usa. | identidad, rifadores |  |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
 | `CAMBIO_INVALIDO` | De un país cambian la autoridad, el idioma legal y el estado. | soporte_control |  |
@@ -113,7 +113,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CIERRE_VENTAS_PASADO` | Ya pasó el cierre de ventas de esta rifa. No se puede publicar. | rifas | en, pt |
 | `CIUDAD_LARGA` | Máximo {CIUDAD_MAXIMO} caracteres. | rifadores | en, pt |
 | `CLOVER_YA_COMPRO` | Clover ya compró tu premio y acuerda la entrega contigo. | dinero_entrega | en, pt |
-| `COBRO_INVALIDO` | El rifador debe {formato_pesos(debe)}. | respaldo |  |
+| `COBRO_INVALIDO` | El rifador debe {formato_pesos(debe, rifa.moneda)}. | respaldo |  |
 | `CODIGOS_REQUERIDOS` | Envía al menos un código de rifa. | asistente |  |
 | `CODIGO_BLOQUEADO` | El código se bloqueó por intentos fallidos. Pídele a quien ganó que genere uno nuevo en su app. | dinero_entrega |  |
 | `CODIGO_DE_OTROS_DATOS` | Cambiaste los datos después de pedir el código. Pide uno nuevo. | acceso | en, pt |
@@ -164,7 +164,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CORREO_SIN_BLOQUEO` | Ese correo no está bloqueado. | avisos |  |
 | `CORTE_SIN_LEER` | Todavía no hemos leído ningún corte de la pasarela. | documentos |  |
 | `COTIZACION_CAMBIO` | La cotización cambió después de la primera aprobación. Revísala otra vez. | respaldo |  |
-| `COTIZACION_SUPERA_RESPALDO` | El respaldo cubre {formato_pesos(declarado)} por este premio. Cotiza el mismo en otra parte o uno  | respaldo |  |
+| `COTIZACION_SUPERA_RESPALDO` | El respaldo cubre {formato_pesos(declarado, rifa.moneda)} por este premio. Cotiza el mismo en otra  | respaldo |  |
 | `CREDENCIALES_INVALIDAS` |  | acceso |  |
 | `CUENTAS_NO_CUADRAN` | Las cuentas de este documento no cuadran. Escríbenos y lo revisamos. | documentos |  |
 | `CUENTAS_REQUERIDAS` | Elige qué cuentas bloqueas. | soporte_control |  |
@@ -270,7 +270,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ENTREGA_PAUSADA` | La entrega está en pausa mientras Clover revisa un caso. Te avisamos cuando siga. | dinero_entrega, respaldo | en, pt |
 | `ENTREGA_SIN_ACTA` | Solo se pide corrección de un acta registrada y por revisar. | dinero_entrega |  |
 | `ENTREGA_SIN_CUMPLIR` | Clover está respondiendo por un premio que no entregaste. Mientras dure el caso no puedes  | respaldo |  |
-| `EQUIVALENTE_VALE_MENOS` | El premio equivalente debe valer {formato_pesos(declarado)} o más. Escribe su valor comercial o busca  | respaldo |  |
+| `EQUIVALENTE_VALE_MENOS` | El premio equivalente debe valer {formato_pesos(declarado, rifa.moneda)} o más. Escribe su valor  | respaldo |  |
 | `ERROR_INTERNO` | No pudimos guardar el archivo. Inténtalo de nuevo. | archivos | en, pt |
 | `ESCENARIO_INVALIDO` | Ese escenario del proveedor simulado no existe. | dinero_entrega |  |
 | `ESCENARIO_SOLO_EN_ENSAYO` | El escenario de la verificación solo existe en el entorno de ensayo. | rifadores, rifas |  |
@@ -294,6 +294,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALTA_ACTA` | El rifador todavía no registra el acta de entrega. Pídesela antes de cancelar. | respaldo |  |
 | `FALTA_COMPROBAR` | Confirma que lo pidió la propia persona. | juego_responsable |  |
 | `FALTA_DECLARACION` | Sube primero tu declaración jurada firmada. | dinero_entrega |  |
+| `FALTA_EL_ORIGINAL` | Primero carga el texto en el idioma legal del país. | internacional |  |
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
 | `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
@@ -304,13 +305,13 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FECHA_FUERA_DE_PLAZO` | La fecha debe ser antes del {comun.fecha_txt(limite + timedelta(days=1))}. | dinero_entrega |  |
 | `FECHA_FUTURA` | La fecha de radicación no puede ser posterior a hoy. | rifas |  |
 | `FECHA_INVALIDA` | Escribe la fecha como AAAA-MM-DD. | dinero_entrega, respaldo, soporte_control, transparencia |  |
-| `FECHA_PASADA` | La fecha de vigencia no puede ser anterior a hoy. | soporte_control |  |
+| `FECHA_PASADA` | Elige desde hoy en adelante. | internacional, soporte_control |  |
 | `FECHA_SORTEO_INVALIDA` | La {lot.nombre} juega los {dias[lot.dia_semana]}. Elige otra fecha. | catalogo | en, pt |
 | `FECHA_SORTEO_MUY_CERCANA` | La fecha del sorteo debe estar a más de {params.dias_minimos_sorteo} días de hoy.  | catalogo | en, pt |
 | `FECHA_SORTEO_NO_COINCIDE` | La fecha del sorteo de la lotería debe ser la del sorteo de esta rifa: {esperada:%d/%m/%Y}. | sorteos |  |
 | `FILTRO_INVALIDO` | Elige «para_ti» o «siguiendo». | social_contenido, social_mensajes |  |
 | `FIRMA_INVALIDA` | El mensaje no viene firmado por Amazon SNS. | avisos, dinero_entrega, pagos |  |
-| `FONDO_INSUFICIENTE` | El fondo tiene {formato_pesos(hay)} y esta compra necesita {formato_pesos(c.de_fondo)}. Haz un  | respaldo |  |
+| `FONDO_INSUFICIENTE` | El fondo tiene {formato_pesos(hay, rifa.moneda)} y esta compra necesita  | respaldo |  |
 | `FORMATO_INVALIDO` | El formato es PDF, Excel o CSV. | documentos, soporte_control |  |
 | `FORMATO_NO_DISPONIBLE` | Por ahora la bitácora se exporta solo en CSV | auditoria, soporte_control |  |
 | `FOTO_ILEGIBLE` | No pudimos abrir la foto. Toma otra o sube un PDF. | archivos |  |
@@ -385,7 +386,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MENSAJE_VACIO` | Escribe tu pregunta. | asistente, social_mensajes |  |
 | `MES_INVALIDO` | Escribe el mes como AAAA-MM, por ejemplo 2026-12. | sorteos |  |
 | `MIEMBRO_NO_ENCONTRADO` | Esa persona no está en el grupo. | social_mensajes |  |
-| `MISMA_PERSONA` | Tú pediste este cambio: la segunda aprobación la da otra persona del equipo. | aprobaciones, dinero_entrega, revision_automatica, transparencia |  |
+| `MISMA_PERSONA` | Tú pediste este cambio: la segunda aprobación la da otra persona del equipo. | aprobaciones, dinero_entrega, internacional, revision_automatica, transparencia |  |
 | `MISMO_DESTINO` | Ese ya es tu {dato}. Escribe uno nuevo. | acceso | en, pt |
 | `MODO_DESCONOCIDO` | Elige cuándo contesta: «espera» o «al_instante». | asistente |  |
 | `MODO_INVALIDO` | Elige encendida u observacion. | revision_automatica |  |
@@ -471,6 +472,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAIS_NO_DISPONIBLE` | Por ahora Clover no está disponible en ese país. | internacional | en, pt |
 | `PAIS_NO_ENCONTRADO` | No encontramos ese país. | documentos, internacional, soporte_control |  |
 | `PAIS_SIN_REGLAS` |  | soporte_control |  |
+| `PAIS_SIN_TEXTOS` | Este país todavía no se puede abrir: faltan sus textos legales revisados. | soporte_control |  |
 | `PAIS_YA_ACTIVO` | Clover ya está en ese país. | internacional |  |
 | `PAPEL_CAMBIO` | El papel cambió después de este pedido. Recházalo y revisa el nuevo. | rifas |  |
 | `PAPEL_NO_APLICA` | Este premio pide {pide}. | rifas |  |
@@ -508,7 +510,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PLAZO_VIGENTE` | El rifador tiene hasta el {comun_dinero.fecha_txt(e.vence_en)} para entregarte el premio. Si no cumple,  | respaldo |  |
 | `POLIZA_NO_APLICA` | Esta rifa no lleva póliza: la revisa y la aprueba el equipo de Clover. | rifas |  |
 | `POLIZA_NO_CUBRE` | La póliza cubre hasta el {comun.fecha_txt(cubre)}, antes de la fecha nueva. | dinero_entrega |  |
-| `POLIZA_NO_CUBRE_PREMIO` | La póliza cubre {formato_pesos(datos['valor_asegurado'])}. Debe cubrir al menos  | respaldo |  |
+| `POLIZA_NO_CUBRE_PREMIO` | La póliza cubre {formato_pesos(datos['valor_asegurado'], rifa.moneda)}. Debe cubrir al menos  | respaldo |  |
 | `POLIZA_NO_POR_REVISAR` | Esta rifa no tiene una póliza por revisar. | respaldo |  |
 | `POLIZA_SIN_DATOS` | Para cotizar la póliza, completa el valor del premio (paso 1) y la fecha del sorteo (paso 3). | rifas |  |
 | `POLIZA_VENCE_ANTES` | La póliza debe estar vigente al menos hasta el {rifas.fecha_txt(minima)}. | respaldo |  |
@@ -728,6 +730,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TERMINOS_REQUERIDOS` | Acepta los términos para seguir. | rifadores | en, pt |
 | `TERRITORIO_INVALIDO` | Elige el alcance: nacional, departamental o municipal. | social_contenido |  |
 | `TEXTO_CON_OTRA_VERSION` | Hay una versión más nueva de este texto. Léela antes de aceptar. | internacional | en, pt |
+| `TEXTO_IGUAL` | Ese mismo texto ya está cargado. | internacional |  |
 | `TEXTO_MUY_LARGO` | El texto no puede pasar de {maximo} caracteres. | core | en, pt |
 | `TEXTO_NO_ENCONTRADO` | No encontramos ese texto. | internacional | en, pt |
 | `TIPO_CUENTA_REQUERIDO` | Elige si es de ahorros o corriente. | rifadores | en, pt |
@@ -748,6 +751,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TOPE_NO_PEDIDO` | Nadie ha pedido un tope mayor para esta rifa. | respaldo |  |
 | `TOPE_NO_SUPERADO` | El respaldo de Clover ya cubre los premios de esta rifa. | respaldo |  |
 | `TRADICION_A_NOMBRE_DE_OTRO` | El inmueble debe estar a nombre de {perfil.nombre_titular}. | rifas |  |
+| `TRADUCCION_PUBLICADA` | Esa versión ya tiene su traducción publicada. | internacional |  |
 | `TRAMITE_FUERA_DE_ORDEN` |  | dinero_entrega |  |
 | `TRAMITE_INVALIDO` |  | dinero_entrega |  |
 | `TRAMITE_NO_APLICA` | La escritura y el registro son solo para un premio que es vivienda. | dinero_entrega |  |

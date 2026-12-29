@@ -17,7 +17,7 @@ from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.paginacion import Pagina, Paginacion
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import numeros
@@ -82,6 +82,7 @@ def por_departamento(db: Session, rifa_id: uuid.UUID) -> list[dict[str, Any]]:
     return salida + ([{"nombre": "Otros o sin dato", "boletos": otros}] if otros else [])
 
 
+@en_su_moneda
 def ventas(db: Session, rifa: Rifa) -> dict[str, Any]:
     ahora = reloj.ahora()
     hoy = ahora.date()

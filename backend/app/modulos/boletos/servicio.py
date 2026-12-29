@@ -274,7 +274,7 @@ def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeR
             codigos.get(r.rifador_id),
             loterias.get(r.loteria_codigo or ""),
             sellos[r.id],
-            premios.breves(de_combo[r.id], categorias),
+            premios.breves(de_combo[r.id], categorias, r.moneda),
         )
         for r in rifas
     }

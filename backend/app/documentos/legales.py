@@ -12,7 +12,7 @@ from app.documentos.plantilla import Documento
 
 EN_REVISION = True
 # La versión que hoy muestra Clover. Si cambia un punto, sube: hay personas que aceptaron la anterior.
-VERSION = date(2026, 12, 26)
+VERSION = date(2026, 12, 28)
 
 COMPRADORES_CORTO = [
     ("Solo mayores de 18", "Y con tus datos reales."),
@@ -162,8 +162,9 @@ DATOS = [
     ),
     (
         "Datos sensibles",
-        "La foto de tu rostro es un dato sensible. Solo se usa para comprobar que eres tú, y no estás en la obligación de "
-        "autorizarla. Sin ella no puedes rifar ni cobrar un premio.",
+        "La foto de tu rostro es un dato sensible. Se usa para comprobar que eres tú y, si rifas, para saber si tu cara "
+        "ya está en otro perfil: de ella sale un patrón cifrado, y a los 90 días borramos las fotos y el patrón. No estás en la "
+        "obligación de autorizarla. Sin ella no puedes rifar ni cobrar un premio.",
     ),
     (
         "Para qué los usamos",

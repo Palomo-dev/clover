@@ -29,7 +29,7 @@ from app.core.errores import Conflicto, ErrorClover
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.operador import servicio as operador
-from app.modulos.rifas import premios
+from app.modulos.rifas import lugares, premios
 from app.modulos.rifas.modelos import (
     ESTADO_VISIBLE_RIFADOR,
     EstadoPremio,
@@ -76,6 +76,7 @@ def fijar_nivel(db: Session, rifa: Rifa, nivel: NivelGarantias) -> None:
         rifa.poliza_vigente_hasta = None
     else:
         rifa.modo_operador = operador.modo_actual()
+    lugares.anotar_autoridad(db, rifa)
 
 
 def estado_visible(rifa: Rifa) -> str:

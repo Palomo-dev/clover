@@ -40,7 +40,7 @@ from app.modulos.catalogo.modelos import Loteria
 from app.modulos.operador import servicio as operador
 from app.modulos.operador.modelos import EstadoTramite, TramiteOperador
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import azar, ciclo, premios
+from app.modulos.rifas import azar, ciclo, lugares, premios
 from app.modulos.rifas import servicio as srv
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
@@ -91,6 +91,7 @@ def _datos_radicacion(db: Session, rifa: Rifa) -> dict[str, Any]:
         "fecha_sorteo": srv.bogota(rifa.fecha_sorteo).isoformat() if rifa.fecha_sorteo else None,
         "poliza": rifa.poliza_numero,
         "comprobante_derechos": rifa.comprobante_derechos,
+        "autoridad": lugares.autoridad(db, rifa),
         "anio": reloj.hoy_bogota().year,
     }
 
@@ -131,6 +132,7 @@ def radicar(db: Session, codigo: str, actor: Usuario, radicacion: dict[str, Any]
     rifa = _rifa_bloqueada(db, codigo)
     ciclo.validar_transicion(rifa, E.RADICADA)
     radicacion = {k: v for k, v in (radicacion or {}).items() if v is not None}
+    lugares.anotar_autoridad(db, rifa)
     datos = _datos_radicacion(db, rifa)
     radicado_manual = str(radicacion.get("radicado") or "").strip()
     esperar = bool(radicacion.get("esperar_respuesta"))
@@ -475,6 +477,7 @@ def _filas(db: Session, rifas: list[Rifa]) -> list[dict[str, Any]]:
     libres = srv.festivos_para(db, min(inicios) if inicios else None, srv.PLAZO_RESPUESTA_OPERADOR_DIAS_HABILES)
     ahora = reloj.ahora()
     a_cargo = asignaciones.responsables(db, "autorizacion", [r.codigo for r in rifas])
+    autorizan = lugares.autoridades_de(db, rifas)
     salida = []
     for r in rifas:
         t = tramites.get(r.id)
@@ -535,6 +538,7 @@ def _filas(db: Session, rifas: list[Rifa]) -> list[dict[str, Any]]:
                 "dias_habiles": dias,
                 "respuesta": recibida,
                 "numero_autorizacion": r.numero_autorizacion,
+                "autoriza": autorizan[r.id],
                 "responsable": a_cargo.get(r.codigo) if paso not in ("autorizada", "negada") else None,
             }
         )

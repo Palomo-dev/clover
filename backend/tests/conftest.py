@@ -139,8 +139,8 @@ def _limpio(request: pytest.FixtureRequest) -> Iterator[None]:
     # corren con «cinco_garantias»; las del primer nivel piden el de fábrica con `@pytest.mark.nivel("verificada")`.
     marca = request.node.get_closest_marker("nivel")
     _nivel_de_la_plataforma(marca.args[0] if marca else "cinco_garantias")
-    # Las cuatro áreas nacen en observación (todo lo ve una persona). Casi todas las pruebas arman rifadores ya
-    # aprobados por el proveedor simulado; las de la revisión piden lo de fábrica con la marca `revision_de_fabrica`.
+    # De fábrica, una empresa que rifa por primera vez siempre la ve una persona. Casi todas las pruebas arman rifadores
+    # ya aprobados por el proveedor simulado; las de la revisión piden lo de fábrica con la marca `revision_de_fabrica`.
     if not request.node.get_closest_marker("revision_de_fabrica"):
         _identidad_encendida()
     SIMULADO.reiniciar()

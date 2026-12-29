@@ -10,7 +10,7 @@
  */
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
 import { REGLAS } from '../ejemplo/datos';
-import { cifrasBoleto, nombreMes } from '../formato';
+import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
 import type {
   ArchivoParaSubir,
@@ -657,7 +657,7 @@ function datosNuevos(d: C.RifaDetalle): Pick<Rifa, 'nivelGarantias' | 'nivelNomb
     ...(p.nivel_garantias ? { nivelGarantias: p.nivel_garantias } : {}),
     ...(p.nivel_nombre ? { nivelNombre: p.nivel_nombre } : {}),
     ...(minima ? { compraMinima: compraMinimaDesdeApi(minima) } : {}),
-    ...(lugar ? { lugar: lugarDesdeApi(lugar) } : {}),
+    ...(lugar ? { lugar: { ...lugarDesdeApi(lugar), ...(p.autoriza ? { autoriza: p.autoriza.texto } : {}) } } : {}),
     ...(p.plan_premios?.es_combo ? { combo: planDesdeApi(p.plan_premios) } : {}),
     ...(p.sorteo?.tipo_sorteo === 'gna' ? { tipoSorteo: 'aleatorio' as const } : {}),
   };
@@ -1151,6 +1151,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   const guardar = (t: string | null) => {
     tokenMemoria = t;
     opciones.guardarToken?.(t);
+    if (!t) fijarMoneda(null);
     // Puede ser otra persona: lo que se recordaba de sus mensajes ya no sirve.
     conocidas.clear();
     rifaDePregunta.clear();
@@ -1213,7 +1214,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   }
 
   /** Llamada con sesión: si no hay token (o venció) y es ensayo, entra y reintenta una vez. */
-  const conSesion = <T>(ruta: string, init?: RequestInit & { json?: unknown }): Promise<T> => protegida(() => pedir<T>(ruta, init));
+  const conSesion = <T>(ruta: string, init?: RequestInit & { json?: unknown }): Promise<T> =>
+    protegida(async () => {
+      const r = await pedir<T>(ruta, init);
+      if (ruta === '/rifador/perfil' || ruta === '/rifador/inicio') fijarMoneda((r as { moneda?: string } | undefined)?.moneda);
+      return r;
+    });
 
   async function protegida<T>(llamar: () => Promise<T>): Promise<T> {
     if (!leerToken()) await entrarEnsayo();

@@ -28,7 +28,7 @@ import { boletosDe, presentar, puedeReintentar, RUTA, type ContextoA7 } from "./
 const motivoDe = (lista: ListaMotivosDinero, extra: Partial<MotivoDinero> = {}): MotivoDinero => ({ opciones: MOTIVOS_DINERO[lista], ...extra });
 
 /** «$ 22.275.000» sin partirse entre el signo y la cifra (títulos de dos líneas). */
-const pesos = (v: number) => pesosBase(v).replace(" ", String.fromCharCode(160));
+const pesos = (v: number, moneda?: string) => pesosBase(v, moneda).replace(" ", String.fromCharCode(160));
 
 // ───────────────────────────── Desembolsos ─────────────────────────────
 
@@ -41,7 +41,7 @@ export function DialogosDesembolso({ d, c, accion, volver }: { d: DetalleDesembo
     <>
       {d.movimiento && (
         <DialogoDinero
-          titulo={`¿Aprobar el pago de ${pesos(d.valor)}?`}
+          titulo={`¿Aprobar el pago de ${pesos(d.valor, d.rifa.moneda)}?`}
           abierto={accion === "aprobar" && puede("aprobar")}
           hrefCerrar={volver}
           accion={aprobarDesembolso}
@@ -70,7 +70,7 @@ export function DialogosDesembolso({ d, c, accion, volver }: { d: DetalleDesembo
         />
       )}
       <DialogoDinero
-        titulo={`¿Pedir el desembolso de ${pesos(d.valor)}?`}
+        titulo={`¿Pedir el desembolso de ${pesos(d.valor, d.rifa.moneda)}?`}
         abierto={accion === "pedir" && puede("pedir")}
         hrefCerrar={volver}
         accion={pedirDesembolso}
@@ -183,7 +183,7 @@ export function DialogosConciliacion({ d, c, accion, partidaId, volver }: { d: D
             motivo={motivoDe("partida_explicada")}
           />
           <DialogoDinero
-            titulo={`¿Pedir la devolución de ${pesos(Math.abs(p.valor))}?`}
+            titulo={`¿Pedir la devolución de ${pesos(Math.abs(p.valor), d.rifa.moneda)}?`}
             abierto={accion === "pedir-devolucion" && puedeP("pedir_devolucion")}
             hrefCerrar={volver}
             accion={pedirDevolucionPartida}
@@ -223,7 +223,7 @@ export function DialogosDerechos({ d, c, accion, volver }: { d: DetalleDerechos;
   return (
     <>
       <DialogoDinero
-        titulo={`¿Pedir el saldo de ${pesos(d.falta)}?`}
+        titulo={`¿Pedir el saldo de ${pesos(d.falta, d.rifa.moneda)}?`}
         abierto={accion === "pedir-saldo" && presentar(d.acciones.pedirSaldo, c.yo, c.equipo).tipo === "boton"}
         hrefCerrar={volver}
         accion={pedirSaldoDerechos}
@@ -262,7 +262,7 @@ function DialogoCompradores({ d, c, abierto, volver }: { d: DetalleDevolucion; c
   const hoja = Math.min(hojas, Math.max(1, Math.floor(Number(param(c.p, "hoja") ?? 1)) || 1));
   const desde = (hoja - 1) * POR_HOJA;
   const ir = (n: number) => urlCon(RUTA, c.p, { accion: "compradores", hoja: n === 1 ? undefined : n });
-  const cadaUno = new Set(d.lista.map((x) => x.valor)).size === 1 ? pesos(d.lista[0]?.valor ?? 0) : "lo que pagó";
+  const cadaUno = new Set(d.lista.map((x) => x.valor)).size === 1 ? pesos(d.lista[0]?.valor ?? 0, d.rifa.moneda) : "lo que pagó";
   return (
     <Dialogo titulo={`${numero(d.lista.length)} compradores`} abierto={abierto} hrefCerrar={volver} ancho={600} detalle={`Cada uno recibe ${cadaUno} en el medio con el que pagó.`}>
       <div className="pn-dialogo__forma">
@@ -304,12 +304,12 @@ function DialogoCompradores({ d, c, abierto, volver }: { d: DetalleDevolucion; c
 
 export function DialogosDevolucion({ d, c, accion, volver }: { d: DetalleDevolucion; c: ContextoA7; accion?: string; volver: string }) {
   const varios = d.destinatarios > 1;
-  const recibe = varios ? `${numero(d.destinatarios)} compradores reciben todo lo que pagaron` : `${d.primerDestinatario.nombre ?? d.primerDestinatario.alias} recibe ${pesos(d.valor)} en el medio con el que pagó`;
+  const recibe = varios ? `${numero(d.destinatarios)} compradores reciben todo lo que pagaron` : `${d.primerDestinatario.nombre ?? d.primerDestinatario.alias} recibe ${pesos(d.valor, d.rifa.moneda)} en el medio con el que pagó`;
   return (
     <>
       <DialogoCompradores d={d} c={c} abierto={accion === "compradores"} volver={volver} />
       <DialogoDinero
-        titulo={`¿Aprobar la devolución de ${pesos(d.valor)}?`}
+        titulo={`¿Aprobar la devolución de ${pesos(d.valor, d.rifa.moneda)}?`}
         abierto={accion === "aprobar" && presentar(d.acciones.aprobar, c.yo, c.equipo).tipo === "boton"}
         hrefCerrar={volver}
         accion={aprobarDevolucion}
@@ -387,7 +387,7 @@ export function DialogosContracargo({ d, c, accion, volver }: { d: DetalleContra
         ocultos={{ id: d.id }}
         textoBoton={d.revision === "parcial_sin_numero" ? "Aceptar" : "Aceptar y anular"}
         tono="rechazar"
-        texto={`El banco le devuelve ${pesos(d.valor)} a ${d.usuario.alias} ${quePasaAlAceptar(d)} No se puede deshacer.`}
+        texto={`El banco le devuelve ${pesos(d.valor, d.rifa.moneda)} a ${d.usuario.alias} ${quePasaAlAceptar(d)} No se puede deshacer.`}
         motivo={motivoDe("aceptar_contracargo")}
       />
       <DialogoServidor

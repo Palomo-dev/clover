@@ -36,6 +36,8 @@ export interface RifaBreve {
    * Opcional para no romper adaptadores que aún no lo traen; sin él se muestran 4 cifras.
    */
   boletos?: CantidadBoletos;
+  /** La de su país, si no son pesos colombianos. */
+  moneda?: string;
 }
 
 /** Usuario de la app en una fila: alias siempre; nombre solo si lo dio. */

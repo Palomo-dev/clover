@@ -797,7 +797,7 @@ def _ejecutar_accion(
                 if len(reserva["numeros_texto"]) == 1
                 else f"Boletos {numeros} · {d.get('rifa_nombre') or d['rifa_codigo']}",
                 "total": reserva["total"],
-                "total_texto": formato_pesos(reserva["total"]),
+                "total_texto": formato_pesos(reserva["total"], reserva.get("moneda")),
                 "medios": medios,
                 "pagar": {
                     "metodo": "POST",

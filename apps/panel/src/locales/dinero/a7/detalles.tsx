@@ -110,8 +110,9 @@ export function DesgloseDesembolso({ d }: { d: DetalleDesembolso }) {
       <SeccionDetalle titulo="Desglose">
         <Cuenta
           etiqueta="Desglose del desembolso"
+          moneda={d.rifa.moneda}
           lineas={[
-            { concepto: "Total emitido", nota: `${numero(l.boletos)} × ${pesos(l.precio)}`, monto: l.totalEmitido },
+            { concepto: "Total emitido", nota: `${numero(l.boletos)} × ${pesos(l.precio, d.rifa.moneda)}`, monto: l.totalEmitido },
             ...(l.recaudadoPasarela === l.vendido
               ? [{ concepto: "Recaudado", nota: cuantos, monto: l.vendido }]
               : [
@@ -131,7 +132,7 @@ export function DesgloseDesembolso({ d }: { d: DetalleDesembolso }) {
         />
         {conDerechos && (
           <Nota icono="banco">
-            Los derechos ({pesos(der.valor)}, {porcentaje(der.porcentaje)} del total emitido)
+            Los derechos ({pesos(der.valor, d.rifa.moneda)}, {porcentaje(der.porcentaje)} del total emitido)
             {der.pagados
               ? ` los pagó el rifador por adelantado el ${dia(der.pagados)}${der.movimiento ? `, ${der.movimiento}` : ""}${der.girados ? `, y se giraron el ${dia(der.girados)}` : ""}. `
               : " los paga el rifador por adelantado. "}
@@ -262,7 +263,7 @@ export function DetalleDesembolsoVista({ d, c }: { d: DetalleDesembolso; c: Cont
       }
     >
       <SeccionDetalle>
-        <Cifra etiqueta="Total" valor={pesos(d.valor)} detalle={queSigue(d, cuenta)} />
+        <Cifra etiqueta="Total" valor={pesos(d.valor, d.rifa.moneda)} detalle={queSigue(d, cuenta)} />
       </SeccionDetalle>
       {doble && (porAprobar || d.doble) && (
         <SeccionDetalle titulo="Doble aprobación">
@@ -392,7 +393,7 @@ export function DetalleConciliacionVista({ d, c, hrefExportar }: { d: DetalleCon
       <SeccionDetalle>
         <Cifra
           etiqueta="Diferencia"
-          valor={pesosConSigno(dif)}
+          valor={pesosConSigno(dif, d.rifa.moneda)}
           detalle={
             falla
               ? `La pasarela tiene ${dif > 0 ? "más" : "menos"} que los boletos emitidos`
@@ -407,16 +408,16 @@ export function DetalleConciliacionVista({ d, c, hrefExportar }: { d: DetalleCon
         <div className="pn-rejilla-2">
           <div className="pn-caja-gris">
             <span className="pn-etiqueta">En Clover</span>
-            <p className="pn-numero">{pesos(d.clover.valor)}</p>
+            <p className="pn-numero">{pesos(d.clover.valor, d.rifa.moneda)}</p>
             <p className="pn-tenue">{plural(d.clover.boletos, "boleto emitido", "boletos emitidos")}</p>
           </div>
           <div className="pn-caja-gris">
             <span className="pn-etiqueta">En la pasarela</span>
-            <p className="pn-numero">{pesos(d.pasarela.valor)}</p>
+            <p className="pn-numero">{pesos(d.pasarela.valor, d.rifa.moneda)}</p>
             <p className="pn-tenue">{plural(d.pasarela.pagos, "pago aprobado", "pagos aprobados")}</p>
             {contra.cantidad > 0 && (
               <p className="pn-tenue">
-                − {pesos(contra.valor)} en {plural(contra.cantidad, "contracargo", "contracargos")}: quedan {pesos(d.pasarela.neto)}
+                − {pesos(contra.valor, d.rifa.moneda)} en {plural(contra.cantidad, "contracargo", "contracargos")}: quedan {pesos(d.pasarela.neto, d.rifa.moneda)}
               </p>
             )}
           </div>
@@ -454,8 +455,9 @@ export function DetalleDerechosVista({ d, c, cargos }: { d: DetalleDerechos; c: 
   const cuenta = (
     <Cuenta
       etiqueta="Cuenta de los derechos"
+          moneda={d.rifa.moneda}
       lineas={[
-        { concepto: "Total emitido", nota: `${numero(d.boletos)} × ${pesos(d.precio)}`, monto: d.totalEmitido },
+        { concepto: "Total emitido", nota: `${numero(d.boletos)} × ${pesos(d.precio, d.rifa.moneda)}`, monto: d.totalEmitido },
         { concepto: "Derechos", nota: `${porcentaje(d.porcentaje)} del total emitido`, monto: d.valor },
         ...d.pagos.map((x) => ({ concepto: "Consignado", nota: antes.length > 0 ? `${fechaHora(x.cuando)} · ${x.movimiento}` : fechaHora(x.cuando), monto: x.valor, resta: true })),
       ]}
@@ -463,11 +465,11 @@ export function DetalleDerechosVista({ d, c, cargos }: { d: DetalleDerechos; c: 
     />
   );
   const cifra = incompleto
-    ? { etiqueta: "Falta por pagar", valor: pesos(d.falta), detalle: "Sin el pago completo la rifa no se radica" }
+    ? { etiqueta: "Falta por pagar", valor: pesos(d.falta, d.rifa.moneda), detalle: "Sin el pago completo la rifa no se radica" }
     : {
         etiqueta: "Consignado",
-        valor: pesos(d.consignado),
-        detalle: `${d.consignado === d.valor ? "Coincide con los derechos" : `Los derechos son ${pesos(d.valor)}`}: ${porcentaje(d.porcentaje)} de ${pesosJuntos(d.totalEmitido)}`,
+        valor: pesos(d.consignado, d.rifa.moneda),
+        detalle: `${d.consignado === d.valor ? "Coincide con los derechos" : `Los derechos son ${pesos(d.valor, d.rifa.moneda)}`}: ${porcentaje(d.porcentaje)} de ${pesosJuntos(d.totalEmitido, d.rifa.moneda)}`,
       };
   const hayBarra = pedirSaldo.tipo === "boton" || verificar.tipo !== "nada";
   return (
@@ -506,7 +508,7 @@ export function DetalleDerechosVista({ d, c, cargos }: { d: DetalleDerechos; c: 
             items={d.pagos.map((x) => ({
               clave: x.movimiento,
               nombre: `Consignación ${d.rifa.id}`,
-              detalle: `${x.comprobante.formato} · ${fechaHora(x.cuando)} · ${pesos(x.valor)}`,
+              detalle: `${x.comprobante.formato} · ${fechaHora(x.cuando)} · ${pesos(x.valor, d.rifa.moneda)}`,
             }))}
           />
         </SeccionDetalle>
@@ -531,7 +533,7 @@ export function DetalleDerechosVista({ d, c, cargos }: { d: DetalleDerechos; c: 
             icono={null}
             abierto={d.estado !== "por_verificar"}
             titulo="Cuenta y liquidación"
-            detalle={cargos ? `Total a liquidar ${pesos(cargos.total)}` : `${porcentaje(d.porcentaje)} del total emitido`}
+            detalle={cargos ? `Total a liquidar ${pesos(cargos.total, d.rifa.moneda)}` : `${porcentaje(d.porcentaje)} del total emitido`}
           >
             <div className="pn-cuentas">
               {cuenta}
@@ -569,7 +571,7 @@ export function TablaCompradores({ d, lista, titulo }: { d: DetalleDevolucion; l
               {x.usuario.nombre && <span className="pn-tenue"> · {x.usuario.alias}</span>}
             </td>
             <td>{x.boleto !== undefined ? <span className="pn-boleto">{boleto(x.boleto, d.rifa.boletos)}</span> : "—"}</td>
-            <td className="cl-tabla__num">{pesos(x.valor)}</td>
+            <td className="cl-tabla__num">{pesos(x.valor, d.rifa.moneda)}</td>
           </tr>
         ))}
       </tbody>
@@ -595,8 +597,9 @@ export function DetalleDevolucionVista({ d, c }: { d: DetalleDevolucion; c: Cont
   const cuenta = (
     <Cuenta
       etiqueta="Cuenta de la devolución"
+          moneda={d.rifa.moneda}
       lineas={[
-        { concepto: d.boletos === 1 ? "Boleto" : "Boletos", nota: `${numero(d.boletos)} × ${pesos(d.precio)}`, monto: d.boletos * d.precio },
+        { concepto: d.boletos === 1 ? "Boleto" : "Boletos", nota: `${numero(d.boletos)} × ${pesos(d.precio, d.rifa.moneda)}`, monto: d.boletos * d.precio },
         { concepto: "Comisión de Clover", ...(d.comision === 0 && d.motivo.codigo === "rifa_suspendida" ? { nota: "no se cobra en una rifa suspendida" } : {}), monto: d.comision, resta: true },
       ]}
       total={{ concepto: "Total a devolver", monto: d.valor }}
@@ -632,7 +635,7 @@ export function DetalleDevolucionVista({ d, c }: { d: DetalleDevolucion; c: Cont
       <SeccionDetalle>
         <Cifra
           etiqueta="Total"
-          valor={pesos(d.valor)}
+          valor={pesos(d.valor, d.rifa.moneda)}
           detalle={d.estado === "retenida" ? "No sale hasta que alguien la libere" : varios ? "Cada uno recibe todo lo que pagó, al mismo medio de pago" : "Al mismo medio de pago"}
         />
       </SeccionDetalle>
@@ -674,7 +677,7 @@ export function DetalleDevolucionVista({ d, c }: { d: DetalleDevolucion; c: Cont
         </>
       ) : (
         <SeccionDetalle>
-          <Pliegue icono={null} titulo="Cuenta y comprador" detalle={`${numero(d.boletos)} ${d.boletos === 1 ? "boleto" : "boletos"} × ${pesos(d.precio)}`}>
+          <Pliegue icono={null} titulo="Cuenta y comprador" detalle={`${numero(d.boletos)} ${d.boletos === 1 ? "boleto" : "boletos"} × ${pesos(d.precio, d.rifa.moneda)}`}>
             {cuenta}
             <TablaCompradores d={d} lista={d.lista} titulo="Quién recibe la devolución" />
           </Pliegue>
@@ -724,7 +727,7 @@ export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: Co
       }
     >
       <SeccionDetalle>
-        <Cifra etiqueta="Total" valor={pesos(d.valor)} detalle={`«${d.motivoBanco}», dice el banco`} />
+        <Cifra etiqueta="Total" valor={pesos(d.valor, d.rifa.moneda)} detalle={`«${d.motivoBanco}», dice el banco`} />
       </SeccionDetalle>
       {d.revision && (
         <SeccionDetalle titulo="Por revisar">

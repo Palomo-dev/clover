@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import date, datetime
 
+from app.core.dinero import en_su_moneda
 from app.documentos.datos import Rifa, fecha, fecha_hora, miles, pesos, porcentaje
 from app.documentos.piezas import (
     Aviso,
@@ -21,6 +22,7 @@ from app.documentos.piezas import (
 from app.documentos.plantilla import Documento
 
 
+@en_su_moneda
 def solicitud(
     r: Rifa,
     *,
@@ -80,6 +82,7 @@ def solicitud(
                                 ("Sorteo", fecha_hora(r.sorteo)),
                                 ("Cómo sale", r.loteria or "Número aleatorio"),
                                 ("Dónde se vende", r.lugar),
+                                *([("Le corresponde a", plano(r.autoriza))] if r.autoriza else []),
                             ],
                             8.6,
                             0.38,
@@ -142,6 +145,7 @@ def solicitud(
     return doc.bytes()
 
 
+@en_su_moneda
 def comprobante_derechos(
     r: Rifa,
     *,
@@ -198,6 +202,7 @@ def comprobante_derechos(
     return doc.bytes()
 
 
+@en_su_moneda
 def ficha(
     r: Rifa,
     *,

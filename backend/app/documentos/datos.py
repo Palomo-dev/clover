@@ -4,16 +4,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from app.core import reloj
+from app.core.dinero import formato_pesos
 
 SIN_AUTORIZACION = "Esta rifa no tiene todavía autorización de operador."
 WEB = "clover.co"
 
 
-def pesos(v: int | None) -> str:
-    if v is None:
-        return "—"
-    t = f"{abs(v):,}".replace(",", ".")
-    return f"− $ {t}" if v < 0 else f"$ {t}"
+def pesos(v: int | None, moneda: str | None = None) -> str:
+    return "—" if v is None else formato_pesos(v, moneda)
 
 
 def miles(v: int) -> str:
@@ -62,7 +60,9 @@ class Rifa:
     autorizacion: str | None = None
     autorizacion_fecha: date | None = None
     autorizacion_de_muestra: bool = False  # la dio el operador simulado: el papel lo dice
+    moneda: str = "COP"
     lugar: str = "Todo el país"
+    autoriza: str | None = None  # a quién le corresponde autorizarla; nunca en una «verificada»
     representante: str = ""
     respaldo: str | None = None
     enlace: str = ""

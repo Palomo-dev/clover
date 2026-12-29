@@ -1,5 +1,6 @@
 """Rutas de idiomas, países y textos legales."""
 
+import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -13,7 +14,7 @@ from app.core.idiomas import IDIOMAS, nombre
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import idioma_pedido, requiere_permiso, usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.internacional import servicio, textos
+from app.modulos.internacional import carga, servicio, textos
 from app.modulos.internacional.modelos import AceptacionLegal, Pais, TextoLegal
 
 router = APIRouter()
@@ -71,6 +72,47 @@ class TextoLegalSalida(BaseModel):
     revision: Literal["por_revisar", "revisado"]
     revision_texto: str = Field(description="«Por revisar por abogado»")
     huella: str = Field(description="SHA-256 del texto exacto")
+
+
+class PuntoCarga(BaseModel):
+    titulo: str = Field(min_length=1, max_length=200)
+    texto: str = Field(min_length=1, max_length=8000)
+
+
+class CargarTexto(BaseModel):
+    clave: Clave
+    idioma: Idioma
+    titulo: str = Field(min_length=3, max_length=120)
+    corto: list[PuntoCarga] = Field(min_length=1, max_length=12, description="«Lo importante, en corto»")
+    puntos: list[PuntoCarga] = Field(min_length=1, max_length=80)
+    vigente_desde: date | None = Field(
+        default=None, description="Sin ella, hoy. Una traducción lleva la del texto que vale"
+    )
+
+
+class RevisarTexto(BaseModel):
+    """Quién lo revisó. No se muestra a la gente."""
+
+    revisado_por_abogado: str = Field(min_length=3, max_length=120)
+    tarjeta_profesional: str = Field(min_length=3, max_length=40, description="O su equivalente en ese país")
+
+
+class TextoPanel(BaseModel):
+    id: uuid.UUID
+    clave: Clave
+    nombre: str = Field(examples=["Términos y condiciones"])
+    idioma: Idioma
+    vale: bool = Field(description="false: es una traducción para leer")
+    version: str
+    vigente_desde: date
+    titulo: str
+    corto: list[Punto]
+    puntos: list[Punto]
+    revision: Literal["por_revisar", "revisado"]
+    publicado: bool = Field(description="false: espera que otra persona anote la revisión")
+    abogado: str | None
+    puedo_revisar: bool = Field(description="false si lo cargaste tú, ya está publicado o es un texto de base")
+    huella: str
 
 
 class AceptacionSalida(BaseModel):
@@ -175,6 +217,76 @@ def paises_panel(
         PaisPanel(**_pais(db, p, idioma), autoridad=p.autoridad, interesados=cuantos.get(p.codigo, 0))
         for p in servicio.paises(db)
     ]
+
+
+def _texto_panel(db: Session, t: TextoLegal, lector: Usuario) -> TextoPanel:
+    campos = (
+        "id",
+        "clave",
+        "idioma",
+        "version",
+        "vigente_desde",
+        "titulo",
+        "revision",
+        "publicado",
+        "abogado",
+        "huella",
+    )
+    return TextoPanel(
+        **{c: getattr(t, c) for c in campos},
+        nombre=carga.NOMBRES[t.clave],
+        vale=t.idioma == servicio.pais(db, t.pais).idioma_legal,
+        corto=[Punto(titulo=a, texto=b) for a, b in t.contenido["corto"]],
+        puntos=[Punto(titulo=a, texto=b) for a, b in t.contenido["puntos"]],
+        puedo_revisar=not t.publicado and t.cargado_por is not None and t.cargado_por != lector.id,
+    )
+
+
+_cambiar = requiere_permiso("configuracion.proponer", "configuracion.editar")
+
+
+@router.get(
+    "/admin/configuracion/paises/{codigo}/textos",
+    response_model=list[TextoPanel],
+    tags=["Panel · Configuración"],
+    summary="Los textos legales de un país, con los que esperan revisión (A11)",
+)
+def textos_de_pais(
+    codigo: str,
+    lector: Usuario = Depends(requiere_permiso("configuracion.ver", lectura=True)),
+    db: Session = Depends(obtener_db),
+) -> list[TextoPanel]:
+    return [_texto_panel(db, t, lector) for t in carga.listar(db, codigo)]
+
+
+@router.post(
+    "/admin/configuracion/paises/{codigo}/textos",
+    response_model=TextoPanel,
+    status_code=201,
+    tags=["Panel · Configuración"],
+    summary="Cargar un texto legal. Nadie lo ve hasta que otra persona anota la revisión",
+)
+def cargar_texto(
+    codigo: str, cuerpo: CargarTexto, actor: Usuario = Depends(_cambiar), db: Session = Depends(obtener_db)
+) -> TextoPanel:
+    return _texto_panel(db, carga.cargar(db, actor, codigo, cuerpo.model_dump()), actor)
+
+
+@router.post(
+    "/admin/configuracion/paises/{codigo}/textos/{texto_id}/revision",
+    response_model=TextoPanel,
+    tags=["Panel · Configuración"],
+    summary="Anotar quién revisó el texto y publicarlo. Lo hace otra persona (idempotente)",
+)
+def revisar_texto(
+    codigo: str,
+    texto_id: uuid.UUID,
+    cuerpo: RevisarTexto,
+    actor: Usuario = Depends(_cambiar),
+    db: Session = Depends(obtener_db),
+) -> TextoPanel:
+    t = carga.revisar(db, actor, codigo, texto_id, cuerpo.revisado_por_abogado, cuerpo.tarjeta_profesional)
+    return _texto_panel(db, t, actor)
 
 
 @router.get(

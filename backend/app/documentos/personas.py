@@ -6,6 +6,7 @@ from datetime import date, datetime
 from reportlab.lib.colors import Color
 from reportlab.pdfgen.canvas import Canvas
 
+from app.core.dinero import en_su_moneda
 from app.documentos import marca as m
 from app.documentos.datos import (
     Boleto,
@@ -126,6 +127,7 @@ def _como_sale(r: Rifa, boleto: str, ejemplo: str) -> Tarjeta:
     )
 
 
+@en_su_moneda
 def boleto(
     r: Rifa, b: Boleto, *, oculto: dict[str, str] | None = None, doc: Documento | None = None, cierra: bool = True
 ) -> bytes:
@@ -251,6 +253,7 @@ def boletos(r: Rifa, bs: Sequence[Boleto]) -> bytes:
     return doc.bytes()
 
 
+@en_su_moneda
 def comprobante_compra(r: Rifa, bs: Sequence[Boleto]) -> bytes:
     b = bs[0]
     n = len(bs)
@@ -304,6 +307,7 @@ def comprobante_compra(r: Rifa, bs: Sequence[Boleto]) -> bytes:
     return doc.bytes()
 
 
+@en_su_moneda
 def comprobante_devolucion(
     r: Rifa, bs: Sequence[Boleto], codigo: str, motivo: str, cuando: datetime, destino: str, *, sigue: bool = False
 ) -> bytes:
@@ -355,6 +359,7 @@ def comprobante_devolucion(
     return doc.bytes()
 
 
+@en_su_moneda
 def respaldo(r: Rifa, emitido: date, estado: str = "Activo") -> bytes:
     codigo = r.respaldo or "—"
     url = f"{web()}/rc/{codigo.split('-')[-1]}"
@@ -776,6 +781,7 @@ def prueba_regalo(
     return doc.bytes()
 
 
+@en_su_moneda
 def acta_entrega(r: Rifa, e: Entrega, *, firmada: bool = True, firmas: dict[str, str] | None = None) -> bytes:
     # Una persona natural que entrega ella misma no firma «en nombre de» sí misma.
     en_nombre_de = plano(e.entrega).casefold() != plano(r.rifador).casefold()
@@ -849,6 +855,7 @@ def acta_entrega(r: Rifa, e: Entrega, *, firmada: bool = True, firmas: dict[str,
     return doc.bytes()
 
 
+@en_su_moneda
 def declaracion(r: Rifa, e: Entrega) -> bytes:
     """Formato para imprimir y firmar ante notario. Antes del acta, la fecha, el lugar y el serial van en blanco."""
     if e.cuando:

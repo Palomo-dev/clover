@@ -451,6 +451,7 @@ export function detalleRevision(
     ...f,
     chequeo,
     rifa: {
+      ...(d.moneda && d.moneda !== "COP" ? { moneda: d.moneda } : {}),
       boletos,
       precio: d.numeros.precio ?? 0,
       total: d.numeros.total_emitido ?? 0,
@@ -544,6 +545,9 @@ function documentosTramite(d: C.RifaPanelDetalle): DocumentoTramite[] {
   ];
 }
 
+const autorizaDe = (x: { autoriza?: C.AutoridadSalida | null }): Pick<FilaTramite, "autoriza"> =>
+  x.autoriza ? { autoriza: { clave: x.autoriza.clave, nombre: x.autoriza.nombre } } : {};
+
 export function filaTramite(d: C.RifaPanelDetalle, ahora: string, fila?: C.RifaPanelFila): FilaTramite {
   const rifa = rifaComun(d, fila);
   const paso = pasoTramite(d.estado);
@@ -566,6 +570,7 @@ export function filaTramite(d: C.RifaPanelDetalle, ahora: string, fila?: C.RifaP
     recibido,
     vence,
     diasHabiles: paso === "esperando" && radico ? { transcurridos: diasHabilesEntre(radico.ocurrido_en, ahora), total: 15 } : undefined,
+    ...autorizaDe(d),
   };
 }
 
@@ -594,6 +599,7 @@ export function filaTramiteApi(t: C.FilaTramite): FilaTramite {
     vence: aBogota(t.vence) ?? "",
     diasHabiles: t.dias_habiles ?? undefined,
     ...responsableDe(t),
+    ...autorizaDe(t),
   };
 }
 
@@ -680,6 +686,7 @@ export function detalleTramite(
     ...f,
     aprobacion: { quien: claveONombre(aprobo?.actor), cuando: aBogota(aprobo?.ocurrido_en) ?? f.recibido },
     rifa: {
+      ...(d.moneda && d.moneda !== "COP" ? { moneda: d.moneda } : {}),
       boletos: d.numeros.cantidad ?? 0,
       precio: d.numeros.precio ?? 0,
       total: d.numeros.total_emitido ?? 0,

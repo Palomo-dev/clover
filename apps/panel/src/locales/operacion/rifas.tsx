@@ -80,7 +80,7 @@ export function CifraPremio({ d, parametros }: { d: DetalleRevision; parametros:
             <>
               El mínimo es {pisoDe(parametros)}.
               <br />
-              Faltan {pesos(faltan)}.
+              Faltan {pesos(faltan, d.rifa.moneda)}.
             </>
           )
         }
@@ -138,9 +138,9 @@ function SeccionRifa({ d, parametros }: { d: DetalleRevision; parametros: Parame
       <Datos
         filas={[
           { etiqueta: "Boletos", valor: `${numero(r.boletos)} · del ${boleto(0, r.boletos)} al ${boleto(r.boletos - 1, r.boletos)}` },
-          { etiqueta: "Valor del boleto", valor: pesos(r.precio) },
-          { etiqueta: "Total emitido", valor: pesos(r.total) },
-          { etiqueta: "Premio declarado", valor: pesos(r.premio) },
+          { etiqueta: "Valor del boleto", valor: pesos(r.precio, r.moneda) },
+          { etiqueta: "Total emitido", valor: pesos(r.total, r.moneda) },
+          { etiqueta: "Premio declarado", valor: pesos(r.premio, r.moneda) },
           { etiqueta: "Sorteo", valor: `${NOMBRE_LOTERIA[r.loteria].replace("Lotería de ", "")} · ${fechaHora(r.sorteo)}` },
           { etiqueta: "Gana", valor: r.tamano.regla, ...(r.tamano.porValidar ? { nota: "Tamaño por validar con la autoridad" } : {}) },
           {
@@ -213,7 +213,7 @@ function SeccionPremio({ d }: { d: DetalleRevision }) {
         filas={[
           { etiqueta: "Descripción", valor: p.descripcion },
           { etiqueta: "Categoría", valor: p.categoria },
-          ...(p.precioReferencia ? [{ etiqueta: "Precio de referencia", valor: pesos(p.precioReferencia.valor), nota: p.precioReferencia.nota }] : []),
+          ...(p.precioReferencia ? [{ etiqueta: "Precio de referencia", valor: pesos(p.precioReferencia.valor, d.rifa.moneda), nota: p.precioReferencia.nota }] : []),
           {
             etiqueta: "Serial",
             valor: (
@@ -237,13 +237,13 @@ function SeccionPropiedad({ d, hrefDocumento }: { d: DetalleRevision; hrefDocume
   // Con el servidor la factura va con su premio; aquí quedan la póliza y los pagos.
   const conPremios = !!d.servidor;
   const items: DocumentoPanel[] = [
-    ...(conPremios ? [] : [{ clave: "factura", nombre: f.archivo.nombre, detalle: `a nombre de ${f.aNombreDe} · ${pesos(f.valor)}`, icono: "factura" as const, href: hrefDocumento("factura") }]),
+    ...(conPremios ? [] : [{ clave: "factura", nombre: f.archivo.nombre, detalle: `a nombre de ${f.aNombreDe} · ${pesos(f.valor, d.rifa.moneda)}`, icono: "factura" as const, href: hrefDocumento("factura") }]),
     ...(p
       ? [
           {
             clave: "poliza",
             nombre: p.archivo.nombre,
-            detalle: `cubre ${pesos(p.valorAsegurado)}${p.vigenciaHasta ? ` · hasta ${dia(p.vigenciaHasta)}` : ""}`,
+            detalle: `cubre ${pesos(p.valorAsegurado, d.rifa.moneda)}${p.vigenciaHasta ? ` · hasta ${dia(p.vigenciaHasta)}` : ""}`,
             icono: "documento" as const,
             href: hrefDocumento("poliza"),
           },
@@ -252,7 +252,7 @@ function SeccionPropiedad({ d, hrefDocumento }: { d: DetalleRevision; hrefDocume
     ...d.pagos.map((x) => ({
       clave: x.movimiento,
       nombre: x.concepto.replace(/^Derechos de explotación/, "Derechos del"),
-      detalle: `${pesos(x.valor)} · ${x.movimiento} · ${NOMBRE_PAGO[x.estado]}`,
+      detalle: `${pesos(x.valor, d.rifa.moneda)} · ${x.movimiento} · ${NOMBRE_PAGO[x.estado]}`,
       icono: "banco" as const,
       href: hrefDocumento(x.movimiento),
     })),
@@ -462,7 +462,7 @@ export function DetalleRechazada({ d, hrefDocumento }: { d: DetalleRevision; hre
         <SeccionDetalle titulo="Si se aprueba">
           <p>
             La rifa vuelve a En revisión con un plazo nuevo de 72 horas y la revisa alguien que no la rechazó.
-            {d.derechosPagados ? ` La devolución de los derechos (${pesos(d.derechosPagados)}) queda en pausa mientras se decide.` : ""}
+            {d.derechosPagados ? ` La devolución de los derechos (${pesos(d.derechosPagados, d.rifa.moneda)}) queda en pausa mientras se decide.` : ""}
           </p>
         </SeccionDetalle>
       )}

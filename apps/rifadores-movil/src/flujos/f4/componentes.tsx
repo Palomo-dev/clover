@@ -244,9 +244,9 @@ const DOCUMENTOS: Record<IdDocumento, { titulo: string; secciones: [string, stri
   biometria: {
     titulo: "Autorización biométrica",
     secciones: [
-      ["Qué autorizas", "Que Clover trate tu imagen facial para verificar tu identidad."],
+      ["Qué autorizas", "Que Clover trate tu imagen facial para verificar tu identidad y saber si ya está en otro perfil."],
       ["Quién la usa", "Clover y su proveedor de verificación, que no puede usarla para nada más."],
-      ["Cuánto tiempo", "Borramos las imágenes a los 90 días y guardamos solo el resultado."],
+      ["Cuánto tiempo", "Borramos las imágenes y el patrón cifrado de tu cara a los 90 días, y guardamos solo el resultado."],
       ["Si cambias de idea", "Puedes consultar, corregir o retirar este permiso en Perfil, Privacidad."],
     ],
   },

@@ -38,7 +38,9 @@ def vigente(db: Session, clave: str, idioma: str, pais: str = PAIS, version: str
     fila = db.get(Pais, pais.upper())
     if fila is None or clave not in CLAVES:
         raise _no_esta()
-    base = select(TextoLegal).where(TextoLegal.clave == clave, TextoLegal.pais == fila.codigo)
+    base = select(TextoLegal).where(
+        TextoLegal.clave == clave, TextoLegal.pais == fila.codigo, TextoLegal.publicado.is_(True)
+    )
     q = (
         base.where(TextoLegal.version == version)
         if version
@@ -132,13 +134,17 @@ def pendientes(db: Session, usuario: Usuario, idioma: str) -> list[TextoLegal]:
 # ---- Semilla ---------------------------------------------------------------------------------------------------
 
 
+def huella(titulo: str, contenido: dict[str, Any]) -> str:
+    canonico = json.dumps([titulo, contenido], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(canonico.encode()).hexdigest()
+
+
 def filas_base() -> list[dict[str, Any]]:
     por_idioma = {"es": legales.TEXTOS, **legales_traducidos.TRADUCIDOS}
     salida = []
     for idioma, textos in por_idioma.items():
         for clave, (titulo, corto, puntos) in textos.items():
             contenido = {"corto": [list(p) for p in corto], "puntos": [list(p) for p in puntos]}
-            canonico = json.dumps([titulo, contenido], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             salida.append(
                 {
                     "clave": clave,
@@ -147,7 +153,7 @@ def filas_base() -> list[dict[str, Any]]:
                     "version": legales.VERSION.isoformat(),
                     "titulo": titulo,
                     "contenido": contenido,
-                    "huella": sha256(canonico.encode()).hexdigest(),
+                    "huella": huella(titulo, contenido),
                     # Una traducción nunca nace revisada, aunque el original ya lo esté.
                     "revision": "revisado" if idioma == "es" and not legales.EN_REVISION else "por_revisar",
                     "vigente_desde": legales.VERSION,

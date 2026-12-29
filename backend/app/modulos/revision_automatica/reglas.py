@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core import proveedores, reloj
 from app.core.analisis import AnalisisDocumento, AnalisisFoto, AnalisisVideo
-from app.core.dinero import formato_pb, formato_pesos
+from app.core.dinero import en_su_moneda, formato_pb, formato_pesos
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.jugadores.modelos import DatosJugador
 from app.modulos.revision_automatica.modelos import Color
@@ -208,7 +208,7 @@ def identidad(
     )
     if datos.get("rostro_repetido"):
         salida.append(
-            condicion("rostro_unico", "La cara no es de otro perfil", False, "Ya hay otro perfil igual.", Color.ROJO)
+            condicion("rostro_unico", "La cara no es de otro perfil", False, str(datos["rostro_repetido"]), Color.ROJO)
         )
     salida.append(_cuenta_unica(db, perfil.usuario_id))
     if (
@@ -358,6 +358,7 @@ def _textos(rifa: Rifa, lista: list[PremioRifa]) -> Condicion:
     return condicion("textos", "Textos limpios", not (contacto or vetada or promesa), detalle)
 
 
+@en_su_moneda
 def rifa(
     db: Session, r: Rifa, perfil: PerfilRifador | None, color_papeles: Color, minimos: dict[str, Any]
 ) -> list[Condicion]:

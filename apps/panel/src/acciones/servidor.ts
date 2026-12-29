@@ -11,6 +11,7 @@ import { obtenerRepositorio, type Repositorio } from "@/datos";
 import { AREAS_REVISION, type AreaRevision } from "@/datos/tipos/automatica";
 import type { Fecha, IdCaso, IdMovimiento, IdRifa, IdUsuario, IdVideo, Motivo, Resultado } from "@/datos/tipos/comun";
 import type { AlcanceTerritorio, ArchivoSubido, ClavePeso, LlamadaRespaldo } from "@/datos/tipos/servidor";
+import { COMO_ESCRIBIRLOS, puntosEscritos } from "@/locales/servidor/puntos";
 import { leerToken } from "@/locales/sesion";
 import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
 
@@ -507,6 +508,21 @@ export async function terminarTransmision(_: EstadoAccion, fd: FormData) {
 export async function pedirCorreoAutoridad(_: EstadoAccion, fd: FormData) {
   if (texto(fd, "correo") && !CORREO.test(texto(fd, "correo"))) return falta("correo", "Escribe un correo completo, por ejemplo nombre@entidad.gov.co.");
   return correr(fd, "/configuracion?pestana=paises", (r, t) => r.proponerParametro(t, "correo_autoridad", texto(fd, "correo"), motivo(fd)));
+}
+
+/** Un texto legal: cada punto va aparte, con su título en el primer renglón. */
+export async function cargarTextoPais(_: EstadoAccion, fd: FormData) {
+  const corto = puntosEscritos(texto(fd, "corto"));
+  const puntos = puntosEscritos(texto(fd, "puntos"));
+  if (!corto) return falta("corto", COMO_ESCRIBIRLOS);
+  if (!puntos) return falta("puntos", COMO_ESCRIBIRLOS);
+  const desde = opcional(fd, "desde");
+  const nuevo = { clave: texto(fd, "clave"), idioma: texto(fd, "idioma"), titulo: texto(fd, "titulo"), corto, puntos, ...(desde ? { desde } : {}) };
+  return correr(fd, "/configuracion?pestana=paises", (r, t) => r.cargarTextoPais(t, texto(fd, "pais"), nuevo));
+}
+
+export async function revisarTextoPais(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/configuracion?pestana=paises", (r, t) => r.revisarTextoPais(t, texto(fd, "pais"), id(fd), texto(fd, "abogado"), texto(fd, "tarjeta")));
 }
 
 /** Un país: solo se pide lo que cambió. */

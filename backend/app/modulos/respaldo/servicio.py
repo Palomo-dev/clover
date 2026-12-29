@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
 from app.core.config import obtener_settings
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.seguridad import codigo_numerico, comparar, huella, huella_con_secreto
 from app.modulos.acceso.modelos import Usuario
@@ -109,6 +109,7 @@ def nombre_premio(db: Session, rifa: Rifa) -> str:
     return rifa.nombre_premio or "el premio"
 
 
+@en_su_moneda
 def texto_compromiso(db: Session, rifa: Rifa, r: Respaldo) -> str:
     perfil = requisitos.perfil(db, rifa.rifador_id)
     return comun.COMPROMISO.format(
@@ -187,6 +188,7 @@ def supera_tope(db: Session, rifa: Rifa, r: Respaldo | None) -> bool:
     return valor > permitido and not poliza_aceptada(r, valor)
 
 
+@en_su_moneda
 def texto_tope(db: Session, rifa: Rifa) -> str:
     que = "Los premios suman" if rifa.es_combo else "El premio vale"
     return (
@@ -553,8 +555,8 @@ def subir_poliza(db: Session, rifador: Usuario, codigo: str, datos: dict[str, An
     if datos["valor_asegurado"] < rifa.valor_premio:
         raise ErrorClover(
             "POLIZA_NO_CUBRE_PREMIO",
-            f"La póliza cubre {formato_pesos(datos['valor_asegurado'])}. Debe cubrir al menos "
-            f"{formato_pesos(rifa.valor_premio)}.",
+            f"La póliza cubre {formato_pesos(datos['valor_asegurado'], rifa.moneda)}. Debe cubrir al menos "
+            f"{formato_pesos(rifa.valor_premio, rifa.moneda)}.",
             422,
         )
     minima = rifas.vigencia_minima(rifa, rifas.params_rifa(db, rifa))
@@ -706,7 +708,7 @@ def publico(db: Session, codigo: str) -> dict[str, Any]:
         },
         "rifador": perfil.nombre_titular if perfil else None,
         "cubre_hasta": r.cubre_hasta,
-        "cubre_hasta_texto": formato_pesos(r.cubre_hasta),
+        "cubre_hasta_texto": formato_pesos(r.cubre_hasta, rifa.moneda),
         "dias_entrega": r.dias_entrega,
         "usos": r.usos,
         "aviso": aviso,

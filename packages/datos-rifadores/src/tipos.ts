@@ -458,6 +458,8 @@ export interface LugarVenta {
   texto?: string;
   /** Los nombres de `codigos`. En un departamento completo, `nombre` y `departamento` son el mismo. */
   lugares?: { codigo: string; nombre: string; departamento: string }[];
+  /** Quién la autoriza, como lo dejó escrito el servidor: «la Alcaldía de Medellín». Vacío en una verificada. */
+  autoriza?: string;
 }
 
 export interface HitoRevision {

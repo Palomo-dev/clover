@@ -23,7 +23,7 @@ from sqlalchemy import case, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
-from app.core.dinero import formato_pb, formato_pesos
+from app.core.dinero import en_moneda, en_su_moneda, formato_pb, formato_pesos
 from app.core.errores import ErrorClover
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
@@ -372,6 +372,7 @@ class HerramientasComprador:
             "no_se_venden_donde_vive": res["fuera_de_tu_lugar"],
         }
 
+    @en_su_moneda
     def _tarjeta(self, i: dict[str, Any], fila: Rifa | None, motivo: str | None) -> dict[str, Any]:
         lot = (i.get("loteria") or {}).get("nombre")
         return {
@@ -569,6 +570,7 @@ class HerramientasComprador:
             )
         return salida
 
+    @en_su_moneda
     def _cuantos(self, rifa: Rifa, pedidos: int) -> dict[str, Any]:
         disponibles = boletos.conteos_de_rifas(self.db, [rifa])[rifa.id].disponibles
         minimo = reglas.compra_minima_vigente(rifa.compra_minima, disponibles)
@@ -694,7 +696,7 @@ class HerramientasComprador:
         if al_azar:
             filas.append({"etiqueta": "Al azar", "valor": f"{al_azar} {'número' if al_azar == 1 else 'números'}"})
         filas += [
-            {"etiqueta": "Precio del boleto", "valor": formato_pesos(precio)},
+            {"etiqueta": "Precio del boleto", "valor": formato_pesos(precio, rifa.moneda)},
             {"etiqueta": "Cantidad", "valor": f"{cantidad} {'boleto' if cantidad == 1 else 'boletos'}"},
             {"etiqueta": "Sorteo", "valor": _sorteo_texto(self.db, rifa) or "—"},
             {"etiqueta": "A nombre de", "valor": titular},
@@ -732,7 +734,7 @@ class HerramientasComprador:
                 "filas": filas,
                 "numeros_texto": numeros_texto,
                 "total": total,
-                "total_texto": formato_pesos(total),
+                "total_texto": formato_pesos(total, rifa.moneda),
                 "pregunta": pregunta,
                 "confirmar": {
                     "texto": "Sí, reservar" if cantidad == 1 else "Sí, reservarlos",
@@ -750,7 +752,7 @@ class HerramientasComprador:
             "resumen_listo": True,
             "numeros": numeros_texto,
             "al_azar": al_azar,
-            "total": formato_pesos(total),
+            "total": formato_pesos(total, rifa.moneda),
             "nota": "La persona debe tocar «Sí, reservar». Tú no reservas ni pagas.",
         }
 
@@ -857,26 +859,30 @@ class HerramientasRifador:
         if not (rifa.cantidad_boletos and rifa.precio_boleto and rifa.valor_premio):
             return {**base, "faltan_datos": "La rifa aún no tiene cantidad, precio y valor del premio."}
         r40 = reglas.regla_40(params, rifa.cantidad_boletos, rifa.precio_boleto, rifa.valor_premio)
-        estado = rifas.regla_40_salida(params, rifa.cantidad_boletos, rifa.precio_boleto, rifa.valor_premio)["estado"]
+        with en_moneda(rifa.moneda):
+            estado = rifas.regla_40_salida(params, rifa.cantidad_boletos, rifa.precio_boleto, rifa.valor_premio)[
+                "estado"
+            ]
         filas = [
             {"etiqueta": "Boletos", "valor": rifas.miles(rifa.cantidad_boletos)},
-            {"etiqueta": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto)},
-            {"etiqueta": "Total emitido", "valor": formato_pesos(r40.total_emitido)},
+            {"etiqueta": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto, rifa.moneda)},
+            {"etiqueta": "Total emitido", "valor": formato_pesos(r40.total_emitido, rifa.moneda)},
             {
                 "etiqueta": f"Premio mínimo ({formato_pb(params.premio_minimo_pb)})",
-                "valor": formato_pesos(r40.premio_minimo),
+                "valor": formato_pesos(r40.premio_minimo, rifa.moneda),
             },
             {
                 "etiqueta": "La suma de tus premios" if rifa.es_combo else "Tu premio",
-                "valor": formato_pesos(rifa.valor_premio),
+                "valor": formato_pesos(rifa.valor_premio, rifa.moneda),
             },
         ]
         alternativa = None
         if a["precio_alternativo"]:
             r2 = reglas.regla_40(params, rifa.cantidad_boletos, a["precio_alternativo"], rifa.valor_premio)
             alternativa = (
-                f"Si el precio fuera {formato_pesos(a['precio_alternativo'])}, el premio tendría que valer al menos "
-                f"{formato_pesos(r2.premio_minimo)}."
+                f"Si el precio fuera {formato_pesos(a['precio_alternativo'], rifa.moneda)}, el premio tendría que "
+                "valer al menos "
+                f"{formato_pesos(r2.premio_minimo, rifa.moneda)}."
             )
         self.r.bloques.append(
             {
@@ -892,7 +898,7 @@ class HerramientasRifador:
             **base,
             "cumple": r40.cumple,
             "estado": estado,
-            "precio_maximo_que_cumple": formato_pesos(r40.precio_maximo),
+            "precio_maximo_que_cumple": formato_pesos(r40.precio_maximo, rifa.moneda),
             "alternativa": alternativa,
         }
 
@@ -933,8 +939,8 @@ class HerramientasRifador:
         elif rifa.cantidad_boletos and rifa.precio_boleto and rifa.valor_premio:
             p = reglas.pago_previo(params, rifa.cantidad_boletos, rifa.precio_boleto, rifa.valor_premio)
             pie = (
-                f"Al final pagas por adelantado {formato_pesos(p.total)} en derechos, comisión y póliza. Los valores "
-                "finales los confirma Clover."
+                f"Al final pagas por adelantado {formato_pesos(p.total, rifa.moneda)} en derechos, comisión y póliza. "
+                "Los valores finales los confirma Clover."
             )
         self.r.bloques.append({"tipo": "pendientes", "listos": listos, "total": len(filas), "filas": filas, "pie": pie})
         return {
@@ -956,7 +962,7 @@ class HerramientasRifador:
             partes.append(f"Factura a nombre de {perfil.nombre_titular.rstrip('.')}.")
         if rifa.valor_premio:
             rotulo = "Valor de los premios" if rifa.es_combo else "Valor del premio"
-            partes.append(f"{rotulo}: {formato_pesos(rifa.valor_premio)}.")
+            partes.append(f"{rotulo}: {formato_pesos(rifa.valor_premio, rifa.moneda)}.")
         if perfil and perfil.ciudad:
             partes.append(f"Entrega en {perfil.ciudad}, en la fecha que se coordine con quien gane.")
         if a["version"] and a["version"] > 1:
@@ -1064,7 +1070,7 @@ class HerramientasRifador:
                 "tiempo": "00:15–00:25",
                 "imagen": "Tú a cuadro, junto al premio.",
                 "dices": f"Son {rifas.miles(rifa.cantidad_boletos or 0)} boletos a "
-                f"{formato_pesos(rifa.precio_boleto or 0)}. "
+                f"{formato_pesos(rifa.precio_boleto or 0, rifa.moneda)}. "
                 + (f"El sorteo es el {sorteo}." if sorteo else "[Di aquí la fecha del sorteo.]"),
             },
             {
@@ -1080,7 +1086,7 @@ class HerramientasRifador:
         resumen = (
             f"Así es {nombre}, que rifamos. "
             + (f"Sorteo el {sorteo}. " if sorteo else "")
-            + f"Boleto a {formato_pesos(rifa.precio_boleto or 0)}."
+            + f"Boleto a {formato_pesos(rifa.precio_boleto or 0, rifa.moneda)}."
         )
         accion = _nueva_accion(
             self.db,
@@ -1218,6 +1224,7 @@ class HerramientasRifador:
 # ---- extracción y transcripción simuladas (deterministas) ------------------------------------------------------
 
 
+@en_su_moneda
 def extraer_factura_simulada(rifa: Rifa, titular: str | None, archivo: Archivo | None) -> dict[str, Any]:
     """Simula la lectura de una factura con los datos que la rifa ya tiene. En producción se cambia por OCR."""
     fecha = rifas.fecha_txt(rifas.bogota(archivo.creado_en)) if archivo is not None and archivo.creado_en else None
@@ -1281,6 +1288,7 @@ def extraer_factura_simulada(rifa: Rifa, titular: str | None, archivo: Archivo |
     }
 
 
+@en_su_moneda
 def transcribir_simulado(rifa: Rifa, sorteo: str | None, edad_minima: int) -> list[dict[str, str]]:
     """Transcripción determinista de ensayo. Incluye a propósito una promesa de ganar para mostrar la revisión."""
     nombre = rifa.nombre_premio or "el premio"

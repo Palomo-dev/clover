@@ -129,6 +129,19 @@ describe('dónde se vende', () => {
     expect([textoLugar(undefined), quienesCompran(undefined), quienAutoriza(undefined)]).toEqual(['Todo el país', 'Quienes estén en Colombia', 'Coljuegos']);
   });
 
+  it('Bogotá tiene su propia autoridad, y sumarla a otros municipios cambia a quién le toca', () => {
+    const lugar = (tipo: 'municipio' | 'departamento', ...codigos: string[]) => ({
+      tipo, codigos, lugares: codigos.map((codigo) => ({ codigo, nombre: `M${codigo}`, departamento: `D${codigo.slice(0, 2)}` })),
+    });
+    expect([
+      lugar('municipio', '11001'), lugar('departamento', '11'), lugar('municipio', '05001', '11001'), lugar('municipio', '05001', '05266'),
+      lugar('municipio', '05001', '05266', '11001'), lugar('departamento', '05', '11'), lugar('municipio', '05001', '76001'), lugar('departamento', '05'),
+    ].map(quienAutoriza)).toEqual([
+      'la Lotería de Bogotá', 'la Lotería de Bogotá', 'la entidad de juegos de D05', 'la entidad de juegos de D05', 'Coljuegos', 'Coljuegos', 'Coljuegos', 'la entidad de juegos de D05',
+    ]);
+    expect(quienAutoriza({ ...lugar('municipio', '05001'), autoriza: 'la Lotería de Bogotá' })).toBe('la Lotería de Bogotá');
+  });
+
   it('busca sin tildes y distingue los que se llaman igual por su departamento', async () => {
     const repo = completo();
     expect((await repo.buscarMunicipios('medellin'))[0]).toMatchObject({ codigo: '05001', departamento: 'Antioquia' });

@@ -521,7 +521,7 @@ describe("A5 · autorizaciones", () => {
     api.en("GET /admin/tramites", (l) => ({
       cuerpo: pagina(
         // Como la API: sin `paso`, solo los pendientes; con `paso`, ese paso.
-        [tramite("RF-00241", "por_radicar"), tramite("RF-00242", "por_registrar", { respuesta: { tipo: "autorizada", simulada: true } }), tramite("RF-00142", "autorizada")].filter(
+        [tramite("RF-00241", "por_radicar", { autoriza: { clave: "loteria_bogota", nombre: "Lotería de Bogotá", texto: "la Lotería de Bogotá" } }), tramite("RF-00242", "por_registrar", { respuesta: { tipo: "autorizada", simulada: true } }), tramite("RF-00142", "autorizada")].filter(
           (x) => (l.consulta.paso ? x.paso === l.consulta.paso : x.paso !== "autorizada" && x.paso !== "negada") && (!l.consulta.q || x.rifa_codigo === l.consulta.q),
         ),
         l,
@@ -535,6 +535,7 @@ describe("A5 · autorizaciones", () => {
     expect(c.pestanas).toEqual({ pendientes: 2, por_registrar: 1, por_radicar: 1, esperando: 0, autorizadas: 1, negadas: 0 });
     expect(api.llamadas.filter((l) => l.ruta === "/admin/tramites").at(-1)?.consulta).toMatchObject({ modo: "simulado" });
     expect(c.elementos.map((f) => [f.id, f.paso])).toEqual([["RF-00241", "por_radicar"], ["RF-00242", "respuesta_por_registrar"]]);
+    expect(c.elementos.map((f) => f.autoriza)).toEqual([{ clave: "loteria_bogota", nombre: "Lotería de Bogotá" }, undefined]);
     const aut = await repo.colaAutorizaciones(t, { pestana: "autorizadas" });
     expect(aut.elementos.map((f) => [f.id, f.paso])).toEqual([["RF-00142", "autorizada"]]);
     expect(api.llamadas.some((l) => l.ruta === "/admin/tramites" && l.consulta.paso === "autorizada" && l.consulta.por_pagina === "100")).toBe(true);

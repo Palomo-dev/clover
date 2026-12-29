@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import Conflicto, ErrorClover
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
@@ -74,6 +74,7 @@ def _igual(a: str | None, b: str | None) -> bool:
     return bool(limpio(a)) and limpio(a) == limpio(b)
 
 
+@en_su_moneda
 def evaluar(db: Session, rifa: Rifa, d: Desembolso) -> Evaluacion:
     salida: list[dict[str, Any]] = []
 

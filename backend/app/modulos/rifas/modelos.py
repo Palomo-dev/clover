@@ -107,6 +107,15 @@ class TipoLugar(StrEnum):
     PAIS = "pais"
 
 
+class Autoridad(StrEnum):
+    """A quién le corresponde autorizar la rifa según dónde se vende (rifas/autoridades.py)."""
+
+    ALCALDIA = "alcaldia"
+    LOTERIA_BOGOTA = "loteria_bogota"
+    SOCIEDAD_DEPARTAMENTAL = "sociedad_departamental"
+    COLJUEGOS = "coljuegos"
+
+
 class ModoPoliza(StrEnum):
     ALIADA = "aliada"  # se cotiza y paga con la aseguradora aliada, junto con los derechos
     PROPIA = "propia"  # el rifador sube una póliza que ya tiene
@@ -166,6 +175,11 @@ class Rifa(Base):
             "AND derechos_pagados IS NULL AND comprobante_derechos IS NULL)",
             name="verificada_sin_operador",
         ),
+        check_enum("autoridad", Autoridad),
+        CheckConstraint("(autoridad IS NULL) = (autoridad_nombre IS NULL)", name="autoridad_con_nombre"),
+        CheckConstraint(
+            "COALESCE(nivel_garantias, '') <> 'verificada' OR autoridad IS NULL", name="verificada_sin_autoridad"
+        ),
         check_enum("quien_paga_gastos", QuienPagaGastos),
         check_enum("tipo_sorteo", TipoSorteo),
         Index("ix_rifas_rifador_estado", "rifador_id", "estado"),
@@ -216,6 +230,9 @@ class Rifa(Base):
     tipo_lugar: Mapped[str] = mapped_column(String(12), nullable=False, default="pais", server_default="pais")
     moneda: Mapped[str] = mapped_column(String(3), nullable=False, default="COP", server_default="COP")
     lugar_fuente: Mapped[str | None] = mapped_column(String(120))  # acto o persona que lo dijo, si se registró
+    # A quién le corresponde autorizarla. Se escribe al enviarla con las cinco garantías y sigue al lugar de venta.
+    autoridad: Mapped[str | None] = mapped_column(String(24))
+    autoridad_nombre: Mapped[str | None] = mapped_column(String(160))
 
     # R11 · Póliza
     poliza_modo: Mapped[str | None] = mapped_column(String(16))

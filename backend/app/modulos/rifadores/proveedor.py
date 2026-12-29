@@ -6,7 +6,8 @@ El resto del módulo pide la verificación sin saber quién responde: el compara
 cédula y compara el rostro en este servidor), el simulado (solo pruebas) o ninguno: `PROVEEDOR_IDENTIDAD_NO_CONFIGURADO`
 (503) si se pide un proveedor que no está contratado.
 
-Aquí no se guardan imágenes ni rasgos del rostro: entran referencias a las fotos y salen seguridades.
+Aquí no se guardan imágenes ni rasgos del rostro: entran referencias a las fotos y salen seguridades y, si la persona lo
+autorizó, el patrón de su cara, que solo guarda (cifrado) `identidad.caras_repetidas`.
 """
 
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ class RespuestaProveedor:
     referencia: str  # referencia opaca de la consulta en el proveedor (columna sensible)
     motivo_codigo: str | None = None  # solo si es rechazada
     datos: dict[str, Any] = field(default_factory=dict, repr=False)
+    patron: Any = field(default=None, repr=False)  # el de la cara, solo con autorización
 
 
 class ProveedorIdentidad(Protocol):
@@ -49,7 +51,7 @@ class ProveedorIdentidad(Protocol):
 
 
 # Seguridad de cada comprobación, en puntos básicos. Se usa para decidir en el momento y no se guarda en el perfil.
-# Otras claves que puede devolver un proveedor: fecha_nacimiento (AAAA-MM-DD) y rostro_repetido (sí o no).
+# Otras claves que puede devolver un proveedor: fecha_nacimiento (AAAA-MM-DD) y rostro_repetido (qué mirar).
 _CLARO = {"rostro_pb": 9600, "vida_pb": 9700, "documento_pb": 9500, "fecha_nacimiento": "1985-06-15"}
 _DUDOSO = {"rostro_pb": 7200, "vida_pb": 8800, "documento_pb": 8900}
 
@@ -87,7 +89,9 @@ class ProveedorIdentidadPropio:
             "aprobada": ResultadoProveedor.APROBADA,
             "rechazada": ResultadoProveedor.RECHAZADA,
         }.get(r.resultado, ResultadoProveedor.REVISION_MANUAL)
-        return RespuestaProveedor(resultado, f"IDV-{codigo_alfanumerico(12)}", _MOTIVO_A3.get(r.motivo or ""), datos)
+        patron = r.patron if solicitud.biometria_autorizada else None
+        motivo = _MOTIVO_A3.get(r.motivo or "")
+        return RespuestaProveedor(resultado, f"IDV-{codigo_alfanumerico(12)}", motivo, datos, patron)
 
 
 class ProveedorIdentidadSimulado:

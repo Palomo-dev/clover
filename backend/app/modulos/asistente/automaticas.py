@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
 from app.core import proveedores as interfaces
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
@@ -130,6 +130,7 @@ def temas_de(rifa: Rifa) -> dict[str, str]:
 # ---- plantillas con datos reales --------------------------------------------------------------------------------
 
 
+@en_su_moneda
 def respuesta_de_tema(db: Session, rifa: Rifa, tema: str) -> str | None:
     """Texto de la respuesta, armado SOLO con datos de la rifa. None si falta el dato (entonces se pasa)."""
     lot = catalogo.loteria(db, rifa.loteria_codigo).nombre if rifa.loteria_codigo else None

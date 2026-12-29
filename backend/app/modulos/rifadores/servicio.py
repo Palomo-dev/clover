@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
 from app.core.config import obtener_settings
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Pagina, Paginacion
 from app.core.proveedores import obtener as obtener_interfaz
@@ -53,7 +53,8 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.identidad import comparar, fotos
+from app.modulos.identidad import caras_repetidas, comparar, fotos
+from app.modulos.internacional import servicio as internacional
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
 from app.modulos.rifadores import boveda, cifras, lecturas, previa, videollamadas
@@ -450,6 +451,7 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str 
 def perfil_publico(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
     return {
         "usuario_id": perfil.usuario_id,
+        "moneda": internacional.moneda_de(db, perfil.usuario_id),
         "tipo_persona": perfil.tipo_persona,
         "tipo_persona_visible": TIPO_PERSONA_VISIBLE[TipoPersona(perfil.tipo_persona)],
         "nombre_titular": perfil.nombre_titular,
@@ -621,6 +623,9 @@ def enviar_verificacion(
     )
     db.add(v)
     db.flush()
+    repetida = caras_repetidas.anotar(db, v, perfil.documento_numero, respuesta.patron)
+    if repetida:
+        respuesta.datos["rostro_repetido"] = repetida
     # La revisión automática aprueba lo que está todo claro. Decir que no, aunque el proveedor la rechace, siempre lo
     # hace una persona: lo que sugirió el proveedor queda en las razones que ve el panel.
     hacia = EstadoVerificacion.EN_REVISION_MANUAL
@@ -1112,6 +1117,7 @@ def _cupo(db: Session, rifador_id: uuid.UUID) -> dict[str, Any]:
     }
 
 
+@en_su_moneda
 def _tarjeta_rifa(
     rifa: Rifa, loterias: dict[str, str], hoy: date, recaudos: dict[uuid.UUID, tuple[int, int]], db: Session
 ) -> dict[str, Any]:
@@ -1177,6 +1183,7 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
     ahora_b = reloj.ahora_bogota()
     hoy = ahora_b.date()
     nombre = nombre_corto(perfil)
+    moneda = internacional.moneda_de(db, perfil.usuario_id)
 
     rifas = list(
         db.scalars(
@@ -1203,7 +1210,7 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
             "boletos": boletos,
             "boletos_texto": _plural(boletos, "boleto", "boletos"),
             "recaudo": recaudo,
-            "recaudo_texto": formato_pesos(recaudo),
+            "recaudo_texto": formato_pesos(recaudo, moneda),
             "pie": "En todas tus rifas en venta." if boletos else "Hoy aún no hay ventas. Compartir tu rifa ayuda.",
         }
 
@@ -1280,6 +1287,7 @@ def inicio(db: Session, usuario: Usuario) -> dict[str, Any]:
 
     tarjetas = [_tarjeta_rifa(r, loterias, hoy, recaudos, db) for r in activas]
     return {
+        "moneda": moneda,
         "saludo": f"Hola, {nombre}",
         "nombre": nombre,
         "fecha_texto": f"{_DIAS[hoy.weekday()]} {_fecha(hoy)}",

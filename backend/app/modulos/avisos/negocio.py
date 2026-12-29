@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.avisos import control, difusiones, paises, regalos, servicio
 from app.modulos.avisos.difusiones import fecha, numero, premio
@@ -131,6 +131,7 @@ def _compra(db: Session, pago: Pago, rifa: Rifa, d: Datos) -> None:
         _devolucion(db, pago, rifa, hacia, "devolucion", enlace("boletos"))
 
 
+@en_su_moneda
 def _texto_compra(pago: Pago, rifa: Rifa, boletos: list[Boleto], numeros: list[str]) -> str:
     from app.core.config import obtener_settings
 
@@ -150,6 +151,7 @@ def _texto_compra(pago: Pago, rifa: Rifa, boletos: list[Boleto], numeros: list[s
     return texto
 
 
+@en_su_moneda
 def _devolucion(db: Session, pago: Pago, rifa: Rifa, hacia: str, tipo: str, a: dict[str, Any]) -> None:
     detalle = pago.detalle or {}
     if hacia == EstadoPago.DEVUELTO:

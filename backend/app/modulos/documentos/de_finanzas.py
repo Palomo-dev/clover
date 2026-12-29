@@ -165,9 +165,9 @@ def partidas(db: Session, r: Rifa, formato: str, lector: Usuario, quien: str) ->
             if comparada
             else "Todavía no hemos leído ningún corte de la pasarela: la rifa no se ha comparado.",
             resumen=[
-                ("Vendido en Clover", pesos(det["clover"]["valor"])),
-                ("Neto en la pasarela", pesos(det["pasarela"]["neto"] if comparada else None)),
-                ("Diferencia", pesos(det["diferencia"] if comparada else None)),
+                ("Vendido en Clover", pesos(det["clover"]["valor"], r.moneda)),
+                ("Neto en la pasarela", pesos(det["pasarela"]["neto"] if comparada else None, r.moneda)),
+                ("Diferencia", pesos(det["diferencia"] if comparada else None, r.moneda)),
                 ("Partidas abiertas", str(det["partidas_abiertas"])),
             ],
         )

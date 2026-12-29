@@ -14,6 +14,8 @@ Contrato público:
     exigir(db, rifa, lugar)                           lanza FUERA_DEL_LUGAR_DE_VENTA o LUGAR_DESCONOCIDO
     filtro(lugar)                                     condición SQL: rifas que esa persona puede comprar
     cercania(lugar)                                   expresión SQL para ordenar: 0 su municipio … 4 otro lugar
+    anotar_autoridad(db, rifa)                        deja escrito quién la autoriza (no hace commit)
+    autoridad(db, rifa) / autoridades_de(db, rifas)   quién la autoriza, o None en una «verificada»
 """
 
 import uuid
@@ -24,10 +26,13 @@ from sqlalchemy import and_, case, delete, exists, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errores import Conflicto, ErrorClover
+from app.modulos.catalogo import niveles
+from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.internacional.modelos import Pais
 from app.modulos.jugadores import municipios
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.jugadores.modelos import Municipio
+from app.modulos.rifas import autoridades
 from app.modulos.rifas.modelos import Rifa, RifaLugar, TipoLugar
 
 PAIS = "CO"
@@ -91,6 +96,8 @@ def fijar(
     db.execute(delete(RifaLugar).where(RifaLugar.rifa_id == rifa.id))
     db.add_all([RifaLugar(rifa_id=rifa.id, codigo=c) for c in limpios])
     db.flush()
+    if rifa.autoridad is not None:
+        anotar_autoridad(db, rifa)
     return True
 
 
@@ -155,6 +162,41 @@ def bloques(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, dict[str, Any
 
 def bloque(db: Session, rifa: Rifa) -> dict[str, Any]:
     return bloques(db, [rifa])[rifa.id]
+
+
+# ---- Quién la autoriza ----------------------------------------------------------------------------------
+
+
+def anotar_autoridad(db: Session, rifa: Rifa) -> None:
+    """Solo con las cinco garantías: una «Verificada por Clover» no nombra autoridades."""
+    if rifa.nivel_garantias != NivelGarantias.CINCO_GARANTIAS:
+        rifa.autoridad = rifa.autoridad_nombre = None
+        return
+    lugar = bloque(db, rifa)
+    rifa.autoridad, rifa.autoridad_nombre = autoridades.de_lugar(lugar["tipo"], lugar["lugares"])
+
+
+def autoridades_de(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, dict[str, Any] | None]:
+    """La que quedó escrita. En un borrador, la que le tocaría hoy según el lugar y el nivel de la plataforma."""
+    lista = list(rifas)
+    defecto = niveles.nivel_defecto(db)
+    faltan = bloques(
+        db,
+        [r for r in lista if r.autoridad is None and (r.nivel_garantias or defecto) != NivelGarantias.VERIFICADA],
+    )
+    salida: dict[uuid.UUID, dict[str, Any] | None] = {}
+    for r in lista:
+        if r.autoridad is not None:
+            salida[r.id] = autoridades.salida(r.autoridad, r.autoridad_nombre or "")
+        elif r.id in faltan:
+            salida[r.id] = autoridades.salida(*autoridades.de_lugar(faltan[r.id]["tipo"], faltan[r.id]["lugares"]))
+        else:
+            salida[r.id] = None
+    return salida
+
+
+def autoridad(db: Session, rifa: Rifa) -> dict[str, Any] | None:
+    return autoridades_de(db, [rifa])[rifa.id]
 
 
 # ---- Quién puede comprar --------------------------------------------------------------------------------

@@ -38,7 +38,7 @@ _NOMBRES = {
 PARAMETROS: list[dict[str, Any]] = [
     _p(
         clave_modo(a),
-        str(Modo.OBSERVACION),
+        str(Modo.ENCENDIDA),
         "modo",
         f"Revisión automática de {n}: apagada, observacion (revisa en silencio) o encendida.",
     )

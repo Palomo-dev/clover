@@ -916,7 +916,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
         <ul className="rw-lista-corta">
           {(
             [
-              ['perfil', 'Para qué', 'Comparar tu selfie con la foto de tu cédula y evitar que alguien rife con tu nombre.'],
+              ['perfil', 'Para qué', 'Comparar tu selfie con la foto de tu cédula y con las de otros perfiles, para que nadie abra dos ni rife con tu nombre.'],
               ['poliza', 'Quién la ve', 'Clover y su proveedor de verificación, que no puede usarla para nada más.'],
               ['reloj', 'Cuánto tiempo', '90 días. Después la borramos y guardamos solo el resultado.'],
               ['documento', 'Tus derechos', 'Puedes consultarla, corregirla o pedir que la borremos.'],
@@ -941,7 +941,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
             }}
             {...(faltaMarcar ? { error: 'Marca la casilla para autorizar.' } : {})}
           >
-            Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.
+            Autorizo a Clover a tratar mi imagen facial para verificar mi identidad y saber si ya está en otro perfil.
           </Casilla>
           <EnlaceAlta alPresionar={() => setLegal('biometria')}>Lee la autorización completa</EnlaceAlta>
         </div>

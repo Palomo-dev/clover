@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
+from app.core.dinero import en_su_moneda
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones.modelos import Aprobacion
@@ -67,6 +68,7 @@ def _puede_editar(rifa: Rifa, p: PremioRifa) -> bool:
     return rifa.estado == E.BORRADOR or (rifa.estado == E.DEVUELTA and p.estado == EstadoPremio.DEVUELTO)
 
 
+@en_su_moneda
 def _premio_salida(
     db: Session, rifa: Rifa, ctx: premios.Contexto, breve: dict[str, Any], p: PremioRifa
 ) -> dict[str, Any]:
@@ -111,6 +113,7 @@ def _premio_salida(
     }
 
 
+@en_su_moneda
 def plan(db: Session, rifa: Rifa, params: Parametros | None = None) -> dict[str, Any]:
     params = params or servicio.params_rifa(db, rifa)
     ctx = _contexto(db, rifa, params)
@@ -149,6 +152,7 @@ def nota_correccion(db: Session, rifa: Rifa) -> str:
     return f"Ya revisamos {len(lista) - len(faltan)} de {len(lista)}. Solo falta que corrijas: {cuales}."
 
 
+@en_su_moneda
 def salida_premio(db: Session, rifa: Rifa, premio_id: uuid.UUID) -> dict[str, Any]:
     return next(p for p in plan(db, rifa)["premios"] if p["id"] == str(premio_id))
 
@@ -247,6 +251,7 @@ def _exigir_premio_editable(db: Session, rifa: Rifa, premio: PremioRifa, bloquea
         raise premios.ya_aprobado(premio)
 
 
+@en_su_moneda
 def _aplicar(db: Session, rifa: Rifa, premio: PremioRifa, datos: dict[str, Any], parcial: bool, nuevo: bool) -> None:
     propios = datos.pop("datos", None)
     datos = {k: servicio.limpio(v) for k, v in datos.items()}
@@ -386,6 +391,7 @@ def _validar_papel(ctx: premios.Contexto, premio: PremioRifa, tipo: str, datos: 
             raise ErrorClover("PAZ_Y_SALVO_INVALIDO", "Di si es de administración, del predial o de los dos.", 422)
 
 
+@en_su_moneda
 def agregar_papel(
     db: Session, rifa: Rifa, premio_id: str, tipo: str, archivo_ref: str, datos: dict[str, Any]
 ) -> EvidenciaRifa:
@@ -517,6 +523,7 @@ def devolver_premios(
     return _resultado(db, rifa, f"Devuelto: {nombres}. Los demás premios no se vuelven a revisar.")
 
 
+@en_su_moneda
 def _resultado(db: Session, rifa: Rifa, mensaje: str) -> dict[str, Any]:
     return {"codigo": rifa.codigo, "estado": rifa.estado, "mensaje": mensaje, "plan_premios": plan(db, rifa)}
 
@@ -524,6 +531,7 @@ def _resultado(db: Session, rifa: Rifa, mensaje: str) -> dict[str, Any]:
 # ---- Aceptar un papel que no cumple (dos personas) -------------------------------------------------------------
 
 
+@en_su_moneda
 def _regla_por_aceptar(db: Session, rifa: Rifa, premio: PremioRifa, regla: str) -> tuple[premios.Contexto, dict]:
     if rifa.estado != E.EN_REVISION:
         raise Conflicto(

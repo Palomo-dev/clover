@@ -140,11 +140,11 @@ def rifas(db: Session, lista: list[Rifa]) -> dict[uuid.UUID, dict[str, Any]]:
             "nombre_premio": r.nombre_premio,
             "foto_url": f"/rifas/{r.codigo}/portada" if r.id in fotos and r.estado in ESTADOS_PUBLICOS else None,
             "valor_premio": r.valor_premio,
-            "valor_premio_texto": premios.texto_suma(de_combos[r.id])
+            "valor_premio_texto": premios.texto_suma(de_combos[r.id], r.moneda)
             if de_combos[r.id]
             else (f"Premio de {formato_pesos(r.valor_premio, r.moneda)}" if r.valor_premio else None),
             "es_combo": r.es_combo,
-            "premios": premios.breves(de_combos[r.id], codigos_premio),
+            "premios": premios.breves(de_combos[r.id], codigos_premio, r.moneda),
             "precio_boleto": r.precio_boleto,
             "precio_boleto_texto": formato_pesos(r.precio_boleto, r.moneda) if r.precio_boleto else None,
             "compra_minima": r.compra_minima,

@@ -191,8 +191,10 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Sensitive data",
-                    "The photo of your face is sensitive data. It's only used to check that it's you, and you're not "
-                    "obliged to authorize it. Without it you can't organize raffles or collect a prize.",
+                    "The photo of your face is sensitive data. It's used to check that it's you and, if you "
+                    "organize raffles, to know whether your face is already in another profile: an encrypted pattern is made "
+                    "from it, and after 90 days we delete the photos and the pattern. You're not obliged to authorize it. "
+                    "Without it you can't organize raffles or collect a prize.",
                 ),
                 (
                     "What we use it for",
@@ -406,8 +408,10 @@ TRADUCIDOS: dict[str, dict[str, tuple[str, Puntos, Puntos]]] = {
                 ),
                 (
                     "Dados sensíveis",
-                    "A foto do seu rosto é um dado sensível. Só é usada para comprovar que é você, e você não tem "
-                    "obrigação de autorizá-la. Sem ela, você não pode fazer rifas nem receber um prêmio.",
+                    "A foto do seu rosto é um dado sensível. É usada para comprovar que é você e, se você faz "
+                    "rifas, para saber se o seu rosto já está em outro perfil: dela sai um padrão criptografado, e após 90 dias "
+                    "apagamos as fotos e o padrão. Você não tem obrigação de autorizá-la. Sem ela, você não pode fazer rifas "
+                    "nem receber um prêmio.",
                 ),
                 (
                     "Para que usamos",

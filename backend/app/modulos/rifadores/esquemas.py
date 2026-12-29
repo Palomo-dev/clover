@@ -62,6 +62,7 @@ class ValidacionRegistro(BaseModel):
 
 class PerfilRifadorRespuesta(BaseModel):
     usuario_id: uuid.UUID
+    moneda: str = Field(default="COP", description="La del país de la cuenta (ISO): en la que ve sus montos")
     tipo_persona: str
     tipo_persona_visible: str
     nombre_titular: str
@@ -321,6 +322,7 @@ class EstadoVacio(BaseModel):
 class InicioRespuesta(BaseModel):
     """R6 · Inicio del rifador."""
 
+    moneda: str = Field(default="COP", description="La del país de la cuenta (ISO): en la que ve sus montos")
     saludo: str
     nombre: str
     fecha_texto: str

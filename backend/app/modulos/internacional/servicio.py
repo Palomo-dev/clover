@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.idiomas import IDIOMAS
+from app.modulos.acceso.modelos import Usuario
 from app.modulos.internacional import textos
 from app.modulos.internacional.modelos import InteresPais, Pais, TextoLegal
 
@@ -74,21 +75,37 @@ def activo(db: Session, codigo: str | None) -> Pais:
     return pais
 
 
-def _pais(db: Session, codigo: str) -> Pais:
+def pais(db: Session, codigo: str) -> Pais:
     pais = db.get(Pais, codigo.strip().upper())
     if pais is None:
         raise NoEncontrado("No encontramos ese país.", "PAIS_NO_ENCONTRADO")
     return pais
 
 
+def moneda_de(db: Session, usuario_id: uuid.UUID) -> str:
+    """La del país de la cuenta: en esa ve sus totales."""
+    q = select(Pais.moneda).join(Usuario, Usuario.pais == Pais.codigo).where(Usuario.id == usuario_id)
+    return db.scalar(q) or "COP"
+
+
 def textos_que_faltan(db: Session, pais: Pais, idioma: str) -> list[str]:
     """Los textos legales del país que no están publicados en ese idioma."""
 
     def claves(en: str) -> set[str]:
-        q = select(TextoLegal.clave).where(TextoLegal.pais == pais.codigo, TextoLegal.idioma == en)
+        q = select(TextoLegal.clave).where(
+            TextoLegal.pais == pais.codigo, TextoLegal.idioma == en, TextoLegal.publicado.is_(True)
+        )
         return set(db.scalars(q))
 
     return sorted(claves(pais.idioma_legal) - claves(idioma))
+
+
+def sin_textos(db: Session, pais: Pais) -> list[str]:
+    """Los que le faltan para abrir, en su idioma legal."""
+    q = select(TextoLegal.clave).where(
+        TextoLegal.pais == pais.codigo, TextoLegal.idioma == pais.idioma_legal, TextoLegal.publicado.is_(True)
+    )
+    return sorted(set(textos.CLAVES) - set(db.scalars(q)))
 
 
 def avisos_de(db: Session, usuario_id: uuid.UUID) -> list[str]:
@@ -98,17 +115,17 @@ def avisos_de(db: Session, usuario_id: uuid.UUID) -> list[str]:
 
 def pedir_aviso(db: Session, usuario_id: uuid.UUID, codigo: str) -> None:
     """Idempotente: guarda una sola vez a cada persona por país."""
-    pais = _pais(db, codigo)
-    if pais.activo:
-        raise Conflicto("PAIS_YA_ACTIVO", "Clover ya está en ese país.", detalles={"pais": pais.codigo})
-    fila = {"usuario_id": usuario_id, "pais": pais.codigo, "pedido_en": reloj.ahora()}
+    p = pais(db, codigo)
+    if p.activo:
+        raise Conflicto("PAIS_YA_ACTIVO", "Clover ya está en ese país.", detalles={"pais": p.codigo})
+    fila = {"usuario_id": usuario_id, "pais": p.codigo, "pedido_en": reloj.ahora()}
     db.execute(insert(InteresPais).values(**fila).on_conflict_do_nothing())
     db.commit()
 
 
 def quitar_aviso(db: Session, usuario_id: uuid.UUID, codigo: str) -> None:
-    pais = _pais(db, codigo)
-    db.execute(delete(InteresPais).where(InteresPais.usuario_id == usuario_id, InteresPais.pais == pais.codigo))
+    p = pais(db, codigo)
+    db.execute(delete(InteresPais).where(InteresPais.usuario_id == usuario_id, InteresPais.pais == p.codigo))
     db.commit()
 
 

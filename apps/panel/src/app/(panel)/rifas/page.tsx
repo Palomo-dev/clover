@@ -333,7 +333,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
               {d.estado === "devuelta" ? (
                 <LoQueEnvioPlegado d={d} parametros={parametros} hrefDocumento={hrefDocumento} />
               ) : (
-                <LoQueEnvio d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...(s ? { premios: <PremiosServidor s={s} con={con} puede={!!devolver && !devolver.bloqueo} />, condiciones: <CondicionesRifa s={s} /> } : {})} />
+                <LoQueEnvio d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...(s ? { premios: <PremiosServidor moneda={d.rifa.moneda} s={s} con={con} puede={!!devolver && !devolver.bloqueo} />, condiciones: <CondicionesRifa s={s} moneda={d.rifa.moneda} /> } : {})} />
               )}
             </>
           )}
@@ -356,7 +356,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
                   columnas={2}
                   filas={[
                     { etiqueta: "Movimiento", valor: pago.movimiento },
-                    { etiqueta: "Valor", valor: pesos(pago.valor) },
+                    { etiqueta: "Valor", valor: pesos(pago.valor, d?.rifa.moneda) },
                     { etiqueta: "Cuándo", valor: fechaHora(pago.cuando) },
                     { etiqueta: "Estado", valor: NOMBRE_PAGO[pago.estado].replace(/^./, (x) => x.toUpperCase()) },
                   ]}
@@ -372,7 +372,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             id={d.id}
             rifador={d.rifador}
             texto={`Recibe lo que debe corregir y puede enviarla de nuevo. Mientras tanto no sale a la venta.${
-              d.derechosPagados ? ` Los derechos pagados (${pesos(d.derechosPagados)}) siguen guardados para esta rifa.` : ""
+              d.derechosPagados ? ` Los derechos pagados (${pesos(d.derechosPagados, d.rifa.moneda)}) siguen guardados para esta rifa.` : ""
             }`}
             motivos={motivosDevolverRifa(nivel, pisoDe(parametros))}
             delChequeo={d.motivosDelChequeo}

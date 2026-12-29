@@ -6,7 +6,7 @@ import { numero } from "@/locales/formato";
 import { BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { Etiq } from "@/locales/operacion/piezas";
 
-const IDIOMA: Record<string, string> = { es: "Español", en: "Inglés", pt: "Portugués" };
+export const IDIOMA: Record<string, string> = { es: "Español", en: "Inglés", pt: "Portugués" };
 
 /** A dónde salen los avisos del sorteo. Hoy solo Colombia los manda. */
 export interface CorreoAutoridad {
@@ -16,7 +16,7 @@ export interface CorreoAutoridad {
   hrefCambiar?: string;
 }
 
-export function TablaPaises({ r, correo, hrefCambiar }: { r: Resultado<Pais[]>; correo?: CorreoAutoridad; hrefCambiar?: (codigo: string) => string }) {
+export function TablaPaises({ r, correo, hrefCambiar, hrefVer }: { r: Resultado<Pais[]>; correo?: CorreoAutoridad; hrefCambiar?: (codigo: string) => string; hrefVer: (codigo: string) => string }) {
   if (!r.ok) return <DetalleVacio titulo="No pudimos cargar los países" texto={r.mensaje} />;
   const filas = [...r.valor].sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, "es"));
   return (
@@ -73,7 +73,12 @@ export function TablaPaises({ r, correo, hrefCambiar }: { r: Resultado<Pais[]>; 
               </td>
               <td>
                 <Etiq texto={p.activo ? "Activo" : "Sin abrir"} tono={p.activo ? "exito" : "neutra"} />
-                {!p.activo && p.porQueNo && <span className="cl-tabla__sub">Faltan sus reglas</span>}
+                <span className="cl-tabla__sub">
+                  <EnlaceTexto href={hrefVer(p.codigo)}>
+                    {p.activo ? "Sus textos" : "Qué le falta"}
+                    <span className="cl-solo-lector">{`, ${p.nombre}`}</span>
+                  </EnlaceTexto>
+                </span>
               </td>
               <td className="cl-tabla__num">{p.activo ? <span className="pn-tenue">Ya abrió</span> : numero(p.interesados)}</td>
               {hrefCambiar && (

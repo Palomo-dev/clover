@@ -7,7 +7,7 @@ import type {
   Ajuste, Bloqueo, CambioConfiguracion, CategoriaPremio, ClaveAjuste, Configuracion, DiaSemana, IdCambioConfiguracion, ObjetoCambio, ObjetoServidor, RepositorioDinero,
   UnidadAjuste, ValorCambio,
 } from "../tipos/dinero";
-import type { RepositorioPaises } from "../tipos/servidor";
+import type { RepositorioPaises, TextoPais } from "../tipos/servidor";
 import type * as C from "./contrato";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
 import { loteriaDe, personaDeEquipo, tamanoConfigurado } from "./mapeo";
@@ -442,6 +442,23 @@ export function operacionesConfiguracion(n: Nucleo, alCambiar: () => void): Oper
   };
 }
 
+const puntosDe = (v: unknown) => lista(v).map((p) => ({ titulo: texto(p.titulo) ?? "", texto: texto(p.texto) ?? "" }));
+export const textoPaisDe = (x: J): TextoPais => ({
+  id: texto(x.id) ?? "",
+  nombre: texto(x.nombre) ?? "",
+  idioma: texto(x.idioma) ?? "",
+  vale: x.vale === true,
+  version: texto(x.version) ?? "",
+  desde: (texto(x.vigente_desde) ?? "") as TextoPais["desde"],
+  titulo: texto(x.titulo) ?? "",
+  corto: puntosDe(x.corto),
+  puntos: puntosDe(x.puntos),
+  publicado: x.publicado === true,
+  revisado: x.revision === "revisado",
+  ...si("abogado", texto(x.abogado)),
+  puedoRevisar: x.puedo_revisar === true,
+});
+
 /** Los países con la autoridad de cada uno. Los datos de la moneda y el indicativo salen de su lista; lo que se puede cambiar, de la configuración. */
 export function operacionesPaises(n: Nucleo): RepositorioPaises {
   return {
@@ -460,6 +477,7 @@ export function operacionesPaises(n: Nucleo): RepositorioPaises {
           indicativo: texto(x.indicativo) ?? "",
           idiomaLegal: texto(x.idioma_legal) ?? "",
           interesados: numero(x.interesados) ?? 0,
+          queFalta: lista(mas.get(texto(x.codigo))?.que_falta).map((f) => ({ clave: texto(f.clave) ?? "", texto: texto(f.texto) ?? "", listo: f.listo === true })),
           ...si("autoridad", texto(x.autoridad)),
           ...(mas.get(texto(x.codigo))?.se_puede_abrir === false ? si("porQueNo", texto(mas.get(texto(x.codigo))?.por_que_no) ?? "Todavía no se puede abrir.") : {}),
           ...si("avisosGuardados", numero(mas.get(texto(x.codigo))?.avisos_guardados)),
@@ -467,6 +485,22 @@ export function operacionesPaises(n: Nucleo): RepositorioPaises {
         }));
       });
     },
+    async textosDePais(token, codigo) {
+      if (!(await n.lectura(token, "configuracion.ver"))) return falla("sin_permiso", "Tu rol no puede ver la configuración.");
+      return leido(async () => lista(await n.get(token, `/admin/configuracion/paises/${r(codigo)}/textos`)).map(textoPaisDe));
+    },
+    cargarTextoPais: (token, codigo, t) =>
+      n.escribir(token, async () => {
+        const cuerpo = { clave: t.clave, idioma: t.idioma, titulo: t.titulo, corto: t.corto, puntos: t.puntos, ...si("vigente_desde", t.desde) };
+        await n.pedir("POST", `/admin/configuracion/paises/${r(codigo)}/textos`, token, { cuerpo });
+        return hecho(undefined, null, "Texto cargado. Nadie lo ve hasta que otra persona anote quién lo revisó.");
+      }),
+    revisarTextoPais: (token, codigo, id, abogado, tarjeta) =>
+      n.escribir(token, async () => {
+        const cuerpo = { revisado_por_abogado: abogado, tarjeta_profesional: tarjeta };
+        await n.pedir("POST", `/admin/configuracion/paises/${r(codigo)}/textos/${r(id)}/revision`, token, { cuerpo });
+        return hecho(undefined, null, "Texto publicado con su revisión.");
+      }),
     proponerPais: (token, codigo, c, m) =>
       n.escribir(token, async () => {
         const cambio = { ...("autoridad" in c ? { autoridad: c.autoridad } : {}), ...si("idioma_legal", c.idiomaLegal), ...si("activo", c.activo) };

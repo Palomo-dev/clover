@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import date, datetime
 
+from app.core.dinero import en_su_moneda
 from app.documentos import marca as m
 from app.documentos.datos import Rifa, fecha, fecha_hora, miles, pesos, porcentaje
 from app.documentos.piezas import (
@@ -26,6 +27,7 @@ from app.documentos.piezas import (
 from app.documentos.plantilla import RESPONSABLE, Documento, web
 
 
+@en_su_moneda
 def reglamento(r: Rifa, version: date) -> bytes:
     """El reglamento sale de los datos de la rifa: lo que se publica y lo que se firma dicen lo mismo."""
     url = r.enlace or f"{web()}/r/{r.codigo.lower()}"
@@ -138,6 +140,7 @@ def reglamento(r: Rifa, version: date) -> bytes:
     return doc.bytes()
 
 
+@en_su_moneda
 def comprobante_publicacion(
     r: Rifa, *, referencia: str, cuando: datetime, medio: str, conceptos: Sequence[tuple[str, str, int]]
 ) -> bytes:
@@ -182,6 +185,7 @@ def comprobante_publicacion(
     return doc.bytes()
 
 
+@en_su_moneda
 def reporte_ventas(
     r: Rifa,
     *,
@@ -266,6 +270,7 @@ class _Barras:
         c.line(x, base, x + w, base)
 
 
+@en_su_moneda
 def reporte_previo(
     r: Rifa,
     *,
@@ -351,6 +356,7 @@ def _corridos(doc: Documento, nums: Sequence[str]) -> None:
         doc.poner(texto([n for r in renglones[i : i + 6] for n in r]), aire=12 if i + 6 >= len(renglones) else 0)
 
 
+@en_su_moneda
 def liquidacion(
     r: Rifa,
     *,
@@ -447,6 +453,7 @@ def liquidacion(
     return doc.bytes()
 
 
+@en_su_moneda
 def comprobante_transferencia(
     r: Rifa, *, codigo: str, valor: int, cuando: datetime, banco: str, cuenta: str, liquidacion_codigo: str
 ) -> bytes:
@@ -541,6 +548,7 @@ def extracto(
     return doc.bytes()
 
 
+@en_su_moneda
 def afiche(r: Rifa) -> bytes:
     """Para la vitrina: se lee de lejos y se escanea de cerca. La línea de juego responsable no se puede quitar."""
     url = r.enlace or f"{web()}/r/{r.codigo.lower()}"

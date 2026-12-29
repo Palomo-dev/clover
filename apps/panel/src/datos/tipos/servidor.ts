@@ -104,6 +104,33 @@ export interface Pais {
   pendiente?: string;
   /** Cuántas personas pidieron «Avísame cuando abran». */
   interesados: number;
+  /** Lo que necesita para abrir, y qué ya está. */
+  queFalta: { clave: string; texto: string; listo: boolean }[];
+}
+/** Un texto legal de un país. Sin publicar: espera que otra persona anote quién lo revisó. */
+export interface TextoPais {
+  id: string;
+  nombre: string;
+  idioma: string;
+  /** `false`: es una traducción para leer. */
+  vale: boolean;
+  version: string;
+  desde: Fecha;
+  titulo: string;
+  puntos: { titulo: string; texto: string }[];
+  corto: { titulo: string; texto: string }[];
+  publicado: boolean;
+  revisado: boolean;
+  abogado?: string;
+  puedoRevisar: boolean;
+}
+export interface TextoPaisNuevo {
+  clave: string;
+  idioma: string;
+  titulo: string;
+  corto: { titulo: string; texto: string }[];
+  puntos: { titulo: string; texto: string }[];
+  desde?: string;
 }
 export interface CambioPais {
   autoridad?: string;
@@ -114,6 +141,10 @@ export interface RepositorioPaises {
   paises(token: string): R<Pais[]>;
   /** Lo aprueba otra persona. */
   proponerPais(token: string, codigo: string, cambio: CambioPais, motivo: Motivo): R;
+  textosDePais(token: string, codigo: string): R<TextoPais[]>;
+  cargarTextoPais(token: string, codigo: string, texto: TextoPaisNuevo): R;
+  /** Anota quién lo revisó y lo publica. No lo hace quien lo cargó. */
+  revisarTextoPais(token: string, codigo: string, id: string, abogado: string, tarjeta: string): R;
 }
 
 // ───────────────────────────── Respaldo de Clover ─────────────────────────────
@@ -504,7 +535,7 @@ export interface RepositorioJuego {
 
 export interface PagoSolo {
   movimiento: string;
-  rifa: { id: IdRifa; nombre: string; rifador: string };
+  rifa: { id: IdRifa; nombre: string; rifador: string; moneda?: string };
   valor: Pesos;
   estado: "programado" | "frenado" | "pagado" | "devuelto";
   texto: string;
@@ -1031,7 +1062,7 @@ export const OPERACIONES_SERVIDOR = [
   "sancionarRegalo", "levantarFrenoRegalo",
   "resumenJuego", "autoexclusiones", "autoexclusion", "verDatosExclusion", "pedidosExclusion", "anotarPedidoExclusion", "codigoPedidoExclusion", "aplicarPedidoExclusion",
   "descartarPedidoExclusion", "cobrosTarde", "intentosCuenta", "intentoCuenta", "verificarIntento", "decidirIntento", "constanciaExclusion", "informeJuego", "reglasJuego",
-  "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
+  "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "textosDePais", "cargarTextoPais", "revisarTextoPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
   "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",

@@ -2172,6 +2172,7 @@ def rifas_breves(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, dict[str, An
         salida[rifa.id] = {
             "codigo": rifa.codigo,
             "nombre": rifa.nombre_premio,
+            "moneda": rifa.moneda,
             "rifador_id": str(rifa.rifador_id),
             "rifador_codigo": codigo,
             "rifador": titular,

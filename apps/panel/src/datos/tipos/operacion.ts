@@ -546,6 +546,8 @@ export interface DetalleRevision extends FilaRevision {
   sugerencia?: Sugerencia;
   chequeo: ChequeoRegla[];
   rifa: {
+    /** La de su país, si no son pesos colombianos. */
+    moneda?: string;
     boletos: CantidadBoletos;
     precio: Pesos;
     total: Pesos;
@@ -723,6 +725,8 @@ export interface FilaTramite {
   /** «Esperando · 11 de 15 días hábiles». */
   diasHabiles?: { transcurridos: number; total: number };
   responsable?: ClavePersona;
+  /** A quién le corresponde autorizarla según dónde se vende: «Alcaldía de Medellín». */
+  autoriza?: { clave: "alcaldia" | "loteria_bogota" | "sociedad_departamental" | "coljuegos"; nombre: string };
 }
 
 export interface ResumenAutorizaciones {
@@ -792,6 +796,8 @@ export type AccionTramite = "radicar" | "registrar_respuesta" | "simular_respues
 export interface DetalleTramite extends FilaTramite {
   aprobacion: Aprobacion;
   rifa: {
+    /** La de su país, si no son pesos colombianos. */
+    moneda?: string;
     boletos: CantidadBoletos;
     precio: Pesos;
     total: Pesos;

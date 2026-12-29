@@ -23,7 +23,7 @@ export function PremiosDelCombo({ d, href }: { d: DetalleEntrega; href: (premio:
           <li key={p.id}>
             <div>
               <b>{p.nombre}</b>
-              <p>{`${pesos(p.valor)}${p.vence ? ` · ${p.vencida ? "venció" : "vence"} el ${dia(p.vence)}` : ""}`}</p>
+              <p>{`${pesos(p.valor, d.rifa.moneda)}${p.vence ? ` · ${p.vencida ? "venció" : "vence"} el ${dia(p.vence)}` : ""}`}</p>
             </div>
             <div className="pn-premios__lado">
               <Etiq texto={p.estado} tono={p.validado ? "exito" : p.vencida ? "activa" : "neutra"} {...(p.validado ? { icono: "check" as const } : {})} />

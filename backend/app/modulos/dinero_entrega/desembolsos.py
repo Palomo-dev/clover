@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
@@ -195,6 +195,7 @@ def al_cerrar_entrega(db: Session, rifa: Rifa, actor: Any) -> None:
         _pedir_solo(db, rifa, d)
 
 
+@en_su_moneda
 def descontar(db: Session, rifa: Rifa, clave: str, valor: int, concepto: str) -> bool:
     """Descuenta del desembolso un valor cargado al rifador. Lo que no alcance, o todo si ya se le pagó, queda como
     saldo a su cargo para el próximo pago (`deudas`). Idempotente por `clave`."""
@@ -450,7 +451,7 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     texto = (
         detalle_m
         if len(detalle_m) >= 10
-        else f"Aprobación 1 de 2 del desembolso {d.codigo} de {rifa.codigo} por {formato_pesos(d.valor)}"
+        else f"Aprobación 1 de 2 del desembolso {d.codigo} de {rifa.codigo} por {formato_pesos(d.valor, rifa.moneda)}"
     )
     ap = aprobaciones.pedir(
         db, actor, ACCION_MAYOR, d.codigo, codigo_m, texto, {"rifa_codigo": rifa.codigo, "valor": d.valor}
@@ -638,7 +639,7 @@ def aplicar_aviso_banco(db: Session, aviso: dict[str, Any]) -> str:
             db,
             rifa,
             "Transferimos tu desembolso",
-            f"Transferimos {formato_pesos(d.valor)} a tu cuenta. Comprobante {d.comprobante}.",
+            f"Transferimos {formato_pesos(d.valor, rifa.moneda)} a tu cuenta. Comprobante {d.comprobante}.",
         )
         return "desembolso_transferido"
     if resultado == "devuelta":
@@ -751,6 +752,7 @@ def _retencion(db: Session, rifa: Rifa, d: Desembolso) -> dict[str, Any] | None:
     return None
 
 
+@en_su_moneda
 def fila(db: Session, rifa: Rifa, d: Desembolso) -> dict[str, Any]:
     from app.modulos.dinero_entrega import desembolsos_automaticos as automaticos
     from app.modulos.dinero_entrega.entregas import _rifa_breve
@@ -1017,6 +1019,7 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
     registrada = max(actas) if entregas and len(actas) == len(entregas) else None
     cerrada = max(cierres) if entregas and len(cierres) == len(entregas) else None
     umbral = catalogo.parametros(db).umbral_doble_aprobacion
+    desde = formato_pesos(umbral, rifa.moneda)
     pasos = [
         (
             "entrega_registrada",
@@ -1029,7 +1032,7 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
             "aprobado",
             "Aprobado",
             d.aprobado_en,
-            "Con doble aprobación, por ser más de " + formato_pesos(umbral) + "." if d.valor > umbral else None,
+            "Con doble aprobación, por ser más de " + desde + "." if d.valor > umbral else None,
         ),
         ("transferido", "Transferido", d.transferido_en, None),
     ]
@@ -1065,7 +1068,7 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
     return {
         "rifa_codigo": rifa.codigo,
         "desembolso": d.valor,
-        "desembolso_texto": formato_pesos(d.valor),
+        "desembolso_texto": formato_pesos(d.valor, rifa.moneda),
         "desembolso_liquidado": d.valor_liquidado,
         "descuentos": [{"concepto": a["concepto"], "valor": a["valor"]} for a in d.ajustes or []],
         "devolucion_derechos": liq.devolucion_derechos if liq else None,
@@ -1075,14 +1078,13 @@ def vista_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
         "doble_aprobacion": {
             "requerida": d.valor > umbral,
             "umbral": umbral,
-            "texto": f"Por ser mayor que {formato_pesos(umbral)}, tu desembolso lo aprueban dos personas de Clover."
+            "texto": f"Por ser mayor que {desde}, tu desembolso lo aprueban dos personas de Clover."
             if d.valor > umbral
-            else f"Los desembolsos mayores que {formato_pesos(umbral)} los aprueban dos personas de Clover.",
+            else f"Los desembolsos mayores que {desde} los aprueban dos personas de Clover.",
         },
         "sale_solo": d.programado_para is not None and d.estado == D.POR_APROBAR,
-        "pagos_solos_texto": f"Hasta {formato_pesos(automaticos.tope(db))} sale solo si todo está en orden. Por "
-        "encima, "
-        "lo aprueban dos personas."
+        "pagos_solos_texto": f"Hasta {formato_pesos(automaticos.tope(db), rifa.moneda)} sale solo si todo está en "
+        "orden. Por encima, lo aprueban dos personas."
         if automaticos.encendido(db)
         else None,
         "programado_para": iso(d.programado_para)
