@@ -41,6 +41,7 @@ from app.modulos.rifas import servicio as rifas
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa, TipoEvidencia
 
 from . import controles, filtros, nivel, reglas_texto, textos
+from .config import NombreProveedor, ajustes
 from .modelos import Accion, AppAsistente, Pausa, TipoAccion
 
 VIGENCIA_ACCION = timedelta(minutes=15)
@@ -806,7 +807,8 @@ class HerramientasRifador:
             ),
             Herramienta(
                 "subtitulos_video",
-                "Subtítulos de un video subido (transcripción simulada en ensayo) y su revisión contra las reglas.",
+                "Subtítulos de un video subido y su revisión contra las reglas. Si responde que no puede escucharlo, "
+                "pide que te escriban lo que dice y arma con eso los subtítulos.",
                 {"codigo": codigo, "archivo": {"type": "string", "maxLength": 40}},
                 self.subtitulos_video,
             ),
@@ -1117,6 +1119,12 @@ class HerramientasRifador:
         return {"tramos": tramos, "cumple_reglas": not filtros.revisar_contenido(dicho, verificada)}
 
     def subtitulos_video(self, a: dict[str, Any]) -> dict[str, Any]:
+        if ajustes().proveedor != NombreProveedor.SIMULADO:  # nadie transcribe todavía: nunca se inventa lo que dice
+            raise ErrorClover(
+                "SUBTITULOS_NO_DISPONIBLES",
+                "Todavía no puedo escuchar un video. Escríbeme lo que dices y te ayudo con los subtítulos.",
+                422,
+            )
         rifa = self._rifa(a["codigo"])
         ref = (a["archivo"] or "").strip()
         archivos.validar_referencia(self.db, ref, self.usuario.id, {PropositoArchivo.VIDEO_PREMIO, "video_contenido"})

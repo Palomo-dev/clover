@@ -6,6 +6,18 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Los videos se convierten antes de publicarse (RM, RW, P)
+
+Todo es aditivo, sin migración. Variable `CLOVER_SOCIAL_VIDEO` (`propio` por defecto).
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /rifador/videos` mide el archivo: la duración y el tamaño que valen son los del video, no los que manda la app. Si no se puede leer responde 422 `VIDEO_INVALIDO`. | RM, RW | Mostrar el mensaje. |
+| Cada video queda en MP4 vertical de hasta 720 × 1280, derecho, con color normal y sin el lugar donde se grabó. Tarda más o menos un minuto. Si no traía portada, sale una del segundo elegido. | — | — |
+| El detalle del panel suma `preparacion`: `pendiente`, `lista`, `fallida` o `ninguna`. Mientras no esté lista, `puede_aprobar` es falso y `aviso` dice por qué. | P | Pintar el aviso como llega. |
+| Aprobar antes de tiempo responde 409 `VIDEO_EN_PREPARACION`; si no se pudo convertir, 409 `VIDEO_NO_PREPARADO`. | P | Mostrar el mensaje. |
+| El asistente ya no inventa lo que dice un video: pide que se lo escriban. | RM, RW | — |
+
 ## 29/12/2026 · La factura del premio se lee de verdad (RM, RW, P)
 
 Todo es aditivo. Migración `0065`. El servidor abre el PDF o la foto en Python, sin mandarlo a nadie.

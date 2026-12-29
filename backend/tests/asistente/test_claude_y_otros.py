@@ -45,6 +45,19 @@ def _resp(contenido: list[SimpleNamespace], motivo: str = "end_turn") -> SimpleN
     )
 
 
+def test_claude_no_inventa_lo_que_dice_un_video(cliente, db, monkeypatch) -> None:
+    from app.modulos.asistente import herramientas
+
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    real = SimpleNamespace(proveedor=herramientas.NombreProveedor.CLAUDE)
+    monkeypatch.setattr(herramientas, "ajustes", lambda: real)
+    r = herramientas.Recolector()
+    caja = herramientas.caja(db, rifador, "rifadores", None, r)
+    dicho = herramientas.ejecutar(caja, r, "subtitulos_video", {"codigo": rifa.codigo, "archivo": "ARC-AAAAAAAAAAAA"})
+    assert dicho["codigo"] == "SUBTITULOS_NO_DISPONIBLES" and not r.bloques
+
+
 def test_peticion_a_claude_y_ciclo_de_herramientas(cliente, db) -> None:
     rifador, _ = crear_rifador(db)
     rifa = crear_rifa(db, rifador)

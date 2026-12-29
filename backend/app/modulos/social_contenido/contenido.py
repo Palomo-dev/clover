@@ -26,7 +26,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import comun
-from app.modulos.social_contenido.adaptador_video import servicio_video
+from app.modulos.social_contenido.adaptador_video import PENDIENTE, servicio_video
 from app.modulos.social_contenido.modelos import (
     EstadoReconocimiento,
     EstadoVideo,
@@ -106,6 +106,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         .outerjoin(VideoContenido, VideoContenido.video_id == Video.id)
         .where(
             Video.estado.in_((EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO)),
+            func.coalesce(Video.fuente["conversion"].astext, "") != PENDIENTE,  # se mira el que se va a publicar
             or_(
                 VideoContenido.video_id.is_(None),
                 VideoContenido.version < modelo.VERSION,

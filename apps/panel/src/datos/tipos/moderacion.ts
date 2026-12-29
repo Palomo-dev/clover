@@ -469,8 +469,8 @@ export interface DetalleVideo {
   resolucion: { ancho: number; alto: number };
   responsable?: Responsable;
   bloqueo?: BloqueoRevision;
-  /** Por qué no se puede aprobar (además del bloqueo): la rifa no está en venta. */
-  aprobarBloqueado?: "rifa_no_en_venta";
+  /** Por qué no se puede aprobar (además del bloqueo): la rifa no está en venta o el video no está convertido. */
+  aprobarBloqueado?: "rifa_no_en_venta" | "en_preparacion" | "no_preparado";
   /** Marcas de hallazgo en la barra de tiempo (segundos). */
   marcas: number[];
   /** Tira de fotogramas: 6 marcadores cada 5 segundos; `hallazgo` lleva borde negro. */

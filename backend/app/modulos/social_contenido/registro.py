@@ -71,6 +71,12 @@ def _trabajo_declarar(db):  # type: ignore[no-untyped-def]
     return contenido.declarar_pendientes(db)
 
 
+def _trabajo_convertir(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import videos
+
+    return videos.convertir_pendientes(db)
+
+
 def _trabajo_contenido(db):  # type: ignore[no-untyped-def]
     from app.modulos.social_contenido import contenido
 
@@ -106,6 +112,7 @@ MODULO = Modulo(
         "pulso_de_rifas": _trabajo_pulso,
         "reconocer_premios": _trabajo_reconocer,
         "leer_productos": _trabajo_declarar,
+        "convertir_videos": _trabajo_convertir,
         "reconocer_contenido": _trabajo_contenido,
     },
     al_iniciar=_al_iniciar,

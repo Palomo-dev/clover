@@ -74,8 +74,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "revision_automatica.revision_automatica",
         "revision_automatica.revision_muestra",
     ),
-    # Mira videos con un modelo en este mismo procesador: unos segundos por video.
-    "videos": ("social_contenido.reconocer_contenido",),
+    # Convierte y mira los videos en este mismo procesador: hasta un minuto por video.
+    "videos": ("social_contenido.convertir_videos", "social_contenido.reconocer_contenido"),
     "sellado": ("transparencia.transparencia_sellos",),
     FONDO: (),
 }
@@ -123,6 +123,12 @@ def sigue() -> bool:
         return False
     time.sleep(RESPIRO_SEGUNDOS)
     return True
+
+
+def apagando() -> bool:
+    """¿Se está cerrando el servidor? Para lo que no se puede partir en tandas y toca dejar a medias."""
+    turno = _turno.get()
+    return turno is not None and turno.parar is not None and turno.parar.is_set()
 
 
 # ---- correr ------------------------------------------------------------------------------------------------------

@@ -20,6 +20,7 @@ os.environ["CLOVER_OTP_REENVIO_SEGUNDOS"] = "0"
 os.environ["CLOVER_LECTOR_DOCUMENTO"] = "simulado"
 os.environ["CLOVER_IDENTIDAD"] = "simulado"
 os.environ["CLOVER_ANALISIS"] = "simulado"
+os.environ["CLOVER_SOCIAL_VIDEO"] = "simulado"
 # Aunque haya una llave en `.env`, las pruebas nunca llaman a Claude.
 os.environ["CLOVER_ASISTENTE_PROVEEDOR"] = "simulado"
 os.environ["ANTHROPIC_API_KEY"] = ""

@@ -31,6 +31,7 @@ import io
 import re
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any, BinaryIO
 
 import structlog
@@ -235,6 +236,42 @@ def subir(
         raise
     db.refresh(archivo)
     return archivo
+
+
+def guardar_del_servidor(db: Session, propietario_id: uuid.UUID, proposito: str, nombre: str, origen: Path) -> Archivo:
+    """Un archivo que hizo el servidor a partir de otro (el video convertido), a nombre de la misma persona. No hace
+    commit: si quien llama se devuelve, borra lo guardado con `borrar_contenido`."""
+    with origen.open("rb") as flujo:
+        tipo = detectar_tipo(flujo.read(BYTES_FIRMA))
+        assert tipo is not None
+        flujo.seek(0)
+        sha = hashlib.file_digest(flujo, "sha256").hexdigest()
+        flujo.seek(0)
+        ruta = almacen_actual().guardar_partes(iter(lambda: flujo.read(TAMANO_PARTE), b""), tipo.extension)
+    archivo = Archivo(
+        referencia=_nueva_referencia(db),
+        propietario_id=propietario_id,
+        proposito=proposito,
+        nombre_original=limpiar_nombre(nombre, tipo.extension),
+        tipo_contenido=tipo.tipo_contenido,
+        tamano=origen.stat().st_size,
+        sha256=sha,
+        ruta_interna=ruta,
+        sensible=False,
+    )
+    db.add(archivo)
+    db.flush()
+    return archivo
+
+
+def borrar_contenido(rutas: list[str]) -> None:
+    """Lo guardado por algo que no se terminó: el registro ya no está, falta el contenido."""
+    almacen = almacen_actual()
+    for ruta in rutas:
+        try:
+            almacen.borrar(ruta)
+        except Exception as exc:  # un huérfano en el almacén no es grave
+            log.warning("archivo_no_borrado_del_almacen", tipo=type(exc).__name__)
 
 
 def ve_identidad(usuario: Usuario) -> bool:

@@ -64,6 +64,12 @@ function responsableDe(x: unknown, s: SesionNucleo, desde: string): Responsable 
   return { clave: mio ? s.persona.clave : clavePersona(p), desde: fechaHora(p.desde) ?? desde };
 }
 
+function bloqueoDe(x: J, rifa: J): DetalleVideo["aprobarBloqueado"] {
+  if (rifa.en_venta === false) return "rifa_no_en_venta";
+  if (x.preparacion === "pendiente") return "en_preparacion";
+  return x.preparacion === "fallida" ? "no_preparado" : undefined;
+}
+
 function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
   const f = filaVideo(x);
   const rifa = obj(x.rifa) ?? {};
@@ -92,7 +98,7 @@ function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
     resolucion: { ancho: medidas[0] || 0, alto: medidas[1] || 0 },
     ...(responsable ? { responsable } : {}),
     ...(responsable && responsable.clave !== s.persona.clave ? { bloqueo: { por: responsable.clave, desde: responsable.desde } } : {}),
-    ...(estado === "por_revisar" && rifa.en_venta === false ? { aprobarBloqueado: "rifa_no_en_venta" as const } : {}),
+    ...(estado === "por_revisar" ? si("aprobarBloqueado", bloqueoDe(x, rifa)) : {}),
     marcas: [],
     fotogramas: [],
     rifa: {
