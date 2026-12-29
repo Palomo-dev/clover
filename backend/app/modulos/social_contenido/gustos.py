@@ -604,11 +604,14 @@ def _positivos(fila: GustoPersona, tipo: str) -> list[str]:
 
 def _detalles(fila: GustoPersona, categoria: str) -> list[dict[str, str]]:
     """Los productos y las marcas de esa categoría que se le han aprendido. Cada uno se puede quitar."""
-    productos = [vision.PRODUCTO[c] for c in _positivos(fila, "producto") if c in vision.PRODUCTO]
+    aceptados = {p.codigo for p in vision.productos_de(categoria, con_vecinos=True)}
+    productos = [vision.PRODUCTO[c] for c in _positivos(fila, "producto") if c in aceptados]
+    # Con unos audífonos puestos en Celulares, su marca también sale ahí para poder quitarla.
+    suyas = {categoria, *(p.categoria for p in productos)}
     marcas = [vision.MARCA[c] for c in _positivos(fila, "marca") if c in vision.MARCA]
-    return [
-        {"tipo": "producto", "codigo": p.codigo, "nombre": p.nombre} for p in productos if p.categoria == categoria
-    ][:4] + [{"tipo": "marca", "codigo": m.codigo, "nombre": m.nombre} for m in marcas if categoria in m.categorias][:4]
+    return [{"tipo": "producto", "codigo": p.codigo, "nombre": p.nombre} for p in productos][:4] + [
+        {"tipo": "marca", "codigo": m.codigo, "nombre": m.nombre} for m in marcas if suyas & set(m.categorias)
+    ][:4]
 
 
 def _contenidos(fila: GustoPersona) -> list[dict[str, str]]:

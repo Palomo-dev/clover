@@ -153,7 +153,13 @@ def _esperados(db: Session, rifa_id: uuid.UUID) -> list[reconocer.Premio]:
         .where(PremioRifa.rifa_id == rifa_id)
         .order_by(PremioRifa.orden)
     )
-    return [reconocer.Premio(str(i), codigos.get((c or "").lower()), p) for i, c, p in filas]
+    # Un televisor puesto en tecnología se mira como televisor, no contra los computadores.
+    return [
+        reconocer.Premio(
+            str(i), catalogo.PRODUCTO[p].categoria if p in catalogo.PRODUCTO else codigos.get((c or "").lower()), p
+        )
+        for i, c, p in filas
+    ]
 
 
 def _guardar(db: Session, video_id: uuid.UUID, visto: reconocer.Visto | None) -> None:
@@ -263,11 +269,12 @@ SIN_DETALLE: dict[str, Any] = {
 
 def opciones(categoria: str | None) -> dict[str, list[dict[str, str]]]:
     return {
-        "productos": [{"codigo": p.codigo, "nombre": p.nombre} for p in catalogo.productos_de(categoria)],
+        "productos": [
+            {"codigo": p.codigo, "nombre": p.nombre} for p in catalogo.productos_de(categoria, con_vecinos=True)
+        ],
         "marcas": [
             {"codigo": m.codigo, "nombre": m.nombre}
-            for m in sorted(catalogo.MARCAS, key=lambda m: m.nombre.lower())
-            if categoria in m.categorias
+            for m in sorted(catalogo.marcas_de(categoria), key=lambda m: m.nombre.lower())
         ],
     }
 
@@ -306,14 +313,14 @@ def corregir(db: Session, actor: Usuario, video: Video, partes: list[dict[str, A
         categoria = codigos.get((premio.categoria or "").lower())
         if "producto" in parte:
             p = parte["producto"]
-            if p is not None and (p not in catalogo.PRODUCTO or catalogo.PRODUCTO[p].categoria != categoria):
+            if p is not None and p not in {x.codigo for x in catalogo.productos_de(categoria, con_vecinos=True)}:
                 raise ErrorClover("PRODUCTO_INVALIDO", "Ese producto no es de la categoría del premio.", 422)
             detalle.producto, detalle.producto_origen, detalle.producto_pb = p, Origen.PERSONA, None
             detalle.sugerido = None
             cambios.append(f"producto:{p}")
         if "marca" in parte:
             m = parte["marca"]
-            if m is not None and (m not in catalogo.MARCA or categoria not in catalogo.MARCA[m].categorias):
+            if m is not None and m not in {x.codigo for x in catalogo.marcas_de(categoria)}:
                 raise ErrorClover("MARCA_INVALIDA", "Esa marca no es de la categoría del premio.", 422)
             detalle.marca, detalle.marca_origen, detalle.marca_pb = m, Origen.PERSONA, None
             cambios.append(f"marca:{m}")

@@ -1,6 +1,7 @@
 """Qué producto, marca y tipo de contenido tiene cada video, y cómo afina eso los intereses de la persona."""
 
 import io
+from types import SimpleNamespace
 from typing import Any
 
 import cv2
@@ -355,3 +356,26 @@ def test_el_tipo_de_video_se_guarda_sin_mandar_premios(cliente, db) -> None:
     assert [(x["estado"], x["desde"], x["hasta"]) for x in r.json()["premios"]] == cuando
     vacio = cliente.put(url, headers=cabeceras(t), json={"premios": []})
     assert vacio.status_code == 422 and vacio.json()["error"]["codigo"] == "NADA_QUE_GUARDAR"
+
+
+def test_un_televisor_en_tecnologia_se_reconoce_se_corrige_y_se_puede_quitar(cliente, db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Computadores y tecnología"), "Televisor de 65 pulgadas")
+    premio = _premio(db, v)
+    assert contenido.declarar_pendientes(db) >= 1
+    assert db.get(PremioDetalle, premio.id).producto == "televisor"
+    # Se mira con lo que es, no con los computadores.
+    assert [(p.categoria, p.producto) for p in contenido._esperados(db, v.rifa_id)] == [
+        ("electrodomesticos", "televisor")
+    ]
+    _, t = moderador(db)
+    url = f"/admin/videos/{v.codigo}/premios"
+    p = cliente.get(url, headers=cabeceras(t)).json()["premios"][0]
+    assert "televisor" in {x["codigo"] for x in p["productos"]}
+    assert "challenger" in {x["codigo"] for x in p["marcas"]}
+    parte = {"premio_id": str(premio.id), "desde": 0, "hasta": 9, "producto": "televisor", "marca": "challenger"}
+    r = cliente.put(url, headers=cabeceras(t), json={"premios": [parte]})
+    assert r.status_code == 200, r.text
+    fila = SimpleNamespace(aprender=True, detalle={"producto": {"televisor": 2}, "marca": {"challenger": 1}})
+    for categoria in ("computadores-y-tecnologia", "electrodomesticos"):
+        assert [x["codigo"] for x in gustos._detalles(fila, categoria)] == ["televisor", "challenger"]
+    assert gustos._detalles(fila, "celulares") == []

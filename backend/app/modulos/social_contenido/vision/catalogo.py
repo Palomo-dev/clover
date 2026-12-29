@@ -563,8 +563,28 @@ MARCA = {m.codigo: m for m in MARCAS}
 FORMATO = {f.codigo: f for f in FORMATOS}
 
 
-def productos_de(categoria: str | None) -> list[Producto]:
-    return [p for p in PRODUCTOS if p.categoria == categoria]
+# La gente también los pone en estas categorías: el televisor en tecnología, los audífonos con los celulares.
+VECINOS: dict[str, tuple[str, ...]] = {
+    "celulares": ("tableta", "audifonos-y-parlantes", "reloj-inteligente"),
+    _T: ("televisor", "consola"),
+    _E: ("audifonos-y-parlantes", "consola"),
+    _V: ("televisor", "computador-portatil", "computador-escritorio", "audifonos-y-parlantes"),
+}
+
+
+def vecinos(categoria: str | None) -> list[Producto]:
+    return [PRODUCTO[c] for c in VECINOS.get(categoria or "", ())]
+
+
+def productos_de(categoria: str | None, con_vecinos: bool = False) -> list[Producto]:
+    """Los de la categoría. `con_vecinos`: también los de otra que se aceptan en esta."""
+    return [p for p in PRODUCTOS if p.categoria == categoria] + (vecinos(categoria) if con_vecinos else [])
+
+
+def marcas_de(categoria: str | None) -> list[Marca]:
+    """Las que valen para los premios de esa categoría, contando las de sus vecinos."""
+    suyas = {categoria, *(p.categoria for p in vecinos(categoria))}
+    return [m for m in MARCAS if suyas & set(m.categorias)]
 
 
 def visibles() -> list[Producto]:

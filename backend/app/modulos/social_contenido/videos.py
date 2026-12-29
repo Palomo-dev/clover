@@ -266,7 +266,7 @@ def calcular_chequeos(
                 clave,
                 titulo,
                 "no_aplica",
-                "La revisión simulada no analiza la imagen: lo mira la persona que revisa.",
+                "La imagen la mira la persona que revisa.",
                 None,
             )
         )

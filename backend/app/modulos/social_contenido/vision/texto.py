@@ -74,10 +74,31 @@ def _uno(texto: str, categoria: str, en_nombre: bool) -> tuple[str | None, str |
     return producto, next(iter(suyas)) if len(suyas) == 1 else None
 
 
+# Dicen que es de la categoría aunque no digan cuál producto: «celular con audífonos» no son unos audífonos.
+_CORRIENTES = {
+    "celulares": ("celular", "smartphone", "telefono"),
+    "computadores-y-tecnologia": ("computador", "monitor", "impresora"),
+}
+
+
 def leer(categoria: str | None, nombre: str | None, descripcion: str | None) -> tuple[str | None, str | None]:
     """(producto, marca), cada uno con su código o None."""
     if not categoria:
         return None, None
+    producto, marca = _leer(categoria, nombre, descripcion)
+    en_nombre = llano(nombre or "")
+    if producto or any(_regla(p).search(en_nombre) for p in _CORRIENTES.get(categoria, ())):
+        return producto, marca
+    vecinos = catalogo.vecinos(categoria)
+    aceptados = {p.codigo for p in vecinos}
+    leidos = {_leer(c, nombre, None) for c in {p.categoria for p in vecinos}}
+    suyos = [(p, m) for p, m in leidos if p in aceptados]
+    if len(suyos) != 1:
+        return None, marca
+    return suyos[0][0], suyos[0][1] or marca
+
+
+def _leer(categoria: str, nombre: str | None, descripcion: str | None) -> tuple[str | None, str | None]:
     en_nombre = llano(nombre or "")
     producto, marca = _uno(en_nombre, categoria, True)
     if (producto is None or marca is None) and descripcion:

@@ -71,3 +71,21 @@ def test_el_catalogo_esta_bien_armado() -> None:
     # Cada producto se lee por su propio nombre.
     for p in catalogo.PRODUCTOS:
         assert texto.leer(p.categoria, p.palabras[0], None)[0] == p.codigo
+
+
+@pytest.mark.parametrize(
+    ("categoria", "nombre", "producto", "marca"),
+    [
+        ("computadores-y-tecnologia", "Televisor LG de 65 pulgadas", "televisor", "lg"),
+        ("celulares", "Audífonos inalámbricos JBL", "audifonos-y-parlantes", "jbl"),
+        ("celulares", "Tableta Lenovo de 11 pulgadas", "tableta", "lenovo"),
+        ("electrodomesticos", "Barra de sonido Sony", "audifonos-y-parlantes", "sony"),
+        ("videojuegos", "Computador portátil MSI", "computador-portatil", "msi"),
+        # Lo propio de la categoría manda: los audífonos vienen de regalo.
+        ("celulares", "iPhone 16 con audífonos", "celular-iphone", "apple"),
+        ("celulares", "Celular de 256 GB con audífonos", None, None),
+        ("hogar-y-muebles", "Televisor de 65 pulgadas", None, None),
+    ],
+)
+def test_reconoce_lo_que_quedo_en_una_categoria_vecina(categoria, nombre, producto, marca) -> None:
+    assert texto.leer(categoria, nombre, None) == (producto, marca)
