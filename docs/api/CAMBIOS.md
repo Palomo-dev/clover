@@ -6,6 +6,20 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Listo para conectar pasarela, banco y mensajes (RM, RW, P)
+
+Todo es aditivo. Migraciones `dinero_entrega_0011`, `0055` y `dinero_entrega_0012`.
+
+- `POST /pasarela/notificaciones` recibe todos los avisos de la pasarela: pagos, devoluciones y contracargos. `/dinero/avisos/pasarela` sigue igual.
+- Abrir un pago puede responder 503 `PASARELA_NO_RESPONDE` (volver a intentar) o 409 `PAGO_NO_ABIERTO`. En producción sin pasarela real sigue el 503
+  `PASARELA_NO_CONFIGURADA`.
+- Banco (P): si el banco dice que pagó otro valor, el desembolso no se da por hecho. Sale en `GET /admin/finanzas/pagos-por-revisar` con motivo
+  `banco_otro_valor` y cuenta en `pagos_por_revisar` del resumen. El aviso del banco debe traer `valor` si dice «pagada» (400 `AVISO_INVALIDO`).
+- Cuenta bancaria (RM, RW, P): el número completo se guarda cifrado y nunca sale por la API. Las cuentas de antes no lo tienen: aparecen devueltas con motivo
+  `sin_numero` y hay que registrarlas otra vez. Errores nuevos: 409 `CUENTA_SIN_NUMERO` y 503 `BOVEDA_NO_ABRE`.
+- Contracargos (P): el detalle agrega `respuesta_llega_al_banco` (hay pasarela real que la entregue) y, en `respuesta`, `envio` (`guardada`, `por_enviar`,
+  `enviada`, `rechazada`) y `enviada_en`. `revision` puede ser `respuesta_sin_enviar`. Mostrar el `mensaje` del servidor: no siempre se envió al banco.
+
 ## 28/12/2026 · Preparar el servidor para uso real (P)
 
 Todo es aditivo. Migraciones `0052` a `0054` y `dinero_entrega_0010`.

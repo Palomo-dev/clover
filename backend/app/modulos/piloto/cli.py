@@ -6,12 +6,15 @@
     python -m app.modulos.piloto.cli crear-admin --correo tu@correo.com --nombres Ana --apellidos Pérez
     python -m app.modulos.piloto.cli contrasena --correo tu@correo.com --usuario-panel ana   # la pide sin mostrarla
     python -m app.modulos.piloto.cli verificar          # ¿la configuración sirve para internet?
+    python -m app.modulos.piloto.cli verificar --produccion   # todo lo que falta para salir, sin mostrar secretos
+    python -m app.modulos.piloto.cli rotar-boveda       # cuentas bancarias: pasa todo a la clave nueva
     python -m app.modulos.piloto.cli probar-correo tu@correo.com   # envía UN correo de prueba (gasta cupo)
 
 Todo queda en la bitácora con actor «sistema» y origen «comando». Nunca imprime secretos.
 """
 
 import argparse
+import os
 import sys
 
 from app import modelos  # noqa: F401  (registra las tablas del núcleo)
@@ -87,6 +90,26 @@ def crear_admin(correo: str, nombres: str, apellidos: str) -> None:
         db.commit()
 
 
+def verificar_produccion() -> int:
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    Settings.exigir = False  # este proceso solo revisa: sin esto se vería únicamente la primera falta
+    try:
+        from app.modulos.piloto import arranque, produccion
+
+        arranque.armar_url_base(os.environ)
+        modulos.importar_modelos()
+        faltas = produccion.revisar()
+    except ValidationError as e:  # un valor que ni siquiera se puede leer: se dice cuál, no qué tenía
+        print("Variables con un valor que no sirve:")
+        for x in e.errors(include_input=False, include_url=False, include_context=False):
+            print(" - CLOVER_" + "_".join(str(p) for p in x["loc"]).upper())
+        return 1
+    return produccion.imprimir(faltas)
+
+
 def verificar() -> int:
     from app.core.config import obtener_settings
     from app.modulos.acceso.notificador_correo import config_correo
@@ -143,7 +166,8 @@ def main() -> None:
     k = sub.add_parser("contrasena")
     k.add_argument("--correo", required=True)
     k.add_argument("--usuario-panel")
-    sub.add_parser("verificar")
+    sub.add_parser("verificar").add_argument("--produccion", action="store_true")
+    sub.add_parser("rotar-boveda")
     sub.add_parser("probar-correo").add_argument("correo")
     args = p.parse_args()
     if "piloto" not in modulos.nombres_activos():
@@ -163,7 +187,11 @@ def main() -> None:
         extra = ["--usuario-panel", args.usuario_panel] if args.usuario_panel else []
         contrasena_panel.main(["--correo", args.correo, *extra])
     elif args.orden == "verificar":
-        sys.exit(verificar())
+        sys.exit(verificar_produccion() if args.produccion else verificar())
+    elif args.orden == "rotar-boveda":
+        from scripts import rotar_boveda
+
+        sys.exit(rotar_boveda.main())
     elif args.orden == "probar-correo":
         sys.exit(probar_correo(args.correo))
 

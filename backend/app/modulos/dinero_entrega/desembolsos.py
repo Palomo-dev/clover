@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,8 @@ from app.modulos.dinero_entrega.modelos import (
     Partida,
 )
 from app.modulos.dinero_entrega.proveedores import banco
+from app.modulos.pagos.servicio import valor_entero
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador
 from app.modulos.rifas import ciclo, garantias
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -518,7 +521,10 @@ def _transferir(db: Session, rifa: Rifa, d: Desembolso, actor: Any) -> None:
         _liquidada(db, rifa, d)
         return
     # Aquí solo se guarda; la manda al banco el trabajo de `ordenes`, después del commit.
-    banco().exigir_listo()
+    quien = banco()
+    quien.exigir_listo()
+    if quien.real:
+        boveda.exigir_numero(cuenta)
     referencia = ordenes.ordenar_transferencia(db, d, cuenta)
     d.referencia_banco = referencia
     d.cuenta_destino = {
@@ -578,6 +584,18 @@ def liberar(
 # ---- Aviso del banco -------------------------------------------------------------------------------
 
 
+def _alertar_banco(db: Session, d: Desembolso, accion: str, datos: dict[str, Any]) -> None:
+    auditoria.registrar(db, accion, "desembolso", d.codigo, None, datos)
+    structlog.get_logger("clover.dinero").warning(accion, desembolso=d.codigo)
+    db.flush()
+
+
+def por_revisar(db: Session) -> list[Desembolso]:
+    """Transferencias en las que el banco dijo haber pagado otro valor y todavía no lo ha corregido."""
+    q = select(Desembolso).where(Desembolso.banco_dijo_valor.is_not(None), Desembolso.estado == D.EN_TRANSFERENCIA)
+    return list(db.scalars(q.order_by(Desembolso.aprobado_en)))
+
+
 def aplicar_aviso_banco(db: Session, aviso: dict[str, Any]) -> str:
     """Resultado de la transferencia. Idempotente: un desembolso ya transferido no se vuelve a asentar."""
     referencia = str(aviso.get("referencia") or "")
@@ -586,9 +604,21 @@ def aplicar_aviso_banco(db: Session, aviso: dict[str, Any]) -> str:
     if d is None:
         raise NoEncontrado("No encontramos esa transferencia.", "TRANSFERENCIA_NO_ENCONTRADA")
     if d.estado != D.EN_TRANSFERENCIA:
+        if resultado == "pagada" and d.estado != D.TRANSFERIDO:  # había dicho que no: pudo salir dinero dos veces
+            _alertar_banco(db, d, "desembolso.aviso_contradictorio", {"estado": d.estado, "referencia": referencia})
         return "sin_cambios"
     rifa = db.get(Rifa, d.rifa_id)
     assert rifa is not None
+    if resultado == "pagada":
+        pagado = valor_entero(aviso.get("valor"))
+        if pagado is None:
+            raise ErrorClover("AVISO_INVALIDO", "El aviso del banco no dice cuánto pagó.", 400)
+        if pagado != d.valor:
+            # No se sabe qué pasó: ni se da por pagado ni se manda otra orden. Lo mira una persona con el banco.
+            d.banco_dijo_valor = pagado
+            _alertar_banco(db, d, "desembolso.valor_distinto", {"pedido": d.valor, "pagado": pagado})
+            return "por_revisar"
+        d.banco_dijo_valor = None
     if resultado in ("pagada", "devuelta"):
         ordenes.resultado(db, referencia, resultado == "pagada")
     if resultado == "pagada":

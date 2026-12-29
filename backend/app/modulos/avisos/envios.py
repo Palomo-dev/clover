@@ -270,6 +270,9 @@ def _enviar_al_celular(db: Session, fila: AvisoEnvio, aviso: Aviso) -> bool:
             db.delete(d)
         _reintentar(db, fila, e.motivo, e.reintentable)
         return False
+    except Exception as e:  # no contestó o contestó raro: sin esto, este aviso no dejaría salir a los demás
+        _reintentar(db, fila, type(e).__name__, True)
+        return False
     fila.intentos += 1
     _cerrar(fila, E.ENVIADO, proveedor_id=proveedor_id)
     return True

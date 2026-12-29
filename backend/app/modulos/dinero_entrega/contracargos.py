@@ -15,12 +15,14 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+import structlog
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
 from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.externos import OrdenRechazada
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
@@ -31,15 +33,18 @@ from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
     MAQUINA_CONTRACARGO,
+    MAQUINA_RESPUESTA,
     AlcanceContracargo,
     Contracargo,
     Desembolso,
     DestinatarioDevolucion,
     Devolucion,
+    EnvioRespuesta,
     EstadoContracargo,
     EstadoDesembolso,
     EstadoDevolucion,
 )
+from app.modulos.pagos import pasarela
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifas.modelos import Rifa
@@ -47,7 +52,13 @@ from app.modulos.sorteos.modelos import Liquidacion
 
 C = EstadoContracargo
 A = AlcanceContracargo
+E = EnvioRespuesta
+INTENTOS_PARA_AVISAR = 5
+SIN_ENVIAR = "respuesta_sin_enviar"  # motivo para que la mire una persona
+_POR_VUELTA = 50
 EVIDENCIAS = ("boleto_nominativo", "identidad_verificada", "segundo_paso", "boleto_visto")
+
+log = structlog.get_logger("clover.dinero")
 
 
 def _cambiar(
@@ -192,11 +203,121 @@ def responder(db: Session, actor: Usuario, codigo: str, evidencias: list[str]) -
             detalles={"faltan": faltan},
         )
     cc.respuesta_evidencias, cc.respondido_por, cc.respondido_en = elegidas, actor.id, reloj.ahora()
-    _cambiar(db, cc, C.RESPONDIDO, actor, {"evidencias": elegidas})
+    sale = _llega_al_banco(db, cc)
+    if sale:
+        cc.respuesta_envio = E.POR_ENVIAR
+    _cambiar(db, cc, C.RESPONDIDO, actor, {"evidencias": elegidas, "sale_al_banco": sale})
     db.commit()
     salida = detalle(db, codigo, actor)
-    salida["mensaje"] = "Enviamos la respuesta al banco con la evidencia. Queda en la bitácora."
+    salida["mensaje"] = "Guardamos la respuesta con la evidencia. " + (
+        "Sale hacia el banco en unos minutos. Queda en la bitácora."
+        if sale
+        else "Todavía no le llega al banco: falta conectar la pasarela de pagos. Queda en la bitácora."
+    )
     return salida
+
+
+# ---- Mandar la respuesta ------------------------------------------------------------------------------------------
+
+
+def _llega_al_banco(db: Session, cc: Contracargo) -> bool:
+    """Solo la pasarela que cobró puede entregársela al banco, y la simulada no le avisa a nadie."""
+    pago = db.get(Pago, cc.pago_id)
+    return pago is not None and pasarela.de(pago.pasarela).real
+
+
+def enviar_respuestas(db: Session) -> int:
+    """Trabajo: manda las respuestas guardadas. Igual que las órdenes de dinero, primero anota el intento y habla por
+    red sin transacción abierta; repetirla no la entrega dos veces."""
+    ahora = reloj.ahora()
+    ids = db.scalars(
+        select(Contracargo.id)
+        .where(
+            Contracargo.respuesta_envio == E.POR_ENVIAR,
+            Contracargo.estado == C.RESPONDIDO,
+            (Contracargo.respuesta_proximo_en.is_(None)) | (Contracargo.respuesta_proximo_en <= ahora),
+        )
+        .order_by(Contracargo.vence)
+        .limit(_POR_VUELTA)
+    ).all()
+    db.commit()
+    hechas = 0
+    for id_ in ids:
+        try:
+            hechas += _enviar_respuesta(db, id_)
+        except Exception:
+            db.rollback()
+            log.exception("respuesta_contracargo_fallida", contracargo=str(id_))
+    return hechas
+
+
+def _por_enviar(db: Session, id_: uuid.UUID) -> Contracargo | None:
+    cc = db.scalar(
+        select(Contracargo)
+        .where(Contracargo.id == id_)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return cc if cc is not None and cc.respuesta_envio == E.POR_ENVIAR else None
+
+
+def _enviar_respuesta(db: Session, id_: uuid.UUID) -> bool:
+    cc = _por_enviar(db, id_)
+    if cc is None:
+        db.commit()
+        return False
+    pago = db.get(Pago, cc.pago_id)
+    assert pago is not None
+    quien = pasarela.de(pago.pasarela)
+    respuesta = pasarela.RespuestaContracargo(
+        cc.referencia_contracargo, pago.referencia, pago.referencia_pasarela, cc.valor, _evidencia_elegida(db, cc)
+    )
+    cc.respuesta_intentos += 1
+    cc.respuesta_proximo_en = reloj.ahora() + timedelta(minutes=min(2**cc.respuesta_intentos, 60))
+    db.commit()
+    referencia, hacia, error = None, None, None
+    try:
+        referencia, hacia = quien.responder_contracargo(respuesta), E.ENVIADA
+    except OrdenRechazada as rechazo:
+        hacia, error = E.RECHAZADA, rechazo.motivo
+    except Exception as falla:  # no se sabe si le llegó: se repite la misma
+        error = str(getattr(falla, "codigo", None) or type(falla).__name__)
+    cc = _por_enviar(db, id_)
+    if cc is None:
+        db.commit()
+        return False
+    cc.respuesta_error = error[:200] if error else None
+    if hacia is not None:
+        MAQUINA_RESPUESTA.validar(cc.respuesta_envio, hacia)
+        cc.respuesta_envio, cc.respuesta_referencia = hacia, referencia[:64] if referencia else None
+        cc.respuesta_enviada_en = reloj.ahora() if hacia == E.ENVIADA else None
+        auditoria.registrar(
+            db, f"contracargo.respuesta_{hacia}", "contracargo", cc.codigo, None, {"intentos": cc.respuesta_intentos}
+        )
+    if hacia == E.ENVIADA and cc.revision == SIN_ENVIAR and cc.revisado_en is None:
+        cc.revision = None
+    elif hacia == E.RECHAZADA or (hacia is None and cc.respuesta_intentos == INTENTOS_PARA_AVISAR):
+        log.warning("respuesta_contracargo_sin_enviar", contracargo=cc.codigo, rechazada=hacia is not None)
+        if cc.revision is None or cc.revisado_en is not None:  # si ya hay algo por revisar, no se tapa
+            cc.revisado_por = cc.revisado_en = cc.revisado_nota = None
+            _marcar(db, cc, SIN_ENVIAR)
+    db.commit()
+    return hacia == E.ENVIADA
+
+
+def _evidencia_elegida(db: Session, cc: Contracargo) -> list[dict[str, Any]]:
+    """Lo que marcó quien respondió, con los datos de la compra. Sin documentos ni contactos de nadie."""
+    boletos = _boletos_del_pago(db, cc.pago_id)
+    pago = db.get(Pago, cc.pago_id)
+    numeros = ", ".join(str(b.numero) for b in boletos)
+    cuando = comun.fecha_txt(pago.resuelto_en) if pago else None
+    compra = f"{'Boleto' if len(boletos) == 1 else 'Boletos'} {numeros}. Compra del {cuando}."
+    elegidas = cc.respuesta_evidencias or []
+    return [
+        {"codigo": e["codigo"], "titulo": e["texto"], "detalle": compra if e["codigo"] == "boleto_nominativo" else None}
+        for e in _evidencias(db, cc)
+        if e["codigo"] in elegidas
+    ]
 
 
 def aceptar(
@@ -445,10 +566,14 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
         },
         "motivo_banco": cc.motivo_banco,
         "evidencias": _evidencias(db, cc),
+        "respuesta_llega_al_banco": _llega_al_banco(db, cc),
         "respuesta": {
             "quien": comun.persona(db, cc.respondido_por),
             "cuando": iso(cc.respondido_en),
             "evidencias": cc.respuesta_evidencias,
+            # guardada: no hay pasarela real, así que no salió para ninguna parte
+            "envio": cc.respuesta_envio or "guardada",
+            "enviada_en": iso(cc.respuesta_enviada_en),
         }
         if cc.respondido_en
         else None,

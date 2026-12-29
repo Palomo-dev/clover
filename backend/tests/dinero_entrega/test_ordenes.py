@@ -12,6 +12,7 @@ from app.core import reloj
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.dinero_entrega import proveedores
 from app.modulos.dinero_entrega.modelos import Desembolso, DestinatarioDevolucion
+from app.modulos.pagos.pasarela import PasarelaSimulada
 from tests.dinero_entrega import ayudas as a
 from tests.dinero_entrega.test_fallas_devoluciones import _pedir
 
@@ -44,7 +45,7 @@ class Proveedor:
 def proveedor(monkeypatch):
     p = Proveedor()
     monkeypatch.setattr(proveedores.BancoSimulado, "transferir", lambda _, orden: p.recibir(orden))
-    monkeypatch.setattr(proveedores.PasarelaDineroSimulada, "devolver", lambda _, orden: p.recibir(orden))
+    monkeypatch.setattr(PasarelaSimulada, "devolver", lambda _, orden: p.recibir(orden))
     yield p
     reloj.fijar_desplazamiento(timedelta(0))
 

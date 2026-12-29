@@ -3,23 +3,24 @@ error claro (503) hasta que haya un proveedor contratado.
 
     identidad_ganador() -> IdentidadGanador    verifica cédula + selfie del ganador contra el titular del boleto
     banco() -> Banco                           transfiere el desembolso a la cuenta del rifador
-    pasarela() -> PasarelaDinero               devuelve un pago al mismo medio y entrega el corte del día
 
-Los resultados del banco y de la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso
-firmado (HMAC) a `/dinero/avisos/banco` o `/dinero/avisos/pasarela`, que es idempotente.
+La pasarela (cobrar, devolver, reporte del día, contracargos) está en `pagos/pasarela.py`. Los resultados del banco y de
+la pasarela NUNCA llegan en la respuesta de la orden: llegan después por un aviso firmado, que es idempotente.
 El backend nunca ve datos de tarjeta. Las fotos de la cédula y el rostro solo las abre el comparador propio (módulo
 `identidad`), en memoria y dentro de este servidor.
 """
 
 import json
 import uuid
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
+from app.core.externos import Aviso, OrdenRechazada, elegir, leer_firmado
 from app.core.seguridad import codigo_alfanumerico, firmar
 from app.modulos.identidad.comparar import Fotos
 
@@ -136,18 +137,6 @@ def identidad_ganador() -> IdentidadGanador:
     return IdentidadGanadorSimulada()
 
 
-# ---- Órdenes de dinero ------------------------------------------------------------------------------
-
-
-class OrdenRechazada(Exception):
-    """El proveedor CONFIRMÓ que no va a pagar esta orden. Cualquier otro error significa «no se sabe»: la orden se
-    repite con la misma referencia, y el proveedor debe reconocerla y no pagar dos veces."""
-
-    def __init__(self, motivo: str) -> None:
-        super().__init__(motivo)
-        self.motivo = motivo
-
-
 # ---- Banco (desembolsos) -----------------------------------------------------------------------------
 
 
@@ -157,11 +146,22 @@ class OrdenTransferencia:
     valor: int
     titular: str
     cuenta_ultimos4: str
-    cuenta_boveda_ref: str | None  # referencia de la bóveda donde está el número completo (nunca el número)
+    cuenta_boveda_ref: str | None  # referencia de la bóveda, no el número
+    banco: str = ""
+    tipo: str = ""  # ahorros | corriente
+    numero: str | None = field(default=None, repr=False)  # completo; solo si el banco es `real`. Nunca se registra
+
+
+@dataclass(frozen=True)
+class EstadoTransferencia:
+    resultado: str  # pendiente | pagada | devuelta
+    valor: int | None = None  # pesos que de verdad pagó; obligatorio si está pagada
+    motivo: str | None = None
 
 
 class Banco(Protocol):
     nombre: str
+    real: bool  # False: no mueve dinero
 
     def exigir_listo(self) -> None:
         """Lanza 503 si no hay banco con quién pagar. Se pregunta antes de aprobar."""
@@ -170,9 +170,20 @@ class Banco(Protocol):
         """Acepta la orden y devuelve la referencia del banco. El resultado llega luego por aviso firmado. Con una
         `referencia` que ya recibió, no paga de nuevo. Lanza `OrdenRechazada` solo si es seguro que no pagará."""
 
+    def consultar_transferencia(self, referencia: str, referencia_banco: str | None) -> EstadoTransferencia:
+        """Cómo terminó una orden, con nuestra referencia y la suya. Lanza si no se pudo preguntar."""
+
+    def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
+        """Comprueba la firma y traduce. Lanza `FirmaInvalida` o `AvisoIlegible`. Tipo `transferencia` (o `ignorado`),
+        con `datos`: referencia, resultado (pagada | devuelta), valor, motivo."""
+
 
 class BancoSimulado:
+    """Acepta todo y se queda esperando a que alguien decida el resultado (o a que una prueba lo ponga aquí)."""
+
     nombre = "simulado"
+    real = False
+    estados: ClassVar[dict[str, EstadoTransferencia]] = {}
 
     def exigir_listo(self) -> None:
         return None
@@ -182,9 +193,17 @@ class BancoSimulado:
             raise OrdenRechazada("El valor a transferir no es válido.")
         return f"BAN-SIM-{codigo_alfanumerico(10)}"
 
+    def consultar_transferencia(self, referencia: str, referencia_banco: str | None) -> EstadoTransferencia:
+        return self.estados.get(referencia, EstadoTransferencia("pendiente"))
+
+    def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
+        datos = leer_firmado(cuerpo, cabeceras.get("x-firma"), _secreto_banco())
+        return Aviso(datos["evento_id"], str(datos.get("tipo") or ""), datos)
+
 
 class BancoNoConfigurado:
     nombre = "no_configurado"
+    real = False
 
     def exigir_listo(self) -> None:
         raise ErrorClover(
@@ -193,70 +212,30 @@ class BancoNoConfigurado:
             503,
         )
 
-    def transferir(self, orden: OrdenTransferencia) -> str:
+    def _no_hay(self, *_: Any, **__: Any) -> Any:
         self.exigir_listo()
-        raise AssertionError("sin banco")
+
+    transferir = consultar_transferencia = leer_aviso = _no_hay
+
+
+# Agregar uno: su clase aquí y su banco de pruebas en `tests/proveedores/` (sin él, la suite falla).
+BANCOS: dict[str, Callable[[], Banco]] = {"simulado": BancoSimulado}
 
 
 def banco() -> Banco:
-    if obtener_settings().es_produccion:
-        return BancoNoConfigurado()
-    return BancoSimulado()
-
-
-# ---- Pasarela (devoluciones y corte del día) ---------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class OrdenDevolucion:
-    referencia: str  # la nuestra (DV-…)
-    pago_referencia: str | None
-    valor: int
-
-
-class PasarelaDinero(Protocol):
-    nombre: str
-
-    def exigir_listo(self) -> None:
-        """Lanza 503 si no hay pasarela con quién devolver. Se pregunta antes de aprobar."""
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        """Pide devolver al mismo medio de pago. El resultado llega luego por aviso firmado. Con una `referencia` que
-        ya recibió, no devuelve de nuevo. Lanza `OrdenRechazada` solo si es seguro que no lo hará."""
-
-
-class PasarelaDineroSimulada:
-    nombre = "simulada"
-
-    def exigir_listo(self) -> None:
-        return None
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        return f"DEV-SIM-{codigo_alfanumerico(10)}"
-
-
-class PasarelaDineroNoConfigurada:
-    nombre = "no_configurada"
-
-    def exigir_listo(self) -> None:
-        raise ErrorClover("PASARELA_NO_CONFIGURADA", "Todavía no hay pasarela de pagos real configurada.", 503)
-
-    def devolver(self, orden: OrdenDevolucion) -> str:
-        self.exigir_listo()
-        raise AssertionError("sin pasarela")
-
-
-def pasarela() -> PasarelaDinero:
-    if obtener_settings().es_produccion:
-        return PasarelaDineroNoConfigurada()
-    return PasarelaDineroSimulada()
+    return elegir(obtener_settings().banco, BANCOS, BancoNoConfigurado)
 
 
 # ---- Avisos firmados simulados (ensayo y pruebas) ----------------------------------------------------
 
 
+def _secreto_banco() -> str:
+    s = obtener_settings()
+    return s.banco_secreto or s.pasarela_secreto
+
+
 def aviso_firmado(datos: dict[str, Any], evento_id: str | None = None) -> tuple[bytes, str]:
-    """Arma el aviso firmado con el secreto de la pasarela (el banco simulado usa el mismo en ensayo)."""
+    """Arma el aviso firmado que mandaría la pasarela o el banco (los de tipo «transferencia»)."""
 
     def _texto(v: Any) -> Any:
         return v.isoformat() if isinstance(v, datetime) else v
@@ -266,4 +245,5 @@ def aviso_firmado(datos: dict[str, Any], evento_id: str | None = None) -> tuple[
         separators=(",", ":"),
         ensure_ascii=False,
     ).encode("utf-8")
-    return cuerpo, firmar(cuerpo, obtener_settings().pasarela_secreto)
+    del_banco = datos.get("tipo") == "transferencia"
+    return cuerpo, firmar(cuerpo, _secreto_banco() if del_banco else obtener_settings().pasarela_secreto)

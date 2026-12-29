@@ -687,12 +687,20 @@ export function DetalleDevolucionVista({ d, c }: { d: DetalleDevolucion; c: Cont
 
 // ═════════════════════════════ Contracargos ═════════════════════════════
 
+function enQueVa(r: NonNullable<DetalleContracargo["respuesta"]>): string {
+  if (r.envio === "enviada") return r.enviadaEn ? `Le llegó a la pasarela el ${fechaHora(r.enviadaEn)}.` : "Ya le llegó a la pasarela.";
+  if (r.envio === "por_enviar") return "Sale hacia el banco en unos minutos.";
+  if (r.envio === "rechazada") return "La pasarela no la recibió.";
+  return "Todavía no le ha llegado al banco: falta conectar la pasarela de pagos.";
+}
+
 export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: ContextoA7 }) {
   const responder = presentar(d.acciones.responder, c.yo, c.equipo);
   const aceptar = presentar(d.acciones.aceptar, c.yo, c.equipo);
   const n = boletosDe(d);
   const varios = (d.boletos?.length ?? 1) > 1;
   const abierto = d.estado === "por_responder";
+  const enviada = d.respuesta?.envio === "enviada";
   const vence = abierto
     ? { etiqueta: "Vence", valor: diaVisto(d.vence, c.hoy) }
     : d.aceptado
@@ -738,18 +746,18 @@ export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: Co
           ]}
         />
       </SeccionDetalle>
-      <SeccionDetalle titulo={d.respuesta ? "Evidencia enviada" : "Evidencia que podemos enviar"}>
+      <SeccionDetalle titulo={d.respuesta ? (enviada ? "Evidencia enviada" : "Evidencia elegida") : "Evidencia que podemos enviar"}>
         <ListaReglas
           reglas={d.evidencias.map((e) => {
             const va = d.respuesta ? d.respuesta.evidencias.includes(e.codigo) : e.disponible;
             // «Identidad verificada el 14/09/2026» → la fecha, en la segunda línea.
             const [, texto = e.texto, cuandoFue] = /^(.*) el (\d{2}\/\d{2}\/\d{4})$/.exec(e.texto) ?? [];
-            return { clave: e.codigo, texto, ...(cuandoFue ? { detalle: cuandoFue } : {}), estado: va ? "cumple" : "falta", dice: d.respuesta ? (va ? "Enviada" : "No se envió") : va ? "Lista" : "No la tenemos" };
+            return { clave: e.codigo, texto, ...(cuandoFue ? { detalle: cuandoFue } : {}), estado: va ? "cumple" : "falta", dice: d.respuesta ? (va ? (enviada ? "Enviada" : "Elegida") : enviada ? "No se envió" : "Sin marcar") : va ? "Lista" : "No la tenemos" };
           })}
         />
         {d.respuesta && (
           <p className="pn-tenue">
-            La envió {nombrePersona(d.respuesta.quien, c.equipo)} el {fechaHora(d.respuesta.cuando)}.
+            Respondió {nombrePersona(d.respuesta.quien, c.equipo)} el {fechaHora(d.respuesta.cuando)}. {enQueVa(d.respuesta)}
           </p>
         )}
       </SeccionDetalle>

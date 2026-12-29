@@ -165,7 +165,13 @@ def test_aviso_del_banco_a_la_vez_desde_dos_hilos(cliente, db, app):
     cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h)
     d = cliente.post(_url(esc, "/aprobacion"), headers=esc.eq.sofia.h, json={"revisado": True}).json()
     cuerpo, firma = aviso_firmado(
-        {"tipo": "transferencia", "referencia": d["referencia_banco"], "resultado": "pagada"}, "EV-HILOS"
+        {
+            "tipo": "transferencia",
+            "referencia": d["referencia_banco"],
+            "resultado": "pagada",
+            "valor": liq["desembolso"],
+        },
+        "EV-HILOS",
     )
     barrera = threading.Barrier(2)
 

@@ -7,9 +7,12 @@ Aquí solo va lo técnico: entorno, conexiones, secretos, tiempos de sesión.
 
 from enum import StrEnum
 from functools import lru_cache
+from typing import ClassVar
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.cifrado import leer_llavero
 
 
 class Entorno(StrEnum):
@@ -28,10 +31,14 @@ class ModoOperador(StrEnum):
 
 SECRETO_DE_EJEMPLO = "cambia-este-secreto-de-ensayo"
 SECRETO_APP_DE_EJEMPLO = "cambia-este-secreto-de-la-app"
+CLAVE_BOVEDA_DE_EJEMPLO = "ejemplo:Y2xhdmUtZGUtZWplbXBsby1zb2xvLXBhcmEtZW5zYXk="
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # Falso solo para revisar qué falta (`piloto.cli verificar --produccion`): nunca para atender a nadie.
+    exigir: ClassVar[bool] = True
 
     entorno: Entorno = Entorno.LOCAL
     database_url: str = "postgresql+psycopg://clover:clover_local@127.0.0.1:55432/clover"
@@ -40,11 +47,18 @@ class Settings(BaseSettings):
     modo_operador: ModoOperador = ModoOperador.SIMULADO
     operador_simulado_escenario: str = Field(default="autoriza", pattern="^(autoriza|rechaza)$")
 
+    # Quién cobra y devuelve: un nombre de `pagos/pasarela.py: PROVEEDORES`. En producción «simulada» no vale (503).
+    pasarela: str = "simulada"
     pasarela_secreto: str = SECRETO_DE_EJEMPLO
+    # Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py: BANCOS`. Igual que la pasarela.
+    banco: str = "simulado"
     # Firma de los avisos del banco (desembolsos de dinero_entrega). Vacío = el de la pasarela (solo local y ensayo).
     banco_secreto: str = ""
     # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.
     secreto_app: str = SECRETO_APP_DE_EJEMPLO
+    # Bóveda de las cuentas bancarias (rifadores/boveda.py): «base64[,base64]», 32 bytes al azar cada una. Puede llevar
+    # nombre: «id:base64». La primera cifra y todas abren: así se rota. Si se pierde, los números no se recuperan.
+    boveda_claves: SecretStr = SecretStr(CLAVE_BOVEDA_DE_EJEMPLO)
     url_verificador: str = "https://clover.example/verificar"
     # Dirección pública de las apps (enlaces para compartir rifas: {url_publica}/r/RF-00142)
     url_publica: str = "https://clover.example"
@@ -60,6 +74,9 @@ class Settings(BaseSettings):
     # Adaptadores (piloto): notificador «simulado» (buzón) o «correo» (Amazon SES); almacén «local» o «s3».
     notificador: str = Field(default="simulado", pattern="^(simulado|correo)$")
     almacen: str = Field(default="local", pattern="^(local|s3)$")
+    # Avisos al teléfono: un nombre de `avisos/canales.py: PUSH` y `SMS`. Sin uno real, en producción quedan «omitido».
+    push: str = "simulado"
+    sms: str = "simulado"
     # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
     en_internet: bool = False
     # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «propio» (módulo `identidad`: lee la cédula
@@ -123,6 +140,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _coherencia(self) -> "Settings":
+        if not self.exigir:
+            return self
+        try:
+            claves = leer_llavero(self.boveda_claves.get_secret_value())
+        except ValueError as e:
+            raise ValueError(f"CLOVER_BOVEDA_CLAVES no sirve: {e}.") from None
         if self.entorno == Entorno.PRODUCCION:
             if self.modo_operador == ModoOperador.SIMULADO:
                 raise ValueError("En producción el operador no puede ser simulado.")
@@ -136,6 +159,8 @@ class Settings(BaseSettings):
                 )
             if not self.banco_secreto or self.banco_secreto in (SECRETO_DE_EJEMPLO, self.pasarela_secreto):
                 raise ValueError("En producción CLOVER_BANCO_SECRETO debe venir de un gestor de secretos (propio).")
+            if set(claves.values()) & set(leer_llavero(CLAVE_BOVEDA_DE_EJEMPLO).values()):
+                raise ValueError("En producción CLOVER_BOVEDA_CLAVES debe venir de un gestor de secretos.")
         elif self.modo_operador not in (ModoOperador.SIMULADO, ModoOperador.SIN_OPERADOR):
             raise ValueError("En local y ensayo el operador debe ser simulado (o ninguno): ninguna rifa es real.")
         return self

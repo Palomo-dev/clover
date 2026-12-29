@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.config import SECRETO_APP_DE_EJEMPLO, SECRETO_DE_EJEMPLO, Entorno, Settings
+from app.core.config import CLAVE_BOVEDA_DE_EJEMPLO, SECRETO_APP_DE_EJEMPLO, SECRETO_DE_EJEMPLO, Entorno, Settings
 from app.modulos.acceso.notificador_correo import ConfigCorreo
 from app.modulos.archivos.almacen_s3 import ConfigAlmacen
 
@@ -52,6 +52,8 @@ def problemas(s: Settings, piloto: ConfigPiloto, correo: ConfigCorreo, almacen: 
         p.append("CLOVER_PASARELA_SECRETO: falta o es el de ejemplo (mínimo 32 caracteres aleatorios).")
     if s.pasarela_secreto == s.secreto_app:
         p.append("CLOVER_PASARELA_SECRETO y CLOVER_SECRETO_APP deben ser distintos.")
+    if s.boveda_claves.get_secret_value() == CLAVE_BOVEDA_DE_EJEMPLO:
+        p.append("CLOVER_BOVEDA_CLAVES: falta o es la de ejemplo (cifra las cuentas bancarias).")
     if not correo.usa_correo_real:
         p.append("CLOVER_NOTIFICADOR: en internet debe ser «correo»; con el simulado los códigos quedan en el buzón.")
     else:

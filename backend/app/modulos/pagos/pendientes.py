@@ -17,7 +17,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio
 from app.modulos.pagos.modelos import EstadoPago, Pago
-from app.modulos.pagos.pasarela import pasarela
+from app.modulos.pagos.pasarela import de
 
 MOTIVOS = {
     "sin_respuesta": "La pasarela no ha dicho qué pasó con este pago. Búscalo en su portal antes de responderle a la "
@@ -51,23 +51,26 @@ def preguntar(db: Session) -> int:
         .where(Pago.estado == EstadoPago.PENDIENTE, Pago.creado_en.between(ahora - _HASTA, ahora - base))
         .order_by(Pago.creado_en.desc())
     ).all()
-    por_preguntar = [(p.referencia, p.referencia_pasarela) for p in candidatos if _toca(p, ahora, base)][:_POR_VUELTA]
+    tocan = [p for p in candidatos if _toca(p, ahora, base)][:_POR_VUELTA]
+    por_preguntar = [(p.referencia, p.referencia_pasarela, p.pasarela) for p in tocan]
     db.commit()  # no se le habla a nadie por red con una transacción abierta
     hechos = 0
-    for referencia, de_la_pasarela in por_preguntar:
+    for referencia, de_la_pasarela, cual in por_preguntar:
         try:
-            hechos += _preguntar_uno(db, referencia, de_la_pasarela, ahora, plazo)
+            hechos += _preguntar_uno(db, referencia, de_la_pasarela, cual, ahora, plazo)
         except Exception:
             db.rollback()
             log.exception("consulta_de_pago_fallida", referencia=referencia)
     return hechos
 
 
-def _preguntar_uno(db: Session, referencia: str, de_la_pasarela: str | None, ahora: datetime, plazo: timedelta) -> int:
+def _preguntar_uno(
+    db: Session, referencia: str, de_la_pasarela: str | None, cual: str, ahora: datetime, plazo: timedelta
+) -> int:
     falla: Exception | None = None
     estado = None
     try:
-        estado = pasarela().consultar_pago(referencia, de_la_pasarela)
+        estado = de(cual).consultar_pago(referencia, de_la_pasarela)
     except Exception as e:  # se anota el intento igual: así una pasarela caída no se pregunta sin parar
         falla = e
     if estado is not None and estado.resultado in ("aprobado", "rechazado"):

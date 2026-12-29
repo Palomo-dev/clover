@@ -26,7 +26,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos.servicio import PREFIJO_REFERENCIA
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import motivos
-from app.modulos.rifadores import servicio
+from app.modulos.rifadores import boveda, servicio
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, TipoCuenta
 
 LISTA_DEVOLVER = "devolver_cuenta_bancaria"
@@ -103,7 +103,11 @@ def _confirmada_antes(db: Session, c: CuentaBancaria) -> CuentaBancaria | None:
         .limit(1)
     )
     misma = anterior and c.huella_numero and anterior.huella_numero == c.huella_numero and anterior.tipo == c.tipo
-    return anterior if misma and anterior.confirmada else None
+    # La que volvió porque no teníamos el número completo ya había hecho su espera.
+    valia = anterior and (
+        anterior.confirmada or (anterior.motivo_devolucion == boveda.SIN_NUMERO and anterior.verificada_en)
+    )
+    return anterior if misma and valia else None
 
 
 def decidir(
@@ -128,6 +132,8 @@ def decidir(
     if decision == "confirmar":
         if c.confirmada:
             raise Conflicto("CUENTA_BANCARIA_YA_REVISADA", "Esta cuenta ya está confirmada.")
+        if c.motivo_devolucion == boveda.SIN_NUMERO:
+            boveda.exigir_numero(c)
         anterior = _confirmada_antes(db, c)
         c.confirmada = True
         c.verificada_en = (anterior.verificada_en if anterior else None) or ahora

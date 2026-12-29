@@ -1,5 +1,7 @@
 """Arranque en internet: no arranca con secretos de ejemplo, CORS abierto, buzón simulado ni disco local."""
 
+import base64
+
 import pytest
 from pydantic import SecretStr
 
@@ -19,6 +21,7 @@ def _bien() -> tuple[Settings, ConfigPiloto, ConfigCorreo, ConfigAlmacen]:
         database_url="postgresql+psycopg://u:clave@db.interno:5432/railway",
         secreto_app=SECRETO_APP,
         pasarela_secreto=SECRETO_PASARELA,
+        boveda_claves="uno:" + base64.b64encode(b"1" * 32).decode(),
         cors_origenes="https://clover.example.co,https://rifadores.clover.example.co",
         url_publica="https://clover.co",
         url_verificador="https://clover.co/verificar",
@@ -49,6 +52,7 @@ def test_secretos_de_ejemplo_cors_abierto_y_buzon_no_pasan() -> None:
     for variable in (
         "CLOVER_SECRETO_APP",
         "CLOVER_PASARELA_SECRETO",
+        "CLOVER_BOVEDA_CLAVES",
         "CLOVER_NOTIFICADOR",
         "CLOVER_ALMACEN",
         "CLOVER_URL_PUBLICA",

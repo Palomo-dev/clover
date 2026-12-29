@@ -688,12 +688,16 @@ export interface Evidencia {
 }
 
 /** Por qué un contracargo quedó para que lo mire una persona. */
-export type RevisionContracargo = "ya_devuelto" | "parcial_sin_numero" | "devolucion_incompleta";
+export type RevisionContracargo = "ya_devuelto" | "parcial_sin_numero" | "devolucion_incompleta" | "respuesta_sin_enviar";
+
+/** En qué va la respuesta: «guardada» es que no hay pasarela conectada y no salió para ninguna parte. */
+export type EnvioRespuesta = "guardada" | "por_enviar" | "enviada" | "rechazada";
 
 export const TEXTO_REVISION: Record<RevisionContracargo, string> = {
   ya_devuelto: "Este pago ya se había devuelto. El banco lo cobró otra vez.",
   parcial_sin_numero: "El banco reclamó una parte de la compra y no dijo cuál boleto. No se anula ninguno.",
   devolucion_incompleta: "El banco devolvió menos de lo que había retenido.",
+  respuesta_sin_enviar: "La respuesta no le ha llegado al banco. Envíala desde la pasarela antes de que venza.",
 };
 
 export interface FilaContracargo {
@@ -716,7 +720,9 @@ export interface DetalleContracargo extends FilaContracargo {
   evidencias: Evidencia[];
   /** «Los cinco contracargos llegaron en 48 horas y están ligados a la alerta CS-0424». */
   alerta?: IdCaso;
-  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[] };
+  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[]; envio: EnvioRespuesta; enviadaEn?: FechaHora };
+  /** Falso mientras no haya una pasarela conectada: responder solo la guarda. */
+  respuestaLlegaAlBanco: boolean;
   aceptado?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
   historial: EventoHistorial[];
   acciones: { responder: true | Bloqueo; aceptar: true | Bloqueo };

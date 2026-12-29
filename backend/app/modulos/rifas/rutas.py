@@ -244,6 +244,7 @@ def pago_previo(
     pago, previo = servicio.iniciar_pago_previo(
         db, rifa, cuerpo.medio, cuerpo.confirma_veracidad, cuerpo.acepta_reglamento, usuario
     )
+    url = pagos.abrir(db, pago)
     return PagoPrevioCreado(
         referencia=pago.referencia,
         estado=pago.estado,
@@ -252,7 +253,7 @@ def pago_previo(
         derechos=previo.derechos,
         comision=previo.comision,
         poliza=previo.poliza,
-        url_pasarela=pagos.url_pasarela(pago),
+        url_pasarela=url,
     )
 
 

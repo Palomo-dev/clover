@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type * as C from "./contrato";
 import { crearRepositorioApi, type PaginaApi, type RepositorioApi } from "./index";
-import type { J } from "./dinero";
+import { detalleContracargo, type J } from "./dinero";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
 
 interface Llamada {
@@ -364,13 +364,14 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
       id: "CC-000001", rifa: rifaBreve, usuario: { codigo: "US-104871", alias: "compras.ya" }, boleto: 12, valor: 80_000, estado, recibido: AHORA, vence: "2026-12-11T23:59:00-05:00",
       pago: { referencia: "PG-1", cuando: AHORA, nominativo_a: "Diana S.", medio: "tarjeta" }, motivo_banco: "No reconoce la compra",
       evidencias: [{ codigo: "boleto_nominativo", texto: "Boleto nominativo", disponible: true }],
-      respuesta: null, aceptado: null, acciones: { responder: true, aceptar: true },
+      respuesta: null, aceptado: null, acciones: { responder: true, aceptar: true }, respuesta_llega_al_banco: false,
     });
     api.en("GET /admin/finanzas/contracargos/{codigo}", () => ({ cuerpo: cc("por_responder") }));
-    api.en("POST /admin/finanzas/contracargos/{codigo}/respuesta", () => ({ cuerpo: cc("respondido") }));
+    api.en("POST /admin/finanzas/contracargos/{codigo}/respuesta", () => ({ cuerpo: { ...cc("respondido"), mensaje: "Guardamos la respuesta. Todavía no le llega al banco." } }));
     api.en("POST /admin/finanzas/contracargos/{codigo}/aceptacion", () => ({ cuerpo: cc("perdido") }));
     expect(await repo.detalleContracargo(t, "CC-000001" as never)).toMatchObject({ ok: true, valor: { boleto: 12, motivoBanco: "No reconoce la compra", pago: { nominativoA: "Diana S." }, vence: "2026-12-11" } });
-    expect(await repo.responderContracargo(t, "CC-000001" as never, ["boleto_nominativo"])).toMatchObject({ ok: true, valor: { estado: "respondido" } });
+    expect(await repo.responderContracargo(t, "CC-000001" as never, ["boleto_nominativo"])).toMatchObject({ ok: true, valor: { estado: "respondido" }, mensaje: "Guardamos la respuesta. Todavía no le llega al banco." });
+    expect(detalleContracargo({ ...cc("respondido"), respuesta: { quien: null, cuando: AHORA, evidencias: ["boleto_nominativo"], envio: "enviada", enviada_en: AHORA } }).respuesta).toMatchObject({ envio: "enviada", enviadaEn: expect.any(String) });
     expect(api.escrituras().at(-1)?.cuerpo).toEqual({ evidencias: ["boleto_nominativo"] });
     expect(await repo.aceptarContracargo(t, "CC-000001" as never, { codigo: "sin_evidencia", detalle: "No hay cómo probarlo." })).toMatchObject({ ok: true, valor: { estado: "perdido" } });
   });

@@ -189,7 +189,20 @@ Cinco módulos se construyen en paralelo, cada uno con su carpeta, su rama de mi
 Todas empiezan por `CLOVER_` y están explicadas en `.env.example`. Las más importantes:
 `CLOVER_ENTORNO` (`local`, `ensayo`, `produccion`), `CLOVER_DATABASE_URL`, `CLOVER_MODO_OPERADOR`
 (en local y ensayo solo `simulado`), `CLOVER_PASARELA_SECRETO` y `CLOVER_SECRETO_APP` (en producción
-deben venir de un gestor de secretos; los valores de ejemplo se rechazan al arrancar).
+deben venir de un gestor de secretos; los valores de ejemplo se rechazan al arrancar). También
+`CLOVER_BANCO_SECRETO` y `CLOVER_BOVEDA_CLAVES`, que cifra las cuentas bancarias: si se pierde, los
+números no se recuperan.
+
+Quién cobra, quién paga y quién manda los mensajes se elige con `CLOVER_PASARELA`, `CLOVER_BANCO`,
+`CLOVER_PUSH` y `CLOVER_SMS`. Para agregar un proveedor: su clase en el registro (`pagos/pasarela.py`,
+`dinero_entrega/proveedores.py` o `avisos/canales.py`) y su mesa en `tests/proveedores/mesas.py`; con eso
+le corren las mismas pruebas que a los demás.
+
+Para saber qué falta antes de salir a producción (dice nombres, nunca valores):
+
+```bash
+CLOVER_MODULOS=piloto python -m app.modulos.piloto.cli verificar --produccion
+```
 
 Los porcentajes y límites del negocio no son variables de entorno: viven en la tabla `parametros`
 con su fuente («ley» o «supuesto») y se consultan en `GET /parametros`.

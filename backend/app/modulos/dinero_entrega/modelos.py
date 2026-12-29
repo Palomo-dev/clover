@@ -353,6 +353,8 @@ class Desembolso(Base):
     transferido_en: Mapped[datetime | None]
     comprobante: Mapped[str | None] = mapped_column(String(24), unique=True)
     devuelto_motivo: Mapped[str | None] = mapped_column(Text)
+    # Solo si el banco dijo haber pagado un valor distinto al que se le pidió: lo mira una persona.
+    banco_dijo_valor: Mapped[int | None] = mapped_column(BigInteger)
     # Pagos que salen solos: cuándo sale, qué se comprobó, quién lo frenó y si lo aprobó el sistema.
     programado_para: Mapped[datetime | None]
     evaluacion: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -621,10 +623,33 @@ class AlcanceContracargo(StrEnum):
     PARCIAL = "parcial"  # una parte, sin decir cuál boleto
 
 
+_POR_ENVIAR = "respuesta_envio = 'por_enviar'"
+
+
+class EnvioRespuesta(StrEnum):
+    """La respuesta de un contracargo, camino a la pasarela. Sin valor: no había una real y solo quedó guardada."""
+
+    POR_ENVIAR = "por_enviar"
+    ENVIADA = "enviada"
+    RECHAZADA = "rechazada"  # la pasarela dijo que no la recibe
+
+
+MAQUINA_RESPUESTA = MaquinaEstados[EnvioRespuesta](
+    "la respuesta del contracargo",
+    {
+        EnvioRespuesta.POR_ENVIAR: [EnvioRespuesta.ENVIADA, EnvioRespuesta.RECHAZADA],
+        EnvioRespuesta.ENVIADA: [],
+        EnvioRespuesta.RECHAZADA: [],
+    },
+)
+
+
 class Contracargo(Base):
     __tablename__ = "de_contracargos"
     __table_args__ = (
         check_enum("estado", EstadoContracargo),
+        check_enum("respuesta_envio", EnvioRespuesta),
+        Index("ix_de_contracargos_por_enviar", "respuesta_proximo_en", postgresql_where=text(_POR_ENVIAR)),
         check_enum("alcance", AlcanceContracargo),
         CheckConstraint("valor > 0", name="valor_positivo"),
     )
@@ -644,6 +669,12 @@ class Contracargo(Base):
     respuesta_evidencias: Mapped[list[str] | None] = mapped_column(JSONB)
     respondido_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     respondido_en: Mapped[datetime | None]
+    respuesta_envio: Mapped[str | None] = mapped_column(String(16))
+    respuesta_enviada_en: Mapped[datetime | None]
+    respuesta_referencia: Mapped[str | None] = mapped_column(String(64))  # la de la pasarela
+    respuesta_intentos: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    respuesta_proximo_en: Mapped[datetime | None]
+    respuesta_error: Mapped[str | None] = mapped_column(String(200))
     aceptado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     aceptado_en: Mapped[datetime | None]
     aceptado_motivo_codigo: Mapped[str | None] = mapped_column(String(48))

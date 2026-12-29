@@ -4,6 +4,7 @@ Las pruebas de convenciones revisan TODOS los módulos activos: en la sesión de
 suite de la integradora, los integrados.
 """
 
+import base64
 import uuid
 
 import pytest
@@ -190,6 +191,7 @@ def test_en_produccion_no_existe_nada_bajo_ensayo(monkeypatch) -> None:  # type:
     monkeypatch.setenv("CLOVER_PASARELA_SECRETO", "secreto-de-prueba-produccion")
     monkeypatch.setenv("CLOVER_SECRETO_APP", "otro-secreto-de-prueba-produccion")
     monkeypatch.setenv("CLOVER_BANCO_SECRETO", "secreto-del-banco-de-prueba-produccion")
+    monkeypatch.setenv("CLOVER_BOVEDA_CLAVES", "uno:" + base64.b64encode(b"1" * 32).decode())
     monkeypatch.setenv("CLOVER_TRN_SELLADOR", "opentimestamps")  # con el sello simulado no arranca
     config.obtener_settings.cache_clear()
     try:

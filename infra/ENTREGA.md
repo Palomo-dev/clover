@@ -18,7 +18,8 @@ boleto emitido, resultado del sorteo, aviso al ganador, y genérica para los avi
 - Panel: `GET/POST /admin/piloto/invitados`, `POST /admin/piloto/invitados/retiro` (cierra sesiones),
   `GET /admin/piloto/envios`, `POST /admin/piloto/consentimientos/consulta`; permisos `piloto.ver` /
   `piloto.invitar`; bitácora con el correo enmascarado. Correos siempre en el cuerpo, nunca en la ruta.
-- Comando: `python -m app.modulos.piloto.cli invitar|retirar|listar|crear-admin|verificar|probar-correo`.
+- Comando: `python -m app.modulos.piloto.cli invitar|retirar|listar|crear-admin|verificar|rotar-boveda|probar-correo`.
+  Con `verificar --produccion` dice todo lo que falta para salir.
 - Tope diario (`piloto_tope_correos_dia` = 90, con reserva de 15 para códigos): al llegar, ningún código sale
   (`503 TOPE_DIARIO_CORREOS`, igual para todos) y los avisos esperan al día siguiente.
 - Registro de envíos (`pil_envios`): sin códigos, destino como HMAC; el correo en claro solo mientras un aviso

@@ -362,11 +362,15 @@ export function DialogosContracargo({ d, c, accion, volver }: { d: DetalleContra
         hrefCerrar={volver}
         accion={responderContracargo}
         ocultos={{ id: d.id }}
-        textoBoton="Enviar al banco"
-        texto={`Le enviamos al banco lo que marques. El banco decide; el plazo vence el ${dia(d.vence)}.`}
+        textoBoton={d.respuestaLlegaAlBanco ? "Enviar al banco" : "Guardar respuesta"}
+        texto={
+          d.respuestaLlegaAlBanco
+            ? `Le enviamos al banco lo que marques. El banco decide; el plazo vence el ${dia(d.vence)}.`
+            : `Guardamos lo que marques. Todavía no le llega al banco: falta conectar la pasarela de pagos. El plazo vence el ${dia(d.vence)}.`
+        }
       >
         <fieldset className="pn-revision">
-          <legend className="cl-oculto">Evidencia que se envía</legend>
+          <legend className="cl-oculto">Evidencia de la respuesta</legend>
           {d.evidencias.map((e) => (
             <label key={e.codigo} className={`cl-casilla${e.disponible ? "" : " is-deshabilitado"}`}>
               <input type="checkbox" name="evidencia" value={e.codigo} defaultChecked={e.disponible} disabled={!e.disponible} />
