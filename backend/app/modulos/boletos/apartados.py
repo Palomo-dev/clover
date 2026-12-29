@@ -8,7 +8,6 @@ Una dirección puede ser de varias personas (la red de un barrio, un café, la w
 por dirección solo cuenta lo apartado SIN sesión: quien ingresa usa el suyo. Los topes son parámetros («supuesto»).
 """
 
-import ipaddress
 import uuid
 
 from fastapi import Request
@@ -26,14 +25,7 @@ from app.modulos.rifas.modelos import Rifa
 
 
 def huella_direccion(direccion: str) -> str:
-    """En IPv6 una casa recibe una red /64 completa: se cuenta la red, no cada dirección."""
-    try:
-        ip = ipaddress.ip_address(direccion)
-        if ip.version == 6:
-            direccion = str(ipaddress.ip_network(f"{ip}/64", strict=False))
-    except ValueError:
-        pass
-    return huella_con_secreto(f"direccion:{direccion}", obtener_settings().secreto_app)
+    return huella_con_secreto(f"direccion:{limites.red(direccion)}", obtener_settings().secreto_app)
 
 
 def limitar_ritmo(db: Session, request: Request, usuario: Usuario | None, que: str) -> None:

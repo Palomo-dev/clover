@@ -9,7 +9,7 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core import limites
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover, JSONResponse
 from app.core.limites import limitar
 from app.core.paginacion import Paginacion, paginacion
@@ -126,7 +126,12 @@ def conteos_en_vivo(
     },
 )
 def eventos_numeros(codigo: str, request: Request, db: Session = Depends(obtener_db)) -> StreamingResponse:
+    if not en_vivo.hay_cupo():
+        raise ErrorClover(
+            "MUCHAS_PERSONAS_MIRANDO", "Hay muchas personas mirando. Los números se actualizan cada 15 segundos.", 503
+        )
     servicio.conteos_en_vivo(db, codigo)  # 404 normal (JSON) si la rifa no es pública, antes de abrir el flujo
+    soltar(db)
     return StreamingResponse(
         en_vivo.flujo_conteos(codigo, request),
         media_type="text/event-stream",

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import tempfile
 import urllib.error
 import urllib.parse
@@ -225,6 +226,67 @@ def _no_disponible() -> ErrorClover:
     )
 
 
+class FlujoS3(io.RawIOBase):
+    """El cuerpo de una descarga del balde, que además se puede adelantar.
+
+    La respuesta HTTP no sabe hacer `seek`. Al moverse se cierra la que venía y se pide otra desde ese punto (`Range`):
+    así un video se puede adelantar sin bajar lo que hay antes. Del final solo se sabe si el balde dijo el tamaño."""
+
+    def __init__(self, almacen: AlmacenS3, ruta_interna: str, respuesta: RespuestaS3) -> None:
+        super().__init__()
+        self._almacen, self._ruta = almacen, ruta_interna
+        self._cuerpo = respuesta.flujo
+        self._en_cuerpo = 0  # hasta dónde va leído el cuerpo abierto
+        self._posicion = 0
+        largo = respuesta.cabeceras.get("content-length", "")
+        self._total = int(largo) if largo.isdigit() else None
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._posicion
+
+    def seek(self, a: int, desde: int = io.SEEK_SET) -> int:
+        if desde == io.SEEK_CUR:
+            a += self._posicion
+        elif desde == io.SEEK_END:
+            if self._total is None:
+                raise io.UnsupportedOperation("no se sabe el tamaño")
+            a += self._total
+        if a < 0:
+            raise ValueError("posición negativa")
+        self._posicion = a
+        return a
+
+    def read(self, cuantos: int | None = -1) -> bytes:
+        if cuantos == 0 or (self._total is not None and self._posicion >= self._total):
+            return b""
+        if self._posicion != self._en_cuerpo:
+            self._cuerpo.close()
+            self._cuerpo = self._almacen._abrir_desde(self._ruta, self._posicion)
+            self._en_cuerpo = self._posicion
+        parte = self._cuerpo.read() if cuantos is None or cuantos < 0 else self._cuerpo.read(cuantos)
+        self._en_cuerpo = self._posicion = self._posicion + len(parte)
+        return parte
+
+    def readall(self) -> bytes:
+        return self.read()
+
+    def readinto(self, destino: Any) -> int:
+        parte = self.read(len(destino))
+        destino[: len(parte)] = parte
+        return len(parte)
+
+    def close(self) -> None:
+        if not self.closed:
+            self._cuerpo.close()
+        super().close()
+
+
 class AlmacenS3:
     def __init__(
         self,
@@ -317,6 +379,14 @@ class AlmacenS3:
             self._cerrar(r)
             raise FileNotFoundError(ruta_interna)
         if r.estado != 200 or r.flujo is None:
+            self._cerrar(r)
+            log.warning("almacen_no_abrio", estado=r.estado)
+            raise _no_disponible()
+        return FlujoS3(self, ruta_interna, r)  # type: ignore[return-value]
+
+    def _abrir_desde(self, ruta_interna: str, inicio: int) -> Any:
+        r = self._pedir("GET", self._url(self._validar(ruta_interna)), range=f"bytes={inicio}-")
+        if r.estado != 206 or r.flujo is None:
             self._cerrar(r)
             log.warning("almacen_no_abrio", estado=r.estado)
             raise _no_disponible()

@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover
 from app.core.limites import contar, direccion, limitar
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
@@ -135,7 +135,7 @@ def video(
 _RE_RANGO = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
-def _servir(archivo: Archivo, flujo: BinaryIO, rango: str | None, publico: bool) -> Response:
+def _servir(db: Session, archivo: Archivo, flujo: BinaryIO, rango: str | None, publico: bool) -> Response:
     total = archivo.tamano
     inicio, fin = 0, total - 1
     estado = 200
@@ -152,6 +152,7 @@ def _servir(archivo: Archivo, flujo: BinaryIO, rango: str | None, publico: bool)
                 return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
             estado = 206
     flujo.seek(inicio)
+    soltar(db)
     restante = fin - inicio + 1
 
     def partes() -> Iterator[bytes]:
@@ -190,7 +191,7 @@ def contenido(
 ) -> Response:
     v = descubrir.video_para_contenido(db, codigo, visor)
     archivo, flujo = servicio_video().abrir(db, v.archivo_ref)
-    return _servir(archivo, flujo, range_, publico=v.estado == "publicado")
+    return _servir(db, archivo, flujo, range_, publico=v.estado == "publicado")
 
 
 @router.get("/videos/{codigo}/portada", response_class=StreamingResponse, summary="Portada del video")
@@ -203,7 +204,7 @@ def portada(
     if not v.portada_ref:
         return Response(status_code=404)
     archivo, flujo = servicio_video().abrir(db, v.portada_ref)
-    return _servir(archivo, flujo, None, publico=v.estado == "publicado")
+    return _servir(db, archivo, flujo, None, publico=v.estado == "publicado")
 
 
 @router.post("/videos/{codigo}/vistas", summary="Registrar que vi el video (idempotente)")
@@ -375,7 +376,7 @@ def perfil_comprador(
 def foto(codigo: str, visor: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)) -> Response:
     ref = perfiles.referencia_foto(db, visor, codigo)
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PERFIL})
-    return _servir(archivo, flujo, None, publico=False)
+    return _servir(db, archivo, flujo, None, publico=False)
 
 
 @router.get(
@@ -386,12 +387,12 @@ def foto(codigo: str, visor: Usuario | None = Depends(usuario_opcional), db: Ses
 def portada_rifa(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     ref = tarjetas.referencia_portada(db, codigo)
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
-    return _servir(archivo, flujo, None, publico=True)
+    return _servir(db, archivo, flujo, None, publico=True)
 
 
 def _foto_de_rifa(db: Session, ref: str) -> Response:
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
-    return _servir(archivo, flujo, None, publico=True)
+    return _servir(db, archivo, flujo, None, publico=True)
 
 
 @router.get(
@@ -413,7 +414,7 @@ def video_del_premio(
 ) -> Response:
     ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "video")
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.VIDEO_PREMIO})
-    return _servir(archivo, flujo, range_, publico=True)
+    return _servir(db, archivo, flujo, range_, publico=True)
 
 
 @router.get(
@@ -424,7 +425,7 @@ def video_del_premio(
 def portada_del_video_del_premio(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "portada")
     archivo, flujo = archivos.abrir_publico(db, ref, {video_premio.PROPOSITO_PORTADA})
-    return _servir(archivo, flujo, None, publico=True)
+    return _servir(db, archivo, flujo, None, publico=True)
 
 
 @router.get(

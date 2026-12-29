@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response, WebSoc
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover, NoAutenticado
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import token_actual, usuario_actual, usuario_opcional, usuario_para_apelar
@@ -124,6 +124,7 @@ def adjunto(
     referencia: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> StreamingResponse:
     archivo, flujo = servicio.abrir_adjunto(db, usuario, referencia)
+    soltar(db)
     return _servir_foto(archivo, flujo)
 
 

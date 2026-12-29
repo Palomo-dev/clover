@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.limites import limitar
 from app.core.paginacion import Paginacion, paginacion
@@ -223,6 +223,7 @@ def ver_archivo(
     referencia = vistas.archivo(db, persona, codigo, ganador_id, que, informacion)
     propositos = {entrega.PROPOSITO_PRUEBA if que == "prueba" else entrega.PROPOSITO_RECLAMO}
     archivo, flujo = archivos.abrir_publico(db, referencia, propositos)
+    soltar(db)
     return StreamingResponse(flujo, media_type=archivo.tipo_contenido, headers={"Cache-Control": "private, no-store"})
 
 

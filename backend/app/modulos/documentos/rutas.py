@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.db import obtener_db
+from app.core.limites import limitar
 from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import (
     requiere_exportar,
@@ -59,6 +60,10 @@ class ListaDocumentos(BaseModel):
 
 PremioDelCombo = Annotated[uuid.UUID | None, Query(description="Id del premio, en un combo")]
 Intento = Annotated[int | None, Query(ge=1, le=99, description="Qué sorteo; sin él, el último")]
+
+
+# Hacer un PDF gasta procesador, y estos los puede pedir cualquiera sin ingresar.
+_ritmo = [Depends(limitar("documentos_publicos", 30))]
 
 
 def _baja(*formatos: str) -> dict[str, Any]:
@@ -167,12 +172,22 @@ def documentos_rifa(codigo: str, db: Session = Depends(obtener_db)) -> ListaDocu
     return _lista(servicio.lista_publica(db, codigo))
 
 
-@router.get("/rifas/{codigo}/reglamento.pdf", summary="Reglamento de una rifa publicada (C2)", **_baja("pdf"))
+@router.get(
+    "/rifas/{codigo}/reglamento.pdf",
+    summary="Reglamento de una rifa publicada (C2)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def reglamento_publico(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(servicio.reglamento(db, servicio.catalogo_publico.rifa_publica(db, codigo)))
 
 
-@router.get("/rifas/{codigo}/acta-resultado.pdf", summary="Acta del resultado confirmado (C11)", **_baja("pdf"))
+@router.get(
+    "/rifas/{codigo}/acta-resultado.pdf",
+    summary="Acta del resultado confirmado (C11)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def acta_resultado(
     codigo: str,
     intento: Intento = None,
@@ -183,7 +198,12 @@ def acta_resultado(
     return _archivo(servicio.acta_resultado(db, r, usuario, intento))
 
 
-@router.get("/legales/{cual}.pdf", summary="Términos, términos de rifadores y política de datos (C16)", **_baja("pdf"))
+@router.get(
+    "/legales/{cual}.pdf",
+    summary="Términos, términos de rifadores y política de datos (C16)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
+)
 def legal(cual: Literal["terminos", "terminos-rifadores", "politica-datos"]) -> Response:
     return _archivo(servicio.legal(cual))
 
@@ -497,6 +517,7 @@ def acta_control(
 @pruebas_router.get(
     "/rifas/{codigo}/prueba-sorteo.{formato}",
     summary="Prueba del sorteo con número al azar, sola o con la lista de boletos (C11)",
+    dependencies=_ritmo,
     **_baja("pdf", "zip"),
 )
 def prueba_sorteo(
@@ -561,7 +582,10 @@ def informe_juego(
 
 
 @respaldo_router.get(
-    "/respaldos/{codigo}/documento.pdf", summary="Respaldo de entrega Clover, por su código (C2)", **_baja("pdf")
+    "/respaldos/{codigo}/documento.pdf",
+    summary="Respaldo de entrega Clover, por su código (C2)",
+    dependencies=_ritmo,
+    **_baja("pdf"),
 )
 def respaldo(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(de_garantias.respaldo(db, codigo))
@@ -582,6 +606,8 @@ def reporte_respaldos(
     return respuesta
 
 
-@regalos_router.get("/regalos/{codigo}/documento.pdf", summary="Cómo se eligió un regalo (C2)", **_baja("pdf"))
+@regalos_router.get(
+    "/regalos/{codigo}/documento.pdf", summary="Cómo se eligió un regalo (C2)", dependencies=_ritmo, **_baja("pdf")
+)
 def prueba_regalo(codigo: str, db: Session = Depends(obtener_db)) -> Response:
     return _archivo(de_garantias.regalo(db, codigo))

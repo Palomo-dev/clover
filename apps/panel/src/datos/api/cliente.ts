@@ -148,6 +148,20 @@ export interface OpcionesCliente {
   fetch?: typeof fetch;
 }
 
+/**
+ * De dónde viene la persona, para que los límites de la API cuenten por ella y no por el servidor del panel. Va la cadena
+ * completa: la API solo les cree a sus propios intermediarios (`CLOVER_PROXIES_CONFIABLES`).
+ */
+async function procedencia(): Promise<Record<string, string>> {
+  try {
+    const { headers } = await import("next/headers");
+    const cadena = (await headers()).get("x-forwarded-for");
+    return cadena ? { "X-Forwarded-For": cadena } : {};
+  } catch {
+    return {}; // fuera de una petición de Next (pruebas, scripts)
+  }
+}
+
 export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
   const base = (opciones.base ?? urlBase()).replace(/\/$/, "");
   const hacer: typeof fetch = opciones.fetch ?? ((entrada, init) => fetch(entrada, init));
@@ -157,11 +171,13 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
       if (Array.isArray(v)) v.forEach((x: string) => url.searchParams.append(k, x));
       else if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
     }
+    const deDonde = await procedencia();
     const pedirUna = () =>
       hacer(url, {
         method: metodo,
         headers: {
           Accept: acepta,
+          ...deDonde,
           ...(o.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
         },

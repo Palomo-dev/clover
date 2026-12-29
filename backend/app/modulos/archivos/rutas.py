@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from app.core.db import obtener_db
+from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover
 from app.core.limites import limitar
 from app.modulos.acceso.dependencias import usuario_actual
@@ -138,6 +138,8 @@ async def _leer_subida(request: Request) -> tuple[str | None, UploadFile]:
 async def subir(
     request: Request, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
+    # Un archivo puede tardar minutos en llegar por datos móviles: mientras tanto no se ocupa una conexión de la base.
+    db.commit()
     proposito, archivo = await _leer_subida(request)
     try:
         creado = await run_in_threadpool(
@@ -174,6 +176,7 @@ def contenido(
     referencia: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> StreamingResponse:
     archivo, flujo = servicio.abrir_contenido(db, usuario, referencia)
+    soltar(db)
 
     def partes() -> Iterator[bytes]:
         try:

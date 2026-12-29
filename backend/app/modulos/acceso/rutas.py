@@ -1,11 +1,11 @@
 """Rutas de acceso: códigos de un solo uso, sesiones y datos del usuario (C5, R2, A1)."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
-from app.core.limites import limitar
+from app.core.limites import direccion, limitar
 from app.modulos.acceso import panel, rutas_panel, servicio
 from app.modulos.acceso.dependencias import idioma_pedido, token_actual, usuario_actual
 from app.modulos.acceso.esquemas import (
@@ -33,8 +33,8 @@ router.include_router(rutas_panel.router)
     summary="Enviar un código de un solo uso al correo o al celular (C5, R2, A1)",
     dependencies=[Depends(limitar("codigos"))],
 )
-def enviar_codigo(cuerpo: SolicitudCodigo, db: Session = Depends(obtener_db)) -> CodigoEnviado:
-    return CodigoEnviado(**servicio.solicitar_codigo(db, cuerpo.canal, cuerpo.destino))
+def enviar_codigo(cuerpo: SolicitudCodigo, request: Request, db: Session = Depends(obtener_db)) -> CodigoEnviado:
+    return CodigoEnviado(**servicio.solicitar_codigo(db, cuerpo.canal, cuerpo.destino, direccion(request)))
 
 
 @router.post(
@@ -43,8 +43,10 @@ def enviar_codigo(cuerpo: SolicitudCodigo, db: Session = Depends(obtener_db)) ->
     status_code=201,
     summary="Ingresar o crear la cuenta con el código recibido",
 )
-def ingresar(cuerpo: SolicitudIngreso, db: Session = Depends(obtener_db)) -> SesionAbierta:
-    token, usuario, es_nuevo = servicio.ingresar(db, cuerpo.canal, cuerpo.destino, cuerpo.codigo, cuerpo.app)
+def ingresar(cuerpo: SolicitudIngreso, request: Request, db: Session = Depends(obtener_db)) -> SesionAbierta:
+    token, usuario, es_nuevo = servicio.ingresar(
+        db, cuerpo.canal, cuerpo.destino, cuerpo.codigo, cuerpo.app, direccion(request)
+    )
     return SesionAbierta(token=token, es_nuevo=es_nuevo, usuario=UsuarioPublico.de(usuario))
 
 
@@ -85,8 +87,10 @@ def completar_datos(
     summary="Ingreso al panel, paso 1: usuario y contraseña; envía el código del segundo factor (A1)",
     dependencies=[Depends(limitar("panel_ingreso"))],
 )
-def ingreso_panel(cuerpo: IngresoPanel, db: Session = Depends(obtener_db)) -> SegundoFactorEnviado:
-    return SegundoFactorEnviado(**panel.ingresar_con_contrasena(db, cuerpo.usuario, cuerpo.contrasena))
+def ingreso_panel(cuerpo: IngresoPanel, request: Request, db: Session = Depends(obtener_db)) -> SegundoFactorEnviado:
+    return SegundoFactorEnviado(
+        **panel.ingresar_con_contrasena(db, cuerpo.usuario, cuerpo.contrasena, direccion(request))
+    )
 
 
 @router.post(
