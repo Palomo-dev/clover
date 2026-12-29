@@ -364,6 +364,7 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
     transmite: 'clover' as const,
     estado,
     senal: t.senal === 'alterna' ? ('alterna' as const) : ('principal' as const),
+    video: /^https:\/\//.test(texto(t.video) ?? '') ? texto(t.video) : undefined,
     conectados: numero(t.conectados),
     portada: {
       etiqueta: texto(portada.etiqueta) ?? 'Sorteo con número aleatorio',
@@ -386,7 +387,7 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
               'El sorteo sigue igual: el número sale de la cadena de bloques, no del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
           }
         : undefined,
-    dondeVerlo: 'Aquí en Clover y al mismo tiempo en estas redes. Es la misma señal.',
+    dondeVerlo: redes.length > 0 ? 'Aquí en Clover y al mismo tiempo en estas redes. Es la misma señal.' : 'Aquí en Clover.',
   });
 }
 
@@ -600,5 +601,5 @@ export function paginaPublicaDe(json: unknown, prueba?: unknown): PaginaPublicaS
 /** Fecha ISO tolerante (para comparar instantáneas del sorteo en vivo). */
 export function huellaSorteo(s: SorteoRifa): string {
   const fechaClave: FechaISO = s.numeroAleatorio?.recibidoEn ?? '';
-  return [s.momento, s.estado ?? '', s.transmision?.estado ?? '', s.transmision?.senal ?? '', s.transmision?.conectados ?? '', fechaClave, s.pasos.map((p) => p.estado).join(','), s.recordatorio?.activo ?? ''].join('|');
+  return [s.momento, s.estado ?? '', s.transmision?.estado ?? '', s.transmision?.senal ?? '', s.transmision?.video ?? '', s.transmision?.grabacion?.enlace ?? '', s.transmision?.conectados ?? '', fechaClave, s.pasos.map((p) => p.estado).join(','), s.recordatorio?.activo ?? ''].join('|');
 }

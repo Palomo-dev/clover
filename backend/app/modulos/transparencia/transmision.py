@@ -22,7 +22,7 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import adaptadores, autoridad, comun, sellado
+from app.modulos.transparencia import adaptadores, autoridad, comun, presencia, sellado, senales
 from app.modulos.transparencia.modelos import (
     MAQUINA_TRANSMISION,
     EstadoSenal,
@@ -75,8 +75,13 @@ def de_sorteo(db: Session, s: SorteoGna) -> Transmision | None:
 
 
 def asegurar(db: Session, s: SorteoGna) -> Transmision:
+    transmisor = adaptadores.transmisor()
     tx = de_sorteo(db, s)
     if tx is not None:
+        if tx.estado == EstadoTransmision.PROGRAMADA and tx.proveedor != transmisor.nombre:
+            tx.proveedor = transmisor.nombre  # se conectó el servicio real después de programarla
+            tx.prueba = None
+            tx.destinos = _destinos(tx)
         return tx
     rifa = db.get(Rifa, s.rifa_id)
     assert rifa is not None
@@ -91,7 +96,6 @@ def asegurar(db: Session, s: SorteoGna) -> Transmision:
         "imagen": f"rifa:{rifa.codigo}:portada",
         "lista": True,
     }
-    transmisor = adaptadores.transmisor()
     tx = Transmision(
         sorteo_id=s.id,
         rifa_id=s.rifa_id,
@@ -100,10 +104,19 @@ def asegurar(db: Session, s: SorteoGna) -> Transmision:
         portada=portada,
         destinos=destinos,
     )
+    tx.destinos = _destinos(tx)
     db.add(tx)
     db.flush()
     transmisor.preparar(_ref(s, rifa), portada, destinos)
     return tx
+
+
+def _destinos(tx: Transmision) -> list[dict[str, Any]]:
+    limpios = [{**d, "estado": "lista"} for d in tx.destinos]
+    if not senales.es_real(tx):
+        return limpios
+    tx.destinos = limpios
+    return senales.destinos(tx)
 
 
 def _evento(db: Session, tx: Transmision, tipo: str, detalle: str, actor: Usuario | None = None) -> None:
@@ -128,6 +141,15 @@ def _exigir(db: Session, codigo: str) -> tuple[Rifa, SorteoGna, Transmision]:
     return rifa, s, tx
 
 
+def en_vivo(db: Session, codigo: str) -> Transmision | None:
+    """La transmisión de la rifa que está al aire con video de verdad."""
+    return db.scalar(
+        select(Transmision)
+        .join(Rifa, Rifa.id == Transmision.rifa_id)
+        .where(Rifa.codigo == codigo, Transmision.estado == EstadoTransmision.EN_VIVO, Transmision.proveedor == "mux")
+    )
+
+
 # ============================================================== para la revisión del sorteo
 
 
@@ -135,7 +157,9 @@ def lista_para_sorteo(db: Session, s: SorteoGna) -> tuple[bool, str]:
     tx = de_sorteo(db, s)
     if tx is None:
         return False, "Falta preparar la transmisión"
-    redes = [d for d in tx.destinos if d.get("tipo") == "red"]
+    if senales.es_real(tx) and not senales.creadas(tx):
+        return False, "Falta crear las señales de video"
+    redes = [d for d in tx.destinos if d.get("tipo") == "red" and d.get("estado") != "sin_conectar"]
     minimo = int(comun.parametro(db, "transmision_redes_minimo"))
     if len(redes) < minimo:
         return False, f"Se necesitan al menos {minimo} redes a la vez (§2.2 e)"
@@ -168,6 +192,13 @@ def guardar_prueba(
         raise ErrorClover("PRUEBA_INVALIDA", f"Puntos desconocidos: {', '.join(sorted(desconocidos))}.", 422)
     ahora = reloj.ahora()
     marcados = {k: bool(items.get(k, False)) for k in LISTA_PRUEBA}
+    if all(marcados.values()) and senales.es_real(tx) and (faltan := senales.sin_probar(tx)):
+        raise ErrorClover(
+            "SENAL_SIN_PROBAR",
+            f"Todavía no ha llegado video por la señal {' ni por la '.join(faltan)}. Transmite un momento y vuelve a "
+            "guardar.",
+            409,
+        )
     tx.prueba = {
         "items": [{"clave": k, "que": LISTA_PRUEBA[k], "ok": v} for k, v in marcados.items()],
         "hecha": all(marcados.values()),
@@ -205,12 +236,16 @@ def _salir_al_aire(db: Session, tx: Transmision, actor: Usuario | None) -> None:
     tx.alterna = EstadoSenal.LISTA
     tx.destinos = [{**d, "estado": "al_aire"} for d in tx.destinos]
     _evento(db, tx, "al_aire", "Sale al aire por la señal principal", actor)
+    if senales.es_real(tx):
+        senales.al_salir(db, tx)
 
 
 def iniciar(db: Session, codigo: str, actor: Usuario) -> dict[str, Any]:
     rifa, s, tx = _exigir(db, codigo)
     if tx.estado != EstadoTransmision.PROGRAMADA:
         raise ErrorClover("TRANSMISION_YA_EMPEZO", "La transmisión ya salió al aire.", 409)
+    if senales.es_real(tx) and not any(senales.recibe(tx, x) for x in senales.SENALES):
+        raise ErrorClover("SIN_VIDEO", "No llega video por ninguna señal. Empieza a transmitir y vuelve a salir.", 409)
     _salir_al_aire(db, tx, actor)
     auditoria.registrar(db, "transparencia.transmision_al_aire", "rifa", rifa.codigo, actor, {"intento": s.intento})
     db.commit()
@@ -325,20 +360,23 @@ def _guardada_hasta(db: Session, s: SorteoGna) -> date:
 
 def guardada_hasta(db: Session, s: SorteoGna, tx: Transmision) -> date | None:
     """La fecha con que se guardó; una grabación anterior a esta regla usa el plazo de hoy."""
-    if not tx.grabacion:
+    if not tx.grabacion or tx.grabacion.get("estado") == "sin_grabacion":
         return None
     fija = tx.grabacion.get("guardada_hasta")
     return date.fromisoformat(fija) if fija else _guardada_hasta(db, s)
 
 
 def grabacion_vista(db: Session, s: SorteoGna, tx: Transmision) -> dict[str, Any] | None:
-    hasta = guardada_hasta(db, s, tx)
-    if hasta is None:
+    if not tx.grabacion:
         return None
+    estado = tx.grabacion.get("estado", "lista")
+    hasta = guardada_hasta(db, s, tx)
+    textos = {"procesando": "Guardando la grabación", "sin_grabacion": "No quedó grabación"}
     return {
-        **(tx.grabacion or {}),
-        "guardada_hasta": hasta.isoformat(),
-        "guardada_hasta_texto": f"Guardada hasta el {hasta:%d/%m/%Y}",
+        **tx.grabacion,
+        "estado": estado,
+        "guardada_hasta": hasta.isoformat() if hasta else None,
+        "guardada_hasta_texto": textos.get(estado) or f"Guardada hasta el {hasta:%d/%m/%Y}",
     }
 
 
@@ -355,16 +393,10 @@ def cortes(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, int]]
     return salida
 
 
-def _finalizar(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision, actor: Usuario | None) -> None:
-    MAQUINA_TRANSMISION.validar(tx.estado, EstadoTransmision.FINALIZADA)
-    ahora = reloj.ahora()
-    ultimos = _muestra(db, tx, s, rifa)
-    tx.estado = EstadoTransmision.FINALIZADA
-    tx.fin_en = ahora
-    tx.destinos = [{**d, "estado": "finalizada"} for d in tx.destinos]
-    grabacion = adaptadores.transmisor().finalizar(_ref(s, rifa), tx.inicio_en, ahora)
-    tx.grabacion = {**grabacion, "guardada_hasta": _guardada_hasta(db, s).isoformat()}
-    tx.resumen = {**ultimos, "pico": tx.pico}
+def sellar_grabacion(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision) -> None:
+    g = tx.grabacion or {}
+    # Si salió por las dos señales hay más de un archivo: van las huellas de todos.
+    varios = [{k: a[k] for k in ("senal", "huella", "duracion_segundos")} for a in g.get("archivos") or []]
     sellado.registrar_documento(
         db,
         TipoHuella.GRABACION,
@@ -375,13 +407,34 @@ def _finalizar(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision, actor: Us
             "tipo": "grabacion_sorteo",
             "rifa": rifa.codigo,
             "intento": s.intento,
-            "huella_archivo": grabacion["huella"],
-            "duracion_segundos": grabacion["duracion_segundos"],
+            "huella_archivo": g["huella"],
+            "duracion_segundos": g["duracion_segundos"],
             "inicio": comun.iso(tx.inicio_en),
-            "fin": comun.iso(ahora),
+            "fin": comun.iso(tx.fin_en),
+            **({"archivos": varios} if varios else {}),
         },
     )
-    _evento(db, tx, "finalizada", "Transmisión finalizada; grabación guardada", actor)
+
+
+def _finalizar(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision, actor: Usuario | None) -> None:
+    MAQUINA_TRANSMISION.validar(tx.estado, EstadoTransmision.FINALIZADA)
+    ahora = reloj.ahora()
+    ultimos = _muestra(db, tx, s, rifa)
+    tx.estado = EstadoTransmision.FINALIZADA
+    tx.fin_en = ahora
+    tx.destinos = [d if d.get("estado") == "sin_conectar" else {**d, "estado": "finalizada"} for d in tx.destinos]
+    real = senales.es_real(tx)
+    grabacion = (
+        senales.al_terminar(tx) if real else adaptadores.transmisor().finalizar(_ref(s, rifa), tx.inicio_en, ahora)
+    )
+    tx.grabacion = {**grabacion, "guardada_hasta": _guardada_hasta(db, s).isoformat()}
+    tx.resumen = {**ultimos, "pico": tx.pico}
+    if real:
+        presencia.borrar(db, tx)
+    else:
+        sellar_grabacion(db, rifa, s, tx)
+    detalle = "guardando la grabación" if real else "grabación guardada"
+    _evento(db, tx, "finalizada", f"Transmisión finalizada; {detalle}", actor)
     auditoria.registrar(
         db,
         "transparencia.transmision_finalizada",
@@ -437,10 +490,13 @@ def vigilar(db: Session) -> int:
     """Trabajo: sale al aire a su hora, pasa sola a la alterna si la principal cae, y toma la audiencia."""
     from app.modulos.transparencia import sorteo
 
+    vistas = senales.consultar(db)  # primero lo de afuera, sin nada bloqueado
     ahora = reloj.ahora()
     hechos = 0
     antes = timedelta(minutes=int(comun.parametro(db, "transmision_minutos_antes")))
     conmutacion = timedelta(seconds=int(comun.parametro(db, "transmision_segundos_conmutacion")))
+    for tx in db.scalars(select(Transmision).where(Transmision.id.in_(vistas)).with_for_update()):
+        senales.aplicar(db, tx, vistas[tx.id])
     # Salir al aire solo: sorteos armados (o ya pidiendo el número) cuya hora llega.
     for s in db.scalars(
         select(SorteoGna).where(
@@ -462,7 +518,7 @@ def vigilar(db: Session) -> int:
         _muestra(db, tx, s, rifa)
     del sorteo
     db.commit()
-    return hechos
+    return hechos + senales.guardar_grabaciones(db)
 
 
 # ============================================================== vistas
@@ -477,6 +533,8 @@ def audiencia_actual(db: Session, tx: Transmision | None) -> dict[str, Any] | No
         return None
     if tx.estado == EstadoTransmision.FINALIZADA and tx.resumen:
         return tx.resumen
+    if senales.es_real(tx):
+        return presencia.contar(db, tx)
     lista = sellado.lista_de(db, rifa.id)
     return adaptadores.transmisor().audiencia(
         _ref(s, rifa), tx.inicio_en, reloj.ahora(), lista[0].vendidos if lista else 0
@@ -528,7 +586,7 @@ def resumen_para_acta(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         ],
         "grabacion_huella": (tx.grabacion or {}).get("huella"),
         "nota": None
-        if tx.grabacion
+        if (tx.grabacion or {}).get("huella")
         else "La grabación se guarda al terminar la transmisión y su huella se sella aparte.",
     }
 
@@ -543,8 +601,9 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
     tx = asegurar(db, s)
     db.commit()
     conmutar_al_consultar(db, tx)
+    real = senales.es_real(tx)
     transmisor = adaptadores.transmisor()
-    senales = transmisor.senales(_ref(s, rifa), tx.principal, tx.alterna)
+    calidad = senales.vista(tx) if real else transmisor.senales(_ref(s, rifa), tx.principal, tx.alterna)
     aud = audiencia_actual(db, tx)
     ahora = reloj.ahora()
     destinos = []
@@ -552,7 +611,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         ahora_n = None
         if aud:
             if d["clave"] in ("pagina", "app"):
-                ahora_n = aud["propia"]["por_destino"].get(d["clave"])
+                ahora_n = aud["propia"]["por_destino"].get(d["clave"], 0)
             else:
                 ahora_n = aud["redes"].get(d["clave"])
         destinos.append({**d, "ahora": ahora_n})
@@ -573,15 +632,16 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         },
         "senales": {
             "principal": {
-                **senales["principal"],
+                **calidad["principal"],
                 "estado": tx.principal,
                 "caida_desde": comun.iso(tx.principal_caida_desde),
             },
-            "alterna": {**senales["alterna"], "estado": tx.alterna},
-            "desfase_audio_video_ms": senales["desfase_audio_video_ms"],
-            "retraso_publico_s": senales["retraso_publico_s"],
+            "alterna": {**calidad["alterna"], "estado": tx.alterna},
+            "desfase_audio_video_ms": calidad["desfase_audio_video_ms"],
+            "retraso_publico_s": calidad["retraso_publico_s"],
             "conmutacion_segundos": int(comun.parametro(db, "transmision_segundos_conmutacion")),
         },
+        "conexion": senales.conexion(tx),
         "portada": tx.portada,
         "destinos": destinos,
         "redes_minimo": int(comun.parametro(db, "transmision_redes_minimo")),
@@ -621,11 +681,17 @@ def publica(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         "aviso_pantalla": tx.aviso_pantalla,
         "conectados": aud["total"] if aud else 0,
         "portada": tx.portada,
-        "destinos": [{"clave": d["clave"], "nombre": d["nombre"], "estado": d.get("estado")} for d in tx.destinos],
+        "video": senales.video(tx),
+        "destinos": [
+            {"clave": d["clave"], "nombre": d["nombre"], "estado": d.get("estado")}
+            for d in tx.destinos
+            if d.get("estado") != "sin_conectar"
+        ],
         "grabacion": {
-            k: grabacion[k] for k in ("duracion_segundos", "huella", "guardada_hasta", "guardada_hasta_texto")
+            k: grabacion.get(k)
+            for k in ("duracion_segundos", "huella", "guardada_hasta", "guardada_hasta_texto", "enlace")
         }
-        if grabacion
+        if grabacion and grabacion.get("huella")
         else None,
         "inicio": comun.iso(tx.inicio_en),
         "fin": comun.iso(tx.fin_en),
@@ -647,7 +713,7 @@ def reporte(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         "al_aire": {"desde": comun.iso(tx.inicio_en), "hasta": comun.iso(tx.fin_en)},
         "grabacion": grabacion_vista(db, s, tx),
         "cortes": cortes(db, [tx.id])[tx.id],
-        "destinos": [d["nombre"] for d in tx.destinos],
+        "destinos": [d["nombre"] for d in tx.destinos if d.get("estado") != "sin_conectar"],
         "pico": tx.pico,
         "unicos": (aud.get("propia") or {}).get("unicos"),
         "por_dispositivo": (aud.get("propia") or {}).get("por_dispositivo"),

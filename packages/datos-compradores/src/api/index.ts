@@ -1237,6 +1237,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return m;
     },
 
+    async municipioCercano() {
+      return M.municipioDeUbicacion(await llamar('GET /municipios/cercano'), listaMunicipios);
+    },
+
     async buscarMunicipios(texto, opcionesMunicipios = {}) {
       const q = texto.trim();
       if (!q && !opcionesMunicipios.departamento) return [];
@@ -1969,6 +1973,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         activa = false;
         clearInterval(sondeo);
       };
+    },
+
+    async presenciaSorteo(rifaId, reproductor) {
+      await llamar('POST /rifas/{codigo}/sorteo-en-vivo/presencia', { ruta: { codigo: rifaId }, cuerpo: reproductor });
     },
 
     async recordarSorteo(rifaId, activar) {

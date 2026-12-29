@@ -2,7 +2,7 @@
 
 /**
  * Tu ciudad: el botón de la barra y sus diálogos (tableros Lugar, LugarBuscar, LugarQue, LugarSistema y LugarViaje).
- * El navegador solo pregunta por la ubicación después de que la persona toca «Usar mi ubicación» y «Continuar».
+ * El navegador solo pregunta por la ubicación cuando la persona toca «Usar mi ubicación».
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -37,10 +37,10 @@ function OpcionCiudad({ ciudad, apoyo, elegida, alElegir }: { ciudad: Ciudad; ap
 }
 
 const apoyoDe = (c: Ciudad, registro: Ciudad | null) =>
-  c.origen === 'dispositivo' ? `${c.departamento} · donde estás ahora` : c.municipio === registro?.municipio ? `${c.departamento} · la de tu registro` : c.departamento;
+  c.origen === 'dispositivo' ? `${c.departamento} · donde estás ahora` : c.origen === 'conexion' ? `${c.departamento} · cerca de ti` : c.municipio === registro?.municipio ? `${c.departamento} · la de tu registro` : c.departamento;
 
 /** «¿Dónde ves rifas?», que al escribir pasa a «Busca tu municipio». */
-export function DialogoLugar({ abierto, alCerrar, alElegir, buscar = false, nota }: { abierto: boolean; alCerrar: () => void; alElegir?: (c: Ciudad) => void; buscar?: boolean; nota?: string | undefined }) {
+export function DialogoLugar({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
   const { t } = useIdioma();
   const repo = useRepositorio();
   const router = useRouter();
@@ -48,6 +48,8 @@ export function DialogoLugar({ abierto, alCerrar, alElegir, buscar = false, nota
   const [texto, setTexto] = useState('');
   const [hallados, setHallados] = useState<{ q: string; lista: Municipio[] } | null>(null);
   const [que, setQue] = useState(false);
+  const [ubicando, setUbicando] = useState(false);
+  const [nota, setNota] = useState<string | null>(null);
   const q = texto.trim();
   const buscando = q.length >= 2;
 
@@ -68,14 +70,24 @@ export function DialogoLugar({ abierto, alCerrar, alElegir, buscar = false, nota
 
   const cerrar = () => {
     setTexto('');
+    setNota(null);
     alCerrar();
   };
   const escoger = (c: Ciudad) => {
     const cambia = c.municipio !== ciudad?.municipio;
     elegir(c);
     cerrar();
-    if (alElegir) alElegir(c);
-    else if (cambia) router.push(c.municipio === registro?.municipio ? '/rifas' : RIFAS_CERCA);
+    if (cambia) router.push(c.municipio === registro?.municipio ? '/rifas' : RIFAS_CERCA);
+  };
+
+  const usarUbicacion = async () => {
+    setNota(null);
+    setUbicando(true);
+    const { ubicacion, negado } = await pedirUbicacion();
+    const m = ubicacion ? await repo.municipioPorUbicacion(ubicacion).catch(() => null) : null;
+    setUbicando(false);
+    if (m) escoger(ciudadDe(m, 'dispositivo'));
+    else setNota(negado ? 'No tenemos permiso para ver tu ubicación. Escribe tu municipio.' : 'No encontramos tu municipio con tu ubicación. Escríbelo.');
   };
 
   const lista: Ciudad[] = [];
@@ -85,7 +97,7 @@ export function DialogoLugar({ abierto, alCerrar, alElegir, buscar = false, nota
 
   if (que) return <DialogoQueLugar abierto={abierto} alCerrar={() => setQue(false)} />;
   return (
-    <Dialogo abierto={abierto} alCerrar={cerrar} titulo={t(buscando || buscar ? 'Busca tu municipio' : '¿Dónde ves rifas?')} className="cw-lugar">
+    <Dialogo abierto={abierto} alCerrar={cerrar} titulo={t(buscando ? 'Busca tu municipio' : '¿Dónde ves rifas?')} className="cw-lugar">
       <Buscador etiqueta={t('Busca tu municipio')} valor={texto} alCambiar={setTexto} />
       {buscando ? (
         <>
@@ -100,14 +112,16 @@ export function DialogoLugar({ abierto, alCerrar, alElegir, buscar = false, nota
         </>
       ) : (
         <>
-          {!buscar && (
-            <div role="radiogroup" aria-label={t('Ciudad')} className="cw-lugar__lista">
-              {lista.slice(0, 3).map((c) => (
-                <OpcionCiudad key={c.municipio} ciudad={c} apoyo={t(apoyoDe(c, registro))} elegida={c.municipio === ciudad?.municipio} alElegir={() => escoger(c)} />
-              ))}
-            </div>
-          )}
-          <p className="cw-lugar__nota">{t(nota ?? 'Puedes mirar las rifas de cualquier ciudad. Para comprar una local tienes que estar ahí.')}</p>
+          <button type="button" className="cl-btn cl-btn--bloque" disabled={ubicando} onClick={() => void usarUbicacion()}>
+            <Icono nombre="ubicacion" tamano={20} />
+            {t(ubicando ? 'Buscando tu ciudad…' : 'Usar mi ubicación')}
+          </button>
+          <div role="radiogroup" aria-label={t('Ciudad')} className="cw-lugar__lista">
+            {lista.slice(0, 3).map((c) => (
+              <OpcionCiudad key={c.municipio} ciudad={c} apoyo={t(apoyoDe(c, registro))} elegida={c.municipio === ciudad?.municipio} alElegir={() => escoger(c)} />
+            ))}
+          </div>
+          <p className="cw-lugar__nota" aria-live="polite">{t(nota ?? 'Puedes mirar las rifas de cualquier ciudad. Para comprar una local tienes que estar ahí.')}</p>
           <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" onClick={() => setQue(true)}>
             {t('Qué significa cada lugar')}
           </button>
@@ -160,30 +174,6 @@ export function DialogoQueLugar({ abierto, alCerrar }: { abierto: boolean; alCer
         </FilaQue>
       </ul>
       <p className="cw-que__cierre">{t('Cuenta dónde estás al pagar, no dónde vives. Si ganas, reclamas tu premio desde donde estés.')}</p>
-    </Dialogo>
-  );
-}
-
-/** Explica para qué es la ubicación antes de que el navegador pregunte. */
-export function DialogoUbicacion({ abierto, alCerrar, alContinuar }: { abierto: boolean; alCerrar: () => void; alContinuar: () => void }) {
-  const { t } = useIdioma();
-  return (
-    <Dialogo
-      abierto={abierto}
-      alCerrar={alCerrar}
-      titulo={t('¿Permitir que Clover use tu ubicación?')}
-      pie={
-        <>
-          <button type="button" className="cl-btn cl-btn--secundario" onClick={alCerrar}>
-            {t('Ahora no')}
-          </button>
-          <button type="button" className="cl-btn" onClick={alContinuar}>
-            {t('Continuar')}
-          </button>
-        </>
-      }
-    >
-      <p>{t('Tu navegador te va a preguntar. La usamos para mostrarte las rifas de tu ciudad y para confirmarla cuando pagas.')}</p>
     </Dialogo>
   );
 }

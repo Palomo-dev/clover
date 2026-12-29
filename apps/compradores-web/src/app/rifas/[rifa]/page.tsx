@@ -190,7 +190,9 @@ export default function PaginaFicha() {
   const { conteos, enVivo } = useConteosEnVivo(repo, id, consulta.estado === 'listo');
   const sinConexion = useSinRed();
   const parametros = useParametros();
-  const { ciudad } = useLugar();
+  const { ciudad: donde } = useLugar();
+  // La de la conexión es aproximada: sirve para mirar, no para decirle a alguien que no puede comprar.
+  const ciudad = donde?.origen === 'conexion' ? null : donde;
   // Hoy Clover solo vende en Colombia: desde otro país se mira, pero no se compra.
   const otroPais = usePaisApp() !== 'CO';
   // En pausa o con la autoexclusión activa la puede leer, no comprar.

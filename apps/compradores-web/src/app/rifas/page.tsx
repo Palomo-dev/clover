@@ -121,7 +121,7 @@ function leerFiltros(p: URLSearchParams): Filtros {
 }
 
 /** Lo que se le pide al servidor: él filtra y ordena; la app no vuelve a filtrar. */
-function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number, elegida: Ciudad | null): FiltroRifas {
+function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number, desde: Ciudad | null): FiltroRifas {
   const precio = PRECIOS.find((x) => x.id === f.precio);
   const fechaF = FECHAS.find((x) => x.id === f.fecha);
   const cant = CANTIDADES.find((x) => x.id === f.boletos);
@@ -130,8 +130,8 @@ function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number, e
   return {
     ...(f.grupo === COMBOS ? { combos: true } : f.grupo ? { grupo: f.grupo } : {}),
     ...(f.minimo === 'no' ? { sinMinimo: true } : {}),
-    // La ciudad del registro la sabe el servidor: solo se manda la que la persona eligió para mirar.
-    ...(elegida ? { municipio: elegida.municipio } : {}),
+    // La ciudad del registro la sabe el servidor: solo se manda la elegida para mirar o la que se encontró sola.
+    ...(desde ? { municipio: desde.municipio } : {}),
     ...(busqueda ? { busqueda } : {}),
     ...(precio?.min !== undefined ? { precioMinimo: precio.min } : {}),
     ...(precio?.max !== undefined ? { precioMaximo: precio.max } : {}),
@@ -300,9 +300,9 @@ function Catalogo() {
   const [ultimo, setUltimo] = useState<Rifa[] | null>(null);
   const [ahora] = useState(() => Date.now());
 
-  const { ciudad, elegida, listo: lugarListo } = useLugar();
+  const { ciudad, paraBuscar, listo: lugarListo } = useLugar();
   const [eligiendo, setEligiendo] = useState(false);
-  const filtro = filtroRepo(filtros, busqueda, orden, ahora, elegida);
+  const filtro = filtroRepo(filtros, busqueda, orden, ahora, paraBuscar);
   const consulta = useConsulta((r) => r.rifas(filtro), [filtro]);
   // Los grupos de la lista única; si no cargan, queda solo «Todas» y los filtros siguen sirviendo.
   const catalogo = useConsulta((r) => r.catalogoCategorias(), []);

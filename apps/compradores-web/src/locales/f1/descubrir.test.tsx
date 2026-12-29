@@ -850,7 +850,7 @@ describe('C17 · video real y vistas', () => {
 });
 
 describe('C17 · compartidos', () => {
-  const portapapeles = (writeText: () => Promise<void>) => vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { clipboard: { writeText } }));
+  const portapapeles = (writeText: () => Promise<void>) => vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator, { languages: { value: ['es-CO'] } }), { clipboard: { writeText } }));
   afterEach(() => vi.unstubAllGlobals());
 
   it('con el compartir del celular se cuenta si terminó, no si se canceló', async () => {
@@ -858,7 +858,7 @@ describe('C17 · compartidos', () => {
     h.repo = { ...h.repo, registrarCompartido };
     window.matchMedia = ((q: string) => ({ matches: q.includes('coarse'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
     const share = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new DOMException('cancelado', 'AbortError')).mockResolvedValue();
-    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { share }));
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator, { languages: { value: ['es-CO'] } }), { share }));
     await montar();
     fireEvent.click(screen.getByRole('button', { name: 'Compartir' }));
     await llegar();

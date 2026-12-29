@@ -29,7 +29,6 @@
 .cw-dialogo__cuerpo > .cw-lugar__nota{margin:12px 0;font-size:.875rem;line-height:1.25rem}
 .cw-lugar__nota:empty{display:none}
 .cw-lugar .cl-btn{margin-top:8px}
-.cw-ciudad-despues{display:inline-flex;align-items:center;min-height:44px}
 .cw-estado__acciones{align-items:center}
 @media (min-width:768px){
   .cw-que-lugar{width:min(560px,100%)}

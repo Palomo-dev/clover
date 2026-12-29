@@ -59,8 +59,10 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_TRN_GENERADOR` | no | `simulado` (el real no está construido) | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible» |
 | `CLOVER_SOCIAL_VIDEO` | no | `propio` | Convierte los videos en este servidor. `simulado` es solo para pruebas; en producción no se usa |
 | `CLOVER_FFMPEG` | no | el que trae `imageio-ffmpeg` | Ruta de otro ffmpeg, si algún día hace falta |
-| `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Guardadas para cuando se conecte: hoy nada las lee. La primera solo mide lo que se ve; para transmitir hacen falta las otras tres |
-| `CLOVER_TRN_TRANSMISION` | no | `simulada` (la real no está construida) | Transmisión en vivo |
+| `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Las usa `CLOVER_TRN_TRANSMISION=mux`: hacen falta las tres últimas. La primera solo mide lo que se ve y hoy nada la lee. El aviso (webhook) de Mux apunta a `/transmisiones/avisos/mux` |
+| `CLOVER_YOUTUBE_CLAVE`, `CLOVER_FACEBOOK_CLAVE` | no | vacías | **Secretas.** Clave de transmisión de cada red. La red sin clave aparece «Sin conectar» y no cuenta para el mínimo de dos |
+| `CLOVER_MUX_GRATIS` | no | sin poner | Señal gratis de Mux: con marca de agua, se corta a los 5 minutos y se borra en un día. Sin poner, es gratis fuera de producción. En producción no puede ser `true` |
+| `CLOVER_TRN_TRANSMISION` | no | `mux` cuando sus llaves estén puestas; si no, `simulada` | Transmisión en vivo. Se lee del ambiente del proceso, no del archivo `.env` |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
 | `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos). Se cuenta en PostgreSQL, entre todas las copias de la API |

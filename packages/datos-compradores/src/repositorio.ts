@@ -8,6 +8,7 @@ import type {
   OpcionesComprobacion,
   OpcionesSello,
   OpcionesSorteo,
+  ReproductorSorteo,
   PaginaPublicaSorteo,
   RecordatorioSorteo,
   ReporteArchivo,
@@ -565,6 +566,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   pasoPruebaVida(id: string, paso: PasoVida, foto: ImagenDocumento): Promise<PruebaVida>;
   /** Municipio (con código DANE) más cercano a unas coordenadas, o null si está fuera de Colombia. */
   municipioPorUbicacion(ubicacion: Ubicacion): Promise<Municipio | null>;
+  /** Municipio aproximado de la conexión, sin pedir permiso. Sirve para mirar, no para comprar. null si no se sabe. */
+  municipioCercano(): Promise<Municipio | null>;
   /** Buscador de municipios por nombre (sin tildes ni mayúsculas), con su departamento. */
   buscarMunicipios(texto: string, opciones?: OpcionesMunicipios): Promise<Municipio[]>;
   /** Departamentos de Colombia (DIVIPOLA), para el selector. */
@@ -614,6 +617,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
     alError?: (e: unknown) => void,
     opciones?: OpcionesSorteo,
   ): () => void;
+  /** El reproductor del sorteo avisa que sigue abierto, cada `PRESENCIA_MS`. Si falla no pasa nada: solo cuenta. */
+  presenciaSorteo(rifaId: Id, reproductor: ReproductorSorteo): Promise<void>;
   /** TC5 · Página pública del sorteo (enlace único de la rifa, sin cuenta): el sorteo con su enlace y la nota del dominio. */
   paginaPublicaSorteo(rifaId: Id, opciones?: OpcionesSorteo): Promise<PaginaPublicaSorteo>;
   /** TC4a · «Recordarme el sorteo»: activa o quita el aviso. Pide sesión, no boleto. Falla con `paso_no_disponible` si ya no alcanza a salir. */

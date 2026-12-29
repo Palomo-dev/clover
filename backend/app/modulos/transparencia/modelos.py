@@ -417,6 +417,8 @@ class Transmision(Base):
     pico: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     resumen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     grabacion: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Lo que se sabe de las señales reales (`senales.py`). Nunca las claves para transmitir.
+    proveedor_datos: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     creada_en: Mapped[datetime] = creado_en()
 
 
@@ -429,6 +431,22 @@ class EventoTransmision(Base):
     tipo: Mapped[str] = mapped_column(String(40), nullable=False)
     detalle: Mapped[str] = mapped_column(Text, nullable=False)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+
+
+class PresenciaTransmision(Base):
+    """Un reproductor abierto. Se borra al terminar la transmisión (`presencia.py`)."""
+
+    __tablename__ = "trn_presencias"
+
+    transmision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trn_transmisiones.id", ondelete="CASCADE"), primary_key=True
+    )
+    sesion: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    destino: Mapped[str] = mapped_column(String(10), nullable=False)
+    dispositivo: Mapped[str] = mapped_column(String(12), nullable=False)
+    lugar: Mapped[str | None] = mapped_column(String(60))
+    primera_en: Mapped[datetime] = mapped_column(nullable=False)
+    ultima_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
 class MuestraAudiencia(Base):

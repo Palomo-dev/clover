@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 543 · Rutas: 622
+ * Esquemas: 546 · Rutas: 627
  */
 
 export interface AbrirConversacion {
@@ -856,6 +856,16 @@ export interface Cita {
   franja: string;
 }
 
+export interface ClaveSenal {
+  servidor: string;
+  clave: string;
+}
+
+export interface ClavesSenales {
+  principal: ClaveSenal;
+  alterna: ClaveSenal;
+}
+
 export interface Cobro {
   valor: number;
   /** La de la transferencia: repetirla no cobra dos veces */
@@ -1502,6 +1512,13 @@ export interface CuerpoPremios {
   premios?: PartePremio[];
   /** Tipo de video. Si no viene, no se toca */
   formato?: string | null;
+}
+
+export interface CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
+  sesion: string;
+  destino: "pagina" | "app";
+  dispositivo: "android" | "iphone" | "computador" | "otros";
 }
 
 export interface CuerpoPrivacidad {
@@ -5475,7 +5492,7 @@ export interface UbicacionCompra {
 
 export interface UbicacionSalida {
   municipio: MunicipioSalida | null;
-  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura */
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos */
   metodo: string;
   /** null = no se puede asegurar con el método aproximado */
   en_colombia: boolean | null;
@@ -5869,6 +5886,8 @@ export interface Esquemas {
   CierreRifador: CierreRifador;
   CierreSalida: CierreSalida;
   Cita: Cita;
+  ClaveSenal: ClaveSenal;
+  ClavesSenales: ClavesSenales;
   Cobro: Cobro;
   CodigoCuentaEnviado: CodigoCuentaEnviado;
   CodigoDeControl: CodigoDeControl;
@@ -5935,6 +5954,7 @@ export interface Esquemas {
   CuerpoPreferencias: CuerpoPreferencias;
   CuerpoPregunta: CuerpoPregunta;
   CuerpoPremios: CuerpoPremios;
+  CuerpoPresencia: CuerpoPresencia;
   CuerpoPrivacidad: CuerpoPrivacidad;
   CuerpoPropuesta: CuerpoPropuesta;
   CuerpoPrueba: CuerpoPrueba;
@@ -6559,6 +6579,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /mensajes/novedades",
   "GET /mensajes/solicitudes",
   "GET /municipios",
+  "GET /municipios/cercano",
   "GET /municipios/departamentos",
   "GET /municipios/ubicacion",
   "GET /municipios/{codigo}",
@@ -6830,9 +6851,11 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/transparencia/sorteos/{codigo}/reprogramaciones",
   "POST /admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion",
   "POST /admin/transparencia/transmisiones/{codigo}/aviso",
+  "POST /admin/transparencia/transmisiones/{codigo}/claves",
   "POST /admin/transparencia/transmisiones/{codigo}/fin",
   "POST /admin/transparencia/transmisiones/{codigo}/inicio",
   "POST /admin/transparencia/transmisiones/{codigo}/senal",
+  "POST /admin/transparencia/transmisiones/{codigo}/senales",
   "POST /admin/usuarios/{codigo}/bloqueo",
   "POST /admin/usuarios/{codigo}/bloqueo/levantamiento",
   "POST /admin/ventas/suspension",
@@ -6963,7 +6986,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/videos/{codigo}/retiro",
   "POST /rifas/{codigo}/preguntas",
   "POST /rifas/{codigo}/reservas",
+  "POST /rifas/{codigo}/sorteo-en-vivo/presencia",
   "POST /simulaciones",
+  "POST /transmisiones/avisos/mux",
   "POST /usuarios/yo/contacto",
   "POST /usuarios/yo/contacto/confirmacion",
   "POST /usuarios/yo/dispositivos",

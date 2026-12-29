@@ -11,6 +11,11 @@ const config: NextConfig = {
   ...(process.env.CLOVER_DIST ? { distDir: process.env.CLOVER_DIST } : {}),
   // El indicador de desarrollo tapa la pestaña «Descubrir» en celular y ensucia capturas y pruebas.
   devIndicators: false,
+  // Pantallas que ya no se preguntan al entrar: quien tenga el enlace guardado sigue derecho.
+  redirects: async () => [
+    { source: "/bienvenida", destination: "/descubrir", permanent: false },
+    { source: "/ciudad", destination: "/rifas", permanent: false },
+  ],
 };
 
 export default config;

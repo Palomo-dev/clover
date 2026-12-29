@@ -6,6 +6,30 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · El sorteo en vivo con video de verdad (CM, CW, P)
+
+Aditivo. Migración 0067. Solo cambia algo si el servidor tiene `CLOVER_TRN_TRANSMISION=mux`.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /rifas/{codigo}/sorteo-en-vivo` | `transmision.video` es nuevo: la dirección HLS de la señal al aire. Cambia si se pasa a la otra señal y es null si no hay video. `transmision.grabacion` aparece cuando el archivo ya quedó guardado con su huella, no apenas termina. |
+| `POST /rifas/{codigo}/sorteo-en-vivo/presencia` | El reproductor avisa cada 30 segundos que sigue abierto: `sesion` al azar, `destino` y `dispositivo`. Responde 204 siempre. Si falla no se le dice a nadie. |
+| `GET /admin/transparencia/transmisiones/{codigo}` | `conexion` es nuevo (null sin video de verdad): `creadas`, `sin_probar`, `minutos_maximo` y `redes_sin_conectar`. Cada señal trae `recibe` y cada destino puede estar `sin_conectar`. `grabacion.estado`: `procesando`, `lista` o `sin_grabacion`. |
+| `POST /admin/transparencia/transmisiones/{codigo}/senales` | Crea las dos señales. Lo que ya existe no se repite. 409 `SENALES_YA_CREADAS`. |
+| `POST /admin/transparencia/transmisiones/{codigo}/claves` | Servidor y clave de cada señal, para el programa que transmite. Queda en la bitácora. |
+| `PUT …/prueba` y `POST …/inicio` | 409 `SENAL_SIN_PROBAR` y `SIN_VIDEO` si todavía no llega video. |
+| `POST /transmisiones/avisos/mux` | Solo para Mux: exige su firma. |
+
+## 29/12/2026 · La ciudad aproximada, sin preguntar (CW)
+
+Aditivo, sin migración.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /municipios/cercano` | Municipio aproximado de la conexión. Lo anota CloudFront; no se guarda. Sin ese dato (por ejemplo en el computador) `municipio` es null y `metodo` es `sin_datos`. Sirve para ordenar las rifas; para comprar sigue contando la ubicación que se confirma al pagar. |
+
+La web de compradores ya no pregunta idioma, país ni ciudad al entrar: usa el idioma del navegador y esta ciudad.
+
 ## 29/12/2026 · Probar otros pesos de Descubrir con el 5 % de las personas (P)
 
 Aditivo. Migración 0066. Las apps de compradores no cambian: el orden y `regla` llegan ya con los pesos de cada persona.

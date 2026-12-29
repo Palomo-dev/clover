@@ -35,6 +35,7 @@ import { Icono } from '@/locales';
 import { Dialogo, Tarjeta } from '@/locales/kit';
 import { Ficha, Filas, Historia, useCompartirEnlace, useRecordar, type PasoHistoria } from '@/locales/f2/comunes';
 import { EnlaceDato, enlaceAbrible } from './comun';
+import { usePresencia, VideoEnVivo } from './video-en-vivo';
 
 export const ESCENARIOS: readonly EscenarioSorteo[] = ['antes', 'en_vivo', 'numero_recibido', 'senal_caida', 'resultado', 'sin_vender'];
 
@@ -314,19 +315,21 @@ export function TambienEn({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t
 }
 
 /**
- * La transmisión. Todavía no hay señal de video conectada: la caja muestra en qué va el sorteo. La franja con el nivel
- * de garantías y la edad no se oculta nunca. `publica` muestra el número en grande apenas llega.
+ * La transmisión. Mientras no se ve video, la caja dice en qué va el sorteo. La franja con el nivel de garantías y la
+ * edad no se oculta nunca. `publica` muestra el número en grande apenas llega, también sobre el video.
  */
 export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: SorteoRifa; nivel: NivelRifa; publica?: boolean; alAviso: (texto: string) => void }) {
   const t = sorteo.transmision;
   const caja = useRef<HTMLDivElement>(null);
-  const [silencio, setSilencio] = useState(false);
+  const [silencio, setSilencio] = useState(true);
+  const [seVe, setSeVe] = useState(false);
+  usePresencia(sorteo.rifa.id, Boolean(t?.video));
   if (!t) return null;
   const programada = t.estado === 'programada';
   const reconectando = t.estado === 'reconectando';
   const enVivo = t.estado === 'en_vivo';
   const numero = sorteo.numeroAleatorio;
-  const conectados = t.conectados !== undefined ? `${miles(t.conectados)} personas conectadas` : '';
+  const conectados = t.conectados ? cantidad(t.conectados, 'persona conectada', 'personas conectadas') : '';
   const duracion = t.grabacion ? Math.round(t.grabacion.duracionSegundos / 60) : 0;
 
   const pantallaCompleta = () => {
@@ -339,12 +342,13 @@ export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: Sorte
   const nombre = programada ? 'Transmisión del sorteo: aún no empieza' : reconectando ? 'Transmisión del sorteo, reconectando' : enVivo ? 'Transmisión del sorteo, en vivo' : 'Grabación del sorteo';
   return (
     <div ref={caja} className={`cw-video${!programada && !reconectando && !enVivo ? ' cw-video--corto' : ''}`} role="group" aria-label={`${nombre}${t.senal === 'alterna' ? ', señal alterna' : ''}`}>
+      {t.video && <VideoEnVivo fuente={t.video} silencio={silencio} alCambiar={setSeVe} />}
       {!programada && (
         <div className="cw-video__estado">
-          {enVivo ? <Etiqueta tono="ganador">En vivo</Etiqueta> : reconectando ? <span className="cw-video__cortado"><Icono nombre="sin-red" tam={16} />Reconectando</span> : <Etiqueta tono="activa">Terminó</Etiqueta>}
+          {enVivo ? <Etiqueta tono="ganador">{seVe && t.conectados ? `En vivo · ${miles(t.conectados)} viendo` : 'En vivo'}</Etiqueta> : reconectando ? <span className="cw-video__cortado"><Icono nombre="sin-red" tam={16} />Reconectando</span> : <Etiqueta tono="activa">Terminó</Etiqueta>}
         </div>
       )}
-      {!programada && (
+      {t.video && (
         <div className="cw-video__controles">
           <BotonIcono icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar el sonido' : 'Silenciar'} variante="sobre-video" presionado={silencio} onClick={() => setSilencio(!silencio)} />
           <button type="button" className="cl-btn-icono cl-vidrio cl-vidrio--oscuro cl-vidrio--circulo" aria-label="Pantalla completa" onClick={pantallaCompleta}>
@@ -354,7 +358,7 @@ export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: Sorte
           </button>
         </div>
       )}
-      <div className="cw-video__centro">
+      <div className={`cw-video__centro${t.video && seVe ? ' cw-video__centro--sobre' : ''}`} hidden={Boolean(t.video) && seVe && enVivo && !(publica && numero)}>
         {programada ? (
           <>
             <p className="cw-video__titulo">Aún no empieza</p>

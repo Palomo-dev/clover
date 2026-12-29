@@ -16,7 +16,7 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
 | Avisos al celular | Expo Push | Firebase y Apple directo | `app/modulos/avisos/canales.py`, `CLOVER_PUSH` |
 | SMS | LabsMobile | Hablame; Twilio de respaldo | `app/modulos/avisos/canales.py`, `CLOVER_SMS` |
 | Análisis de videos | Amazon Rekognition + Amazon Transcribe + Claude | Sightengine | `app/core/analisis.py` |
-| Sorteo en vivo | Mux (elegido el 29/12/2026) | Cloudflare Stream | `transparencia/adaptadores/transmision_mux.py`, `CLOVER_MUX_*` |
+| Sorteo en vivo | Mux (elegido y conectado el 29/12/2026) | Cloudflare Stream | `transparencia/adaptadores/transmision_mux.py`, `CLOVER_MUX_*` |
 | Conversión de videos | Propia, en nuestro servidor | — | `social_contenido/conversion.py`, `CLOVER_SOCIAL_VIDEO` |
 
 ## Pagos
@@ -93,8 +93,9 @@ Ninguna página leída prohíbe las rifas. Falta confirmar con cada uno el aviso
 ## Transmisión
 
 **Mux.** Sirve para transmitir los sorteos en vivo. Los videos de Descubrir no pasan por ahí: se convierten en nuestro servidor.
-Media hora para 200 personas cuesta cerca de US$ 1. Firma sus avisos y espera a que vuelva la señal si se corta. No se
-encontró que reciba una segunda señal de respaldo: preguntarlo. <https://www.mux.com/docs>, <https://www.mux.com/pricing>.
+Media hora para 200 personas cuesta cerca de US$ 1. Firma sus avisos y espera a que vuelva la señal si se corta. No
+recibe una segunda señal de respaldo dentro de la misma transmisión: por eso creamos dos, y se pagan las dos mientras
+reciban video. Sus condiciones no mencionan rifas: preguntarles por escrito antes de salir. <https://www.mux.com/docs>, <https://www.mux.com/pricing>.
 
 La misma media hora costaría cerca de US$ 6 en Cloudflare Stream (<https://developers.cloudflare.com/stream/>) y US$ 18 en
 Amazon IVS (<https://docs.aws.amazon.com/ivs/>).

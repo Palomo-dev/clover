@@ -1,20 +1,18 @@
 'use client';
 
 /**
- * Idioma y país: primera vez (tableros IdiomaInicio, PaisInicio y PaisBuscar), Perfil → Idioma y país (IdiomaPais,
- * IdiomaCambiado y PaisCambiar) y «Todavía no estamos en México» (PaisSin y PaisAviso).
+ * Idioma y país: Perfil → Idioma y país (IdiomaPais, IdiomaCambiado, PaisCambiar y PaisBuscar) y «Todavía no estamos en México» (PaisSin y PaisAviso).
  * El idioma se guarda aunque una pantalla siga en español: los avisos y los textos legales salen en él.
  */
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ErrorDatos, IDIOMAS, buscarPaises, nombrePais, type CodigoIdioma, type Pais } from '@clover/datos-compradores';
-import { Buscador, Icono, Logo, useIdioma } from '@clover/ui-web';
+import { Buscador, Icono, useIdioma } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { anotarPaisAvisado, fijarIdioma, fijarPais, fijarPaisesAvisados, idiomaActual, idiomaDelNavegador, olvidarPaisAvisado, useIdiomaApp, usePaisApp, usePaisAvisado } from '@/idiomas';
+import { anotarPaisAvisado, fijarIdioma, fijarPais, fijarPaisesAvisados, idiomaActual, olvidarPaisAvisado, useIdiomaApp, usePaisApp, usePaisAvisado } from '@/idiomas';
 import { Marco, Pagina } from '@/locales';
-import { useMedia } from '../f1/comun';
 import { Avisos, Modal, avisar } from '../f3/comunes';
 import { AvisoFlotante, BarraAccion, Cargando, Encabezado, EsqueletoLista, EstadoCentrado } from '../kit';
 import { MarcoAjustes } from './marco-ajustes';
@@ -105,103 +103,6 @@ function ListaPaises({ elegido, alElegir, alSinAbrir }: { elegido: string; alEle
     </>
   );
 }
-
-/* ---------- Primera vez ---------- */
-
-function Partida({ titulo, texto, atras, children }: { titulo: string; texto: string; atras?: () => void; children: ReactNode }) {
-  const { t } = useIdioma();
-  return (
-    <div className="cw-raiz cw-partida">
-      <header className="cw-partida__lado">
-        {atras ? (
-          <button type="button" className="cl-btn-icono" aria-label={t('Atrás')} onClick={atras}>
-            <Icono nombre="atras" />
-          </button>
-        ) : (
-          <Logo variante="simbolo_mono_negro_sobre_verde" alto={72} alt="Clover" />
-        )}
-        <div>
-          <h1>{titulo}</h1>
-          <p>{texto}</p>
-        </div>
-      </header>
-      <main id="contenido" className="cw-partida__cuerpo">
-        {children}
-      </main>
-    </div>
-  );
-}
-
-function Bienvenida() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const { t } = useIdioma();
-  const guardar = useGuardarRegion();
-  const pais = usePaisApp();
-  const celular = useMedia('(max-width: 767px)');
-  const tableta = useMedia('(max-width: 1023px)');
-  const enPais = params.get('paso') === 'pais';
-  const volver = params.get('volver');
-  const destino = volver && volver.startsWith('/') && !volver.startsWith('//') ? volver : '/ciudad';
-  const cola = volver ? `&volver=${encodeURIComponent(volver)}` : '';
-  const [idioma, setIdioma] = useState<CodigoIdioma>(() => (typeof window === 'undefined' ? 'es' : idiomaDelNavegador()));
-  const [elegido, setElegido] = useState(pais);
-  const aparato = celular ? 'celular' : tableta ? 'tableta' : 'computador';
-  const suyo = { es: 'español', en: 'inglés', pt: 'portugués' }[typeof window === 'undefined' ? 'es' : idiomaDelNavegador()];
-
-  if (enPais)
-    return (
-      <Partida titulo={t('¿En qué país vives?')} texto={t('Cada país tiene sus propias rifas, su moneda y sus reglas.')} atras={() => router.push(`/bienvenida${cola.replace('&', '?')}`)}>
-        <ListaPaises
-          elegido={elegido}
-          alElegir={setElegido}
-          alSinAbrir={(p) => {
-            fijarPais(p);
-            router.push(`/pais/${p}`);
-          }}
-        />
-        <button
-          type="button"
-          className="cl-btn cl-btn--grande cl-btn--bloque"
-          onClick={() => {
-            fijarPais(elegido);
-            guardar({ pais: elegido });
-            router.replace(destino);
-          }}
-        >
-          {t('Continuar')}
-        </button>
-      </Partida>
-    );
-  return (
-    <Partida titulo={t('¿En qué idioma te hablamos?')} texto={t(`Tu ${aparato} está en ${suyo}. Lo puedes cambiar cuando quieras.`)}>
-      <OpcionesIdioma
-        valor={idioma}
-        alElegir={(c) => {
-          setIdioma(c);
-          fijarIdioma(c);
-        }}
-      />
-      <button
-        type="button"
-        className="cl-btn cl-btn--grande cl-btn--bloque"
-        onClick={() => {
-          fijarIdioma(idioma);
-          guardar({ idioma });
-          router.push(`/bienvenida?paso=pais${cola}`);
-        }}
-      >
-        {t('Continuar')}
-      </button>
-    </Partida>
-  );
-}
-
-export const PaginaBienvenida = () => (
-  <Suspense>
-    <Bienvenida />
-  </Suspense>
-);
 
 /* ---------- Perfil → Idioma y país ---------- */
 
@@ -378,9 +279,8 @@ export function PaginaPais() {
   const { pais: codigo } = useParams<{ pais: string }>();
   const pais = codigo.toUpperCase();
   const nombre = nombrePais(pais);
-  const { comprador } = useSesion();
   const { avisado, ocupado, pedir, quitar } = useAvisarPais(pais);
-  const cambiar = comprador ? '/perfil/idioma?cambiar=pais' : '/bienvenida?paso=pais';
+  const cambiar = '/perfil/idioma?cambiar=pais';
   const abierto = useConsulta((r) => r.paises(), []);
   const seVende = abierto.estado === 'listo' && abierto.datos.some((p) => p.codigo === pais && p.disponible);
   return (

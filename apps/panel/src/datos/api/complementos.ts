@@ -441,6 +441,13 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
     // ───── Transmisión y sellado ─────
     empezarTransmision: (token, id) => mandar(token, "POST", `/admin/transparencia/transmisiones/${r(id)}/inicio`, undefined, "La transmisión está al aire."),
     terminarTransmision: (token, id) => mandar(token, "POST", `/admin/transparencia/transmisiones/${r(id)}/fin`, undefined, "Terminó la transmisión."),
+    crearSenales: (token, id) => mandar(token, "POST", `/admin/transparencia/transmisiones/${r(id)}/senales`, undefined, "Las dos señales están listas para recibir video."),
+    clavesSenales: (token, id) =>
+      n.escribir(token, async () => {
+        const x = await n.pedir("POST", `/admin/transparencia/transmisiones/${r(id)}/claves`, token);
+        const una = (v: unknown) => ({ servidor: texto(obj(v)?.servidor) ?? "", clave: texto(obj(v)?.clave) ?? "" });
+        return { ok: true, valor: { principal: una(x.principal), alterna: una(x.alterna) }, mensaje: "" };
+      }),
     bajarBoletosSellados: (token, rifa) =>
       n.escribir(token, async () => ({
         ok: true,

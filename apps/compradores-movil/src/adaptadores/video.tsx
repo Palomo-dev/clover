@@ -10,7 +10,9 @@
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { PRESENCIA_MS, sesionReproductor } from "@clover/datos-compradores";
+import { useRepositorio } from "@/datos/repositorio";
 import { Icono } from "../locales/Icono";
 import { Texto } from "../locales/Texto";
 import { color } from "../tema";
@@ -141,4 +143,50 @@ export function VideoRifa(props: PropsVideoRifa) {
   const [falla, setFalla] = useState<string | null>(null);
   if (props.fuente && props.fuente !== falla) return <Reproductor {...props} fuente={props.fuente} onFalla={() => setFalla(props.fuente ?? null)} />;
   return <Marcador {...props} />;
+}
+
+const REINTENTO_MS = 4_000;
+
+/** El video del sorteo en vivo (HLS). Si se corta, reintenta solo; `onSeVe` dice cuándo hay imagen. */
+export function VideoEnVivo({ rifaId, fuente, silenciado, onSeVe }: { rifaId: string; fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void }) {
+  const repo = useRepositorio();
+  const [intento, setIntento] = useState(0);
+  const [sesion] = useState(sesionReproductor);
+  useEffect(() => {
+    const dispositivo = Platform.OS === "ios" ? ("iphone" as const) : ("android" as const);
+    const avisar = () => void repo.presenciaSorteo(rifaId, { sesion, destino: "app", dispositivo }).catch(() => undefined);
+    avisar();
+    const reloj = setInterval(avisar, PRESENCIA_MS);
+    return () => clearInterval(reloj);
+  }, [repo, rifaId, sesion]);
+  return <Senal key={`${fuente}|${intento}`} fuente={fuente} silenciado={silenciado} onSeVe={onSeVe} onFalla={() => setIntento((n) => n + 1)} />;
+}
+
+function Senal({ fuente, silenciado, onSeVe, onFalla }: { fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void; onFalla: () => void }) {
+  const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const jugador = useVideoPlayer({ uri: fuente, contentType: "hls" }, (j) => {
+    j.muted = silenciado;
+    j.play();
+  });
+  useEventListener(jugador, "playingChange", ({ isPlaying }) => {
+    if (isPlaying) onSeVe(true);
+  });
+  useEventListener(jugador, "statusChange", ({ status }) => {
+    if (status !== "error" || espera.current) return;
+    onSeVe(false);
+    espera.current = setTimeout(onFalla, REINTENTO_MS);
+  });
+  useEffect(
+    () => () => {
+      clearTimeout(espera.current);
+      onSeVe(false);
+    },
+    [onSeVe],
+  );
+  useEffect(() => {
+    // expo-video se controla mutando el reproductor; es la API documentada del módulo.
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.muted = silenciado;
+  }, [jugador, silenciado]);
+  return <VideoView player={jugador} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} accessibilityLabel="Video del sorteo en vivo" />;
 }

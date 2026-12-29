@@ -37,11 +37,17 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de la llave del proveedor de modelos del asistente (se llena a mano).
+  UsaMux:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea el secreto de las llaves de Mux, para transmitir los sorteos (se llena a mano).
 
 Conditions:
   DosZonas: !Equals [!Ref BaseEnDosZonas, "si"]
   ConResend: !Equals [!Ref ProveedorCorreo, resend]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
+  ConMux: !Equals [!Ref UsaMux, "si"]
 
 Resources:
   # ---- Red ----------------------------------------------------------------------------------------------------
@@ -248,6 +254,14 @@ Resources:
     Properties:
       Name: clover/asistente
       Description: ANTHROPIC_API_KEY del asistente - pegar la llave en la consola
+  # Los cinco nombres tienen que existir siempre. La red que no se use se deja vacia.
+  SecretoMux:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConMux
+    Properties:
+      Name: clover/mux
+      Description: Llaves de Mux y claves de YouTube y Facebook - llenarlas en la consola
+      SecretString: '{"token_id":"","token_secreto":"","secreto_avisos":"","youtube":"","facebook":""}'
 
   # ---- PostgreSQL ----------------------------------------------------------------------------------------------
   SubredesBase:
@@ -461,6 +475,10 @@ Outputs:
     Condition: ConAsistente
     Value: !Ref SecretoAsistente
     Export: { Name: clover-secreto-asistente }
+  SecretoMuxArn:
+    Condition: ConMux
+    Value: !Ref SecretoMux
+    Export: { Name: clover-secreto-mux }
   ArchivosNombre: { Value: !Ref Archivos, Export: { Name: clover-archivos } }
   RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
   RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }

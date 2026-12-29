@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Sello | CLOVER_TRN_SELLADOR | simulado, opentimestamps | simulado |
 | Número aleatorio | CLOVER_TRN_GENERADOR | simulado, chainlink_vrf (declarado, fase 3) | simulado |
-| Transmisión | CLOVER_TRN_TRANSMISION | simulada, mux (declarado, fase 4) | simulada |
+| Transmisión | CLOVER_TRN_TRANSMISION | simulada, mux | simulada |
 
 Las pruebas cambian cualquiera por un doble con `usar(...)` y vuelven con `restablecer()`; nunca tocan la red.
 """

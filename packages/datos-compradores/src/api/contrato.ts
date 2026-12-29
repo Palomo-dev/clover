@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 543 esquemas · 687 operaciones (650 «listo») · 0 rutas pendientes
+ * 546 esquemas · 692 operaciones (654 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -642,6 +642,16 @@ export interface Cita {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha: string;
   franja: string;
+}
+
+export interface ClaveSenal {
+  servidor: string;
+  clave: string;
+}
+
+export interface ClavesSenales {
+  principal: ClaveSenal;
+  alterna: ClaveSenal;
 }
 
 export interface Cobro {
@@ -1319,6 +1329,13 @@ export interface CuerpoPremios {
   premios?: PartePremio[];
   /** Tipo de video. Si no viene, no se toca. */
   formato?: string | null;
+}
+
+export interface CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. UUID. */
+  sesion: string;
+  destino: 'pagina' | 'app';
+  dispositivo: 'android' | 'iphone' | 'computador' | 'otros';
 }
 
 export interface CuerpoPrivacidad {
@@ -5412,7 +5429,7 @@ export interface UbicacionCompra {
 
 export interface UbicacionSalida {
   municipio: MunicipioSalida | null;
-  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura. */
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos. */
   metodo: string;
   /** null = no se puede asegurar con el método aproximado. */
   en_colombia: boolean | null;
@@ -8234,6 +8251,14 @@ export interface Operaciones {
       latitud: number;
       longitud: number;
     };
+    encabezados: never;
+    cuerpo: never;
+    salida: UbicacionSalida;
+  };
+  /** Municipio aproximado de la conexión, para ordenar las rifas sin preguntar · fuera_del_plan */
+  'GET /municipios/cercano': {
+    ruta: never;
+    consulta: never;
     encabezados: never;
     cuerpo: never;
     salida: UbicacionSalida;
@@ -12823,6 +12848,26 @@ export interface Operaciones {
     cuerpo: never;
     salida: Record<string, unknown>;
   };
+  /** El reproductor avisa que sigue abierto (cada 30 segundos mientras está en vivo) · TC4 · listo */
+  'POST /rifas/{codigo}/sorteo-en-vivo/presencia': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: CuerpoPresencia;
+    salida: null;
+  };
+  /** Avisos de las señales de video (los manda Mux, con su firma) · TA2 · listo */
+  'POST /transmisiones/avisos/mux': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      'Mux-Signature'?: string;
+    };
+    cuerpo: Record<string, unknown>;
+    salida: Record<string, string>;
+  };
   /** La prueba del sorteo y sus detalles técnicos (TC3b, TC3c) · TC3 · listo */
   'GET /rifas/{codigo}/prueba-sorteo': {
     ruta: {
@@ -13125,6 +13170,30 @@ export interface Operaciones {
     };
     cuerpo: CuerpoPrueba;
     salida: Record<string, unknown>;
+  };
+  /** Crear las señales de video, principal y alterna (TA2c) · TA2 · listo */
+  'POST /admin/transparencia/transmisiones/{codigo}/senales': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Ver el servidor y la clave de cada señal, para el programa que transmite. Queda en la bitácora (TA2c) · TA2 · listo */
+  'POST /admin/transparencia/transmisiones/{codigo}/claves': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ClavesSenales;
   };
   /** Salir al aire (también sale sola a su hora) · TA2 · listo */
   'POST /admin/transparencia/transmisiones/{codigo}/inicio': {
@@ -14925,6 +14994,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /municipios': { metodo: 'GET', ruta: '/municipios', operacion: 'buscar_municipios_municipios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/departamentos': { metodo: 'GET', ruta: '/municipios/departamentos', operacion: 'listar_departamentos_municipios_departamentos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/ubicacion': { metodo: 'GET', ruta: '/municipios/ubicacion', operacion: 'ubicar_municipios_ubicacion_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios/cercano': { metodo: 'GET', ruta: '/municipios/cercano', operacion: 'cercano_municipios_cercano_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/{codigo}': { metodo: 'GET', ruta: '/municipios/{codigo}', operacion: 'municipio_municipios__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /cuenta/jugador': { metodo: 'GET', ruta: '/cuenta/jugador', operacion: 'ver_cuenta_jugador_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /cuenta/jugador': { metodo: 'PUT', ruta: '/cuenta/jugador', operacion: 'guardar_cuenta_jugador_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
@@ -15279,6 +15349,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /verificador/{codigo}/datos.json': { metodo: 'GET', ruta: '/verificador/{codigo}/datos.json', operacion: 'datos_boleto_verificador__codigo__datos_json_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /verificador/{codigo}/prueba.ots': { metodo: 'GET', ruta: '/verificador/{codigo}/prueba.ots', operacion: 'ots_boleto_verificador__codigo__prueba_ots_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/sorteo-en-vivo': { metodo: 'GET', ruta: '/rifas/{codigo}/sorteo-en-vivo', operacion: 'pagina_sorteo_rifas__codigo__sorteo_en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/sorteo-en-vivo/presencia': { metodo: 'POST', ruta: '/rifas/{codigo}/sorteo-en-vivo/presencia', operacion: 'presente_rifas__codigo__sorteo_en_vivo_presencia_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'POST /transmisiones/avisos/mux': { metodo: 'POST', ruta: '/transmisiones/avisos/mux', operacion: 'aviso_mux_transmisiones_avisos_mux_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifas/{codigo}/prueba-sorteo': { metodo: 'GET', ruta: '/rifas/{codigo}/prueba-sorteo', operacion: 'prueba_sorteo_rifas__codigo__prueba_sorteo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/lista-vendidos': { metodo: 'GET', ruta: '/rifas/{codigo}/lista-vendidos', operacion: 'lista_vendidos_rifas__codigo__lista_vendidos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/lista-vendidos.json': { metodo: 'GET', ruta: '/rifas/{codigo}/lista-vendidos.json', operacion: 'lista_vendidos_json_rifas__codigo__lista_vendidos_json_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -15304,6 +15376,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion': { metodo: 'POST', ruta: '/admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion', operacion: 'aprobar_reprogramacion_admin_transparencia_sorteos__codigo__reprogramaciones__reprogramacion_id__aprobacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/transparencia/transmisiones/{codigo}': { metodo: 'GET', ruta: '/admin/transparencia/transmisiones/{codigo}', operacion: 'ver_transmision_admin_transparencia_transmisiones__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /admin/transparencia/transmisiones/{codigo}/prueba': { metodo: 'PUT', ruta: '/admin/transparencia/transmisiones/{codigo}/prueba', operacion: 'guardar_prueba_admin_transparencia_transmisiones__codigo__prueba_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/transparencia/transmisiones/{codigo}/senales': { metodo: 'POST', ruta: '/admin/transparencia/transmisiones/{codigo}/senales', operacion: 'crear_senales_admin_transparencia_transmisiones__codigo__senales_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/transparencia/transmisiones/{codigo}/claves': { metodo: 'POST', ruta: '/admin/transparencia/transmisiones/{codigo}/claves', operacion: 'ver_claves_admin_transparencia_transmisiones__codigo__claves_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/transparencia/transmisiones/{codigo}/inicio': { metodo: 'POST', ruta: '/admin/transparencia/transmisiones/{codigo}/inicio', operacion: 'iniciar_admin_transparencia_transmisiones__codigo__inicio_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/transparencia/transmisiones/{codigo}/senal': { metodo: 'POST', ruta: '/admin/transparencia/transmisiones/{codigo}/senal', operacion: 'cambiar_senal_admin_transparencia_transmisiones__codigo__senal_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/transparencia/transmisiones/{codigo}/aviso': { metodo: 'POST', ruta: '/admin/transparencia/transmisiones/{codigo}/aviso', operacion: 'aviso_admin_transparencia_transmisiones__codigo__aviso_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
