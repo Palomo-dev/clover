@@ -8,7 +8,7 @@ import pytest
 
 from app.modulos.dinero_entrega import avisos
 from app.modulos.pagos import servicio as pagos
-from app.modulos.transparencia import verificador
+from app.modulos.transparencia import senales, verificador
 
 RUTAS = {
     "/pasarela/notificaciones": (
@@ -19,6 +19,7 @@ RUTAS = {
     "/dinero/avisos/banco": (avisos, "procesar", {}),
     "/dinero/avisos/pasarela": (avisos, "procesar", {}),
     "/verificador/pdf": (verificador, "verificar_pdf", {}),
+    "/transmisiones/avisos/mux": (senales, "recibir", "aplicado"),
 }
 
 

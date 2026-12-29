@@ -21,6 +21,7 @@ from app.modulos.acceso.notificador_correo import ConfigCorreo
 from app.modulos.archivos.almacen_s3 import ConfigAlmacen
 from app.modulos.avisos.configuracion import ConfigAvisos
 from app.modulos.piloto import configuracion
+from app.modulos.transparencia.adaptadores.transmision_mux import ConfigMux
 
 VARIABLES = "Variables"
 PROVEEDORES = "Proveedores"
@@ -51,6 +52,7 @@ class Config:
     avisos: ConfigAvisos
     asistente_real: bool
     entorno: Mapping[str, str] = field(repr=False)
+    mux: ConfigMux = field(default_factory=ConfigMux)
 
 
 def leer() -> Config:
@@ -163,9 +165,16 @@ def _proveedores(c: Config) -> list[Falta]:
     # Lo que se apaga solo, sin inventar nada:
     anotar(not es_real(s.push, canales.PUSH), "CLOVER_PUSH: sin proveedor, no suena el celular.", impide=False)
     anotar(not es_real(s.sms, canales.SMS), "CLOVER_SMS: sin proveedor, no salen mensajes de texto.", impide=False)
-    # Los dos de abajo no tienen todavía una versión real que elegir.
+    # Todavía no tiene una versión real que elegir.
     anotar(True, "CLOVER_TRN_GENERADOR: el sorteo con número aleatorio queda apagado; se usa la lotería.", impide=False)
-    anotar(True, "CLOVER_TRN_TRANSMISION: no hay transmisión en vivo.", impide=False)
+    if elegido("CLOVER_TRN_TRANSMISION", "simulada") != "mux":
+        anotar(True, "CLOVER_TRN_TRANSMISION: no hay transmisión en vivo.", impide=False)
+    else:
+        for variable in c.mux.faltan:
+            anotar(True, f"{variable}: falta para transmitir los sorteos en vivo con Mux.")
+        anotar(bool(c.mux.mux_gratis), "CLOVER_MUX_GRATIS: la señal gratis se corta a los 5 minutos.")
+        for red in ("youtube", "facebook"):
+            anotar(red not in c.mux.redes, f"CLOVER_{red.upper()}_CLAVE: el sorteo no sale en esa red.", impide=False)
     return faltas
 
 

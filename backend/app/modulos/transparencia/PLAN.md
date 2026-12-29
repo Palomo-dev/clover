@@ -46,7 +46,7 @@ variables de entorno y llama a los mismos scripts; no toca bases de nadie más).
    | --- | --- | --- | --- |
    | Sello | `CLOVER_TRN_SELLADOR` | `simulado`, `opentimestamps` | `simulado` |
    | Número aleatorio | `CLOVER_TRN_GENERADOR` | `simulado`, `chainlink_vrf` (declarado, sin implementar) | `simulado` |
-   | Transmisión | `CLOVER_TRN_TRANSMISION` | `simulada`, `mux` (declarado, sin implementar) | `simulada` |
+   | Transmisión | `CLOVER_TRN_TRANSMISION` | `simulada`, `mux` | `simulada` |
    Los simulados son deterministas y marcan todo con «ENSAYO». Las pruebas cambian el adaptador por un doble con
    `adaptadores.usar(...)`; nunca tocan la red.
 7. **OpenTimestamps real** (fase 1) con la biblioteca oficial `opentimestamps` (python-opentimestamps 0.5.x): como el

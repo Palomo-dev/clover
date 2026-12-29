@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**651 de 651 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**655 de 655 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -514,6 +514,8 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | TC3 | `GET` | `/rifas/{codigo}/lista-vendidos` | Lista de vendidos sellada | listo |
 | TC3 | `GET` | `/rifas/{codigo}/lista-vendidos.json` | Datos de la lista sellada | listo |
 | TC4 | `GET` | `/rifas/{codigo}/sorteo-en-vivo` | Página pública del sorteo | listo |
+| TC4 | `POST` | `/rifas/{codigo}/sorteo-en-vivo/presencia` | El reproductor sigue abierto | listo |
+| TA2 | `POST` | `/transmisiones/avisos/mux` | Avisos firmados de las señales de video | listo |
 | TR1 | `GET` | `/rifador/rifas/{codigo}/tipo-sorteo` | Opciones de tipo de sorteo | listo |
 | TR1 | `PUT` | `/rifador/rifas/{codigo}/tipo-sorteo` | Elegir tipo de sorteo | listo |
 | TR2 | `GET` | `/rifador/rifas/{codigo}/dia-sorteo` | Día del sorteo | listo |
@@ -533,6 +535,8 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | TA1 | `POST` | `/admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion` | Confirmarla | listo |
 | TA2 | `GET` | `/admin/transparencia/transmisiones/{codigo}` | Transmisión | listo |
 | TA2 | `PUT` | `/admin/transparencia/transmisiones/{codigo}/prueba` | Prueba en el canal alterno | listo |
+| TA2 | `POST` | `/admin/transparencia/transmisiones/{codigo}/senales` | Crear las señales de video | listo |
+| TA2 | `POST` | `/admin/transparencia/transmisiones/{codigo}/claves` | Servidor y clave de cada señal | listo |
 | TA2 | `POST` | `/admin/transparencia/transmisiones/{codigo}/inicio` | Salir al aire | listo |
 | TA2 | `POST` | `/admin/transparencia/transmisiones/{codigo}/senal` | Cambiar de señal | listo |
 | TA2 | `POST` | `/admin/transparencia/transmisiones/{codigo}/aviso` | Aviso en pantalla | listo |

@@ -19,6 +19,7 @@
     "@clover/datos-compradores": "0.1.0",
     "@clover/tokens": "0.1.0",
     "@clover/ui-web": "0.1.0",
+    "hls.js": "^1.7.5",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

@@ -15,6 +15,7 @@ import { cambioDe } from "@/locales/servidor/contenido-video";
 import { COMO_ESCRIBIRLOS, puntosEscritos } from "@/locales/servidor/puntos";
 import { leerToken } from "@/locales/sesion";
 import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
+import type { EstadoClaves } from "./estado";
 
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const marcado = (fd: FormData, k: string) => ["on", "si", "true"].includes(String(fd.get(k) ?? ""));
@@ -522,6 +523,18 @@ export async function empezarTransmision(_: EstadoAccion, fd: FormData) {
 
 export async function terminarTransmision(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/sorteos", (r, t) => r.terminarTransmision(t, id(fd) as IdRifa));
+}
+
+export async function crearSenales(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/sorteos", (r, t) => r.crearSenales(t, id(fd) as IdRifa));
+}
+
+/** No cambia de pantalla: las claves vuelven solo a quien las pidió. */
+export async function verClavesSenales(_: EstadoClaves, fd: FormData): Promise<EstadoClaves> {
+  const token = await leerToken();
+  if (!token) redirect("/ingreso");
+  const r = await obtenerRepositorio().clavesSenales(token, id(fd) as IdRifa);
+  return r.ok ? { ok: true, claves: r.valor } : aEstado(r);
 }
 
 /** El correo al que salen los avisos del sorteo. Vacío: los avisos esperan en el panel. */

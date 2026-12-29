@@ -8,6 +8,7 @@ import type {
   OpcionesComprobacion,
   OpcionesSello,
   OpcionesSorteo,
+  ReproductorSorteo,
   PaginaPublicaSorteo,
   RecordatorioSorteo,
   ReporteArchivo,
@@ -616,6 +617,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
     alError?: (e: unknown) => void,
     opciones?: OpcionesSorteo,
   ): () => void;
+  /** El reproductor del sorteo avisa que sigue abierto, cada `PRESENCIA_MS`. Si falla no pasa nada: solo cuenta. */
+  presenciaSorteo(rifaId: Id, reproductor: ReproductorSorteo): Promise<void>;
   /** TC5 · Página pública del sorteo (enlace único de la rifa, sin cuenta): el sorteo con su enlace y la nota del dominio. */
   paginaPublicaSorteo(rifaId: Id, opciones?: OpcionesSorteo): Promise<PaginaPublicaSorteo>;
   /** TC4a · «Recordarme el sorteo»: activa o quita el aviso. Pide sesión, no boleto. Falla con `paso_no_disponible` si ya no alcanza a salir. */

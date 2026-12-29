@@ -1975,6 +1975,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       };
     },
 
+    async presenciaSorteo(rifaId, reproductor) {
+      await llamar('POST /rifas/{codigo}/sorteo-en-vivo/presencia', { ruta: { codigo: rifaId }, cuerpo: reproductor });
+    },
+
     async recordarSorteo(rifaId, activar) {
       exigirSesion();
       const ruta = { codigo: rifaId };

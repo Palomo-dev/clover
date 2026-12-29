@@ -8,6 +8,7 @@ import type {
   Riesgo, Sugerencia,
 } from "./comun";
 import type { ArchivoExportado } from "./dinero";
+import type { ClavesSenales } from "./operacion";
 import type { Hilo } from "./moderacion";
 import type { RepositorioAutomatica, RevisionAutomatica } from "./automatica";
 
@@ -1129,6 +1130,10 @@ export interface RepositorioComplementos {
   reportePremios(token: string, f: { desde?: Fecha; hasta?: Fecha; pagina?: number }): R<Pagina<PremioReportado>>;
   empezarTransmision(token: string, id: IdRifa): R;
   terminarTransmision(token: string, id: IdRifa): R;
+  /** Las dos señales de video, en el proveedor. Si una ya existe y sirve, no se repite. */
+  crearSenales(token: string, id: IdRifa): R;
+  /** Servidor y clave de cada señal. Queda en la bitácora quién las vio. */
+  clavesSenales(token: string, id: IdRifa): R<ClavesSenales>;
   bajarBoletosSellados(token: string, rifa?: IdRifa): R<ArchivoExportado>;
   descubrir(token: string): R<OrdenDescubrir>;
   ejemploDescubrir(token: string, e: { categorias: string[]; departamento?: string }): R<VideoEjemplo[]>;
@@ -1172,7 +1177,7 @@ export const OPERACIONES_SERVIDOR = [
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "corregirTipoVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
   "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
-  "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
+  "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",
   "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "bajarVideo", "bajarDocumentoRifa",

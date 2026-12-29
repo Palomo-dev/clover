@@ -64,6 +64,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `AUTOMATICA_NO_PERMITIDA` | Solo hay respuestas automáticas en chats con un rifador, en su nombre. | social_mensajes |  |
 | `AUTORIZACION_DATOS_REQUERIDA` | Autoriza el tratamiento de datos para seguir. | rifadores | en, pt |
 | `AUTORIZACION_REQUERIDA` | Necesitamos tu autorización para crear la cuenta. | acceso | en, pt |
+| `AVISOS_SIN_CONFIGURAR` | Los avisos de video no están configurados. | transparencia |  |
 | `AVISO_INVALIDO` | El aviso está incompleto. | dinero_entrega, transparencia |  |
 | `AVISO_NO_ENCONTRADO` | No encontramos ese aviso. | avisos |  |
 | `BANCO_NO_COINCIDE` | Ese no es el banco. | rifadores |  |
@@ -314,7 +315,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FECHA_SORTEO_MUY_CERCANA` | La fecha del sorteo debe estar a más de {params.dias_minimos_sorteo} días de hoy.  | catalogo | en, pt |
 | `FECHA_SORTEO_NO_COINCIDE` | La fecha del sorteo de la lotería debe ser la del sorteo de esta rifa: {esperada:%d/%m/%Y}. | sorteos |  |
 | `FILTRO_INVALIDO` | Elige «para_ti» o «siguiendo». | social_contenido, social_mensajes |  |
-| `FIRMA_INVALIDA` | El mensaje no viene firmado por Amazon SNS. | avisos, dinero_entrega, pagos |  |
+| `FIRMA_INVALIDA` | El mensaje no viene firmado por Amazon SNS. | avisos, dinero_entrega, pagos, transparencia |  |
 | `FONDO_INSUFICIENTE` | El fondo tiene {formato_pesos(hay, rifa.moneda)} y esta compra necesita  | respaldo |  |
 | `FORMATO_INVALIDO` | El formato es PDF, Excel o CSV. | documentos, soporte_control |  |
 | `FORMATO_NO_DISPONIBLE` | Por ahora la bitácora se exporta solo en CSV | auditoria, soporte_control |  |
@@ -667,8 +668,11 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SEGUNDOS_INVALIDOS` | Escribe desde y hasta qué segundo sale {premio.nombre}. El video dura {video.duracion_segundos}  | social_contenido |  |
 | `SELLO_PENDIENTE` | El sello público de tu boleto todavía no está listo. | documentos |  |
 | `SELLO_SIN_REGISTRO` | Este boleto no está sellado en el registro público. | documentos |  |
+| `SENALES_SIN_CREAR` | Primero crea las señales de esta transmisión. | transparencia |  |
+| `SENALES_YA_CREADAS` | Las dos señales ya están creadas. | transparencia |  |
 | `SENAL_CAIDA` | Esa señal está caída: no se puede pasar a ella. | transparencia |  |
 | `SENAL_INVALIDA` | Señal «principal» o «alterna»; estado «caida» u «ok». | transparencia |  |
+| `SENAL_SIN_PROBAR` | Todavía no ha llegado video por la señal {' ni por la '.join(faltan)}. Transmite un momento y vuelve a  | transparencia |  |
 | `SENAL_YA_ACTIVA` | Esa señal ya está al aire. | transparencia |  |
 | `SEPARACION_DE_FUNCIONES` | Esta rifa es tuya: la aprueba otra persona. | aprobaciones, rifas, social_mensajes, sorteos |  |
 | `SERVICIO_OCUPADO` | No pudimos atenderte en este momento. Inténtalo de nuevo en unos segundos. | core |  |
@@ -702,6 +706,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_SALDO_POR_GIRAR` | Esta rifa no tiene derechos por girar. | dinero_entrega |  |
 | `SIN_TEMAS` | Elige al menos un tema o apaga las respuestas automáticas. | asistente |  |
 | `SIN_TRAMITE_PENDIENTE` | Esta rifa no tiene un trámite radicado esperando respuesta. | rifas |  |
+| `SIN_VIDEO` | No llega video por ninguna señal. Empieza a transmitir y vuelve a salir. | transparencia |  |
 | `SNS_NO_DISPONIBLE` | No pudimos comprobar el mensaje. Inténtalo de nuevo. | avisos |  |
 | `SOLICITUD_EN_ESPERA` | Ya pediste entrar a este grupo. Puedes volver a pedirlo desde el {fecha}. | social_mensajes |  |
 | `SOLICITUD_NO_ENCONTRADA` | No has pedido entrar a este grupo. | social_mensajes |  |
@@ -774,7 +779,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TRANSICION_NO_PERMITIDA` | No se puede pasar … de «…» a «…». | core | en, pt |
 | `TRANSMISION_NO_ENCONTRADA` | Este sorteo no tiene transmisión. | transparencia |  |
 | `TRANSMISION_NO_EN_VIVO` | La transmisión no está al aire. | transparencia |  |
-| `TRANSMISION_YA_EMPEZO` | La prueba se hace antes de salir al aire. | transparencia |  |
+| `TRANSMISION_SIN_CONECTAR` | El servicio de video en vivo no está conectado. | transparencia |  |
+| `TRANSMISION_YA_EMPEZO` | Las señales se crean antes de salir al aire. | transparencia |  |
 | `UBICACION_REQUERIDA` | Para comprar necesitamos tu ubicación. Activa el permiso de ubicación e inténtalo de nuevo. | jugadores | en, pt |
 | `UNICO_PAIS_ABIERTO` | Es el único país abierto y no se puede cerrar. Para parar las compras, suspende las ventas. | soporte_control |  |
 | `UN_SOLO_MOTIVO` | Para rechazar elige un solo motivo de la lista. | rifas |  |
@@ -811,6 +817,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEO_HORIZONTAL` | Este video es horizontal. Clover solo publica videos verticales (9:16). | social_contenido |  |
 | `VIDEO_INVALIDO` | No podemos leer este archivo. Usa un video MP4 o MOV. | social_contenido |  |
 | `VIDEO_LARGO` | El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}. | social_contenido |  |
+| `VIDEO_NO_DISPONIBLE` | El servicio de video no respondió. Inténtalo de nuevo. | transparencia |  |
 | `VIDEO_NO_ENCONTRADO` | No encontramos ese video. | social_contenido |  |
 | `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |

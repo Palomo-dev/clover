@@ -41,7 +41,7 @@ Sin ella el módulo funciona igual con el sellador simulado (por defecto); el re
 | --- | --- | --- |
 | `CLOVER_TRN_SELLADOR` | `simulado`, `opentimestamps` | `simulado` |
 | `CLOVER_TRN_GENERADOR` | `simulado`, `chainlink_vrf` (declarado, fase 3, responde 501) | `simulado` |
-| `CLOVER_TRN_TRANSMISION` | `simulada`, `mux` (declarado, fase 4, responde 501) | `simulada` |
+| `CLOVER_TRN_TRANSMISION` | `simulada`, `mux` (con `CLOVER_MUX_*`, `CLOVER_YOUTUBE_CLAVE` y `CLOVER_FACEBOOK_CLAVE`) | `simulada` |
 
 Hoy las lee `adaptadores/__init__.py` con `os.environ`. Si la integradora prefiere tenerlas en `core/config.py`
 (`Settings`), basta con cambiar `_elegido()`. Sugerencia: en producción, negarse a arrancar con `simulado` en el

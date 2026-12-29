@@ -15,7 +15,7 @@ def test_tablas_con_prefijo_y_tipos_estandar() -> None:
     from app.core.db import Base
 
     tablas = [t for n, t in Base.metadata.tables.items() if n.startswith("trn_")]
-    assert len(tablas) == 14
+    assert len(tablas) == 15
     for t in tablas:
         for c in t.columns:
             assert not isinstance(c.type, (postgresql.JSONB, postgresql.ARRAY)), (t.name, c.name)
@@ -53,15 +53,11 @@ def test_adaptadores_por_defecto_son_los_simulados(monkeypatch: pytest.MonkeyPat
     assert adaptadores.transmisor().nombre == "simulada"
 
 
-def test_los_reales_de_fases_3_y_4_estan_declarados_y_sin_implementar(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_el_numero_real_esta_declarado_y_sin_implementar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLOVER_TRN_GENERADOR", "chainlink_vrf")
-    monkeypatch.setenv("CLOVER_TRN_TRANSMISION", "mux")
     with pytest.raises(ErrorClover) as e1:
         adaptadores.generador().solicitar("x", {})
     assert e1.value.codigo == "ADAPTADOR_NO_IMPLEMENTADO" and e1.value.estado_http == 501
-    with pytest.raises(ErrorClover) as e2:
-        adaptadores.transmisor().audiencia("x", None, None, 0)
-    assert e2.value.codigo == "ADAPTADOR_NO_IMPLEMENTADO"
 
 
 def test_ensayo_simular_solo_con_permiso(db, cliente: TestClient) -> None:  # type: ignore[no-untyped-def]

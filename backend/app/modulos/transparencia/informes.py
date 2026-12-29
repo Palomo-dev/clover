@@ -128,6 +128,8 @@ def transmisiones(
     sorteos_por_id = {s.id: s for s in db.scalars(select(SorteoGna).where(SorteoGna.rifa_id.in_(por_id)))}
 
     def grabacion(t: Transmision) -> str:
+        if (t.grabacion or {}).get("estado") == "procesando":
+            return "Guardándose"
         hasta = transmision.guardada_hasta(db, sorteos_por_id[t.sorteo_id], t)
         if hasta:
             return f"Guardada hasta el {hasta:%d/%m/%Y}"

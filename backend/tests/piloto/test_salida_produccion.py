@@ -4,6 +4,7 @@ import base64
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from app.modulos.catalogo.modelos import CategoriaPremio, Parametro, TamanoRifa
 from app.modulos.dinero_entrega import proveedores
 from app.modulos.pagos import pasarela
 from app.modulos.piloto import produccion
+from app.modulos.transparencia.adaptadores.transmision_mux import ConfigMux
 from tests.proveedores.falsos import BancoDePrueba, PasarelaDePrueba, PushDePrueba, SmsDePrueba
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -86,6 +88,21 @@ def test_con_todo_puesto_nada_impide_salir():
     # Lo que se puede dejar para después sale aparte, sin impedir.
     avisos = "\n".join(f.que for f in produccion.de_configuracion(_config()))
     assert "operador" in avisos and "CLOVER_TRN_GENERADOR" in avisos
+
+
+def test_transmitir_con_mux_pide_sus_llaves():
+    vacia = {"mux_token_id": "", "mux_token_secreto": "", "mux_secreto_avisos": "", "youtube_clave": ""}
+    llena = {**{k: "x" for k in vacia}, "facebook_clave": ""}
+    con_mux = replace(_config(), entorno={**_config().entorno, "CLOVER_TRN_TRANSMISION": "mux"})
+    sin_llaves = _impiden(replace(con_mux, mux=ConfigMux(_env_file=None, **vacia)))
+    assert all(
+        v in sin_llaves for v in ("CLOVER_MUX_TOKEN_ID", "CLOVER_MUX_TOKEN_SECRETO", "CLOVER_MUX_SECRETO_AVISOS")
+    )
+    lista = replace(con_mux, mux=ConfigMux(_env_file=None, **llena))
+    assert _impiden(lista) == ""
+    avisos = "\n".join(f.que for f in produccion.de_configuracion(lista))
+    assert "CLOVER_FACEBOOK_CLAVE" in avisos and "CLOVER_YOUTUBE_CLAVE" not in avisos
+    assert "CLOVER_MUX_GRATIS" in _impiden(replace(con_mux, mux=ConfigMux(_env_file=None, mux_gratis=True, **llena)))
 
 
 @pytest.mark.parametrize(

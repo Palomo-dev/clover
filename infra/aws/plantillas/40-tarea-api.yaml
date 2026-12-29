@@ -43,9 +43,15 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaAsistente=si y su llave ya esta puesta.
+  UsaMux:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaMux=si y sus llaves ya estan puestas.
 
 Conditions:
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
+  ConMux: !Equals [!Ref UsaMux, "si"]
 
 Resources:
   Registro:
@@ -119,6 +125,7 @@ Resources:
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
+            - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
@@ -139,6 +146,26 @@ Resources:
             - !If
               - ConAsistente
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_TOKEN_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_SECRETO_AVISOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":secreto_avisos::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_YOUTUBE_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":youtube::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
               - !Ref AWS::NoValue
 
   # La misma imagen con los mismos ajustes y otra orden: solo los trabajos automaticos. Nadie le habla: sin puerto.
@@ -207,6 +234,7 @@ Resources:
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
+            - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
@@ -227,6 +255,26 @@ Resources:
             - !If
               - ConAsistente
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_TOKEN_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_MUX_SECRETO_AVISOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":secreto_avisos::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_YOUTUBE_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":youtube::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMux
+              - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
               - !Ref AWS::NoValue
 
   ErroresContados:

@@ -73,6 +73,9 @@
 .pn-canales .is-caida > :first-child{background:var(--cl-alerta);color:#fff}
 .pn-canales .is-caida > :last-child{color:var(--cl-alerta-texto)}
 .pn-canales + .pn-filas{margin-top:12px}
+.pn-clave{display:flex;align-items:center;justify-content:flex-end;gap:8px;overflow-wrap:anywhere}
+.pn-clave .cl-btn{flex:none}
+.pn-clave__titulo{margin-top:12px;font-weight:600}
 
 .pn-pasos li{display:flex;align-items:flex-start;gap:12px;padding:8px 0}
 .pn-pasos li:first-child{padding-top:0}

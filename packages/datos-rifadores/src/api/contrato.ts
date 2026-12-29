@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 623 rutas · 543 esquemas
+// Clover API 0.1.0 · 627 rutas · 546 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -654,6 +654,16 @@ export interface CierreSalida {
 export interface Cita {
   fecha: string;
   franja: string;
+}
+
+export interface ClaveSenal {
+  servidor: string;
+  clave: string;
+}
+
+export interface ClavesSenales {
+  principal: ClaveSenal;
+  alterna: ClaveSenal;
 }
 
 export interface Cobro {
@@ -1315,6 +1325,13 @@ export interface CuerpoPremios {
   premios?: PartePremio[];
   /** Tipo de video. Si no viene, no se toca */
   formato?: string | null;
+}
+
+export interface CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
+  sesion: string;
+  destino: "pagina" | "app";
+  dispositivo: "android" | "iphone" | "computador" | "otros";
 }
 
 export interface CuerpoPrivacidad {
@@ -6241,6 +6258,8 @@ export const RUTAS = {
   "GET /verificador/{codigo}/datos.json": "unknown",
   "GET /verificador/{codigo}/prueba.ots": "unknown",
   "GET /rifas/{codigo}/sorteo-en-vivo": "Record<string, unknown>",
+  "POST /rifas/{codigo}/sorteo-en-vivo/presencia": "void",
+  "POST /transmisiones/avisos/mux": "Record<string, string>",
   "GET /rifas/{codigo}/prueba-sorteo": "Record<string, unknown>",
   "GET /rifas/{codigo}/lista-vendidos": "Record<string, unknown>",
   "GET /rifas/{codigo}/lista-vendidos.json": "unknown",
@@ -6266,6 +6285,8 @@ export const RUTAS = {
   "POST /admin/transparencia/sorteos/{codigo}/reprogramaciones/{reprogramacion_id}/aprobacion": "Record<string, unknown>",
   "GET /admin/transparencia/transmisiones/{codigo}": "Record<string, unknown>",
   "PUT /admin/transparencia/transmisiones/{codigo}/prueba": "Record<string, unknown>",
+  "POST /admin/transparencia/transmisiones/{codigo}/senales": "Record<string, unknown>",
+  "POST /admin/transparencia/transmisiones/{codigo}/claves": "ClavesSenales",
   "POST /admin/transparencia/transmisiones/{codigo}/inicio": "Record<string, unknown>",
   "POST /admin/transparencia/transmisiones/{codigo}/senal": "Record<string, unknown>",
   "POST /admin/transparencia/transmisiones/{codigo}/aviso": "Record<string, unknown>",

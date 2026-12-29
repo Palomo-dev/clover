@@ -48,7 +48,14 @@ integradora: `INTEGRAR.md` (el pedido 1, la plaza, bloquea `pruebas --todo`).
 - Avisos en pantalla solo de una lista fija: no se puede escribir un número.
 - Audiencia propia por dispositivo y ubicación más el total de cada red.
 - Al finalizar, la grabación queda con su huella sellada.
-- El proveedor real (Mux) está declarado y responde 501.
+- El proveedor real (Mux) está conectado desde el 29/12/2026 (`senales.py`, `adaptadores/transmision_mux.py`):
+  - Dos señales por sorteo, la principal y la alterna, que se crean con un botón. Mux no recibe una señal de respaldo
+    dentro de la misma: por eso son dos, y el reproductor cambia de una a otra.
+  - Mux avisa, con su firma, cuándo llega o se corta el video. Si un aviso se pierde, el trabajo de cada 30 s pregunta.
+  - No se sale al aire, ni se da por buena la prueba, si no ha llegado video.
+  - Al terminar se baja el archivo de Mux, se calcula su huella y esa es la que se sella. Si no quedó archivo, se dice.
+  - La audiencia la contamos nosotros (`presencia.py`): Mux la cobra aparte. No se guarda quién mira.
+  - Las claves para transmitir no se guardan: se le piden a Mux cada vez y queda en la bitácora quién las vio.
 
 **Fase 1 · OpenTimestamps real.**
 - `CLOVER_TRN_SELLADOR=opentimestamps`, apagado por defecto. Usa la biblioteca oficial `opentimestamps` 0.5.0.

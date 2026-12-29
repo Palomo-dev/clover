@@ -4,12 +4,13 @@
  * `publico.pagina_sorteo` y `publico.prueba_sorteo`).
  */
 import { describe, expect, it } from 'vitest';
+import { sesionReproductor } from '../transparencia';
 import { verificarPruebaInclusion } from '../logica/transparencia';
 import { construirArbolMerkle } from '../logica/transparencia';
 import { sha256Hex } from '../logica/hash';
 import { RUTAS_TRANSPARENCIA, rutaLista } from './index';
 import { errorDe, repoDePrueba } from './prueba-servidor';
-import { comprobacionDe, estadoSelloDe, paginaPublicaDe, selloDe, sorteoDe, verificacionSelloDe } from './mapeo-transparencia';
+import { comprobacionDe, estadoSelloDe, huellaSorteo, paginaPublicaDe, selloDe, sorteoDe, verificacionSelloDe } from './mapeo-transparencia';
 
 describe('API · transparencia', () => {
   it('las rutas están en «listo»; solo el aviso de un país no tiene ruta', () => {
@@ -193,6 +194,15 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
   };
   const numero = '5927401833654190277461509322841765938051294673150873622018449305127' + '31508';
 
+  it('con video de verdad trae la señal al aire, y cambiar de señal se nota', () => {
+    const crudo = (video: unknown) => sorteoDe({ rifa, tipo_sorteo: 'gna', regla, sorteo: { momento: 'en_vivo', estado: 'solicitado' }, transmision: { estado: 'en_vivo', video, destinos: [{ clave: 'pagina' }] } });
+    const una = crudo('https://stream.mux.com/uno.m3u8');
+    expect(una.transmision).toMatchObject({ video: 'https://stream.mux.com/uno.m3u8', redes: [], dondeVerlo: 'Aquí en Clover.' });
+    expect(huellaSorteo(una)).not.toBe(huellaSorteo(crudo('https://stream.mux.com/dos.m3u8')));
+    expect(crudo('javascript:alert(1)').transmision?.video).toBeUndefined();
+    expect(sesionReproductor()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
   it('en vivo, esperando el número (TC4b)', () => {
     const s = sorteoDe({
       enlace: 'https://sorteos.clover.co/RF-00231',
@@ -228,6 +238,7 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
       comoSeElige: { universo: 'emitidos' },
     });
     expect(s.transmision?.redes.map((r) => r.nombre)).toEqual(['YouTube', 'Facebook']);
+    expect(s.transmision?.video).toBeUndefined();
     expect(s.comoSeElige?.pasos[0]?.titulo).toBe('Se cierra la lista');
     expect(s.numeroAleatorio).toBeUndefined();
     expect(s.resultado).toBeUndefined();

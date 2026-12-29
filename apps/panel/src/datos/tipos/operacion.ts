@@ -1232,7 +1232,8 @@ export interface FilaSorteoAleatorio {
   momento: MomentoSorteoAleatorio;
 }
 
-export type EstadoSenal = "al_aire" | "en_espera" | "caida" | "lista";
+/** «sin_crear» y «sin_video» solo pasan con video de verdad, antes de salir al aire. */
+export type EstadoSenal = "al_aire" | "en_espera" | "caida" | "lista" | "sin_crear" | "sin_video";
 
 export interface SenalTransmision {
   tipo: "principal" | "alterna";
@@ -1244,7 +1245,10 @@ export interface SenalTransmision {
 /** Momento de la transmisión: prueba en el canal alterno, en vivo, o en vivo por la alterna. */
 export type MomentoTransmision = "prueba" | "en_vivo" | "alterna";
 
-export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_aviso" | "guardar_prueba" | "empezar" | "terminar";
+export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_aviso" | "guardar_prueba" | "empezar" | "terminar" | "crear_senales" | "ver_claves";
+
+/** Lo que se pega en el programa que transmite. No se guarda en ninguna parte del panel. */
+export type ClavesSenales = Record<"principal" | "alterna", { servidor: string; clave: string }>;
 
 /** TA2 · transmisión del sorteo. Desde aquí no se puede escribir un número. */
 export interface Transmision {
@@ -1258,7 +1262,9 @@ export interface Transmision {
   terminada?: FechaHora;
   senales: SenalTransmision[];
   datos: { audioVideo: string; retraso: string; portada: string; grabacion: string };
-  destinos: { destino: string; estado: "al_aire" | "caido" | "privado"; ahora: number }[];
+  destinos: { destino: string; estado: "al_aire" | "caido" | "privado" | "sin_conectar"; ahora: number }[];
+  /** Solo con video de verdad. */
+  conexion?: { creadas: boolean; minutosMaximo?: number };
   audiencia: {
     conectados: number;
     unicos: number;

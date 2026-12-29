@@ -459,6 +459,8 @@ export interface TransmisionSorteo {
    */
   estado: 'programada' | 'en_vivo' | 'reconectando' | 'finalizada' | 'cancelada';
   senal: 'principal' | 'alterna';
+  /** El video en vivo (HLS) de la señal que está al aire. Cambia si se pasa a la otra; no viene si no hay video. */
+  video?: string;
   /** Personas conectadas en la app y la página (TC4b: 3.218). */
   conectados?: number;
   /** Portada (§2.2 f): etiqueta, título y descripción. */
@@ -574,6 +576,22 @@ export interface PaginaPublicaSorteo extends SorteoRifa {
   notaDominio: string;
   /** «Los resultados quedan guardados aquí y en la cadena de bloques.» */
   pie: string;
+}
+
+/** Un reproductor abierto, para contar cuántas personas miran. La sesión es al azar y no dice quién es. */
+export interface ReproductorSorteo {
+  sesion: string;
+  destino: 'pagina' | 'app';
+  dispositivo: 'android' | 'iphone' | 'computador' | 'otros';
+}
+
+/** Cada cuánto avisa un reproductor que sigue abierto. */
+export const PRESENCIA_MS = 30_000;
+
+/** Un código nuevo para cada reproductor. No es un secreto: solo evita contarlo dos veces. */
+export function sesionReproductor(): string {
+  const hex = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
 }
 
 /** Opciones de `sorteo`, `paginaPublicaSorteo` y `suscribirSorteo`. */

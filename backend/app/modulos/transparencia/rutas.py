@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -15,9 +15,10 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.config import obtener_settings
+from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover
-from app.core.limites import limitar
+from app.core.limites import contar, direccion, limitar
 from app.core.paginacion import Paginacion
 from app.documentos import archivos
 from app.documentos.archivos import Campo
@@ -27,7 +28,18 @@ from app.modulos.boletos.modelos import Boleto
 from app.modulos.boletos.numeros import codigo_publico
 from app.modulos.documentos.armar import numero as numero_boleto
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import adaptadores, autoridad, comun, publico, sellado, sorteo, transmision, verificador
+from app.modulos.transparencia import (
+    adaptadores,
+    autoridad,
+    comun,
+    presencia,
+    publico,
+    sellado,
+    senales,
+    sorteo,
+    transmision,
+    verificador,
+)
 from app.modulos.transparencia.modelos import Ancla, Huella, IntentoLote, Lote, TipoHuella
 
 Objeto = dict[str, Any]
@@ -130,6 +142,48 @@ def pagina_sorteo(
     codigo: str, usuario: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)
 ) -> Objeto:
     return publico.pagina_sorteo(db, codigo, usuario)
+
+
+class CuerpoPresencia(BaseModel):
+    sesion: uuid.UUID = Field(description="Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie.")
+    destino: Literal["pagina", "app"]
+    dispositivo: Literal["android", "iphone", "computador", "otros"]
+
+
+def _limite_presencia(request: Request) -> None:
+    # Muchos celulares salen a internet por la misma dirección de su operador: el tope es amplio.
+    contar(f"presencia:{direccion(request)}", 600)
+
+
+@publicas.post(
+    "/rifas/{codigo}/sorteo-en-vivo/presencia",
+    status_code=204,
+    summary="El reproductor avisa que sigue abierto (cada 30 segundos mientras está en vivo)",
+    dependencies=[Depends(_limite_presencia)],
+)
+def presente(
+    codigo: str,
+    cuerpo: CuerpoPresencia,
+    pais: str = Header("", alias="CloudFront-Viewer-Country", include_in_schema=False),
+    departamento: str = Header("", alias="CloudFront-Viewer-Country-Region-Name", include_in_schema=False),
+    db: Session = Depends(obtener_db),
+) -> None:
+    tx = transmision.en_vivo(db, codigo)
+    if tx is not None:
+        presencia.anotar(db, tx, cuerpo.sesion, cuerpo.destino, cuerpo.dispositivo, pais, departamento)
+
+
+@publicas.post(
+    "/transmisiones/avisos/mux",
+    summary="Avisos de las señales de video (los manda Mux, con su firma)",
+    openapi_extra={"requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}, "required": True}},
+)
+def aviso_mux(
+    cuerpo: bytes = Depends(cuerpo_crudo),
+    firma: str = Header("", alias="Mux-Signature"),
+    db: Session = Depends(obtener_db),
+) -> dict[str, str]:
+    return {"efecto": senales.recibir(db, cuerpo, firma)}
 
 
 @publicas.get("/rifas/{codigo}/prueba-sorteo", summary="La prueba del sorteo y sus detalles técnicos (TC3b, TC3c)")
@@ -462,6 +516,33 @@ def guardar_prueba(
     codigo: str, cuerpo: CuerpoPrueba, u: Usuario = Depends(TRANSMISION), db: Session = Depends(obtener_db)
 ) -> Objeto:
     return transmision.guardar_prueba(db, codigo, cuerpo.items, cuerpo.notas, u)
+
+
+@panel.post("/transmisiones/{codigo}/senales", summary="Crear las señales de video, principal y alterna (TA2c)")
+def crear_senales(codigo: str, u: Usuario = Depends(TRANSMISION), db: Session = Depends(obtener_db)) -> Objeto:
+    return senales.crear(db, codigo, u)
+
+
+class ClaveSenal(BaseModel):
+    servidor: str
+    clave: str
+
+
+class ClavesSenales(BaseModel):
+    principal: ClaveSenal
+    alterna: ClaveSenal
+
+
+@panel.post(
+    "/transmisiones/{codigo}/claves",
+    response_model=ClavesSenales,
+    summary="Ver el servidor y la clave de cada señal, para el programa que transmite. Queda en la bitácora (TA2c)",
+)
+def ver_claves(
+    codigo: str, response: Response, u: Usuario = Depends(TRANSMISION), db: Session = Depends(obtener_db)
+) -> Objeto:
+    response.headers["Cache-Control"] = "no-store"
+    return senales.claves(db, codigo, u)
 
 
 @panel.post("/transmisiones/{codigo}/inicio", summary="Salir al aire (también sale sola a su hora)")

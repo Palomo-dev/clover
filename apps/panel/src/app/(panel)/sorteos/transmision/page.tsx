@@ -11,17 +11,19 @@ import { obtenerRepositorio } from "@/datos";
 import type { IdRifa } from "@/datos/tipos/comun";
 import type { AccionTransmision, SenalTransmision } from "@/datos/tipos/operacion";
 import { guardarPruebaTransmision, mostrarAvisoEnPantalla, pasarSenalAlterna } from "@/acciones/operacion";
-import { empezarTransmision, terminarTransmision } from "@/acciones/servidor";
+import { crearSenales, empezarTransmision, terminarTransmision, verClavesSenales } from "@/acciones/servidor";
 import { param, type Parametros } from "@/locales/cola";
 import { fecha, fechaHora, hora, numero } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import { BotonEnlace } from "@/locales/marco";
 import { exigirPantalla } from "@/locales/sesion";
 import { Cronometro } from "@/locales/operacion/Cronometro";
+import { ClavesSenales } from "@/locales/operacion/ClavesSenales";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { AvisoEscena, CifraEscena, Escena, FilasEscena, LEYENDA, Monitor, Pieza } from "@/locales/operacion/escena";
 import { NOMBRE_PERSONA } from "@/locales/operacion/piezas";
-import { CampoAviso, FormularioPrueba } from "@/locales/operacion/transparencia-formularios";
+import { Refrescar } from "@/locales/operacion/Refrescar";
+import { CampoAviso, FormularioAccion, FormularioPrueba } from "@/locales/operacion/transparencia-formularios";
 
 export const metadata = { title: "Transmisión del sorteo" };
 
@@ -29,7 +31,7 @@ const hms = (iso: string) => iso.slice(11, 19);
 const segundos = (desde: string, hasta: string) => Math.max(0, Math.round((new Date(hasta).getTime() - new Date(desde).getTime()) / 1000));
 const frase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const ESTADO_SENAL: Record<SenalTransmision["estado"], string> = { al_aire: "Al aire", en_espera: "En espera", lista: "Lista", caida: "Caída" };
+const ESTADO_SENAL: Record<SenalTransmision["estado"], string> = { al_aire: "Al aire", en_espera: "En espera", lista: "Lista", caida: "Caída", sin_crear: "Sin crear", sin_video: "Sin video" };
 
 function Senales({ senales }: { senales: SenalTransmision[] }) {
   return (
@@ -90,6 +92,16 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
   const ofrece = (a: AccionTransmision) => t.acciones.find((x) => x.accion === a);
   const vuelta = { volver: `/sorteos?id=${t.id}`, textoVolver: "Volver al sorteo" };
 
+  const conexion = t.conexion;
+  const crear = ofrece("crear_senales");
+  const claves = ofrece("ver_claves");
+  const verClaves = claves && !claves.bloqueo && (
+    <Pieza titulo="Programa que transmite">
+      <p>Pega el servidor y la clave en tu programa (OBS, vMix). Cada señal sale de un equipo y una conexión distintos.</p>
+      <ClavesSenales accion={verClavesSenales} id={t.id} />
+    </Pieza>
+  );
+
   // ── Prueba en el canal alterno ────────────────────────────────────────
   if (t.momento === "prueba" && t.prueba) {
     const pr = t.prueba;
@@ -135,6 +147,16 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
                 </div>
               </Pieza>
             )}
+            {conexion && !t.terminada && (
+              <Pieza titulo="Señales">
+                <Refrescar cada={15} />
+                <Senales senales={t.senales} />
+                {crear && !crear.bloqueo && <FormularioAccion accion={crearSenales} ocultos={ocultos} textoBoton="Crear las dos señales" etiqueta="Crear las señales" />}
+                {conexion.minutosMaximo && <p className="pn-tenue pn-pieza__nota">Estas señales se cortan solas a los {conexion.minutosMaximo} minutos de recibir video.</p>}
+                <FilasEscena filas={t.destinos.map((d) => ({ que: d.destino, valor: d.estado === "sin_conectar" ? "Sin conectar" : "En privado" }))} />
+              </Pieza>
+            )}
+            {verClaves}
             <Pieza titulo="Conexión">
               <p className="pn-tenue">
                 La norma pide fibra con al menos 40 Mbps dedicados desde el lugar del sorteo. Falta que el abogado aclare si le aplica a Clover, al operador o al rifador.
@@ -190,6 +212,9 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
   const principalCaida = t.senales.some((s) => s.tipo === "principal" && s.estado === "caida");
   const caida = principalCaida ? t.fallas[0] : undefined;
   const cambio = t.fallas.find((f) => f.que.startsWith("Cambio"));
+  // Se puede volver apenas la principal tenga señal otra vez.
+  const vuelve = ofrece("volver_principal");
+  const volver = !!vuelve && !vuelve.bloqueo && !principalCaida;
   const corte = caida && cambio ? segundos(caida.hora, cambio.hora) : 5;
   const calidad = t.senales.find((s) => s.estado === "al_aire")?.detalle.split(" · ").at(-1) ?? "";
   const reloj = t.alAireDesde ? <Cronometro segundos={segundos(t.alAireDesde, ahora)} sentido="sube" refrescar={30} /> : <span className="pn-escena__cifra">00:00:00</span>;
@@ -200,7 +225,7 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
       antes={`Transmisión · ${t.id}`}
       titulo={`Sorteo ${t.nombre}`}
       detalle={t.alAireDesde ? `Al aire desde las ${hora(t.alAireDesde)}` : "Todavía no sale al aire"}
-      derecha={<CifraEscena rotulo={alterna ? "Señal alterna al aire" : "Al aire"} valor={reloj} detalle={alterna ? calidad : `retraso de unos ${t.datos.retraso.replace("≈ ", "")}`} />}
+      derecha={<CifraEscena rotulo={alterna ? "Señal alterna al aire" : "Al aire"} valor={reloj} detalle={alterna ? calidad : `${t.datos.retraso === "Sin medir" ? "" : `retraso de unos ${t.datos.retraso.replace("≈ ", "")}`}`} />}
       lado={
         <>
           <Pieza titulo="Monitor">
@@ -213,7 +238,12 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
                   Pasar a la señal alterna
                 </BotonEnlace>
               )}
-              {alterna && (
+              {alterna && volver && (
+                <BotonEnlace tono="aprobar" icono="video" href={`${ruta}&accion=cambiar`}>
+                  Volver a la principal
+                </BotonEnlace>
+              )}
+              {alterna && !volver && (
                 <button type="button" className="cl-btn" disabled aria-describedby="tx-controles">
                   <Icono nombre="candado" tam={16} />
                   Volver a la principal
@@ -234,11 +264,12 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
             <FilasEscena
               filas={t.destinos.map((d) => ({
                 que: d.destino,
-                valor: d.estado === "al_aire" ? `${numero(d.ahora)} viendo` : d.estado === "caido" ? <span className="pn-escena__mal">Caído</span> : "En privado",
+                valor: d.estado === "al_aire" ? `${numero(d.ahora)} viendo` : d.estado === "caido" ? <span className="pn-escena__mal">Caído</span> : d.estado === "sin_conectar" ? "Sin conectar" : "En privado",
               }))}
             />
-            <p className="pn-tenue pn-pieza__nota">Siempre sale en al menos dos redes a la vez.</p>
+            {!t.destinos.some((d) => d.estado === "sin_conectar") && <p className="pn-tenue pn-pieza__nota">Siempre sale en al menos dos redes a la vez.</p>}
           </Pieza>
+          {verClaves}
         </>
       }
       dialogos={
@@ -255,14 +286,14 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
             <CampoAviso />
           </DialogoAccion>
           <DialogoAccion
-            titulo="¿Pasar a la señal alterna?"
-            abierto={accion === "cambiar" && !!pasar && !pasar.bloqueo}
+            titulo={alterna ? "¿Volver a la señal principal?" : "¿Pasar a la señal alterna?"}
+            abierto={accion === "cambiar" && (alterna ? volver : !!pasar && !pasar.bloqueo)}
             hrefCerrar={ruta}
             accion={pasarSenalAlterna}
             ocultos={{ id: t.id }}
-            textoBoton="Pasar a la alterna"
+            textoBoton={alterna ? "Volver a la principal" : "Pasar a la alterna"}
             ancho={460}
-            detalle="El público puede ver un corte de menos de un segundo. La principal queda en espera."
+            detalle={`El público puede ver un corte ${conexion ? "de unos segundos" : "de menos de un segundo"}. La ${alterna ? "alterna" : "principal"} queda en espera.`}
           />
           <DialogoAccion
             titulo="¿Terminar la transmisión?"
@@ -321,10 +352,12 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
               </p>
             ))}
           </div>
-          <div className="pn-audiencia__barras">
-            <Barras etiqueta="Por dispositivo" filas={a.dispositivos} />
-            <Barras etiqueta="Por ubicación" filas={a.ubicaciones} />
-          </div>
+          {a.dispositivos.length + a.ubicaciones.length > 0 && (
+            <div className="pn-audiencia__barras">
+              {a.dispositivos.length > 0 && <Barras etiqueta="Por dispositivo" filas={a.dispositivos} />}
+              {a.ubicaciones.length > 0 && <Barras etiqueta="Por ubicación" filas={a.ubicaciones} />}
+            </div>
+          )}
         </Pieza>
       )}
     </Escena>

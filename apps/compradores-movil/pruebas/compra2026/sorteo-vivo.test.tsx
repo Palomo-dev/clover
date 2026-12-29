@@ -1,6 +1,7 @@
 /** El sorteo con número al azar mientras se juega, y su prueba. */
 import { type SorteoRifa } from "@clover/datos-compradores";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import type * as React from "react";
 import Sorteo from "@/pantallas/compra2026/Sorteo";
 import SorteoPrueba from "@/pantallas/compra2026/SorteoPrueba";
 import { rutaDeEnlace } from "@/pantallas/cuenta/rutas";
@@ -9,6 +10,27 @@ import { pintarNuevo as pintar, repoCon, sinConexion } from "./ayuda";
 
 jest.mock("expo-router", () => (jest.requireActual("../f1/routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
 jest.mock("@/permisos/permisos", () => (jest.requireActual("./ayuda") as { fabricaPermisos: () => unknown }).fabricaPermisos());
+
+const mockVideo: { fuente?: unknown; jugador?: { muted: boolean }; emitir: (evento: string, datos: unknown) => void } = { emitir: () => undefined };
+jest.mock("expo-video", () => ({
+  VideoView: () => null,
+  useVideoPlayer: (fuente: unknown, preparar: (j: unknown) => void) =>
+    (jest.requireActual("react") as typeof React).useState(() => {
+      const oyentes = new Map<string, Set<(d: unknown) => void>>();
+      const j = {
+        muted: false,
+        play: () => undefined,
+        addListener: (evento: string, f: (d: unknown) => void) => {
+          const lista = oyentes.get(evento) ?? new Set();
+          oyentes.set(evento, lista.add(f));
+          return { remove: () => lista.delete(f) };
+        },
+      };
+      preparar(j);
+      Object.assign(mockVideo, { fuente, jugador: j, emitir: (evento: string, d: unknown) => oyentes.get(evento)?.forEach((f) => f(d)) });
+      return j;
+    })[0],
+}));
 
 const TRACER = "yamaha-tracer-9gt";
 type Escenario = "antes" | "en_vivo" | "numero_recibido" | "senal_caida" | "resultado" | "sin_vender";
@@ -49,6 +71,33 @@ describe("mientras se juega", () => {
     expect(screen.getByText("El número llega aquí aunque falle el video")).toBeTruthy();
     expect(screen.getByText("Míralo mientras tanto en")).toBeTruthy();
     expect(screen.queryByText("También en")).toBeNull();
+  });
+});
+
+describe("con video de verdad", () => {
+  const conVideo = (video: string) => (s: SorteoRifa): SorteoRifa => ({ ...s, ...(s.transmision ? { transmision: { ...s.transmision, video } } : {}) });
+
+  it("muestra la señal al aire, deja quitar el sonido y cuenta a quien mira", async () => {
+    const base = repo("en_vivo", conVideo("https://stream.mux.com/uno.m3u8"));
+    const presencia = jest.fn(async (..._: unknown[]) => undefined);
+    conParametros({ id: TRACER });
+    await pintar(<Sorteo />, { repositorio: Object.assign(base, { presenciaSorteo: presencia }) });
+    expect(await screen.findByText("Esperando el número")).toBeTruthy();
+    expect(mockVideo.fuente).toEqual({ uri: "https://stream.mux.com/uno.m3u8", contentType: "hls" });
+    expect(presencia).toHaveBeenCalledWith(TRACER, expect.objectContaining({ destino: "app" }));
+    await act(async () => mockVideo.emitir("playingChange", { isPlaying: true }));
+    expect(screen.queryByText("Esperando el número")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Silenciar" }));
+    expect(screen.getByRole("button", { name: "Activar el sonido" })).toBeTruthy();
+    expect(mockVideo.jugador?.muted).toBe(true);
+    await act(async () => mockVideo.emitir("statusChange", { status: "error" }));
+    expect(screen.getByText("Esperando el número")).toBeTruthy();
+  });
+
+  it("sin video no hay reproductor", async () => {
+    await abrir(Sorteo, "en_vivo");
+    expect(await screen.findByText("Esperando el número")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Silenciar" })).toBeNull();
   });
 });
 

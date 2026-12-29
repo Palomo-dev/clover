@@ -223,6 +223,8 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     return pares.map((p) => ({ nombre: p.nombre, porcentaje: total ? Math.round((p.n / total) * 100) : 0 }));
   };
   const puede = s.permisos.includes("transmision.operar") && !s.soloLectura;
+  // Con video de verdad el servidor dice si las señales están creadas y si les llega algo.
+  const conexion = obj(x.conexion);
   const acciones: AccionOfrecida<AccionTransmision>[] = [];
   const ofrecer = (accion: AccionTransmision) => acciones.push(puede ? { accion } : { accion, bloqueo: { razon: "sin_permiso" as const, texto: "Tu rol no puede operar la transmisión." } });
   if (vivo) {
@@ -230,9 +232,11 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     ofrecer("mostrar_aviso");
     ofrecer("terminar");
   } else if (t.estado === "programada") {
+    if (conexion && conexion.creadas !== true) ofrecer("crear_senales");
     ofrecer("guardar_prueba");
     ofrecer("empezar");
   }
+  if (conexion?.creadas === true && t.estado !== "finalizada") ofrecer("ver_claves");
   const numeroRecibido = texto(monitor.numero_recibido);
   const quien = obj(prueba?.hecha_por);
   return {
@@ -250,7 +254,7 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
         tipo,
         nombre: NOMBRE_SENAL[tipo],
         detalle: [texto(q.via), ANCHO_BANDA(q.mbps), texto(q.calidad)].filter(Boolean).join(" · "),
-        estado: caida ? "caida" : vivo ? (tipo === activa ? "al_aire" : "en_espera") : "lista",
+        estado: caida ? "caida" : vivo ? (tipo === activa ? "al_aire" : "en_espera") : conexion && q.recibe !== true ? (q.via === "Sin crear" ? "sin_crear" : "sin_video") : "lista",
       };
     }),
     datos: {
@@ -261,9 +265,10 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     },
     destinos: lista(x.destinos).map((d) => ({
       destino: texto(d.nombre) ?? "",
-      estado: d.estado === "al_aire" ? "al_aire" : d.estado === "caido" || d.estado === "caida" ? "caido" : "privado",
+      estado: d.estado === "al_aire" ? "al_aire" : d.estado === "caido" || d.estado === "caida" ? "caido" : d.estado === "sin_conectar" ? "sin_conectar" : "privado",
       ahora: numero(d.ahora) ?? 0,
     })),
+    ...(conexion ? { conexion: { creadas: conexion.creadas === true, ...si("minutosMaximo", numero(conexion.minutos_maximo)) } } : {}),
     audiencia: {
       conectados: numero(aud?.total) ?? 0,
       unicos: numero(propia?.unicos) ?? 0,
@@ -273,7 +278,7 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     },
     monitor: { rotulo: "En pantalla", texto: texto(t.aviso_pantalla) ? (texto(obj(x.avisos)?.[t.aviso_pantalla as string]) ?? (t.aviso_pantalla as string)) : (texto(monitor.estado) ?? ""), ...si("numero", numeroRecibido) },
     fallas: lista(x.eventos)
-      .filter((e) => /caida|cambio|sin_senal|vuelve/.test(texto(e.tipo) ?? ""))
+      .filter((e) => /caida|cambio|sin_senal|vuelve|sin_grabacion/.test(texto(e.tipo) ?? ""))
       .map((e) => ({ hora: fechaHora(e.en) ?? "", que: FALLA[texto(e.tipo) ?? ""] ?? texto(e.detalle) ?? "" })),
     ...(prueba || !vivo
       ? {
@@ -296,6 +301,7 @@ const FALLA: Record<string, string> = {
   cambio_alterna: "Pasó a la señal alterna",
   cambio_principal: "Volvió a la señal principal",
   sin_senal: "Sin ninguna señal",
+  sin_grabacion: "No quedó grabación",
 };
 
 // ───────────────────────────── TA3 · Sellado ─────────────────────────────

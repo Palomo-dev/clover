@@ -730,6 +730,7 @@ export type MetodosTransparencia = Pick<
   | 'sorteo'
   | 'suscribirSorteo'
   | 'paginaPublicaSorteo'
+  | 'presenciaSorteo'
   | 'recordarSorteo'
 > & {
   /** Comprobación del sello con el código (para `verificarBoleto`): `null` si el código no es de un boleto vendido. */
@@ -1069,6 +1070,10 @@ export function crearTransparenciaEjemplo(d: DependenciasTransparencia): Metodos
         if (reloj) clearInterval(reloj);
         oyentes.get(clave)?.delete(emitir);
       };
+    },
+
+    async presenciaSorteo() {
+      /* El ejemplo no cuenta a nadie. */
     },
 
     async recordarSorteo(rifaId, activar) {

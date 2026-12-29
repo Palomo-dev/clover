@@ -212,6 +212,10 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
 
 - **Sin esto la API no arranca:** `Sellador=opentimestamps` y el asistente real (`UsaAsistente=si` en `clover-base` y en
   `clover-tarea-api`, con su llave pegada en Secrets Manager → `clover/asistente`).
+- **Para transmitir los sorteos con Mux:** `UsaMux=si` en `clover-base`; llenar los cinco valores de Secrets Manager →
+  `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
+  `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
+  la señal gratis se corta a los 5 minutos.
 - **Sin esto arranca, pero esas partes responden «no configurado»:** pasarela que acepte rifas, por escrito (Wompi las
   excluye); verificación de identidad; banco para los premios; número aleatorio real si hay sorteos sin lotería. Cada
   una hay que programarla cuando se escoja el proveedor.
