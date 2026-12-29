@@ -1,7 +1,8 @@
-"""El modelo abierto que compara una foto con frases (SigLIP 2 de Google, en ONNX; ver `modelos_ia/LEEME.md`).
+"""La red que reconoce productos: el modelo abierto SigLIP 2 y, encima, una capa entrenada por Clover.
 
-Corre en el procesador de este servidor. Las frases del catálogo ya vienen convertidas en números (`frases.npz`): aquí
-solo se convierte la foto y se mide qué tan cerca queda de cada una.
+Corre en el procesador de este servidor (ver `modelos_ia/LEEME.md`). El modelo abierto convierte la foto en números. La
+capa propia (`capa.npz`) aprendió con miles de fotos libres a pasar de esos números al producto, contando también qué
+tanto se parece la foto a las frases del catálogo (`frases.npz`).
 """
 
 import threading
@@ -19,7 +20,8 @@ MODELOS = Path(__file__).parent / "modelos_ia"
 ARCHIVO = "siglip2_base_patch16_224_q4.onnx"
 LADO = 224
 FUERZA = 100.0  # de parecidos (0,05 a 0,15) a proporciones que suman 1
-VERSION = 1  # sube al cambiar el modelo, las frases o las reglas: los videos se vuelven a mirar
+VERSION = 2  # sube al cambiar el modelo, la capa, las frases o las reglas: los videos se vuelven a mirar
+ESCALA = 20.0  # la misma con la que se entrenó la capa
 _turno = threading.Lock()
 
 
@@ -38,6 +40,12 @@ def _sesion() -> Any:
 def _frases() -> tuple[np.ndarray, dict[str, int]]:
     with np.load(MODELOS / "frases.npz", allow_pickle=False) as z:
         return z["e"], {str(f): i for i, f in enumerate(z["f"])}
+
+
+@lru_cache(maxsize=1)
+def _capa() -> dict[str, np.ndarray]:
+    with np.load(MODELOS / "capa.npz", allow_pickle=False) as z:
+        return {k: z[k].astype(np.float32) if z[k].dtype.kind == "f" else z[k] for k in z.files}
 
 
 def _entrada(foto: Foto) -> np.ndarray:
@@ -62,6 +70,23 @@ def parecido(fotos: np.ndarray, frases: tuple[str, ...]) -> np.ndarray:
     return (fotos @ e[[lugar[f] for f in frases]].T).max(axis=1)
 
 
+def por_frases(fotos: np.ndarray) -> np.ndarray:
+    """Por foto, cuánto se parece a las frases de cada producto de `catalogo.visibles()` y a «no se ve ninguno»."""
+    grupos = [*(p.frases for p in catalogo.visibles()), catalogo.NADA]
+    return FUERZA * np.stack([parecido(fotos, g) for g in grupos], axis=1)
+
+
+def con_capa(fotos: np.ndarray, capa: dict[str, np.ndarray]) -> np.ndarray:
+    x = fotos * ESCALA
+    ocultas = np.maximum(x @ capa["entrada"] + capa["umbral"], 0)
+    return capa["frases"] * por_frases(fotos) + x @ capa["directa"] + ocultas @ capa["salida"] + capa["base"]
+
+
+def productos(fotos: np.ndarray) -> np.ndarray:
+    """Por foto, una columna por producto de `catalogo.visibles()` y la última para «no se ve ninguno»."""
+    return con_capa(fotos, _capa()) / FUERZA
+
+
 def proporciones(parecidos: np.ndarray) -> np.ndarray:
     """Por fila, cuánto le toca a cada opción: suman 1."""
     x = FUERZA * (parecidos - parecidos.max(axis=1, keepdims=True))
@@ -70,5 +95,6 @@ def proporciones(parecidos: np.ndarray) -> np.ndarray:
 
 
 def al_dia() -> bool:
-    """Las frases guardadas son las del catálogo."""
-    return list(_frases()[1]) == catalogo.frases()
+    """Las frases y la capa guardadas son las del catálogo."""
+    codigos = [*(p.codigo for p in catalogo.visibles()), "ninguno"]
+    return list(_frases()[1]) == catalogo.frases() and _capa()["productos"].tolist() == codigos

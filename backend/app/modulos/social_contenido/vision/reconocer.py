@@ -55,10 +55,7 @@ def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio]) -> Visto:
     visto = Visto(len(cuadros))
     e = modelo.convertir([c.foto for c in cuadros])
     segundos = np.array([c.segundo for c in cuadros])
-    productos = catalogo.visibles()
-    parecidos = np.stack(
-        [*(modelo.parecido(e, p.frases) for p in productos), modelo.parecido(e, catalogo.NADA)], axis=1
-    )
+    parecidos = modelo.productos(e)
     for p in premios:
         if p.producto is None or catalogo.PRODUCTO[p.producto].frases:
             h = _producto(parecidos, segundos, p.categoria)
