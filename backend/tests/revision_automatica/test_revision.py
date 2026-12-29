@@ -84,6 +84,7 @@ def claves(r: Revision) -> dict[str, str]:
 
 @pytest.mark.revision_de_fabrica
 def test_en_observacion_la_identidad_la_ve_una_persona_y_se_compara(cliente, db) -> None:
+    poner(db, rev_identidad_modo="observacion")
     h = registrar_juridica(cliente)
     assert verificar(cliente, h).json()["estado"] == "en_revision_manual"
     _, t = crear_admin(db)
@@ -145,6 +146,7 @@ def test_papeles_claros_pasan_solos_y_la_rifa_queda_lista_pero_no_se_aprueba(cli
 
 @pytest.mark.nivel("verificada")
 def test_un_combo_enviado_por_la_api_se_revisa_y_se_compara_con_el_equipo(cliente, db) -> None:
+    poner(db, rev_papeles_modo="observacion", rev_rifas_modo="observacion")
     from tests.test_combos import CELULAR, NEVERA, armar, comprobaciones, enviar
 
     ir_a(reloj.en_bogota(date(2026, 11, 10), time(10)))
@@ -272,6 +274,7 @@ def _con_video(cliente: Any, db: Any) -> tuple[Any, str, Any, Video]:
 
 
 def test_video_verde_se_publica_solo_y_en_observacion_no(cliente, db) -> None:
+    poner(db, rev_videos_modo="observacion")
     *_, video = _con_video(cliente, db)
     motor.procesar(db)
     r = ultima(db, Area.VIDEOS, video.id)
@@ -420,9 +423,27 @@ def test_resumen_casos_simulacion_y_permisos(cliente, db) -> None:
 
 
 @pytest.mark.revision_de_fabrica
-def test_nacen_en_observacion(db) -> None:
-    modos = db.scalars(text("SELECT valor #>> '{}' FROM parametros WHERE clave LIKE 'rev\\_%\\_modo'"))
-    assert set(modos) == {str(Modo.OBSERVACION)}
+def test_nacen_encendidas(db) -> None:
+    """Decisión del usuario, 28/12/2026. Una rifa en verde solo queda lista: la sigue aprobando una persona."""
+    modos = db.scalars(text("SELECT valor #>> '{}' FROM parametros WHERE clave LIKE 'rev\\_%\\_modo'")).all()
+    assert len(modos) == len(Area) and set(modos) == {str(Modo.ENCENDIDA)}
+
+
+@pytest.mark.parametrize("cambio", [{"en_internet": True}, {"entorno": "produccion"}])
+def test_sin_proveedor_real_nada_pasa_solo_fuera_del_computador(cliente, db, monkeypatch, cambio) -> None:
+    """El análisis simulado dice que todo está bien: con gente de verdad mirando, eso sería aprobar a ciegas."""
+    from app.core import analisis as modulo
+
+    rifador, _ = crear_rifador(db)
+    rifa = en_revision(db, rifador)
+    con_papeles(db, rifa)
+    fuera = modulo.obtener_settings().model_copy(update=cambio)
+    monkeypatch.setattr(modulo, "obtener_settings", lambda: fuera)
+    motor.procesar(db)
+    premio = db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == rifa.id))
+    r = ultima(db, Area.PAPELES, premio.id)
+    assert (r.color, r.accion, r.sin_analisis) == (Color.AMARILLO, Accion.A_UNA_PERSONA, True)
+    assert premio.estado == EstadoPremio.POR_REVISAR
 
 
 @pytest.mark.revision_de_fabrica
@@ -435,6 +456,6 @@ def test_la_semilla_de_ensayo_se_puede_repetir(db) -> None:
     crear_rifa(db, rifador, estado=EstadoRifa.EN_REVISION)
     assert "Premios reconocidos en 1 videos" in " ".join(social.ensayo(db))
     [linea] = semilla.ensayo(db)
-    assert linea.startswith("Revisión automática: identidad y fotos encendidas") and "3 casos" in linea
+    assert linea.startswith("Revisión automática encendida") and "3 casos" in linea
     assert "0 casos" in semilla.ensayo(db)[0]
     assert db.get(Parametro, "rev_identidad_modo").valor == "encendida"

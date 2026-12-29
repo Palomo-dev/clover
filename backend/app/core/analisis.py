@@ -4,8 +4,9 @@
     analisis().documento(SolicitudDocumento(...))  # si el papel se lee y parece auténtico
     analisis().foto(referencia)                    # si se puede publicar y qué texto trae
 
-Hoy solo existe el simulado: determinista, dentro del proceso y sin salir a internet. En producción no hay proveedor
-contratado y toda llamada lanza `AnalisisNoDisponible`: quien consume deja el caso en manos de una persona.
+Hoy solo existe el simulado: determinista, dentro del proceso y sin salir a internet. Dice que todo está bien, así que
+solo sirve en un computador: en producción, y en un ensayo que esté en internet, no hay proveedor y toda llamada lanza
+`AnalisisNoDisponible`. Quien consume deja el caso en manos de una persona.
 
 Las seguridades van en puntos básicos (8500 = 85 %). Lo que entra (referencias, nombres, texto) y lo que sale nunca se
 escribe en registros, eventos ni bitácora: solo se guardan los resultados que explica `revision_automatica`.
@@ -146,4 +147,5 @@ _NO_CONFIGURADO = AnalisisNoConfigurado()
 
 
 def analisis() -> ProveedorAnalisis:
-    return _NO_CONFIGURADO if obtener_settings().es_produccion else SIMULADO
+    s = obtener_settings()
+    return _NO_CONFIGURADO if s.es_produccion or s.ensayo_en_internet else SIMULADO
