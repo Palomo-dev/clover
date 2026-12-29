@@ -5,6 +5,7 @@ El almacén de estas pruebas vive en una carpeta temporal que se borra al termin
 """
 
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -12,6 +13,7 @@ import struct
 import tempfile
 import zlib
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,15 +21,19 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import obtener_settings
+from app.core.db import nueva_sesion
 from app.core.errores import ErrorClover
-from app.modulos.acceso.modelos import Rol
+from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.archivos import almacen as almacen_mod
 from app.modulos.archivos import servicio, tipos
 from app.modulos.archivos.almacen import AlmacenLocal, AlmacenNoConfigurado, RutaAlmacenInvalida
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.auditoria.modelos import EventoAuditoria
+from app.modulos.catalogo.modelos import Parametro
+from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, Rifa
 from tests.fabricas import cabeceras, crear_fiscalizador, crear_rifa, crear_rifador, crear_usuario
+from tests.social_contenido.ayudas import video_directo
 
 # --- Archivos mínimos válidos ------------------------------------------------------------------------------
 
@@ -476,3 +482,65 @@ def test_fiscalizacion_abre_solo_factura_y_poliza_y_queda_en_la_bitacora(cliente
     db.get(Rifa, rifa.id).estado = "borrador"
     db.commit()
     assert cliente.get(f"/archivos/{factura}/contenido", headers=h).status_code == 404
+
+
+# --- El cupo de cada persona --------------------------------------------------------------------------------
+
+
+def _cupo(db, mb: int) -> None:
+    db.get(Parametro, "archivos_cupo_mb").valor = mb
+    db.commit()
+
+
+def test_cada_persona_tiene_su_cupo_y_lo_borrado_lo_libera(cliente, db, almacen_temporal):
+    _cupo(db, 1)
+    casi = PDF + b"\0" * (600 * 1024)
+    _, ana = crear_usuario(db)
+    _, luis = crear_usuario(db)
+    primera = _subir(cliente, ana, casi)
+    assert primera.status_code == 201
+    r = _subir(cliente, ana, casi)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (409, "CUPO_DE_ARCHIVOS_LLENO")
+    assert "1 MB" in r.json()["error"]["mensaje"]
+    assert len(_guardados(almacen_temporal)) == 1  # lo que no cupo no se queda guardado
+    assert _subir(cliente, luis, casi).status_code == 201  # el de otra persona no cuenta
+    assert cliente.delete(f"/archivos/{primera.json()['referencia']}", headers=cabeceras(ana)).status_code == 204
+    assert _subir(cliente, ana, casi).status_code == 201
+
+
+def test_dos_subidas_a_la_vez_no_se_pasan_del_cupo(cliente, db):
+    _cupo(db, 1)
+    persona, _ = crear_usuario(db)
+    persona_id = persona.id
+    casi = PDF + b"\0" * (600 * 1024)
+
+    def subir(_: int) -> str:
+        with nueva_sesion() as otra:
+            try:
+                servicio.subir(otra, otra.get(Usuario, persona_id), "evidencia", "a.pdf", io.BytesIO(casi), len(casi))
+            except ErrorClover as e:
+                return e.codigo
+        return "ok"
+
+    with ThreadPoolExecutor(4) as hilos:
+        assert sorted(hilos.map(subir, range(4))) == ["CUPO_DE_ARCHIVOS_LLENO"] * 3 + ["ok"]
+
+
+def test_el_equipo_de_clover_no_tiene_cupo(cliente, db):
+    _cupo(db, 0)
+    _, token = crear_usuario(db, (Rol.OPERACIONES,))
+    assert _subir(cliente, token, PDF, "evidencia_resultado").status_code == 201
+
+
+def test_no_se_borra_un_certificado_ni_un_video_que_se_esta_usando(cliente, db):
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    certificado = _subir(cliente, token, PDF, "certificado_camara").json()["referencia"]
+    db.get(PerfilRifador, rifador.id).certificado_camara_ref = certificado
+    db.commit()
+    video = video_directo(db, rifa)
+    video.archivo_ref = _subir(cliente, token, MP4, "video_contenido", "v.mp4").json()["referencia"]
+    db.commit()
+    for ref in (certificado, video.archivo_ref):
+        r = cliente.delete(f"/archivos/{ref}", headers=cabeceras(token))
+        assert (r.status_code, r.json()["error"]["codigo"]) == (409, "ARCHIVO_EN_USO")

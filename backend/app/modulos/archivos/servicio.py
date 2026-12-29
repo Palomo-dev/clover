@@ -36,7 +36,7 @@ from typing import Any, BinaryIO
 
 import structlog
 from PIL import Image, ImageOps
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
@@ -60,6 +60,7 @@ from app.modulos.archivos.tipos import (
     detectar_tipo,
 )
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.catalogo import servicio as catalogo
 
 log = structlog.get_logger("clover.archivos")
 
@@ -119,6 +120,28 @@ def error_demasiado_grande(limite: LimiteArchivo) -> ErrorClover:
         413,
         detalles={"tamano_maximo": limite.tamano_maximo},
     )
+
+
+def _exigir_cupo(db: Session, usuario: Usuario, tamano: int, de_a_uno: bool = False) -> None:
+    """Lo que esta persona tiene guardado más este archivo. `de_a_uno`: hasta que se confirme, nadie más sube a su
+    nombre, y así dos subidas a la vez no se pasan. Al equipo del panel no le aplica: sube los soportes de otros."""
+    if usuario.tiene_rol(*ROLES_PANEL):
+        return
+    if de_a_uno:
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"cupo:{usuario.id}", 0))))
+    cupo = int(catalogo.parametro(db, "archivos_cupo_mb"))
+    guardado = db.scalar(
+        select(func.coalesce(func.sum(Archivo.tamano), 0)).where(
+            Archivo.propietario_id == usuario.id, Archivo.eliminado_en.is_(None)
+        )
+    )
+    if int(guardado or 0) + tamano > cupo * MB:
+        texto = f"{cupo / 1000:g}".replace(".", ",") + " GB" if cupo >= 1000 else f"{cupo} MB"
+        raise Conflicto(
+            "CUPO_DE_ARCHIVOS_LLENO",
+            f"Llegaste al tope de {texto} de archivos guardados. Escríbele a soporte para seguir subiendo.",
+            detalles={"cupo_mb": cupo},
+        )
 
 
 def _error_tipo(limite: LimiteArchivo) -> ErrorClover:
@@ -190,6 +213,7 @@ def subir(
         nombre = re.sub(r"\.(jpe?g|png)$", "", nombre or "", flags=re.IGNORECASE) + ".pdf"
     if tipo is None or tipo not in limite.tipos:
         raise _error_tipo(limite)
+    _exigir_cupo(db, usuario, tamano)
 
     sha = hashlib.sha256()
     leidos = 0
@@ -207,6 +231,7 @@ def subir(
     almacen = almacen_actual()
     ruta = almacen.guardar_partes(partes(), tipo.extension)
     try:
+        _exigir_cupo(db, usuario, leidos, de_a_uno=True)
         archivo = Archivo(
             referencia=_nueva_referencia(db),
             propietario_id=usuario.id,
@@ -409,12 +434,14 @@ def abrir_publico(
 
 
 def en_uso(db: Session, referencia: str) -> bool:
-    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza), un resultado de sorteo capturado, una entrega o
-    una verificación de identidad?"""
+    """¿Lo usa ya una rifa enviada a revisión (evidencia o póliza), un resultado de sorteo capturado, una entrega, una
+    verificación de identidad, los papeles de un rifador o un video enviado?"""
     from app.core import proveedores
     from app.modulos.identidad import fotos
     from app.modulos.operador.modelos import TramiteOperador
+    from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, RenovacionCertificado
     from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
+    from app.modulos.social_contenido.modelos import EstadoVideo, Video
     from app.modulos.sorteos.modelos import CapturaResultado
 
     en_rifa_enviada = exists().where(
@@ -426,7 +453,18 @@ def en_uso(db: Session, referencia: str) -> bool:
     )
     en_resultado = exists().where(CapturaResultado.evidencia_ref == referencia)
     en_tramite = exists().where(TramiteOperador.respuesta["documento_ref"].astext == referencia)
-    if db.scalar(select(or_(en_rifa_enviada, en_resultado, en_tramite))) or fotos.en_uso(db, referencia):
+    en_papeles = or_(
+        exists().where(PerfilRifador.certificado_camara_ref == referencia),
+        exists().where(RenovacionCertificado.archivo_ref == referencia),
+        exists().where(CuentaBancaria.certificacion_ref == referencia),
+    )
+    en_video = exists().where(
+        Video.estado.in_((EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO)),
+        or_(Video.archivo_ref == referencia, Video.portada_ref == referencia),
+    )
+    if db.scalar(select(or_(en_rifa_enviada, en_resultado, en_tramite, en_papeles, en_video))) or fotos.en_uso(
+        db, referencia
+    ):
         return True
     return any(proveedores.obtener(x).archivo_en_uso(db, referencia) for x in ("entregas", "regalos"))
 

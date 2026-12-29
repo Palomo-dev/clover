@@ -38,6 +38,7 @@ export const AJUSTES: DefAjuste[] = [
   { clave: "plazo_entrega", api: "plazo_entrega_dias", nombre: "Plazo para entregar el premio", ayuda: "Desde que se confirma el sorteo.", unidad: "dias" },
   { clave: "umbral_desembolso", api: "umbral_doble_aprobacion", nombre: "Desembolso con doble aprobación", ayuda: "Por encima de este valor, dos personas aprueban.", unidad: "pesos" },
   { clave: "pago_solo_tope", api: "pago_solo_tope", nombre: "Pago que sale solo, tope", ayuda: "Hasta este valor, un pago que cumple todo sale sin que nadie lo apruebe.", unidad: "pesos" },
+  { clave: "archivos_cupo", api: "archivos_cupo_mb", nombre: "Cupo de archivos por persona", ayuda: "Lo que puede tener guardado entre fotos, videos y papeles.", unidad: "mb" },
   { clave: "regalo_dinero", api: "regalos_dinero_activo", nombre: "Regalo en dinero", ayuda: "Lo pasa el rifador, directo a quien gana. Clover no recibe esa plata.", unidad: "si_no" },
 ];
 const POR_API = new Map(AJUSTES.map((a) => [a.api, a]));

@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Un cupo de archivos por persona (CM, CW, RM, RW, P)
+
+Todo es aditivo, sin migración. Parámetro `archivos_cupo_mb` (5000), que se cambia en Configuración.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /archivos` responde 409 `CUPO_DE_ARCHIVOS_LLENO` si con ese archivo la persona pasa su cupo. Lo borrado no cuenta. Al equipo del panel no le aplica. | CM, CW, RM, RW | Mostrar el mensaje. |
+| `DELETE /archivos/{referencia}` responde 409 `ARCHIVO_EN_USO` también con un certificado del rifador o un video enviado. | RM, RW | — |
+
 ## 29/12/2026 · Los videos se convierten antes de publicarse (RM, RW, P)
 
 Todo es aditivo, sin migración. Variable `CLOVER_SOCIAL_VIDEO` (`propio` por defecto).
