@@ -158,8 +158,10 @@ pasó) o por **proveedores** (interfaces con dueño). Todo tiene un **sustituto*
 ### Eventos (`app/core/eventos.py`)
 
 `eventos.suscribir(nombre, fn)` en `al_iniciar`; `fn(db, datos)` corre en la misma transacción de quien publica,
-dentro de un SAVEPOINT: si falla, se deshace solo lo suyo, queda en los registros y la operación sigue. No hace
-commit. `datos` es JSON simple (ids y códigos en texto), sin datos sensibles.
+dentro de un SAVEPOINT: si falla, se deshace solo lo suyo, la operación sigue y el aviso queda en `eventos_fallidos`.
+El trabajo `reintentar_eventos` lo repite (1 min, 5 min, 15 min, 1 h, 4 h y 12 h); si se acaban los intentos queda
+«agotado» y en la bitácora. Por eso **cada suscriptor se debe poder repetir sin duplicar**, y si habla de un estado
+pregunta `eventos.ya_paso(estado_actual, hacia)`: el reintento puede llegar cuando ya cambió. No hace commit. `datos` es JSON simple (ids y códigos en texto), sin datos sensibles.
 
 | Evento | Quién lo publica | Datos |
 | --- | --- | --- |

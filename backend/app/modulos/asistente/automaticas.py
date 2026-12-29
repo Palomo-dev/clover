@@ -569,6 +569,8 @@ def al_recibir_mensaje(db: Session, datos: dict[str, Any]) -> None:
         return
     conversacion = str(datos["conversacion_id"])
     autor_id = str(datos.get("autor_id") or "")
+    if eventos.es_reintento() and _llego_tarde(db, rifa, conversacion, str(datos.get("mensaje_id") or "")):
+        return
     if autor_id == str(rifa.rifador_id):
         _cancelar_pendientes(db, rifa.id, conversacion)  # contestó el rifador: el asistente no responde
         return
@@ -580,9 +582,25 @@ def al_recibir_mensaje(db: Session, datos: dict[str, Any]) -> None:
     registrar_pregunta(db, rifa, conversacion, str(datos.get("mensaje_id") or ""), autor, texto)
 
 
+def _llego_tarde(db: Session, rifa: Rifa, conversacion: str, mensaje_id: str) -> bool:
+    """Al repetir el aviso de un mensaje: ya se atendió, o la conversación siguió y contestarlo ahora confundiría."""
+    ya = select(RegistroAutomatico.id).where(
+        RegistroAutomatico.rifa_id == rifa.id,
+        RegistroAutomatico.conversacion_ref == conversacion,
+        RegistroAutomatico.mensaje_ref == mensaje_id,
+    )
+    if db.scalar(ya.limit(1)) is not None:
+        return True
+    ultimo = interfaces.obtener("mensajeria").contexto(db, conversacion, 1)
+    return not ultimo or str(ultimo[-1].get("id")) != mensaje_id
+
+
 def al_cambiar_estado_rifa(db: Session, datos: dict[str, Any]) -> None:
     """Suscriptor de `rifa.estado_cambiado`: si la rifa deja de estar en venta, no queda nada pendiente."""
     if datos.get("hacia") == EstadoRifa.EN_VENTA or not datos.get("rifa_id"):
+        return
+    rifa = db.get(Rifa, uuid.UUID(str(datos["rifa_id"])))
+    if rifa is None or eventos.ya_paso(rifa.estado, datos.get("hacia")):
         return
     _cancelar_pendientes(db, uuid.UUID(str(datos["rifa_id"])), None, APAGADA)
 

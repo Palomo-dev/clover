@@ -1227,6 +1227,19 @@ def _es_dueno(reserva: Reserva, usuario: Usuario | None, token: str | None) -> b
     return bool(token and reserva.token_huella and comparar(huella(token), reserva.token_huella))
 
 
+def _bloquear_reserva(db: Session, reserva_id: uuid.UUID | None) -> Reserva | None:
+    """La reserva bloqueada, con su rifa bloqueada ANTES (compartido: otras compras no esperan).
+
+    El cierre de ventas y la cancelación toman la rifa y después sus reservas. Quien tome la reserva primero y luego
+    escriba algo de la rifa (un boleto, un pago, el libro) queda esperando al cierre mientras el cierre lo espera."""
+    rifa_id = db.scalar(select(Reserva.rifa_id).where(Reserva.id == reserva_id))
+    if rifa_id is None:
+        return None
+    frescos = {"populate_existing": True}
+    db.scalar(select(Rifa).where(Rifa.id == rifa_id).with_for_update(read=True).execution_options(**frescos))
+    return db.scalar(select(Reserva).where(Reserva.id == reserva_id).with_for_update().execution_options(**frescos))
+
+
 def _reserva_del_dueno(
     db: Session,
     reserva_id: uuid.UUID,
@@ -1234,10 +1247,9 @@ def _reserva_del_dueno(
     token: str | None,
     bloquear: bool = False,
 ) -> Reserva:
-    q = select(Reserva).where(Reserva.id == reserva_id)
-    if bloquear:
-        q = q.with_for_update()
-    reserva = db.scalar(q)
+    reserva = (
+        _bloquear_reserva(db, reserva_id) if bloquear else db.scalar(select(Reserva).where(Reserva.id == reserva_id))
+    )
     if reserva is None or not _es_dueno(reserva, usuario, token):
         raise NoEncontrado("No encontramos esa reserva.", "RESERVA_NO_ENCONTRADA")
     return reserva
@@ -1271,6 +1283,8 @@ def _cerrar_reserva(db: Session, reserva: Reserva, hacia: EstadoReserva, motivo:
 def soltar_reservas_de(db: Session, usuario_id: uuid.UUID, tambien_pagando: bool) -> int:
     """Cancela las reservas activas de una persona y devuelve cuántos números quedaron libres. Las que esperan a la
     pasarela solo con `tambien_pagando`: si ese cobro llega, se devuelve. Sin commit."""
+    suyas = select(Reserva.rifa_id).where(Reserva.usuario_id == usuario_id, Reserva.estado == EstadoReserva.ACTIVA)
+    db.execute(select(Rifa.id).where(Rifa.id.in_(suyas)).order_by(Rifa.id).with_for_update(read=True)).all()
     filas = db.scalars(
         select(Reserva)
         .where(Reserva.usuario_id == usuario_id, Reserva.estado == EstadoReserva.ACTIVA)
@@ -1422,7 +1436,7 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
         raise ErrorClover("TOKEN_RESERVA_REQUERIDO", "Falta el código de la reserva (cabecera X-Token-Reserva).", 400)
     control = proveedores.obtener("juego_responsable")
     control.tomar_turno(db, usuario.id)
-    reserva = db.scalar(select(Reserva).where(Reserva.id == reserva_id).with_for_update())
+    reserva = _bloquear_reserva(db, reserva_id)
     if (
         reserva is None
         or not reserva.token_huella
@@ -1567,7 +1581,7 @@ def al_aprobar(db: Session, pago: Pago) -> str:
     if quien is not None and control.cobro_tarde(db, quien):
         # El motivo lo lee Finanzas: no dice que es por una autoexclusión.
         raise pagos.PagoNoAplicable("La cuenta ya no podía comprar cuando llegó el cobro.")
-    reserva = db.scalar(select(Reserva).where(Reserva.id == pago.reserva_id).with_for_update())
+    reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None:
         raise pagos.PagoNoAplicable("El pago no tiene una reserva asociada.")
     ahora = reloj.ahora()
@@ -1652,7 +1666,7 @@ def al_aprobar(db: Session, pago: Pago) -> str:
 
 def al_rechazar(db: Session, pago: Pago) -> str:
     """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres."""
-    reserva = db.scalar(select(Reserva).where(Reserva.id == pago.reserva_id).with_for_update())
+    reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None or reserva.estado != EstadoReserva.ACTIVA:
         return "sin_cambios"
     _cerrar_reserva(db, reserva, EstadoReserva.CANCELADA, "pago_rechazado", None)

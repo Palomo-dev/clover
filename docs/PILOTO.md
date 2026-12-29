@@ -165,7 +165,8 @@ sesiones y deja de enviarle correos.
    concreta para hacer tras el primer despliegue.
 5. **No delatar la lista es aproximado.** La respuesta es idéntica y se espera 150–450 ms al omitir, pero alguien
    paciente midiendo tiempos podría notar diferencias.
-6. **Una sola réplica.** Límite por IP y trabajos en memoria: no escalar a dos réplicas en el piloto.
+6. **Una sola réplica.** Basta para el piloto. El límite por IP y los candados de los trabajos ya viven en la base:
+   se puede subir a dos sin duplicar nada.
 7. **Panel con solo código al correo** mientras no se aplique N9.
 8. **Sesiones de 30 días.** Un teléfono perdido sigue con sesión; retirar a la persona la cierra.
 9. **Cupo de correo:** 90 al día. Una rifa con muchos compradores puede agotar el día con avisos de resultado

@@ -10,7 +10,8 @@ calcular(db, rifa) -> Conciliacion
     Compara contra TODOS los cortes leídos (una línea que venga en dos cuenta una vez) y abre partidas (idempotente):
     pago_sin_boleto, boleto_sin_pago, cobro_duplicado, contracargo, valor_distinto.
 conciliar(db, actor, codigo)
-    Sin partidas abiertas: la rifa queda «Conciliada» y se asienta la liquidación de la pasarela al banco.
+    Sin partidas abiertas: la rifa queda «Conciliada» y se asienta la liquidación de la pasarela al banco. El costo es
+    el que ella reportó; `pasarela_pb` solo estima lo que no lo traiga. Si llega después, se asienta la diferencia.
 """
 
 import uuid
@@ -722,6 +723,51 @@ def abrir_caso(
     return detalle_conciliacion(db, codigo, actor)
 
 
+def costo_de(db: Session, rifa: Rifa) -> tuple[int, bool]:
+    """Lo que cobra la pasarela por los movimientos de la rifa, y si algo de eso es estimado."""
+    signo = case((LineaCorte.tipo == TipoLineaCorte.COBRO, 1), (LineaCorte.tipo == TipoLineaCorte.CONTRACARGO, -1))
+    real, sin_costo, faltan = db.execute(
+        select(
+            func.coalesce(func.sum(LineaCorte.costo), 0),
+            func.coalesce(func.sum(signo * LineaCorte.monto).filter(LineaCorte.costo.is_(None)), 0),
+            func.count().filter(LineaCorte.costo.is_(None), LineaCorte.tipo == TipoLineaCorte.COBRO),
+        ).where(LineaCorte.rifa_codigo == rifa.codigo, _vigente())
+    ).one()
+    estimado = porcentaje(max(int(sin_costo), 0), catalogo.parametros(db).pasarela_pb)
+    return int(real) + estimado, faltan > 0
+
+
+def _llego_el_real(conc: Conciliacion, costo: int, estimado: bool) -> bool:
+    """La rifa se concilió con un costo y la pasarela reportó otro. Un estimado nuevo no cambia lo ya asentado."""
+    return conc.costo_pasarela is not None and not estimado and conc.costo_pasarela != costo
+
+
+def _asentar_liquidacion(db: Session, rifa: Rifa, corte: CortePasarela, conc: Conciliacion, costo: int) -> None:
+    bruto = conc.pasarela_valor - conc.contracargos_valor
+    clave, texto = f"conciliacion:{rifa.codigo}", f"La pasarela liquida lo cobrado de {rifa.codigo}"
+    if conc.liquidado_banco is not None:
+        if conc.costo_pasarela is None or conc.costo_pasarela == costo:
+            return
+        # Ya se había conciliado con otro costo: se asienta solo la diferencia.
+        clave += f":costo:{corte.fecha.isoformat()}:{costo}"
+        texto = f"La pasarela reportó el costo real de {rifa.codigo}"
+        bruto, costo = 0, costo - conc.costo_pasarela
+    neto = bruto - costo
+    if bruto <= 0 and costo == 0:
+        return
+    libro.asentar_una_vez(
+        db,
+        clave,
+        f"{texto} (corte {corte.fecha.isoformat()})",
+        [
+            (libro.BANCO, max(neto, 0), max(-neto, 0)),
+            (libro.PASARELA_COSTOS, max(costo, 0), max(-costo, 0)),
+            (libro.PASARELA_POR_COBRAR, 0, bruto),
+        ],
+        rifa_id=rifa.id,
+    )
+
+
 def conciliar(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
     _exigir_escritura(db, actor)
     rifa = ciclo.obtener(db, codigo, bloquear=True)
@@ -739,32 +785,24 @@ def conciliar(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
             detalles={"partidas": abiertas},
         )
     bruto = conc.pasarela_valor - conc.contracargos_valor
-    comision = porcentaje(bruto, catalogo.parametros(db).pasarela_pb)
-    if bruto > 0:
-        libro.asentar_una_vez(
-            db,
-            f"conciliacion:{rifa.codigo}",
-            f"La pasarela liquida lo cobrado de {rifa.codigo} (corte {corte.fecha.isoformat()})",
-            [
-                (libro.BANCO, bruto - comision, 0),
-                (libro.PASARELA_COSTOS, comision, 0),
-                (libro.PASARELA_POR_COBRAR, 0, bruto),
-            ],
-            rifa_id=rifa.id,
-        )
+    comision, estimado = costo_de(db, rifa)
+    if conc.costo_pasarela is not None and not _llego_el_real(conc, comision, estimado):
+        comision = conc.costo_pasarela
+    _asentar_liquidacion(db, rifa, corte, conc, comision)
     conc.estado, conc.conciliada_en, conc.conciliada_por, conc.liquidado_banco = (
         EstadoConciliacion.CONCILIADO,
         reloj.ahora(),
         actor.id,
         bruto - comision,
     )
+    conc.costo_pasarela = comision
     auditoria.registrar(
         db,
         "conciliacion.conciliada",
         "rifa",
         rifa.codigo,
         actor,
-        {"bruto": bruto, "comision_pasarela": comision, "corte": corte.fecha.isoformat()},
+        {"bruto": bruto, "comision_pasarela": comision, "estimada": estimado, "corte": corte.fecha.isoformat()},
     )
     db.commit()
     salida = detalle_conciliacion(db, codigo, actor)
@@ -820,11 +858,12 @@ def detalle_conciliacion(db: Session, codigo: str, lector: Usuario) -> dict[str,
     conc = calcular(db, rifa, corte)
     partidas = db.scalars(select(Partida).where(Partida.rifa_id == rifa.id).order_by(Partida.creada_en)).all()
     abiertas = sum(1 for p in partidas if p.estado == P.ABIERTA)
+    costo, estimado = costo_de(db, rifa)
     if permisos.es_solo_lectura(lector):
         conciliar_ok: Any = comun.bloqueo("solo_lectura")
     elif not permisos.puede(db, lector, "finanzas.aprobar"):
         conciliar_ok = comun.bloqueo("sin_permiso")
-    elif conc.estado == EstadoConciliacion.CONCILIADO:
+    elif conc.estado == EstadoConciliacion.CONCILIADO and not _llego_el_real(conc, costo, estimado):
         conciliar_ok = comun.bloqueo("estado")
     elif abiertas:
         conciliar_ok = comun.bloqueo("partidas_abiertas", cantidad=abiertas)
@@ -832,6 +871,7 @@ def detalle_conciliacion(db: Session, codigo: str, lector: Usuario) -> dict[str,
         conciliar_ok = True
     salida = {
         **fila(db, rifa, conc),
+        "costo_pasarela": {"valor": costo, "estimado": estimado},
         "corte": iso(corte.corte_en) if corte else None,
         "clover": {"boletos": conc.clover_boletos, "valor": conc.clover_valor},
         "pasarela": {

@@ -11,12 +11,13 @@ import uuid
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
+from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion, paginacion
@@ -50,6 +51,7 @@ Json = dict[str, Any]
 ver_finanzas = requiere_permiso("finanzas.ver", lectura=True)
 ver_entregas = requiere_permiso("entregas.ver", lectura=True)
 cerrar_entregas = requiere_permiso("entregas.cerrar")
+simular_dinero = requiere_permiso("finanzas.pedir")  # los simuladores mueven los libros
 decidir_perfiles = requiere_permiso("perfiles.decidir")
 
 
@@ -1033,10 +1035,12 @@ def ver_libro(rifa: str | None = None, _: Usuario = Depends(ver_finanzas), db: S
     tags=["Avisos"],
     summary="Aviso firmado del banco: resultado de una transferencia (idempotente)",
 )
-async def aviso_banco(
-    request: Request, x_firma: str | None = Header(default=None), db: Session = Depends(obtener_db)
+def aviso_banco(
+    cuerpo: bytes = Depends(cuerpo_crudo),
+    x_firma: str | None = Header(default=None),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "banco", await request.body(), x_firma)
+    return avisos.procesar(db, "banco", cuerpo, x_firma)
 
 
 @router.post(
@@ -1044,10 +1048,12 @@ async def aviso_banco(
     tags=["Avisos"],
     summary="Aviso firmado de la pasarela: devoluciones y contracargos (idempotente)",
 )
-async def aviso_pasarela(
-    request: Request, x_firma: str | None = Header(default=None), db: Session = Depends(obtener_db)
+def aviso_pasarela(
+    cuerpo: bytes = Depends(cuerpo_crudo),
+    x_firma: str | None = Header(default=None),
+    db: Session = Depends(obtener_db),
 ) -> Json:
-    return avisos.procesar(db, "pasarela", await request.body(), x_firma)
+    return avisos.procesar(db, "pasarela", cuerpo, x_firma)
 
 
 # ---- Ensayo -----------------------------------------------------------------------------------------
@@ -1094,7 +1100,7 @@ class CorteSimulado(BaseModel):
     summary="Banco simulado: resultado de la transferencia de un desembolso",
 )
 def banco_simulado(
-    codigo: str, cuerpo: ResultadoBanco, _: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    codigo: str, cuerpo: ResultadoBanco, _: Usuario = Depends(simular_dinero), db: Session = Depends(obtener_db)
 ) -> Json:
     _solo_ensayo()
     d = db.scalar(select(Desembolso).where(Desembolso.codigo == codigo.upper()))
@@ -1118,7 +1124,7 @@ def banco_simulado(
     summary="Pasarela simulada: resultado de cada pago de una devolución",
 )
 def devolucion_simulada(
-    codigo: str, cuerpo: ResultadoDevolucion, _: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    codigo: str, cuerpo: ResultadoDevolucion, _: Usuario = Depends(simular_dinero), db: Session = Depends(obtener_db)
 ) -> Json:
     _solo_ensayo()
     dev = db.scalar(select(Devolucion).where(Devolucion.codigo == codigo.upper()))
@@ -1142,7 +1148,7 @@ def devolucion_simulada(
 
 @router.post("/ensayo/pasarela/contracargos", tags=["Ensayo"], summary="Pasarela simulada: llega un contracargo")
 def contracargo_simulado(
-    cuerpo: ContracargoSimulado, _: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    cuerpo: ContracargoSimulado, _: Usuario = Depends(simular_dinero), db: Session = Depends(obtener_db)
 ) -> Json:
     _solo_ensayo()
     datos = {"tipo": "contracargo", **cuerpo.model_dump()}
@@ -1157,7 +1163,7 @@ def contracargo_simulado(
     summary="Pasarela simulada: el banco decide el contracargo",
 )
 def contracargo_resuelto(
-    codigo: str, cuerpo: ResolucionContracargo, _: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    codigo: str, cuerpo: ResolucionContracargo, _: Usuario = Depends(simular_dinero), db: Session = Depends(obtener_db)
 ) -> Json:
     _solo_ensayo()
     from app.modulos.dinero_entrega.modelos import Contracargo
@@ -1181,7 +1187,7 @@ def contracargo_resuelto(
     summary="Pasarela simulada: arma el corte del día (con cobros duplicados si se piden)",
 )
 def corte_simulado(
-    cuerpo: CorteSimulado, actor: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    cuerpo: CorteSimulado, actor: Usuario = Depends(simular_dinero), db: Session = Depends(obtener_db)
 ) -> Json:
     _solo_ensayo()
     corte = conciliacion.leer_corte(db, actor, cuerpo.fecha, cuerpo.duplicados)

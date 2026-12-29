@@ -196,6 +196,24 @@ def _cambiar_estado(pago: Pago, nuevo: EstadoPago, motivo: str | None = None) ->
         )
 
 
+def bloquear(db: Session, referencia: str) -> Pago | None:
+    """El pago bloqueado, con su rifa bloqueada ANTES. Todo el que mueve un pago toma los candados en este orden:
+    rifa → pago → reserva → bitácora. Cerrar o cancelar una rifa empieza por ella y espera a los pagos en curso.
+
+    Las compras la comparten (no se esperan unas a otras); el pago previo del rifador la cambia y la toma para él."""
+    fila = db.execute(select(Pago.rifa_id, Pago.tipo).where(Pago.referencia == referencia)).one_or_none()
+    if fila is None:
+        return None
+    from app.modulos.rifas.modelos import Rifa
+
+    if fila.rifa_id is not None:
+        comparte = fila.tipo == TipoPago.COMPRA_BOLETOS
+        db.execute(select(Rifa.id).where(Rifa.id == fila.rifa_id).with_for_update(read=comparte))
+    return db.scalar(
+        select(Pago).where(Pago.referencia == referencia).with_for_update().execution_options(populate_existing=True)
+    )
+
+
 def _valor_cobrado(aviso: dict[str, Any]) -> int | None:
     """Pesos enteros que dice la pasarela, o None si no los dice o no se entienden. Nunca se supone el valor."""
     valor = aviso.get("monto")
@@ -231,9 +249,7 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
     if previa is not None:
         return {"evento_id": evento_id, "duplicada": True, "efecto": previa.efecto}
 
-    pago = db.scalar(
-        select(Pago).where(Pago.referencia == referencia).with_for_update().execution_options(populate_existing=True)
-    )
+    pago = bloquear(db, referencia)
     if pago is None:
         raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
 

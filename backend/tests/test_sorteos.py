@@ -221,6 +221,29 @@ def test_trabajo_cierra_las_rifas_vencidas(db):
     assert rep.generado_por is None and rep.radicado_operador
 
 
+def test_un_error_inesperado_en_una_rifa_no_frena_el_cierre_de_las_demas(db, monkeypatch):
+    con_error, _, _ = _rifa(db)
+    rifador, _ = crear_rifador(db)
+    dia = con_error.fecha_sorteo.astimezone(reloj.ZONA_NEGOCIO).date()
+    sanas = [crear_rifa(db, rifador, estado="en_venta", fecha_sorteo=dia) for _ in range(2)]
+    ids = [r.id for r in (con_error, *sanas)]
+    cerrar = servicio._cerrar
+
+    def _cerrar(sesion, codigo, actor):
+        if codigo == con_error.codigo:
+            sesion.execute(text("SELECT 1 / 0"))  # la base falla: no es un ErrorClover y la transacción queda rota
+        return cerrar(sesion, codigo, actor)
+
+    monkeypatch.setattr(servicio, "_cerrar", _cerrar)
+    ir_a(con_error.cierre_ventas_en + timedelta(minutes=1))
+    assert servicio.cerrar_ventas_vencidas(db) == 2
+    db.expire_all()
+    assert [db.get(Rifa, i).estado for i in ids] == ["en_venta", "ventas_cerradas", "ventas_cerradas"]
+
+    monkeypatch.setattr(servicio, "_cerrar", cerrar)
+    assert servicio.cerrar_ventas_vencidas(db) == 1  # la que falló se cierra en la vuelta siguiente
+
+
 # ---- Cifras y fuentes -----------------------------------------------------------------------------
 
 

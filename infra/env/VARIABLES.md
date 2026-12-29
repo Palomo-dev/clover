@@ -55,7 +55,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_TRN_TRANSMISION` | no | `simulada` (la real no está construida) | Transmisión en vivo |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
-| `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos) |
+| `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos). Se cuenta en PostgreSQL, entre todas las copias de la API |
 | `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |

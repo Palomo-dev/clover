@@ -87,6 +87,9 @@ Las pruebas usan la base `clover_test` (la crea el contenedor la primera vez) y 
 .\.venv\Scripts\ruff check app tests scripts
 ```
 
+En GitHub, `.github/workflows/backend.yml` corre lo mismo en cada solicitud de cambios, con PostgreSQL 16 y la suite repartida en 8 partes
+(`scripts/repartir_pruebas.py`). No despliega ni usa secretos.
+
 ## Cómo se entra en ensayo
 
 **Apps de compradores y rifadores:** no hay contraseñas. Pide un código con `POST /acceso/codigos` (correo o

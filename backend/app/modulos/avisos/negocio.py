@@ -66,7 +66,7 @@ def _nombre_rifador(db: Session, usuario_id: uuid.UUID) -> str:
 
 def pago_cambiado(db: Session, d: Datos) -> None:
     pago = db.scalar(select(Pago).where(Pago.referencia == d["referencia"]))
-    if pago is None or pago.rifa_id is None:
+    if pago is None or pago.rifa_id is None or eventos.ya_paso(pago.estado, d["hacia"]):
         return
     rifa = db.get(Rifa, pago.rifa_id)
     if rifa is None:
@@ -168,7 +168,7 @@ def _devolucion(db: Session, pago: Pago, rifa: Rifa, hacia: str, tipo: str, a: d
 
 def rifa_cambiada(db: Session, d: Datos) -> None:
     rifa = db.get(Rifa, uuid.UUID(d["rifa_id"]))
-    if rifa is None:
+    if rifa is None or eventos.ya_paso(rifa.estado, d["hacia"]):
         return
     E = EstadoRifa
     hacia, desde = d["hacia"], d["desde"]
@@ -299,6 +299,9 @@ def sorteo_reprogramado(db: Session, d: Datos) -> None:
     from datetime import datetime
 
     nueva = datetime.fromisoformat(d["nueva_fecha"])
+    rifa = _rifa(db, d["rifa_codigo"])
+    if rifa is None or (eventos.es_reintento() and rifa.fecha_sorteo != nueva):  # la movieron otra vez
+        return
     difusiones.abrir(
         db,
         f"nueva_fecha:{d['rifa_codigo']}:{d['nueva_fecha']}",
@@ -317,7 +320,7 @@ def entrega_paso(db: Session, d: Datos) -> None:
 
     entrega = db.scalar(select(Entrega).where(Entrega.codigo == d["entrega"]))
     rifa = _rifa(db, d["rifa_codigo"])
-    if entrega is None or rifa is None:
+    if entrega is None or rifa is None or eventos.ya_paso(entrega.estado, d["hacia"]):
         return
     hacia, nombre = d["hacia"], por_premio.nombre(db, rifa, entrega) or premio(rifa)
     clave = f"entrega:{entrega.codigo}:{hacia}:{entrega.actualizada_en.isoformat()}"
@@ -654,10 +657,18 @@ def cuenta_eliminada(db: Session, d: Datos) -> None:
 
 
 def cuenta_bloqueada(db: Session, d: Datos) -> None:
+    if eventos.ya_paso(_bloqueada(db, d), True):
+        return
     _de_cuenta(db, d, "Bloqueamos tu cuenta", "Nuestro equipo la está revisando. Tus boletos siguen siendo válidos.")
 
 
+def _bloqueada(db: Session, d: Datos) -> bool:
+    return bool(proveedores.obtener("bloqueos_cuenta").cuenta_bloqueada(db, uuid.UUID(d["usuario_id"])))
+
+
 def cuenta_desbloqueada(db: Session, d: Datos) -> None:
+    if eventos.ya_paso(_bloqueada(db, d), False):
+        return
     _de_cuenta(db, d, "Tu cuenta ya está activa", "Terminamos la revisión: puedes volver a entrar.")
 
 

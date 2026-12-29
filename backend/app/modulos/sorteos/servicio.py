@@ -48,7 +48,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.operador import servicio as operador
-from app.modulos.operador.modelos import TipoTramite, TramiteOperador
+from app.modulos.operador.modelos import EstadoTramite, TipoTramite, TramiteOperador
 from app.modulos.pagos import servicio as pagos
 from app.modulos.rifadores.modelos import CuentaBancaria, TipoCuenta
 from app.modulos.rifas import azar, ciclo, garantias, premios, reglas
@@ -441,6 +441,9 @@ def cerrar_ventas_vencidas(db: Session) -> int:
         except ErrorClover as e:
             db.rollback()
             log.warning("cierre_automatico_fallido", rifa=codigo, codigo=e.codigo)
+        except Exception:  # sea lo que sea, no frena el cierre de las demás: esta se intenta de nuevo en la otra vuelta
+            db.rollback()
+            log.exception("cierre_automatico_con_error", rifa=codigo)
     return cerradas
 
 
@@ -836,27 +839,46 @@ def _resolver(
     return mensaje, {"boleto_ganador": None, "nuevo_intento": siguiente.intento if siguiente else None}
 
 
+SIN_OPERADOR_AUN = " El operador no respondió: le volvemos a mandar el resultado hasta que lo reciba."
+
+
+def reportar_resultado(db: Session, rifa: Rifa, sorteo: Sorteo, datos: dict[str, Any], actor: Any) -> bool:
+    """Lo mismo con lotería que con número aleatorio: el número ya salió y es público. Si el operador no responde, el
+    resultado queda, se anota y se le insiste. Devuelve False si quedó pendiente."""
+    correccion = f"-{datos['correccion']}" if datos.get("correccion") else ""
+    base = {
+        "rifa": rifa.codigo,
+        "referencia": f"{rifa.codigo}-{sorteo.intento}{correccion}",
+        "intento": sorteo.intento,
+        "fecha_sorteo": sorteo.fecha_sorteo.isoformat(),
+        "resultado": sorteo.resultado,
+    }
+    tramite = operador.tramitar_o_insistir(
+        db, rifa.modo_operador, "registrar_resultado", {**base, **datos}, rifa.id, rifa.rifador_id, actor
+    )
+    if tramite is None or tramite.estado != EstadoTramite.FALLIDO:
+        return True
+    codigo = tramite.respuesta.get("codigo")
+    log.warning("resultado_sin_registrar_en_operador", rifa=rifa.codigo, codigo=codigo)
+    auditoria.registrar(db, "sorteo.registro_fallido", "sorteo", sorteo.id, actor, {"codigo": codigo})
+    return False
+
+
 def _registrar_en_operador(
     db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado], actor: Any, **extra: Any
-) -> None:
-    operador.tramitar_si_hay(
+) -> bool:
+    return reportar_resultado(
         db,
-        rifa.modo_operador,
-        "registrar_resultado",
+        rifa,
+        sorteo,
         {
-            "rifa": rifa.codigo,
-            "intento": sorteo.intento,
             "loteria": sorteo.loteria_codigo,
-            "fecha_sorteo": sorteo.fecha_sorteo.isoformat(),
             "numero_premio_mayor": sorteo.numero_premio_mayor,
             "serie": sorteo.serie,
             "numero_ganador": _fmt(db, rifa, sorteo.numero_ganador or 0),
-            "resultado": sorteo.resultado,
             "fuentes": [capturas[1].nombre_fuente, capturas[2].nombre_fuente],
             **extra,
         },
-        rifa.id,
-        rifa.rifador_id,
         actor,
     )
 
@@ -904,7 +926,8 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
     premio = capturas[1].numero_premio_mayor
     mensaje, efecto = _resolver(db, rifa, sorteo, premio, capturas[1].serie, actor)
     db.flush()
-    _registrar_en_operador(db, rifa, sorteo, capturas, actor)
+    if not _registrar_en_operador(db, rifa, sorteo, capturas, actor):
+        mensaje += SIN_OPERADOR_AUN
     auditoria.registrar(
         db,
         "sorteo.confirmado",
@@ -1506,7 +1529,8 @@ def aplicar_correccion(db: Session, aprobacion: Aprobacion, actor: Any) -> dict[
         borrado = {"id": str(siguiente.id), "intento": siguiente.intento}
         db.delete(siguiente)
     db.flush()
-    _registrar_en_operador(db, rifa, sorteo, capturas, actor, correccion=aprobacion.codigo)
+    if not _registrar_en_operador(db, rifa, sorteo, capturas, actor, correccion=aprobacion.codigo):
+        mensaje += SIN_OPERADOR_AUN
     despues = _foto_resultado(db, rifa, sorteo)
     auditoria.registrar(
         db,

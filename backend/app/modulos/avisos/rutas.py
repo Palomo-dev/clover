@@ -4,10 +4,11 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import requiere_permiso, usuario_actual
@@ -93,16 +94,12 @@ def leer(
     return {"no_leidos": servicio.no_leidos(db, usuario, app)}
 
 
-async def _cuerpo(peticion: Request) -> bytes:
-    return await peticion.body()
-
-
 @router.post(
     "/avisos/correo/ses",
     summary="Rebotes y quejas de correo (lo llama Amazon SNS, con su firma)",
     openapi_extra={"requestBody": {"content": {"text/plain": {"schema": {"type": "string"}}}, "required": True}},
 )
-def rebote_de_correo(cuerpo: bytes = Depends(_cuerpo), db: Session = Depends(obtener_db)) -> dict[str, str]:
+def rebote_de_correo(cuerpo: bytes = Depends(cuerpo_crudo), db: Session = Depends(obtener_db)) -> dict[str, str]:
     return {"efecto": sns.recibir(db, cuerpo)}
 
 

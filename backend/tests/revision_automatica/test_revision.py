@@ -22,7 +22,6 @@ from tests.fabricas import (
     COMPROBACIONES_OK,
     cabeceras,
     crear_admin,
-    crear_evidencias,
     crear_rifa,
     crear_rifador,
     crear_usuario,
@@ -67,11 +66,12 @@ def ultima(db: Any, area: Area, objeto_id: Any) -> Revision:
 
 
 def con_papeles(db: Any, rifa: Any) -> None:
-    """Los de la fábrica traen un serial en ceros, que no se puede comparar."""
-    crear_evidencias(db, rifa)
-    db.scalar(select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "serial")).datos = {
-        "serial": "9FKRH0751K0123456"
-    }
+    """Los de la fábrica traen un serial en ceros, que no se puede comparar.
+
+    `crear_rifa` ya puso los papeles: crearlos otra vez dejaba dos seriales y a veces se corregía el que no se mira.
+    """
+    q = select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "serial")
+    db.scalars(q).one().datos = {"serial": "9FKRH0751K0123456"}
     db.commit()
 
 

@@ -16,12 +16,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
-from app.core.errores import Conflicto, ErrorClover
+from app.core.errores import Conflicto
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.operador import servicio as operador
 from app.modulos.rifas import ciclo
 from app.modulos.rifas.modelos import EstadoRifa, Rifa, TipoSorteo
 from app.modulos.sorteos import servicio
@@ -100,7 +99,14 @@ def confirmar(
             db, rifa, EstadoRifa.GANADOR_NO_VENDIDO, None, motivo="ganador_no_vendido", datos=datos_estado
         )
     db.flush()
-    _registrar_en_operador(db, rifa, sorteo, texto)
+    datos_operador = {
+        "tipo_sorteo": sorteo.tipo,
+        "loteria": None,
+        "numero_ganador": texto,
+        "transaccion": sorteo.transaccion,
+        "fuentes": [],
+    }
+    servicio.reportar_resultado(db, rifa, sorteo, datos_operador, None)
     auditoria.registrar(
         db,
         "sorteo.confirmado",
@@ -122,30 +128,3 @@ def confirmar(
         },
     )
     return sorteo
-
-
-def _registrar_en_operador(db: Session, rifa: Rifa, sorteo: Sorteo, numero: str | None) -> None:
-    """El número ya salió y es público: si el operador no responde, el resultado queda y el envío se anota fallido."""
-    try:
-        operador.tramitar_si_hay(
-            db,
-            rifa.modo_operador,
-            "registrar_resultado",
-            {
-                "rifa": rifa.codigo,
-                "intento": sorteo.intento,
-                "tipo_sorteo": sorteo.tipo,
-                "loteria": None,
-                "fecha_sorteo": sorteo.fecha_sorteo.isoformat(),
-                "numero_ganador": numero,
-                "resultado": sorteo.resultado,
-                "transaccion": sorteo.transaccion,
-                "fuentes": [],
-            },
-            rifa.id,
-            rifa.rifador_id,
-            None,
-        )
-    except ErrorClover as e:
-        log.warning("resultado_sin_registrar_en_operador", rifa=rifa.codigo, codigo=e.codigo)
-        auditoria.registrar(db, "sorteo.registro_fallido", "sorteo", sorteo.id, None, {"codigo": e.codigo})

@@ -292,11 +292,8 @@ def test_sin_sesion_un_enlace_vencido_anulado_o_inventado_responde_igual(cliente
 
 
 def test_probar_enlaces_tiene_limite(cliente: Any, monkeypatch: Any) -> None:
-    from app.core import limites
     from app.core.config import obtener_settings
 
-    limites._ventanas.clear()
     monkeypatch.setattr(obtener_settings(), "limite_consultas_minuto", 60)
     codigos = [cliente.get(f"/grupos/enlace/x{i}").status_code for i in range(21)]
-    limites._ventanas.clear()
     assert codigos[:20] == [404] * 20 and codigos[20] == 429

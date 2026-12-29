@@ -6,6 +6,18 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Preparar el servidor para uso real (P)
+
+Todo es aditivo. Migraciones `0052` a `0054` y `dinero_entrega_0010`.
+
+- `GET /admin/finanzas/conciliacion/{codigo}` agrega `costo_pasarela` `{valor, estimado}`. Con `estimado: false` es el costo que reportó la pasarela;
+  con `true`, algún cobro no lo trajo y esa parte se calculó con `pasarela_pb`. Si el costo real llega después de conciliar, `acciones.conciliar`
+  vuelve a ser `true`: al conciliar otra vez se asienta solo la diferencia. A quien rifa se le descuenta el porcentaje que aceptó.
+- Si el operador no contesta al confirmar o corregir un resultado, la respuesta es la de siempre y el `mensaje` lo dice. El servidor le insiste solo.
+- 503 `SERVICIO_OCUPADO`: el límite de consultas no se pudo revisar. Volver a intentar en unos segundos.
+- Solo ensayo: `/ensayo/banco/…`, `/ensayo/pasarela/devoluciones/…`, `/ensayo/pasarela/contracargos…` y `/ensayo/pasarela/corte` piden `finanzas.pedir`
+  (403 `SIN_PERMISO`). `/ensayo/pasarela/{referencia}/resultado` sigue igual: lo usa quien compra.
+
 ## 28/12/2026 · Dinero: devoluciones, contracargos, pagos y conciliación (CM, CW, RM, RW, P)
 
 Todo es aditivo. Migraciones `0051` y `dinero_entrega_0005` a `dinero_entrega_0009`.

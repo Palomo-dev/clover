@@ -28,20 +28,33 @@ class Base(DeclarativeBase):
 
 
 _motor: Engine | None = None
+_motor_aparte: Engine | None = None
 _fabrica: sessionmaker[Session] | None = None
 
 
 def configurar_motor(url: str | None = None) -> Engine:
     """Crea (o recrea) el motor. Las pruebas lo llaman con la base de pruebas."""
-    global _motor, _fabrica
-    if _motor is not None:
-        _motor.dispose()
+    global _motor, _motor_aparte, _fabrica
+    for viejo in (_motor, _motor_aparte):
+        if viejo is not None:
+            viejo.dispose()
     _motor = create_engine(
         url or obtener_settings().database_url,
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,
         connect_args={"options": "-c timezone=America/Bogota"},
+    )
+    # Pocas conexiones para sentencias sueltas que se guardan de una vez mientras la petición ya tiene la suya. Con las
+    # mismas de `_motor`, muchas peticiones a la vez se quedarían todas esperando la segunda conexión.
+    _motor_aparte = create_engine(
+        _motor.url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=3,
+        pool_timeout=5,
+        isolation_level="AUTOCOMMIT",
+        connect_args={"options": "-c timezone=America/Bogota -c statement_timeout=5000"},
     )
     _fabrica = sessionmaker(bind=_motor, expire_on_commit=False, autoflush=False)
     return _motor
@@ -52,6 +65,13 @@ def motor() -> Engine:
         configurar_motor()
     assert _motor is not None
     return _motor
+
+
+def motor_aparte() -> Engine:
+    if _motor_aparte is None:
+        configurar_motor()
+    assert _motor_aparte is not None
+    return _motor_aparte
 
 
 def nueva_sesion(conexion: Connection | None = None) -> Session:

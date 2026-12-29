@@ -40,6 +40,7 @@ from app.modulos.dinero_entrega.modelos import (
     EstadoDesembolso,
     EstadoDevolucion,
 )
+from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.sorteos.modelos import Liquidacion
@@ -105,7 +106,7 @@ def recibir(db: Session, aviso: dict[str, Any]) -> str:
         raise ErrorClover("AVISO_INVALIDO", "El contracargo no trae su referencia.", 400)
     if db.scalar(select(Contracargo.id).where(Contracargo.referencia_contracargo == referencia)) is not None:
         return "sin_cambios"
-    pago = db.scalar(select(Pago).where(Pago.referencia == str(aviso.get("pago_referencia") or "")).with_for_update())
+    pago = pagos.bloquear(db, str(aviso.get("pago_referencia") or ""))
     if pago is None or pago.tipo != TipoPago.COMPRA_BOLETOS:
         raise NoEncontrado("No encontramos el pago de ese contracargo.", "PAGO_NO_ENCONTRADO")
     valor = int(aviso.get("monto") or devoluciones.cobrado_de(pago))

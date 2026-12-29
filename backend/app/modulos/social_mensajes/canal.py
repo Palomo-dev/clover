@@ -237,6 +237,13 @@ def al_cambiar_estado_rifa(db: Session, datos: dict[str, Any]) -> None:
             return
         conv = asegurar_canal(db, rifa)
     if hacia == EstadoRifa.VENTAS_CERRADAS:
+        ya = select(Mensaje.id).where(
+            Mensaje.conversacion_id == conv.id,
+            Mensaje.tipo == TipoMensaje.DATO_CLOVER,
+            Mensaje.datos["evento"].astext == "ventas_cerradas",
+        )
+        if eventos.ya_paso(rifa.estado, hacia) or db.scalar(ya.limit(1)) is not None:
+            return
         vendidos = numeros.ventas(db, [rifa.id]).get(rifa.id, (0, 0))[0]
         cantidad = rifa.cantidad_boletos or 0
         _dato_clover(

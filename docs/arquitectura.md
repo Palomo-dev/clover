@@ -114,7 +114,8 @@ Registros JSON (structlog) con `id_peticion`; nunca se registran cuerpos, tokens
 ## 8. Supuestos de esta arquitectura
 
 - Las colas de trabajo corren dentro del proceso por ahora (`app/trabajos.py`); cada trabajo es idempotente para moverlo a workers sin cambiar su código.
-- El límite de consultas es en memoria (un proceso). Con varias réplicas se cambia por uno compartido.
+- El límite de consultas vive en PostgreSQL (`consultas_recientes`, sin direcciones ni cuentas a la vista): vale igual
+  para todas las copias de la API.
 - Archivos (fotos, facturas, pólizas, documentos) se guardan como referencias opacas: la carga real a almacenamiento privado no está en esta entrega.
 - El panel entra con código de un solo uso, igual que las apps. El segundo factor obligatorio de A1 queda pendiente.
 
