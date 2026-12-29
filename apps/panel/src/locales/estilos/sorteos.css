@@ -72,7 +72,7 @@
 .pn-canales .is-al_aire > :first-child{background:var(--cl-energia);color:var(--cl-sobre-energia)}
 .pn-canales .is-caida > :first-child{background:var(--cl-alerta);color:#fff}
 .pn-canales .is-caida > :last-child{color:var(--cl-alerta-texto)}
-.pn-canales + .pn-filas{margin-top:12px}
+.pn-canales + .pn-filas{margin-top:12px}.pn-canales ~ .pn-forma{margin:12px 0 16px}.pn-canales ~ .pn-pieza__nota{margin-bottom:12px}
 .pn-clave{display:flex;align-items:center;justify-content:flex-end;gap:8px;overflow-wrap:anywhere}
 .pn-clave .cl-btn{flex:none}
 .pn-clave__titulo{margin-top:12px;font-weight:600}

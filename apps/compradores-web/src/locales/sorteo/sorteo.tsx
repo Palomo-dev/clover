@@ -329,7 +329,7 @@ export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: Sorte
   const reconectando = t.estado === 'reconectando';
   const enVivo = t.estado === 'en_vivo';
   const numero = sorteo.numeroAleatorio;
-  const conectados = t.conectados !== undefined ? `${miles(t.conectados)} personas conectadas` : '';
+  const conectados = t.conectados ? cantidad(t.conectados, 'persona conectada', 'personas conectadas') : '';
   const duracion = t.grabacion ? Math.round(t.grabacion.duracionSegundos / 60) : 0;
 
   const pantallaCompleta = () => {
@@ -345,7 +345,7 @@ export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: Sorte
       {t.video && <VideoEnVivo fuente={t.video} silencio={silencio} alCambiar={setSeVe} />}
       {!programada && (
         <div className="cw-video__estado">
-          {enVivo ? <Etiqueta tono="ganador">{seVe && conectados ? `En vivo · ${conectados}` : 'En vivo'}</Etiqueta> : reconectando ? <span className="cw-video__cortado"><Icono nombre="sin-red" tam={16} />Reconectando</span> : <Etiqueta tono="activa">Terminó</Etiqueta>}
+          {enVivo ? <Etiqueta tono="ganador">{seVe && t.conectados ? `En vivo · ${miles(t.conectados)} viendo` : 'En vivo'}</Etiqueta> : reconectando ? <span className="cw-video__cortado"><Icono nombre="sin-red" tam={16} />Reconectando</span> : <Etiqueta tono="activa">Terminó</Etiqueta>}
         </div>
       )}
       {t.video && (

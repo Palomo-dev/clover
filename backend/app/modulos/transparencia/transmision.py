@@ -611,7 +611,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         ahora_n = None
         if aud:
             if d["clave"] in ("pagina", "app"):
-                ahora_n = aud["propia"]["por_destino"].get(d["clave"])
+                ahora_n = aud["propia"]["por_destino"].get(d["clave"], 0)
             else:
                 ahora_n = aud["redes"].get(d["clave"])
         destinos.append({**d, "ahora": ahora_n})

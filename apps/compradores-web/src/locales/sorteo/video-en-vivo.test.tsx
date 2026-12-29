@@ -74,7 +74,7 @@ describe('video del sorteo en vivo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Activar el sonido' }));
     expect(video.muted).toBe(false);
     fireEvent.playing(video);
-    expect(screen.getByText(/En vivo · 12 personas conectadas/)).toBeTruthy();
+    expect(screen.getByText(/En vivo · 12 viendo/)).toBeTruthy();
     expect(screen.getByText((t) => t.includes(base.avisoLegal))).toBeTruthy();
   });
 

@@ -266,7 +266,7 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     destinos: lista(x.destinos).map((d) => ({
       destino: texto(d.nombre) ?? "",
       estado: d.estado === "al_aire" ? "al_aire" : d.estado === "caido" || d.estado === "caida" ? "caido" : d.estado === "sin_conectar" ? "sin_conectar" : "privado",
-      ahora: numero(d.ahora) ?? 0,
+      ...si("ahora", numero(d.ahora)),
     })),
     ...(conexion ? { conexion: { creadas: conexion.creadas === true, ...si("minutosMaximo", numero(conexion.minutos_maximo)) } } : {}),
     audiencia: {

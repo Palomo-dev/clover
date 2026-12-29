@@ -1262,7 +1262,7 @@ export interface Transmision {
   terminada?: FechaHora;
   senales: SenalTransmision[];
   datos: { audioVideo: string; retraso: string; portada: string; grabacion: string };
-  destinos: { destino: string; estado: "al_aire" | "caido" | "privado" | "sin_conectar"; ahora: number }[];
+  destinos: { destino: string; estado: "al_aire" | "caido" | "privado" | "sin_conectar"; /** Falta si la red no lo dice. */ ahora?: number }[];
   /** Solo con video de verdad. */
   conexion?: { creadas: boolean; minutosMaximo?: number };
   audiencia: {

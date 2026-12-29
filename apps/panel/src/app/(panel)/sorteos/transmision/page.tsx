@@ -43,7 +43,7 @@ function Senales({ senales }: { senales: SenalTransmision[] }) {
           </span>
           <div>
             <b>{s.nombre}</b>
-            <small>{frase(s.detalle)}</small>
+            {s.detalle !== ESTADO_SENAL[s.estado] && <small>{frase(s.detalle)}</small>}
           </div>
           <span>{ESTADO_SENAL[s.estado]}</span>
         </li>
@@ -210,12 +210,12 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
   const avisa = !!ofrece("mostrar_aviso") || (alterna && sesion.permisos.includes("transmision.operar"));
   const accion = param(p, "accion");
   const principalCaida = t.senales.some((s) => s.tipo === "principal" && s.estado === "caida");
-  const caida = principalCaida ? t.fallas[0] : undefined;
-  const cambio = t.fallas.find((f) => f.que.startsWith("Cambio"));
+  const caida = principalCaida ? t.fallas.find((f) => /principal/.test(f.que) && !/^Volvió/.test(f.que)) ?? t.fallas[0] : undefined;
+  const cambio = t.fallas.find((f) => /^(Cambio|Pasó a)/.test(f.que));
   // Se puede volver apenas la principal tenga señal otra vez.
   const vuelve = ofrece("volver_principal");
   const volver = !!vuelve && !vuelve.bloqueo && !principalCaida;
-  const corte = caida && cambio ? segundos(caida.hora, cambio.hora) : 5;
+  const corte = caida && cambio ? segundos(caida.hora, cambio.hora) : undefined;
   const calidad = t.senales.find((s) => s.estado === "al_aire")?.detalle.split(" · ").at(-1) ?? "";
   const reloj = t.alAireDesde ? <Cronometro segundos={segundos(t.alAireDesde, ahora)} sentido="sube" refrescar={30} /> : <span className="pn-escena__cifra">00:00:00</span>;
 
@@ -264,7 +264,7 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
             <FilasEscena
               filas={t.destinos.map((d) => ({
                 que: d.destino,
-                valor: d.estado === "al_aire" ? `${numero(d.ahora)} viendo` : d.estado === "caido" ? <span className="pn-escena__mal">Caído</span> : d.estado === "sin_conectar" ? "Sin conectar" : "En privado",
+                valor: d.estado === "al_aire" ? (d.ahora === undefined ? "Al aire" : `${numero(d.ahora)} viendo`) : d.estado === "caido" ? <span className="pn-escena__mal">Caído</span> : d.estado === "sin_conectar" ? "Sin conectar" : "En privado",
               }))}
             />
             {!t.destinos.some((d) => d.estado === "sin_conectar") && <p className="pn-tenue pn-pieza__nota">Siempre sale en al menos dos redes a la vez.</p>}
@@ -309,8 +309,8 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
       }
     >
       {caida ? (
-        <AvisoEscena icono="alerta" mal titulo={`La principal se cayó a las ${hms(caida.hora)} y pasamos a la alterna en ${corte} s`}>
-          El sorteo no se detiene: la solicitud del número no depende del video. Los compradores vieron «Reconectando» {corte} segundos.
+        <AvisoEscena icono="alerta" mal titulo={`La principal se cayó a las ${hms(caida.hora)}${corte === undefined ? "" : ` y pasamos a la alterna en ${corte} s`}`}>
+          El sorteo no se detiene: la solicitud del número no depende del video. {corte !== undefined && `Los compradores vieron «Reconectando» ${corte} segundos.`}
         </AvisoEscena>
       ) : (
         alterna &&
