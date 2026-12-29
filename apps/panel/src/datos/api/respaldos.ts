@@ -5,6 +5,7 @@ import type {
   ArchivoSubido, CasoRespaldo, DetalleRespaldo, EstadoCasoRespaldo, FilaRespaldo, GiroDerechos, LlamadaRespaldo, PedidoAprobacion, RepositorioPedidos, RepositorioRespaldos,
   SegmentoRespaldos,
 } from "../tipos/servidor";
+import { CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, type J, type Nucleo } from "./comun";
 
 const SIN_PERMISO = falla("sin_permiso", "Tu rol no puede ver los respaldos.");
@@ -17,8 +18,6 @@ export async function subir(n: Nucleo, token: string, proposito: string, a: Arch
   const x = await n.pedir("POST", "/archivos", token, { formulario });
   return texto(x.referencia) ?? texto(x.codigo) ?? "";
 }
-
-const PESO = { gusto: "Le gusta", cierra_pronto: "Cierra pronto", interesa: "Le interesa a mucha gente", nueva: "Es nueva", variedad: "Variedad" } as const;
 
 const IDIOMA: Record<string, string> = { es: "español", en: "inglés", pt: "portugués" };
 /** «Autoridad: Coljuegos · Textos legales en español». */
@@ -65,7 +64,7 @@ export function pedidoDe(x: J): PedidoAprobacion {
       giro
         ? [texto(x.rifa_codigo) ?? texto(datos.rifa_codigo), `$ ${giro.valor.toLocaleString("es-CO")}`, giro.referencia].filter(Boolean).join(" · ")
         : pesos
-        ? Object.entries(PESO).map(([k, t]) => `${t} ${numero(pesos[k]) ?? 0}`).join(" · ")
+        ? CLAVES_PESO.flatMap((k) => (numero(pesos[k]) === undefined ? [] : [`${NOMBRE_PESO[k]} ${numero(pesos[k])}`])).join(" · ")
         : texto(x.accion) === "configuracion.pais"
           ? cambioDePais(cambio)
         : typeof escrito === "string"

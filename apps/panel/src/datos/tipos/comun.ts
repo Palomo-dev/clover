@@ -81,7 +81,7 @@ export type Permiso =
   | "reportes.ver" | "reportes.sancionar"
   | "sanciones.ver" | "sanciones.decidir" | "sanciones.expulsar"
   | "asistente.ver" | "asistente.corregir"
-  /** Lo nuevo del servidor: quién lo tiene lo dice la API (con los datos de ejemplo nadie, y esas secciones no salen). */
+  /** Lo nuevo del servidor: quién lo tiene lo dice la API (con los datos de ejemplo nadie, y esas secciones no salen; salvo el orden de Descubrir). */
   | "revision.ver" | "revision.apagar" | "revision.encender" | "revision.muestrear"
   | "respaldos.ver" | "respaldos.gestionar" | "respaldos.aprobar" | "respaldos.pagar"
   | "regalos.ver" | "regalos.gestionar"

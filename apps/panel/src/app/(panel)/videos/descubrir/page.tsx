@@ -6,12 +6,13 @@
 import { Cifra } from "@clover/ui-web";
 import { obtenerRepositorio } from "@/datos";
 import { proponerPesos } from "@/acciones/servidor";
+import { CLAVES_PESO, type ClavePeso } from "@/datos/tipos/servidor";
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { numero, porcentaje } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import { BotonEnlace, EnlaceTexto, Pagina } from "@/locales/marco";
 import { PedidosPendientes } from "@/locales/servidor/automatica";
-import { CLAVES_PESO, cambian, conPesos, pesosDeHoy, sinCalcular, suma, type Pesos } from "@/locales/servidor/descubrir";
+import { cambian, conPesos, pesosDeHoy, sinCalcular, suma, type Pesos } from "@/locales/servidor/descubrir";
 import { DialogosPedido } from "@/locales/servidor/DialogosPedido";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
@@ -65,6 +66,7 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
         <div className="pn-cifras pn-cifras--media">
           <Cifra etiqueta="Videos vistos" valor={numero(s.vistas)} detalle="En los últimos 7 días" />
           <Cifra etiqueta="Hasta el final" valor={s.hastaElFinalPb === undefined ? "Sin datos" : porcentaje(s.hastaElFinalPb / 100)} detalle="De los videos vistos" />
+          <Cifra etiqueta="Pasados rápido" valor={numero(s.pasadosRapido)} detalle="Los que la gente pasó en menos de 3 segundos" />
           <Cifra etiqueta="Guardados" valor={numero(s.guardados)} detalle={`${numero(s.compartidos)} compartidos`} />
           <Cifra etiqueta="No me interesa" valor={numero(s.noMeInteresa)} detalle={d.sinAprender === 0 ? "Nadie apagó sus gustos" : d.sinAprender === 1 ? "1 persona apagó sus gustos" : `${numero(d.sinAprender)} personas apagaron sus gustos`} />
         </div>
@@ -232,4 +234,4 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
   );
 }
 
-const CORTO = { gusto: "Gusto", cierra_pronto: "Cierra", interesa: "Interesa", nueva: "Nueva", variedad: "Variedad" } as const;
+const CORTO: Record<ClavePeso, string> = { gusto: "Gusto", cierra_pronto: "Cierra", interesa: "Interesa", nueva: "Nueva", siguiendo: "Sigue", variedad: "Variedad" };

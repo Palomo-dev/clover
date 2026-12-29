@@ -3,7 +3,7 @@
  * Historia del viernes 04/12/2026 10:42; Santiago Mejía (`smejia`) tiene la sesión.
  *
  * Archivos: base.ts (rifas, usuarios), util.ts, estado.ts (estado y piezas comunes),
- * videos.ts (A13), reportes.ts (A14), sanciones.ts (A15) y asistente.ts (A16).
+ * videos.ts y contenidoVideos.ts (A13), reportes.ts (A14), sanciones.ts (A15) y asistente.ts (A16).
  */
 import type { IdReporte, IdVideo, Permiso } from "../../tipos/comun";
 import type {
@@ -16,6 +16,7 @@ import { RIFAS_MODERACION as RIFAS, USUARIOS_BASE } from "./base";
 import { aplicarEstadoCuenta, anotar, estadoCuenta, type EstadoModeracion } from "./estado";
 import { APELACIONES_SEMILLA, BITACORA_SANCIONES, SANCIONES_SEMILLA, crearSanciones, pendientesSanciones } from "./sanciones";
 import { BITACORA_REPORTES, CASOS_SEMILLA, GRUPOS_SEMILLA, crearReportes, pendientesReportes } from "./reportes";
+import { crearContenidoVideos } from "./contenidoVideos";
 import { BITACORA_VIDEOS, VIDEOS_SEMILLA, crearVideos, pendientesVideos } from "./videos";
 import {
   BITACORA_ASISTENTE, CONSUMO_SEMILLA, CONVERSACIONES_SEMILLA, crearAsistente, pendientesAsistente,
@@ -55,7 +56,7 @@ interface Tomable {
   historial: EventoModeracion[];
 }
 
-export function crearModeracion(ctx: Contexto): { repo: RepositorioModeracion; pendientes(): Partial<Pendientes> } {
+export function crearModeracion(ctx: Contexto): { repo: RepositorioModeracion & ReturnType<typeof crearContenidoVideos>; pendientes(): Partial<Pendientes> } {
   const est = nuevoEstado();
   // Usuarios del registro común con sanciones (rifas.rapidas está suspendido hasta el 13/01/2027).
   for (const s of est.sanciones.values()) aplicarEstadoCuenta(ctx, est, s.usuarioId);
@@ -86,8 +87,9 @@ export function crearModeracion(ctx: Contexto): { repo: RepositorioModeracion; p
     return null;
   }
 
-  const repo: RepositorioModeracion = {
+  const repo: RepositorioModeracion & ReturnType<typeof crearContenidoVideos> = {
     ...crearVideos(ctx, est),
+    ...crearContenidoVideos(ctx, est),
     ...crearReportes(ctx, est),
     ...crearSanciones(ctx, est),
     ...crearAsistente(ctx, est),

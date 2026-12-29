@@ -10,7 +10,8 @@ import { redirect } from "next/navigation";
 import { obtenerRepositorio, type Repositorio } from "@/datos";
 import { AREAS_REVISION, type AreaRevision } from "@/datos/tipos/automatica";
 import type { Fecha, IdCaso, IdMovimiento, IdRifa, IdUsuario, IdVideo, Motivo, Resultado } from "@/datos/tipos/comun";
-import type { AlcanceTerritorio, ArchivoSubido, ClavePeso, LlamadaRespaldo } from "@/datos/tipos/servidor";
+import { CLAVES_PESO, type AlcanceTerritorio, type ArchivoSubido, type ClavePeso, type CorreccionPremioVideo, type LlamadaRespaldo } from "@/datos/tipos/servidor";
+import { cambioDe } from "@/locales/servidor/contenido-video";
 import { COMO_ESCRIBIRLOS, puntosEscritos } from "@/locales/servidor/puntos";
 import { leerToken } from "@/locales/sesion";
 import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
@@ -400,8 +401,13 @@ const segundos = (v: string): number | null => {
 };
 
 export async function corregirPremioVideo(_: EstadoAccion, fd: FormData) {
-  const mandar = (e: { aparece: boolean; desde?: number; hasta?: number }) =>
-    correr(fd, "/videos", (r, t) => r.corregirPremioVideo(t, id(fd) as IdVideo, texto(fd, "premio"), e));
+  const cambio = (k: "producto" | "marca") => {
+    const v = cambioDe(texto(fd, k), texto(fd, `${k}_antes`), texto(fd, "confirma") === k);
+    return v === undefined ? {} : { [k]: v };
+  };
+  const contenido = { ...cambio("producto"), ...cambio("marca") };
+  const mandar = (e: CorreccionPremioVideo) =>
+    correr(fd, "/videos", (r, t) => r.corregirPremioVideo(t, id(fd) as IdVideo, texto(fd, "premio"), { ...e, ...contenido }));
   if (texto(fd, "aparece") === "no") return mandar({ aparece: false });
   const desde = segundos(texto(fd, "desde"));
   const hasta = segundos(texto(fd, "hasta"));
@@ -410,14 +416,19 @@ export async function corregirPremioVideo(_: EstadoAccion, fd: FormData) {
   return mandar({ aparece: true, desde, hasta });
 }
 
+/** Guardar es confirmarlo, aunque sea el mismo que ya estaba. */
+export async function corregirTipoVideo(_: EstadoAccion, fd: FormData) {
+  if (!texto(fd, "formato")) return falta("formato", "Elige el tipo de video.");
+  return correr(fd, "/videos", (r, t) => r.corregirTipoVideo(t, id(fd) as IdVideo, texto(fd, "formato")));
+}
+
 export async function retirarVideo(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/videos", (r, t) => r.retirarVideo(t, id(fd) as IdVideo, motivo(fd)));
 }
 
 export async function proponerPesos(_: EstadoAccion, fd: FormData) {
-  const claves: ClavePeso[] = ["gusto", "cierra_pronto", "interesa", "nueva", "variedad"];
-  const pesosNuevos = Object.fromEntries(claves.map((k) => [k, Number(texto(fd, k)) || 0])) as Record<ClavePeso, number>;
-  if (claves.reduce((a, k) => a + pesosNuevos[k], 0) !== 100) return { ok: false, error: "estado_invalido", mensaje: "Los cinco tienen que sumar 100." } satisfies EstadoAccion;
+  const pesosNuevos = Object.fromEntries(CLAVES_PESO.map((k) => [k, Number(texto(fd, k)) || 0])) as Record<ClavePeso, number>;
+  if (CLAVES_PESO.reduce((a, k) => a + pesosNuevos[k], 0) !== 100) return { ok: false, error: "estado_invalido", mensaje: "Los seis tienen que sumar 100." } satisfies EstadoAccion;
   return correr(fd, "/videos/descubrir", (r, t) => r.proponerPesos(t, pesosNuevos, motivo(fd)));
 }
 

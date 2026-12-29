@@ -1468,7 +1468,8 @@ export interface CuerpoPregunta {
 }
 
 export interface CuerpoPremios {
-  premios: PartePremio[];
+  /** Puede ir vacío si solo cambia el tipo de video */
+  premios?: PartePremio[];
   /** Tipo de video. Si no viene, no se toca */
   formato?: string | null;
 }
