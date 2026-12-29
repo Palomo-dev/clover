@@ -44,7 +44,7 @@ export function useCarrete(repo: RepositorioCompradores, pestana: Pestana, pedid
 
 /**
  * Cuenta cada video una vez al salir de él: al pasar a otro, al dejar la pantalla o al esconder la pestaña.
- * Devuelve `avanzo`, que se llama con el segundo real del video.
+ * Devuelve `avanzo`, que se llama con el segundo real del video, y `salto`, al saltar a un premio del combo.
  */
 export function useMirada(repo: RepositorioCompradores, videoId: string | null, alProponer: (p: PropuestaGusto) => void) {
   const proponer = useRef<((p: PropuestaGusto) => void) | null>(null);
@@ -69,5 +69,7 @@ export function useMirada(repo: RepositorioCompradores, videoId: string | null, 
     document.addEventListener('visibilitychange', ver);
     return () => document.removeEventListener('visibilitychange', ver);
   }, [repo, videoId]);
-  return useCallback((segundo: number) => mirada.current?.avanzo(segundo), []);
+  const avanzo = useCallback((segundo: number) => mirada.current?.avanzo(segundo), []);
+  const salto = useCallback((premioId: string) => mirada.current?.salto(premioId), []);
+  return { avanzo, salto };
 }

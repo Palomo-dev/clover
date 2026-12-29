@@ -98,6 +98,7 @@ def _salidas(
                 )
             )
         )
+    partes = gustos.partes(db, [v.id for v in videos])
     salida = []
     for v in videos:
         rifa = resumenes[v.rifa_id]
@@ -110,6 +111,10 @@ def _salidas(
             "duracion_segundos": v.duracion_segundos,
             "publicado_en": comun.en_bogota(v.publicado_en),
             **enlaces(v),
+            "premios_en_video": [
+                {"premio_id": str(premio), "desde": desde, "hasta": hasta}
+                for premio, (desde, hasta) in sorted(partes.get(v.id, {}).items(), key=lambda p: p[1])
+            ],
             "autorizacion": rifa["autorizacion"],
             "sobreimpresion": {
                 "autorizacion": f"Autorizada · {rifa['autorizacion']}" if rifa["autorizacion"] else rifa["sello"],
@@ -353,6 +358,7 @@ def registrar_vista(
     segundos: int,
     salida: str | None = None,
     persona: LugarPersona | None = None,
+    premio_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     """`salida`: «deslizo» si pasó al siguiente. Si fue enseguida no cuenta como vista, hasta que lo vea bien.
     Devuelve también la propuesta de ver más de ese tema, si toca."""
@@ -380,7 +386,7 @@ def registrar_vista(
             vista.segundos = max(vista.segundos, min(segundos, 3600))
             if vista.rapida and not rapida:
                 vista.rapida, vista.vista_en = False, comun.ahora()
-    gustos.al_ver(db, usuario.id, video, segundos, rapida)
+    gustos.al_ver(db, usuario.id, video, segundos, rapida, premio_id)
     propuesta = None
     if persona is not None and not rapida and not proveedores.obtener("juego_responsable").bloqueo(db, usuario):
         db.flush()

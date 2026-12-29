@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ElementoDescubrir, PaginaDescubrir } from '../repositorio';
-import { crearCarrete, crearMirada } from './carrete';
+import { crearCarrete, crearMirada, parteDelPremio, premioEnSegundo } from './carrete';
 
 const uno = (id: string) => ({ video: { id } }) as unknown as ElementoDescubrir;
 const pagina = (ids: string[], cursor?: string): PaginaDescubrir => ({ items: ids.map(uno), ...(cursor ? { cursor } : {}) });
@@ -90,6 +90,32 @@ describe('contar lo visto', () => {
     m.en('b');
     m.salir();
     expect(registrar.mock.calls).toEqual([['a', { segundos: 12, salida: 'otra' }]]);
+  });
+
+  it('si saltó a un premio del combo, cuenta desde ahí y solo para ese', () => {
+    const { m, registrar, pasan } = armar();
+    m.en('a');
+    m.avanzo(14);
+    m.salto('p1');
+    m.avanzo(3);
+    m.avanzo(6.5);
+    pasan(9);
+    m.en('b');
+    m.avanzo(4);
+    pasan(5);
+    m.salir();
+    expect(registrar.mock.calls).toEqual([
+      ['a', { segundos: 6, salida: 'otra', premioId: 'p1' }],
+      ['b', { segundos: 4, salida: 'otra' }],
+    ]);
+  });
+
+  it('sabe qué premio del combo se ve en cada segundo, y cuál no se sabe', () => {
+    const video = { premios: [{ premioId: 'p0', desde: 0, hasta: 12 }, { premioId: 'p2', desde: 10, hasta: 20 }] };
+    const premios = ['p0', 'p1', 'p2'].map((id, i) => ({ id, orden: i + 1, nombre: id, valor: 1 }));
+    expect([0, 9.9, 10, 19.5, 20].map((s) => premioEnSegundo(video, premios, s))).toEqual([0, 0, 2, 2, -1]);
+    expect(premioEnSegundo({}, premios, 3)).toBe(-1);
+    expect([parteDelPremio(video, 'p2')?.desde, parteDelPremio(video, 'p1')]).toEqual([10, undefined]);
   });
 
   it('pasarlo en menos de tres segundos es «deslizo»; salir de la pantalla o tenerlo en pausa, no', () => {

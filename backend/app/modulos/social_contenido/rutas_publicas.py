@@ -49,6 +49,9 @@ class CuerpoVista(BaseModel):
     salida: Literal["deslizo", "otra"] | None = Field(
         None, description="«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
     )
+    premio_id: uuid.UUID | None = Field(
+        None, description="En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese"
+    )
 
 
 class CuerpoPerfil(BaseModel):
@@ -211,7 +214,7 @@ def vista(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     cuerpo = cuerpo or CuerpoVista()
-    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos, cuerpo.salida, persona)
+    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos, cuerpo.salida, persona, cuerpo.premio_id)
 
 
 @router.put("/videos/{codigo}/guardado", summary="Guardar el video (idempotente)")

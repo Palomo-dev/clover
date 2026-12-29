@@ -198,7 +198,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
           titulo={f.rifa}
           detalle={`${f.id} · ${f.rifador}`}
           dato={cuando(f.estado === "por_revisar" ? f.vence : (f.decidido ?? f.recibido), ahora)}
-          datoDetalle={f.estado === "por_revisar" ? (conApi ? <Luz revision={f.revision} /> : `Riesgo ${f.riesgo}`) : f.estado === "aprobado" ? "Publicado" : f.estado === "retirado" ? "Retirado" : "Rechazado"}
+          datoDetalle={conApi && (f.estado === "por_revisar" || (f.estado === "aprobado" && pestana === "aprobados")) ? <Luz revision={f.revision} /> : f.estado === "por_revisar" ? `Riesgo ${f.riesgo}` : f.estado === "aprobado" ? "Publicado" : f.estado === "retirado" ? "Retirado" : "Rechazado"}
         />
       ))}
     </Cola>

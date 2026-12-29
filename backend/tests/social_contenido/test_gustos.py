@@ -409,6 +409,19 @@ def test_de_un_combo_solo_baja_el_premio_que_alcanzo_a_salir(cliente, db) -> Non
     assert (_puntos(db, ana, "carros"), _puntos(db, ana, "celulares")) == pytest.approx((-1, 0), abs=0.01)
 
 
+def test_saltar_a_un_premio_cuenta_solo_para_ese(cliente, db) -> None:
+    combo = crear_combo(db, crear_rifador(db)[0], [CARRO, CELULAR], cantidad=1000, con_numeros=False)
+    video = video_directo(db, combo, publicado_en=reloj.ahora() - timedelta(days=5))
+    reconocimiento.reconocer_pendientes(db)
+    [item] = _feed(cliente, None)
+    celular = item["premios_en_video"][-1]
+    laura, token = crear_usuario(db)
+    cuerpo = {"segundos": celular["hasta"], "salida": "otra", "premio_id": celular["premio_id"]}
+    r = cliente.post(f"/videos/{video.codigo}/vistas", headers=cabeceras(token), json=cuerpo)
+    assert r.status_code == 200, r.text
+    assert _puntos(db, laura, "celulares") > 0 and _puntos(db, laura, "carros") == 0
+
+
 def test_lo_que_se_paso_rapido_no_cuenta_como_vista(cliente, db) -> None:
     _, token = crear_usuario(db)
     h = cabeceras(token)

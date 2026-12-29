@@ -96614,6 +96614,19 @@
             ],
             "title": "Salida",
             "description": "«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
+          },
+          "premio_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premio Id",
+            "description": "En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese"
           }
         },
         "type": "object",

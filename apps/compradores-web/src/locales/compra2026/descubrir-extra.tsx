@@ -13,13 +13,13 @@ import { FilaMinimo, minimoDe } from './minimo';
 export const conExtra = (rifa: Rifa): boolean => esCombo(rifa) || minimoDe(rifa, disponibles(rifa)) > 1;
 
 /** Sobre el video: qué premio se ve, o cuánto cuesta y desde cuántos se compra. Sin `alCambiar`, los premios solo se leen. */
-export function ChipsVideo({ rifa, cual, alCambiar, className }: { rifa: Rifa; cual: number; alCambiar?: (i: number) => void; className?: string }) {
+export function ChipsVideo({ rifa, cual, alCambiar, sePulsa = () => true, className }: { rifa: Rifa; cual: number; alCambiar: (i: number) => void; sePulsa?: (p: PremioRifa) => boolean; className?: string }) {
   const clase = ['cw-des__chips', className ?? ''].filter(Boolean).join(' ');
   if (esCombo(rifa))
     return (
       <div className={clase} role="group" aria-label="Premios del combo">
         {(rifa.premios ?? []).map((p, i) =>
-          alCambiar ? (
+          sePulsa(p) ? (
             <button key={p.id} type="button" aria-pressed={i === cual} onClick={() => alCambiar(i)}>
               {palabraPremio(p)}
             </button>

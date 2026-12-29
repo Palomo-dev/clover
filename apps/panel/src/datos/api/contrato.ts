@@ -1619,6 +1619,8 @@ export interface CuerpoVista {
   segundos?: number;
   /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
   salida?: "deslizo" | "otra" | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
+  premio_id?: string | null;
 }
 
 export interface Cumplimiento {

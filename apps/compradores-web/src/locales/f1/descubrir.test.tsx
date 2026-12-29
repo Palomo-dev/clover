@@ -775,6 +775,26 @@ describe('C17 · video real y vistas', () => {
     expect(segundo.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('en un combo, tocar un premio lleva el video a donde sale; se marca el que se está viendo', async () => {
+    const base = elementos[0] as ElementoDescubrir;
+    const rifa = { ...base.rifa, esCombo: true, premios: ['Moto', 'Nevera', 'Televisor'].map((nombre, i) => ({ id: `p${i}`, orden: i + 1, nombre, valor: 1_000_000 })) };
+    const premios = [{ premioId: 'p0', desde: 0, hasta: 12 }, { premioId: 'p2', desde: 12, hasta: 30 }];
+    conPaginas([1], (e, n) => conFuente({ ...base, rifa, video: { ...e.video, premios } }, n));
+    const registrarVista = conVista();
+    await montar();
+    va(5);
+    const chips = () => screen.getAllByRole('group', { name: 'Premios del combo' })[0] as HTMLElement;
+    const marcados = () => within(chips()).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'));
+    // De la nevera no se sabe cuándo sale: no es botón.
+    expect(marcados()).toEqual(['true', 'false']);
+    fireEvent.click(within(chips()).getAllByRole('button')[1] as HTMLElement);
+    expect(elVideo().currentTime).toBe(12);
+    va(20);
+    expect(marcados()).toEqual(['false', 'true']);
+    cleanup();
+    expect(registrarVista.mock.calls).toEqual([['v1', { segundos: 20, salida: 'deslizo', premioId: 'p2' }]].map(([id, v]) => [id, { ...(v as object), salida: 'otra' }]));
+  });
+
   const tarjeta = () => screen.queryByRole('group', { name: 'Propuesta' });
   async function hastaLaPropuesta(responder: RepositorioCompradores['responderPropuesta']) {
     conPaginas([4], conFuente);

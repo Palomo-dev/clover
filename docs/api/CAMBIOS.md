@@ -6,6 +6,21 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Semáforo a la vista, identidad repetida y salto al premio (CM, CW, P)
+
+Todo es aditivo. Migración `0064`. Variable `CLOVER_ANALISIS` (`propio` por defecto).
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| El semáforo de videos, fotos y papeles usa lo que de verdad reconoce el servidor. Lo que nadie mide (voz, menores, violencia, promesas, si un papel es auténtico) queda siempre para una persona. | P | — |
+| `revision_automatica` viene en cada fila de `GET /admin/videos` y de la lista de verificaciones. Los casos que llegaron antes también reciben su color. | P | Pintar la luz en la lista; `null` es «Sin revisar». |
+| El detalle de una verificación suma `repetidas`: con qué cuentas coincide, en qué (`documento`, `cara`, `cuenta_bancaria`) y las fotos para comparar. Del documento solo salen los últimos cuatro. | P | «Coincide con otra cuenta» y el comparador. |
+| Aprobar recibe `personas_distintas`. Si la cara se parece a la de otra cuenta y no viene, con su nota, responde 422 `IDENTIDAD_REPETIDA`. La pareja queda anotada y no se vuelve a avisar. | P | Una casilla al aprobar. |
+| Aprobar una cédula ya verificada en otra cuenta responde 409 `CEDULA_YA_VERIFICADA`. Una cuenta bloqueada no cuenta. | P | Mostrar el mensaje. |
+| Motivos nuevos de rechazo: `persona_con_otra_cuenta` y `suplantacion`. No dejan otro intento; el segundo abre una alerta con las dos cuentas. | P, RM, RW | Pintar el texto como llega. |
+| Cada video de `GET /descubrir` suma `premios_en_video [{premio_id, desde, hasta}]`, solo de los premios que se sabe cuándo salen. | CM, CW | Tocar un premio lleva el video a `desde`. |
+| `POST /videos/{codigo}/vistas` recibe `premio_id`: el premio al que saltó. La vista cuenta solo para ese. | CM, CW | Mandarlo si saltó. |
+
 ## 28/12/2026 · Descubrir: orden, intereses y qué sale en cada video (CM, CW, P)
 
 Todo es aditivo. Migraciones `0060` a `0063`.

@@ -123,6 +123,26 @@ const deslizarA = async (i: number, total: number) => {
   });
 };
 
+describe("los premios de un combo", () => {
+  it("tocar uno lleva el video a donde sale; se marca el que se está viendo", async () => {
+    const { repo, todos, registrarVista } = await armar([1]);
+    const e = todos[0]!;
+    e.rifa = { ...e.rifa, estado: "en_venta", cierreVentas: "2099-01-01T00:00:00Z", esCombo: true, premios: ["Moto", "Nevera", "Televisor"].map((nombre, i) => ({ id: `p${i}`, orden: i + 1, nombre, valor: 1_000_000 })) };
+    e.video = { ...e.video, duracion: 30, premios: [{ premioId: "p0", desde: 0, hasta: 12 }, { premioId: "p2", desde: 12, hasta: 30 }] };
+    await abrir(repo);
+    await reproducir("v0", 5);
+    /* De la nevera no se sabe cuándo sale: no se pulsa. */
+    expect(screen.queryByRole("tab", { name: "Nevera" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Moto" })).toBeSelected();
+    await fireEvent.press(screen.getByRole("tab", { name: "Televisor" }));
+    expect(mockJugadores.get("video://v0")!.currentTime).toBe(12);
+    await reproducir("v0", 20);
+    expect(screen.getByRole("tab", { name: "Televisor" })).toBeSelected();
+    await enfocar(false);
+    expect(registrarVista).toHaveBeenCalledWith("v0", { segundos: 20, salida: "otra", premioId: "p2" });
+  });
+});
+
 describe("cargar más", () => {
   it("pide la otra página cuando faltan cinco y solo al final dice que los viste todos", async () => {
     const { repo, pedir } = await armar([7, 2]);

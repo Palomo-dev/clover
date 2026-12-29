@@ -334,22 +334,37 @@ def es_rapida(video: Video, segundos: int, salida: str | None) -> bool:
     return salida == "deslizo" and segundos < SEGUNDOS_RAPIDO and segundos < video.duracion_segundos * 0.4
 
 
-def al_ver(db: Session, usuario_id: uuid.UUID, video: Video, segundos: int, rapida: bool = False) -> None:
-    """De un combo cuenta solo la parte de cada premio que la persona vio, o el que estaba saliendo cuando lo pasó."""
-    partes = {
-        p.premio_id: (p.desde, p.hasta)
-        for p in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))
-        if p.desde is not None and p.hasta is not None and p.estado != EstadoReconocimiento.POR_CONFIRMAR
-    }
+def partes(db: Session, videos: Iterable[uuid.UUID]) -> dict[uuid.UUID, dict[uuid.UUID, tuple[int, int]]]:
+    """De cada video, desde y hasta qué segundo sale cada premio. Solo lo que se sabe: lo que falta por confirmar no."""
+    salida: dict[uuid.UUID, dict[uuid.UUID, tuple[int, int]]] = {}
+    for p in db.scalars(select(VideoPremio).where(VideoPremio.video_id.in_(set(videos)))):
+        if p.desde is not None and p.hasta is not None and p.estado != EstadoReconocimiento.POR_CONFIRMAR:
+            salida.setdefault(p.video_id, {})[p.premio_id] = (p.desde, p.hasta)
+    return salida
+
+
+def al_ver(
+    db: Session,
+    usuario_id: uuid.UUID,
+    video: Video,
+    segundos: int,
+    rapida: bool = False,
+    premio_id: uuid.UUID | None = None,
+) -> None:
+    """De un combo cuenta solo la parte de cada premio que la persona vio, o el que estaba saliendo cuando lo pasó.
+    `premio_id`: saltó a ese premio, así que los de antes no los vio."""
+    salen = partes(db, [video.id]).get(video.id, {})
     fuerzas: dict[str, float] = {}
     suyas = _categorias(db, video.rifa_id)
+    if premio_id in suyas:
+        suyas = {premio_id: suyas[premio_id]}
     if rapida:
-        saliendo = {suyas[i] for i, (desde, hasta) in partes.items() if i in suyas and desde <= segundos < hasta}
+        saliendo = {suyas[i] for i, (desde, hasta) in salen.items() if i in suyas and desde <= segundos < hasta}
         cuales = saliendo or set(suyas.values())
         fuerzas = {c: VISTA_RAPIDA / len(cuales) for c in cuales}
         suyas = {}
-    for premio_id, categoria in suyas.items():
-        desde, hasta = partes.get(premio_id) or (0, video.duracion_segundos)
+    for suyo, categoria in suyas.items():
+        desde, hasta = salen.get(suyo) or (0, video.duracion_segundos)
         parte = (min(segundos, hasta) - desde) / max(hasta - desde, 1)
         fuerza = VISTA_COMPLETA if parte >= 0.9 else VISTA_PARCIAL if parte >= 0.4 else 0.0
         if fuerza:

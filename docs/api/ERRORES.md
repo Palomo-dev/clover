@@ -101,6 +101,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CATEGORIA_REQUERIDA` | Elige de qué es el grupo: así lo encuentra la gente a la que le gusta. | social_mensajes |  |
 | `CEDULA_INVALIDA` | Revisa la cédula: escribe solo los números, sin letras. | rifadores | en, pt |
 | `CEDULA_YA_REGISTRADA` | Esta cédula ya tiene una cuenta de rifador. Ingresa con esa cuenta o escríbenos. | rifadores | en, pt |
+| `CEDULA_YA_VERIFICADA` | Esta cédula ya está verificada en otra cuenta. Rechaza esta. Si la otra no es de esa persona,  | rifadores |  |
 | `CELULAR_INVALIDO` | Escribe un celular de 10 cifras que empiece por 3. | acceso | en, pt |
 | `CERTIFICACION_REQUERIDA` | Sube la certificación bancaria. | rifadores | en, pt |
 | `CERTIFICADO_EN_REVISION` | Ya estamos revisando el certificado que mandaste. | rifadores |  |

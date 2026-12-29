@@ -12,7 +12,7 @@
  * - Con lector de pantalla o «reducir movimiento», la información no se oculta y no hay avance automático.
  * - La franja del borde izquierdo no reacciona, para no pelear con el gesto de volver de iOS.
  */
-import { diaMes, miles, ventasAbiertas, type ElementoDescubrir, type PropuestaGusto, type RespuestaNoInteresa, type RespuestaPropuesta } from "@clover/datos-compradores";
+import { diaMes, miles, parteDelPremio, premioEnSegundo, ventasAbiertas, type ElementoDescubrir, type PropuestaGusto, type RespuestaNoInteresa, type RespuestaPropuesta } from "@clover/datos-compradores";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -563,6 +563,7 @@ function Videos() {
                   }
                   onProgreso={setProgreso}
                   onSegundo={mirada.avanzo}
+                  onSalto={mirada.salto}
                   onTerminar={alTerminar}
                   onToque={() => {
                     setInfoVisible((v) => !v);
@@ -694,6 +695,8 @@ interface PropsPagina {
   propuesta: ReactNode;
   onProgreso: (f: number) => void;
   onSegundo: (segundo: number) => void;
+  /** En un combo, saltó a donde sale ese premio. */
+  onSalto: (premioId: string) => void;
   onTerminar: () => void;
   onToque: () => void;
   onMantener: (z: Zona) => void;
@@ -723,6 +726,7 @@ function PaginaVideo({
   propuesta,
   onProgreso,
   onSegundo,
+  onSalto,
   onTerminar,
   onToque,
   onMantener,
@@ -746,8 +750,19 @@ function PaginaVideo({
   const manteniendo = useRef(false);
   /* Lo que ocupa la barra de pestañas, que flota sobre el video. */
   const hueco = useHuecoInferior();
-  /* En un combo, qué premio se ve. */
-  const [cual, setCual] = useState(0);
+  /* En un combo, qué premio se ve: sin video, el que eligió; con video, el que sale en ese segundo. */
+  const [elegido, setElegido] = useState(0);
+  const [salto, setSalto] = useState<{ segundo: number } | null>(null);
+  const cual = video.fuente ? premioEnSegundo(video, rifa.premios ?? [], progreso * video.duracion) : elegido;
+  const verPremio = (i: number) => {
+    onInteraccion();
+    if (!video.fuente) return setElegido(i);
+    const p = rifa.premios?.[i];
+    const sale = p && parteDelPremio(video, p.id);
+    if (!sale) return;
+    onSalto(p.id);
+    setSalto({ segundo: sale.desde });
+  };
   const laCompra = compraVideo(rifa);
   const seOculta = {
     pointerEvents: infoMostrada ? ("box-none" as const) : ("none" as const),
@@ -768,6 +783,7 @@ function PaginaVideo({
         onProgreso={activo ? onProgreso : undefined}
         onTerminar={activo ? onTerminar : undefined}
         onSegundo={activo ? onSegundo : undefined}
+        salto={salto}
         etiqueta={etiqueta}
         nota={`Video del premio · ${duracion(video.duracion)}`}
       />
@@ -862,14 +878,8 @@ function PaginaVideo({
                 </Texto>
               </Pressable>
               {abiertas ? (
-                <ChipsVideo
-                  rifa={rifa}
-                  cual={cual}
-                  onCambiar={(i) => {
-                    onInteraccion();
-                    setCual(i);
-                  }}
-                />
+                /* Si no se sabe cuándo sale un premio, su nombre se lee pero no se pulsa. */
+                <ChipsVideo rifa={rifa} cual={cual} onCambiar={verPremio} sePulsa={(p) => !video.fuente || Boolean(parteDelPremio(video, p.id))} />
               ) : null}
             </Animated.View>
           </View>
