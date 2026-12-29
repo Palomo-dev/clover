@@ -44047,6 +44047,212 @@
         }
       }
     },
+    "/rifas/{codigo}/video": {
+      "get": {
+        "tags": [
+          "Social · contenido"
+        ],
+        "summary": "El video del premio de una rifa publicada (sin sesión, admite Range)",
+        "operationId": "video_del_premio_rifas__codigo__video_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rifas/{codigo}/video/portada": {
+      "get": {
+        "tags": [
+          "Social · contenido"
+        ],
+        "summary": "La portada del video del premio de una rifa publicada (sin sesión)",
+        "operationId": "portada_del_video_del_premio_rifas__codigo__video_portada_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifas/{codigo}/premios/{orden}/fotos/{n}": {
       "get": {
         "tags": [
@@ -101184,7 +101390,19 @@
                 "type": "null"
               }
             ],
-            "title": "Video"
+            "title": "Video",
+            "description": "Solo dice si subió video. Para verlo, `video_premio`"
+          },
+          "video_premio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoPremio"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no hay video, o se está preparando"
           },
           "precio": {
             "anyOf": [
@@ -110515,7 +110733,19 @@
                 "type": "null"
               }
             ],
-            "title": "Video"
+            "title": "Video",
+            "description": "El archivo como lo subió el rifador"
+          },
+          "video_revision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoRevision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "El video listo para verse. null: no hay, o la rifa no se ha enviado a revisión"
           }
         },
         "type": "object",
@@ -120361,6 +120591,85 @@
           "resuelta_en"
         ],
         "title": "VerificacionPanel"
+      },
+      "VideoPremio": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Admite Range y no pide sesión"
+          },
+          "portada_url": {
+            "type": "string",
+            "title": "Portada Url"
+          },
+          "duracion_segundos": {
+            "type": "integer",
+            "title": "Duracion Segundos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "portada_url",
+          "duracion_segundos"
+        ],
+        "title": "VideoPremio"
+      },
+      "VideoRevision": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preparando",
+              "listo",
+              "no_se_pudo"
+            ],
+            "title": "Estado"
+          },
+          "archivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo",
+            "description": "El que se puede ver, por GET /archivos/{referencia}/contenido"
+          },
+          "portada": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada"
+          },
+          "duracion_segundos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duracion Segundos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "archivo",
+          "portada",
+          "duracion_segundos"
+        ],
+        "title": "VideoRevision"
       },
       "VideollamadaPanel": {
         "properties": {

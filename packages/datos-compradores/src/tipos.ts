@@ -211,6 +211,15 @@ export interface Video {
   premios?: PremioEnVideo[];
 }
 
+/** El video que se ve en la ficha de una rifa. */
+export interface VideoFicha {
+  /** Falta solo en los datos de ejemplo. */
+  fuente?: string;
+  portada?: string;
+  /** Duración en segundos. */
+  duracion: number;
+}
+
 export interface PremioEnVideo {
   premioId: Id;
   desde: number;
@@ -244,6 +253,8 @@ export interface Rifa {
   portada?: string;
   /** Fotos del premio; la primera es la portada. */
   fotos?: string[];
+  /** El video que el rifador subió con el premio, cuando ya se puede ver. No es de Descubrir. */
+  videoPremio?: VideoFicha;
   reglas: string[];
   preguntas: number;
   /** Solo cuando ya se jugó. */

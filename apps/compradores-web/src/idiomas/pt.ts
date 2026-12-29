@@ -238,6 +238,8 @@ export const PT: Catalogo = {
   'Ver los papeles': 'Ver os documentos',
   'Ver la factura': 'Ver a nota fiscal',
   'Ver video': 'Ver vídeo',
+  'Video del premio': 'Vídeo do prêmio',
+  'No pudimos cargar el video. Revisa tu conexión e inténtalo de nuevo.': 'Não conseguimos carregar o vídeo. Confira sua conexão e tente de novo.',
   'Ver video del premio, {d}': 'Ver vídeo do prêmio, {d}',
   Papeles: 'Documentos',
   Factura: 'Nota fiscal',

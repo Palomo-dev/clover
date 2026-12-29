@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { rifaServidorDe } from "@/datos/api/rifas";
-import { PremiosServidor } from "./rifas";
+import { PremiosServidor, VideoDelPremio } from "./rifas";
 
 afterEach(cleanup);
 
@@ -42,5 +42,27 @@ describe("la factura leída en A4", () => {
   it("solo enlaza una dirección segura", () => {
     pintar(detalle({}, "javascript:alert(1)"));
     expect(screen.queryByText("Comprobarla en la DIAN")).toBeNull();
+  });
+});
+
+describe("el video del premio en A4", () => {
+  const ver = (video_revision: object | null) => render(<VideoDelPremio s={rifaServidorDe({ premio: { video_revision } })} />).container;
+
+  it("listo, se ve ahí mismo", () => {
+    const c = ver({ estado: "listo", archivo: "ARC-ab12", portada: "ARC-cd34", duracion_segundos: 32 });
+    expect(c.querySelector("video")?.getAttribute("src")).toBe("/rifas/video?ref=ARC-ab12");
+    expect(screen.getByText("Así lo verán los compradores · 32 s")).toBeTruthy();
+  });
+
+  it("mientras se prepara o si no se pudo, lo dice", () => {
+    expect(ver({ estado: "preparando", archivo: null, portada: null, duracion_segundos: null }).querySelector("video")).toBeNull();
+    expect(screen.getByText(/Estamos preparando el video/)).toBeTruthy();
+    cleanup();
+    ver({ estado: "no_se_pudo", archivo: null, portada: null, duracion_segundos: null });
+    expect(screen.getByText(/los compradores no lo verán/)).toBeTruthy();
+  });
+
+  it("sin video no aparece la sección", () => {
+    expect(ver(null).innerHTML).toBe("");
   });
 });

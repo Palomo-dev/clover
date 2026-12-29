@@ -262,6 +262,19 @@ class Regla40Salida(BaseModel):
     estado: str = Field(description="«Cumple. Tu premio está justo en el mínimo.» o «No cumple. Faltan …»")
 
 
+class VideoRevision(BaseModel):
+    estado: Literal["preparando", "listo", "no_se_pudo"]
+    archivo: str | None = Field(description="El que se puede ver, por GET /archivos/{referencia}/contenido")
+    portada: str | None
+    duracion_segundos: int | None
+
+
+class VideoPremio(BaseModel):
+    url: str = Field(description="Admite Range y no pide sesión")
+    portada_url: str
+    duracion_segundos: int
+
+
 class PremioSalida(BaseModel):
     nombre: str | None
     categoria: str | None = Field(description="Nombre de la categoría (lista única de GET /categorias/catalogo)")
@@ -270,7 +283,10 @@ class PremioSalida(BaseModel):
     valor: int | None
     fotos: list[str]
     portada: str | None
-    video: str | None
+    video: str | None = Field(description="El archivo como lo subió el rifador")
+    video_revision: VideoRevision | None = Field(
+        default=None, description="El video listo para verse. null: no hay, o la rifa no se ha enviado a revisión"
+    )
 
 
 class CompraMinimaSalida(BaseModel):
@@ -928,7 +944,8 @@ class FichaSalida(BaseModel):
     valor_premio: int | None
     fotos: list[str]
     fotos_url: list[str] = Field(default_factory=list, description="Ruta de cada foto, en el orden de `fotos`")
-    video: str | None
+    video: str | None = Field(description="Solo dice si subió video. Para verlo, `video_premio`")
+    video_premio: VideoPremio | None = Field(default=None, description="null: no hay video, o se está preparando")
     precio: int | None
     moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     conteos: ConteosSalida

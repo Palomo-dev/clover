@@ -30,6 +30,7 @@ export * from './logica/qr';
 export * from './logica/control';
 export * from './logica/invitado';
 export * from './logica/carrete';
+export * from './logica/video-ficha';
 export * from './textos/control';
 
 /**

@@ -314,12 +314,13 @@ function SeccionRifador({ d }: { d: DetalleRevision }) {
 }
 
 /** Rifa, premio, propiedad y rifador: lo que se revisa antes de decidir. */
-export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; /** Con el servidor, cada premio trae sus papeles y sus reglas. */ premios?: ReactNode; condiciones?: ReactNode }) {
+export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; /** Con el servidor, cada premio trae sus papeles y sus reglas. */ premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
   return (
     <>
       <SeccionRifa d={p.d} parametros={p.parametros} />
       {p.condiciones}
       {p.premios ?? <SeccionPremio d={p.d} />}
+      {p.video}
       <SeccionPropiedad d={p.d} hrefDocumento={p.hrefDocumento} />
       <SeccionRifador d={p.d} />
     </>
@@ -327,7 +328,7 @@ export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; href
 }
 
 /** Lo mismo, plegado: ya se decidió y no hace falta leerlo. */
-export function LoQueEnvioPlegado(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; premios?: ReactNode; condiciones?: ReactNode }) {
+export function LoQueEnvioPlegado(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
   return (
     <SeccionDetalle>
       <Pliegue className="pn-secciones" icono="documento" titulo="Lo que envió el rifador" detalle="Rifa, premio, documentos y rifador">

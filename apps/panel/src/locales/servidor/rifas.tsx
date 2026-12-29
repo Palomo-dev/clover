@@ -8,7 +8,7 @@ import { dia } from "@/locales/dinero/piezas";
 import { pesos } from "@/locales/formato";
 import { BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { Etiq } from "@/locales/operacion/piezas";
-import { hrefArchivo } from "./enlaces";
+import { hrefArchivo, hrefVideoPremio } from "./enlaces";
 import { EtiquetaColor, SemaforoRevision } from "./Semaforo";
 
 export { hrefArchivo };
@@ -21,6 +21,30 @@ function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
     estado: x.porConfirmar ? "falta" : x.cumple || x.aceptada ? "cumple" : "no-cumple",
     ...(x.porConfirmar ? { dice: "Por confirmar" } : {}),
   };
+}
+
+/** El video que subió con el premio, tal como lo verán los compradores. */
+export function VideoDelPremio({ s }: { s: RifaServidor }) {
+  const v = s.video;
+  if (!v) return null;
+  return (
+    <SeccionDetalle titulo="Video del premio">
+      {v.estado === "listo" && v.archivo ? (
+        <div className="pn-video">
+          <div className="pn-video__cuadro" role="group" aria-label="Video del premio">
+            <video className="pn-video__archivo pn-video__archivo--entero" src={hrefVideoPremio(v.archivo)} controls playsInline preload="metadata" />
+          </div>
+          <p className="pn-pequeno pn-tenue">Así lo verán los compradores{v.duracion ? ` · ${v.duracion} s` : ""}</p>
+        </div>
+      ) : (
+        <p className="pn-pequeno">
+          {v.estado === "no_se_pudo"
+            ? "El video que subió está dañado o no se puede abrir, y los compradores no lo verán. Si hace falta, devuelve la rifa para que suba otro."
+            : "Estamos preparando el video. Vuelve a cargar la página en unos minutos."}
+        </p>
+      )}
+    </SeccionDetalle>
+  );
 }
 
 function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined; p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {

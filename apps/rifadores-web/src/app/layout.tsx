@@ -18,7 +18,6 @@ import { Proveedores } from './proveedores';
 export const metadata: Metadata = {
   title: { default: 'Clover · Rifadores', template: '%s · Clover Rifadores' },
   description: 'Crea, vende y cierra tus rifas en Clover.',
-  icons: { icon: '/marca/clover_simbolo_positivo.svg' },
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };

@@ -5,14 +5,14 @@
  * cumplen, preguntas frecuentes de las reglas y tarjeta del rifador.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { fecha, hora, miles, nivelDe, nombreLoteria, numeroBoleto, type ParametrosCompra, type Rifa, type Rifador, type Video } from '@clover/datos-compradores';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { fecha, hora, miles, nivelDe, nombreLoteria, numeroBoleto, type ParametrosCompra, type Rifa, type Rifador, type VideoFicha } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, FRASE_SIN_AUTORIZACION, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { FotoRifa } from '@/locales/kit';
 import { esCombo } from '../compra2026/combo';
 import { Modal } from './capas';
 import { garantiasDe } from './garantias';
-import { useVideoSimulado } from './reproduccion';
+import { useVideoReal, useVideoSimulado } from './reproduccion';
 
 /** «0:32» */
 export function duracionVideo(segundos: number): string {
@@ -28,7 +28,7 @@ type Medio = { tipo: 'video' } | { tipo: 'foto'; imagen?: string } | { tipo: 'fa
 /** Siempre hay al menos uno: sin video ni fotos va el dibujo de la categoría. */
 type ListaMedios = [Medio, ...Medio[]];
 
-function mediosDe(rifa: Rifa, video: Video | null, conFactura = true): ListaMedios {
+function mediosDe(rifa: Rifa, video: VideoFicha | null, conFactura = true): ListaMedios {
   const fotos = rifa.fotos?.length ? rifa.fotos : rifa.portada ? [rifa.portada] : [];
   const [primero = { tipo: 'foto' }, ...resto]: Medio[] = [
     ...(video ? [{ tipo: 'video' } as const] : []),
@@ -38,19 +38,20 @@ function mediosDe(rifa: Rifa, video: Video | null, conFactura = true): ListaMedi
   return [primero, ...resto];
 }
 
-function nombreMedio(m: Medio, medios: Medio[], video: Video | null, rifa: Rifa): string {
+function nombreMedio(m: Medio, medios: Medio[], video: VideoFicha | null, rifa: Rifa): string {
   if (m.tipo === 'video') return `Video del premio, ${duracionVideo(video?.duracion ?? 0)}`;
   if (m.tipo === 'factura') return esCombo(rifa) ? 'Papeles de los premios' : 'Factura del premio';
   return `Foto ${medios.filter((x) => x.tipo === 'foto').indexOf(m) + 1}`;
 }
 
-function Imagen({ medio, rifa }: { medio: Medio; rifa: Rifa }) {
+function Imagen({ medio, rifa, video }: { medio: Medio; rifa: Rifa; video: VideoFicha | null }) {
+  if (medio.tipo === 'video' && video?.portada) return <FotoRifa rifa={{ nombre: rifa.nombre, categoria: rifa.categoria, portada: video.portada }} />;
   const imagen = medio.tipo === 'foto' ? medio.imagen : rifa.portada;
   const { portada: _, ...sinPortada } = rifa;
   return <FotoRifa rifa={{ ...sinPortada, ...(imagen ? { portada: imagen } : {}) }} />;
 }
 
-export function Galeria({ rifa, video }: { rifa: Rifa; video: Video | null }) {
+export function Galeria({ rifa, video }: { rifa: Rifa; video: VideoFicha | null }) {
   const { t } = useIdioma();
   const medios = mediosDe(rifa, video);
   const [elegido, setElegido] = useState(0);
@@ -75,7 +76,7 @@ export function Galeria({ rifa, video }: { rifa: Rifa; video: Video | null }) {
             aria-label={t(medio.tipo === 'video' ? `Ver video del premio, ${duracionVideo(video?.duracion ?? 0)}` : `Ver en grande: ${nombreMedio(medio, medios, video, rifa)}`)}
             onClick={() => setGrande(true)}
           >
-            <Imagen medio={medio} rifa={rifa} />
+            <Imagen medio={medio} rifa={rifa} video={video} />
           </button>
         )}
         {medio.tipo === 'video' && video && (
@@ -101,7 +102,7 @@ export function Galeria({ rifa, video }: { rifa: Rifa; video: Video | null }) {
                   {t(esCombo(rifa) ? 'Papeles' : 'Factura')}
                 </>
               ) : (
-                <Imagen medio={m} rifa={rifa} />
+                <Imagen medio={m} rifa={rifa} video={video} />
               )}
               {m.tipo === 'video' && <Icono nombre="reproducir" tamano={24} className="cw-galeria__play" />}
             </button>
@@ -114,7 +115,7 @@ export function Galeria({ rifa, video }: { rifa: Rifa; video: Video | null }) {
 }
 
 /** Video y fotos en grande (FichaVideo). */
-function Medios({ abierto, alCerrar, rifa, video, medios, inicial }: { abierto: boolean; alCerrar: () => void; rifa: Rifa; video: Video | null; medios: ListaMedios; inicial: number }) {
+function Medios({ abierto, alCerrar, rifa, video, medios, inicial }: { abierto: boolean; alCerrar: () => void; rifa: Rifa; video: VideoFicha | null; medios: ListaMedios; inicial: number }) {
   const { t } = useIdioma();
   return (
     <Modal abierto={abierto} alEscape={alCerrar} etiqueta={t(`Video y fotos de ${rifa.nombre}`)} className="cw-medios cl-negativo">
@@ -123,7 +124,7 @@ function Medios({ abierto, alCerrar, rifa, video, medios, inicial }: { abierto: 
   );
 }
 
-function ContenidoMedios({ alCerrar, rifa, video, medios, inicial }: { alCerrar: () => void; rifa: Rifa; video: Video | null; medios: ListaMedios; inicial: number }) {
+function ContenidoMedios({ alCerrar, rifa, video, medios, inicial }: { alCerrar: () => void; rifa: Rifa; video: VideoFicha | null; medios: ListaMedios; inicial: number }) {
   const { t } = useIdioma();
   const [i, setI] = useState(inicial);
   const [pausado, setPausado] = useState(false);
@@ -131,13 +132,27 @@ function ContenidoMedios({ alCerrar, rifa, video, medios, inicial }: { alCerrar:
   const medio = medios[i] ?? medios[0];
   const esVideo = medio.tipo === 'video' && video !== null;
   const duracion = video?.duracion ?? 0;
-  const { avance, reiniciar } = useVideoSimulado({
-    clave: esVideo ? video.id : null,
-    duracion,
+  const refVideo = useRef<HTMLVideoElement>(null);
+  const clave = esVideo ? (video.fuente ?? 'ejemplo') : null;
+  const real = useVideoReal({
+    ref: refVideo,
+    clave,
+    fuente: video?.fuente,
     reproduciendo: esVideo && !pausado,
     velocidad: 1,
-    alTerminar: () => reiniciar(),
+    alAvanzar: () => {},
+    alTerminar: () => real.reiniciar(),
+    alBloquear: () => setPausado(true),
   });
+  const simulado = useVideoSimulado({
+    clave,
+    duracion,
+    reproduciendo: esVideo && !pausado && !video.fuente,
+    velocidad: 1,
+    alTerminar: () => simulado.reiniciar(),
+  });
+  const avance = video?.fuente ? real.avance : simulado.avance;
+  const noCargo = esVideo && Boolean(video.fuente) && !real.fuente;
   const mover = useCallback((paso: number) => setI((n) => Math.min(medios.length - 1, Math.max(0, n + paso))), [medios.length]);
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -157,8 +172,16 @@ function ContenidoMedios({ alCerrar, rifa, video, medios, inicial }: { alCerrar:
         <BotonIcono icono="cerrar" variante="sobre-video" etiqueta={t('Cerrar')} onClick={alCerrar} data-foco-inicial />
       </div>
       <div className={`cw-medios__medio${esVideo ? ' is-video' : ''}`}>
-        <Imagen medio={medio} rifa={rifa} />
-        {esVideo && (
+        <Imagen medio={medio} rifa={rifa} video={video} />
+        {esVideo && real.fuente && (
+          <video ref={refVideo} className="cw-medios__video" src={real.fuente} poster={video.portada} muted={!sonido} playsInline preload="auto" tabIndex={-1} aria-label={t('Video del premio')} {...real.eventos} />
+        )}
+        {noCargo && (
+          <p className="cw-medios__aviso cl-vidrio cl-vidrio--oscuro" role="status">
+            {t('No pudimos cargar el video. Revisa tu conexión e inténtalo de nuevo.')}
+          </p>
+        )}
+        {esVideo && !noCargo && (
           <div className="cw-medios__mandos cl-vidrio cl-vidrio--oscuro">
             <button type="button" className="cl-btn-icono" aria-label={t(pausado ? 'Reproducir' : 'Pausar')} onClick={() => setPausado(!pausado)}>
               <Icono nombre={pausado ? 'reproducir' : 'pausa'} tamano={20} />

@@ -8,7 +8,19 @@ import { CARRO, conParametros, limpiar, MOTO, pintar, rutas } from "./ayuda";
 
 jest.mock("expo-router", () => (jest.requireActual("./routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
 
-beforeEach(limpiar);
+const mockFuentes: string[] = [];
+jest.mock("expo-video", () => ({
+  VideoView: () => null,
+  useVideoPlayer: (fuente: string) => {
+    mockFuentes.push(fuente);
+    return (jest.requireActual("react") as { useState: <T>(f: () => T) => [T] }).useState(() => ({ play: () => {}, pause: () => {}, addListener: () => ({ remove: () => {} }) }))[0];
+  },
+}));
+
+beforeEach(() => {
+  mockFuentes.length = 0;
+  limpiar();
+});
 
 describe("C1 · Rifas", () => {
   it("muestra las rifas en venta con sus datos y abre la ficha al tocar una tarjeta", async () => {
@@ -61,6 +73,21 @@ describe("C2 · Ficha de la rifa", () => {
     expect(screen.getByTestId("visor-paginas")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Cerrar"));
     expect(screen.queryByTestId("visor-paginas")).toBeNull();
+  });
+
+  it("abre el video que el rifador subió con el premio, no uno de Descubrir", async () => {
+    conParametros({ id: MOTO });
+    const base = crearRepoPrueba();
+    const repositorio = {
+      ...base,
+      rifa: async (id: string) => {
+        const r = await base.rifa(id);
+        return { ...r, rifa: { ...r.rifa, videoPremio: { fuente: "https://api.test/rifas/RF-1/video", duracion: 32 } } };
+      },
+    };
+    await pintar(<C2Ficha />, { repositorio });
+    await fireEvent.press(await screen.findByRole("button", { name: "Ver video, 0:32" }));
+    expect(mockFuentes).toContain("https://api.test/rifas/RF-1/video");
   });
 
   it("con ventas cerradas y boleto comprado, lleva a tu boleto", async () => {
