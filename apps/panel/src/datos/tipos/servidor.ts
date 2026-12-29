@@ -802,6 +802,33 @@ export interface CorteLeido {
   contracargos: CuantosYCuanto;
   neto: Pesos;
 }
+/** Un pago que la pasarela no confirmó: lo mira una persona. */
+export interface PagoPorRevisar {
+  referencia: string;
+  referenciaPasarela?: string;
+  valor: Pesos;
+  rifa?: IdRifa;
+  usuario: string;
+  desde: FechaHora;
+  motivo: string;
+}
+/** Lo que un rifador debe por devoluciones hechas después de pagarle. */
+export interface DeudaRifador {
+  id: string;
+  rifador: string;
+  rifa: IdRifa;
+  concepto: string;
+  valor: Pesos;
+  saldo: Pesos;
+  desde: FechaHora;
+}
+export interface PorRevisarFinanzas {
+  pagos: Pagina<PagoPorRevisar>;
+  deudas: Pagina<DeudaRifador>;
+  saldoDeudas: Pesos;
+  /** Pagos y devoluciones que el banco o la pasarela no han recibido tras varios intentos. */
+  ordenesSinSalir: number;
+}
 export interface FiltroCortes {
   desde?: Fecha;
   hasta?: Fecha;
@@ -957,6 +984,8 @@ export interface RepositorioComplementos {
   reintentarDevolucion(token: string, id: IdMovimiento): R;
   leerCorte(token: string, fecha?: Fecha): R;
   cortesLeidos(token: string, f?: FiltroCortes): R<Pagina<CorteLeido>>;
+  porRevisarFinanzas(token: string, f?: { paginaPagos?: number; paginaDeudas?: number }): R<PorRevisarFinanzas>;
+  revisarContracargo(token: string, id: IdMovimiento, nota: string): R;
   /** Finanzas · «Derechos» y «Comisiones»: la tabla completa con sus sumas. */
   derechosFinanzas(token: string, f: FiltroLibro): R<LibroFinanzas<FilaLibroDerechos>>;
   /** Deja el pedido: lo aprueba otra persona con `aprobarPedido`. */
@@ -1005,7 +1034,7 @@ export const OPERACIONES_SERVIDOR = [
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
-  "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos",
+  "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",

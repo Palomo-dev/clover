@@ -6,6 +6,24 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Dinero: devoluciones, contracargos, pagos y conciliación (CM, CW, RM, RW, P)
+
+Todo es aditivo. Migraciones `0051` y `dinero_entrega_0005` a `dinero_entrega_0009`.
+
+- Reservar (CM, CW): 422 `LIMITE_NUMEROS`, 409 `DEMASIADOS_APARTADOS` (ya tiene muchos números apartados sin pagar) y 429 `DEMASIADAS_CONSULTAS`. Los
+  topes son parámetros: `apartados_max_persona`, `apartados_max_sin_sesion`, `apartados_max_direccion_pb`, `compras_por_minuto_cuenta` y
+  `compras_por_minuto_direccion`.
+- Contracargos (P): traen `alcance`, `boletos` y `revision` (`ya_devuelto`, `parcial_sin_numero`, `devolucion_incompleta` o `null`). `boleto` va en `null` si el
+  banco reclama toda la compra o no dijo cuál: usar `boletos`. `POST /admin/finanzas/contracargos/{codigo}/revision` `{nota}` deja constancia; no mueve
+  dinero. Lista con `?estado=por_revisar`.
+- `GET /admin/finanzas/pagos-por-revisar` (P): pagos que la pasarela no confirmó en el plazo o que llegaron en otra moneda.
+- `GET /admin/finanzas/deudas-rifadores?pendientes=true` (P): lo que se devolvió después de pagarle al rifador, o lo que su pago no alcanzó a cubrir. Se
+  descuenta solo de su próximo pago. El detalle del desembolso trae `liquidacion.saldos_de_otras_rifas`; en `GET /rifador/rifas/{codigo}/desembolso` sale en
+  `descuentos`.
+- `GET /admin/finanzas/resumen` (P) agrega `pagos_por_revisar`, `ordenes_sin_salir` y `deudas_rifadores` `{cantidad, saldo}`.
+- El detalle del desembolso (P) agrega `orden`: si la orden ya salió al banco, sus intentos y su referencia. La orden se guarda antes de enviarse.
+- Conciliación (P): tipo de partida nuevo `valor_distinto` (la pasarela cobró otro valor por el mismo pago).
+
 ## 28/12/2026 · Los certificados se leen de verdad (RM, RW, P)
 
 - `POST /rifador/cuenta-bancaria/certificacion` `{certificacion_ref}` lee la certificación bancaria apenas se sube y devuelve lo que dice (`banco`, `tipo`, `numero`,

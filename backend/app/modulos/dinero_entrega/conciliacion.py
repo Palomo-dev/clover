@@ -1,21 +1,26 @@
 """Conciliación (A7 «Conciliación»): lo que Clover vendió por rifa contra el corte diario de la pasarela.
 
 leer_corte(db, actor, fecha=None, duplicados=()) -> CortePasarela
-    Lee el corte de la pasarela (simulada: lo arma con los pagos que la pasarela aprobó). En ensayo se le pueden
-    agregar cobros duplicados para probar diferencias. Releer la misma fecha lo reemplaza.
+    Lee el corte de un día: solo trae lo ocurrido desde el corte anterior (simulada: lo arma con los pagos que la
+    pasarela aprobó). En ensayo se le pueden agregar cobros duplicados para probar diferencias. Releer la misma fecha
+    lo reemplaza.
+trabajo_leer_cortes(db)
+    Lee solo, cada día, los cortes que falten, en orden.
 calcular(db, rifa) -> Conciliacion
-    Compara y abre partidas (idempotente): pago_sin_boleto, boleto_sin_pago, cobro_duplicado, contracargo.
+    Compara contra TODOS los cortes leídos (una línea que venga en dos cuenta una vez) y abre partidas (idempotente):
+    pago_sin_boleto, boleto_sin_pago, cobro_duplicado, contracargo, valor_distinto.
 conciliar(db, actor, codigo)
     Sin partidas abiertas: la rifa queda «Conciliada» y se asienta la liquidación de la pasarela al banco.
 """
 
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import case, delete, exists, func, select
-from sqlalchemy.orm import Session
+import structlog
+from sqlalchemy import BigInteger, case, cast, delete, exists, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core import eventos, reloj
 from app.core.dinero import formato_pesos, porcentaje
@@ -47,6 +52,8 @@ from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 P = EstadoPartida
 HORA_CORTE = time(6, 0)
+DIAS_POR_RECUPERAR = 31  # hasta dónde busca el trabajo cortes que falten
+log = structlog.get_logger("clover.conciliacion")
 RIFAS_CONCILIABLES = {
     EstadoRifa.VENTAS_CERRADAS,
     EstadoRifa.GANADOR_NO_VENDIDO,
@@ -125,17 +132,48 @@ def cortes(db: Session, pag: Paginacion, desde: date | None = None, hasta: date 
     return {"filas": items, "total": total}
 
 
+def _hora_del_corte(fecha: date) -> datetime:
+    return datetime.combine(fecha, HORA_CORTE, tzinfo=reloj.ZONA_NEGOCIO)
+
+
+def trabajo_leer_cortes(db: Session) -> int:
+    """Lee los cortes que falten hasta hoy, del más viejo al más nuevo. Si uno falla, los siguientes esperan: un día
+    saltado haría ver boletos sin pago que sí se cobraron. Hace su propio commit, uno por corte."""
+    hoy = reloj.hoy_bogota()
+    if reloj.ahora() < _hora_del_corte(hoy):
+        hoy -= timedelta(days=1)
+    primero = db.scalar(select(func.min(CortePasarela.fecha)))
+    desde = max(primero, hoy - timedelta(days=DIAS_POR_RECUPERAR)) if primero else hoy
+    leidos = set(db.scalars(select(CortePasarela.fecha).where(CortePasarela.fecha >= desde)))
+    hechos = 0
+    for n in range((hoy - desde).days + 1):
+        fecha = desde + timedelta(days=n)
+        if fecha in leidos:
+            continue
+        try:
+            leer_corte(db, None, fecha)
+        except ErrorClover as error:
+            db.rollback()
+            log.warning("corte_no_leido", fecha=fecha.isoformat(), codigo=error.codigo)
+            break
+        db.commit()
+        hechos += 1
+    return hechos
+
+
 def leer_corte(
     db: Session, actor: Usuario | None, fecha: date | None = None, duplicados: list[str] | None = None
 ) -> CortePasarela:
-    """Corte simulado: cada pago de boletos aprobado (o aprobado sin aplicar) antes de las 06:00 es una línea de cobro;
-    cada contracargo registrado, una línea de contracargo; `duplicados` agrega un segundo cobro del mismo pago."""
+    """Corte simulado: cada pago de boletos aprobado (o aprobado sin aplicar) entre el corte anterior y las 06:00 es una
+    línea de cobro; cada contracargo de ese lapso, una línea de contracargo; `duplicados` agrega un segundo cobro del
+    mismo pago."""
     from app.core.config import obtener_settings
 
     if obtener_settings().es_produccion:
         raise ErrorClover("PASARELA_NO_CONFIGURADA", "No pudimos leer el corte: no hay pasarela real configurada.", 503)
     fecha = fecha or reloj.hoy_bogota()
-    corte_en = datetime.combine(fecha, HORA_CORTE, tzinfo=reloj.ZONA_NEGOCIO)
+    corte_en = _hora_del_corte(fecha)
+    desde = db.scalar(select(func.max(CortePasarela.corte_en)).where(CortePasarela.fecha < fecha))
     corte = db.scalar(select(CortePasarela).where(CortePasarela.fecha == fecha).with_for_update())
     if corte is None:
         corte = CortePasarela(
@@ -153,6 +191,7 @@ def leer_corte(
             Pago.tipo == TipoPago.COMPRA_BOLETOS,
             Pago.estado.in_([EstadoPago.APROBADO, EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO]),
             Pago.resuelto_en < corte_en,
+            *([Pago.resuelto_en >= desde] if desde else []),
         )
     ).all()
     for pago in cobrados:
@@ -163,7 +202,7 @@ def leer_corte(
                 referencia_pago=pago.referencia,
                 referencia_pasarela=pago.referencia_pasarela or f"SIM-{pago.referencia}",
                 rifa_codigo=rifas.get(pago.rifa_id),
-                monto=pago.monto,
+                monto=devoluciones.cobrado_de(pago),
                 ocurrido_en=pago.resuelto_en or corte_en,
             )
         )
@@ -183,7 +222,8 @@ def leer_corte(
                 ocurrido_en=pago.resuelto_en or corte_en,
             )
         )
-    for cc in db.scalars(select(Contracargo).where(Contracargo.recibido_en < corte_en)):
+    del_lapso = [Contracargo.recibido_en < corte_en, *([Contracargo.recibido_en >= desde] if desde else [])]
+    for cc in db.scalars(select(Contracargo).where(*del_lapso)):
         pago = db.get(Pago, cc.pago_id)
         db.add(
             LineaCorte(
@@ -257,8 +297,39 @@ def _partida(
     return p
 
 
+def _vigente() -> Any:
+    """La misma línea de la pasarela puede venir en dos cortes: cuenta la del más nuevo."""
+    otra, su_corte, este_corte = aliased(LineaCorte), aliased(CortePasarela), aliased(CortePasarela)
+    fecha = select(este_corte.fecha).where(este_corte.id == LineaCorte.corte_id).correlate(LineaCorte).scalar_subquery()
+    return ~(
+        select(otra.id)
+        .join(su_corte, su_corte.id == otra.corte_id)
+        .where(
+            otra.referencia_pasarela == LineaCorte.referencia_pasarela,
+            otra.tipo == LineaCorte.tipo,
+            su_corte.fecha > fecha,
+        )
+        .correlate(LineaCorte)
+        .exists()
+    )
+
+
+def _reportado(db: Session, rifa: Rifa, referencia: str) -> None:
+    """Un corte posterior trajo el cobro que faltaba: la partida se cierra sola."""
+    p = db.scalar(
+        select(Partida).where(
+            Partida.rifa_id == rifa.id,
+            Partida.tipo == TipoPartida.BOLETO_SIN_PAGO,
+            Partida.referencia == referencia,
+            Partida.estado == P.ABIERTA,
+        )
+    )
+    if p is not None:
+        _cambiar_partida(db, p, P.RESUELTA, None, "reportado_despues", "La pasarela lo reportó en un corte posterior")
+
+
 def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Conciliacion:
-    """Compara Clover contra el corte y abre las partidas que falten. No hace commit."""
+    """Compara Clover contra los cortes leídos y abre las partidas que falten. `corte` es el último. No hace commit."""
     corte = corte or ultimo_corte(db)
     conc = db.scalar(select(Conciliacion).where(Conciliacion.rifa_id == rifa.id).with_for_update())
     if conc is None:
@@ -275,7 +346,9 @@ def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Con
         return conc
     conc.corte_id = corte.id
     lineas = db.scalars(
-        select(LineaCorte).where(LineaCorte.corte_id == corte.id, LineaCorte.rifa_codigo == rifa.codigo)
+        select(LineaCorte)
+        .where(LineaCorte.rifa_codigo == rifa.codigo, _vigente())
+        .order_by(LineaCorte.ocurrido_en, LineaCorte.referencia_pasarela)
     ).all()
     cobros: dict[str, list[LineaCorte]] = defaultdict(list)
     for ln in lineas:
@@ -293,6 +366,23 @@ def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Con
     con_boleto = {b.pago_id for b in boletos}
     for ref, lns in cobros.items():
         pago = pagos_rifa.get(ref)
+        if pago is not None:
+            # El cobro propio va primero; los demás del mismo pago son los duplicados.
+            lns.sort(key=lambda ln: ln.referencia_pasarela != pago.referencia_pasarela)
+            _reportado(db, rifa, ref)
+            cobrado = devoluciones.cobrado_de(pago)
+            if lns[0].monto != cobrado:
+                _partida(
+                    db,
+                    rifa,
+                    TipoPartida.VALOR_DISTINTO,
+                    ref,
+                    lns[0].monto - cobrado,
+                    f"La pasarela reporta {formato_pesos(lns[0].monto)} por el pago {ref}, y en Clover es de "
+                    f"{formato_pesos(cobrado)}",
+                    pago.pagador_id,
+                    pago.id,
+                )
         if len(lns) > 1:
             for extra in lns[1:]:
                 _partida(
@@ -368,8 +458,8 @@ _TOTALES = (
 
 
 def _con_partidas_por_abrir(db: Session, corte: CortePasarela) -> set[uuid.UUID]:
-    """Rifas en las que `calcular` abriría alguna partida: las mismas cuatro reglas, en cuatro consultas."""
-    cobro = (LineaCorte.corte_id == corte.id) & (LineaCorte.tipo == TipoLineaCorte.COBRO)
+    """Rifas en las que `calcular` abriría (o cerraría sola) alguna partida: las mismas reglas, en consultas."""
+    cobro = LineaCorte.tipo == TipoLineaCorte.COBRO
 
     def falta(tipo: TipoPartida, referencia: Any) -> Any:
         return ~exists().where(Partida.rifa_id == Rifa.id, Partida.tipo == tipo, Partida.referencia == referencia)
@@ -400,7 +490,6 @@ def _con_partidas_por_abrir(db: Session, corte: CortePasarela) -> set[uuid.UUID]
         select(Rifa.id)
         .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
         .where(
-            LineaCorte.corte_id == corte.id,
             LineaCorte.tipo == TipoLineaCorte.CONTRACARGO,
             falta(TipoPartida.CONTRACARGO, LineaCorte.referencia_pasarela),
         )
@@ -414,11 +503,30 @@ def _con_partidas_por_abrir(db: Session, corte: CortePasarela) -> set[uuid.UUID]
     duplicado = (
         select(Rifa.id)
         .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
-        .where(cobro)
+        .where(cobro, _vigente())
         .group_by(Rifa.id, LineaCorte.referencia_pago)
         .having(func.count() - 1 > func.count().filter(con_partida))
     )
-    return {id_ for q in (pago_sin_boleto, boleto_sin_pago, contracargo, duplicado) for id_ in db.scalars(q)}
+    cobrado = func.coalesce(cast(Pago.detalle["monto_por_devolver"].astext, BigInteger), Pago.monto)
+    otro_valor = (
+        select(Rifa.id)
+        .join(LineaCorte, LineaCorte.rifa_codigo == Rifa.codigo)
+        .join(Pago, (Pago.referencia == LineaCorte.referencia_pago) & de_boletos)
+        .where(
+            cobro,
+            _vigente(),
+            LineaCorte.monto != cobrado,
+            ~con_partida,
+            falta(TipoPartida.VALOR_DISTINTO, LineaCorte.referencia_pago),
+        )
+    )
+    reportado_despues = (
+        select(Partida.rifa_id)
+        .join(LineaCorte, LineaCorte.referencia_pago == Partida.referencia)
+        .where(cobro, Partida.tipo == TipoPartida.BOLETO_SIN_PAGO, Partida.estado == P.ABIERTA)
+    )
+    consultas = (pago_sin_boleto, boleto_sin_pago, contracargo, duplicado, otro_valor, reportado_despues)
+    return {id_ for q in consultas for id_ in db.scalars(q)}
 
 
 def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
@@ -448,7 +556,7 @@ def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
         por_codigo = {r.codigo: r.id for r in rifas.values()}
         lineas = (
             select(LineaCorte.rifa_codigo, LineaCorte.tipo, func.count(), func.sum(LineaCorte.monto))
-            .where(LineaCorte.corte_id == corte.id)
+            .where(LineaCorte.rifa_codigo.in_(por_codigo), _vigente())
             .group_by(LineaCorte.rifa_codigo, LineaCorte.tipo)
         )
         claves = {
@@ -456,7 +564,7 @@ def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
             TipoLineaCorte.CONTRACARGO: ("contracargos_cantidad", "contracargos_valor"),
         }
         for codigo, tipo, cantidad, monto in db.execute(lineas):
-            if codigo in por_codigo and tipo in claves:
+            if tipo in claves:
                 totales[por_codigo[codigo]].update(zip(claves[tipo], (cantidad, int(monto)), strict=True))
 
     cambian = 0
@@ -504,10 +612,11 @@ def _partida_de(db: Session, rifa: Rifa, codigo_partida: str) -> Partida:
 
 
 def _cambiar_partida(
-    db: Session, p: Partida, hacia: EstadoPartida, actor: Usuario, accion: str, nota: str | None
+    db: Session, p: Partida, hacia: EstadoPartida, actor: Usuario | None, accion: str, nota: str | None
 ) -> None:
     MAQUINA_PARTIDA.validar(p.estado, hacia)
-    p.estado, p.accion, p.nota, p.resuelta_por, p.resuelta_en = hacia, accion, nota, actor.id, reloj.ahora()
+    p.estado, p.accion, p.nota, p.resuelta_en = hacia, accion, nota, reloj.ahora()
+    p.resuelta_por = actor.id if actor else None
     auditoria.registrar(
         db, f"conciliacion.partida_{hacia}", "partida", p.codigo, actor, {"accion": accion, "nota": nota}
     )

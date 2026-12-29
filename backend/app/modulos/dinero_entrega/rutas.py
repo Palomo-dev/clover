@@ -31,6 +31,7 @@ from app.modulos.dinero_entrega import (
     contracargos,
     desembolsos,
     desembolsos_automaticos,
+    deudas,
     devoluciones,
     entregas,
     finanzas,
@@ -919,10 +920,40 @@ def reintentar_devolucion(
     return devoluciones.reintentar(db, actor, codigo)
 
 
+@router.get(
+    "/admin/finanzas/pagos-por-revisar",
+    tags=["Panel · Finanzas"],
+    summary="Pagos que la pasarela no confirmó y debe mirar una persona",
+)
+def pagos_por_revisar(
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_finanzas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = finanzas.pagos_por_revisar(db, pag)
+    return pag.armar(salida["filas"], salida["total"]).model_dump()
+
+
+@router.get(
+    "/admin/finanzas/deudas-rifadores",
+    tags=["Panel · Finanzas"],
+    summary="Saldos a cargo de rifadores, que se descuentan de su próximo pago",
+)
+def listar_deudas(
+    pendientes: bool = Query(default=False, description="Solo las que tienen saldo"),
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(ver_finanzas),
+    db: Session = Depends(obtener_db),
+) -> Json:
+    salida = deudas.listar(db, pag, pendientes)
+    return pag.armar(salida["filas"], salida["total"]).model_dump()
+
+
 @router.get("/admin/finanzas/contracargos", tags=["Panel · Finanzas"], summary="Contracargos (A7)")
 def listar_contracargos(
     estado: str | None = Query(
-        default="abiertos", description="abiertos | todos | por_responder | respondido | aceptado | ganado | perdido"
+        default="abiertos",
+        description="abiertos | por_revisar | todos | por_responder | respondido | aceptado | ganado | perdido",
     ),
     q: Buscar = None,
     loteria: DeLoteria = None,
@@ -968,6 +999,24 @@ def aceptar_contracargo(
     db: Session = Depends(obtener_db),
 ) -> Json:
     return contracargos.aceptar(db, actor, codigo, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
+
+
+class NotaRevision(BaseModel):
+    nota: str = Field(min_length=5, max_length=500)
+
+
+@router.post(
+    "/admin/finanzas/contracargos/{codigo}/revision",
+    tags=["Panel · Finanzas"],
+    summary="Dejar constancia de que una persona revisó lo marcado",
+)
+def revisar_contracargo(
+    codigo: str,
+    cuerpo: NotaRevision,
+    actor: Usuario = Depends(requiere_permiso("finanzas.aprobar")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return contracargos.revisar(db, actor, codigo, cuerpo.nota)
 
 
 @router.get("/admin/finanzas/libro", tags=["Panel · Finanzas"], summary="Saldos del libro y si cuadra (A7, A12)")

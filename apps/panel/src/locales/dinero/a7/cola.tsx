@@ -15,6 +15,7 @@ import { Etiq } from "@/locales/operacion/piezas";
 import { pesosConSigno, sinSigla } from "../piezas";
 import {
   lineaConciliacion, lineaContracargo, lineaDerechos, lineaDesembolso, lineaDevolucion, NOMBRE_FILAS, plural, RUTA, SEGMENTOS, VACIO, VACIO_SEGMENTO,
+  boletosDe,
 } from "./util";
 
 /** Etiqueta de estado: lo que está en marcha en negro, lo que falló en rojo y lo demás con borde. */
@@ -145,7 +146,7 @@ export function FilasContracargos({ filas, elegido, href, hoy }: PropsFilas<Fila
       key={f.id}
       href={href(f.id)}
       elegida={f.id === elegido}
-      titulo={`${f.usuario.alias} · boleto ${boleto(f.boleto, f.rifa.boletos)}`}
+      titulo={`${f.usuario.alias} · ${(f.boletos?.length ?? 1) > 1 ? "boletos" : "boleto"} ${boletosDe(f)}`}
       detalle={`${f.id} · ${f.rifa.nombre}`}
       dato={pesos(f.valor)}
       datoDetalle={lineaContracargo(f, hoy)}

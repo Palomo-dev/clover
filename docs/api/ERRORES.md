@@ -75,6 +75,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BLOQUES_DEMASIADOS` | Pide como máximo {_miles(MAX_BLOQUES)} bloques: usa un tamaño de bloque mayor. | boletos |  |
 | `BOLETOS_INVALIDOS` | Elige boletos de una sola rifa. | dinero_entrega |  |
 | `BOLETO_NO_ENCONTRADO` | No encontramos ese boleto. | boletos, dinero_entrega, transparencia | en, pt |
+| `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
 | `CAMBIO_INVALIDO` | De un país cambian la autoridad, el idioma legal y el estado. | soporte_control |  |
@@ -209,6 +210,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DEMASIADAS_PREGUNTAS` | Hiciste muchas preguntas en poco tiempo. Intenta más tarde. | social_contenido |  |
 | `DEMASIADAS_SOLICITUDES` | Puedes pedir entrar hasta a {maximo} grupos al día. | social_mensajes |  |
 | `DEMASIADOS_ADJUNTOS` | Puedes enviar hasta {max_adj} fotos por mensaje. | social_mensajes, soporte_control |  |
+| `DEMASIADOS_APARTADOS` |  | boletos |  |
 | `DEMASIADOS_ENVIOS` | Pediste muchos códigos hoy. Inténtalo mañana. | acceso | en, pt |
 | `DEMASIADOS_INTENTOS` | Hiciste demasiados intentos. Espera {minutos} minutos. | acceso, respaldo | en, pt |
 | `DEMASIADOS_INTERESES` | Elige hasta {MAX_INTERESES} intereses. | acceso | en, pt |
@@ -224,7 +226,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DESEMBOLSO_NO_POR_APROBAR` | Este desembolso no está esperando aprobación. | dinero_entrega |  |
 | `DESEMBOLSO_NO_RETENIDO` | El desembolso no está retenido. | dinero_entrega |  |
 | `DESEMBOLSO_RETENIDO` | El desembolso está retenido. Libéralo antes de seguir. | dinero_entrega |  |
-| `DESEMBOLSO_YA_ENVIADO` | La orden ya salió al banco: no se puede retener desde el panel. | dinero_entrega |  |
+| `DESEMBOLSO_YA_ENVIADO` | La orden ya va para el banco: no se puede retener desde el panel. | dinero_entrega |  |
 | `DESEMBOLSO_YA_PEDIDO` | Este desembolso ya está pedido. | dinero_entrega |  |
 | `DESHACER_VENCIDO` | Ya no se puede deshacer esta aprobación. Si hace falta, retira el video. | social_contenido |  |
 | `DESISTIMIENTO_NO_PERMITIDO` | Solo se desiste del trámite de una rifa aprobada o radicada. | rifas |  |
@@ -399,6 +401,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
+| `NADA_POR_REVISAR` | Este contracargo no tiene nada pendiente de revisar. | dinero_entrega |  |
 | `NIT_DIGITO_INVALIDO` |  | rifadores |  |
 | `NIT_INVALIDO` |  | rifadores |  |
 | `NIT_NO_COINCIDE` | El certificado es de otro NIT. | rifadores |  |
@@ -450,6 +453,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ORDEN_INVALIDO` | Manda todos los premios del combo, cada uno una vez. | rifas |  |
 | `OTRO_PREMIO_NO_CUMPLE` | {p.nombre} tampoco cumple: {fallan[0]['regla']}. Devuélvelo también. | rifas |  |
 | `OTS_NO_DISPONIBLE` | Este boleto no tiene prueba .ots: solo existe cuando el lote se sella con OpenTimestamps. | transparencia |  |
+| `PAGO_CON_CONTRACARGO` | El banco ya reclamó ese pago en un contracargo: no se devuelve por los dos lados. | dinero_entrega |  |
 | `PAGO_DESCONOCIDO` | No sabemos a quién devolver: abre un caso. | dinero_entrega |  |
 | `PAGO_EN_CURSO` | Ya hay un pago en curso para esta reserva. Espera su resultado. | boletos | en, pt |
 | `PAGO_NO_ENCONTRADO` | No encontramos el pago {ref}. | dinero_entrega, documentos, pagos |  |
@@ -613,6 +617,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RIFA_ES_COMBO` | En un combo, la categoría, el valor y las fotos se guardan en cada premio. | rifas |  |
 | `RIFA_INCOMPLETA` | Faltan boletos, precio o fecha del sorteo para armar este documento. | documentos, rifas |  |
 | `RIFA_LIQUIDADA` | Esta rifa ya tiene liquidación: su resultado no se corrige desde Sorteos. | sorteos |  |
+| `RIFA_NO_CANCELADA` | Solo se le devuelve a toda la rifa cuando está cancelada o cuando se resolvió devolver porque el  | dinero_entrega |  |
 | `RIFA_NO_DESCARTABLE` | Tu rifa está «{visible}» y ya no se puede descartar. Solo se descartan los borradores. | rifas | en, pt |
 | `RIFA_NO_EDITABLE` | Tu rifa está «{visible}» y ya no se puede editar. | rifas | en, pt |
 | `RIFA_NO_ENCONTRADA` | No encontramos esa rifa. | boletos, dinero_entrega, documentos, regalos, respaldo, rifas, social_contenido, social_mensajes, soporte_control, sorteos, transparencia | en, pt |
@@ -728,7 +733,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TIPO_RECLAMO_REQUERIDO` | Elige el tipo de reclamo. | soporte_control |  |
 | `TIPO_RESPUESTA_INVALIDO` | Elige la respuesta: autorizada, con observaciones o negada. | rifas |  |
 | `TIPO_SORTEO_INVALIDO` | El tipo de sorteo es «loteria» o «gna». | transparencia |  |
-| `TITULAR_NO_COINCIDE` | La cuenta no está {de_quien}. | rifadores |  |
+| `TITULAR_NO_COINCIDE` | La cuenta no está {de_quien.removesuffix('.')}. | rifadores |  |
 | `TITULO_MUY_LARGO` | El título puede tener hasta 80 caracteres. | social_mensajes |  |
 | `TODAVIA_EN_ESPERA` | Puedes confirmarlo desde el {comun.fecha(cambio.confirmar_desde)}. | juego_responsable |  |
 | `TOKEN_RESERVA_REQUERIDO` | Falta el código de la reserva (cabecera X-Token-Reserva). | boletos |  |

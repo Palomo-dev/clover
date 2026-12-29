@@ -471,6 +471,12 @@ export async function reintentarDevolucion(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/finanzas?pestana=devoluciones", (r, t) => r.reintentarDevolucion(t, id(fd) as IdMovimiento));
 }
 
+export async function revisarContracargo(_: EstadoAccion, fd: FormData) {
+  const nota = texto(fd, "nota").trim();
+  if (nota.length < 10) return falta("nota", "Escribe la nota con al menos 10 caracteres.");
+  return correr(fd, "/finanzas?pestana=contracargos", (r, t) => r.revisarContracargo(t, id(fd) as IdMovimiento, nota));
+}
+
 /** El giro que ya se hizo en el banco: queda pedido hasta que otra persona lo apruebe. */
 export async function registrarGiro(_: EstadoAccion, fd: FormData) {
   const valor = pesos(fd, "valor");

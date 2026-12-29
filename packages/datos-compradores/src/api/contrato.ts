@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 531 esquemas · 676 operaciones (643 «listo») · 0 rutas pendientes
+ * 532 esquemas · 679 operaciones (646 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2803,6 +2803,10 @@ export interface Nota {
 }
 
 export interface NotaDeControl {
+  nota: string;
+}
+
+export interface NotaRevision {
   nota: string;
 }
 
@@ -8845,11 +8849,43 @@ export interface Operaciones {
     cuerpo: never;
     salida: Record<string, unknown>;
   };
+  /** Pagos que la pasarela no confirmó y debe mirar una persona · A6 · listo */
+  'GET /admin/finanzas/pagos-por-revisar': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Saldos a cargo de rifadores, que se descuentan de su próximo pago · A6 · listo */
+  'GET /admin/finanzas/deudas-rifadores': {
+    ruta: never;
+    consulta: {
+      /** Solo las que tienen saldo. */
+      pendientes?: boolean;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
   /** Contracargos (A7) · A7 · listo */
   'GET /admin/finanzas/contracargos': {
     ruta: never;
     consulta: {
-      /** abiertos | todos | por_responder | respondido | aceptado | ganado | perdido. */
+      /** abiertos | por_revisar | todos | por_responder | respondido | aceptado | ganado | perdido. */
       estado?: string | null;
       /** Código o nombre de la rifa, o nombre de quien rifa. */
       q?: string | null;
@@ -8902,6 +8938,18 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: app__modulos__dinero_entrega__rutas__Motivo;
+    salida: Record<string, unknown>;
+  };
+  /** Dejar constancia de que una persona revisó lo marcado · A6 · listo */
+  'POST /admin/finanzas/contracargos/{codigo}/revision': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: NotaRevision;
     salida: Record<string, unknown>;
   };
   /** Saldos del libro y si cuadra (A7, A12) · A7 · listo */
@@ -14666,10 +14714,13 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/finanzas/devoluciones/{codigo}/retencion': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones/{codigo}/retencion', operacion: 'retener_devolucion_admin_finanzas_devoluciones__codigo__retencion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'DELETE /admin/finanzas/devoluciones/{codigo}/retencion': { metodo: 'DELETE', ruta: '/admin/finanzas/devoluciones/{codigo}/retencion', operacion: 'liberar_devolucion_admin_finanzas_devoluciones__codigo__retencion_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/finanzas/devoluciones/{codigo}/reintento': { metodo: 'POST', ruta: '/admin/finanzas/devoluciones/{codigo}/reintento', operacion: 'reintentar_devolucion_admin_finanzas_devoluciones__codigo__reintento_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/pagos-por-revisar': { metodo: 'GET', ruta: '/admin/finanzas/pagos-por-revisar', operacion: 'pagos_por_revisar_admin_finanzas_pagos_por_revisar_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/deudas-rifadores': { metodo: 'GET', ruta: '/admin/finanzas/deudas-rifadores', operacion: 'listar_deudas_admin_finanzas_deudas_rifadores_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/finanzas/contracargos': { metodo: 'GET', ruta: '/admin/finanzas/contracargos', operacion: 'listar_contracargos_admin_finanzas_contracargos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/finanzas/contracargos/{codigo}': { metodo: 'GET', ruta: '/admin/finanzas/contracargos/{codigo}', operacion: 'detalle_contracargo_admin_finanzas_contracargos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/finanzas/contracargos/{codigo}/respuesta': { metodo: 'POST', ruta: '/admin/finanzas/contracargos/{codigo}/respuesta', operacion: 'responder_contracargo_admin_finanzas_contracargos__codigo__respuesta_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/finanzas/contracargos/{codigo}/aceptacion': { metodo: 'POST', ruta: '/admin/finanzas/contracargos/{codigo}/aceptacion', operacion: 'aceptar_contracargo_admin_finanzas_contracargos__codigo__aceptacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/contracargos/{codigo}/revision': { metodo: 'POST', ruta: '/admin/finanzas/contracargos/{codigo}/revision', operacion: 'revisar_contracargo_admin_finanzas_contracargos__codigo__revision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/finanzas/libro': { metodo: 'GET', ruta: '/admin/finanzas/libro', operacion: 'ver_libro_admin_finanzas_libro_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /dinero/avisos/banco': { metodo: 'POST', ruta: '/dinero/avisos/banco', operacion: 'aviso_banco_dinero_avisos_banco_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /dinero/avisos/pasarela': { metodo: 'POST', ruta: '/dinero/avisos/pasarela', operacion: 'aviso_pasarela_dinero_avisos_pasarela_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },

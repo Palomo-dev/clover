@@ -58,6 +58,13 @@ def _error_tipo(param: Parametro, mensaje: str) -> ErrorClover:
 # Con 0 nadie podría comprar o publicar.
 AL_MENOS_UNO = {
     "max_numeros_por_compra",
+    "apartados_max_persona",
+    "apartados_max_sin_sesion",
+    "apartados_max_direccion_pb",
+    "compras_por_minuto_cuenta",
+    "compras_por_minuto_direccion",
+    "pago_consulta_minutos",
+    "pago_sin_respuesta_horas",
     "compra_minima_tope_pesos",
     "compra_minima_tope_boletos",
     "plazo_reclamo_premio_meses",

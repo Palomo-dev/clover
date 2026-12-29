@@ -24,7 +24,7 @@ from app.core.paginacion import Paginacion
 from app.modulos.boletos import numeros
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.niveles import NivelGarantias
-from app.modulos.dinero_entrega import comun, conciliacion, desembolsos, giros
+from app.modulos.dinero_entrega import comun, conciliacion, desembolsos, deudas, giros, ordenes
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
     CONTRACARGOS_ABIERTOS,
@@ -37,6 +37,7 @@ from app.modulos.dinero_entrega.modelos import (
     GiroDerechos,
     Partida,
 )
+from app.modulos.pagos import pendientes as pagos_pendientes
 from app.modulos.pagos.modelos import EstadoPago, MovimientoContable, Pago
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.sorteos.modelos import Liquidacion
@@ -90,9 +91,35 @@ def resumen(db: Session) -> dict[str, Any]:
             "contracargos": contracargos,
         },
         "segmentos": segmentos,
+        "pagos_por_revisar": pagos_pendientes.cuantos_por_revisar(db),
+        "ordenes_sin_salir": ordenes.sin_salir(db),
+        "deudas_rifadores": deudas.resumen(db),
     }
     db.commit()
     return salida
+
+
+def pagos_por_revisar(db: Session, pag: Paginacion) -> dict[str, Any]:
+    """Pagos que la pasarela no ha confirmado y que debe mirar una persona (ver `pagos/pendientes.py`)."""
+    hallados = pagos_pendientes.por_revisar(db, pag)
+    filas = []
+    for p in hallados["filas"]:
+        rifa = db.get(Rifa, p.rifa_id) if p.rifa_id else None
+        motivo = str(p.detalle["por_revisar"])
+        filas.append(
+            {
+                "referencia": p.referencia,
+                "referencia_pasarela": p.referencia_pasarela,
+                "tipo": p.tipo,
+                "valor": p.monto,
+                "medio": p.medio,
+                "rifa": rifa.codigo if rifa else None,
+                "usuario": comun.usuario_breve(db, p.pagador_id),
+                "desde": iso(p.creado_en),
+                "motivo": {"codigo": motivo, "texto": pagos_pendientes.MOTIVOS.get(motivo, motivo)},
+            }
+        )
+    return {"filas": filas, "total": hallados["total"]}
 
 
 def pendientes(db: Session) -> dict[str, Any]:

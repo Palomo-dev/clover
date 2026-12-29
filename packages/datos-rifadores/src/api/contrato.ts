@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 612 rutas · 531 esquemas
+// Clover API 0.1.0 · 615 rutas · 532 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -2819,6 +2819,10 @@ export interface Nota {
 }
 
 export interface NotaDeControl {
+  nota: string;
+}
+
+export interface NotaRevision {
   nota: string;
 }
 
@@ -5779,10 +5783,13 @@ export const RUTAS = {
   "POST /admin/finanzas/devoluciones/{codigo}/retencion": "Record<string, unknown>",
   "DELETE /admin/finanzas/devoluciones/{codigo}/retencion": "Record<string, unknown>",
   "POST /admin/finanzas/devoluciones/{codigo}/reintento": "Record<string, unknown>",
+  "GET /admin/finanzas/pagos-por-revisar": "Record<string, unknown>",
+  "GET /admin/finanzas/deudas-rifadores": "Record<string, unknown>",
   "GET /admin/finanzas/contracargos": "Record<string, unknown>",
   "GET /admin/finanzas/contracargos/{codigo}": "Record<string, unknown>",
   "POST /admin/finanzas/contracargos/{codigo}/respuesta": "Record<string, unknown>",
   "POST /admin/finanzas/contracargos/{codigo}/aceptacion": "Record<string, unknown>",
+  "POST /admin/finanzas/contracargos/{codigo}/revision": "Record<string, unknown>",
   "GET /admin/finanzas/libro": "Record<string, unknown>",
   "POST /dinero/avisos/banco": "Record<string, unknown>",
   "POST /dinero/avisos/pasarela": "Record<string, unknown>",

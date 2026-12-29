@@ -45,7 +45,7 @@ from app.core.seguridad import codigo_alfanumerico, comparar, huella, token_opac
 from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.boletos import numeros
+from app.modulos.boletos import apartados, numeros
 from app.modulos.boletos.modelos import (
     MAQUINA_BOLETO,
     MAQUINA_RESERVA,
@@ -1003,6 +1003,14 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
     )
 
 
+def _error_pocos_libres(cercanos: list[int]) -> Conflicto:
+    return Conflicto(
+        "NUMEROS_NO_DISPONIBLES",
+        "No quedan suficientes números disponibles en esta rifa.",
+        detalles={"no_disponibles": [], "cercanos_disponibles": cercanos},
+    )
+
+
 def _disponibles(db: Session, rifa: Rifa) -> int:
     return (
         db.scalar(
@@ -1047,6 +1055,7 @@ def reservar(
     al_azar: int,
     usuario: Usuario | None,
     ubicacion: dict[str, Any] | None = None,
+    direccion: str | None = None,
 ) -> dict[str, Any]:
     """C4. `ubicacion`: la del dispositivo, si vino; decide si la rifa se vende donde está la persona (si no vino, el
     municipio de su registro)."""
@@ -1065,8 +1074,17 @@ def reservar(
     if total < 1:
         raise ErrorClover("SIN_NUMEROS", "Elige al menos un número.", 422)
     maximo = _maximo_por_compra(params, rifa)
-    if total > maximo:
+    if total > maximo and usuario is not None:
         raise _error_maximo(maximo)
+    sin_sesion = min(maximo, apartados.maximo_sin_sesion(params, rifa))
+    if usuario is None and total > sin_sesion:
+        raise ErrorClover(
+            "LIMITE_NUMEROS",
+            f"Sin ingresar puedes apartar hasta {sin_sesion} números. Ingresa a tu cuenta para elegir más.",
+            422,
+            detalles={"maximo": sin_sesion, "ingresar": True},
+        )
+    huella_dir = apartados.huella_direccion(direccion) if usuario is None and direccion else None
     ultimo = (rifa.cantidad_boletos or 0) - 1
     fuera = [n for n in pedidos if n < 0 or n > ultimo]
     if fuera:
@@ -1094,6 +1112,12 @@ def reservar(
         if usuario is not None:
             # Una compra a la vez por persona: dos celulares no pasan juntos el límite de gasto.
             control.tomar_turno(db, usuario.id)
+        try:
+            apartados.exigir_cupo(db, params, rifa, total, maximo, usuario.id if usuario else None, huella_dir)
+        except Conflicto:
+            if _disponibles(db, rifa) < al_azar:  # ni soltando los suyos alcanzaría
+                raise _error_pocos_libres([]) from None
+            raise
         # Candado compartido sobre la rifa: un cierre de ventas simultáneo espera a que esta reserva
         # termine (y entonces la ve y la cierra), y aquí se lee el estado vigente.
         rifa = db.scalar(
@@ -1122,11 +1146,7 @@ def reservar(
         if al_azar:
             elegidos = _sortear_libres(db, rifa, al_azar, set(pedidos), apartar=True)
             if len(elegidos) < al_azar:
-                raise Conflicto(
-                    "NUMEROS_NO_DISPONIBLES",
-                    "No quedan suficientes números disponibles en esta rifa.",
-                    detalles={"no_disponibles": [], "cercanos_disponibles": elegidos},
-                )
+                raise _error_pocos_libres(elegidos)
         todos = sorted(pedidos + elegidos)
 
         ahora = reloj.ahora()
@@ -1137,6 +1157,7 @@ def reservar(
             rifa_id=rifa.id,
             usuario_id=usuario.id if usuario else None,
             token_huella=huella(token) if token else None,
+            direccion_huella=huella_dir,
             estado=EstadoReserva.ACTIVA,
             numeros=todos,
             precio_unitario=precio,
@@ -1419,7 +1440,11 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     control.exigir_limite(
         db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, _minima_vigente(db, rifa), reserva.id
     )
+    params = catalogo.parametros(db)
+    if reserva.usuario_id is None:
+        apartados.exigir_cupo(db, params, rifa, len(reserva.numeros), _maximo_por_compra(params, rifa), usuario.id)
     reserva.usuario_id = usuario.id
+    reserva.direccion_huella = None
     reserva.token_huella = None  # el token sirve una sola vez: desde aquí manda la sesión
     auditoria.registrar(db, "reserva.asociada", "reserva", reserva.id, usuario, {"rifa": rifa.codigo})
     db.commit()

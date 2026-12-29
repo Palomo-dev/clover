@@ -16,7 +16,7 @@ import type {
   FilaCaso, FilaConciliacion, FilaContracargo, FilaDesembolso, FilaDevolucion, FilaEntrega, Liquidacion, Partida,
   PestanaEntregas, Retencion, RevisionEntrega, RifaBreve, UsuarioBreve,
 } from "../tipos/dinero";
-import type { RepositorioDinero } from "../tipos/dinero";
+import type { RepositorioDinero, RevisionContracargo } from "../tipos/dinero";
 import { EQUIPO } from "../ejemplo/equipo";
 import type { RepositorioEntregasServidor } from "../tipos/servidor";
 import type { OpcionesPedido } from "./cliente";
@@ -318,6 +318,7 @@ export function detalleDesembolso(x: J, pct: PorcentajesDinero): DetalleDesembol
   const devolucionComision = numero(l.devolucion_comision) ?? 0;
   const devolucionDerechos = numero(l.devolucion_derechos) ?? 0;
   const premioComprado = numero(l.premio_que_compro_clover) ?? 0;
+  const saldosOtrasRifas = numero(l.saldos_de_otras_rifas) ?? 0;
   const liquidacion: Liquidacion = {
     boletos,
     precio,
@@ -338,6 +339,7 @@ export function detalleDesembolso(x: J, pct: PorcentajesDinero): DetalleDesembol
     ...(devolucionDerechos > 0 ? { devolucionDerechos } : {}),
     ...(devolucionComision > 0 ? { devolucionComision } : {}),
     ...(premioComprado > 0 ? { premioComprado } : {}),
+    ...(saldosOtrasRifas > 0 ? { saldosOtrasRifas } : {}),
     ...(l.aplica_derechos === false ? { aplicaDerechos: false } : {}),
   };
   const requeridas = numero(x.aprobaciones_requeridas) === 2 ? 2 : 1;
@@ -464,11 +466,15 @@ export function detalleDevolucion(x: J): DetalleDevolucion {
 // ───────────────────────────── A7 · Contracargos ─────────────────────────────
 
 export function filaContracargo(x: J): FilaContracargo {
+  const boletos = Array.isArray(x.boletos) ? x.boletos.filter((n): n is number => typeof n === "number") : [];
+  const revision = texto(x.revision) as RevisionContracargo | undefined;
   return {
     id: (texto(x.id) ?? "") as IdMovimiento,
     rifa: rifaBreve(x.rifa),
     usuario: usuarioBreve(x.usuario),
-    boleto: numero(x.boleto) ?? 0,
+    boleto: numero(x.boleto) ?? boletos[0] ?? 0,
+    ...(boletos.length > 1 ? { boletos } : {}),
+    ...(revision ? { revision } : {}),
     valor: numero(x.valor) ?? 0,
     estado: (texto(x.estado) ?? "por_responder") as FilaContracargo["estado"],
     recibido: fechaHora(x.recibido) ?? "",

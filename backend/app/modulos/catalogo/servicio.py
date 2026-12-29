@@ -77,6 +77,12 @@ class Parametros:
     # Nivel «Verificada por Clover» (ver catalogo/niveles.py): reglas propias y comisión descontada al liquidar.
     verificada_max_rifas_mes: int = 2
     verificada_dias_minimos_sorteo: int = 30
+    # Que nadie aparte una rifa entera sin pagar (boletos/apartados.py).
+    apartados_max_persona: int = 100
+    apartados_max_sin_sesion: int = 20
+    apartados_max_direccion_pb: int = 1000
+    compras_por_minuto_cuenta: int = 10
+    compras_por_minuto_direccion: int = 60
     comision_al_liquidar: bool = False  # no es un parámetro editable: lo pone `niveles.params_de_nivel`
     # Del catálogo `tamanos_rifa` (no de la tabla de parámetros): cantidad -> cifras y cantidad -> regla.
     tamanos_rifa: dict[int, int] = field(default_factory=dict)

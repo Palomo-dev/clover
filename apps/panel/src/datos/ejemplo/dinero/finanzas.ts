@@ -354,6 +354,7 @@ export function crearFinanzas(ctx: Contexto, est: EstadoDinero): Metodos & {
       boleto_sin_pago: ["anular_boleto", "abrir_caso", "marcar_explicada"] as AccionPartida[],
       cobro_duplicado: ["pedir_devolucion", "marcar_explicada"] as AccionPartida[],
       contracargo: ["marcar_explicada"] as AccionPartida[],
+      valor_distinto: ["abrir_caso", "marcar_explicada"] as AccionPartida[],
     }[p.tipo];
     const x: Partida = { id: p.id, movimientos: p.movimientos, usuario: usuarioBreve(ctx, p.usuario), tipo: p.tipo, detalle: p.detalle, valor: p.valor, estado: p.estado, acciones };
     if (p.boleto !== undefined) x.boleto = p.boleto;

@@ -449,6 +449,8 @@ class DestinatarioDevolucion(Base):
         check_enum("estado", EstadoDestinatario),
         CheckConstraint("valor > 0", name="valor_positivo"),
         UniqueConstraint("devolucion_id", "pago_id", "boleto_id", name="uq_de_destinatario"),
+        Index("uq_de_destinatario_vigente", "unico", unique=True),
+        Index("ix_de_destinatario_pago", "pago_id"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -458,6 +460,9 @@ class DestinatarioDevolucion(Base):
     boleto_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boletos.id"))
     valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoDestinatario.PENDIENTE)
+    # «boleto:<id>» o «pago:<id>» mientras su devolución no esté anulada: la base no deja devolver lo mismo dos veces.
+    # Vacío en un cobro duplicado, que es otro dinero (su devolución se distingue por la línea de la pasarela).
+    unico: Mapped[str | None] = mapped_column(String(60))
     referencia_pasarela: Mapped[str | None] = mapped_column(String(48), unique=True)
     devuelta_en: Mapped[datetime | None]
     motivo_fallo: Mapped[str | None] = mapped_column(Text)
@@ -491,6 +496,7 @@ class LineaCorte(Base):
         check_enum("tipo", TipoLineaCorte),
         UniqueConstraint("corte_id", "referencia_pasarela", name="uq_de_lineas_corte_ref"),
         Index("ix_de_lineas_corte_pago", "referencia_pago"),
+        Index("ix_de_lineas_corte_pasarela", "referencia_pasarela"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -534,6 +540,7 @@ class TipoPartida(StrEnum):
     BOLETO_SIN_PAGO = "boleto_sin_pago"
     COBRO_DUPLICADO = "cobro_duplicado"
     CONTRACARGO = "contracargo"
+    VALOR_DISTINTO = "valor_distinto"  # la pasarela reporta otro valor para ese pago
 
 
 class EstadoPartida(StrEnum):
@@ -605,9 +612,19 @@ MAQUINA_CONTRACARGO = MaquinaEstados[EstadoContracargo](
 CONTRACARGOS_ABIERTOS = {_C.POR_RESPONDER, _C.RESPONDIDO}
 
 
+class AlcanceContracargo(StrEnum):
+    PAGO = "pago"  # toda la compra
+    BOLETO = "boleto"  # un boleto que el banco nombró
+    PARCIAL = "parcial"  # una parte, sin decir cuál boleto
+
+
 class Contracargo(Base):
     __tablename__ = "de_contracargos"
-    __table_args__ = (check_enum("estado", EstadoContracargo), CheckConstraint("valor > 0", name="valor_positivo"))
+    __table_args__ = (
+        check_enum("estado", EstadoContracargo),
+        check_enum("alcance", AlcanceContracargo),
+        CheckConstraint("valor > 0", name="valor_positivo"),
+    )
 
     id: Mapped[uuid.UUID] = id_uuid()
     codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
@@ -631,6 +648,17 @@ class Contracargo(Base):
     resuelto_en: Mapped[datetime | None]
     anulacion_boleto: Mapped[str | None] = mapped_column(String(24))  # hecha | pendiente_integracion
     cargado_a: Mapped[str | None] = mapped_column(String(32))  # cuenta que asumió la pérdida
+    alcance: Mapped[str] = mapped_column(
+        String(8), nullable=False, default=AlcanceContracargo.PAGO, server_default="pago"
+    )
+    # De lo perdido, cuánto fue a `cargado_a` y cuánto de eso cubrieron los boletos anulados (que ya no se liquidan).
+    valor_cargado: Mapped[int | None] = mapped_column(BigInteger)
+    valor_anulado: Mapped[int | None] = mapped_column(BigInteger)
+    # Lo que debe mirar una persona de Finanzas, y quién lo miró.
+    revision: Mapped[str | None] = mapped_column(String(32))
+    revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    revisado_en: Mapped[datetime | None]
+    revisado_nota: Mapped[str | None] = mapped_column(Text)
 
 
 class GiroDerechos(Base):
@@ -682,6 +710,86 @@ class AsientoIdempotente(Base):
     valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     rifa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rifas.id"))
     creado_en: Mapped[datetime] = creado_en()
+
+
+# ---- Órdenes que salen (al banco y a la pasarela) ----------------------------------------------------
+
+
+class TipoOrden(StrEnum):
+    TRANSFERENCIA = "transferencia"
+    DEVOLUCION = "devolucion"
+
+
+class EstadoOrden(StrEnum):
+    POR_ENVIAR = "por_enviar"  # guardada; no se sabe si el proveedor la recibió
+    ENVIADA = "enviada"  # el proveedor la aceptó; falta su aviso
+    CONFIRMADA = "confirmada"
+    FALLIDA = "fallida"
+
+
+_O = EstadoOrden
+MAQUINA_ORDEN = MaquinaEstados[EstadoOrden](
+    "la orden de dinero",
+    {
+        # El aviso del proveedor puede llegar antes de que alcancemos a anotar que la recibió.
+        _O.POR_ENVIAR: [_O.ENVIADA, _O.CONFIRMADA, _O.FALLIDA],
+        _O.ENVIADA: [_O.CONFIRMADA, _O.FALLIDA],
+        _O.CONFIRMADA: [],
+        _O.FALLIDA: [],
+    },
+)
+
+
+class OrdenDinero(Base):
+    """Un intento de pago. Su referencia no cambia: repetir la orden no paga dos veces (ver `ordenes.py`)."""
+
+    __tablename__ = "de_ordenes"
+    __table_args__ = (
+        check_enum("tipo", TipoOrden),
+        check_enum("estado", EstadoOrden),
+        CheckConstraint("valor > 0", name="valor_positivo"),
+        CheckConstraint("(desembolso_id IS NULL) <> (destinatario_id IS NULL)", name="un_destino"),
+        Index("ix_de_ordenes_por_enviar", "creada_en", postgresql_where=text("estado = 'por_enviar'")),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    tipo: Mapped[str] = mapped_column(String(16), nullable=False)
+    referencia: Mapped[str] = mapped_column(String(48), unique=True, nullable=False)
+    valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    desembolso_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("de_desembolsos.id"), index=True)
+    cuenta_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cuentas_bancarias.id"))
+    destinatario_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("de_devoluciones_destinatarios.id"), index=True
+    )
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoOrden.POR_ENVIAR)
+    intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    proximo_intento_en: Mapped[datetime | None]
+    ultimo_error: Mapped[str | None] = mapped_column(String(80))
+    referencia_externa: Mapped[str | None] = mapped_column(String(64))
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    enviada_en: Mapped[datetime | None]
+
+
+class DeudaRifador(Base):
+    """Lo que un rifador le debe a Clover y se descuenta de su próximo pago (ver `deudas.py`)."""
+
+    __tablename__ = "de_deudas_rifador"
+    __table_args__ = (
+        CheckConstraint("valor > 0", name="valor_positivo"),
+        CheckConstraint("saldo BETWEEN 0 AND valor", name="saldo_valido"),
+        Index("ix_de_deudas_rifador_pendientes", "rifador_id", postgresql_where=text("saldo > 0")),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
+    rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False)  # de dónde nació
+    clave: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    concepto: Mapped[str] = mapped_column(String(200), nullable=False)
+    valor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    saldo: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    saldada_en: Mapped[datetime | None]
 
 
 # ---- Ganador no vendido ------------------------------------------------------------------------------

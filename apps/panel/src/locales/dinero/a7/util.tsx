@@ -10,10 +10,17 @@ import type {
 } from "@/datos/tipos/dinero";
 import { ETIQUETA_CONTRACARGO } from "@/datos/tipos/dinero";
 import type { Parametros } from "@/locales/cola";
-import { fechaHora, pesos } from "@/locales/formato";
+import { boleto, fechaHora, pesos } from "@/locales/formato";
 import { diaCorto, nombrePersona } from "../piezas";
 
 export const RUTA = "/finanzas";
+
+/** «N.º 0427», o «N.º 0427, 0431 y 2 más» cuando la compra tuvo varios. */
+export function boletosDe(f: Pick<FilaContracargo, "boleto" | "boletos" | "rifa">): string {
+  const todos = (f.boletos ?? [f.boleto]).map((n) => boleto(n, f.rifa.boletos));
+  if (todos.length <= 3) return todos.length === 1 ? (todos[0] as string) : `${todos.slice(0, -1).join(", ")} y ${todos.at(-1)}`;
+  return `${todos.slice(0, 2).join(", ")} y ${todos.length - 2} más`;
+}
 
 /** Lo que cada detalle necesita saber de la sesión y de la URL. */
 export interface ContextoA7 {
