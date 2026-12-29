@@ -1051,6 +1051,7 @@ def detalle(db: Session, rifa: Rifa) -> dict[str, Any]:
         else None,
         "radicado": rifa.radicado,
         "numero_autorizacion": rifa.numero_autorizacion,
+        "autoriza": None if verificada else lugares.autoridad(db, rifa),
         "autorizada_en": bogota(rifa.autorizada_en),
         "linea_tiempo": linea_tiempo(rifa, ciclo.historial(db, rifa.id)),
         "sello": ciclo.sello_garantias(db, rifa),
@@ -1905,6 +1906,7 @@ def _al_rechazar_pago_previo(db: Session, pago: Pago) -> str:
     if rifa is not None and rifa.estado == E.BORRADOR and rifa.pago_previo_referencia == pago.referencia:
         rifa.pago_previo_referencia = None
         rifa.nivel_garantias = None  # sigue en borrador: al enviarla otra vez rige el nivel de ese momento
+        rifa.autoridad = rifa.autoridad_nombre = None
         tocar(rifa)
     return "rifa_sigue_en_borrador"
 
@@ -2689,6 +2691,7 @@ def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         "observaciones": rifa.observaciones,
         "radicado": rifa.radicado,
         "numero_autorizacion": rifa.numero_autorizacion,
+        "autoriza": None if garantias.es_verificada(rifa) else lugares.autoridad(db, rifa),
         "autorizada_en": bogota(rifa.autorizada_en),
         "historial": [
             {

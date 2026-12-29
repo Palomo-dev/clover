@@ -291,6 +291,14 @@ class LugarSalida(BaseModel):
     texto: str = Field(description="«Medellín y Envigado (Antioquia)», «Antioquia» o «Todo el país»")
 
 
+class AutoridadSalida(BaseModel):
+    """A quién le corresponde autorizar la rifa según dónde se vende."""
+
+    clave: Literal["alcaldia", "loteria_bogota", "sociedad_departamental", "coljuegos"]
+    nombre: str = Field(description="«Alcaldía de Medellín»")
+    texto: str = Field(description="Para una frase: «la Alcaldía de Medellín»")
+
+
 class LugarPersonaSalida(BaseModel):
     """Dónde está quien mira o compra, con lo que se sabe."""
 
@@ -363,6 +371,7 @@ class HitoSalida(BaseModel):
 
 
 NIVEL = Literal["verificada", "cinco_garantias"]
+_D_AUTORIZA = "A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades"
 _D_NIVEL = "Nivel de garantías: «verificada» (Verificada por Clover) o «cinco_garantias»"
 _D_ESTADO = "cumplida (con evidencia) · pendiente (llega cuando avance el trámite) · no_aplica (su nivel no la tiene)"
 
@@ -457,6 +466,7 @@ class RifaDetalle(BaseModel):
     radicado: str | None
     numero_autorizacion: str | None
     autorizada_en: datetime | None
+    autoriza: AutoridadSalida | None = Field(default=None, description=_D_AUTORIZA)
     linea_tiempo: list[HitoSalida]
     sello: SelloSalida
     cupo: CupoSalida
@@ -771,6 +781,7 @@ class RifaPanelDetalle(BaseModel):
     radicado: str | None
     numero_autorizacion: str | None
     autorizada_en: datetime | None
+    autoriza: AutoridadSalida | None = Field(default=None, description=_D_AUTORIZA)
     historial: list[HistorialPanel]
     tramites: list[TramitePanel]
 
@@ -812,6 +823,7 @@ class FilaTramite(BaseModel):
     dias_habiles: DiasHabiles | None
     respuesta: dict[str, Any] | None = Field(description="Respuesta del operador recibida y aún sin registrar")
     numero_autorizacion: str | None
+    autoriza: AutoridadSalida | None = Field(default=None, description=_D_AUTORIZA)
     responsable: dict[str, Any] | None = None
 
 

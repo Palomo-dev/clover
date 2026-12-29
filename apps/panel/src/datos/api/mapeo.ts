@@ -544,6 +544,9 @@ function documentosTramite(d: C.RifaPanelDetalle): DocumentoTramite[] {
   ];
 }
 
+const autorizaDe = (x: { autoriza?: C.AutoridadSalida | null }): Pick<FilaTramite, "autoriza"> =>
+  x.autoriza ? { autoriza: { clave: x.autoriza.clave, nombre: x.autoriza.nombre } } : {};
+
 export function filaTramite(d: C.RifaPanelDetalle, ahora: string, fila?: C.RifaPanelFila): FilaTramite {
   const rifa = rifaComun(d, fila);
   const paso = pasoTramite(d.estado);
@@ -566,6 +569,7 @@ export function filaTramite(d: C.RifaPanelDetalle, ahora: string, fila?: C.RifaP
     recibido,
     vence,
     diasHabiles: paso === "esperando" && radico ? { transcurridos: diasHabilesEntre(radico.ocurrido_en, ahora), total: 15 } : undefined,
+    ...autorizaDe(d),
   };
 }
 
@@ -594,6 +598,7 @@ export function filaTramiteApi(t: C.FilaTramite): FilaTramite {
     vence: aBogota(t.vence) ?? "",
     diasHabiles: t.dias_habiles ?? undefined,
     ...responsableDe(t),
+    ...autorizaDe(t),
   };
 }
 

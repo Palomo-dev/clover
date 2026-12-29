@@ -166,6 +166,9 @@ function DiasSinRespuesta({ d, ahora }: { d: DetalleTramite; ahora: string }) {
 function filasRifa(d: DetalleTramite) {
   const p = d.plazoMinimo;
   return [
+    ...(d.autoriza
+      ? [{ etiqueta: "La autoriza", valor: d.autoriza.nombre, ...(d.autoriza.clave === "sociedad_departamental" ? { nota: "Sociedad de capital público del departamento" } : {}) }]
+      : []),
     { etiqueta: "Boletos", valor: `${numero(d.rifa.boletos)} × ${pesos(d.rifa.precio)}`, nota: `${pesos(d.rifa.total)} en total` },
     { etiqueta: "Premio", valor: `${pesos(d.rifa.premio)} · ${porcentaje(d.rifa.porcentaje, 1)}` },
     { etiqueta: "Sorteo", valor: `${LOTERIA(d.rifa.loteria)} · ${fechaHora(d.rifa.sorteo)}` },

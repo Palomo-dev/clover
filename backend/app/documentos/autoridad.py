@@ -80,6 +80,7 @@ def solicitud(
                                 ("Sorteo", fecha_hora(r.sorteo)),
                                 ("Cómo sale", r.loteria or "Número aleatorio"),
                                 ("Dónde se vende", r.lugar),
+                                *([("Le corresponde a", plano(r.autoriza))] if r.autoriza else []),
                             ],
                             8.6,
                             0.38,

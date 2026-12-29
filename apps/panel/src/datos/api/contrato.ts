@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 532 · Rutas: 615
+ * Esquemas: 533 · Rutas: 615
  */
 
 export interface AbrirConversacion {
@@ -514,6 +514,15 @@ export interface Autor {
   tipo: "inteligencia_artificial" | "persona" | "equipo";
   nombre: string;
   etiqueta: string | null;
+}
+
+/** A quién le corresponde autorizar la rifa según dónde se vende. */
+export interface AutoridadSalida {
+  clave: "alcaldia" | "loteria_bogota" | "sociedad_departamental" | "coljuegos";
+  /** «Alcaldía de Medellín» */
+  nombre: string;
+  /** Para una frase: «la Alcaldía de Medellín» */
+  texto: string;
 }
 
 export interface AvisoInicio {
@@ -2284,6 +2293,8 @@ export interface FilaTramite {
   /** Respuesta del operador recibida y aún sin registrar */
   respuesta: Record<string, unknown> | null;
   numero_autorizacion: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades */
+  autoriza?: AutoridadSalida | null;
   responsable?: Record<string, unknown> | null;
 }
 
@@ -4554,6 +4565,8 @@ export interface RifaDetalle {
   radicado: string | null;
   numero_autorizacion: string | null;
   autorizada_en: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades */
+  autoriza?: AutoridadSalida | null;
   linea_tiempo: HitoSalida[];
   sello: SelloSalida;
   cupo: CupoSalida;
@@ -4673,6 +4686,8 @@ export interface RifaPanelDetalle {
   radicado: string | null;
   numero_autorizacion: string | null;
   autorizada_en: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades */
+  autoriza?: AutoridadSalida | null;
   historial: HistorialPanel[];
   tramites: TramitePanel[];
 }
@@ -5678,6 +5693,7 @@ export interface Esquemas {
   AutoexclusionNueva: AutoexclusionNueva;
   AutoexclusionSalida: AutoexclusionSalida;
   Autor: Autor;
+  AutoridadSalida: AutoridadSalida;
   AvisoInicio: AvisoInicio;
   AvisoSalida: AvisoSalida;
   AvisosDePaises: AvisosDePaises;

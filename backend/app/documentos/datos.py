@@ -63,6 +63,7 @@ class Rifa:
     autorizacion_fecha: date | None = None
     autorizacion_de_muestra: bool = False  # la dio el operador simulado: el papel lo dice
     lugar: str = "Todo el país"
+    autoriza: str | None = None  # a quién le corresponde autorizarla; nunca en una «verificada»
     representante: str = ""
     respaldo: str | None = None
     enlace: str = ""

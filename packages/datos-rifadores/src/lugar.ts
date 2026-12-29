@@ -39,17 +39,23 @@ export function quienesCompran(l: Pick<LugarVenta, 'tipo' | 'texto' | 'lugares' 
 }
 
 /**
- * A quién le corresponde autorizar una rifa vendida ahí: la alcaldía en un municipio, la entidad de juegos en un
- * departamento y Coljuegos si pasa de uno. Solo va en rifas con autorización: una «Verificada por Clover» no nombra
- * autoridades.
+ * A quién le corresponde autorizar una rifa vendida ahí. Si el servidor ya lo dejó escrito, es eso; mientras se elige el
+ * lugar, la misma tabla oficial (Decreto 1068 de 2015, art. 2.7.3.3): la alcaldía en un municipio, la Lotería de Bogotá
+ * si es solo Bogotá, la entidad del departamento en varios de sus municipios (o en uno más Bogotá) y Coljuegos en lo
+ * demás. Solo va en rifas con autorización: una «Verificada por Clover» no nombra autoridades.
  */
-export function quienAutoriza(l: Pick<LugarVenta, 'tipo' | 'lugares'> | undefined): string {
+export function quienAutoriza(l: Pick<LugarVenta, 'tipo' | 'lugares' | 'autoriza'> | undefined): string {
+  if (l?.autoriza) return l.autoriza;
   const lugares = l?.lugares ?? [];
   if (!l || l.tipo === 'pais' || !lugares.length) return 'Coljuegos';
-  const departamentos = [...new Set(lugares.map((x) => x.departamento))];
-  if (departamentos.length > 1) return 'Coljuegos';
-  if (l.tipo === 'municipio' && lugares.length === 1) return `la Alcaldía de ${lugares[0]?.nombre ?? ''}`;
-  return `la entidad de juegos de ${departamentos[0] ?? ''}`;
+  const otros = lugares.filter((x) => !x.codigo.startsWith('11'));
+  const primero = otros[0];
+  if (!primero) return 'la Lotería de Bogotá';
+  const conBogota = otros.length < lugares.length;
+  const unMunicipio = l.tipo === 'municipio' && otros.length === 1;
+  if (unMunicipio && !conBogota) return `la Alcaldía de ${primero.nombre}`;
+  if (new Set(otros.map((x) => x.codigo.slice(0, 2))).size > 1 || (conBogota && !unMunicipio)) return 'Coljuegos';
+  return `la entidad de juegos de ${primero.departamento}`;
 }
 
 // ---- Elegir dónde se vende

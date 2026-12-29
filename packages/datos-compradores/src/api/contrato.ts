@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 532 esquemas · 679 operaciones (646 «listo») · 0 rutas pendientes
+ * 533 esquemas · 679 operaciones (646 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -291,6 +291,15 @@ export interface Autor {
   tipo: 'inteligencia_artificial' | 'persona' | 'equipo';
   nombre: string;
   etiqueta: string | null;
+}
+
+/** A quién le corresponde autorizar la rifa según dónde se vende. */
+export interface AutoridadSalida {
+  clave: 'alcaldia' | 'loteria_bogota' | 'sociedad_departamental' | 'coljuegos';
+  /** «Alcaldía de Medellín» */
+  nombre: string;
+  /** Para una frase: «la Alcaldía de Medellín» */
+  texto: string;
 }
 
 export interface AvisoInicio {
@@ -2136,6 +2145,8 @@ export interface FilaTramite {
   /** Respuesta del operador recibida y aún sin registrar. */
   respuesta: Record<string, unknown> | null;
   numero_autorizacion: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades. */
+  autoriza?: AutoridadSalida | null;
   responsable?: Record<string, unknown> | null;
 }
 
@@ -4461,6 +4472,8 @@ export interface RifaDetalle {
   numero_autorizacion: string | null;
   /** Fecha y hora ISO 8601. */
   autorizada_en: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades. */
+  autoriza?: AutoridadSalida | null;
   linea_tiempo: HitoSalida[];
   sello: SelloSalida;
   cupo: CupoSalida;
@@ -4554,6 +4567,8 @@ export interface RifaPanelDetalle {
   numero_autorizacion: string | null;
   /** Fecha y hora ISO 8601. */
   autorizada_en: string | null;
+  /** A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades. */
+  autoriza?: AutoridadSalida | null;
   historial: HistorialPanel[];
   tramites: TramitePanel[];
 }

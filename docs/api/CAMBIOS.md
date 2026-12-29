@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Quién autoriza cada rifa, cara repetida y revisión encendida (RM, RW, P)
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `GET /rifador/rifas/{codigo}`, `GET /admin/rifas/{codigo}` y cada fila de `GET /admin/tramites` suman `autoriza {clave, nombre, texto}`: a quién le corresponde autorizar la rifa según dónde se vende (Decreto 1068 de 2015, art. 2.7.3.3). `clave`: `alcaldia`, `loteria_bogota`, `sociedad_departamental` o `coljuegos`. `null` en «Verificada por Clover». Queda escrita al enviarla y sigue al lugar de venta hasta que se publica. | RM, RW, P | Mostrar `texto` dentro de una frase y `nombre` solo. Ya no hay que calcularla. |
+| La autoridad va en lo que se radica (`solicitud.autoridad`) y en el PDF de la solicitud. | P | — |
+| El semáforo de una verificación puede traer la razón `rostro_unico` en rojo: la cara se parece a la de otro perfil. No rechaza: la mira una persona. | P | Ya se pinta con las demás razones. |
+| La revisión automática nace encendida. Una rifa en verde queda «lista para aprobar» y la aprueba una persona. | P | — |
+
 ## 28/12/2026 · Listo para conectar pasarela, banco y mensajes (RM, RW, P)
 
 Todo es aditivo. Migraciones `dinero_entrega_0011`, `0055` y `dinero_entrega_0012`.

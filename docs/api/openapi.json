@@ -90197,6 +90197,38 @@
         ],
         "title": "Autor"
       },
+      "AutoridadSalida": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "enum": [
+              "alcaldia",
+              "loteria_bogota",
+              "sociedad_departamental",
+              "coljuegos"
+            ],
+            "title": "Clave"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "«Alcaldía de Medellín»"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "description": "Para una frase: «la Alcaldía de Medellín»"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre",
+          "texto"
+        ],
+        "title": "AutoridadSalida",
+        "description": "A quién le corresponde autorizar la rifa según dónde se vende."
+      },
       "AvisoInicio": {
         "properties": {
           "codigo": {
@@ -99676,6 +99708,17 @@
               }
             ],
             "title": "Numero Autorizacion"
+          },
+          "autoriza": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoridadSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades"
           },
           "responsable": {
             "anyOf": [
@@ -111634,6 +111677,17 @@
             ],
             "title": "Autorizada En"
           },
+          "autoriza": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoridadSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades"
+          },
           "linea_tiempo": {
             "items": {
               "$ref": "#/components/schemas/HitoSalida"
@@ -112254,6 +112308,17 @@
               }
             ],
             "title": "Autorizada En"
+          },
+          "autoriza": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoridadSalida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A quién le corresponde autorizarla. null en «verificada»: no nombra autoridades"
           },
           "historial": {
             "items": {

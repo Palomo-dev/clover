@@ -76,7 +76,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BOLETOS_INVALIDOS` | Elige boletos de una sola rifa. | dinero_entrega |  |
 | `BOLETO_NO_ENCONTRADO` | No encontramos ese boleto. | boletos, dinero_entrega, transparencia | en, pt |
 | `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
-| `BOVEDA_NO_ABRE` | No pudimos abrir la bóveda de cuentas. Avísale a soporte. | rifadores |  |
+| `BOVEDA_NO_ABRE` | Falta en CLOVER_BOVEDA_CLAVES una clave que todavía se usa. | identidad, rifadores |  |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
 | `CAMBIO_INVALIDO` | De un país cambian la autoridad, el idioma legal y el estado. | soporte_control |  |

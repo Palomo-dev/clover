@@ -723,6 +723,8 @@ export interface FilaTramite {
   /** «Esperando · 11 de 15 días hábiles». */
   diasHabiles?: { transcurridos: number; total: number };
   responsable?: ClavePersona;
+  /** A quién le corresponde autorizarla según dónde se vende: «Alcaldía de Medellín». */
+  autoriza?: { clave: "alcaldia" | "loteria_bogota" | "sociedad_departamental" | "coljuegos"; nombre: string };
 }
 
 export interface ResumenAutorizaciones {

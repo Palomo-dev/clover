@@ -657,7 +657,7 @@ function datosNuevos(d: C.RifaDetalle): Pick<Rifa, 'nivelGarantias' | 'nivelNomb
     ...(p.nivel_garantias ? { nivelGarantias: p.nivel_garantias } : {}),
     ...(p.nivel_nombre ? { nivelNombre: p.nivel_nombre } : {}),
     ...(minima ? { compraMinima: compraMinimaDesdeApi(minima) } : {}),
-    ...(lugar ? { lugar: lugarDesdeApi(lugar) } : {}),
+    ...(lugar ? { lugar: { ...lugarDesdeApi(lugar), ...(p.autoriza ? { autoriza: p.autoriza.texto } : {}) } } : {}),
     ...(p.plan_premios?.es_combo ? { combo: planDesdeApi(p.plan_premios) } : {}),
     ...(p.sorteo?.tipo_sorteo === 'gna' ? { tipoSorteo: 'aleatorio' as const } : {}),
   };
