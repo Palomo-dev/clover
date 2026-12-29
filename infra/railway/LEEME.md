@@ -33,6 +33,12 @@ Una sola región: la más cercana a Colombia que ofrezca Railway (hoy `us-east`)
 7. Réplicas: **1** en el piloto. Con dos ya no se duplica nada: el límite por IP vive en la base y cada trabajo toma su
    candado en PostgreSQL. Una basta para el piloto; subirla cuando haga falta.
 
+## Trabajos automáticos aparte (recomendado cuando haya videos)
+
+Otro servicio con la misma imagen y las mismas variables, sin dominio, sin comprobación `/salud` y con una sola réplica.
+Orden de arranque: `python -m app.modulos.piloto.arranque trabajos`. En `clover-api` se pone
+`CLOVER_TRABAJOS_INTERVALO_SEGUNDOS=0`. Así un video que se está convirtiendo no pone lenta una compra.
+
 ## Configuración de `Postgres`
 
 - *New → Database → PostgreSQL*. Sin *TCP Proxy* público. Copias: ver «Copias de seguridad» en `docs/PILOTO.md`.

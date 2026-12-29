@@ -1,0 +1,199 @@
+"""Los trabajos automáticos en su propio proceso: corren, avisan que están vivos, siguen el reloj y se apagan bien."""
+
+import ast
+import asyncio
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app import trabajos
+from app.core import reloj
+from app.main import app as _app  # noqa: F401  (registra los trabajos de todos los módulos)
+from app.modulos.catalogo.modelos import RelojEnsayo
+
+BACKEND = Path(__file__).resolve().parents[1]
+PLANTILLAS = BACKEND.parent / "infra" / "aws" / "plantillas"
+RAPIDO = "liberar_reservas_vencidas"
+
+
+@pytest.fixture
+def solo(monkeypatch):
+    """Deja únicamente los trabajos que ponga la prueba."""
+    monkeypatch.setattr(trabajos, "_TRABAJOS", {})
+    return trabajos.registrar_trabajo
+
+
+def _servir(que, tmp_path: Path, **k) -> Path:  # type: ignore[no-untyped-def]
+    """Corre `que()` con el proceso andando y lo apaga como lo apaga el servidor."""
+    latido = tmp_path / "latido"
+
+    async def todo() -> None:
+        parar = asyncio.Event()
+        tarea = asyncio.create_task(
+            trabajos.servir(parar, **{"intervalo": 1, "intervalo_rapido": 0.1, "latido": latido, **k})
+        )
+        try:
+            await asyncio.to_thread(que)
+        finally:
+            parar.set()
+            await asyncio.wait_for(tarea, 10)
+
+    asyncio.run(todo())
+    return latido
+
+
+def _hasta(condicion, segundos: float = 10) -> bool:  # type: ignore[no-untyped-def]
+    limite = time.monotonic() + segundos
+    while time.monotonic() < limite:
+        if condicion():
+            return True
+        time.sleep(0.03)
+    return False
+
+
+def test_corre_los_trabajos_y_deja_su_latido(solo, tmp_path) -> None:
+    veces: list[int] = []
+    solo(RAPIDO, lambda db: veces.append(1) or 0)
+    assert _servir(lambda: _hasta(lambda: len(veces) >= 2), tmp_path).exists()
+    assert len(veces) >= 2
+
+
+def test_sigue_el_reloj_de_ensayo_que_cambian_desde_la_api(db, solo, tmp_path) -> None:
+    visto: list[timedelta] = []
+    solo(RAPIDO, lambda _: visto.append(reloj.desplazamiento()) or 0)
+
+    def adelantar() -> None:
+        db.merge(RelojEnsayo(id=1, desplazamiento_segundos=7200, actualizado_en=reloj.ahora()))
+        db.commit()
+        assert _hasta(lambda: timedelta(hours=2) in visto)
+
+    try:
+        _servir(adelantar, tmp_path)
+    finally:
+        reloj.fijar_desplazamiento(timedelta(0))
+
+
+def test_si_un_carril_se_queda_pegado_deja_de_dar_latido(solo, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(trabajos, "ATRASO_SEGUNDOS", 0.5)
+    soltar, latido = threading.Event(), tmp_path / "latido"
+    solo(RAPIDO, lambda _: int(soltar.wait(15)))
+
+    def mirar() -> None:
+        try:
+            time.sleep(1.2)
+            antes = latido.stat().st_mtime_ns
+            time.sleep(0.6)
+            assert latido.stat().st_mtime_ns == antes
+        finally:
+            soltar.set()
+
+    _servir(mirar, tmp_path)
+
+
+def test_al_apagar_espera_la_tanda_que_esta_a_medias(solo, tmp_path) -> None:
+    empezo, termino = threading.Event(), threading.Event()
+
+    def trabajo(_) -> int:  # type: ignore[no-untyped-def]
+        empezo.set()
+        time.sleep(0.5)
+        termino.set()
+        return 0
+
+    solo(RAPIDO, trabajo)
+    _servir(lambda: empezo.wait(10), tmp_path)
+    assert termino.is_set()
+
+
+def _entorno() -> dict[str, str]:
+    from app.core.config import obtener_settings
+
+    return {
+        **os.environ,
+        "CLOVER_DATABASE_URL": obtener_settings().database_url,
+        "PYTHONIOENCODING": "utf-8",
+        "CLOVER_TRABAJOS_INTERVALO_SEGUNDOS": "0",
+    }
+
+
+def test_a_mano_corre_todos_los_trabajos() -> None:
+    r = subprocess.run(
+        [sys.executable, "-m", "app.trabajos"], cwd=BACKEND, env=_entorno(), capture_output=True, timeout=120
+    )
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-800:]
+    hechos = ast.literal_eval(r.stdout.decode("utf-8").strip().splitlines()[-1])
+    assert set(hechos) == set(trabajos._TRABAJOS)
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows no manda SIGTERM: esto corre en Linux, como en el servidor"
+)
+def test_el_proceso_se_apaga_bien_con_sigterm() -> None:
+    p = subprocess.Popen(
+        [sys.executable, "-m", "app.modulos.piloto.arranque", "trabajos"],
+        cwd=BACKEND,
+        env={**_entorno(), "CLOVER_LOG_JSON": "true"},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert p.stdout is not None
+    try:
+        for renglon in p.stdout:
+            if "trabajos_al_dia" in renglon:  # con el intervalo en 0 (apagados en la API) aquí corren igual
+                break
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(30) == 0
+    finally:
+        p.kill()
+
+
+# ---- AWS --------------------------------------------------------------------------------------------------------
+
+
+class _Cargador(yaml.SafeLoader):
+    pass
+
+
+_Cargador.add_multi_constructor(
+    "!",
+    lambda c, marca, n: {
+        marca: c.construct_scalar(n)
+        if isinstance(n, yaml.ScalarNode)
+        else c.construct_sequence(n, deep=True)
+        if isinstance(n, yaml.SequenceNode)
+        else c.construct_mapping(n, deep=True)
+    },
+)
+
+
+def _plantilla(nombre: str):  # type: ignore[no-untyped-def]
+    return yaml.load((PLANTILLAS / nombre).read_text("utf-8"), Loader=_Cargador)  # noqa: S506 (es nuestra)
+
+
+def test_en_aws_la_api_no_corre_trabajos_y_el_otro_proceso_si() -> None:
+    tareas = _plantilla("40-tarea-api.yaml")["Resources"]
+    api, aparte = (tareas[t]["Properties"]["ContainerDefinitions"][0] for t in ("Tarea", "TareaTrabajos"))
+    assert {"Name": "CLOVER_TRABAJOS_INTERVALO_SEGUNDOS", "Value": "0"} in api["Environment"]
+    assert aparte["Command"] == ["python", "-m", "app.modulos.piloto.arranque", "trabajos"]
+    # Los mismos ajustes y secretos: si uno se agrega en un lado y se olvida en el otro, aquí se nota.
+    assert aparte["Environment"] == api["Environment"]
+    assert aparte["Secrets"] == api["Secrets"]
+    assert aparte["Image"] == api["Image"]
+    assert "PortMappings" not in aparte
+
+    servicio = _plantilla("50-servicios.yaml")["Resources"]["ServicioTrabajos"]["Properties"]
+    assert servicio["DesiredCount"] == 1
+    assert "LoadBalancers" not in servicio
+
+
+def test_el_despliegue_entrega_las_dos_tareas() -> None:
+    pasos = (BACKEND.parent / "infra" / "aws" / "github" / "desplegar.yml").read_text("utf-8")
+    assert re.search(r'"TareaApi=\$TAREA" "TareaTrabajos=\$TAREA_TRABAJOS"', pasos)

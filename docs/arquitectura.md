@@ -113,7 +113,7 @@ Registros JSON (structlog) con `id_peticion`; nunca se registran cuerpos, tokens
 
 ## 8. Supuestos de esta arquitectura
 
-- Las colas de trabajo corren dentro del proceso por ahora (`app/trabajos.py`); cada trabajo es idempotente para moverlo a workers sin cambiar su código.
+- Los trabajos automáticos (`app/trabajos.py`) corren en su propio proceso en internet y dentro de la API en el computador. Cada uno toma su candado en la base: con varios procesos no se repite.
 - El límite de consultas vive en PostgreSQL (`consultas_recientes`, sin direcciones ni cuentas a la vista): vale igual
   para todas las copias de la API.
 - Archivos (fotos, facturas, pólizas, documentos) se guardan como referencias opacas: la carga real a almacenamiento privado no está en esta entrega.

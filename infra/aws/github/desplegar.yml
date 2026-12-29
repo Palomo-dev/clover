@@ -89,14 +89,15 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
           aws-region: us-east-1
-      - name: Tarea de la API
+      - name: Tareas de la API y de los trabajos
         # Lo que no se nombra aquí (entorno, tamaño, invitados…) conserva el valor que ya tenía la pila.
         run: |
           aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml \
             --role-arn "$ROL_CLOUDFORMATION" --no-fail-on-empty-changeset \
             --parameter-overrides "Etiqueta=$ETIQUETA" "Dominio=$DOMINIO"
           tarea=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaArn'].OutputValue" --output text)
-          echo "TAREA=$tarea" >> "$GITHUB_ENV"
+          trabajos=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaTrabajosArn'].OutputValue" --output text)
+          { echo "TAREA=$tarea"; echo "TAREA_TRABAJOS=$trabajos"; } >> "$GITHUB_ENV"
       - name: Migrar la base
         # Al volver atrás no se migra: el código anterior no conoce las migraciones nuevas.
         if: env.VOLVER_A == ''
@@ -121,7 +122,7 @@ jobs:
         run: |
           aws cloudformation deploy --stack-name clover-servicios --template-file infra/aws/plantillas/50-servicios.yaml \
             --role-arn "$ROL_CLOUDFORMATION" --no-fail-on-empty-changeset \
-            --parameter-overrides "Etiqueta=$ETIQUETA" "TareaApi=$TAREA"
+            --parameter-overrides "Etiqueta=$ETIQUETA" "TareaApi=$TAREA" "TareaTrabajos=$TAREA_TRABAJOS"
       - name: Comprobar desde internet
         run: |
           for u in "https://api.$DOMINIO/salud" "https://$DOMINIO/" "https://rifadores.$DOMINIO/" "https://panel.$DOMINIO/"; do

@@ -68,7 +68,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
 | `CLOVER_MIGRAR_AL_ARRANCAR` | no | `false` en Railway (migra el paso previo) | |
-| `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS` | no | `30` | Trabajos periódicos (reservas vencidas, cola de correos…) |
+| `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS` | no | `30` | Trabajos periódicos (reservas vencidas, cola de correos…). `0`: la API no los corre, porque hay otro proceso con `arranque trabajos`. Ese proceso los corre siempre, aunque aquí diga `0` |
 | `PORT` | no | la pone Railway | Puerto donde escucha uvicorn |
 
 Fijas por código (no se configuran): sesión de 720 h, códigos de 10 min, 3 intentos, reenvío a los 60 s. Los
