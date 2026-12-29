@@ -1,18 +1,15 @@
 'use client';
 
-/** La entrada: la primera vez en este navegador, idioma y país; después, Descubrir. Un enlace directo nunca pasa por aquí. */
+/** La entrada: directo a Descubrir. No se pregunta nada: el idioma es el del navegador y la ciudad se busca sola. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { useSesion } from '@/datos/proveedor';
-import { yaEligioIdioma } from '@/idiomas';
 
 export default function Inicio() {
   const router = useRouter();
-  const { comprador, cargando } = useSesion();
   useEffect(() => {
-    if (!cargando) router.replace(comprador || yaEligioIdioma() ? '/descubrir' : '/bienvenida');
-  }, [cargando, comprador, router]);
+    router.replace('/descubrir');
+  }, [router]);
   return (
     <noscript>
       <Link href="/rifas">Ver las rifas de Clover</Link>

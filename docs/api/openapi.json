@@ -23403,6 +23403,98 @@
         }
       }
     },
+    "/municipios/cercano": {
+      "get": {
+        "tags": [
+          "Municipios"
+        ],
+        "summary": "Municipio aproximado de la conexión, para ordenar las rifas sin preguntar",
+        "description": "Lo anota CloudFront a partir de la dirección de internet: sirve para mirar, nunca para dejar comprar. No se\nguarda. Sin ese dato, `municipio` es null.",
+        "operationId": "cercano_municipios_cercano_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/UbicacionSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/municipios/{codigo}": {
       "get": {
         "tags": [
@@ -118251,7 +118343,7 @@
           "metodo": {
             "type": "string",
             "title": "Metodo",
-            "description": "limite_oficial | cabecera_mas_cercana | fuera_de_cobertura"
+            "description": "limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos"
           },
           "en_colombia": {
             "anyOf": [

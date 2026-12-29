@@ -97,7 +97,7 @@ describe('idiomas', () => {
   });
 
   it('solo dice traducidas las pantallas que lo están', () => {
-    expect(['/rifas', '/rifas/moto', '/perfil/idioma', '/bienvenida'].every(traducida)).toBe(true);
+    expect(['/rifas', '/rifas/moto', '/perfil/idioma'].every(traducida)).toBe(true);
     expect(['/rifas/para-ti', '/rifas/moto/numeros', '/boletos', '/perfil', '/comunidad'].some(traducida)).toBe(false);
   });
 

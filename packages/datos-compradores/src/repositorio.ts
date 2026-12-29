@@ -565,6 +565,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   pasoPruebaVida(id: string, paso: PasoVida, foto: ImagenDocumento): Promise<PruebaVida>;
   /** Municipio (con código DANE) más cercano a unas coordenadas, o null si está fuera de Colombia. */
   municipioPorUbicacion(ubicacion: Ubicacion): Promise<Municipio | null>;
+  /** Municipio aproximado de la conexión, sin pedir permiso. Sirve para mirar, no para comprar. null si no se sabe. */
+  municipioCercano(): Promise<Municipio | null>;
   /** Buscador de municipios por nombre (sin tildes ni mayúsculas), con su departamento. */
   buscarMunicipios(texto: string, opciones?: OpcionesMunicipios): Promise<Municipio[]>;
   /** Departamentos de Colombia (DIVIPOLA), para el selector. */

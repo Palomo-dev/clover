@@ -342,6 +342,7 @@ describe('registro del jugador contra la API', () => {
         l.consulta.latitud === '40.4'
           ? { cuerpo: { municipio: null, metodo: 'fuera_de_cobertura', en_colombia: false, distancia_km: null, aproximado: true } }
           : { cuerpo: { municipio: cumaribo, metodo: 'cabecera_mas_cercana', en_colombia: true, distancia_km: 2, aproximado: false } },
+      'GET /municipios/cercano': { cuerpo: { municipio: cumaribo, metodo: 'cabecera_mas_cercana', en_colombia: null, distancia_km: 2, aproximado: true } },
       'GET /municipios': { cuerpo: { items: [cumaribo], total: 1, pagina: 1, por_pagina: 20, paginas: 1 } },
       'GET /municipios/departamentos': { cuerpo: [{ codigo: '99', nombre: 'VICHADA', municipios: 4 }] },
     });
@@ -353,6 +354,7 @@ describe('registro del jugador contra la API', () => {
       departamentoCodigo: '99',
       aproximado: false,
     });
+    expect(await repo.municipioCercano()).toMatchObject({ codigoDane: '99773', aproximado: true });
     expect((await repo.buscarMunicipios('cumari', { departamento: '99' }))[0]?.nombre).toBe('Cumaribo');
     expect(llamadas.at(-1)?.consulta).toEqual({ q: 'cumari', departamento: '99', por_pagina: '20' });
     expect(await repo.buscarMunicipios('  ')).toEqual([]);

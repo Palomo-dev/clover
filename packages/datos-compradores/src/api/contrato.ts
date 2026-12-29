@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 543 esquemas · 687 operaciones (650 «listo») · 0 rutas pendientes
+ * 543 esquemas · 688 operaciones (650 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -5412,7 +5412,7 @@ export interface UbicacionCompra {
 
 export interface UbicacionSalida {
   municipio: MunicipioSalida | null;
-  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura. */
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos. */
   metodo: string;
   /** null = no se puede asegurar con el método aproximado. */
   en_colombia: boolean | null;
@@ -8234,6 +8234,14 @@ export interface Operaciones {
       latitud: number;
       longitud: number;
     };
+    encabezados: never;
+    cuerpo: never;
+    salida: UbicacionSalida;
+  };
+  /** Municipio aproximado de la conexión, para ordenar las rifas sin preguntar · fuera_del_plan */
+  'GET /municipios/cercano': {
+    ruta: never;
+    consulta: never;
     encabezados: never;
     cuerpo: never;
     salida: UbicacionSalida;
@@ -14925,6 +14933,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /municipios': { metodo: 'GET', ruta: '/municipios', operacion: 'buscar_municipios_municipios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/departamentos': { metodo: 'GET', ruta: '/municipios/departamentos', operacion: 'listar_departamentos_municipios_departamentos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/ubicacion': { metodo: 'GET', ruta: '/municipios/ubicacion', operacion: 'ubicar_municipios_ubicacion_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /municipios/cercano': { metodo: 'GET', ruta: '/municipios/cercano', operacion: 'cercano_municipios_cercano_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /municipios/{codigo}': { metodo: 'GET', ruta: '/municipios/{codigo}', operacion: 'municipio_municipios__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /cuenta/jugador': { metodo: 'GET', ruta: '/cuenta/jugador', operacion: 'ver_cuenta_jugador_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /cuenta/jugador': { metodo: 'PUT', ruta: '/cuenta/jugador', operacion: 'guardar_cuenta_jugador_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },

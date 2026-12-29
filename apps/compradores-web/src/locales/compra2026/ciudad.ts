@@ -1,12 +1,14 @@
 'use client';
 
 /**
- * La ciudad desde la que se miran las rifas. Sale del registro y se puede cambiar por otra (queda en este navegador):
+ * La ciudad desde la que se miran las rifas. Sale del registro y se puede cambiar por otra (queda en este navegador).
+ * Sin ninguna de las dos se busca sola y sin preguntar: la del navegador si ya dio permiso; si no, la de la conexión:
  * solo sirve para mirar. Para comprar una rifa local cuenta dónde está la persona al pagar, y eso lo revisa el servidor.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Municipio, RepositorioCompradores, TuLugar } from '@clover/datos-compradores';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { pedirUbicacion, permisoUbicacion } from '@/locales/registro/ubicacion';
 import { nombreCorto } from './lugar-texto';
 
 export interface Ciudad {
@@ -14,8 +16,8 @@ export interface Ciudad {
   municipio: string;
   nombre: string;
   departamento: string;
-  /** De dónde salió: la persona la eligió, es la de su registro o la dio el navegador. */
-  origen: 'elegida' | 'registro' | 'dispositivo';
+  /** De dónde salió: la persona la eligió, es la de su registro, la dio el navegador o es la aproximada de la conexión. */
+  origen: 'elegida' | 'registro' | 'dispositivo' | 'conexion';
 }
 
 interface Guardado {
@@ -33,6 +35,9 @@ let cambio: { de: Ciudad | null; a: Ciudad } | null = null;
 /** La ciudad del registro de cada persona: se pide una vez por visita. */
 const registros = new Map<string, Ciudad | null>();
 const pidiendo = new Set<string>();
+/** La que se encontró sola en esta visita. undefined: todavía no se sabe. No se guarda: mañana puede ser otra. */
+let hallada: Ciudad | null | undefined;
+let buscando = false;
 
 const avisar = () => oyentes.forEach((f) => f());
 
@@ -98,19 +103,44 @@ function pedirRegistro(repo: RepositorioCompradores, persona: string) {
     });
 }
 
+/** Busca la ciudad sin que el navegador pregunte nada. */
+async function buscarSola(repo: RepositorioCompradores) {
+  if (hallada !== undefined || buscando) return;
+  buscando = true;
+  let ciudad: Ciudad | null = null;
+  try {
+    if ((await permisoUbicacion()) === 'concedido') {
+      const { ubicacion } = await pedirUbicacion(4000);
+      const m = ubicacion ? await repo.municipioPorUbicacion(ubicacion) : null;
+      if (m) ciudad = ciudadDe(m, 'dispositivo');
+    }
+    if (!ciudad) {
+      const m = await repo.municipioCercano();
+      if (m) ciudad = ciudadDe(m, 'conexion');
+    }
+  } catch {
+    /* sin ciudad se ven las de todo el país */
+  }
+  hallada = ciudad;
+  buscando = false;
+  avisar();
+}
+
 /** Solo para pruebas: olvida lo leído. */
 export function olvidarCiudad() {
   crudo = undefined;
   actual = VACIO;
   cambio = null;
+  hallada = undefined;
   registros.clear();
 }
 
 export interface Lugar {
-  /** La que se usa: la elegida o la del registro. */
+  /** La que se usa: la elegida, la del registro o la que se encontró sola. */
   ciudad: Ciudad | null;
   registro: Ciudad | null;
-  elegida: Ciudad | null;
+  /** La que hay que mandar al buscar rifas: la del registro ya la sabe el servidor. */
+  paraBuscar: Ciudad | null;
   recientes: Ciudad[];
   /** false mientras no se sabe si la persona tiene ciudad. */
   listo: boolean;
@@ -126,15 +156,21 @@ export function useLugar(): Lugar {
   const persona = comprador?.id;
   const guardado = useSyncExternalStore(suscribir, leer, () => VACIO);
   const registro = useSyncExternalStore(suscribir, () => (persona ? registros.get(persona) : null), () => undefined);
+  const sola = useSyncExternalStore(suscribir, () => hallada, () => undefined);
   const ultimo = useSyncExternalStore(suscribir, () => cambio, () => null);
 
   useEffect(() => {
     if (persona) pedirRegistro(repo, persona);
   }, [repo, persona]);
 
+  const sinCiudad = !cargando && guardado.elegida === null && registro === null;
+  useEffect(() => {
+    if (sinCiudad) void buscarSola(repo);
+  }, [repo, sinCiudad]);
+
   return useMemo(() => {
     const delRegistro = registro ?? null;
-    const ciudad = guardado.elegida ?? delRegistro;
+    const ciudad = guardado.elegida ?? delRegistro ?? sola ?? null;
     const poner = (c: Ciudad | null) =>
       guardar({
         // La del registro no se guarda como elegida: si cambia el registro, cambia con él.
@@ -144,11 +180,15 @@ export function useLugar(): Lugar {
     return {
       ciudad,
       registro: delRegistro,
-      elegida: guardado.elegida,
+      paraBuscar: guardado.elegida ?? (delRegistro ? null : (sola ?? null)),
       recientes: guardado.recientes,
-      listo: guardado.elegida !== null || (!cargando && registro !== undefined),
+      listo: guardado.elegida !== null || (!cargando && registro !== undefined && (registro !== null || sola !== undefined)),
       elegir: (c: Ciudad) => {
-        if (c.municipio === ciudad?.municipio) return;
+        if (c.municipio === ciudad?.municipio) {
+          // Confirmó la aproximada: desde ahora es la suya, sin decirle que cambió.
+          if (ciudad.origen === 'conexion') poner(c);
+          return;
+        }
         cambio = { de: ciudad, a: c };
         poner(c);
       },
@@ -163,5 +203,5 @@ export function useLugar(): Lugar {
         avisar();
       },
     };
-  }, [guardado, registro, cargando, ultimo]);
+  }, [guardado, registro, sola, cargando, ultimo]);
 }

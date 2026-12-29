@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -37,7 +37,7 @@ class DepartamentoSalida(BaseModel):
 
 class UbicacionSalida(BaseModel):
     municipio: MunicipioSalida | None
-    metodo: str = Field(description="limite_oficial | cabecera_mas_cercana | fuera_de_cobertura")
+    metodo: str = Field(description="limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos")
     en_colombia: bool | None = Field(description="null = no se puede asegurar con el método aproximado")
     distancia_km: float | None = Field(description="Distancia a la cabecera (método aproximado)")
     aproximado: bool
@@ -73,6 +73,22 @@ def ubicar(
     db: Session = Depends(obtener_db),
 ) -> UbicacionSalida:
     return UbicacionSalida(**servicio.ubicar_publico(db, latitud, longitud))
+
+
+@router.get(
+    "/municipios/cercano",
+    response_model=UbicacionSalida,
+    tags=PUBLICO,
+    summary="Municipio aproximado de la conexión, para ordenar las rifas sin preguntar",
+)
+def cercano(
+    latitud: str = Header("", alias="CloudFront-Viewer-Latitude", include_in_schema=False),
+    longitud: str = Header("", alias="CloudFront-Viewer-Longitude", include_in_schema=False),
+    db: Session = Depends(obtener_db),
+) -> UbicacionSalida:
+    """Lo anota CloudFront a partir de la dirección de internet: sirve para mirar, nunca para dejar comprar. No se
+    guarda. Sin ese dato, `municipio` es null."""
+    return UbicacionSalida(**servicio.cercano_por_conexion(db, latitud, longitud))
 
 
 @router.get("/municipios/{codigo}", response_model=MunicipioSalida, tags=PUBLICO, summary="Un municipio por código")

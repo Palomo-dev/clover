@@ -50,6 +50,25 @@ def test_catalogo_divipola_busqueda_y_departamentos(cliente) -> None:  # type: i
     assert cliente.get("/municipios/99999").json()["error"]["codigo"] == "MUNICIPIO_NO_ENCONTRADO"
 
 
+def test_municipio_cercano_por_la_conexion(cliente) -> None:  # type: ignore[no-untyped-def]
+    """Lo anota CloudFront; sin sus cabeceras, o con algo raro en ellas, no se inventa una ciudad."""
+
+    def pedir(lat: str, lon: str) -> dict:  # type: ignore[type-arg]
+        r = cliente.get(
+            "/municipios/cercano", headers={"CloudFront-Viewer-Latitude": lat, "CloudFront-Viewer-Longitude": lon}
+        )
+        assert r.status_code == 200
+        return r.json()
+
+    cali = pedir("3.4516", "-76.5320")
+    assert cali["municipio"]["codigo"] == "76001" and cali["aproximado"] is True
+    assert pedir("40.4168", "-3.7038")["municipio"] is None  # Madrid
+    for lat, lon in (("nan", "nan"), ("hola", "-76"), ("999", "0"), ("", "")):
+        assert pedir(lat, lon)["municipio"] is None
+    sin = cliente.get("/municipios/cercano").json()
+    assert sin["municipio"] is None and sin["metodo"] == "sin_datos"
+
+
 def test_ubicar_por_latitud_y_longitud(cliente, db) -> None:  # type: ignore[no-untyped-def]
     r = cliente.get("/municipios/ubicacion", params={"latitud": 6.2476, "longitud": -75.5658}).json()
     assert r["municipio"]["codigo"] == "05001" and r["metodo"] == "cabecera_mas_cercana" and r["aproximado"]

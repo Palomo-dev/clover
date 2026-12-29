@@ -56,8 +56,10 @@ function poner(llave: string, valor: string) {
 const idiomaGuardado = () => idiomaValido(leer(LLAVE_IDIOMA, 'idioma'));
 const paisGuardado = () => paisValido(leer(LLAVE_PAIS, 'pais'));
 
-/** El de la app ahora mismo. Sin elegir, español. */
-export const idiomaActual = (): CodigoIdioma => idiomaGuardado() ?? 'es';
+/** El del navegador, si Clover lo tiene; si no, español. */
+const idiomaDelNavegador = (): CodigoIdioma => idiomaDelDispositivo(typeof window === 'undefined' ? [] : (navigator.languages ?? [navigator.language]));
+/** El de la app ahora mismo. Sin elegir, el del navegador: no se guarda, así manda el de la cuenta si lo tiene. */
+export const idiomaActual = (): CodigoIdioma => idiomaGuardado() ?? idiomaDelNavegador();
 /** País donde participa. Sin elegir, Colombia. */
 export const paisActual = (): string => paisGuardado() ?? 'CO';
 
@@ -66,9 +68,6 @@ export function fijarIdioma(idioma: CodigoIdioma) {
   obtenerRepositorio().usarIdioma(idioma);
 }
 export const fijarPais = (pais: string) => poner(LLAVE_PAIS, pais);
-
-/** Ya pasó por la primera vez en este navegador. */
-export const yaEligioIdioma = (): boolean => idiomaGuardado() !== null;
 
 /** Países de los que pidió aviso en este navegador. */
 export const paisesAvisados = (): string[] => (leer(LLAVE_AVISAR) ?? '').split(',').filter(Boolean);
@@ -95,9 +94,6 @@ export const useIdiomaApp = (): CodigoIdioma => useSyncExternalStore(suscribir, 
 export const usePaisApp = (): string => useSyncExternalStore(suscribir, paisActual, () => 'CO');
 export const usePaisAvisado = (pais: string): boolean => useSyncExternalStore(suscribir, () => paisesAvisados().includes(pais), () => false);
 
-/** El idioma del navegador, si Clover lo tiene. */
-export const idiomaDelNavegador = (): CodigoIdioma => idiomaDelDispositivo(typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]));
-
 /** «Español · Colombia» */
 export function useTextoRegion(): string {
   const idioma = useIdiomaApp();
@@ -106,7 +102,7 @@ export function useTextoRegion(): string {
 
 /** Pantallas que ya están en los tres idiomas. Las demás lo dicen arriba. */
 export function traducida(ruta: string): boolean {
-  return ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/bienvenida' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
+  return ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
 }
 
 const SIGUE: Record<'en' | 'pt', string> = {
@@ -123,7 +119,7 @@ export function ProveedorIdiomaApp({ children }: { children: ReactNode }) {
     document.documentElement.lang = ETIQUETA[idioma];
     obtenerRepositorio().usarIdioma(idioma);
   }, [idioma]);
-  // En un navegador donde nunca eligió, trae lo de su cuenta. Si falla, sigue en español.
+  // En un navegador donde nunca eligió, trae lo de su cuenta. Si falla, sigue en el del navegador.
   useEffect(() => {
     if (!id || (idiomaGuardado() && paisGuardado())) return;
     let vigente = true;

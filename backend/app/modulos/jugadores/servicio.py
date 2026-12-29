@@ -553,3 +553,21 @@ def ubicar_publico(db: Session, latitud: float, longitud: float) -> dict[str, An
         "distancia_km": u.distancia_km,
         "aproximado": u.metodo != "limite_oficial",
     }
+
+
+def cercano_por_conexion(db: Session, latitud: str, longitud: str) -> dict[str, Any]:
+    """Los dos datos vienen de una cabecera: pueden faltar o traer cualquier cosa."""
+    try:
+        lat, lon = float(latitud), float(longitud)
+        valido = -90 <= lat <= 90 and -180 <= lon <= 180
+    except ValueError:
+        valido = False
+    if not valido:
+        return {
+            "municipio": None,
+            "metodo": "sin_datos",
+            "en_colombia": None,
+            "distancia_km": None,
+            "aproximado": True,
+        }
+    return {**ubicar_publico(db, lat, lon), "aproximado": True}

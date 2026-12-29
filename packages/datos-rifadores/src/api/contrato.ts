@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 622 rutas · 543 esquemas
+// Clover API 0.1.0 · 623 rutas · 543 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -5400,7 +5400,7 @@ export interface UbicacionCompra {
 
 export interface UbicacionSalida {
   municipio: MunicipioSalida | null;
-  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura */
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos */
   metodo: string;
   /** null = no se puede asegurar con el método aproximado */
   en_colombia: boolean | null;
@@ -5886,6 +5886,7 @@ export const RUTAS = {
   "GET /municipios": "Pagina_MunicipioSalida_",
   "GET /municipios/departamentos": "DepartamentoSalida[]",
   "GET /municipios/ubicacion": "UbicacionSalida",
+  "GET /municipios/cercano": "UbicacionSalida",
   "GET /municipios/{codigo}": "MunicipioSalida",
   "GET /cuenta/jugador": "RegistroJugador",
   "PUT /cuenta/jugador": "RegistroJugador",

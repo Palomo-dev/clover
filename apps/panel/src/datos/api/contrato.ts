@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 543 · Rutas: 622
+ * Esquemas: 543 · Rutas: 623
  */
 
 export interface AbrirConversacion {
@@ -5475,7 +5475,7 @@ export interface UbicacionCompra {
 
 export interface UbicacionSalida {
   municipio: MunicipioSalida | null;
-  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura */
+  /** limite_oficial | cabecera_mas_cercana | fuera_de_cobertura | sin_datos */
   metodo: string;
   /** null = no se puede asegurar con el método aproximado */
   en_colombia: boolean | null;
@@ -6559,6 +6559,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /mensajes/novedades",
   "GET /mensajes/solicitudes",
   "GET /municipios",
+  "GET /municipios/cercano",
   "GET /municipios/departamentos",
   "GET /municipios/ubicacion",
   "GET /municipios/{codigo}",

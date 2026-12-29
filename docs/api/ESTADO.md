@@ -672,6 +672,7 @@ Además, implementados fuera del plan:
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
 - `GET /cuenta/rifas-guardadas`
+- `GET /municipios/cercano`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/configuracion/paises/{codigo}/textos`

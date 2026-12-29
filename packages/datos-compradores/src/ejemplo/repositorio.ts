@@ -2633,6 +2633,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return m ? { ...soloMunicipio(m), aproximado: true } : null;
     },
 
+    async municipioCercano() {
+      await pausa();
+      return null;
+    },
+
     async buscarMunicipios(texto, opcionesMunicipios = {}) {
       await pausa();
       const depto = opcionesMunicipios.departamento;
