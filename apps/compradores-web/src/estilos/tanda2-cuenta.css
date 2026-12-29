@@ -205,11 +205,16 @@ main .cw-pagina p.cw-nota26,main .cw-pagina p.cw-fallo26{max-width:none}
 .cw-gustos{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
 .cw-gusto.cw-fila26{gap:18px;padding:14px 0}
 .cw-gusto > .cl-ilustracion,.cw-gusto > svg:first-child{flex:none}
+.cw-gusto > svg:first-child{width:48px;box-sizing:border-box;padding:0 8px}
 .cw-gusto__arriba{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .cw-gusto__arriba em{font-style:normal;font-size:.875rem;line-height:1.375rem;font-weight:700;color:var(--cl-texto-secundario)}
 .cw-gusto__barra{display:block;height:10px;margin-top:8px;border-radius:999px;background:var(--cl-borde);overflow:hidden}
 .cw-gusto__barra span{display:block;height:100%;border-radius:999px;background:var(--cl-color-marca-verde-trebol)}
 .cw-gusto .cw-fila26__texto small{margin-top:6px}
+.cw-gustos__detalles{display:flex;flex-wrap:wrap;gap:10px 8px;margin:0;padding:0;list-style:none}
+.cw-gustos__detalles li{max-width:100%;margin:0}
+.cw-gusto__detalles{padding:0 0 16px 66px}
+.cw-gusto__detalles + .cw-fila26{border-top:1px solid var(--cl-borde)}
 .cw-gusto__porque{display:flex;align-items:center;gap:14px;margin-bottom:8px}
 .cw-gusto__porque > :first-child{flex:none}
 .cw-dialogo__cuerpo .cw-gusto__porque p{margin:0;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}

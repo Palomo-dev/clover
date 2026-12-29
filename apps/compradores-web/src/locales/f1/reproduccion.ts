@@ -3,14 +3,11 @@
 /**
  * Reproducción y gestos del video de C17 (Descubrir).
  *
- * Hoy no hay archivo de video: un temporizador recorre la duración del video y avisa al terminar.
- * Si algún día hay un `<video>` real, se conecta a los mismos puntos y nada más cambia en la pantalla:
- *   - `timeupdate` → avance (`currentTime / duration`),
- *   - `ended` → `alTerminar` (la pantalla decide si pasa al siguiente o vuelve a empezar),
- *   - `playbackRate = velocidad`, y `play()` / `pause()` según `reproduciendo`,
- *   - `reiniciar()` → `currentTime = 0; play()`.
+ * Con archivo de video (`fuente`) manda un `<video>` real (`useVideoReal`). Sin él, o si no carga, un temporizador
+ * recorre la duración y avisa al terminar (`useVideoSimulado`). Los dos se comportan igual: avanzan de 0 a 1, respetan
+ * pausa y velocidad, y al llegar al final la pantalla decide si pasa al siguiente o vuelve a empezar.
  */
-import { useCallback, useEffect, useRef, useState, type MouseEvent as EventoRaton, type PointerEvent as EventoPuntero } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as EventoRaton, type PointerEvent as EventoPuntero, type RefObject, type SyntheticEvent } from 'react';
 
 /** La información sobre el video se oculta tras 4 s sin interacción. */
 export const OCULTAR_INFO_MS = 4000;
@@ -68,6 +65,87 @@ export function useVideoSimulado({ clave, duracion, reproduciendo, velocidad, al
   return { avance: estado.clave === clave && estado.vuelta === vuelta ? estado.avance : 0, reiniciar };
 }
 
+const oirPestana = (aviso: () => void) => {
+  document.addEventListener('visibilitychange', aviso);
+  return () => document.removeEventListener('visibilitychange', aviso);
+};
+
+interface OpcionesVideoReal {
+  /** El `<video>` de la pantalla. */
+  ref: RefObject<HTMLVideoElement | null>;
+  clave: string | null;
+  fuente: string | undefined;
+  reproduciendo: boolean;
+  velocidad: number;
+  /** Segundo real por el que va. */
+  alAvanzar: (segundo: number) => void;
+  alTerminar: () => void;
+  /** El navegador no dejó reproducir solo: falta un toque de la persona. */
+  alBloquear: () => void;
+}
+
+/**
+ * Conecta el `<video>` de la pantalla: `eventos` van en el elemento y `fuente` en su `src`. `fuente` llega
+ * vacía si el video no tiene archivo o no cargó: ahí sigue el temporizador. Con la pestaña escondida se detiene.
+ */
+export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alAvanzar, alTerminar, alBloquear }: OpcionesVideoReal) {
+  const [estado, setEstado] = useState({ clave, avance: 0 });
+  const [fallo, setFallo] = useState<string | null>(null);
+  const viva = clave !== null && fallo !== clave ? fuente : undefined;
+  const aLaVista = useSyncExternalStore(oirPestana, () => !document.hidden, () => true);
+  const cb = useRef({ alAvanzar, alTerminar, alBloquear });
+  useEffect(() => {
+    cb.current = { alAvanzar, alTerminar, alBloquear };
+  });
+
+  // El mismo elemento sirve para todos los videos (así el sonido que activó la persona sigue activo al pasar).
+  useEffect(() => {
+    const v = ref.current;
+    if (v && v.currentTime > 0) v.currentTime = 0;
+  }, [ref, clave]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !viva) return;
+    // Al cambiar de archivo el navegador vuelve a la velocidad por defecto.
+    v.defaultPlaybackRate = velocidad;
+    v.playbackRate = velocidad;
+  }, [ref, viva, velocidad]);
+
+  const reproducir = useCallback((v: HTMLVideoElement) => {
+    void v.play()?.catch((e: unknown) => {
+      if (ref.current === v && (e as DOMException | null)?.name === 'NotAllowedError') cb.current.alBloquear();
+    });
+  }, [ref]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !viva) return;
+    if (reproduciendo && aLaVista) reproducir(v);
+    else v.pause();
+  }, [ref, clave, viva, reproduciendo, aLaVista, reproducir]);
+
+  const reiniciar = useCallback(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.currentTime = 0;
+    reproducir(v);
+  }, [ref, reproducir]);
+
+  const eventos = {
+    onTimeUpdate(e: SyntheticEvent<HTMLVideoElement>) {
+      const { currentTime: t, duration: d } = e.currentTarget;
+      setEstado({ clave, avance: d > 0 && Number.isFinite(d) ? Math.min(1, t / d) : 0 });
+      // En 0 todavía no se ha visto nada: también avisa al cambiar de archivo.
+      if (t > 0) cb.current.alAvanzar(t);
+    },
+    onEnded: () => cb.current.alTerminar(),
+    onError: () => setFallo(clave),
+  };
+
+  return { fuente: viva, eventos, avance: estado.clave === clave ? estado.avance : 0, reiniciar };
+}
+
 export type Zona = 'izquierda' | 'centro' | 'derecha';
 
 /** Tercio del video donde cayó el puntero. */
@@ -78,7 +156,7 @@ export function zonaDelToque(x: number, izquierda: number, ancho: number): Zona 
 }
 
 /** Lo que tiene su propio comportamiento al tocarlo: ahí no hay gestos de video. */
-const INTERACTIVO = 'a,button,input,select,textarea,summary,[role="button"],[role="menu"],[role="menuitem"],[role="menuitemradio"],[role="dialog"]';
+const INTERACTIVO = 'a,button,input,select,textarea,summary,[role="button"],[role="menu"],[role="menuitem"],[role="menuitemradio"],[role="dialog"],.cw-des__propuesta';
 
 interface OpcionesGestos {
   /** Toque corto (menos de MANTENER_MS, sin arrastrar). */
