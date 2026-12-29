@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 631 rutas · 552 esquemas
+// Clover API 0.1.0 · 632 rutas · 553 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -319,6 +319,14 @@ export interface AutoridadSalida {
   nombre: string;
   /** Para una frase: «la Alcaldía de Medellín» */
   texto: string;
+}
+
+/** Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar. */
+export interface AvanceSalida {
+  frente: string | null;
+  respaldo: string | null;
+  /** Solo mientras se pueda usar: una hora desde que se terminó la prueba */
+  selfie: string | null;
 }
 
 export interface AvisoInicio {
@@ -6467,6 +6475,7 @@ export const RUTAS = {
   "POST /admin/juego/intentos/{intento_id}/verificacion": "Record<string, unknown>",
   "POST /admin/juego/intentos/{intento_id}/decision": "Record<string, unknown>",
   "POST /identidad/documento/lado": "LadoSalida",
+  "GET /identidad/avance": "AvanceSalida",
   "POST /identidad/rostro": "PruebaSalida",
   "POST /identidad/rostro/{prueba_id}/pasos": "PruebaSalida",
 } as const;

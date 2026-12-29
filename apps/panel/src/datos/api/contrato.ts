@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 552 · Rutas: 631
+ * Esquemas: 553 · Rutas: 632
  */
 
 export interface AbrirConversacion {
@@ -531,6 +531,14 @@ export interface AutoridadSalida {
   nombre: string;
   /** Para una frase: «la Alcaldía de Medellín» */
   texto: string;
+}
+
+/** Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar. */
+export interface AvanceSalida {
+  frente: string | null;
+  respaldo: string | null;
+  /** Solo mientras se pueda usar: una hora desde que se terminó la prueba */
+  selfie: string | null;
 }
 
 export interface AvisoInicio {
@@ -5907,6 +5915,7 @@ export interface Esquemas {
   AutoexclusionSalida: AutoexclusionSalida;
   Autor: Autor;
   AutoridadSalida: AutoridadSalida;
+  AvanceSalida: AvanceSalida;
   AvisoInicio: AvisoInicio;
   AvisoSalida: AvisoSalida;
   AvisosDePaises: AvisosDePaises;
@@ -6626,6 +6635,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /grupos/{ident}/miembros",
   "GET /grupos/{ident}/rifas",
   "GET /grupos/{ident}/solicitudes",
+  "GET /identidad/avance",
   "GET /idiomas",
   "GET /legales/{cual}.pdf",
   "GET /loterias",

@@ -4,7 +4,7 @@ acercarse). Cada foto se revisa apenas llega y solo se avanza cuando se ve de ve
 
 import random
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, NoReturn
 
@@ -18,7 +18,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.identidad import imagen, rostro
+from app.modulos.identidad import fotos, imagen, rostro
 from app.modulos.identidad.imagen import Foto
 from app.modulos.identidad.modelos import EstadoPrueba, Paso, PruebaVida
 from app.modulos.identidad.rostro import Rostro
@@ -278,6 +278,24 @@ def nota_de(db: Session, usuario: Usuario, selfie_ref: str) -> int | None:
         )
     )
     return p.vida_pb if p else None
+
+
+def selfie_por_enviar(db: Session, usuario: Usuario, desde: datetime | None) -> str | None:
+    """La de la última prueba terminada, si todavía se puede usar y no va en una verificación."""
+    p = db.scalar(
+        select(PruebaVida)
+        .where(
+            PruebaVida.usuario_id == usuario.id,
+            PruebaVida.estado == EstadoPrueba.COMPLETA,
+            PruebaVida.selfie_ref.is_not(None),
+            PruebaVida.completada_en >= reloj.ahora() - timedelta(minutes=MINUTOS_PARA_USARLA),
+        )
+        .order_by(PruebaVida.completada_en.desc())
+        .limit(1)
+    )
+    if p is None or p.selfie_ref is None or (desde and p.completada_en and p.completada_en <= desde):
+        return None
+    return None if fotos.en_uso(db, p.selfie_ref) else p.selfie_ref
 
 
 def trabajo_vencer(db: Session) -> int:

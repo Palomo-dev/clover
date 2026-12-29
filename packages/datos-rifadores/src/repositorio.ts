@@ -12,6 +12,7 @@ import type {
   ArchivoDescargado,
   ArchivoParaSubir,
   ArchivoSubido,
+  AvanceIdentidad,
   InstanteISO,
   BorradorRifa,
   CanalCodigo,
@@ -205,6 +206,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   enviarIdentidad(documentos: DocumentosIdentidad): Promise<Verificacion>;
   /** Revisa un lado de la cédula apenas se toma y devuelve su referencia. Si no sirve, `falloDeFoto` dice por qué. */
   revisarCedula(lado: 'frente' | 'respaldo', foto: ArchivoParaSubir): Promise<string>;
+  /** Lo que ya sirvió y falta enviar (referencias): quien cerró la app sigue donde iba. */
+  avanceIdentidad(): Promise<AvanceIdentidad>;
   /** Empieza la prueba de vida: la persona ya autorizó comparar su rostro. Los pasos cambian cada vez. */
   empezarPruebaVida(): Promise<PruebaVida>;
   /** La foto de un paso, sin espejo. */

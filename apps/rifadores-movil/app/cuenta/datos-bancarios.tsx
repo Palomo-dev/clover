@@ -58,6 +58,8 @@ const VACIO: FormularioCuenta = { banco: "", tipo: "Ahorros", numero: "", confir
 const LLENO: FormularioCuenta = { banco: "Banco Ejemplo", tipo: "Corriente", numero: "0000 0000 4321", confirmacion: "0000 0000 4321", certificacion: true };
 const CERTIFICACION: ArchivoCargado = { nombre: "certificacion-bancaria.pdf", expedido: EXPEDICION.certificacionBancaria, tamano: 327_680 };
 
+/** El celular no dejó elegir: el archivo no tiene la culpa. */
+const NO_ABRIO = { titulo: "No pudimos abrir tus archivos", detalle: "Cierra la app e inténtalo de nuevo." };
 const SIN_DATOS = ["vacio", "errores", "despues", "bancos", "natural", "leyendo", "adjuntar", "archivo"];
 const ERROR_CERTIFICACION: Record<string, ErrorCertificacion> = {
   titular: "titular",
@@ -294,7 +296,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
   const elegirOrigen = (o: OrigenArchivo) => {
     setHojaOrigen(false);
     return elegirDe(o).catch(() => {
-      setMensajeCert("No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo.");
+      setMensajeCert(NO_ABRIO.detalle);
       setErrorCert("archivo");
     });
   };
@@ -477,7 +479,7 @@ function Formulario({ desde, variante }: { desde?: string; variante?: string }) 
         {subiendo ? (
           <TarjetaArchivo estado="leyendo" titulo={subiendo.nombre} detalle={progreso < 100 ? `Subiendo, ${progreso} %` : "Leyendo la certificación…"} progreso={progreso} onAccion={cancelarSubida} />
         ) : errorCert ? (
-          <TarjetaArchivo estado="error" titulo={archivo?.nombre ?? "Ese archivo no sirve"} detalle={mensajeCert ?? textoErrorCert[errorCert]} accion="Cambiar" onAccion={abrirCarga} />
+          <TarjetaArchivo estado="error" titulo={mensajeCert === NO_ABRIO.detalle ? NO_ABRIO.titulo : (archivo?.nombre ?? "Ese archivo no sirve")} detalle={mensajeCert ?? textoErrorCert[errorCert]} accion="Cambiar" onAccion={abrirCarga} />
         ) : archivo ? (
           <TarjetaArchivo estado="lista" titulo={archivo.nombre} detalle={detalleArchivo(archivo, "expedida")} accion="Cambiar" onAccion={abrirCarga} />
         ) : errores.certificacion ? (

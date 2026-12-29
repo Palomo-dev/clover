@@ -122,6 +122,7 @@ export const OPERACIONES_API = [
   'ingresoCelular',
   'enviarIdentidad',
   'revisarCedula',
+  'avanceIdentidad',
   'empezarPruebaVida',
   'pasoPruebaVida',
   'obtenerVerificacion',
@@ -1519,6 +1520,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const { referencia } = await subir('identidad', foto, `cedula-${lado}.jpg`);
       await conSesion('/identidad/documento/lado', { method: 'POST', json: { archivo: referencia, lado } });
       return referencia;
+    },
+    avanceIdentidad: async () => {
+      const a = await conSesion<C.AvanceSalida>('/identidad/avance');
+      return { ...(a.frente ? { frente: a.frente } : {}), ...(a.respaldo ? { reverso: a.respaldo } : {}), ...(a.selfie ? { selfie: a.selfie } : {}) };
     },
     empezarPruebaVida: async () => pruebaVidaDesdeApi(await conSesion<C.PruebaSalida>('/identidad/rostro', { method: 'POST', json: { biometria_autorizada: true } })),
     pasoPruebaVida: async (id, paso, foto) => {

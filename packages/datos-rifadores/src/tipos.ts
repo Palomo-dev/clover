@@ -155,6 +155,13 @@ export interface TamanoRifa {
 
 export type TipoPersona = 'natural' | 'juridica';
 
+/** Referencias de las fotos que el servidor ya aceptó. Lo que no está, se toma. */
+export interface AvanceIdentidad {
+  frente?: string;
+  reverso?: string;
+  selfie?: string;
+}
+
 export type EstadoVerificacion = 'Aprobada' | 'En revisión manual' | 'Rechazada';
 
 export interface Verificacion {

@@ -6,6 +6,14 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Retomar la verificación de identidad (RM, RW)
+
+Aditivo. Migración 0068. Las dos apps ya lo usan.
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `GET /identidad/avance` | Nueva. Las referencias de las fotos que ya sirvieron y faltan por enviar: `frente`, `respaldo` y `selfie` (null en lo que hay que tomar). La selfie, solo durante la hora en que se puede usar. Lo de antes del último envío no cuenta. |
+
 ## 29/12/2026 · Menos peticiones y menos peso (CM, CW, RM, RW, P)
 
 Aditivo, sin migración. Las apps ya lo usan.

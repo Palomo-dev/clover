@@ -317,6 +317,12 @@ describe('repositorio de la API (respuestas grabadas)', () => {
     expect(f.pedidas.filter((p) => p === 'POST /acceso/sesiones')).toHaveLength(1);
   });
 
+  it('el avance trae solo lo que ya sirvió; el respaldo es el reverso', async () => {
+    const falsa = (async (entrada: string | URL | Request) =>
+      Response.json(new URL(String(entrada)).pathname === '/identidad/avance' ? { frente: 'ARC-F', respaldo: 'ARC-R', selfie: null } : { es_ensayo: true, hora_servidor: '2026-12-29T10:00:00-05:00' })) as typeof fetch;
+    expect(await crearRepositorioApi({ url: 'http://api', fetch: falsa, token: () => 't', guardarToken: () => undefined }).avanceIdentidad()).toEqual({ frente: 'ARC-F', reverso: 'ARC-R' });
+  });
+
   it('una verificación sin enviar es null: no cuenta como hecha', async () => {
     const con = async (estado: string, visible: string) => {
       const base = leer<Record<string, unknown>>('verificacion');

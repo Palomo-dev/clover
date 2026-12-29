@@ -679,6 +679,7 @@ Además, implementados fuera del plan:
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
 - `GET /cuenta/rifas-guardadas`
+- `GET /identidad/avance`
 - `GET /municipios/cercano`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /rifador/ventas`

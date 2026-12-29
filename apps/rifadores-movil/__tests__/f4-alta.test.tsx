@@ -329,8 +329,11 @@ describe("R5 · Datos bancarios", () => {
   });
 
   it("si el celular no deja abrir los archivos, lo dice", async () => {
-    await elegirPdf({}, () => Promise.reject(new Error("Different document picking in progress")));
-    expect(await screen.findByText("No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo.", {}, { timeout: 5000 })).toBeTruthy();
+    await elegirPdf({}, () => Promise.reject(new Error("Could not find the current ViewController")));
+    expect(await screen.findByText("No pudimos abrir tus archivos", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByText("Cierra la app e inténtalo de nuevo.")).toBeTruthy();
+    // El archivo no tiene la culpa: nadie alcanzó a elegirlo.
+    expect(screen.queryByText("Ese archivo no sirve")).toBeNull();
   });
 
   it("desde Perfil muestra la cuenta registrada y deja cambiarla", async () => {

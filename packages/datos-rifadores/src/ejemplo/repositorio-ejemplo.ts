@@ -229,6 +229,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return esperar(rifador.verificacion);
     },
     revisarCedula: (lado) => esperar(`ARC-EJEMPLO-${lado.toUpperCase()}`),
+    avanceIdentidad: () => esperar({}),
     empezarPruebaVida: () => esperar(pasoDeEjemplo(0)),
     pasoPruebaVida: (_id, paso) => esperar(pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1)),
     obtenerVerificacion: () => esperar(rifador.verificacion ?? null),

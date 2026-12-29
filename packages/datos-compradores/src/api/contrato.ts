@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 552 esquemas · 696 operaciones (657 «listo») · 0 rutas pendientes
+ * 553 esquemas · 697 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -302,6 +302,14 @@ export interface AutoridadSalida {
   nombre: string;
   /** Para una frase: «la Alcaldía de Medellín» */
   texto: string;
+}
+
+/** Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar. */
+export interface AvanceSalida {
+  frente: string | null;
+  respaldo: string | null;
+  /** Solo mientras se pueda usar: una hora desde que se terminó la prueba. */
+  selfie: string | null;
 }
 
 export interface AvisoInicio {
@@ -14916,6 +14924,16 @@ export interface Operaciones {
     cuerpo: LadoEntrada;
     salida: LadoSalida;
   };
+  /** Lo que ya sirvió de tu verificación y falta enviar, para seguir donde ibas · fuera_del_plan */
+  'GET /identidad/avance': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: AvanceSalida;
+  };
   /** Empezar la prueba de vida: devuelve los pasos en un orden al azar · C13 · R3 · listo */
   'POST /identidad/rostro': {
     ruta: never;
@@ -15650,6 +15668,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/juego/intentos/{intento_id}/verificacion': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/verificacion', operacion: 'pedir_verificacion_admin_juego_intentos__intento_id__verificacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/juego/intentos/{intento_id}/decision': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/decision', operacion: 'decidir_intento_admin_juego_intentos__intento_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /identidad/documento/lado': { metodo: 'POST', ruta: '/identidad/documento/lado', operacion: 'revisar_lado_identidad_documento_lado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /identidad/avance': { metodo: 'GET', ruta: '/identidad/avance', operacion: 'avance_identidad_avance_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /identidad/rostro': { metodo: 'POST', ruta: '/identidad/rostro', operacion: 'empezar_identidad_rostro_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /identidad/rostro/{prueba_id}/pasos': { metodo: 'POST', ruta: '/identidad/rostro/{prueba_id}/pasos', operacion: 'dar_paso_identidad_rostro__prueba_id__pasos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
 };

@@ -1,13 +1,15 @@
 /** Con la sesión abierta y la identidad sin enviar, la app lleva a terminarla y nunca la da por hecha. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { crearRepositorioEjemplo, ErrorRepositorio, type RepositorioRifadores, type Sesion } from "@clover/datos-rifadores";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
-import { reiniciarAlta } from "@/flujos/f4/estado";
+import { retomarIdentidad } from "@/flujos/f4/acciones";
+import { cambiarAlta, leerAlta, reiniciarAlta } from "@/flujos/f4/estado";
 import Inicio from "../app/(pestanas)/inicio";
 import Codigo from "../app/alta/codigo";
 import Estado from "../app/alta/estado";
+import Verificacion from "../app/alta/verificacion/index";
 import Entrada from "../app/index";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -95,4 +97,21 @@ it("el estado de una verificación sin enviar no dice «Aprobada»: lleva a hace
   await pintar(<Estado />, false);
   await waitFor(() => expect(mockLlevaA).toHaveBeenCalledWith("/alta/verificacion"));
   expect(screen.queryByText(/aprobad|verificad/i)).toBeNull();
+});
+
+it("al volver a abrir, lo que el servidor ya aceptó no se pide otra vez", async () => {
+  const enviar = jest.fn(crearRepositorioEjemplo({ latencia: 0 }).enviarIdentidad);
+  await pintar(<Verificacion />, false, {}, { avanceIdentidad: async () => ({ frente: "ARC-F", reverso: "ARC-R" }), enviarIdentidad: enviar });
+  expect(await screen.findByText("2 de 4 listos")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Dar la autorización" })).toBeTruthy();
+  await act(async () => cambiarAlta((e) => ({ pasos: { ...e.pasos, biometria: "lista", selfie: "lista" }, revisadas: { ...e.revisadas, selfie: "ARC-S" } })));
+  await fireEvent.press(screen.getByRole("button", { name: "Enviar" }));
+  expect(enviar).toHaveBeenCalledWith({ frente: "ARC-F", reverso: "ARC-R", selfie: "ARC-S", autorizaBiometricos: true });
+});
+
+it("lo retomado no pisa una foto nueva ni una que falló", async () => {
+  cambiarAlta((e) => ({ pasos: { ...e.pasos, frente: "lista", reverso: "error" }, revisadas: { frente: "ARC-NUEVA" } }));
+  await retomarIdentidad({ ...crearRepositorioEjemplo({ latencia: 0 }), avanceIdentidad: async () => ({ frente: "ARC-F", reverso: "ARC-R", selfie: "ARC-S" }) });
+  expect(leerAlta().revisadas).toEqual({ frente: "ARC-NUEVA", selfie: "ARC-S" });
+  expect(leerAlta().pasos).toEqual({ frente: "lista", reverso: "error", biometria: "lista", selfie: "lista" });
 });
