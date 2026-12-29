@@ -197,6 +197,8 @@ class Vista(Base):
     video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("soc_videos.id", ondelete="CASCADE"), primary_key=True)
     vista_en: Mapped[datetime] = mapped_column(nullable=False)
     segundos: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Lo pasó en menos de 3 segundos: no cuenta como vista en las cifras de nadie.
+    rapida: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
 
 
 class Guardado(Base):

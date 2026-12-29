@@ -12,6 +12,7 @@ from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import PremioRifa, RevisionRifa
 from app.modulos.social_contenido import gustos, reconocimiento
 from app.modulos.social_contenido.modelos import GustoPersona, ListaDescubrir, PulsoRifa, SenalGusto, VideoPremio
+from app.modulos.social_contenido.videos import metricas
 from tests.fabricas import (
     CARRO,
     CELULAR,
@@ -56,7 +57,8 @@ def test_aprende_de_lo_que_guarda_lo_explica_y_se_borra(cliente, db) -> None:
     for _ in range(3):
         cliente.post(f"/videos/{visto.codigo}/vistas", headers=h, json={"segundos": 30})
     items = _feed(cliente, token)
-    assert [i["codigo"] for i in items] == [moto.codigo, celular.codigo]
+    # La que ya vio también sale, después de las nuevas.
+    assert [i["codigo"] for i in items] == [moto.codigo, celular.codigo, visto.codigo]
     assert items[0]["por_que"][0] == "Porque te gustan las motos"
     g = cliente.get("/cuenta/gustos", headers=h).json()
     assert g["categorias"][0]["motivo"] == "Viste 1 video hasta el final y guardaste 1"
@@ -325,3 +327,92 @@ def test_el_rifador_dice_que_premios_salen_y_lo_ve_quien_revisa(cliente, db) -> 
         "/rifador/videos", headers=cabeceras(token), json=datos_video(otra, ref, premios=[str(celular.id)])
     )
     assert r.status_code == 404 and r.json()["error"]["codigo"] == "PREMIO_NO_ENCONTRADO"
+
+
+# ---- Pasar rápido ----------------------------------------------------------------------------------------------
+
+
+def _pasar(cliente: Any, h: dict[str, str], video: Any, segundos: int = 1, salida: str | None = "deslizo") -> Any:
+    r = cliente.post(f"/videos/{video.codigo}/vistas", headers=h, json={"segundos": segundos, "salida": salida})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _puntos(db: Any, usuario: Any, categoria: str = "motos") -> float:
+    fila = gustos.fila_de(db, usuario.id, crear=True)
+    gustos.recalcular(db, fila)
+    db.commit()
+    return fila.aprendido.get(categoria, 0.0)
+
+
+def test_pasar_rapido_baja_un_poco_el_tema(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = [_video(db, "Motos") for _ in range(6)]
+    for v in motos[:3]:
+        _pasar(cliente, h, v)
+    assert _puntos(db, laura) == pytest.approx(-3, abs=0.01)
+    # Por mucho que pase, no resta más de la mitad de lo que suma haberla elegido.
+    for v in motos[3:]:
+        _pasar(cliente, h, v)
+    assert _puntos(db, laura) == pytest.approx(-gustos.TOPE_RAPIDO, abs=0.01)
+    laura.intereses = ["motos"]
+    db.commit()
+    g = cliente.get("/cuenta/gustos", headers=h).json()["categorias"][0]
+    assert g["codigo"] == "motos" and g["nivel"] == "algo" and g["motivo"] == "Lo elegiste tú"
+
+
+def test_verlo_bien_despues_corrige_haberlo_pasado(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    v = _video(db, "Motos")
+    _pasar(cliente, h, v)
+    assert cliente.get("/cuenta/gustos", headers=h).json()["hay_aprendido"] is True
+    _pasar(cliente, h, v, 30, "otra")
+    assert _puntos(db, laura) == pytest.approx(3, abs=0.01)
+    # Y al revés no: ya lo vio entero, pasarlo rápido otro día no borra eso.
+    _pasar(cliente, h, v)
+    assert _puntos(db, laura) == pytest.approx(3, abs=0.01)
+
+
+@pytest.mark.parametrize(("segundos", "salida"), [(1, "otra"), (1, None), (3, "deslizo"), (20, "deslizo")])
+def test_solo_es_rechazo_si_paso_al_siguiente_en_menos_de_tres_segundos(cliente, db, segundos, salida) -> None:
+    laura, token = crear_usuario(db)
+    _pasar(cliente, cabeceras(token), _video(db, "Motos"), segundos, salida)
+    assert _puntos(db, laura) >= 0
+
+
+def test_de_un_combo_solo_baja_el_premio_que_alcanzo_a_salir(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    combo = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000, con_numeros=False)
+    video = video_directo(db, combo, publicado_en=reloj.ahora() - timedelta(days=5))
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    _pasar(cliente, h, video)  # no se sabe cuál salió: se reparte
+    assert (_puntos(db, laura, "carros"), _puntos(db, laura, "celulares")) == pytest.approx((-0.5, -0.5), abs=0.01)
+    reconocimiento.reconocer_pendientes(db)
+    ana, t2 = crear_usuario(db)
+    _pasar(cliente, cabeceras(t2), video)  # primero sale el carro
+    assert (_puntos(db, ana, "carros"), _puntos(db, ana, "celulares")) == pytest.approx((-1, 0), abs=0.01)
+
+
+def test_lo_que_se_paso_rapido_no_cuenta_como_vista(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    v = _video(db, "Motos")
+    assert _pasar(cliente, h, v)["vistas"] == 0
+    assert metricas(db, [v.id])[v.id]["vistas"] == 0
+    _, ta = crear_admin(db)
+    dias = cliente.get("/admin/descubrir", headers=cabeceras(ta)).json()["ultimos_7_dias"]
+    assert dias["vistas"] == 0 and dias["pasados_rapido"] == 1
+    assert _pasar(cliente, h, v, 25, "otra")["vistas"] == 1
+    assert metricas(db, [v.id])[v.id]["vistas"] == 1
+
+
+def test_explica_que_pasa_rapido_esos_videos(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    for v in [_video(db, "Motos") for _ in range(2)]:
+        _pasar(cliente, h, v)
+    cliente.put("/cuenta/gustos/categorias/motos", headers=h, json={"ajuste": "menos"})
+    assert cliente.get("/cuenta/gustos", headers=h).json()["categorias"][0]["motivo"] == "Pasas rápido estos videos"

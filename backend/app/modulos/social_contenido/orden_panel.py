@@ -53,13 +53,14 @@ def resumen(db: Session) -> dict[str, Any]:
     vistas, completas = db.execute(
         select(func.count(), func.count().filter(Vista.segundos >= Video.duracion_segundos * 0.9))
         .join(Video, Video.id == Vista.video_id)
-        .where(Vista.vista_en >= desde)
+        .where(Vista.vista_en >= desde, Vista.rapida.is_(False))
     ).one()
     return {
         "pesos": [{"clave": k, "nombre": NOMBRES[k], "valor": v} for k, v in vigentes(db).items()],
         "ultimos_7_dias": {
             "vistas": vistas,
             "hasta_el_final_pb": completas * 10_000 // vistas if vistas else None,
+            "pasados_rapido": contar(Vista.vista_en, Vista.rapida.is_(True)),
             "guardados": contar(Guardado.guardado_en),
             "compartidos": contar(Compartido.compartido_en),
             "no_me_interesa": contar(Descarte.creado_en),

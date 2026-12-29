@@ -408,12 +408,16 @@ def metricas(db: Session, ids: list[uuid.UUID], desde: datetime | None = None) -
 
     Atribución (R21, estimación): un boleto cuenta para un video si la misma persona vio ESE video en las 24 horas
     anteriores a la compra y no vio después otro video de la misma rifa antes de comprar (el último visto se lleva
-    la venta). Boletos anulados no cuentan.
+    la venta). Boletos anulados no cuentan, ni los videos que pasó en menos de 3 segundos.
     """
     if not ids:
         return {}
     base = {i: {"vistas": 0, "guardados": 0, "compartidos": 0, "boletos_vendidos": 0} for i in ids}
-    q_vistas = select(Vista.video_id, func.count()).where(Vista.video_id.in_(ids)).group_by(Vista.video_id)
+    q_vistas = (
+        select(Vista.video_id, func.count())
+        .where(Vista.video_id.in_(ids), Vista.rapida.is_(False))
+        .group_by(Vista.video_id)
+    )
     q_guard = select(Guardado.video_id, func.count()).where(Guardado.video_id.in_(ids)).group_by(Guardado.video_id)
     q_comp = select(Compartido.video_id, func.count()).where(Compartido.video_id.in_(ids)).group_by(Compartido.video_id)
     if desde is not None:
@@ -437,6 +441,7 @@ def metricas(db: Session, ids: list[uuid.UUID], desde: datetime | None = None) -
             v2.c.rifa_id == Video.rifa_id,
             s2.c.usuario_id == Vista.usuario_id,
             s2.c.video_id != Video.id,
+            s2.c.rapida.is_(False),
             s2.c.vista_en > Vista.vista_en,
             s2.c.vista_en <= Boleto.emitido_en,
         )
@@ -455,7 +460,7 @@ def metricas(db: Session, ids: list[uuid.UUID], desde: datetime | None = None) -
                 Boleto.estado != EstadoBoleto.ANULADO,
             ),
         )
-        .where(Video.id.in_(ids), ~posterior)
+        .where(Video.id.in_(ids), Vista.rapida.is_(False), ~posterior)
         .group_by(Video.id)
     )
     if desde is not None:

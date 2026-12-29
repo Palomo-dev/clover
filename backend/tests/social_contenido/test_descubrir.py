@@ -83,20 +83,41 @@ def test_sin_sesion_ordena_por_cierre_novedad_y_variedad(cliente, db) -> None:
     assert items[0]["rifador"]["lo_sigo"] is False
 
 
-def test_lo_visto_y_lo_descartado_no_se_repite(cliente, db) -> None:
+def test_lo_visto_se_repite_despues_de_lo_nuevo_y_lo_descartado_no(cliente, db) -> None:
     laura, token, (va, vb, vc, vd), _ = _escenario_feed(db)
+    h = cabeceras(token)
+
+    def feed() -> list[str]:
+        return [i["codigo"] for i in cliente.get("/descubrir", headers=h).json()["items"]]
+
     for _ in range(2):  # idempotente
-        r = cliente.post(f"/videos/{va.codigo}/vistas", headers=cabeceras(token), json={"segundos": 12})
+        r = cliente.post(f"/videos/{va.codigo}/vistas", headers=h, json={"segundos": 12})
         assert r.status_code == 200 and r.json()["vistas"] == 1
-    assert cliente.put(f"/videos/{vd.codigo}/no-me-interesa", headers=cabeceras(token)).status_code == 200
-    items = cliente.get("/descubrir", headers=cabeceras(token)).json()["items"]
-    assert [i["codigo"] for i in items] == [vc.codigo, vb.codigo]
+    assert cliente.put(f"/videos/{vd.codigo}/no-me-interesa", headers=h).status_code == 200
+    # El que ya vio era el primero: ahora sale después de los que no ha visto.
+    assert feed() == [vc.codigo, vb.codigo, va.codigo]
     assert db.scalar(select(Vista.segundos).where(Vista.usuario_id == laura.id)) == 12
     assert db.scalar(select(Descarte.video_id).where(Descarte.usuario_id == laura.id)) == vd.id
     for v in (vb, vc):
-        cliente.post(f"/videos/{v.codigo}/vistas", headers=cabeceras(token))
-    vacio = cliente.get("/descubrir", headers=cabeceras(token)).json()
-    assert vacio["items"] == [] and vacio["vacio"]["titulo"] == "Viste todos los videos por ahora"
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h)
+    # Con todo visto vuelve el orden de siempre, y sigue sin salir el descartado.
+    assert feed()[0] == va.codigo and set(feed()) == {va.codigo, vb.codigo, vc.codigo}
+
+
+def test_lo_visto_tambien_se_recorre_por_paginas_sin_repetir(cliente, db) -> None:
+    _, token, videos, _ = _escenario_feed(db)
+    h = cabeceras(token)
+    for v in videos[:2]:
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": 20})
+    salen, url = [], "/descubrir?limite=1"
+    for _ in range(6):
+        pag = cliente.get(url, headers=h).json()
+        salen += [i["codigo"] for i in pag["items"]]
+        if not pag["hay_mas"]:
+            break
+        url = f"/descubrir?limite=1&cursor={pag['siguiente_cursor']}"
+    assert len(salen) == 4 and set(salen) == {v.codigo for v in videos}
+    assert set(salen[:2]) == {v.codigo for v in videos[2:]}
 
 
 def test_pestana_siguiendo(cliente, db) -> None:

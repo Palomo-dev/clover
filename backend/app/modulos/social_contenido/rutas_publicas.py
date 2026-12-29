@@ -43,7 +43,10 @@ def donde_mira(
 
 
 class CuerpoVista(BaseModel):
-    segundos: int = Field(0, ge=0, le=3600, description="Segundos vistos (se guarda el mayor)")
+    segundos: int = Field(0, ge=0, le=3600, description="Hasta qué segundo del video llegó (se guarda el mayor)")
+    salida: Literal["deslizo", "otra"] | None = Field(
+        None, description="«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
+    )
 
 
 class CuerpoPerfil(BaseModel):
@@ -181,7 +184,8 @@ def vista(
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos if cuerpo else 0)
+    cuerpo = cuerpo or CuerpoVista()
+    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos, cuerpo.salida)
 
 
 @router.put("/videos/{codigo}/guardado", summary="Guardar el video (idempotente)")

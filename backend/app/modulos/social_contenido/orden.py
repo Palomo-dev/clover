@@ -12,6 +12,8 @@
 - Si dijo «No me interesa» por el precio, las rifas con el boleto igual o más caro quedan con `QUEDA` de sus puntos;
   si lo dijo por ser combo, los combos. Bajan, no desaparecen.
 
+Lo que la persona ya vio sale después de todo lo que no ha visto, con sus mismos puntos: no desaparece.
+
 Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
 siempre. Nadie paga por salir primero. La base ordena por partes (`MAXIMO` videos) y esa parte se guarda, así la lista
 no cambia mientras la persona baja.
@@ -48,6 +50,7 @@ SEGUIDOS = 2
 CADA_DISTINTO = 10
 MINUTOS_COMPARTIDA = 5
 QUEDA = Decimal("0.3")
+YA_VISTO = Decimal(1000)  # más que todos los puntos juntos: lo visto va detrás de lo que no ha visto
 PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")
 CLAVES_PESO = {
     "gusto": "soc_feed_peso_gusto",
@@ -144,11 +147,22 @@ class Fila:
 
 
 def _consultar(
-    db: Session, gusto: Gusto, condiciones: list[Any], t0: datetime, limite: int, corte: dict[str, Any] | None
+    db: Session,
+    gusto: Gusto,
+    condiciones: list[Any],
+    t0: datetime,
+    limite: int,
+    corte: dict[str, Any] | None,
+    visor_id: uuid.UUID | None = None,
 ) -> list[Fila]:
     por_rifa = _gusto_por_rifa(db, gusto)
     partes = _sql_puntos(db, gusto, t0, por_rifa)
     total = sum(partes.values(), start=literal(Decimal(0)))
+    if visor_id is not None:
+        # Con IN y no con EXISTS: la base arma una sola vez lo que la persona ya vio.
+        # Con t0: lo que ve mientras baja no cambia de lugar.
+        vistos = select(Vista.video_id).where(Vista.usuario_id == visor_id, Vista.vista_en < t0)
+        total = total - case((Video.id.in_(vistos), YA_VISTO), else_=Decimal(0))
     # Se ordena por fuera para que el corte use los mismos puntos ya redondeados.
     q = (
         select(
@@ -260,12 +274,13 @@ def ordenar(
     corte: dict[str, Any] | None = None,
     apartados: list[str] | None = None,
     maximo: int = MAXIMO,
+    visor_id: uuid.UUID | None = None,
 ) -> tuple[list[Fila], dict[str, Any] | None, list[str]]:
     """La siguiente parte de la lista, desde dónde sigue la que viene y los que ya salieron por «algo distinto»."""
     apartados = list(apartados or [])
     if apartados:
         condiciones = [*condiciones, Video.id.not_in([uuid.UUID(i) for i in apartados])]
-    filas = _consultar(db, gusto, condiciones, t0, maximo + 1, corte)
+    filas = _consultar(db, gusto, condiciones, t0, maximo + 1, corte, visor_id)
     sigue = None
     if len(filas) > maximo:
         filas = filas[:maximo]
@@ -279,7 +294,7 @@ def ordenar(
         ya = {f.video_id for f in filas}
         distintos = [
             f
-            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, None)
+            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, None, visor_id)
             if f.video_id not in ya
         ]
         apartados += [str(f.video_id) for f in distintos]
@@ -302,9 +317,6 @@ def _clave(persona: LugarPersona, todas: bool) -> str:
 def condiciones_de(visor: Usuario | None, persona: LugarPersona, todas: bool) -> list[Any]:
     condiciones = filtros_publicos(visor.id if visor else None, None if todas else persona)
     if visor is not None:
-        # Con NOT IN y no con NOT EXISTS: la base arma una sola vez lo que la persona ya vio. Con NOT EXISTS lo
-        # recorría por cada video cuando sus vistas eran recientes y las estadísticas todavía no las contaban.
-        condiciones.append(Video.id.not_in(select(Vista.video_id).where(Vista.usuario_id == visor.id)))
         condiciones.append(Video.id.not_in(select(Descarte.video_id).where(Descarte.usuario_id == visor.id)))
     return condiciones
 
@@ -341,6 +353,7 @@ def lista(
         t0,
         anterior.corte if anterior else None,
         anterior.apartados if anterior else None,
+        visor_id=visor.id if visor else None,
     )
     nueva = ListaDescubrir(
         usuario_id=visor.id if visor else None,

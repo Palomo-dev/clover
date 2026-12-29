@@ -7,8 +7,8 @@ Las listas (feed, guardados y videos del rifador) muestran además solo las rifa
 código se ve desde cualquier lugar, igual que la ficha: el lugar frena la compra, no la vista.
 
 El orden de «Para ti» está en `orden.py` y lo que se sabe de cada persona en `gustos.py`. La lista se arma al abrir y
-queda guardada unas horas: al bajar no cambia ni repite. No sale lo que la persona ya vio ni lo que marcó «No me
-interesa».
+queda guardada unas horas: al bajar no cambia ni repite. Lo que la persona ya vio se sigue mostrando, después de lo que
+no ha visto; lo que marcó «No me interesa» no vuelve a salir.
 «Siguiendo»: solo rifadores que sigue, del más reciente al más antiguo, con los mismos filtros.
 """
 
@@ -312,31 +312,38 @@ def detalle(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
 # ---- Acciones ----------------------------------------------------------------------------------------------
 
 
-def registrar_vista(db: Session, usuario: Usuario, codigo: str, segundos: int) -> dict[str, Any]:
+def registrar_vista(
+    db: Session, usuario: Usuario, codigo: str, segundos: int, salida: str | None = None
+) -> dict[str, Any]:
+    """`salida`: «deslizo» si pasó al siguiente. Si fue enseguida no cuenta como vista, hasta que lo vea bien."""
     video = video_visible(db, codigo, usuario)
+    rapida = gustos.es_rapida(video, segundos, salida)
     nueva = (
         db.execute(
             insert(Vista)
             .values(
-                usuario_id=usuario.id, video_id=video.id, vista_en=comun.ahora(), segundos=max(0, min(segundos, 3600))
+                usuario_id=usuario.id,
+                video_id=video.id,
+                vista_en=comun.ahora(),
+                segundos=max(0, min(segundos, 3600)),
+                rapida=rapida,
             )
             .on_conflict_do_nothing()
             .returning(Vista.video_id)
         ).first()
         is not None
     )
-    if not nueva and segundos:
+    if not nueva:
         # Idempotente: la vista no se cuenta dos veces; solo se guarda el mayor tiempo visto.
-        vista = db.get(Vista, (usuario.id, video.id))
-        if vista is not None and segundos > vista.segundos:
-            vista.segundos = min(segundos, 3600)
-    gustos.al_ver(db, usuario.id, video, segundos)
+        vista = db.get(Vista, (usuario.id, video.id), with_for_update=True, populate_existing=True)
+        if vista is not None:
+            vista.segundos = max(vista.segundos, min(segundos, 3600))
+            if vista.rapida and not rapida:
+                vista.rapida, vista.vista_en = False, comun.ahora()
+    gustos.al_ver(db, usuario.id, video, segundos, rapida)
     db.commit()
-    return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": _contar(db, Vista, video.id)}
-
-
-def _contar(db: Session, modelo: Any, video_id: uuid.UUID) -> int:
-    return db.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
+    vistas = db.scalar(select(func.count()).where(Vista.video_id == video.id, Vista.rapida.is_(False))) or 0
+    return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": vistas}
 
 
 def _guardar(db: Session, usuario: Usuario, rifa_id: uuid.UUID, video_id: uuid.UUID | None) -> None:
