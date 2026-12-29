@@ -2,7 +2,7 @@
 
     cerrar_ventas(db, codigo, actor) -> dict                 # A6: cierra ventas, reporte previo, sorteo 1
     cerrar_ventas_vencidas(db) -> int                        # trabajo: rifas en venta con el cierre vencido
-    reenviar_reporte(db, codigo, actor) -> dict              # A6: reintenta el reporte previo sin radicado
+    reenviar_reporte(db, codigo, actor) -> dict              # A6: manda ya el reporte previo sin radicado
     capturar_resultado(db, sorteo_id, datos, actor) -> dict  # A6: fuente 1 o 2 (se puede reemplazar)
     confirmar_resultado(db, sorteo_id, actor) -> dict        # A6: tercera persona; ganador o no vendido
     pedir_confirmacion(db, sorteo_id, responsable, nota, actor)  # A6: le avisa a quien puede confirmar
@@ -291,12 +291,14 @@ def _separacion_rifa(db: Session, rifa: Rifa, actor: Any, que: str) -> None:
 
 
 def _enviar_reporte(db: Session, rifa: Rifa, rep: ReporteVentas, actor: Any) -> None:
-    """Manda el reporte al operador. Si el operador no responde, el reporte queda sin radicado."""
+    """Manda el reporte al operador. Si no responde, queda sin radicado y se le insiste solo hasta que lo reciba."""
     vendidos = sorted(
         db.scalars(select(Boleto.numero).where(Boleto.rifa_id == rifa.id, Boleto.estado != EstadoBoleto.ANULADO))
     )
     datos = {
         "rifa": rifa.codigo,
+        "referencia": f"{rifa.codigo}-previo",  # la misma en todos los intentos: el operador reconoce uno repetido
+        "intento": 1,
         "autorizacion": rifa.numero_autorizacion,
         "tipo_sorteo": rifa.tipo_sorteo,
         "loteria": rifa.loteria_codigo,
@@ -308,16 +310,26 @@ def _enviar_reporte(db: Session, rifa: Rifa, rep: ReporteVentas, actor: Any) -> 
         "recaudo": rep.recaudo,
         "numeros_vendidos": vendidos,
     }
-    try:
-        respuesta = operador.tramitar_si_hay(
-            db, rifa.modo_operador, "reportar_boleteria", datos, rifa.id, rifa.rifador_id, actor
-        )
-    except ErrorClover as e:
-        log.warning("reporte_previo_sin_enviar", rifa=rifa.codigo, codigo=e.codigo)
-        auditoria.registrar(db, "reporte_ventas.envio_fallido", "rifa", rifa.codigo, actor, {"codigo": e.codigo})
+    tramite = operador.tramitar_o_insistir(
+        db, rifa.modo_operador, TipoTramite.REPORTAR_BOLETERIA, datos, rifa.id, rifa.rifador_id, actor
+    )
+    if tramite is None:
         return
-    if respuesta is not None:
-        rep.radicado_operador = respuesta.radicado
+    if tramite.estado == EstadoTramite.FALLIDO:
+        codigo = tramite.respuesta.get("codigo")
+        log.warning("reporte_previo_sin_enviar", rifa=rifa.codigo, codigo=codigo)
+        auditoria.registrar(db, "reporte_ventas.envio_fallido", "rifa", rifa.codigo, actor, {"codigo": codigo})
+        return
+    rep.radicado_operador = tramite.radicado
+
+
+def al_recibir_operador(db: Session, datos: dict[str, Any]) -> None:
+    """Suscriptor de `operador.recibido`: el reporte previo que no había salido ya tiene su radicado."""
+    if datos["tipo"] != TipoTramite.REPORTAR_BOLETERIA:
+        return
+    rep = _reporte(db, uuid.UUID(datos["rifa_id"]))
+    if rep is not None:
+        rep.radicado_operador = datos["radicado"]
 
 
 def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
@@ -413,7 +425,7 @@ def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
                 if garantias.es_verificada(rifa)
                 else "El reporte previo ya está en el operador."
                 if rep.radicado_operador
-                else "El reporte previo no se pudo enviar al operador: reintenta el envío."
+                else "El operador no respondió: le volvemos a mandar el reporte previo hasta que lo reciba."
             )
         ),
     }

@@ -91505,7 +91505,7 @@
           "mostrar_en_canal": {
             "type": "boolean",
             "title": "Mostrar En Canal",
-            "description": "Sin cuentas ni nombres completos",
+            "description": "Al recibirse, Clover lo cuenta en el canal: alias y qué fue, sin el comprobante",
             "default": false
           }
         },

@@ -24,7 +24,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.transparencia import adaptadores, comun
-from app.modulos.transparencia.adaptadores import ErrorAdaptador
+from app.modulos.transparencia.adaptadores import ErrorAdaptador, RechazoAdaptador
 from app.modulos.transparencia.adaptadores.transmision_mux import (
     SERVIDOR,
     config_mux,
@@ -77,8 +77,17 @@ def destinos(tx: Transmision) -> list[dict[str, Any]]:
 # ============================================================== panel
 
 
+_RECHAZOS = {
+    "plan": "El plan de la cuenta de Mux no incluye video en vivo. Cambia el plan en Mux y vuelve aquí.",
+    "llaves": "Mux no reconoce las llaves de Clover. Revísalas en la cuenta de Mux.",
+    "otra": "Mux no aceptó el pedido. Revisa la cuenta de Mux.",
+}
+
+
 def _no_disponible(e: Exception) -> ErrorClover:
     log.warning("mux_fallo", motivo=str(e))
+    if isinstance(e, RechazoAdaptador):  # repetir no sirve: se dice qué revisar
+        return ErrorClover("VIDEO_RECHAZADO", _RECHAZOS[e.causa], 409)
     return ErrorClover("VIDEO_NO_DISPONIBLE", "El servicio de video no respondió. Inténtalo de nuevo.", 503)
 
 

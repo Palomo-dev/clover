@@ -4,7 +4,8 @@
   si la rifa ya estaba en venta, la primera vez que alguien lo abre.
 - Solo publica el rifador de la rifa. Una novedad con teléfono, correo, enlace o dato de pago NO se publica con
   fragmentos ocultos: se rechaza para que la corrija (llega a muchas personas; R24 variante 5).
-- Clover publica por su cuenta («Dato de Clover»): ventas cerradas y resultado del sorteo.
+- Clover publica por su cuenta («Dato de Clover»): ventas cerradas, resultado del sorteo y los regalos ya recibidos
+  que el rifador pidió mostrar (el alias y qué fue; nunca el comprobante, que trae cuentas y nombres).
 - El rifador borra una novedad suya mientras la rifa siga en marcha: queda en la bitácora. Con el premio entregado o el
   canal cerrado ya no, porque lo que prometió es prueba.
 - Al liquidarse o cancelarse la rifa, el canal se cierra: se sigue leyendo, no se publica.
@@ -275,4 +276,29 @@ def al_confirmar_sorteo(db: Session, datos: dict[str, Any]) -> None:
     if numero:
         texto += f" Gana el boleto N.º {numero}."
     _dato_clover(db, conv, "Resultado del sorteo", texto, {"evento": "sorteo_confirmado", "numero_ganador": numero})
+    timbre.tocar()
+
+
+def al_recibirse_un_regalo(db: Session, datos: dict[str, Any]) -> None:
+    """Suscriptor de `regalo.entrega_para_mostrar`: cuenta en el canal que un regalo ya se entregó."""
+    rifa = db.get(Rifa, uuid.UUID(str(datos["rifa_id"])))
+    if rifa is None or rifa.estado not in tarjetas.ESTADOS_PUBLICOS:
+        return
+    conv = asegurar_canal(db, rifa)
+    cual = f"{datos['regalo']}-{datos['puesto']}"
+    ya = select(Mensaje.id).where(
+        Mensaje.conversacion_id == conv.id,
+        Mensaje.tipo == TipoMensaje.DATO_CLOVER,
+        Mensaje.datos["regalo"].astext == cual,
+    )
+    if conv.estado == EstadoConversacion.CERRADA or db.scalar(ya.limit(1)) is not None:
+        return
+    como = "Confirmó que lo recibió." if datos["quien"] == "ganador" else "Clover revisó la prueba de la entrega."
+    _dato_clover(
+        db,
+        conv,
+        "Regalo entregado",
+        f"{datos['alias']} · {datos['regalo_de_uno']}. {como}",
+        {"evento": "regalo_entregado", "regalo": cual},
+    )
     timbre.tocar()

@@ -21,7 +21,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.config import obtener_settings
 from app.modulos.acceso.notificador_correo import Respuesta, transporte_urllib
-from app.modulos.transparencia.adaptadores import ErrorAdaptador
+from app.modulos.transparencia.adaptadores import ErrorAdaptador, RechazoAdaptador
 
 API = "https://api.mux.com/video/v1"
 SERVIDOR = "rtmps://global-live.mux.com:443/app"
@@ -84,6 +84,22 @@ def _descargar(url: str) -> Iterator[bytes]:
         raise ErrorAdaptador("No se pudo bajar la grabación de Mux.") from e
 
 
+def _error(r: Respuesta) -> ErrorAdaptador:
+    """Un 4xx es un «no» (menos 408 y 429, que se arreglan esperando). Lo que dijo queda en el registro, sin claves."""
+    if not 400 <= r.estado < 500 or r.estado in (408, 429):
+        return ErrorAdaptador(f"Mux respondió {r.estado}.")
+    try:
+        dicho = " ".join(str(m) for m in json.loads(r.cuerpo or b"{}")["error"]["messages"])
+    except (ValueError, KeyError, TypeError):
+        dicho = ""
+    c = config_mux()
+    for clave in (c.youtube_clave.get_secret_value(), c.facebook_clave.get_secret_value()):
+        if clave:
+            dicho = dicho.replace(clave, "***")
+    causa = "llaves" if r.estado in (401, 403) else "plan" if " plan" in dicho.lower() else "otra"
+    return RechazoAdaptador(f"Mux respondió {r.estado}: {dicho[:300]}", causa)
+
+
 class TransmisorMux:
     nombre = "mux"
     proveedor = "Mux Video"
@@ -110,7 +126,7 @@ class TransmisorMux:
         if r.estado in aceptar:
             return None
         if not 200 <= r.estado < 300:
-            raise ErrorAdaptador(f"Mux respondió {r.estado}.")
+            raise _error(r)
         try:
             return json.loads(r.cuerpo or b"{}").get("data")
         except (ValueError, AttributeError) as e:

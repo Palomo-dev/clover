@@ -460,7 +460,7 @@ export interface AprobarPremioEntrada {
 export interface ArchivoDePrueba {
   /** Foto, video o comprobante (propósito «prueba_regalo») */
   archivo_ref: string;
-  /** Sin cuentas ni nombres completos */
+  /** Al recibirse, Clover lo cuenta en el canal: alias y qué fue, sin el comprobante */
   mostrar_en_canal?: boolean;
 }
 

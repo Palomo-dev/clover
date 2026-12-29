@@ -103,6 +103,6 @@ def con_datos(cliente, db, esc: Escenario, r: dict[str, Any], i: int = 0, **dato
     return gid, persona
 
 
-def subir(cliente, esc: Escenario, codigo: str, gid: str, ref: str = "comprobante-1.jpg"):  # type: ignore[no-untyped-def]
+def subir(cliente, esc: Escenario, codigo: str, gid: str, ref: str = "comprobante-1.jpg", **mas: Any):  # type: ignore[no-untyped-def]
     url = f"/rifador/regalos/{codigo}/ganadores/{gid}/prueba"
-    return cliente.post(url, headers=esc.rifador.h, json={"archivo_ref": ref})
+    return cliente.post(url, headers=esc.rifador.h, json={"archivo_ref": ref, **mas})

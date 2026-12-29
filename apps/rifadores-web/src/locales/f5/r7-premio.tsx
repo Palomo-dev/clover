@@ -163,7 +163,7 @@ function DialogoNoSePuede({ alCerrar }: { alCerrar: () => void }) {
           <Boton bloque onClick={alCerrar}>
             Entendido
           </Boton>
-          <Enlace href="/mensajes">Escribir a soporte</Enlace>
+          <Enlace href="/historial?seccion=soporte">Escribir a soporte</Enlace>
         </>
       }
     >

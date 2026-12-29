@@ -388,7 +388,7 @@ export function PremioUnico() {
               centrado
               onPress={() => {
                 setHoja(null);
-                router.push("/mensajes");
+                router.push({ pathname: "/cuenta/historial", params: { segmento: "soporte" } });
               }}
             >
               Escribir a soporte

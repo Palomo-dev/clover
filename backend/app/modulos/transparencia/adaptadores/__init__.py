@@ -123,3 +123,11 @@ def restablecer() -> None:
 
 class ErrorAdaptador(Exception):
     """Falla de un proveedor externo (o simulada): se registra y se reintenta; no rompe la operación."""
+
+
+class RechazoAdaptador(ErrorAdaptador):
+    """El proveedor sí respondió, y dijo que no: repetir lo mismo no sirve. `causa`: `llaves`, `plan` u `otra`."""
+
+    def __init__(self, mensaje: str, causa: str) -> None:
+        super().__init__(mensaje)
+        self.causa = causa

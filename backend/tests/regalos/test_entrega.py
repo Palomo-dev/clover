@@ -51,6 +51,30 @@ def test_recorrido_completo_hasta_cumplido(cliente, db) -> None:  # type: ignore
     assert a.quien(db, gid).datos is None and a.quien(db, gid).datos_borrados_en is not None
 
 
+def test_lo_que_pide_mostrar_sale_en_el_canal_cuando_ya_se_recibio(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    esc = a.escenario(db)
+    r = a.elegido(cliente, db, esc, cantidad=3)
+    codigo, canal = r["codigo"], f"/rifas/{esc.rifa.codigo}/canal"
+    gente = [a.con_datos(cliente, db, esc, r, i) for i in range(3)]
+
+    def publicados() -> list[str]:
+        c = a.bien(cliente.get(canal, headers=esc.gente[0].h))["id"]
+        filas = a.bien(cliente.get(f"/conversaciones/{c}/mensajes", headers=esc.gente[0].h))["items"]
+        return [m["texto"] for m in filas if m["titulo"] == "Regalo entregado"]
+
+    for i, (gid, _) in enumerate(gente):
+        a.bien(a.subir(cliente, esc, codigo, gid, f"p{i}", mostrar_en_canal=i != 1), 201)
+    assert publicados() == []  # enviado no es recibido
+    for _, persona in gente[:2]:
+        a.bien(cliente.post(f"/regalos/{codigo}/confirmacion", headers=persona.h, json={"mostrar": False}))
+    alias = [g["alias"] for g in r["ganadores"]]
+    [uno] = publicados()  # el segundo no pidió mostrarse
+    assert alias[0] in uno and "Confirmó que lo recibió" in uno and "ejemplo.com" not in uno
+    a.pasar(db, days=30)  # el tercero nunca contestó: la prueba ya estaba revisada
+    [otro] = [t for t in publicados() if t != uno]
+    assert alias[2] in otro and "Clover revisó la prueba" in otro and "Confirmó" not in otro
+
+
 def test_sin_datos_en_siete_dias_sale_el_que_sigue_en_la_lista(cliente, db) -> None:  # type: ignore[no-untyped-def]
     esc = a.escenario(db)
     r = a.elegido(cliente, db, esc, cantidad=1)

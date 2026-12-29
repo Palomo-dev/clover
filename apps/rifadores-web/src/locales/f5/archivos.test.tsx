@@ -118,6 +118,14 @@ describe('R7 · categorías desde el repositorio', () => {
   });
 });
 
+it('R7 · «Escribir a soporte» lleva a Soporte, no a los chats con compradores', async () => {
+  nav.ruta = '/crear/premio';
+  montar(<R7Premio />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Qué no se puede rifar' }));
+  const d = await screen.findByRole('dialog', { name: 'No se puede rifar' });
+  expect(within(d).getByRole('link', { name: 'Escribir a soporte' }).getAttribute('href')).toBe('/historial?seccion=soporte');
+});
+
 describe('R7 · fotos y video se suben con subirArchivo', () => {
   it('una foto: «Subiendo…» y luego su referencia queda en premio.fotosRef', async () => {
     nav.ruta = '/crear/premio';

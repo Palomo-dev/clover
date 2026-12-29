@@ -317,7 +317,7 @@ export function R13Revision({ id }: { id: string }) {
           Ver el comprobante
         </FilaMenu>
       )}
-      <FilaMenu icono="mensajes" href="/mensajes">
+      <FilaMenu icono="mensajes" href="/historial?seccion=soporte">
         Escribir a soporte
       </FilaMenu>
     </MenuEmergente>
@@ -480,7 +480,7 @@ export function R13Revision({ id }: { id: string }) {
                 </span>
                 <Icono nombre="adelante" tamano={20} />
               </button>}
-              <button type="button" onClick={() => router.push('/mensajes')}>
+              <button type="button" onClick={() => router.push('/historial?seccion=soporte')}>
                 <span className="cl-icono-caja">
                   <Icono nombre="mensajes" />
                 </span>

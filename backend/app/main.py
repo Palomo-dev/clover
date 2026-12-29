@@ -111,6 +111,7 @@ def crear_app() -> FastAPI:
     registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)
     registrar_trabajo("reintentar_eventos", eventos.reintentar)
     registrar_trabajo("insistir_al_operador", operador_servicio.insistir)
+    eventos.suscribir("operador.recibido", sorteos_servicio.al_recibir_operador)
     registrar_trabajo("limpiar_limites", limites.limpiar)
     registrar_trabajo("recordar_cuenta_bancaria", recordatorio_banco.trabajo_recordar)
     # Orden: el último que se agrega es el de afuera. Afuera CORS y registro; adentro las barreras.

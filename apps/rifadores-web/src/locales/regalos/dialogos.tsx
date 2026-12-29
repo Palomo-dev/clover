@@ -287,7 +287,7 @@ export function DialogoRevisar({ r, g, p, alCerrar, alCambiar, alGuardar }: { r:
         <Caja nombre="ojo" />
         <Interruptor etiqueta="Mostrarla en el canal de la rifa" activo={enCanal} alCambiar={setEnCanal} />
       </div>
-      <p className="rw-g-nota">Sin números de cuenta ni nombres completos.</p>
+      <p className="rw-g-nota">Clover lo cuenta cuando lo reciba, sin números de cuenta ni nombres completos.</p>
       {fallo ? <Fallo>{fallo}</Fallo> : null}
     </Dialogo>
   );

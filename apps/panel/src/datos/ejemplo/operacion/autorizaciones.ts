@@ -168,6 +168,14 @@ function anteDe(modo: ModoOperador): Radicado["ante"] {
   return modo === "simulado" ? "simulado" : modo === "aliado" ? "operador_aliado" : "autoridad";
 }
 
+/** En el ejemplo, la entidad sale de la lotería; en la API, de dónde se vende la rifa. */
+const AUTORIZA: Record<Rifa["loteria"], NonNullable<FilaTramite["autoriza"]>> = {
+  medellin: { clave: "alcaldia", nombre: "Alcaldía de Medellín" },
+  manizales: { clave: "alcaldia", nombre: "Alcaldía de Manizales" },
+  bogota: { clave: "loteria_bogota", nombre: "Lotería de Bogotá" },
+  boyaca: { clave: "sociedad_departamental", nombre: "Entidad de juegos de Boyacá" },
+};
+
 export function filaTramite(ctx: Contexto, t: Tramite, rifa: Rifa): FilaTramite {
   const hoy = fechaDe(ctx.ahora());
   let recibido = t.aprobacion.cuando;
@@ -186,7 +194,7 @@ export function filaTramite(ctx: Contexto, t: Tramite, rifa: Rifa): FilaTramite 
   }
   return {
     id: t.id, nombre: rifa.nombre, rifadorId: rifa.rifadorId, rifador: rifa.rifador, estado: rifa.estado, paso: t.paso,
-    modo: modoDe(ctx, rifa), loteria: rifa.loteria, ...(t.radicado ? { radicado: t.radicado.numero } : {}), recibido, vence,
+    modo: modoDe(ctx, rifa), loteria: rifa.loteria, autoriza: AUTORIZA[rifa.loteria], ...(t.radicado ? { radicado: t.radicado.numero } : {}), recibido, vence,
     ...(diasHabiles ? { diasHabiles } : {}), ...(t.responsable ? { responsable: t.responsable } : {}),
   };
 }

@@ -6,6 +6,16 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Lo que quedaba suelto: Mux, regalos en el canal y reporte previo (CM, CW, RM, RW, P)
+
+Aditivo, sin migración. Las apps no tienen que cambiar nada.
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `POST …/transmisiones/{codigo}/senales` y `/claves` | 409 `VIDEO_RECHAZADO` cuando Mux dice que no (plan, llaves u otra cosa): el mensaje dice qué revisar y repetir no sirve. 503 `VIDEO_NO_DISPONIBLE` queda para cuando no responde. |
+| `POST /rifador/regalos/{codigo}/ganadores/{id}/prueba` | `mostrar_en_canal` ya hace algo: al recibirse el regalo, Clover publica en el canal un `dato_clover` «Regalo entregado» con el alias y qué fue. El comprobante no se publica: trae cuentas y nombres. |
+| `POST /admin/rifas/{codigo}/cierre-ventas` y `/reporte-previo` | Si el operador no responde, el reporte previo se vuelve a mandar solo hasta que lo reciba, con la misma referencia. El botón del panel sigue sirviendo para mandarlo ya. |
+
 ## 29/12/2026 · El sorteo en vivo con video de verdad (CM, CW, P)
 
 Aditivo. Migración 0067. Solo cambia algo si el servidor tiene `CLOVER_TRN_TRANSMISION=mux`.
