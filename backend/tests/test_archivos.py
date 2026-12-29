@@ -464,9 +464,9 @@ def test_fiscalizacion_abre_solo_factura_y_poliza_y_queda_en_la_bitacora(cliente
         assert cliente.get(f"/archivos/{ref}/contenido", headers=h).status_code == 404
     db.expire_all()
     vistas = db.scalars(
-        select(EventoAuditoria).where(
-            EventoAuditoria.accion == "fiscalizacion.consulta", EventoAuditoria.actor_id == fiscal.id
-        )
+        select(EventoAuditoria)
+        .where(EventoAuditoria.accion == "fiscalizacion.consulta", EventoAuditoria.actor_id == fiscal.id)
+        .order_by(EventoAuditoria.id)
     ).all()
     assert [(e.entidad_id, e.datos["consulta"], e.datos["archivo"]) for e in vistas] == [
         (rifa.codigo, "factura", factura),
