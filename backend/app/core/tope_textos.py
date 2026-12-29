@@ -8,6 +8,7 @@ import json
 from typing import Any
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from app.core.errores import ErrorClover
 
@@ -24,9 +25,11 @@ def _mas_largo(valor: Any, campo: str = "") -> tuple[int, str]:
     return 0, campo
 
 
-async def tope_de_textos(peticion: Request) -> None:
+async def tope_de_textos(peticion: HTTPConnection) -> None:
     if len(peticion.scope.get("query_string", b"")) > TOPE_TEXTO:
         raise _error("la dirección")
+    if not isinstance(peticion, Request):
+        return  # la conexión en vivo del chat no trae cuerpo
     ruta = peticion.scope.get("route")
     if getattr(ruta, "body_field", None) is None or "json" not in peticion.headers.get("content-type", ""):
         return  # los avisos de los proveedores llegan firmados y completos

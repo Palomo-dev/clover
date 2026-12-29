@@ -410,7 +410,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
 | `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido |  |
 | `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
-| `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso |  |
+| `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |

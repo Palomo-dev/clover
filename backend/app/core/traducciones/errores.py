@@ -92,6 +92,14 @@ ERRORES: dict[str, tuple[str, str]] = {
         "Too many attempts. Wait {0} minutes.",
         "Muitas tentativas. Espere {0} minutos.",
     ),
+    "Hiciste demasiados intentos. Espera un minuto o usa tu correo.": (
+        "Too many attempts. Wait a minute or use your email.",
+        "Muitas tentativas. Espere um minuto ou use seu e-mail.",
+    ),
+    "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.": (
+        "We already sent you many codes today. Use the last one you received or try again tomorrow.",
+        "Já enviamos muitos códigos hoje. Use o último que chegou ou tente amanhã.",
+    ),
     "Hiciste demasiados intentos. Espera {} minutos o usa tu correo.": (
         "Too many attempts. Wait {0} minutes or use your email.",
         "Muitas tentativas. Espere {0} minutos ou use seu e-mail.",

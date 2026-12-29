@@ -200,7 +200,9 @@ def _demasiados_intentos(hasta: datetime) -> ErrorClover:
     minutos = math.ceil(segundos / 60)
     return ErrorClover(
         "DEMASIADOS_INTENTOS",
-        f"Hiciste demasiados intentos. Espera {minutos} {'minuto' if minutos == 1 else 'minutos'} o usa tu correo.",
+        "Hiciste demasiados intentos. Espera un minuto o usa tu correo."
+        if minutos == 1
+        else f"Hiciste demasiados intentos. Espera {minutos} minutos o usa tu correo.",
         429,
         detalles={"segundos": segundos},
     )
