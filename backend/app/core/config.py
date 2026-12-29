@@ -7,6 +7,7 @@ Aquí solo va lo técnico: entorno, conexiones, secretos, tiempos de sesión.
 
 from enum import StrEnum
 from functools import lru_cache
+from typing import ClassVar
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,9 @@ CLAVE_BOVEDA_DE_EJEMPLO = "ejemplo:Y2xhdmUtZGUtZWplbXBsby1zb2xvLXBhcmEtZW5zYXk="
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CLOVER_", env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # Falso solo para revisar qué falta (`piloto.cli verificar --produccion`): nunca para atender a nadie.
+    exigir: ClassVar[bool] = True
 
     entorno: Entorno = Entorno.LOCAL
     database_url: str = "postgresql+psycopg://clover:clover_local@127.0.0.1:55432/clover"
@@ -136,6 +140,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _coherencia(self) -> "Settings":
+        if not self.exigir:
+            return self
         try:
             claves = leer_llavero(self.boveda_claves.get_secret_value())
         except ValueError as e:

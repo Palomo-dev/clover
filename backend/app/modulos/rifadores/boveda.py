@@ -39,6 +39,12 @@ def tiene_numero(ref: str) -> bool:
     return not ref.startswith(_DE_ANTES)
 
 
+def cuantas_sin_numero(db: Session) -> int:
+    """Cuentas de antes de la bóveda: hay que registrarlas otra vez."""
+    de_antes = CuentaBancaria.boveda_ref.startswith(_DE_ANTES, autoescape=True)
+    return db.scalar(select(func.count()).select_from(CuentaBancaria).where(CuentaBancaria.activa, de_antes)) or 0
+
+
 def exigir_numero(cuenta: CuentaBancaria) -> None:
     if not tiene_numero(cuenta.boveda_ref):
         raise Conflicto(
